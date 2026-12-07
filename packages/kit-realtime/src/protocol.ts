@@ -75,6 +75,7 @@ export type ServerMessage =
 
 const TOKEN = /^[A-Za-z0-9_-]{20,200}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const IDENTIFIER = /^[A-Za-z0-9_-]{1,64}$/;
 const NUMERIC_ID = /^[1-9]\d{0,9}$/;
 
 export interface KeyShape {
@@ -87,6 +88,8 @@ export const KEY_SHAPES = {
   /** An unguessable secret (20 to 200 URL-safe characters): knowing it is the credential. */
   token: { test: (key: string) => TOKEN.test(key) },
   uuid: { test: (key: string) => UUID.test(key), normalize: (key: string) => key.toLowerCase() },
+  /** A public reference such as an order number (`ABC-1234`): 1 to 64 letters, digits, dash or underscore. Case is kept. */
+  identifier: { test: (key: string) => IDENTIFIER.test(key) },
   /** A positive integer id of up to ten digits. */
   id: { test: (key: string) => NUMERIC_ID.test(key) },
 } as const satisfies Record<string, KeyShape>;

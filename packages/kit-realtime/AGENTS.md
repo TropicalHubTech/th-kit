@@ -53,7 +53,7 @@ Na mesma transação da mudança: `appendEvent(tx, { channel, event, payload })`
 
 ## Desempenho (por que é assim)
 
-O evento é serializado uma vez e entregue pelo pub/sub nativo do Bun: o custo em JavaScript não cresce com o número de sockets. Nenhuma consulta por socket; sessões são conferidas em lote (`checkSessions` recebe todos os ids de uma vez). Cliente lento é fechado pelo limite de contrapressão e retoma do último id.
+O evento é serializado uma vez e entregue pelo pub/sub nativo do Bun: o custo em JavaScript não cresce com o número de sockets. Nenhuma consulta por socket; sessões são conferidas em lote (`checkSessions` recebe todos os ids, sempre como texto, de uma vez; `Principal.sessionId` aceita número). Use esse mesmo lote para atualizar o "visto por último" das sessões listadas (um `UPDATE ... WHERE id = ANY($1)`): um socket aberto por horas não faz requisição HTTP e a sessão pareceria ociosa. Formato de chave `identifier` serve para referência pública como número de pedido (`ABC-1234`). Cliente lento é fechado pelo limite de contrapressão e retoma do último id.
 
 ## Retomada
 

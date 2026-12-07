@@ -56,8 +56,11 @@ export const DEFAULT_HUB_LIMITS: HubLimits = {
 
 /** Who opened the socket, as the auth hook resolved it. */
 export interface Principal extends Viewer {
-  /** Identifies the session behind the connection, for the batched session check. Absent: no re-check. */
-  sessionId?: string;
+  /**
+   * Identifies the session behind the connection, for the batched session check. Absent: no re-check. A number is accepted
+   * (numeric database ids) and handled as its decimal text: `checkSessions` always receives and returns strings.
+   */
+  sessionId?: string | number;
 }
 
 export interface HubOptions {
@@ -65,7 +68,13 @@ export interface HubOptions {
   channels: ChannelRegistry;
   /** Resolves the caller from the handshake (cookie, token). Null: anonymous (token channels still work). Throwing: 503. */
   authenticate?: (request: Request) => Promise<Principal | null> | Principal | null;
-  /** One call for every signed-in socket due a check: returns the session ids still alive. The others are closed. */
+  /**
+   * One call for every signed-in socket due a check (every `sessionCheckMs`, default 60 s): receives the distinct session ids
+   * (as text) and returns the ones still alive; the sockets of the others are closed with `SessionEnded`. This batch is also
+   * the place to refresh "last seen" for the sessions it lists (one `UPDATE ... WHERE id = ANY($1)`), because a socket that
+   * stays open for hours makes no HTTP request: without it the session would look idle. A throw keeps every socket and the
+   * check is retried next round; sockets without a `sessionId` are never listed.
+   */
   checkSessions?: (sessionIds: string[]) => Promise<ReadonlySet<string>>;
   /** Origins a handshake may come from. A handshake with an Origin not listed is refused (403). Required: no implicit trust. */
   allowedOrigins: readonly string[];
@@ -262,7 +271,13 @@ export function createRealtimeHub(options: HubOptions) {
       if (arrived > state.ring.length) resync = true;
       const replayIds = new Set(position.replay.map((row) => row.id));
       send(ws, { type: "subscribed", channel, cursor: position.cursor, resync });
-      if (!resync) for (const row of position.replay) ws.send(frameOf(row));
+      if (!resync)
+        for (const row of position.replay) {
+          ws.send(frameOf(row));
+          // Replayed rows count as delivered: ingest marks them seen (a later sweep cannot publish them again) and, when the
+          // push path had not reached them yet, hands them to the channel's other members. This socket joins the topic after.
+          ingest(row);
+        }
       for (const entry of state.ring)
         if (entry.seq > startSeq && !replayIds.has(entry.id)) ws.send(entry.frame);
       ws.subscribe(channel);
@@ -372,7 +387,7 @@ export function createRealtimeHub(options: HubOptions) {
       viewer: principal
         ? { userId: principal.userId, isAdmin: principal.isAdmin }
         : { userId: null, isAdmin: false },
-      sessionId: principal?.sessionId ?? null,
+      sessionId: principal?.sessionId == null ? null : String(principal.sessionId),
       channels: null,
       tokens: limits.messageBurst,
       tokensAt: now(),

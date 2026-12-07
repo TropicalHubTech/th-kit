@@ -237,6 +237,36 @@ describe("hub over a real socket", () => {
     expect(client.messages.filter(eventOf(row.id))).toHaveLength(1);
   });
 
+  test("a row replayed on resume is not delivered again by the next sweep", async () => {
+    const { open, outbox, hub } = await rig();
+    const channel = `order:${TOKEN}`;
+    const first = await outbox.append({ channel, event: "order.paid" });
+    // Committed while no channel was active: the push path ignored it, so the hub has not seen it.
+    const missed = await outbox.append({ channel, event: "order.paid" });
+    const client = await open();
+    client.send({ type: "subscribe", channel, after: first.id });
+    await client.next(eventOf(missed.id));
+    hub.sweep();
+    await hub.idle();
+    await Bun.sleep(100);
+    expect(client.messages.filter(eventOf(missed.id))).toHaveLength(1);
+  });
+
+  test("a numeric session id is accepted and checked as text", async () => {
+    const checked: string[][] = [];
+    const { open } = await rig({
+      authenticate: () => ({ userId: "1", isAdmin: false, sessionId: 42 }),
+      checkSessions: async (ids) => {
+        checked.push(ids);
+        return new Set();
+      },
+      sessionCheckMs: 10,
+    });
+    const client = await open();
+    expect(await client.closed).toBe(4401);
+    expect(checked[0]).toEqual(["42"]);
+  });
+
   test("unsubscribed sockets get nothing and the channel goes idle", async () => {
     const { open, outbox, hub } = await rig();
     const channel = `order:${TOKEN}`;
@@ -384,6 +414,20 @@ describe("declarations", () => {
   });
   test("a token channel must say how the thing is looked up", () => {
     expect(() => defineChannel(orderFormat, { by: "token" } as never)).toThrow("exists(key)");
+  });
+  test("the identifier shape accepts letters, digits, dash and underscore only, bounded", () => {
+    const format = defineChannelFormat<{ x: unknown }>({
+      kind: "ref",
+      prefix: "ref:",
+      key: "identifier",
+      events: ["x"],
+    });
+    expect(format.parse("ref:ABC-1234")).toBe("ABC-1234");
+    expect(format.parse("ref:ab_c9")).toBe("ab_c9");
+    expect(format.parse("ref:")).toBeNull();
+    expect(format.parse("ref:a b")).toBeNull();
+    expect(format.parse("ref:a:b")).toBeNull();
+    expect(format.parse(`ref:${"a".repeat(65)}`)).toBeNull();
   });
   test("channel names are built and parsed by the same declaration", () => {
     expect(orderFormat.name(TOKEN)).toBe(`order:${TOKEN}`);
