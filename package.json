@@ -1,0 +1,17 @@
+{
+  "name": "th-kit",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Tropical Hub kit: declarative bases (queue, realtime, AI with tools and MCP, mail) with client SDKs and generators, in plain Bun.",
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "engines": { "bun": ">=1.4.5" },
+  "workspaces": ["packages/*", "examples/*"],
+  "scripts": {
+    "check": "tsc -b",
+    "test": "bun run --filter '*' test",
+    "lint": "oxlint packages examples scripts --deny-warnings",
+    "format:check": "bun fmt --check packages examples scripts",
+    "verify": "bun run check && bun run lint && bun run format:check && bun run test"
+  }
+}
