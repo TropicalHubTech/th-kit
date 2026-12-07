@@ -1,0 +1,49 @@
+{
+  "name": "@tropicalhub/kit-realtime",
+  "version": "0.1.0",
+  "description": "Declarative realtime channels over WebSocket: protocol, channel registry with authorization, hub for Bun.serve fed by an outbox.",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+ssh://git@github.com/TropicalHubTech/th-kit.git",
+    "directory": "packages/kit-realtime"
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "AGENTS.md",
+    "llms.txt",
+    "llms-full.txt",
+    "sql"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "import": "./dist/index.js"
+    },
+    "./protocol": {
+      "types": "./dist/protocol.d.ts",
+      "bun": "./src/protocol.ts",
+      "import": "./dist/protocol.js"
+    },
+    "./postgres": {
+      "types": "./dist/postgres.d.ts",
+      "bun": "./src/postgres.ts",
+      "import": "./dist/postgres.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "bun": "./src/testing.ts",
+      "import": "./dist/testing.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "restricted",
+    "registry": "https://npm.pkg.github.com"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "name": "@tropicalhub/kit-realtime-client",
+  "version": "0.1.0",
+  "description": "Framework-free realtime client: one socket, reconnect with backoff, resume, polling fallback, fakes.",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+ssh://git@github.com/TropicalHubTech/th-kit.git",
+    "directory": "packages/kit-realtime-client"
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "AGENTS.md",
+    "llms.txt",
+    "llms-full.txt"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "import": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "bun": "./src/testing.ts",
+      "import": "./dist/testing.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "restricted",
+    "registry": "https://npm.pkg.github.com"
+  },
+  "dependencies": {
+    "@tropicalhub/kit-realtime": "workspace:*"
+  }
+}

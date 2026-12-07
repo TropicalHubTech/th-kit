@@ -1,0 +1,3 @@
+{ "extends": "../tsconfig.base.json", "compilerOptions": { "rootDir": ".", "outDir": "dist", "composite": true, "noEmit": false, "emitDeclarationOnly": true, "lib": ["ESNext","DOM"], "jsx": "react-jsx" },
+  "include": ["."], "exclude": ["dist", "node_modules"],
+  "references": [{"path":"../packages/kit-tools"},{"path":"../packages/kit-ai"},{"path":"../packages/kit-mcp"},{"path":"../packages/kit-realtime"},{"path":"../packages/kit-realtime-client"},{"path":"../packages/kit-react"}] }

@@ -1,0 +1,169 @@
+import {
+  runTool,
+  type ToolContext,
+  type ToolDefinition,
+  type ToolFailure,
+} from "@tropicalhub/kit-tools";
+import { TOOL_RESULT_MAX_CHARS, toolResultText } from "./guard.ts";
+import { defaultPricing, estimateTokens, type Pricing } from "./pricing.ts";
+import {
+  AiProviderError,
+  MAYBE_CHARGED,
+  type AiErrorCode,
+  type AiProvider,
+  type ChatMessage,
+  type CompletionRequest,
+} from "./types.ts";
+
+// The tool-use loop, written once for every assistant. The model either answers or asks for tools; each ask is validated and
+// run by the base, the result goes back as data, and the model is called again, up to a FIXED number of calls and a FIXED
+// cost. Every call is paid and none is ever repeated: a failure ends the loop and says how much was (or may have been) spent.
+
+/** Tool asks the base honours in one model turn (the rest are ignored): a model that asks for fifty is misbehaving. */
+export const MAX_TOOL_CALLS_PER_STEP = 4;
+
+export interface ToolLoopInput {
+  provider: AiProvider;
+  request: CompletionRequest;
+  /** The tools the model may ask for (already restricted to the assistant's declared ones). */
+  tools: readonly ToolDefinition[];
+  toolContext: ToolContext;
+  /** Most model calls (a plain answer is one). The last call cannot ask for tools: one more ask is `step_limit`. */
+  maxSteps: number;
+  /** Most the whole loop may cost, in millionths of a dollar: the amount the ledger reserved. */
+  budgetMicros: number;
+  pricing?: Pricing;
+  signal?: AbortSignal | undefined;
+}
+
+export interface ToolRun {
+  name: string;
+  outcome: "ok" | ToolFailure | "unknown";
+  output?: unknown;
+}
+
+export interface LoopUsage {
+  /** Model calls made. */
+  steps: number;
+  inputTokens: number;
+  outputTokens: number;
+  /** What the calls cost (a call that may have run counts at its estimate). */
+  costMicros: number;
+  /** True when some usage was only estimated (the gateway did not report it). */
+  isEstimated: boolean;
+}
+
+export type ToolLoopResult =
+  | ({ ok: true; content: string; model: string; toolRuns: ToolRun[] } & LoopUsage)
+  | ({
+      ok: false;
+      reason: "provider" | "step_limit" | "budget";
+      providerCode?: AiErrorCode;
+      toolRuns: ToolRun[];
+    } & LoopUsage);
+
+/**
+ * What the ledger reserves for an answer of up to `maxSteps` calls: each call's prompt may have grown by the tool results, so
+ * every later call is estimated with room for `MAX_TOOL_CALLS_PER_STEP` full-size results. One step is the plain estimate.
+ */
+export function estimateLoopCostMicros(
+  model: string,
+  promptCharacters: number,
+  maxOutputTokens: number,
+  maxSteps: number,
+  pricing: Pricing = defaultPricing,
+): number {
+  let total = 0;
+  for (let step = 0; step < maxSteps; step++)
+    total += pricing.estimateCostMicros(
+      model,
+      promptCharacters + step * MAX_TOOL_CALLS_PER_STEP * TOOL_RESULT_MAX_CHARS,
+      maxOutputTokens,
+    );
+  return total;
+}
+
+const charactersOf = (request: CompletionRequest): number => {
+  let total = request.system.length;
+  for (const message of request.messages) total += message.content.length;
+  return total;
+};
+
+export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult> {
+  const { provider, tools, toolContext } = input;
+  const pricing = input.pricing ?? defaultPricing;
+  const byName = new Map(tools.map((tool) => [tool.name, tool]));
+  const messages: ChatMessage[] = [...input.request.messages];
+  const toolRuns: ToolRun[] = [];
+  const usage: LoopUsage = {
+    steps: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    costMicros: 0,
+    isEstimated: false,
+  };
+  // The prompt size is tracked as it grows instead of being re-summed every step.
+  let characters = charactersOf(input.request);
+
+  for (let step = 1; step <= input.maxSteps; step++) {
+    const request: CompletionRequest = { ...input.request, messages };
+    const estimate = pricing.estimateCostMicros(request.model, characters, request.maxOutputTokens);
+    if (usage.costMicros + estimate > input.budgetMicros)
+      return { ok: false, reason: "budget", toolRuns, ...usage };
+
+    usage.steps = step;
+    let completion;
+    try {
+      completion = await provider.complete(request, { signal: input.signal });
+    } catch (error) {
+      const code = error instanceof AiProviderError ? error.code : "unavailable";
+      if (MAYBE_CHARGED.includes(code)) {
+        usage.costMicros += estimate;
+        usage.isEstimated = true;
+      }
+      return { ok: false, reason: "provider", providerCode: code, toolRuns, ...usage };
+    }
+    const reported = completion.inputTokens !== null && completion.outputTokens !== null;
+    const inputTokens = completion.inputTokens ?? estimateTokens(characters);
+    const outputTokens = completion.outputTokens ?? request.maxOutputTokens;
+    usage.inputTokens += inputTokens;
+    usage.outputTokens += outputTokens;
+    usage.costMicros += reported
+      ? pricing.costMicros(request.model, inputTokens, outputTokens)
+      : estimate;
+    usage.isEstimated ||= !reported;
+
+    const asked = completion.toolCalls ?? [];
+    if (asked.length === 0)
+      return { ok: true, content: completion.content, model: completion.model, toolRuns, ...usage };
+    if (step === input.maxSteps) return { ok: false, reason: "step_limit", toolRuns, ...usage };
+
+    const honoured = asked.slice(0, MAX_TOOL_CALLS_PER_STEP);
+    messages.push({ role: "assistant", content: completion.content, toolCalls: honoured });
+    characters += completion.content.length;
+    for (const call of honoured) {
+      const tool = byName.get(call.name);
+      let content: string;
+      if (!tool) {
+        toolRuns.push({ name: call.name, outcome: "unknown" });
+        content = toolResultText(call.name, { error: "failed" });
+      } else {
+        const outcome = await runTool(tool, call.input, toolContext);
+        toolRuns.push(
+          outcome.ok
+            ? { name: tool.name, outcome: "ok", output: outcome.output }
+            : { name: tool.name, outcome: outcome.reason },
+        );
+        content = toolResultText(
+          tool.name,
+          outcome.ok ? { result: outcome.output } : { error: outcome.reason },
+        );
+        if (content.length > TOOL_RESULT_MAX_CHARS)
+          content = toolResultText(tool.name, { error: "bad_output" });
+      }
+      messages.push({ role: "tool", toolCallId: call.id, toolName: call.name, content });
+      characters += content.length;
+    }
+  }
+  return { ok: false, reason: "step_limit", toolRuns, ...usage };
+}

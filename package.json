@@ -2,16 +2,35 @@
   "name": "th-kit",
   "private": true,
   "version": "0.0.0",
-  "description": "Tropical Hub kit: declarative bases (queue, realtime, AI with tools and MCP, mail) with client SDKs and generators, in plain Bun.",
+  "description": "Tropical Hub kit: declarative bases (queue, realtime, AI with tools and MCP, mail) with client SDKs, in plain Bun.",
   "type": "module",
   "packageManager": "bun@1.4.5",
   "engines": { "bun": ">=1.4.5" },
-  "workspaces": ["packages/*", "examples/*"],
+  "workspaces": ["packages/*", "examples"],
   "scripts": {
-    "check": "tsc -b",
-    "test": "bun run --filter '*' test",
+    "build": "tsc -b",
+    "typecheck": "tsc -b && tsc -p tsconfig.check.json",
+    "test": "bun test packages examples",
+    "test:pg": "bun scripts/with-postgres.ts bun test packages examples",
     "lint": "oxlint packages examples scripts --deny-warnings",
-    "format:check": "bun fmt --check packages examples scripts",
-    "verify": "bun run check && bun run lint && bun run format:check && bun run test"
+    "format": "bun fmt packages examples scripts docs",
+    "format:check": "bun fmt --check packages examples scripts docs",
+    "size": "bun scripts/measure-size.ts",
+    "bench": "bun scripts/bench.ts",
+    "docs:agents": "bun scripts/generate-agent-docs.ts",
+    "docs:check": "bun scripts/generate-agent-docs.ts --check",
+    "check:generic": "bun scripts/check-generic.ts",
+    "verify:package": "bash scripts/verify-package.sh",
+    "changeset": "changeset",
+    "version-packages": "changeset version && bun scripts/sync-versions.ts && bun run docs:agents",
+    "verify": "bun run typecheck && bun run lint && bun run format:check && bun run check:generic && bun run docs:check && bun run test:pg && bun run size"
+  },
+  "devDependencies": {
+    "@changesets/cli": "^2.29.0",
+    "@types/bun": "^1.4.4",
+    "@types/react": "^19.3.0",
+    "oxlint": "^1.80.0",
+    "react": "19.2.0",
+    "typescript": "~6.0.2"
   }
 }

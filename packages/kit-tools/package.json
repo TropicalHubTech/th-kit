@@ -1,0 +1,33 @@
+{
+  "name": "@tropicalhub/kit-tools",
+  "version": "0.1.0",
+  "description": "Tool declaration shared by the AI loop and the MCP server: defineTool, registry, runTool, JSON-schema check.",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+ssh://git@github.com/TropicalHubTech/th-kit.git",
+    "directory": "packages/kit-tools"
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "AGENTS.md",
+    "llms.txt",
+    "llms-full.txt"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "restricted",
+    "registry": "https://npm.pkg.github.com"
+  }
+}

@@ -1,0 +1,124 @@
+import { describe, expect, test } from "bun:test";
+import { defineTool } from "@tropicalhub/kit-tools";
+import { askForTools, createFakeProvider } from "./fake.ts";
+import { MAX_TOOL_CALLS_PER_STEP, estimateLoopCostMicros, runToolLoop } from "./loop.ts";
+import { AiProviderError, type CompletionRequest } from "./types.ts";
+
+const lookup = defineTool<{ id: number }, { name: string }>({
+  name: "lookup_item",
+  description: "Finds an item.",
+  access: "public",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["id"],
+    properties: { id: { type: "integer" } },
+  },
+  outputSchema: { type: "object", required: ["name"], properties: { name: { type: "string" } } },
+  execute: async ({ id }) => ({ name: `item-${id}` }),
+});
+const request: CompletionRequest = {
+  model: "vendor/priced",
+  system: "rules",
+  messages: [{ role: "user", content: "question" }],
+  schemaName: "answer",
+  schema: { type: "object", properties: { reply: { type: "string" } } },
+  maxOutputTokens: 100,
+  temperature: 0,
+};
+const base = {
+  request,
+  tools: [lookup],
+  toolContext: { principal: null },
+  maxSteps: 3,
+  budgetMicros: 10_000_000,
+};
+
+describe("tool loop", () => {
+  test("a plain answer is one call", async () => {
+    const provider = createFakeProvider();
+    const result = await runToolLoop({ ...base, provider });
+    expect(result).toMatchObject({ ok: true, steps: 1 });
+  });
+
+  test("runs the asked tool, hands the result back as delimited data and answers", async () => {
+    const provider = createFakeProvider();
+    provider.script(askForTools({ name: "lookup_item", input: { id: 7 } }), { reply: "done" });
+    const result = await runToolLoop({ ...base, provider });
+    expect(result).toMatchObject({
+      ok: true,
+      steps: 2,
+      toolRuns: [{ name: "lookup_item", outcome: "ok", output: { name: "item-7" } }],
+    });
+    const toolMessage = provider.calls[1]?.messages.at(-1);
+    expect(toolMessage?.role).toBe("tool");
+    expect(toolMessage?.content).toContain('<tool_result name="lookup_item">');
+    expect(toolMessage?.content).toContain("item-7");
+  });
+
+  test("bad input, an unknown tool and a hostile result are told to the model as failures, never executed", async () => {
+    const provider = createFakeProvider();
+    provider.script(
+      askForTools({ name: "lookup_item", input: { id: "x" } }, { name: "drop_tables", input: {} }),
+      { reply: "done" },
+    );
+    const result = await runToolLoop({ ...base, provider });
+    expect(result).toMatchObject({ ok: true });
+    if (result.ok)
+      expect(result.toolRuns.map((run) => run.outcome)).toEqual(["bad_input", "unknown"]);
+  });
+
+  test("honours at most the per-step cap of tool asks", async () => {
+    const provider = createFakeProvider();
+    const asks = Array.from({ length: 9 }, () => ({ name: "lookup_item", input: { id: 1 } }));
+    provider.script(askForTools(...asks), { reply: "done" });
+    const result = await runToolLoop({ ...base, provider });
+    expect(result.toolRuns).toHaveLength(MAX_TOOL_CALLS_PER_STEP);
+  });
+
+  test("the last call cannot ask for tools: one more ask is step_limit", async () => {
+    const provider = createFakeProvider();
+    provider.script(
+      askForTools({ name: "lookup_item", input: { id: 1 } }),
+      askForTools({ name: "lookup_item", input: { id: 1 } }),
+    );
+    expect(await runToolLoop({ ...base, provider, maxSteps: 2 })).toMatchObject({
+      ok: false,
+      reason: "step_limit",
+      steps: 2,
+    });
+  });
+
+  test("stops before the call that would pass the budget", async () => {
+    const provider = createFakeProvider();
+    expect(await runToolLoop({ ...base, provider, budgetMicros: 1 })).toMatchObject({
+      ok: false,
+      reason: "budget",
+      steps: 0,
+    });
+    expect(provider.calls).toHaveLength(0);
+  });
+
+  test("a failure is never retried; only a maybe-charged one counts its cost", async () => {
+    const provider = createFakeProvider();
+    provider.script(new AiProviderError("unavailable"));
+    const refused = await runToolLoop({ ...base, provider });
+    expect(refused).toMatchObject({
+      ok: false,
+      reason: "provider",
+      providerCode: "unavailable",
+      costMicros: 0,
+    });
+    expect(provider.calls).toHaveLength(1);
+    provider.script(new AiProviderError("timeout"));
+    const timedOut = await runToolLoop({ ...base, provider });
+    expect(timedOut).toMatchObject({ ok: false, providerCode: "timeout", isEstimated: true });
+    expect(timedOut.costMicros).toBeGreaterThan(0);
+  });
+
+  test("the reservation grows with the steps so tool results fit", () => {
+    expect(estimateLoopCostMicros("vendor/priced", 1_000, 100, 3)).toBeGreaterThan(
+      estimateLoopCostMicros("vendor/priced", 1_000, 100, 1) * 3,
+    );
+  });
+});

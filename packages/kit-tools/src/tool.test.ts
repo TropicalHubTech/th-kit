@@ -1,0 +1,130 @@
+import { describe, expect, test } from "bun:test";
+import {
+  checkSchema,
+  createToolRegistry,
+  defineTool,
+  isValid,
+  runTool,
+  type ToolContext,
+} from "./index.ts";
+
+const echo = defineTool<{ text: string }, { text: string }>({
+  name: "echo_text",
+  description: "Repeats the text.",
+  access: "public",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["text"],
+    properties: { text: { type: "string", maxLength: 10 } },
+  },
+  outputSchema: { type: "object", required: ["text"], properties: { text: { type: "string" } } },
+  execute: async (input) => ({ text: input.text }),
+});
+const secret = defineTool<Record<string, never>, { ok: boolean }>({
+  name: "read_secret",
+  description: "Needs a person.",
+  access: "authenticated",
+  inputSchema: { type: "object", additionalProperties: false },
+  outputSchema: { type: "object", required: ["ok"], properties: { ok: { type: "boolean" } } },
+  execute: async () => ({ ok: true }),
+});
+const anonymous: ToolContext = { principal: null };
+
+describe("runTool", () => {
+  test("runs a valid call", async () => {
+    expect(await runTool(echo, { text: "hi" }, anonymous)).toEqual({
+      ok: true,
+      output: { text: "hi" },
+    });
+  });
+  test("refuses an anonymous call to an authenticated tool before running it", async () => {
+    expect(await runTool(secret, {}, anonymous)).toEqual({ ok: false, reason: "forbidden" });
+    expect(await runTool(secret, {}, { principal: "u1" })).toEqual({
+      ok: true,
+      output: { ok: true },
+    });
+  });
+  test("refuses bad input, extra fields included, and explains only on request", async () => {
+    expect(await runTool(echo, { text: "hi", extra: 1 }, anonymous)).toEqual({
+      ok: false,
+      reason: "bad_input",
+    });
+    const explained = await runTool(echo, { text: "far too long text" }, anonymous, {
+      explain: true,
+    });
+    expect(explained).toEqual({ ok: false, reason: "bad_input", problems: ["$.text: too long"] });
+  });
+  test("a throwing tool and an output that breaks the schema both fail without leaking the cause", async () => {
+    const boom = {
+      ...echo,
+      execute: async () => {
+        throw new Error("db password is hunter2");
+      },
+    };
+    expect(await runTool(boom, { text: "x" }, anonymous)).toEqual({ ok: false, reason: "failed" });
+    const wrong = { ...echo, execute: async () => ({ text: 5 }) };
+    expect(await runTool(wrong, { text: "x" }, anonymous)).toEqual({
+      ok: false,
+      reason: "bad_output",
+    });
+  });
+});
+
+describe("defineTool and registry", () => {
+  test("an incomplete declaration throws with the fix", () => {
+    const base = {
+      name: "ok_tool",
+      description: "d",
+      access: "public",
+      inputSchema: { type: "object", additionalProperties: false },
+      outputSchema: { type: "object" },
+      execute: async () => ({}),
+    } as const;
+    expect(() => defineTool({ ...base, name: "Bad Name" })).toThrow("snake_case");
+    expect(() => defineTool({ ...base, description: " " })).toThrow("description");
+    expect(() => defineTool({ ...base, inputSchema: { type: "object" } })).toThrow(
+      "additionalProperties",
+    );
+    expect(() => defineTool({ ...base, access: "everyone" as never })).toThrow("access");
+  });
+  test("two tools with one name stop the boot", () => {
+    expect(() => createToolRegistry([echo, echo])).toThrow('"echo_text" is declared twice');
+  });
+  test("specs expose only what the model may read", () => {
+    const registry = createToolRegistry([echo, secret]);
+    expect(registry.specs(["echo_text"])).toEqual([
+      {
+        name: "echo_text",
+        description: "Repeats the text.",
+        inputSchema: echo.inputSchema as Record<string, unknown>,
+      },
+    ]);
+  });
+});
+
+describe("schema", () => {
+  test("isValid and checkSchema agree", () => {
+    const schema = {
+      type: "object",
+      required: ["a"],
+      additionalProperties: false,
+      properties: {
+        a: { type: ["integer", "null"] },
+        b: { type: "array", items: { enum: ["x", "y"] }, maxItems: 2 },
+      },
+    } as const;
+    for (const value of [
+      { a: 1 },
+      { a: null, b: ["x"] },
+      {},
+      { a: 1.5 },
+      { a: 1, c: 1 },
+      { a: 1, b: ["z"] },
+      { a: 1, b: ["x", "y", "x"] },
+      "text",
+      null,
+    ])
+      expect(isValid(schema, value)).toBe(checkSchema(schema, value).length === 0);
+  });
+});

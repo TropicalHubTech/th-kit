@@ -1,0 +1,40 @@
+{
+  "name": "@tropicalhub/kit-react",
+  "version": "0.1.0",
+  "description": "React hooks over the kit realtime client.",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+ssh://git@github.com/TropicalHubTech/th-kit.git",
+    "directory": "packages/kit-react"
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "AGENTS.md",
+    "llms.txt",
+    "llms-full.txt"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "restricted",
+    "registry": "https://npm.pkg.github.com"
+  },
+  "dependencies": {
+    "@tropicalhub/kit-realtime": "workspace:*",
+    "@tropicalhub/kit-realtime-client": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "^19"
+  }
+}

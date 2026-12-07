@@ -13,7 +13,9 @@
     "skipLibCheck": true,
     "declaration": true,
     "composite": true,
-    "noEmit": false,
-    "emitDeclarationOnly": true
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true
   }
 }
