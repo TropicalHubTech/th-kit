@@ -28,16 +28,21 @@ import { createChannelRegistry } from "@tropicalhubtech/kit-realtime";
 import { defineChannelFormat } from "@tropicalhubtech/kit-realtime/protocol";
 import { createRealtimeClient } from "@tropicalhubtech/kit-realtime-client";
 import { RealtimeProvider } from "@tropicalhubtech/kit-react";
-for (const value of [defineTool, defineAssistant, createMcpServer, createChannelRegistry, defineChannelFormat, createRealtimeClient, RealtimeProvider]) {
+import { defineJob } from "@tropicalhubtech/kit-queue";
+import { createPostgresDriver } from "@tropicalhubtech/kit-queue/postgres";
+import { defineMailTemplate } from "@tropicalhubtech/kit-mail";
+import { createMailer } from "@tropicalhubtech/kit-mail/queue";
+for (const value of [defineTool, defineAssistant, createMcpServer, createChannelRegistry, defineChannelFormat, createRealtimeClient, RealtimeProvider, defineJob, createPostgresDriver, defineMailTemplate, createMailer]) {
   if (typeof value !== "function") throw new Error("export missing");
 }
 console.log("verify-package: all exports resolve from the tarballs");
 TS
 bun check.ts
-for pkg in kit-ai kit-realtime kit-tools kit-mcp kit-react kit-realtime-client; do
+for pkg in kit-ai kit-realtime kit-tools kit-mcp kit-react kit-realtime-client kit-queue kit-mail; do
   test -f "node_modules/@tropicalhubtech/$pkg/AGENTS.md" || { echo "missing AGENTS.md in $pkg"; exit 1; }
   test -f "node_modules/@tropicalhubtech/$pkg/llms.txt" || { echo "missing llms.txt in $pkg"; exit 1; }
 done
 test -f node_modules/@tropicalhubtech/kit-ai/sql/ai-ledger.sql
 test -f node_modules/@tropicalhubtech/kit-realtime/sql/realtime-outbox.sql
+test -f node_modules/@tropicalhubtech/kit-queue/sql/queue.sql
 echo "verify-package: ok"

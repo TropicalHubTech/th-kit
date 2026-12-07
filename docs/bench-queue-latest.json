@@ -1,0 +1,33 @@
+{
+  "postgres": "17.11",
+  "repeats": 3,
+  "rows": [
+    {
+      "workers": 1,
+      "slotsPerWorker": 8,
+      "backlog": 20000,
+      "jobsPerSecond": 1386,
+      "latencyRatePerSecond": 200,
+      "p50Ms": 3,
+      "p99Ms": 6
+    },
+    {
+      "workers": 4,
+      "slotsPerWorker": 8,
+      "backlog": 20000,
+      "jobsPerSecond": 4213,
+      "latencyRatePerSecond": 200,
+      "p50Ms": 3,
+      "p99Ms": 6
+    },
+    {
+      "workers": 16,
+      "slotsPerWorker": 8,
+      "backlog": 20000,
+      "jobsPerSecond": 4928,
+      "latencyRatePerSecond": 200,
+      "p50Ms": 4,
+      "p99Ms": 11
+    }
+  ]
+}

@@ -12,11 +12,29 @@
   "include": ["."],
   "exclude": ["dist", "node_modules"],
   "references": [
-    { "path": "../packages/kit-tools" },
-    { "path": "../packages/kit-ai" },
-    { "path": "../packages/kit-mcp" },
-    { "path": "../packages/kit-realtime" },
-    { "path": "../packages/kit-realtime-client" },
-    { "path": "../packages/kit-react" }
+    {
+      "path": "../packages/kit-tools"
+    },
+    {
+      "path": "../packages/kit-ai"
+    },
+    {
+      "path": "../packages/kit-mcp"
+    },
+    {
+      "path": "../packages/kit-realtime"
+    },
+    {
+      "path": "../packages/kit-realtime-client"
+    },
+    {
+      "path": "../packages/kit-react"
+    },
+    {
+      "path": "../packages/kit-queue"
+    },
+    {
+      "path": "../packages/kit-mail"
+    }
   ]
 }

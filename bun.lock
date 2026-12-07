@@ -20,7 +20,9 @@
       "name": "@tropicalhubtech/kit-examples",
       "dependencies": {
         "@tropicalhubtech/kit-ai": "workspace:*",
+        "@tropicalhubtech/kit-mail": "workspace:*",
         "@tropicalhubtech/kit-mcp": "workspace:*",
+        "@tropicalhubtech/kit-queue": "workspace:*",
         "@tropicalhubtech/kit-react": "workspace:*",
         "@tropicalhubtech/kit-realtime": "workspace:*",
         "@tropicalhubtech/kit-realtime-client": "workspace:*",
@@ -34,12 +36,23 @@
         "@tropicalhubtech/kit-tools": "workspace:*",
       },
     },
+    "packages/kit-mail": {
+      "name": "@tropicalhubtech/kit-mail",
+      "version": "0.1.0",
+      "dependencies": {
+        "@tropicalhubtech/kit-queue": "workspace:*",
+      },
+    },
     "packages/kit-mcp": {
       "name": "@tropicalhubtech/kit-mcp",
       "version": "0.1.0",
       "dependencies": {
         "@tropicalhubtech/kit-tools": "workspace:*",
       },
+    },
+    "packages/kit-queue": {
+      "name": "@tropicalhubtech/kit-queue",
+      "version": "0.1.0",
     },
     "packages/kit-react": {
       "name": "@tropicalhubtech/kit-react",
@@ -161,7 +174,11 @@
 
     "@tropicalhubtech/kit-examples": ["@tropicalhubtech/kit-examples@workspace:examples"],
 
+    "@tropicalhubtech/kit-mail": ["@tropicalhubtech/kit-mail@workspace:packages/kit-mail"],
+
     "@tropicalhubtech/kit-mcp": ["@tropicalhubtech/kit-mcp@workspace:packages/kit-mcp"],
+
+    "@tropicalhubtech/kit-queue": ["@tropicalhubtech/kit-queue@workspace:packages/kit-queue"],
 
     "@tropicalhubtech/kit-react": ["@tropicalhubtech/kit-react@workspace:packages/kit-react"],
 

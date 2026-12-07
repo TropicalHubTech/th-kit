@@ -95,7 +95,7 @@ Outro job é outro `defineJob`; outra fila é só um nome novo em `queues`; outr
 - `const consoleLogger: QueueLogger`: One JSON line per event on the console.
 - `function createFakeClock(start: Date`
 - `function createJobRegistry(jobs: readonly JobDefinition<unknown, unknown>[]): JobRegistry`: The set of jobs a process handles.
-- `function createMemoryQueue(`: The fake driver: same semantics as Postgres (guarded state changes, idempotency, leases), in memory, driven by a clock.
+- `function createMemoryQueue(options:`: The fake driver: same semantics as Postgres (guarded state changes, idempotency, leases), in memory, driven by a clock.
 - `function createRecurringScheduler(options:`: Every process schedules the same entries.
 - `function createWorker(options: WorkerOptions): Worker`: Builds a worker.
 - `interface CronSchedule`
@@ -122,7 +122,7 @@ Outro job é outro `defineJob`; outra fila é só um nome novo em `queues`; outr
 - `type LogKey`
 - `interface MemoryQueue extends QueueDriver`
 - `interface NewJob`
-- `function nextCronTime(`: The first fire time strictly after `after`, on a minute boundary, in `timeZone` (default UTC).
+- `function nextCronTime(schedule: CronSchedule | string, after: Date, timeZone`: The first fire time strictly after `after`, on a minute boundary, in `timeZone` (default UTC).
 - `function parseCron(expression: string): CronSchedule`
 - `type PayloadSchema<P>`: A zod-style object with `parse`, or a plain function.
 - `class PermanentJobError extends Error`: The job can never succeed by trying again (bad data, a rejected address): it goes straight to the dead state.

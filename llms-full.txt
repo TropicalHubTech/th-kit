@@ -192,6 +192,142 @@ Persona, ferramentas do seu domínio, textos para o cliente e a fila/canal que e
 
 ---
 
+# @tropicalhubtech/kit-mail 0.1.0
+
+# @tropicalhubtech/kit-mail
+
+E-mail declarativo: interface de provedor com três drivers (HTTP compatível com Resend, encaminhador SMTP de desenvolvimento, fake em memória), `defineMailTemplate` com registro validado na subida, layout responsivo com estilos em linha e gêmeo em texto puro, lista de supressão, cabeçalhos de descadastro e um `Mailer` que enfileira o envio pelo `kit-queue`. Sem texto de produto: modelos, marca e idioma são de quem consome.
+
+## Provedor
+
+```ts
+interface MailProvider {
+  name: string;
+  send(message: MailMessage): Promise<SendResult>;
+}
+// MailMessage: { to, from, subject, html, text, replyTo?, headers?, tags?, attachments?, idempotencyKey? }
+```
+
+- `createResendProvider({ apiKey, baseUrl?, fetch?, timeoutMs? })`: `fetch` puro, qualquer API compatível com Resend. `idempotencyKey` vira o cabeçalho `idempotency-key`, `tags` viram `[{ name, value }]`.
+- `createDevProvider({ smtp: "localhost:1025", outboxDir? })`: TCP do Bun, sem dependência, só aceita host de loopback; com `outboxDir` guarda `.html`, `.txt` e `.json` de cada mensagem. Sem nenhum dos dois falha na subida.
+- `createFakeMailProvider()`: guarda em `sent`, repete o resultado para a mesma chave de idempotência como um provedor real, `attempts` mostra cada chamada, `failNextWith` e `failAllWith` roteirizam falhas. A fake é obrigatória nos testes e nunca vai a ambiente publicado.
+
+Erro de entrega é tipado: `MailDeliveryError` com `kind: "retryable" | "permanent"`, `status` e `retryAfterMs`. Rede, 408, 409, 425, 429 e 5xx são `retryable` (o `Retry-After` do provedor é respeitado, com teto de 1 hora); 4xx e chave inválida são `permanent`. A mensagem leva só um código e o status, nunca o corpo da resposta, que pode repetir o endereço.
+
+## Declarar um modelo
+
+```ts
+const receipt = defineMailTemplate<{ orderNumber: string; link: string }>({
+  key: "receipt",
+  subject: ({ orderNumber }) => `Receipt for ${orderNumber}`,
+  requiredProps: ["orderNumber", "link"], // faltou algum: recusado antes de enfileirar, dizendo quais
+  render: ({ orderNumber, link }) =>
+    mailLayout({
+      title: "Receipt",
+      lang: "en",
+      blocks: [
+        { type: "heading", text: orderNumber },
+        { type: "button", label: "Open", url: link },
+      ],
+    }),
+  optOut: false, // true: marketing, consulta supressão e leva descadastro
+});
+```
+
+`mailLayout({ title, lang, preheader?, brand?, blocks, theme? })` devolve `{ html, text }` a partir dos mesmos blocos (`heading`, `paragraph`, `button`, `list`, `code`, `divider`, `note`), então os dois nunca divergem. Todo texto é escapado, só links `http`, `https` e `mailto` passam, `lang` é obrigatório, as cores padrão têm contraste alto e o tema é parcial. Assunto com quebra de linha (injeção de cabeçalho) e modelo sem o gêmeo em texto são recusados. `createMailRegistry` rejeita chave duplicada.
+
+## Enviar pela fila
+
+```ts
+import { createMailer } from "@tropicalhubtech/kit-mail/queue";
+const mailer = createMailer({
+  provider,
+  from: "Shop <noreply@example.com>",
+  templates: [receipt, promo],
+  suppression,
+  unsubscribeUrl: ({ address, category }) => link,
+  onOutcome,
+});
+const worker = createWorker({ driver, jobs: [mailer.job], queues: { mail: 4 } });
+await mailer.enqueue(store, {
+  template: "receipt",
+  to,
+  props,
+  idempotencyKey: `receipt:${orderId}`,
+});
+```
+
+- O job `mail.send` roda na fila `mail` (laço e pool próprios), até 5 tentativas com recuo; a chave de idempotência do provedor é a do enqueue ou `mail.send:<id do job>`, estável entre tentativas.
+- **Limpeza do payload:** o job é `sensitivePayload`; as props (um código de login, um link de redefinição) ficam enquanto uma nova tentativa pode precisar delas e são apagadas quando o e-mail sai ou morre. Um job morto não pode ser reenviado por operador, porque o conteúdo já foi apagado; enfileire de novo.
+- Endereço inválido, duplicado ou do domínio reservado `.invalid` (conta anonimizada) é descartado; sem destinatário usável o job termina como `skipped`, não como falha.
+- Modelo `optOut`: consulta `suppression.isSuppressed(address, { template, category })`, leva um destinatário por job (o link de descadastro é pessoal) e os cabeçalhos `List-Unsubscribe` e `List-Unsubscribe-Post` a partir de `unsubscribeUrl` (https obrigatório). `createUnsubscribeSigner(secret)` assina e verifica o token (HMAC-SHA256, não expira); a página e a tabela de supressão são do projeto. `createMemorySuppressionList()` serve aos testes.
+- `onOutcome` recebe o resultado tipado: `sent` (com `id` e provedor), `skipped` (`no_deliverable_recipient` ou `suppressed`), `retrying` ou `dead`. `mailer.deliver(payload, key)` roda a entrega sem fila, para testes e scripts.
+
+## A segunda feature
+
+Outro e-mail é outro `defineMailTemplate` na lista `templates`; outro fornecedor é outro objeto `MailProvider`. O `Mailer` não é editado.
+
+## Referência das exportações
+
+<!-- exports:start (generated by `bun run docs:agents`, do not edit) -->
+
+### `@tropicalhubtech/kit-mail`
+
+- `function bareAddress(address: string): string`: The bare address inside `"Name <a@b>"`.
+- `function classifyHttpStatus(status: number):`: HTTP status to retry decision, shared by HTTP providers.
+- `function createDevProvider(options: DevProviderOptions): MailProvider`: Development driver: nothing leaves the machine.
+- `function createFakeMailProvider(): FakeMailProvider`: Test driver: keeps every message in memory, never touches the network.
+- `function createMailRegistry(templates: readonly MailTemplate<never>[]): MailRegistry`: The templates a process can send.
+- `function createMemorySuppressionList(): SuppressionList &`: An in-memory list for tests.
+- `function createResendProvider(options: ResendOptions): MailProvider`: Resend (and any Resend-compatible API) through `fetch`: no SDK.
+- `function createUnsubscribeSigner(secret: string): UnsubscribeSigner`: Signs and verifies unsubscribe tokens (HMAC-SHA256, payload `{ e: address, c: category }` in base64url) with a secret of at least 16 characters.
+- `const DEFAULT_MAIL_THEME: MailTheme`: Neutral, high-contrast defaults (text on surface above 12:1, button text above 7:1).
+- `function defineMailTemplate<P extends Record<string, unknown>>(`: Declares a mail template, validated at boot: `defineMailTemplate({ key: "welcome", subject: "Welcome", requiredProps: ["name"], render: ({ name }) => layout(...) })`.
+- `interface DevProviderOptions`
+- `function escapeHtml(value: string): string`
+- `interface FakeMailProvider extends MailProvider`
+- `function isPlausibleAddress(address: string): boolean`: A deliberately small check (one `@`, a dot in the domain, no spaces or angle brackets): the provider has the final say.
+- `type MailBlock`
+- `class MailDeclarationError extends Error`: A wrong declaration, found at boot.
+- `class MailDeliveryError extends Error`: Delivery failure, typed for the worker: `retryable` (network, rate limit, provider 5xx) is worth another attempt; `permanent` (rejected address, invalid key, malformed message) never will be.
+- `type MailDeliveryErrorKind`
+- `function mailLayout(input: MailLayoutInput):`: Builds the html and its plain-text twin from the same blocks, so the two can never drift apart.
+- `interface MailLayoutInput`
+- `interface MailMessage`: One message ready for the wire.
+- `interface MailProvider`
+- `interface MailRegistry`
+- `interface MailTemplate<P extends Record<string, unknown>`
+- `class MailTemplateError extends Error`: A template was given the wrong props or produced an unsendable mail.
+- `interface MailTemplateSpec<P extends Record<string, unknown>>`
+- `interface MailTheme`
+- `const NO_SUPPRESSIONS: SuppressionList`
+- `function parseRetryAfter(header: string | null, now`: "120" (seconds) or an HTTP date to milliseconds, capped so a hostile header cannot park a job for days.
+- `function parseSmtpTarget(value: string): SmtpTarget`: `"localhost:1025"` to a target.
+- `const recipientsOf`
+- `interface RenderedMail`
+- `interface ResendOptions`
+- `function safeUrl(value: string): string`: Only http(s) and mailto links are allowed in a mail; anything else (javascript:, data:) throws.
+- `interface SendResult`
+- `async function sendViaSmtp(`: Sends one message and resolves when the server accepted it (250 after DATA).
+- `interface SmtpTarget`
+- `interface SuppressionList`: Who asked not to receive a category.
+- `interface UnsubscribeClaims`
+- `function unsubscribeHeaders(url: string): Record<string, string>`: The two headers for one-click unsubscribe.
+- `interface UnsubscribeSigner`
+
+### `@tropicalhubtech/kit-mail/queue`
+
+- `function createMailer(options: MailerOptions): Mailer`
+- `interface Mailer`
+- `interface MailerOptions`
+- `interface MailPayload`
+- `type MailResult`
+- `interface SendMailInput`
+
+<!-- exports:end -->
+
+---
+
 # @tropicalhubtech/kit-mcp 0.1.0
 
 # @tropicalhubtech/kit-mcp
@@ -276,8 +412,12 @@ const sendReceipt = defineJob({
   backoff: { baseMs: 1_000, maxMs: 60_000 },
   timeoutMs: 30_000,
   sensitivePayload: true, // payload apagado ao chegar a um estado final
-  handler: async ({ payload, signal, db, attempt }) => { /* ... */ },
-  onOutcome: (outcome) => { /* succeeded (com result) | retrying | dead */ },
+  handler: async ({ payload, signal, db, attempt }) => {
+    /* ... */
+  },
+  onOutcome: (outcome) => {
+    /* succeeded (com result) | retrying | dead */
+  },
 });
 ```
 
@@ -286,9 +426,16 @@ Chamada paga ou externa que não pode rodar duas vezes: deixe `attempts` em 1. F
 ## Enfileirar
 
 ```ts
-await enqueue(store, sendReceipt, { orderId }, { idempotencyKey: `receipt:${orderId}`, runAt, priority });
+await enqueue(
+  store,
+  sendReceipt,
+  { orderId },
+  { idempotencyKey: `receipt:${orderId}`, runAt, priority },
+);
 // dentro da transação da mudança: o job existe exatamente quando ela confirmou
-await sql.begin(async (tx) => { /* ... */ await enqueueJob(fromBunSql(tx), sendReceipt, { orderId }); });
+await sql.begin(async (tx) => {
+  /* ... */ await enqueueJob(fromBunSql(tx), sendReceipt, { orderId });
+});
 ```
 
 Mesma chave na mesma fila nunca enfileira duas vezes. Payload que não passa no esquema nunca chega à tabela.
@@ -300,10 +447,19 @@ const worker = createWorker({
   driver: createPostgresDriver({ url: DATABASE_URL }), // um pool por fila (concorrência + 1) e um de sistema
   jobs: [sendReceipt, buildReport],
   queues: { default: 4, external: 2 }, // fila lenta nunca tira conexão da default
-  recurring: [defineRecurring({ name: "nightly", job: buildReport, cron: "0 3 * * *", timeZone: "America/Sao_Paulo", payload: {} })],
+  recurring: [
+    defineRecurring({
+      name: "nightly",
+      job: buildReport,
+      cron: "0 3 * * *",
+      timeZone: "America/Sao_Paulo",
+      payload: {},
+    }),
+  ],
   retention: { succeededDays: 7, failedDays: 30 },
   log: consoleLogger,
-  onOutcome, onError,
+  onOutcome,
+  onError,
 });
 await worker.start(); // SIGTERM: await worker.stop() (drena, depois solta o que sobrou)
 ```
@@ -338,7 +494,7 @@ Outro job é outro `defineJob`; outra fila é só um nome novo em `queues`; outr
 - `const consoleLogger: QueueLogger`: One JSON line per event on the console.
 - `function createFakeClock(start: Date`
 - `function createJobRegistry(jobs: readonly JobDefinition<unknown, unknown>[]): JobRegistry`: The set of jobs a process handles.
-- `function createMemoryQueue(`: The fake driver: same semantics as Postgres (guarded state changes, idempotency, leases), in memory, driven by a clock.
+- `function createMemoryQueue(options:`: The fake driver: same semantics as Postgres (guarded state changes, idempotency, leases), in memory, driven by a clock.
 - `function createRecurringScheduler(options:`: Every process schedules the same entries.
 - `function createWorker(options: WorkerOptions): Worker`: Builds a worker.
 - `interface CronSchedule`
@@ -365,7 +521,7 @@ Outro job é outro `defineJob`; outra fila é só um nome novo em `queues`; outr
 - `type LogKey`
 - `interface MemoryQueue extends QueueDriver`
 - `interface NewJob`
-- `function nextCronTime(`: The first fire time strictly after `after`, on a minute boundary, in `timeZone` (default UTC).
+- `function nextCronTime(schedule: CronSchedule | string, after: Date, timeZone`: The first fire time strictly after `after`, on a minute boundary, in `timeZone` (default UTC).
 - `function parseCron(expression: string): CronSchedule`
 - `type PayloadSchema<P>`: A zod-style object with `parse`, or a plain function.
 - `class PermanentJobError extends Error`: The job can never succeed by trying again (bad data, a rejected address): it goes straight to the dead state.
@@ -806,7 +962,21 @@ sequenceDiagram
 
 ## Fora do kit
 
-Persona e textos para o cliente final, ferramentas do domínio, a tabela de mensagens, a fila e o painel de ligar e desligar ficam no projeto. A fila (`kit-queue`) e o e-mail (`kit-mail`) estão em `docs/next.md`.
+Persona e textos para o cliente final, ferramentas do domínio, a tabela de mensagens, o painel de ligar e desligar, os modelos de e-mail com marca e texto, e os tipos de job do negócio ficam no projeto. A fila e o e-mail são do kit (`kit-queue`, `kit-mail`): o projeto só declara jobs e modelos.
+
+## Fila e e-mail
+
+```mermaid
+flowchart LR
+  API[API: transação do projeto] -- enqueueJob na mesma transação --> J[(tabela jobs)]
+  J -- NOTIFY jobs --> W[kit-queue: worker]
+  W -- um laço e um pool por fila --> H[handlers declarados com defineJob]
+  H -- mail.send --> M[kit-mail: Mailer]
+  M --> P[provedor: Resend, SMTP de dev ou fake]
+  H -- outcome tipado --> O[(outbox do kit-realtime)]
+```
+
+A requisição grava o job na mesma transação da mudança. O worker reivindica com `FOR UPDATE SKIP LOCKED` (um comando por lote), renova a lease por batimento, recua com jitter e solta o que sobrou ao desligar. Chamada paga ou externa fica em fila própria, com `attempts: 1`. O e-mail é um job comum: o `Mailer` renderiza o modelo declarado, aplica supressão e descadastro e apaga as props sensíveis do payload quando o envio termina. Medidas em `docs/performance.md`.
 
 ---
 
@@ -865,7 +1035,9 @@ Na raiz da Meigana, `bunfig.toml`:
   "dependencies": {
     "@tropicalhubtech/kit-tools": "^0.1.0",
     "@tropicalhubtech/kit-ai": "^0.1.0",
-    "@tropicalhubtech/kit-realtime": "^0.1.0"
+    "@tropicalhubtech/kit-realtime": "^0.1.0",
+    "@tropicalhubtech/kit-queue": "^0.1.0",
+    "@tropicalhubtech/kit-mail": "^0.1.0"
   }
 }
 ```
@@ -876,12 +1048,12 @@ Escopo: o GitHub Packages exige que o escopo do npm seja igual ao dono (minúscu
 
 ## 2. IA (`packages/ai` da Meigana)
 
-| Hoje na Meigana                    | Passa a ser                                                                             |
-| ---------------------------------- | --------------------------------------------------------------------------------------- |
+| Hoje na Meigana                    | Passa a ser                                                                                 |
+| ---------------------------------- | ------------------------------------------------------------------------------------------- |
 | provedor, gateway, falso           | `@tropicalhubtech/kit-ai` (`createGatewayProvider`, `createFakeProvider`, `loadAiProvider`) |
-| preços e custo em micro-dólares    | `createPricing`                                                                         |
+| preços e custo em micro-dólares    | `createPricing`                                                                             |
 | livro de custo no Postgres         | `createPostgresLedger` (`@tropicalhubtech/kit-ai/postgres`) + `sql/ai-ledger.sql`           |
-| laço de ferramentas, defesas, tags | `defineAssistant` + `answer()`                                                          |
+| laço de ferramentas, defesas, tags | `defineAssistant` + `answer()`                                                              |
 | suíte de abuso                     | `runAbuseSuite` de `@tropicalhubtech/kit-ai/testing`                                        |
 
 Passos:
@@ -899,54 +1071,79 @@ Fica na Meigana: persona, textos, tabela de mensagens do chat, painel `/admin/as
 
 | Hoje na Meigana                                                   | Passa a ser                                                                                                                         |
 | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| arquivos de protocolo no pacote de contrato                       | `@tropicalhubtech/kit-realtime/protocol` (`defineChannelFormat`)                                                                        |
+| arquivos de protocolo no pacote de contrato                       | `@tropicalhubtech/kit-realtime/protocol` (`defineChannelFormat`)                                                                    |
 | canais, assinatura e autorização na API (`apps/api/src/realtime`) | `createChannelRegistry` + `defineChannel` (tipos de autorização `token`, `same_user`, `owner`, `owner_or_admin`, `admin`, `public`) |
 | hub, retomada, batimento, limites                                 | `createRealtimeHub` com `createPostgresOutbox`                                                                                      |
 | tabela `realtime_events` e gatilho                                | `sql/realtime-outbox.sql` (idempotente, mesma forma; não exige migração)                                                            |
-| `packages/client` (reconexão, retomada, polling)                  | `@tropicalhubtech/kit-realtime-client`                                                                                                  |
-| ganchos de React do `apps/web`                                    | `@tropicalhubtech/kit-react`                                                                                                            |
+| `packages/client` (reconexão, retomada, polling)                  | `@tropicalhubtech/kit-realtime-client`                                                                                              |
+| ganchos de React do `apps/web`                                    | `@tropicalhubtech/kit-react`                                                                                                        |
 
 Passos: declarar cada canal com `defineChannel` e a verificação de existência/dono como função (`sqlCheck` monta a consulta a partir de SQL); ligar o hub ao `Bun.serve` da API (`hub.upgrade` e `hub.websocket`); trocar `INSERT` no outbox por `appendEvent(tx, ...)` na mesma transação da mudança; no web, trocar o cliente interno por `createBrowserRealtimeClient` e os ganchos por `useChannel`/`useChannelEvents`. O teste de autorização por canal passa a ser `runChannelAuthorizationMatrix`.
 
-## 4. O que se apaga na Meigana ao final
+## 4. Fila (`packages/queue` e `apps/worker`)
 
-Somente depois de a suíte inteira passar com o kit: os módulos de provedor, laço, defesas e livro em `packages/ai`; os arquivos de protocolo de tempo real no contrato e o hub em `apps/api/src/realtime`; o `packages/client`; os ganchos de tempo real do `apps/web`. A fila (`packages/queue`) e o e-mail **não** saem: ver `docs/next.md`.
+| Hoje na Meigana                                                                                                                                                              | Passa a ser                                                                                                                                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enqueueJob` e `enqueueKind` em `packages/queue`                                                                                                                             | `enqueue(store, job, payload, opts)` e, dentro de transação, `enqueueJob(fromBunSql(tx), job, payload)` (`@tropicalhubtech/kit-queue/postgres`)                                   |
+| `JobDefinition` + `JobRegistry` em `apps/worker/src/queue/types.ts`                                                                                                          | `defineJob({ kind, queue, schema, handler, attempts, backoff, timeoutMs, sensitivePayload, onOutcome })` + `createWorker({ jobs })` (o registro é montado e validado dentro dele) |
+| `retry: { baseDelayMs, maxDelayMs }` (ausente = uma tentativa)                                                                                                               | `attempts` (padrão 1 = nunca repetido) e `backoff: { baseMs, maxMs }`                                                                                                             |
+| `JOB_MAX_ATTEMPTS`, `JOB_QUEUE_OF` no contrato                                                                                                                               | o próprio `defineJob` (`attempts`, `queue`); o tipo do payload vem do `schema`                                                                                                    |
+| `store.ts` (`claimJob`, `renewLease`, `completeJob`, `requeueJob`, `failJob`, `releaseJob`, `recoverStaleJobs`, `retryDeadJob`, `countUnhandledQueued`, `purgeFinishedJobs`) | `createPostgresStore(db)` (mesmos comandos guardados por `locked_by` e `status`)                                                                                                  |
+| `QueueRunner` (`runner.ts`) e `Worker` (`worker.ts`)                                                                                                                         | `createWorker` (um laço e um pool de `concorrência + 1` por fila, mais um pool de sistema)                                                                                        |
+| `QUEUE_CONCURRENCY`, `TIMING`                                                                                                                                                | opções `queues: { default: 4, mail: 4, external: 4, ai: 2, exports: 1 }` e `timing`                                                                                               |
+| `cron/scheduler.ts` com `Bun.cron` e chave `cron:nome:minuto`                                                                                                                | `defineRecurring({ name, job, cron, timeZone: "America/Sao_Paulo", payload })` (chave `recurring:nome:tick`)                                                                      |
+| `PermanentJobError`, `RetryLaterError`, `setErrorReporter`                                                                                                                   | as duas classes vêm do kit; `reportError` vira a opção `onError` do worker                                                                                                        |
+| fila `ai` separada e chamada paga em uma tentativa                                                                                                                           | `queues: { ai: 2, external: 4 }` e `attempts: 1` (o padrão)                                                                                                                       |
 
-## 5. Ordem segura
+Passos:
+
+1. Rodar `sql/queue.sql` (idempotente). A tabela `jobs`, os índices e o gatilho `notify_job_enqueued` têm a mesma forma de hoje, então **não há migração de dados**; a coluna `updated_at` continua mantida pelo gatilho da Meigana.
+2. Conferir que cada `JOB_MAX_ATTEMPTS` do contrato é igual ao `attempts` do `defineJob` correspondente: o kit decide "volta para a fila" por `attempts < max_attempts` da linha (a Meigana decidia por `retry` declarado e `attempts < max_attempts`).
+3. Trocar um job por commit: declarar com `defineJob` ao lado do registro atual, mover o handler (o `context.db` é o pool da fila, o `signal` aborta por tempo, lease perdida e desligamento), apagar a entrada do registro antigo. Os nomes de chave de log (`job_succeeded`, `job_retry_scheduled`, `job_dead`, `lease_lost`...) foram mantidos, e agora são uma lista fixa (`LOG_KEYS`).
+4. Trocar o agendador: o kit calcula o próximo disparo sem `Bun.cron` e usa o instante exato do tick na chave. Na virada, instância antiga e nova usam chaves diferentes: faça o deploy fora da virada de minuto de uma rotina crítica, ou aceite um disparo duplicado uma única vez.
+5. Os `onOutcome` substituem o padrão "handler grava o resultado e depois empurra pelo tempo real": o evento tipado (`succeeded` com o resultado do handler, `retrying`, `dead`) sai depois do estado gravado.
+6. Substituir os testes de `queue.test.ts` que cobrem reivindicação, lease, recuo e desligamento por `runQueueConformance("postgres", setup)` (`@tropicalhubtech/kit-queue/testing`); ficam só os testes dos handlers.
+
+Melhorias que a troca traz sem mudar regra: reivindicação em lote (um comando para todos os slots livres), batimento que renova todas as leases em um comando, despertar que não se perde se o NOTIFY chega durante a reivindicação, tick de recorrente exato (sem arredondar), e as validações de subida (kind duplicado, fila sem job, batimento maior que metade da lease, cron e fuso inválidos).
+
+## 5. E-mail (`packages/mail`)
+
+| Hoje na Meigana                                                                                                     | Passa a ser                                                                                                                         |
+| ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `providers/types.ts` (`OutgoingMail`, `MailProvider`, `MailDeliveryError`, `classifyHttpStatus`, `parseRetryAfter`) | `MailMessage`, `MailProvider`, `MailDeliveryError` (agora com `kind`), as duas funções, em `@tropicalhubtech/kit-mail`              |
+| `providers/resend.ts`, `dev.ts`, `smtp.ts`, `mime.ts`                                                               | `createResendProvider`, `createDevProvider` (SMTP de loopback e pasta de saída), `buildMimeMessage` interno                         |
+| `providers/record.ts`                                                                                               | `createFakeMailProvider` (`sent`, `attempts`, `failNextWith`, `failAllWith`; repete o resultado para a mesma chave de idempotência) |
+| `deliver.ts` (descarta `.invalid`, supressão, cabeçalhos de descadastro, uma pessoa por e-mail de opt-out)          | `createMailer` de `@tropicalhubtech/kit-mail/queue` (`deliver` e o job `mail.send`)                                                 |
+| `unsubscribe.ts` (token HMAC, cabeçalhos, `SuppressionList`)                                                        | `createUnsubscribeSigner`, `unsubscribeHeaders`, `SuppressionList`                                                                  |
+| `registry.ts` e `templates/*`                                                                                       | **ficam**: cada modelo vira um `defineMailTemplate` cujo `render` chama o código atual                                              |
+
+O que fica na Meigana: os modelos e seus textos, `blocks.ts`, `inline-css.ts`, `tokens.ts`, `styles.ts` (a marca), os tipos de job de e-mail e os handlers, o `/cancelar-inscricao` (página e API) e a tabela `mail_suppressions` com `addSuppression`, `removeSuppression` e `isAddressSuppressed`.
+
+Passos:
+
+1. Criar o `Mailer` com o provedor escolhido pela configuração atual (`createResendProvider` em produção, `createDevProvider({ smtp: "localhost:1025", outboxDir })` em desenvolvimento, `createFakeMailProvider` nos testes) e a lista de modelos. A lista de supressão é um adaptador de uma linha sobre `isAddressSuppressed` (a assinatura agora recebe `{ template, category }`).
+2. Token de descadastro: o formato é o mesmo da Meigana (`{ e, c }` em base64url mais HMAC-SHA256 com o mesmo segredo), então **links já enviados continuam válidos**. O resultado traz `address` no lugar de `email`; a verificação de que a categoria é de opt-out continua na Meigana.
+3. Caminho curto, sem migrar dados de fila: manter os tipos de job de e-mail da Meigana e trocar o corpo do handler por `mailer.deliver({ template, to, props }, chaveDeIdempotencia)`. O erro tipado vira `PermanentJobError` ou `RetryLaterError` (com o `Retry-After` do provedor) como hoje. O job continua marcado `sensitivePayload`, então a limpeza do payload é a mesma.
+4. Depois, opcional: enfileirar pelo `mailer.enqueue` (job `mail.send` na fila `mail`) e apagar os tipos de job de e-mail da Meigana quando a fila estiver sem pendência.
+5. Os testes de `providers.test.ts` e `deliver.test.ts` que cobrem transporte, tipagem de erro, supressão e limpeza passam a ser cobertos pelo kit; ficam os de modelos (`templates.test.ts`) e os de adaptador.
+
+## 6. O que se apaga na Meigana ao final
+
+Somente depois de a suíte inteira passar com o kit: os módulos de provedor, laço, defesas e livro em `packages/ai`; os arquivos de protocolo de tempo real no contrato e o hub em `apps/api/src/realtime`; o `packages/client`; os ganchos de tempo real do `apps/web`.
+
+Da fila: em `apps/worker/src/queue`, `store.ts`, `runner.ts`, `worker.ts`, `backoff.ts` e o registro de `types.ts`; `cron/scheduler.ts`; `errors.ts` (as classes de erro vêm do kit); e `packages/queue` por inteiro (`enqueueJob` vira o do kit). **Ficam**: os tipos de job do contrato (`JobKind`, `JobPayloads`) como fonte dos `schema`, todos os handlers e os varredores (`sweeps/*`, `exports/*`), `config.ts` com as filas e a concorrência, e `health.ts`.
+
+Do e-mail: `providers/*`, as regras genéricas de `deliver.ts` e o código de token e cabeçalhos de `unsubscribe.ts`. **Ficam**: `templates/*`, `registry.ts`, `blocks.ts`, `inline-css.ts`, `tokens.ts`, `styles.ts`, `suppressions.ts` (o banco) e os handlers de e-mail.
+
+## 7. Ordem segura
 
 1. Instalar e criar o `defineAssistant` da Ana ao lado do código atual, com o mesmo provedor; comparar respostas na suíte.
-2. Trocar o livro de custo (passo 5 acima) numa migração própria.
+2. Trocar o livro de custo (passo 5 da seção 2) numa migração própria.
 3. Trocar o tempo real canal por canal (um canal por commit).
-4. Apagar o código antigo coberto, um módulo por commit, com os testes verdes.
+4. Trocar a fila job por job (seção 4), depois o e-mail (seção 5): provedor primeiro, modelos depois, um por commit.
+5. Apagar o código antigo coberto, um módulo por commit, com os testes verdes.
 
-Nada disso foi executado: falta validar contra o banco e a suíte da Meigana.
-
----
-
-# docs/next.md
-
-# O que vem depois: fila e e-mail
-
-`kit-queue` e `kit-mail` só entram quando a fonte na Meigana estiver genérica o bastante. Hoje não está, e o motivo concreto de cada um:
-
-## kit-queue
-
-- `packages/queue` da Meigana só tem a parte de **enfileirar** (`enqueueJob`, `enqueueKind`). O laço que **pega e processa** (reivindicação com `FOR UPDATE SKIP LOCKED`, tentativas, fila `ai` separada, `Bun.cron`) mora em `apps/worker`.
-- A tipagem do job vem do pacote de contrato da Meigana (`JobKind`, `JobPayloads`, `JOB_QUEUE_OF`): precisa virar `defineJob({ kind, queue, maxAttempts, payload })` com registro.
-- Tabela `jobs` e o gatilho `notify_job_enqueued` já são genéricos (idempotência por `(queue, idempotency_key)`).
-
-Entrega proposta: `defineJob` + registro com autorização de payload, `enqueue(tx, job, payload)` idempotente, worker com reivindicação, recuo e fila separada para chamada paga (uma tentativa), adaptador Postgres e migração, fila em memória e conformidade.
-
-## kit-mail
-
-- Os modelos (`templates/*`), o layout, os tokens visuais e os textos são da Meigana e ficam lá.
-- Candidatos genéricos: provedores (`smtp`, `resend`, `dev`), montagem MIME, CSS embutido, lista de supressão e descadastro, entrega com idempotência.
-
-Entrega proposta: interface de provedor com fake, `defineEmail({ key, schema, render })` com registro, entrega pelo worker, supressão e descadastro no adaptador Postgres.
-
-## Gatilho
-
-A segunda aparição: o segundo projeto que precisar de fila ou de e-mail prova o formato. Antes disso a extração seria chute.
+Nada disso foi executado: falta validar contra o banco e a suíte da Meigana. A suíte de conformidade da fila e a medição de desempenho (`docs/performance.md`) rodam no próprio kit.
 
 ---
 
@@ -1040,7 +1237,10 @@ import {
 import { runAbuseSuite } from "@tropicalhubtech/kit-ai/testing";
 import { createMcpTestClient } from "@tropicalhubtech/kit-mcp/testing";
 import { runChannelAuthorizationMatrix } from "@tropicalhubtech/kit-realtime/testing";
+import { createFakeMailProvider } from "@tropicalhubtech/kit-mail";
+import { createFakeClock, createMemoryQueue, enqueue } from "@tropicalhubtech/kit-queue";
 import { runTool } from "@tropicalhubtech/kit-tools";
+import { buildWorker, chargeCard, createReceiptMailer } from "./receipt-mail.ts";
 import { channels, ORDER_TOKEN } from "./order-channel.ts";
 import { registry, startMcp } from "./mcp-server.ts";
 import { checkStock, myOrders } from "./stock-tool.ts";
@@ -1133,6 +1333,28 @@ describe("the same tool over MCP", () => {
     expect(registry.names()).toEqual(["check_stock", "my_orders"]);
   });
 });
+
+describe("jobs and mail declared once", () => {
+  test("a receipt mail and a charge job run on their own queues, and the token is wiped after the send", async () => {
+    const queue = createMemoryQueue({ clock: createFakeClock() });
+    const provider = createFakeMailProvider();
+    const mailer = createReceiptMailer(provider);
+    const worker = buildWorker(queue, mailer);
+    const link = "https://shop.example.com/receipt?token=SECRET";
+    const mail = await mailer.enqueue(queue.store, {
+      template: "receipt",
+      to: "buyer@example.com",
+      props: { orderNumber: "A-1", link },
+    });
+    const charge = await enqueue(queue.store, chargeCard, { orderNumber: "A-1" });
+    expect(await worker.processAvailable()).toBe(2);
+    expect(provider.sent[0]?.subject).toBe("Receipt for order A-1");
+    expect(provider.sent[0]?.text).toContain(link);
+    expect((await queue.store.inspect(mail.id))?.payload).toEqual({});
+    expect((await queue.store.inspect(charge.id))?.status).toBe("succeeded");
+    await worker.stop();
+  });
+});
 ```
 
 ---
@@ -1181,6 +1403,76 @@ export const ORDER_TOKEN = "tok_0123456789abcdefghij";
 export const channels = createChannelRegistry([
   defineChannel(orderFormat, { by: "token", exists: (key) => key === ORDER_TOKEN }),
 ]);
+```
+
+---
+
+# examples/receipt-mail.ts
+
+```ts
+import {
+  createWorker,
+  defineJob,
+  defineRecurring,
+  type QueueDriver,
+} from "@tropicalhubtech/kit-queue";
+import { defineMailTemplate, mailLayout, type MailProvider } from "@tropicalhubtech/kit-mail";
+import { createMailer, type Mailer } from "@tropicalhubtech/kit-mail/queue";
+
+// A mail template is a declaration: key, subject, the props it needs, and how to render html with its plain-text twin.
+export const receipt = defineMailTemplate<{ orderNumber: string; link: string }>({
+  key: "receipt",
+  subject: ({ orderNumber }) => `Receipt for order ${orderNumber}`,
+  requiredProps: ["orderNumber", "link"],
+  render: ({ orderNumber, link }) =>
+    mailLayout({
+      title: "Receipt",
+      lang: "en",
+      blocks: [
+        { type: "heading", text: `Order ${orderNumber}` },
+        { type: "button", label: "View receipt", url: link },
+      ],
+    }),
+});
+
+export const createReceiptMailer = (provider: MailProvider) =>
+  createMailer({ provider, from: "Tool Shop <noreply@example.com>", templates: [receipt] });
+
+// A job is a declaration too. attempts: 1 (the default) means a failure is never retried by itself.
+export const chargeCard = defineJob({
+  kind: "card.charge",
+  queue: "external", // its own claim loop and pool: a slow gateway cannot starve the default queue
+  schema: (value: unknown) => {
+    const input = value as { orderNumber?: unknown };
+    if (typeof input?.orderNumber !== "string") throw new Error("orderNumber must be a string");
+    return { orderNumber: input.orderNumber };
+  },
+  handler: async ({ payload }) => ({ charged: payload.orderNumber }),
+});
+
+export const nightlyCleanup = defineJob({
+  kind: "cleanup.nightly",
+  schema: (value: unknown) => value as Record<string, never>,
+  handler: async () => {},
+});
+
+export const nightly = defineRecurring({
+  name: "nightly-cleanup",
+  job: nightlyCleanup,
+  cron: "0 3 * * *",
+  timeZone: "UTC",
+  payload: {},
+});
+
+/** One worker: the mail job on its own queue, the charge on its own, the nightly entry scheduled once per tick across instances. */
+export function buildWorker(driver: QueueDriver, mailer: Mailer) {
+  return createWorker({
+    driver,
+    jobs: [mailer.job, chargeCard, nightlyCleanup],
+    queues: { default: 2, mail: 4, external: 2 },
+    recurring: [nightly],
+  });
+}
 ```
 
 ---

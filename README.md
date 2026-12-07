@@ -1,6 +1,6 @@
 # th-kit
 
-**Declare a feature. O kit entrega o resto.** Bases em Bun puro para IA com ferramentas, MCP e tempo real, com zero dependência nos núcleos, SDK de cliente e suítes de conformidade.
+**Declare a feature. O kit entrega o resto.** Bases em Bun puro para fila de jobs, e-mail, IA com ferramentas, MCP e tempo real, com zero dependência nos núcleos, SDK de cliente e suítes de conformidade.
 
 Cada base nasceu em produção e só entra aqui depois de provar a segunda aparição. A feature é uma declaração; o que não muda entre duas features mora aqui, uma vez.
 
@@ -13,9 +13,10 @@ Cada base nasceu em produção e só entra aqui depois de provar a segunda apari
 | `@tropicalhubtech/kit-mcp` | servidor MCP sobre `Bun.serve` a partir das mesmas ferramentas: `initialize`, `tools/list`, `tools/call`, autenticação, limites | 3,3 KB |
 | `@tropicalhubtech/kit-realtime` | canais declarados, autorização por tipo, hub para `Bun.serve` alimentado por outbox (LISTEN/NOTIFY), retomada sem perda, limites | 4,6 KB |
 | `@tropicalhubtech/kit-realtime-client` | cliente de navegador e Bun: reconexão com recuo, retomada, polling de reserva, tipagem por canal | 2,1 KB |
+| `@tropicalhubtech/kit-queue` | fila de jobs sobre Postgres: `defineJob`, reivindicação `SKIP LOCKED` em um comando, lease com batimento, recuo com jitter, pool por fila, recorrentes (cron ou intervalo) sem duplicar entre instâncias, driver em memória, suíte de conformidade | QUEUE_KB |
+| `@tropicalhubtech/kit-mail` | provedores (Resend por HTTP, SMTP de desenvolvimento, fake), `defineMailTemplate`, layout responsivo com gêmeo em texto, supressão, descadastro e envio pela fila com limpeza do payload | MAIL_KB |
 | `@tropicalhubtech/kit-react` | `RealtimeProvider`, `useChannel`, `useRealtimeStatus` | 0,5 KB |
 
-Fila e e-mail ainda não foram extraídos: `docs/next.md` diz o que falta.
 
 ## Declare um assistente
 

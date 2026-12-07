@@ -19,6 +19,7 @@
     "format:check": "bun fmt --check packages examples scripts docs",
     "size": "bun scripts/measure-size.ts",
     "bench": "bun scripts/bench.ts",
+    "bench:queue": "bun scripts/bench/queue.ts",
     "docs:agents": "bun scripts/generate-agent-docs.ts",
     "docs:check": "bun scripts/generate-agent-docs.ts --check",
     "check:generic": "bun scripts/check-generic.ts",

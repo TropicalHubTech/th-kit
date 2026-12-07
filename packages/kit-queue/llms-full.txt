@@ -17,8 +17,12 @@ const sendReceipt = defineJob({
   backoff: { baseMs: 1_000, maxMs: 60_000 },
   timeoutMs: 30_000,
   sensitivePayload: true, // payload apagado ao chegar a um estado final
-  handler: async ({ payload, signal, db, attempt }) => { /* ... */ },
-  onOutcome: (outcome) => { /* succeeded (com result) | retrying | dead */ },
+  handler: async ({ payload, signal, db, attempt }) => {
+    /* ... */
+  },
+  onOutcome: (outcome) => {
+    /* succeeded (com result) | retrying | dead */
+  },
 });
 ```
 
@@ -27,9 +31,16 @@ Chamada paga ou externa que não pode rodar duas vezes: deixe `attempts` em 1. F
 ## Enfileirar
 
 ```ts
-await enqueue(store, sendReceipt, { orderId }, { idempotencyKey: `receipt:${orderId}`, runAt, priority });
+await enqueue(
+  store,
+  sendReceipt,
+  { orderId },
+  { idempotencyKey: `receipt:${orderId}`, runAt, priority },
+);
 // dentro da transação da mudança: o job existe exatamente quando ela confirmou
-await sql.begin(async (tx) => { /* ... */ await enqueueJob(fromBunSql(tx), sendReceipt, { orderId }); });
+await sql.begin(async (tx) => {
+  /* ... */ await enqueueJob(fromBunSql(tx), sendReceipt, { orderId });
+});
 ```
 
 Mesma chave na mesma fila nunca enfileira duas vezes. Payload que não passa no esquema nunca chega à tabela.
@@ -41,10 +52,19 @@ const worker = createWorker({
   driver: createPostgresDriver({ url: DATABASE_URL }), // um pool por fila (concorrência + 1) e um de sistema
   jobs: [sendReceipt, buildReport],
   queues: { default: 4, external: 2 }, // fila lenta nunca tira conexão da default
-  recurring: [defineRecurring({ name: "nightly", job: buildReport, cron: "0 3 * * *", timeZone: "America/Sao_Paulo", payload: {} })],
+  recurring: [
+    defineRecurring({
+      name: "nightly",
+      job: buildReport,
+      cron: "0 3 * * *",
+      timeZone: "America/Sao_Paulo",
+      payload: {},
+    }),
+  ],
   retention: { succeededDays: 7, failedDays: 30 },
   log: consoleLogger,
-  onOutcome, onError,
+  onOutcome,
+  onError,
 });
 await worker.start(); // SIGTERM: await worker.stop() (drena, depois solta o que sobrou)
 ```
@@ -79,7 +99,7 @@ Outro job é outro `defineJob`; outra fila é só um nome novo em `queues`; outr
 - `const consoleLogger: QueueLogger`: One JSON line per event on the console.
 - `function createFakeClock(start: Date`
 - `function createJobRegistry(jobs: readonly JobDefinition<unknown, unknown>[]): JobRegistry`: The set of jobs a process handles.
-- `function createMemoryQueue(`: The fake driver: same semantics as Postgres (guarded state changes, idempotency, leases), in memory, driven by a clock.
+- `function createMemoryQueue(options:`: The fake driver: same semantics as Postgres (guarded state changes, idempotency, leases), in memory, driven by a clock.
 - `function createRecurringScheduler(options:`: Every process schedules the same entries.
 - `function createWorker(options: WorkerOptions): Worker`: Builds a worker.
 - `interface CronSchedule`
@@ -106,7 +126,7 @@ Outro job é outro `defineJob`; outra fila é só um nome novo em `queues`; outr
 - `type LogKey`
 - `interface MemoryQueue extends QueueDriver`
 - `interface NewJob`
-- `function nextCronTime(`: The first fire time strictly after `after`, on a minute boundary, in `timeZone` (default UTC).
+- `function nextCronTime(schedule: CronSchedule | string, after: Date, timeZone`: The first fire time strictly after `after`, on a minute boundary, in `timeZone` (default UTC).
 - `function parseCron(expression: string): CronSchedule`
 - `type PayloadSchema<P>`: A zod-style object with `parse`, or a plain function.
 - `class PermanentJobError extends Error`: The job can never succeed by trying again (bad data, a rejected address): it goes straight to the dead state.

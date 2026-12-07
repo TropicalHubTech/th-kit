@@ -4,7 +4,9 @@
   "type": "module",
   "dependencies": {
     "@tropicalhubtech/kit-ai": "workspace:*",
+    "@tropicalhubtech/kit-mail": "workspace:*",
     "@tropicalhubtech/kit-mcp": "workspace:*",
+    "@tropicalhubtech/kit-queue": "workspace:*",
     "@tropicalhubtech/kit-react": "workspace:*",
     "@tropicalhubtech/kit-realtime": "workspace:*",
     "@tropicalhubtech/kit-realtime-client": "workspace:*",

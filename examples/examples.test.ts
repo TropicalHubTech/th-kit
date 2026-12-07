@@ -10,7 +10,10 @@ import {
 import { runAbuseSuite } from "@tropicalhubtech/kit-ai/testing";
 import { createMcpTestClient } from "@tropicalhubtech/kit-mcp/testing";
 import { runChannelAuthorizationMatrix } from "@tropicalhubtech/kit-realtime/testing";
+import { createFakeMailProvider } from "@tropicalhubtech/kit-mail";
+import { createFakeClock, createMemoryQueue, enqueue } from "@tropicalhubtech/kit-queue";
 import { runTool } from "@tropicalhubtech/kit-tools";
+import { buildWorker, chargeCard, createReceiptMailer } from "./receipt-mail.ts";
 import { channels, ORDER_TOKEN } from "./order-channel.ts";
 import { registry, startMcp } from "./mcp-server.ts";
 import { checkStock, myOrders } from "./stock-tool.ts";
@@ -101,5 +104,27 @@ describe("the same tool over MCP", () => {
     const signedIn = createMcpTestClient(fetch, { url: mcp.url, token: "user-token" });
     expect((await signedIn.tool("my_orders", {})).structuredContent).toEqual({ count: 3 });
     expect(registry.names()).toEqual(["check_stock", "my_orders"]);
+  });
+});
+
+describe("jobs and mail declared once", () => {
+  test("a receipt mail and a charge job run on their own queues, and the token is wiped after the send", async () => {
+    const queue = createMemoryQueue({ clock: createFakeClock() });
+    const provider = createFakeMailProvider();
+    const mailer = createReceiptMailer(provider);
+    const worker = buildWorker(queue, mailer);
+    const link = "https://shop.example.com/receipt?token=SECRET";
+    const mail = await mailer.enqueue(queue.store, {
+      template: "receipt",
+      to: "buyer@example.com",
+      props: { orderNumber: "A-1", link },
+    });
+    const charge = await enqueue(queue.store, chargeCard, { orderNumber: "A-1" });
+    expect(await worker.processAvailable()).toBe(2);
+    expect(provider.sent[0]?.subject).toBe("Receipt for order A-1");
+    expect(provider.sent[0]?.text).toContain(link);
+    expect((await queue.store.inspect(mail.id))?.payload).toEqual({});
+    expect((await queue.store.inspect(charge.id))?.status).toBe("succeeded");
+    await worker.stop();
   });
 });

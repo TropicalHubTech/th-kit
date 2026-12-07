@@ -63,4 +63,18 @@ sequenceDiagram
 
 ## Fora do kit
 
-Persona e textos para o cliente final, ferramentas do domínio, a tabela de mensagens, a fila e o painel de ligar e desligar ficam no projeto. A fila (`kit-queue`) e o e-mail (`kit-mail`) estão em `docs/next.md`.
+Persona e textos para o cliente final, ferramentas do domínio, a tabela de mensagens, o painel de ligar e desligar, os modelos de e-mail com marca e texto, e os tipos de job do negócio ficam no projeto. A fila e o e-mail são do kit (`kit-queue`, `kit-mail`): o projeto só declara jobs e modelos.
+
+## Fila e e-mail
+
+```mermaid
+flowchart LR
+  API[API: transação do projeto] -- enqueueJob na mesma transação --> J[(tabela jobs)]
+  J -- NOTIFY jobs --> W[kit-queue: worker]
+  W -- um laço e um pool por fila --> H[handlers declarados com defineJob]
+  H -- mail.send --> M[kit-mail: Mailer]
+  M --> P[provedor: Resend, SMTP de dev ou fake]
+  H -- outcome tipado --> O[(outbox do kit-realtime)]
+```
+
+A requisição grava o job na mesma transação da mudança. O worker reivindica com `FOR UPDATE SKIP LOCKED` (um comando por lote), renova a lease por batimento, recua com jitter e solta o que sobrou ao desligar. Chamada paga ou externa fica em fila própria, com `attempts: 1`. O e-mail é um job comum: o `Mailer` renderiza o modelo declarado, aplica supressão e descadastro e apaga as props sensíveis do payload quando o envio termina. Medidas em `docs/performance.md`.

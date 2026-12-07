@@ -57,6 +57,31 @@ export const budgets: Budget[] = [
     target: "bun",
     maxGzipBytes: 5_100,
   },
+  {
+    name: "kit-queue (server)",
+    entry: "packages/kit-queue/dist/index.js",
+    target: "bun",
+    maxGzipBytes: 8_300,
+  },
+  {
+    name: "kit-queue/postgres (server)",
+    entry: "packages/kit-queue/dist/postgres.js",
+    target: "bun",
+    maxGzipBytes: 2_800,
+  },
+  {
+    name: "kit-mail (server)",
+    entry: "packages/kit-mail/dist/index.js",
+    target: "bun",
+    maxGzipBytes: 6_200,
+  },
+  {
+    name: "kit-mail/queue (server)",
+    entry: "packages/kit-mail/dist/queue.js",
+    target: "bun",
+    maxGzipBytes: 2_000,
+    external: ["@tropicalhubtech/kit-queue"],
+  },
 ];
 
 if (import.meta.main) {
