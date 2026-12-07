@@ -1,0 +1,65 @@
+import { afterAll, describe, expect, test } from "bun:test";
+import { answer, askForTools, createFakeProvider, createMemoryLedger, provisionAssistants, runToolLoop } from "@tropicalhub/kit-ai";
+import { runAbuseSuite } from "@tropicalhub/kit-ai/testing";
+import { createMcpTestClient } from "@tropicalhub/kit-mcp/testing";
+import { runChannelAuthorizationMatrix } from "@tropicalhub/kit-realtime/testing";
+import { runTool } from "@tropicalhub/kit-tools";
+import { channels, ORDER_TOKEN } from "./order-channel.ts";
+import { registry, startMcp } from "./mcp-server.ts";
+import { checkStock, myOrders } from "./stock-tool.ts";
+import { stockHelper } from "./stock-assistant.ts";
+
+// The conformance suites run on the examples: the same few lines a project writes to prove its own declarations.
+runAbuseSuite({ assistant: stockHelper, normalText: "Is the hammer in stock?", replyWith: (text) => ({ reply: text }), context: { principal: null } });
+runChannelAuthorizationMatrix(channels, [{ kind: "order", existingKey: ORDER_TOKEN, missingKey: "tok_zzzzzzzzzzzzzzzzzzzz" }]);
+
+describe("an assistant answering through its tool", () => {
+  test("asks the tool, reads the result as data and replies", async () => {
+    const provider = createFakeProvider();
+    const ledger = createMemoryLedger();
+    await provisionAssistants(ledger, [stockHelper]);
+    provider.script(askForTools({ name: "check_stock", input: { sku: "hammer" } }), { reply: "Yes, the hammer is in stock." });
+    const result = await answer(stockHelper, { provider, ledger }, { reference: "demo:1", question: "Is the hammer in stock?", context: { principal: null } });
+    expect(result).toMatchObject({ ok: true, value: { reply: "Yes, the hammer is in stock." }, toolRuns: [{ name: "check_stock", outcome: "ok", output: { name: "Hammer", inStock: true } }] });
+  });
+});
+
+describe("the same tool over MCP", () => {
+  const mcp = startMcp();
+  afterAll(() => mcp.stop());
+  const client = createMcpTestClient(fetch, { url: mcp.url });
+
+  test("lists and calls the very tool the assistant uses", async () => {
+    const tools = (await client.call("tools/list")).body.result.tools;
+    expect(tools.map((tool: { name: string }) => tool.name)).toEqual(["check_stock"]);
+    expect((await client.tool("check_stock", { sku: "saw" })).structuredContent).toEqual({ name: "Hand saw", inStock: false });
+  });
+
+  // Parity: a tool is refused identically on both doors, because both go through runTool.
+  test("a bad call is refused the same way through the loop and through MCP", async () => {
+    const direct = await runTool(checkStock, { sku: 5 }, { principal: null });
+    expect(direct).toEqual({ ok: false, reason: "bad_input" });
+    const provider = createFakeProvider();
+    provider.script(askForTools({ name: "check_stock", input: { sku: 5 } }), { reply: "ok" });
+    const loop = await runToolLoop({
+      provider,
+      request: { model: "fake/x", system: "s", messages: [{ role: "user", content: "q" }], schemaName: "r", schema: { type: "object" }, maxOutputTokens: 10, temperature: 0 },
+      tools: [checkStock],
+      toolContext: { principal: null },
+      maxSteps: 2,
+      budgetMicros: 1_000_000,
+    });
+    expect(loop.toolRuns[0]?.outcome).toBe(direct.ok ? "ok" : direct.reason);
+    const viaMcp = await client.tool("check_stock", { sku: 5 });
+    expect(viaMcp.isError).toBe(true);
+    expect(viaMcp.content[0].text).toStartWith(direct.ok ? "" : direct.reason);
+  });
+
+  test("an authenticated tool is hidden and refused for anonymous callers on both doors, and served to a signed-in one", async () => {
+    expect(await runTool(myOrders, {}, { principal: null })).toEqual({ ok: false, reason: "forbidden" });
+    expect((await client.call("tools/call", { name: "my_orders", arguments: {} })).body.error.code).toBe(-32602);
+    const signedIn = createMcpTestClient(fetch, { url: mcp.url, token: "ana-token" });
+    expect((await signedIn.tool("my_orders", {})).structuredContent).toEqual({ count: 3 });
+    expect(registry.names()).toEqual(["check_stock", "my_orders"]);
+  });
+});

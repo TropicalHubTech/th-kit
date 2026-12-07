@@ -1,0 +1,18 @@
+import { createToolRegistry } from "@tropicalhub/kit-tools";
+import { serveMcp } from "@tropicalhub/kit-mcp";
+import { checkStock, myOrders } from "./stock-tool.ts";
+
+// The same tool objects the assistant uses, served over MCP. Bearer "ana-token" is the signed-in caller.
+export const registry = createToolRegistry([checkStock, myOrders]);
+
+export const startMcp = () =>
+  serveMcp({
+    name: "stock-server",
+    version: "0.1.0",
+    registry,
+    authenticate: (request) => {
+      const header = request.headers.get("authorization");
+      if (header === null) return { principal: null };
+      return header === "Bearer ana-token" ? { principal: "ana-id" } : null;
+    },
+  });
