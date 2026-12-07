@@ -1,5 +1,12 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { answer, askForTools, createFakeProvider, createMemoryLedger, provisionAssistants, runToolLoop } from "@tropicalhub/kit-ai";
+import {
+  answer,
+  askForTools,
+  createFakeProvider,
+  createMemoryLedger,
+  provisionAssistants,
+  runToolLoop,
+} from "@tropicalhub/kit-ai";
 import { runAbuseSuite } from "@tropicalhub/kit-ai/testing";
 import { createMcpTestClient } from "@tropicalhub/kit-mcp/testing";
 import { runChannelAuthorizationMatrix } from "@tropicalhub/kit-realtime/testing";
@@ -10,17 +17,34 @@ import { checkStock, myOrders } from "./stock-tool.ts";
 import { stockHelper } from "./stock-assistant.ts";
 
 // The conformance suites run on the examples: the same few lines a project writes to prove its own declarations.
-runAbuseSuite({ assistant: stockHelper, normalText: "Is the hammer in stock?", replyWith: (text) => ({ reply: text }), context: { principal: null } });
-runChannelAuthorizationMatrix(channels, [{ kind: "order", existingKey: ORDER_TOKEN, missingKey: "tok_zzzzzzzzzzzzzzzzzzzz" }]);
+runAbuseSuite({
+  assistant: stockHelper,
+  normalText: "Is the hammer in stock?",
+  replyWith: (text) => ({ reply: text }),
+  context: { principal: null },
+});
+runChannelAuthorizationMatrix(channels, [
+  { kind: "order", existingKey: ORDER_TOKEN, missingKey: "tok_zzzzzzzzzzzzzzzzzzzz" },
+]);
 
 describe("an assistant answering through its tool", () => {
   test("asks the tool, reads the result as data and replies", async () => {
     const provider = createFakeProvider();
     const ledger = createMemoryLedger();
     await provisionAssistants(ledger, [stockHelper]);
-    provider.script(askForTools({ name: "check_stock", input: { sku: "hammer" } }), { reply: "Yes, the hammer is in stock." });
-    const result = await answer(stockHelper, { provider, ledger }, { reference: "demo:1", question: "Is the hammer in stock?", context: { principal: null } });
-    expect(result).toMatchObject({ ok: true, value: { reply: "Yes, the hammer is in stock." }, toolRuns: [{ name: "check_stock", outcome: "ok", output: { name: "Hammer", inStock: true } }] });
+    provider.script(askForTools({ name: "check_stock", input: { sku: "hammer" } }), {
+      reply: "Yes, the hammer is in stock.",
+    });
+    const result = await answer(
+      stockHelper,
+      { provider, ledger },
+      { reference: "demo:1", question: "Is the hammer in stock?", context: { principal: null } },
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      value: { reply: "Yes, the hammer is in stock." },
+      toolRuns: [{ name: "check_stock", outcome: "ok", output: { name: "Hammer", inStock: true } }],
+    });
   });
 });
 
@@ -32,7 +56,10 @@ describe("the same tool over MCP", () => {
   test("lists and calls the very tool the assistant uses", async () => {
     const tools = (await client.call("tools/list")).body.result.tools;
     expect(tools.map((tool: { name: string }) => tool.name)).toEqual(["check_stock"]);
-    expect((await client.tool("check_stock", { sku: "saw" })).structuredContent).toEqual({ name: "Hand saw", inStock: false });
+    expect((await client.tool("check_stock", { sku: "saw" })).structuredContent).toEqual({
+      name: "Hand saw",
+      inStock: false,
+    });
   });
 
   // Parity: a tool is refused identically on both doors, because both go through runTool.
@@ -43,7 +70,15 @@ describe("the same tool over MCP", () => {
     provider.script(askForTools({ name: "check_stock", input: { sku: 5 } }), { reply: "ok" });
     const loop = await runToolLoop({
       provider,
-      request: { model: "fake/x", system: "s", messages: [{ role: "user", content: "q" }], schemaName: "r", schema: { type: "object" }, maxOutputTokens: 10, temperature: 0 },
+      request: {
+        model: "fake/x",
+        system: "s",
+        messages: [{ role: "user", content: "q" }],
+        schemaName: "r",
+        schema: { type: "object" },
+        maxOutputTokens: 10,
+        temperature: 0,
+      },
       tools: [checkStock],
       toolContext: { principal: null },
       maxSteps: 2,
@@ -56,9 +91,14 @@ describe("the same tool over MCP", () => {
   });
 
   test("an authenticated tool is hidden and refused for anonymous callers on both doors, and served to a signed-in one", async () => {
-    expect(await runTool(myOrders, {}, { principal: null })).toEqual({ ok: false, reason: "forbidden" });
-    expect((await client.call("tools/call", { name: "my_orders", arguments: {} })).body.error.code).toBe(-32602);
-    const signedIn = createMcpTestClient(fetch, { url: mcp.url, token: "ana-token" });
+    expect(await runTool(myOrders, {}, { principal: null })).toEqual({
+      ok: false,
+      reason: "forbidden",
+    });
+    expect(
+      (await client.call("tools/call", { name: "my_orders", arguments: {} })).body.error.code,
+    ).toBe(-32602);
+    const signedIn = createMcpTestClient(fetch, { url: mcp.url, token: "user-token" });
     expect((await signedIn.tool("my_orders", {})).structuredContent).toEqual({ count: 3 });
     expect(registry.names()).toEqual(["check_stock", "my_orders"]);
   });

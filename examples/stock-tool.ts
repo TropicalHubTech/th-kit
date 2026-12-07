@@ -9,7 +9,8 @@ export const STOCK = new Map([
 
 export const checkStock = defineTool<{ sku: string }, { name: string; inStock: boolean }>({
   name: "check_stock",
-  description: "Tells whether an item is in stock. Ask for it when the person wants to know if something is available.",
+  description:
+    "Tells whether an item is in stock. Ask for it when the person wants to know if something is available.",
   access: "public",
   inputSchema: {
     type: "object",
@@ -37,6 +38,6 @@ export const myOrders = defineTool<Record<string, never>, { count: number }, Too
   inputSchema: { type: "object", additionalProperties: false },
   outputSchema: { type: "object", required: ["count"], properties: { count: { type: "integer" } } },
   async execute(_input, context) {
-    return { count: context.principal === "ana-id" ? 3 : 0 };
+    return { count: context.principal === "user-1" ? 3 : 0 };
   },
 });
