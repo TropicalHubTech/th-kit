@@ -1,0 +1,21 @@
+# th-kit
+
+> Bases declarativas da Tropical Hub em Bun puro: IA com ferramentas e MCP, tempo real por WebSocket, SDK de cliente para web e celular. Pacotes `@tropicalhub/*`. Regras fixas: a feature é uma declaração; núcleo sem framework e sem dependência; fake obrigatória por provedor; serviço externo só no worker; erro de declaração diz o conserto.
+
+## Pacotes
+
+- [@tropicalhub/kit-ai](packages/kit-ai/AGENTS.md) 0.1.0: Declarative AI assistants: provider, gateway, fake, cost ledger, tool-use loop, defineAssistant, abuse suite.
+- [@tropicalhub/kit-mcp](packages/kit-mcp/AGENTS.md) 0.1.0: MCP server over HTTP (Bun.serve) from the same tool registry the assistants use.
+- [@tropicalhub/kit-react](packages/kit-react/AGENTS.md) 0.1.0: React hooks over the kit realtime client.
+- [@tropicalhub/kit-realtime](packages/kit-realtime/AGENTS.md) 0.1.0: Declarative realtime channels over WebSocket: protocol, channel registry with authorization, hub for Bun.serve fed by an outbox.
+- [@tropicalhub/kit-realtime-client](packages/kit-realtime-client/AGENTS.md) 0.1.0: Framework-free realtime client: one socket, reconnect with backoff, resume, polling fallback, fakes.
+- [@tropicalhub/kit-tools](packages/kit-tools/AGENTS.md) 0.1.0: Tool declaration shared by the AI loop and the MCP server: defineTool, registry, runTool, JSON-schema check.
+
+## Documentação
+
+- [docs/architecture.md](docs/architecture.md)
+- [docs/improvement-loop.md](docs/improvement-loop.md)
+- [docs/meigana-migration.md](docs/meigana-migration.md)
+- [docs/next.md](docs/next.md)
+- [docs/performance.md](docs/performance.md)
+- [Tudo concatenado](llms-full.txt)

@@ -1,0 +1,5 @@
+# @tropicalhub/kit-react
+
+> React hooks over the kit realtime client.
+
+Versão 0.1.0. Guia completo: AGENTS.md (neste pacote). Tudo concatenado: llms-full.txt.

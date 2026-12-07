@@ -1,0 +1,5 @@
+# @tropicalhub/kit-realtime
+
+> Declarative realtime channels over WebSocket: protocol, channel registry with authorization, hub for Bun.serve fed by an outbox.
+
+Versão 0.1.0. Guia completo: AGENTS.md (neste pacote). Tudo concatenado: llms-full.txt.

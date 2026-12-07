@@ -1,0 +1,5 @@
+# @tropicalhub/kit-realtime-client
+
+> Framework-free realtime client: one socket, reconnect with backoff, resume, polling fallback, fakes.
+
+Versão 0.1.0. Guia completo: AGENTS.md (neste pacote). Tudo concatenado: llms-full.txt.

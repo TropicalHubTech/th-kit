@@ -1,0 +1,5 @@
+# @tropicalhub/kit-mcp
+
+> MCP server over HTTP (Bun.serve) from the same tool registry the assistants use.
+
+Versão 0.1.0. Guia completo: AGENTS.md (neste pacote). Tudo concatenado: llms-full.txt.

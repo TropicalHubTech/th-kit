@@ -1,0 +1,5 @@
+# @tropicalhub/kit-tools
+
+> Tool declaration shared by the AI loop and the MCP server: defineTool, registry, runTool, JSON-schema check.
+
+Versão 0.1.0. Guia completo: AGENTS.md (neste pacote). Tudo concatenado: llms-full.txt.
