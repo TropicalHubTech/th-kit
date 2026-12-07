@@ -1,6 +1,6 @@
 {
   "name": "@tropicalhubtech/kit-ai",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Declarative AI assistants: provider, gateway, fake, cost ledger, tool-use loop, defineAssistant, abuse suite.",
   "license": "UNLICENSED",
   "repository": {

@@ -1,4 +1,4 @@
-# @tropicalhubtech/kit-ai 0.1.0
+# @tropicalhubtech/kit-ai 0.2.0
 
 > Declarative AI assistants: provider, gateway, fake, cost ledger, tool-use loop, defineAssistant, abuse suite.
 
@@ -76,7 +76,7 @@ Persona, ferramentas do seu domínio, textos para o cliente e a fila/canal que e
 - `type AiErrorCode`
 - `interface AiProvider`
 - `class AiProviderError extends Error`
-- `async function answer<Output, Context extends ToolContext>(`: One answer, in the one order that is safe: screen (free) -> switch -> preload tools -> reserve cost -> tool loop -> settle -> leak check -> schema -> your validate -> your finalize.
+- `async function answer<Output, Context extends ToolContext, History`: One answer, in the one order that is safe: screen (free) -> switch -> preload tools -> reserve cost -> tool loop -> settle -> leak check -> schema -> your validate -> your finalize.
 - `interface AnswerDeps`
 - `type AnswerFailure`
 - `interface AnswerInput<Context extends ToolContext`
@@ -84,10 +84,10 @@ Persona, ferramentas do seu domínio, textos para o cliente e a fila/canal que e
 - `interface AnswerUsage`
 - `const askForTools`
 - `interface Assistant<`
-- `interface AssistantDeclaration<Output, Context extends ToolContext`
+- `interface AssistantDeclaration<`
 - `interface AssistantLimits`
 - `interface AssistantRegistry`
-- `function buildPrompt(input: PromptInput):`: System prompt and messages for one answer.
+- `function buildPrompt<Data`: System prompt and messages for one answer.
 - `interface CallOptions`
 - `const CHARACTERS_PER_TOKEN`: About three characters per token over-counts a little for most text, which is the safe side for a ceiling.
 - `type ChatMessage`
@@ -108,7 +108,8 @@ Persona, ferramentas do seu domínio, textos para o cliente e a fila/canal que e
 - `const defaultPricing: Pricing`
 - `const defaultScreen: Screen`
 - `const defensesText`: The safety rules the base adds to every system prompt, whatever the declaration says.
-- `function defineAssistant<Output, Context extends ToolContext`
+- `function defineAssistant<`
+- `interface DetachInput`: Who to forget: rows of a scope (a conversation) and/or of a subject (a person) lose that link, never their cost.
 - `function estimateLoopCostMicros(`: What the ledger reserves for an answer of up to `maxSteps` calls: each call's prompt may have grown by the tool results, so every later call is estimated with room for `MAX_TOOL_CALLS_PER_STEP` full-size results.
 - `const estimateTokens`
 - `interface FakeProvider extends AiProvider`
@@ -121,7 +122,7 @@ Persona, ferramentas do seu domínio, textos para o cliente e a fila/canal que e
 - `interface FeatureSwitch extends FeatureDefaults`
 - `function fillSchema(schema: Record<string, unknown>): unknown`: A value that fits the schema, the plainest one: what a well-behaved model says when nothing is scripted.
 - `interface GatewayOptions`
-- `interface HistoryTurn`
+- `interface HistoryTurn<Data`: One past turn.
 - `function loadAiProvider(env: Env, isDeployed: boolean): AiProvider`: Provider from the environment.
 - `interface LoopUsage`
 - `const MAX_TOOL_CALLS_PER_STEP`: Tool asks the base honours in one model turn (the rest are ignored): a model that asks for fifty is misbehaving.
@@ -133,7 +134,7 @@ Persona, ferramentas do seu domínio, textos para o cliente e a fila/canal que e
 - `interface PreloadInput`
 - `interface Pricing`
 - `interface PricingOptions`
-- `interface PromptInput`
+- `interface PromptInput<Data`
 - `async function provisionAssistants(`: Writes the assistant's first admin switch values; call once per assistant at boot.
 - `const recitesRules`: Does the text contain seven consecutive words of the rules?
 - `const REMOVED`
@@ -157,6 +158,8 @@ Persona, ferramentas do seu domínio, textos para o cliente e a fila/canal que e
 - `function toolResultText(`: The text of a tool result for the model: JSON in which `<` and `>` cannot close or open one of our tags.
 - `interface ToolRun`
 - `interface ToolUse`: A tool the assistant may use.
+- `interface UpdateOptions`
+- `type UpdateResult`
 - `const USER_TAG`
 - `interface ValidationContext`
 - `interface WrapOptions extends ScrubOptions`

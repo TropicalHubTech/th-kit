@@ -16,7 +16,14 @@ const PERSONAL_DATA: readonly RegExp[] = [
 export interface ScrubOptions {
   /** Patterns that look like personal data but are not (your own order number): kept as they are. */
   keep?: readonly RegExp[];
+  /** What replaces removed text. Default `[removed]` (`REMOVED`). */
+  replacement?: string;
+  /** More patterns to remove on top of e-mail and long digit runs (a company id with slashes, say). */
+  patterns?: readonly RegExp[];
 }
+
+const globally = (pattern: RegExp): RegExp =>
+  pattern.flags.includes("g") ? pattern : new RegExp(pattern.source, `${pattern.flags}g`);
 
 /** Removes e-mail addresses and long digit sequences. A price stays: it has few digits. */
 export function scrubPersonalData(text: string, options: ScrubOptions = {}): string {
@@ -31,7 +38,9 @@ export function scrubPersonalData(text: string, options: ScrubOptions = {}): str
       },
     );
   let scrubbed = guarded;
-  for (const pattern of PERSONAL_DATA) scrubbed = scrubbed.replace(pattern, REMOVED);
+  const replacement = options.replacement ?? REMOVED;
+  for (const pattern of [...(options.patterns ?? []).map(globally), ...PERSONAL_DATA])
+    scrubbed = scrubbed.replace(pattern, () => replacement);
   return kept.length === 0
     ? scrubbed
     : scrubbed.replace(/\u2039k(\d+)\u203a/gu, (_match, index) => kept[Number(index)] ?? "");
@@ -71,22 +80,24 @@ export const defensesText = (hasTools: boolean): string =>
       : ""
   }`;
 
-export interface HistoryTurn {
+/** One past turn. `Data` is whatever the product keeps next to it (ids the assistant recommended, say); the base never reads it. */
+export interface HistoryTurn<Data = unknown> {
   role: "user" | "assistant";
   text: string;
+  data?: Data;
 }
 
-export interface PromptInput {
+export interface PromptInput<Data = unknown> {
   instructions: string;
   scopeRules?: readonly string[] | undefined;
   hasTools: boolean;
   canary: string;
   /** Blocks placed after the control code (what a preloaded tool returned). */
   sections: readonly string[];
-  history: readonly HistoryTurn[];
+  history: readonly HistoryTurn<Data>[];
   historyLimit: number;
   /** Extra text after one of the assistant's own past turns. */
-  historyNote?: ((turn: HistoryTurn) => string) | undefined;
+  historyNote?: ((turn: HistoryTurn<Data>) => string) | undefined;
   question: string;
   wrap?: WrapOptions;
 }
@@ -101,7 +112,9 @@ export const rulesTextOf = (declaration: {
  * System prompt and messages for one answer. The user's words are only ever in `user` messages, each between the tags; the
  * system prompt holds the rules, the base's defenses, a canary the model must never print and the context the tools gave.
  */
-export function buildPrompt(input: PromptInput): { system: string; messages: ChatMessage[] } {
+export function buildPrompt<Data = unknown>(
+  input: PromptInput<Data>,
+): { system: string; messages: ChatMessage[] } {
   const parts = [
     input.instructions,
     input.scopeRules && input.scopeRules.length > 0

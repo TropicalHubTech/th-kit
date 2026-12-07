@@ -31,3 +31,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS ai_usage_reference_key ON ai_usage (feature_ke
 CREATE INDEX IF NOT EXISTS ai_usage_feature_created_at_idx ON ai_usage (feature_key, created_at);
 CREATE INDEX IF NOT EXISTS ai_usage_scope_idx ON ai_usage (scope) WHERE scope IS NOT NULL;
 CREATE INDEX IF NOT EXISTS ai_usage_subject_idx ON ai_usage (feature_key, subject, created_at) WHERE subject IS NOT NULL;
+
+-- Upgrade for ledgers created before 0.2.0 (idempotent): the admin's optimistic lock.
+ALTER TABLE ai_features ADD COLUMN IF NOT EXISTS lock_version integer NOT NULL DEFAULT 0;

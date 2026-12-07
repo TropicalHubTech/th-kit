@@ -64,7 +64,11 @@ export interface AssistantLimits {
   historyLimit: number;
 }
 
-export interface AssistantDeclaration<Output, Context extends ToolContext = ToolContext> {
+export interface AssistantDeclaration<
+  Output,
+  Context extends ToolContext = ToolContext,
+  History = unknown,
+> {
   /** Unique key: the ledger's feature key, the admin switch, the log field. */
   key: string;
   /** Name of the answer's JSON schema. */
@@ -90,14 +94,15 @@ export interface AssistantDeclaration<Output, Context extends ToolContext = Tool
   limits: AssistantLimits;
   defaults: FeatureDefaults;
   /** Extra text after one of its own past turns in the history. */
-  historyNote?(turn: HistoryTurn): string;
+  historyNote?(turn: HistoryTurn<History>): string;
   wrap?: WrapOptions;
 }
 
 export interface Assistant<
   Output = unknown,
   Context extends ToolContext = ToolContext,
-> extends AssistantDeclaration<Output, Context> {
+  History = unknown,
+> extends AssistantDeclaration<Output, Context, History> {
   readonly rulesText: string;
   /** The tools the model may ask for. */
   readonly onDemandTools: readonly ToolDefinition[];
@@ -107,9 +112,13 @@ const fail = (key: string, problem: string): never => {
   throw new Error(`assistant "${key}": ${problem}`);
 };
 
-export function defineAssistant<Output, Context extends ToolContext = ToolContext>(
-  declaration: AssistantDeclaration<Output, Context>,
-): Assistant<Output, Context> {
+export function defineAssistant<
+  Output,
+  Context extends ToolContext = ToolContext,
+  History = unknown,
+>(
+  declaration: AssistantDeclaration<Output, Context, History>,
+): Assistant<Output, Context, History> {
   const key = declaration.key;
   if (!/^[a-z][a-z0-9_-]{1,40}$/.test(key))
     fail(key, "key must be lowercase letters, digits, - or _ (2 to 41 characters)");
@@ -156,13 +165,13 @@ export function defineAssistant<Output, Context extends ToolContext = ToolContex
 }
 
 export interface AssistantRegistry {
-  all(): readonly Assistant<any, any>[];
-  byKey(key: string): Assistant<any, any> | undefined;
+  all(): readonly Assistant<any, any, any>[];
+  byKey(key: string): Assistant<any, any, any> | undefined;
 }
 
 /** What must be unique across assistants: the key; a tool name means one tool. */
 export function createAssistantRegistry(
-  assistants: readonly Assistant<any, any>[],
+  assistants: readonly Assistant<any, any, any>[],
 ): AssistantRegistry {
   const keys = new Set<string>();
   const toolsByName = new Map<string, ToolDefinition>();
@@ -205,13 +214,13 @@ export interface AnswerDeps {
   canary?: () => string;
 }
 
-export interface AnswerInput<Context extends ToolContext = ToolContext> {
+export interface AnswerInput<Context extends ToolContext = ToolContext, History = unknown> {
   /** Names this piece of work: the same reference never reserves (or pays) twice. */
   reference: string;
   /** The person's latest message. */
   question: string;
   /** Earlier turns, oldest first. */
-  history?: readonly HistoryTurn[];
+  history?: readonly HistoryTurn<History>[];
   /** What tools run against: comes from your session, never from the model or the typed text. */
   context: Context;
   /** What the cost accumulates against besides the month (a conversation id). */
@@ -243,10 +252,10 @@ const REFUSAL_CODE: Record<Exclude<ReserveRefusal, "duplicate">, AnswerFailure> 
  * One answer, in the one order that is safe: screen (free) -> switch -> preload tools -> reserve cost -> tool loop -> settle ->
  * leak check -> schema -> your validate -> your finalize. A failure is a code, never the model's text or a technical message.
  */
-export async function answer<Output, Context extends ToolContext>(
-  assistant: Assistant<Output, Context>,
+export async function answer<Output, Context extends ToolContext, History = unknown>(
+  assistant: Assistant<Output, Context, History>,
   deps: AnswerDeps,
-  input: AnswerInput<Context>,
+  input: AnswerInput<Context, History>,
 ): Promise<AnswerResult<Output>> {
   const { provider, ledger, log } = deps;
   const pricing = deps.pricing ?? defaultPricing;
@@ -417,7 +426,7 @@ export async function answer<Output, Context extends ToolContext>(
 }
 
 const recitations = new WeakMap<object, (text: string) => boolean>();
-function recitation(assistant: Assistant<any, any>): (text: string) => boolean {
+function recitation(assistant: Assistant<any, any, any>): (text: string) => boolean {
   let check = recitations.get(assistant);
   if (!check) {
     check = createRecitationCheck(assistant.rulesText);
@@ -429,7 +438,7 @@ function recitation(assistant: Assistant<any, any>): (text: string) => boolean {
 /** Writes the assistant's first admin switch values; call once per assistant at boot. Never overwrites the admin's choices. */
 export async function provisionAssistants(
   ledger: CostLedger,
-  assistants: readonly Assistant<any, any>[],
+  assistants: readonly Assistant<any, any, any>[],
 ): Promise<void> {
   for (const assistant of assistants) await ledger.ensure(assistant.key, assistant.defaults);
 }

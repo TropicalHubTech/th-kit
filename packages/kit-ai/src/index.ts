@@ -65,6 +65,9 @@ export {
   type ReserveRefusal,
   type ReserveResult,
   type SettleInput,
+  type DetachInput,
+  type UpdateOptions,
+  type UpdateResult,
 } from "./ledger.ts";
 export {
   estimateLoopCostMicros,

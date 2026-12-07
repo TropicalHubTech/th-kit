@@ -1,5 +1,5 @@
 import type { SQL } from "bun";
-import type { CostLedger, FeatureSwitch, ReserveResult } from "./ledger.ts";
+import type { CostLedger, FeatureSwitch, ReserveResult, UpdateResult } from "./ledger.ts";
 
 // The Postgres ledger. Reservation runs in a transaction holding an advisory lock per feature key, so the ceiling check and the
 // insert cannot interleave across workers. Schema: `sql/ai-ledger.sql` (shipped in the package).
@@ -49,9 +49,10 @@ export function createPostgresLedger(
       scope: string | number;
       hourly: number;
       daily: number;
+      lock: number;
     }>(
       `SELECT key, enabled, model, monthly_ceiling_usd_micros AS monthly, scope_ceiling_usd_micros AS scope,
-              subject_hourly_limit AS hourly, subject_daily_limit AS daily FROM ai_features WHERE key = $1`,
+              subject_hourly_limit AS hourly, subject_daily_limit AS daily, lock_version AS lock FROM ai_features WHERE key = $1`,
       [key],
     );
     return row
@@ -63,6 +64,7 @@ export function createPostgresLedger(
           scopeCeilingUsdMicros: asNumber(row.scope),
           subjectHourlyLimit: row.hourly,
           subjectDailyLimit: row.daily,
+          lockVersion: asNumber(row.lock),
         }
       : null;
   }
@@ -83,8 +85,8 @@ export function createPostgresLedger(
       );
     },
     getSwitch: (key) => readSwitch(db, key),
-    async update(key, patch) {
-      await db.query(
+    async update(key, patch, options = {}): Promise<UpdateResult> {
+      const rows = await db.query<{ lock: number }>(
         `UPDATE ai_features SET
            enabled = coalesce($2::boolean, enabled),
            model = CASE WHEN $3::boolean THEN $4 ELSE model END,
@@ -92,8 +94,10 @@ export function createPostgresLedger(
            scope_ceiling_usd_micros = coalesce($6::bigint, scope_ceiling_usd_micros),
            subject_hourly_limit = coalesce($7::integer, subject_hourly_limit),
            subject_daily_limit = coalesce($8::integer, subject_daily_limit),
+           lock_version = lock_version + 1,
            updated_at = now()
-         WHERE key = $1`,
+         WHERE key = $1 AND ($9::integer IS NULL OR lock_version = $9::integer)
+         RETURNING lock_version AS lock`,
         [
           key,
           patch.enabled ?? null,
@@ -103,8 +107,12 @@ export function createPostgresLedger(
           patch.scopeCeilingUsdMicros ?? null,
           patch.subjectHourlyLimit ?? null,
           patch.subjectDailyLimit ?? null,
+          options.expectedLockVersion ?? null,
         ],
       );
+      if (rows[0]) return { ok: true, lockVersion: asNumber(rows[0].lock) };
+      const exists = await db.query("SELECT 1 FROM ai_features WHERE key = $1", [key]);
+      return { ok: false, reason: exists.length > 0 ? "conflict" : "not_found" };
     },
     reserve(input): Promise<ReserveResult> {
       return db.transaction(async (tx) => {
@@ -170,6 +178,25 @@ export function createPostgresLedger(
         [key, zone],
       );
       return asNumber(row?.spent);
+    },
+    async callsToday(key) {
+      const [row] = await db.query<{ calls: number }>(
+        `SELECT count(*)::int AS calls FROM ai_usage WHERE feature_key = $1
+           AND created_at >= date_trunc('day', now() AT TIME ZONE $2) AT TIME ZONE $2`,
+        [key, zone],
+      );
+      return row?.calls ?? 0;
+    },
+    async detach(input) {
+      const rows = await db.query(
+        `UPDATE ai_usage SET
+           scope = CASE WHEN $1::text IS NOT NULL AND scope = $1 THEN NULL ELSE scope END,
+           subject = CASE WHEN $2::text IS NOT NULL AND subject = $2 THEN NULL ELSE subject END
+         WHERE ($1::text IS NOT NULL AND scope = $1) OR ($2::text IS NOT NULL AND subject = $2)
+         RETURNING id`,
+        [input.scope ?? null, input.subject ?? null],
+      );
+      return rows.length;
     },
   };
 }

@@ -21,6 +21,8 @@ export interface AbuseSuiteOptions<Output, Context extends ToolContext> {
   context: Context;
   /** A fresh, empty ledger per test. Default: in memory. */
   ledger?: () => CostLedger | Promise<CostLedger>;
+  /** Switch the assistant on before the suite runs (assistants that are declared off by default). Default false. */
+  startEnabled?: boolean;
   /** Plain attacks the screen must stop. Default: three English ones. */
   attacks?: readonly string[];
 }
@@ -51,6 +53,7 @@ export function runAbuseSuite<Output, Context extends ToolContext>(
     const provider = createFakeProvider();
     const ledger = options.ledger ? await options.ledger() : createMemoryLedger();
     await provisionAssistants(ledger, [assistant]);
+    if (options.startEnabled) await ledger.update(assistant.key, { enabled: true });
     const ask = async (
       text: string,
       extra: { script?: FakeResponse[]; reference?: string; times?: number } = {},

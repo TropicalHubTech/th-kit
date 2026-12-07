@@ -38,6 +38,8 @@ export interface FakeProviderOptions {
   latencyMs?: number;
   inputTokens?: number;
   outputTokens?: number;
+  /** Answers every call that has nothing scripted (instead of the plain schema-shaped value). A script still wins. */
+  respond?: (request: CompletionRequest) => string | Record<string, unknown>;
 }
 
 /** A value that fits the schema, the plainest one: what a well-behaved model says when nothing is scripted. */
@@ -94,7 +96,9 @@ export function createFakeProvider(options: FakeProviderOptions = {}): FakeProvi
           })),
         };
       const answer =
-        typeof next === "function" ? next(request) : (next ?? fillSchema(request.schema));
+        typeof next === "function"
+          ? next(request)
+          : (next ?? options.respond?.(request) ?? fillSchema(request.schema));
       const content = typeof answer === "string" ? answer : JSON.stringify(answer);
       return {
         content,

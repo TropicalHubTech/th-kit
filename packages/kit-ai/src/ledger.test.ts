@@ -95,6 +95,51 @@ function contract(name: string, make: () => Promise<CostLedger>, skip = false) {
       await ledger.update("feature", { model: null });
       expect((await ledger.getSwitch("feature"))?.model).toBeNull();
     });
+    test("update with an expected lock version applies once and then reports a conflict", async () => {
+      const ledger = await fresh();
+      const before = await ledger.getSwitch("feature");
+      expect(before?.lockVersion).toBe(0);
+      expect(await ledger.update("feature", { model: "m2" }, { expectedLockVersion: 0 })).toEqual({
+        ok: true,
+        lockVersion: 1,
+      });
+      expect(await ledger.update("feature", { model: "m3" }, { expectedLockVersion: 0 })).toEqual({
+        ok: false,
+        reason: "conflict",
+      });
+      expect((await ledger.getSwitch("feature"))?.model).toBe("m2");
+      expect(await ledger.update("feature", { enabled: false })).toEqual({
+        ok: true,
+        lockVersion: 2,
+      });
+      expect(await ledger.update("missing", { enabled: false })).toEqual({
+        ok: false,
+        reason: "not_found",
+      });
+    });
+    test("callsToday counts this feature's calls of the current day, any outcome", async () => {
+      const ledger = await fresh();
+      expect(await ledger.callsToday("feature")).toBe(0);
+      await reserve(ledger, "a", { estimatedMicros: 1 });
+      await reserve(ledger, "b", { estimatedMicros: 1 });
+      await reserve(ledger, "p", { estimatedMicros: 1, requireEnabled: false });
+      expect(await ledger.callsToday("feature")).toBe(3);
+      expect(await ledger.callsToday("other")).toBe(0);
+    });
+    test("detach clears scope and subject of an erased owner but keeps the spend", async () => {
+      const ledger = await fresh();
+      await reserve(ledger, "a", { scope: "chat-1", subject: "p1", estimatedMicros: 100 });
+      await reserve(ledger, "b", { scope: "chat-2", subject: "p1", estimatedMicros: 100 });
+      await reserve(ledger, "c", { scope: "chat-3", subject: "p2", estimatedMicros: 100 });
+      expect(await ledger.detach({ subject: "p1" })).toBe(2);
+      expect(await ledger.detach({ scope: "chat-3" })).toBe(1);
+      expect(await ledger.detach({ scope: "chat-3" })).toBe(0);
+      expect(await ledger.monthSpentMicros("feature")).toBe(300);
+      // p1 had used its hourly allowance (2); once detached the erased calls no longer count
+      expect((await reserve(ledger, "d", { subject: "p1", estimatedMicros: 1 })).ok).toBe(true);
+      // chat-3 no longer carries its 100: a fresh chat-3 can spend the whole scope ceiling
+      expect((await reserve(ledger, "e", { scope: "chat-3", estimatedMicros: 600 })).ok).toBe(true);
+    });
     test("two workers racing for the last room: only one gets it", async () => {
       const ledger = await fresh();
       const results = await Promise.all(
@@ -121,3 +166,18 @@ contract(
   },
   !url,
 );
+
+describe.skipIf(!url)("ledger upgrade from a table without lock_version", () => {
+  test("running the shipped sql adds the column once and keeps existing switches", async () => {
+    if (!sql) throw new Error("no database");
+    const script = await Bun.file(new URL("../sql/ai-ledger.sql", import.meta.url)).text();
+    await sql.unsafe("DROP TABLE IF EXISTS ai_features, ai_usage");
+    await sql.unsafe(script);
+    await sql.unsafe("ALTER TABLE ai_features DROP COLUMN lock_version");
+    await sql.unsafe("INSERT INTO ai_features (key, enabled) VALUES ('old', true)");
+    await sql.unsafe(script);
+    await sql.unsafe(script);
+    const ledger = createPostgresLedger(fromBunSql(sql));
+    expect(await ledger.getSwitch("old")).toMatchObject({ enabled: true, lockVersion: 0 });
+  });
+});

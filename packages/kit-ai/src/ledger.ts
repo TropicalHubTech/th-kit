@@ -17,9 +17,25 @@ export interface FeatureSwitch extends FeatureDefaults {
   key: string;
   /** Model the admin chose; null means the provider's default. */
   model: string | null;
+  /** Counts the admin's saves; hand it back as `expectedLockVersion` so two admins cannot overwrite each other. */
+  lockVersion: number;
 }
 
-export type FeaturePatch = Partial<Omit<FeatureSwitch, "key">>;
+export type FeaturePatch = Partial<Omit<FeatureSwitch, "key" | "lockVersion">>;
+
+export interface UpdateOptions {
+  /** Apply only if the switch is still at this `lockVersion` (what the admin's screen read). */
+  expectedLockVersion?: number;
+}
+export type UpdateResult =
+  | { ok: true; lockVersion: number }
+  | { ok: false; reason: "not_found" | "conflict" };
+
+/** Who to forget: rows of a scope (a conversation) and/or of a subject (a person) lose that link, never their cost. */
+export interface DetachInput {
+  scope?: string;
+  subject?: string;
+}
 
 export interface ReserveInput {
   featureKey: string;
@@ -49,12 +65,19 @@ export interface CostLedger {
   /** Creates the switch with these first values when the key does not exist yet (never overwrites an admin's choice). */
   ensure(key: string, defaults: FeatureDefaults): Promise<void>;
   getSwitch(key: string): Promise<FeatureSwitch | null>;
-  /** The admin's changes: switch on or off, model, ceilings. */
-  update(key: string, patch: FeaturePatch): Promise<void>;
+  /** The admin's changes: switch on or off, model, ceilings. Every applied change bumps `lockVersion`. */
+  update(key: string, patch: FeaturePatch, options?: UpdateOptions): Promise<UpdateResult>;
   reserve(input: ReserveInput): Promise<ReserveResult>;
   /** Writes what the call really cost over the reservation. Only a still-reserved row changes, so settling twice is harmless. */
   settle(usageId: string, result: SettleInput): Promise<void>;
   monthSpentMicros(key: string): Promise<number>;
+  /** Calls (any outcome) this feature reserved since the day began (the ledger's time zone): the admin screen's "calls today". */
+  callsToday(key: string): Promise<number>;
+  /**
+   * LGPD: when an owner (a person, a conversation) is erased, clears the scope and/or subject on their usage rows so nothing
+   * points at them any more. The cost stays in the month's total. Returns the rows changed. Give at least one of the two.
+   */
+  detach(input: DetachInput): Promise<number>;
 }
 
 interface UsageRow {
@@ -82,15 +105,23 @@ export function createMemoryLedger(options: { now?: () => number } = {}): CostLe
     rows.reduce((sum, row) => (match(row) ? sum + row.cost : sum), 0);
   return {
     async ensure(key, defaults) {
-      if (!switches.has(key)) switches.set(key, { key, model: null, ...defaults });
+      if (!switches.has(key)) switches.set(key, { key, model: null, lockVersion: 0, ...defaults });
     },
     async getSwitch(key) {
       const found = switches.get(key);
       return found ? { ...found } : null;
     },
-    async update(key, patch) {
+    async update(key, patch, options = {}) {
       const found = switches.get(key);
-      if (found) switches.set(key, { ...found, ...patch });
+      if (!found) return { ok: false, reason: "not_found" };
+      if (
+        options.expectedLockVersion !== undefined &&
+        options.expectedLockVersion !== found.lockVersion
+      )
+        return { ok: false, reason: "conflict" };
+      const lockVersion = found.lockVersion + 1;
+      switches.set(key, { ...found, ...patch, lockVersion });
+      return { ok: true, lockVersion };
     },
     async reserve(input) {
       const feature = switches.get(input.featureKey);
@@ -151,6 +182,25 @@ export function createMemoryLedger(options: { now?: () => number } = {}): CostLe
     async monthSpentMicros(key) {
       const month = monthOf(now());
       return spent((row) => row.featureKey === key && monthOf(row.at) === month);
+    },
+    async callsToday(key) {
+      const day = new Date(now()).toISOString().slice(0, 10);
+      return rows.filter(
+        (row) => row.featureKey === key && new Date(row.at).toISOString().slice(0, 10) === day,
+      ).length;
+    },
+    async detach(input) {
+      let changed = 0;
+      for (const row of rows) {
+        const hit =
+          (input.scope !== undefined && row.scope === input.scope) ||
+          (input.subject !== undefined && row.subject === input.subject);
+        if (!hit) continue;
+        if (input.scope !== undefined && row.scope === input.scope) row.scope = null;
+        if (input.subject !== undefined && row.subject === input.subject) row.subject = null;
+        changed++;
+      }
+      return changed;
     },
   };
 }
