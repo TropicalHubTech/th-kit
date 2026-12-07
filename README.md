@@ -1,7 +1,130 @@
 # th-kit
 
-O kit da Tropical Hub, em **Bun puro**: as capacidades que todo projeto repete (fila, tempo real, IA com ferramentas e MCP, e-mail) como **bases declarativas**, cada uma com **SDK de cliente** para web e celular e **geradores** que criam a casca certa.
+**Declare a feature. O kit entrega o resto.** Bases em Bun puro para IA com ferramentas, MCP e tempo real, com zero dependência nos núcleos, SDK de cliente e suítes de conformidade.
 
-> Estado: em construção. Os pacotes são extraídos da Meigana depois que cada base provar a segunda aparição (segundo assistente, segundo canal). Regra completa na skill `th-capacidades-base`.
+Cada base nasceu em produção e só entra aqui depois de provar a segunda aparição. A feature é uma declaração; o que não muda entre duas features mora aqui, uma vez.
 
-A feature é só uma declaração. O que não muda entre duas features mora aqui, uma vez.
+## Pacotes
+
+| Pacote | O que entrega | gzip |
+| --- | --- | --- |
+| `@tropicalhub/kit-tools` | `defineTool`, registro e `runTool`: a ferramenta declarada uma vez, com validação de entrada e saída e acesso | 1,4 KB |
+| `@tropicalhub/kit-ai` | provedor (gateway HTTP e falso), livro de custo (memória e Postgres), laço de ferramentas, defesas contra abuso, `defineAssistant`, suíte de abuso | 8,4 KB |
+| `@tropicalhub/kit-mcp` | servidor MCP sobre `Bun.serve` a partir das mesmas ferramentas: `initialize`, `tools/list`, `tools/call`, autenticação, limites | 3,3 KB |
+| `@tropicalhub/kit-realtime` | canais declarados, autorização por tipo, hub para `Bun.serve` alimentado por outbox (LISTEN/NOTIFY), retomada sem perda, limites | 4,6 KB |
+| `@tropicalhub/kit-realtime-client` | cliente de navegador e Bun: reconexão com recuo, retomada, polling de reserva, tipagem por canal | 2,1 KB |
+| `@tropicalhub/kit-react` | `RealtimeProvider`, `useChannel`, `useRealtimeStatus` | 0,5 KB |
+
+Fila e e-mail ainda não foram extraídos: `docs/next.md` diz o que falta.
+
+## Declare um assistente
+
+```ts
+import { defineAssistant } from "@tropicalhub/kit-ai";
+import { checkStock } from "./stock-tool.ts";
+
+export const stockHelper = defineAssistant<{ reply: string }>({
+  key: "stock-helper",
+  schemaName: "stock_reply",
+  instructions: "You are a concise helper for a tool shop. Use the tool to answer.",
+  scopeRules: ["Only talk about stock."],
+  audience: "public",
+  tools: [{ tool: checkStock }],
+  output: { schema: replySchema, validate: parseReply, forbidLinks: true },
+  limits: { maxSteps: 3, maxOutputTokens: 200, temperature: 0.2, historyLimit: 6 },
+  defaults: { enabled: true, monthlyCeilingUsdMicros: 5_000_000, scopeCeilingUsdMicros: 500_000, subjectHourlyLimit: 20, subjectDailyLimit: 100 },
+});
+```
+
+Persona, limites de custo e escopo são dados; o laço, a reserva de custo, a defesa contra instrução vinda do usuário e a verificação de vazamento são do kit. Teste: `runAbuseSuite` (`@tropicalhub/kit-ai/testing`).
+
+## Declare um canal
+
+```ts
+import { createChannelRegistry, defineChannel } from "@tropicalhub/kit-realtime";
+import { defineChannelFormat } from "@tropicalhub/kit-realtime/protocol";
+
+export const orderFormat = defineChannelFormat<{ "order.shipped": { carrier: string } }>({
+  kind: "order", prefix: "order:", key: "token", events: ["order.shipped"],
+});
+
+export const channels = createChannelRegistry([
+  defineChannel(orderFormat, { by: "token", exists: (key) => isKnownOrder(key) }),
+]);
+```
+
+O hub nunca é editado. O cliente recebe `order.shipped` tipado (`subscribeTo`), e `runChannelAuthorizationMatrix` testa quem pode ou não assinar.
+
+## MCP a partir da mesma ferramenta
+
+```ts
+import { createToolRegistry } from "@tropicalhub/kit-tools";
+import { serveMcp } from "@tropicalhub/kit-mcp";
+
+serveMcp({
+  name: "stock-server", version: "0.1.0",
+  registry: createToolRegistry([checkStock, myOrders]), // os mesmos objetos do assistente
+  authenticate: (request) => sessionOf(request), // { principal } ou null
+});
+```
+
+A mesma recusa e a mesma resposta nas duas portas (teste de paridade em `examples/`).
+
+## Como as peças se encaixam
+
+```mermaid
+flowchart LR
+  T[defineTool] --> AI[kit-ai: assistente]
+  T --> MCP[kit-mcp: servidor MCP]
+  AI -- resposta --> OUT[(outbox Postgres)]
+  OUT -- LISTEN/NOTIFY --> HUB[kit-realtime: hub]
+  HUB -- um publish nativo --> CL[kit-realtime-client]
+  CL --> RE[kit-react]
+```
+
+Detalhes e o diagrama de sequência em `docs/architecture.md`.
+
+## Instalar (GitHub Packages)
+
+`bunfig.toml` do projeto:
+
+```toml
+[install.scopes]
+"@tropicalhub" = { token = "$GITHUB_TOKEN", url = "https://npm.pkg.github.com" }
+```
+
+```bash
+bun add @tropicalhub/kit-tools @tropicalhub/kit-ai @tropicalhub/kit-realtime
+```
+
+O token precisa de `read:packages`. Migrações SQL vêm dentro dos pacotes: `sql/ai-ledger.sql` e `sql/realtime-outbox.sql`. Passo a passo para a Meigana em `docs/meigana-migration.md`.
+
+## Desempenho
+
+Hub contra o laço ingênuo (2000 sockets reais, mediana de 3 execuções, Ryzen 5 4500, Bun 1.4.5):
+
+| | Laço por socket | Hub |
+| --- | --- | --- |
+| Entregas por segundo (rajada) | 101.870 | 1.366.715 |
+| CPU de servidor por evento | 19,6 ms | 35,6 µs |
+| Memória por socket | 4,4 KB | 7,3 KB |
+
+Sobrecarga do laço de IA: 0,6 µs por resposta e 1,1 µs por passo de ferramenta. Método, todos os números e os orçamentos de tamanho (que quebram o CI) em `docs/performance.md`.
+
+## Versionamento e manutenção
+
+Versões por changesets (`bunx changeset`); veja `.changeset/README.md`. Corrigir aqui, nunca contornar no projeto: `docs/improvement-loop.md`.
+
+## Para agentes
+
+Cada pacote traz `AGENTS.md` (guia) e `llms.txt`; a raiz traz `llms.txt` e `llms-full.txt`, gerados do código (`bun run docs:agents`).
+
+## Desenvolvimento
+
+```bash
+bun install
+bun run verify   # tipos, lint, formato, genericidade, docs, testes com Postgres, tamanho
+bun run bench    # benchmark manual
+```
+
+Testes com Postgres usam Docker (`postgres:17-alpine`) ou `TEST_DATABASE_URL`.
