@@ -79,7 +79,7 @@ export const budgets: Budget[] = [
     name: "kit-mail/queue (server)",
     entry: "packages/kit-mail/dist/queue.js",
     target: "bun",
-    maxGzipBytes: 2_000,
+    maxGzipBytes: 2_200,
     external: ["@tropicalhubtech/kit-queue"],
   },
 ];

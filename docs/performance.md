@@ -6,19 +6,19 @@ Máquina: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Mediana de 3 e
 
 ## Tamanho (gzip, minificado, com tree-shaking)
 
-| Pacote                            | Tamanho | Orçamento | Observação                              |
-| --------------------------------- | ------- | --------- | --------------------------------------- |
-| `kit-realtime/protocol` (cliente) | 1296 B  | 1450 B    | sem código de servidor (checado)        |
-| `kit-realtime-client`             | 2075 B  | 2350 B    | sem código de servidor (checado)        |
-| `kit-react`                       | 496 B   | 700 B     | com `react` externo                     |
-| `kit-tools`                       | 1385 B  | 1550 B    |                                         |
-| `kit-ai`                          | 8353 B  | 9400 B    | provedor, livro de custo, laço, defesas |
-| `kit-mcp`                         | 3304 B  | 3700 B    |                                         |
-| `kit-realtime` (servidor)         | 4564 B  | 5100 B    | hub, canais, outbox                     |
-| `kit-queue` (servidor)            | 7560 B  | 8300 B    | definição, worker, recorrentes, memória |
-| `kit-queue/postgres` (servidor)   | 2547 B  | 2800 B    | repositório Postgres e driver           |
-| `kit-mail` (servidor)             | 5608 B  | 6200 B    | provedores, modelos, layout, supressão  |
-| `kit-mail/queue` (servidor)       | 1785 B  | 2000 B    | `Mailer` sobre a fila                   |
+| Pacote                            | Tamanho | Orçamento | Observação                                                                                            |
+| --------------------------------- | ------- | --------- | ----------------------------------------------------------------------------------------------------- |
+| `kit-realtime/protocol` (cliente) | 1314 B  | 1450 B    | sem código de servidor (checado)                                                                      |
+| `kit-realtime-client`             | 2075 B  | 2350 B    | sem código de servidor (checado)                                                                      |
+| `kit-react`                       | 496 B   | 700 B     | com `react` externo                                                                                   |
+| `kit-tools`                       | 1385 B  | 1550 B    |                                                                                                       |
+| `kit-ai`                          | 8577 B  | 9400 B    | provedor, livro de custo, laço, defesas                                                               |
+| `kit-mcp`                         | 3304 B  | 3700 B    |                                                                                                       |
+| `kit-realtime` (servidor)         | 4594 B  | 5100 B    | hub, canais, outbox                                                                                   |
+| `kit-queue` (servidor)            | 7705 B  | 8300 B    | definição, worker, recorrentes, memória                                                               |
+| `kit-queue/postgres` (servidor)   | 2577 B  | 2800 B    | repositório Postgres e driver                                                                         |
+| `kit-mail` (servidor)             | 5700 B  | 6200 B    | provedores, modelos, layout, supressão                                                                |
+| `kit-mail/queue` (servidor)       | 1996 B  | 2200 B    | `Mailer` sobre a fila (anexos e contexto por destinatário: +211 B; orçamento subiu de 2000 para 2200) |
 
 Método: `scripts/measure-size.ts` empacota o `dist/` de cada pacote com `Bun.build` (minify, alvo `browser` ou `bun`) e comprime com gzip. Os pacotes de navegador também falham se o bundle contiver identificadores só de servidor.
 
@@ -31,10 +31,10 @@ Cenário: 2000 sockets WebSocket de verdade, abertos por 4 processos geradores d
 
 | Modo  | Sockets | Eventos      | Entregas/s | Custo de servidor por evento | p50     | p99     | Memória por socket |
 | ----- | ------- | ------------ | ---------- | ---------------------------- | ------- | ------- | ------------------ |
-| naive | 2000    | 500 (rajada) | 101.870    | 19.602 µs                    | 9,6 ms  | 22,1 ms | 4,4 KB             |
-| hub   | 2000    | 500 (rajada) | 1.366.715  | 35,6 µs                      | 15,0 ms | 31,4 ms | 7,3 KB             |
-| naive | 2000    | 200 a 50/s   | 50.501     | 19.485 µs                    | 9,7 ms  | 24,8 ms | 4,4 KB             |
-| hub   | 2000    | 200 a 50/s   | 54.641     | 139,6 µs                     | 8,8 ms  | 21,9 ms | 7,5 KB             |
+| naive | 2000    | 500 (rajada) | 113.590    | 17.584 µs                    | 9,6 ms  | 22,1 ms | 4,4 KB             |
+| hub   | 2000    | 500 (rajada) | 1.519.460  | 26,2 µs                      | 13,3 ms | 27,6 ms | 7,3 KB             |
+| naive | 2000    | 200 a 50/s   | 52.208     | 18.196 µs                    | 9,1 ms  | 21,8 ms | 4,4 KB             |
+| hub   | 2000    | 200 a 50/s   | 55.574     | 113,7 µs                     | 8,6 ms  | 20,4 ms | 7,5 KB             |
 
 Leitura honesta:
 
@@ -57,11 +57,15 @@ Provedor falso e livro de custo em memória de tempo constante; mede só o que o
 | Sobrecarga do laço numa resposta simples                                | 0,61 µs                                               |
 | Sobrecarga por passo de ferramenta                                      | 1,09 µs                                               |
 | `runTool` completo (acesso, entrada, execução, saída)                   | 0,41 µs                                               |
-| Resposta completa (`answer`: defesas, reserva, laço, acerto, validação) | 7,8 µs                                                |
+| Resposta completa (`answer`: defesas, reserva, laço, acerto, validação) | 7,0 µs                                                |
 
 Para comparação, uma chamada de modelo leva centenas de milissegundos: a sobrecarga do kit é menos de 0,001% dela. O orçamento existe para que o kit nunca vire o gargalo e para pegar regressão.
 
 Método: `scripts/bench/ai.ts` aquece o JIT, repete cada operação muitas vezes com `performance.now()` e reporta a média por chamada.
+
+## Rodada 0.2.0 (correção das 18 lacunas da adoção)
+
+Antes e depois no mesmo computador, com carga de fundo alheia (contêineres da Meigana ligados, carga média cerca de 4). Fila (`bench:queue`): 1 worker 1.357 para 1.650 jobs/s, 4 workers 4.148 para 4.468, 16 workers 5.564 para 5.140 (variação de execução com o Postgres dividindo os 12 núcleos; p99 igual ou menor). Hub (`bench`): rajada de 2000 sockets 1.366.715 para 1.519.460 entregas/s, p99 31,4 para 27,6 ms; 50 eventos/s sem diferença; 20 sockets p99 menor. IA (`answer` completo, tempo constante): 6,3 a 6,7 µs na base anterior contra 6,8 a 7,5 µs depois (3 execuções de cada lado, mesma carga), acréscimo de cerca de 8%, abaixo do limite de 20% da rotina, vindo do `lockVersion` e do tipo genérico do histórico no caminho de montagem; a linha de 7,0 µs acima é a medida dessa rodada.
 
 ## Como reproduzir
 
@@ -79,9 +83,9 @@ Os números de tamanho são determinísticos; os de benchmark variam alguns por 
 
 | Processos worker | Slots por worker | Jobs por segundo (reivindicar e concluir) | Latência p50 | Latência p99 |
 | ---------------- | ---------------- | ----------------------------------------- | ------------ | ------------ |
-| 1                | 8                | 1.357                                     | 3 ms         | 10 ms        |
-| 4                | 8                | 4.148                                     | 3 ms         | 9 ms         |
-| 16               | 8                | 5.564                                     | 3 ms         | 9 ms         |
+| 1                | 8                | 1.650                                     | 3 ms         | 6 ms         |
+| 4                | 8                | 4.468                                     | 3 ms         | 5 ms         |
+| 16               | 8                | 5.140                                     | 3 ms         | 9 ms         |
 
 Método:
 

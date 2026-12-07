@@ -1,4 +1,4 @@
-# @tropicalhubtech/kit-react 0.1.0
+# @tropicalhubtech/kit-react 0.1.1
 
 > React hooks over the kit realtime client.
 

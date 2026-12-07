@@ -4,13 +4,13 @@
 
 ## Pacotes
 
-- [@tropicalhubtech/kit-ai](packages/kit-ai/AGENTS.md) 0.1.0: Declarative AI assistants: provider, gateway, fake, cost ledger, tool-use loop, defineAssistant, abuse suite.
-- [@tropicalhubtech/kit-mail](packages/kit-mail/AGENTS.md) 0.1.0: Mail providers (Resend-compatible HTTP, dev SMTP forwarder, in-memory fake), declared templates with a safe email layout, and a queue-backed mailer with suppression, unsubscribe headers and payload scrub.
+- [@tropicalhubtech/kit-ai](packages/kit-ai/AGENTS.md) 0.2.0: Declarative AI assistants: provider, gateway, fake, cost ledger, tool-use loop, defineAssistant, abuse suite.
+- [@tropicalhubtech/kit-mail](packages/kit-mail/AGENTS.md) 0.2.0: Mail providers (Resend-compatible HTTP, dev SMTP forwarder, in-memory fake), declared templates with a safe email layout, and a queue-backed mailer with suppression, unsubscribe headers and payload scrub.
 - [@tropicalhubtech/kit-mcp](packages/kit-mcp/AGENTS.md) 0.1.0: MCP server over HTTP (Bun.serve) from the same tool registry the assistants use.
-- [@tropicalhubtech/kit-queue](packages/kit-queue/AGENTS.md) 0.1.0: Declarative Postgres job queue: defineJob registry, SKIP LOCKED claim, leases, retry with backoff, per-queue pools, recurring jobs, in-memory fake and conformance suite.
-- [@tropicalhubtech/kit-react](packages/kit-react/AGENTS.md) 0.1.0: React hooks over the kit realtime client.
-- [@tropicalhubtech/kit-realtime](packages/kit-realtime/AGENTS.md) 0.1.0: Declarative realtime channels over WebSocket: protocol, channel registry with authorization, hub for Bun.serve fed by an outbox.
-- [@tropicalhubtech/kit-realtime-client](packages/kit-realtime-client/AGENTS.md) 0.1.0: Framework-free realtime client: one socket, reconnect with backoff, resume, polling fallback, fakes.
+- [@tropicalhubtech/kit-queue](packages/kit-queue/AGENTS.md) 0.2.0: Declarative Postgres job queue: defineJob registry, SKIP LOCKED claim, leases, retry with backoff, per-queue pools, recurring jobs, in-memory fake and conformance suite.
+- [@tropicalhubtech/kit-react](packages/kit-react/AGENTS.md) 0.1.1: React hooks over the kit realtime client.
+- [@tropicalhubtech/kit-realtime](packages/kit-realtime/AGENTS.md) 0.2.0: Declarative realtime channels over WebSocket: protocol, channel registry with authorization, hub for Bun.serve fed by an outbox.
+- [@tropicalhubtech/kit-realtime-client](packages/kit-realtime-client/AGENTS.md) 0.1.1: Framework-free realtime client: one socket, reconnect with backoff, resume, polling fallback, fakes.
 - [@tropicalhubtech/kit-tools](packages/kit-tools/AGENTS.md) 0.1.0: Tool declaration shared by the AI loop and the MCP server: defineTool, registry, runTool, JSON-schema check.
 
 ## Documentação

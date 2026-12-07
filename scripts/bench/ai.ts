@@ -155,11 +155,13 @@ const assistant = defineAssistant<{ reply: string }>({
 // A constant-time ledger: the base's own overhead is what is measured. A real ledger adds its database round trips (see the docs).
 const ledger: CostLedger = {
   ensure: async () => {},
-  getSwitch: async () => ({ key: "bench", model: null, ...assistant.defaults }),
-  update: async () => {},
+  getSwitch: async () => ({ key: "bench", model: null, lockVersion: 0, ...assistant.defaults }),
+  update: async () => ({ ok: true, lockVersion: 1 }),
   reserve: async () => ({ ok: true, usageId: "1" }),
   settle: async () => {},
   monthSpentMicros: async () => 0,
+  callsToday: async () => 0,
+  detach: async () => 0,
 };
 await provisionAssistants(ledger, [assistant]);
 let reference = 0;
