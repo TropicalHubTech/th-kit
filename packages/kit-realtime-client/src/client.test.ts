@@ -3,7 +3,14 @@ import { defineChannelFormat, type EventMessage } from "@tropicalhub/kit-realtim
 import { subscribeTo, type Subscriber } from "./client.ts";
 import { createFakeRealtimeClient, createFakeSocketHarness } from "./testing.ts";
 
-const event = (id: string): EventMessage => ({ type: "event", channel: "order:t", id, event: "order.paid", payload: {}, at: "2026-01-01T00:00:00.000Z" });
+const event = (id: string): EventMessage => ({
+  type: "event",
+  channel: "order:t",
+  id,
+  event: "order.paid",
+  payload: {},
+  at: "2026-01-01T00:00:00.000Z",
+});
 
 function recorder(extra: Partial<Subscriber> = {}) {
   const log = { events: [] as string[], resyncs: 0, forbidden: 0 };
@@ -147,12 +154,19 @@ describe("realtime client", () => {
 });
 
 describe("typed subscription and fake client", () => {
-  const cart = defineChannelFormat<{ "cart.changed": { items: number } }>({ kind: "cart", prefix: "cart:user:", key: "id", events: ["cart.changed"] });
+  const cart = defineChannelFormat<{ "cart.changed": { items: number } }>({
+    kind: "cart",
+    prefix: "cart:user:",
+    key: "id",
+    events: ["cart.changed"],
+  });
 
   test("subscribeTo builds the name from the format and types each payload", () => {
     const fake = createFakeRealtimeClient();
     const seen: number[] = [];
-    subscribeTo(fake, cart, 7, { on: { "cart.changed": (payload) => void seen.push(payload.items) } });
+    subscribeTo(fake, cart, 7, {
+      on: { "cart.changed": (payload) => void seen.push(payload.items) },
+    });
     fake.emit("cart:user:7", "cart.changed", { items: 3 });
     fake.emit("cart:user:7", "other.event", {});
     expect(seen).toEqual([3]);

@@ -91,9 +91,11 @@ export interface ConnectionData {
   ip: string;
   viewer: Viewer;
   sessionId: string | null;
-  subscriptions: Set<string>;
-  /** Channels being authorised or replayed right now: they count toward the cap, so a burst of subscribes cannot slip past it. */
-  pending: Set<string>;
+  /**
+   * Channels of this connection: 1 while being authorised, 2 once registered. Created on the first subscribe (an idle socket
+   * costs no map) and counted toward the cap in both states, so a burst of subscribes cannot slip past it.
+   */
+  channels: Map<string, 1 | 2> | null;
   tokens: number;
   tokensAt: number;
 }
@@ -213,7 +215,10 @@ export function createRealtimeHub(options: HubOptions) {
   }
 
   function detach(ws: Socket, channel: string): void {
-    if (!ws.data.subscriptions.delete(channel)) return;
+    const phase = ws.data.channels?.get(channel);
+    if (phase === undefined) return;
+    ws.data.channels?.delete(channel);
+    if (phase !== 2) return;
     ws.unsubscribe(channel);
     const state = active.get(channel);
     if (state && --state.members <= 0) active.delete(channel);
@@ -224,19 +229,19 @@ export function createRealtimeHub(options: HubOptions) {
     const parsed = registry.parse(channel);
     if (parsed === null) return refuse(ErrorCode.Forbidden);
     const data = ws.data;
-    const isKnown = data.subscriptions.has(channel) || data.pending.has(channel);
-    if (!isKnown && data.subscriptions.size + data.pending.size >= MAX_SUBSCRIPTIONS_PER_CONNECTION)
+    const mine = (data.channels ??= new Map());
+    if (!mine.has(channel) && mine.size >= MAX_SUBSCRIPTIONS_PER_CONNECTION)
       return refuse(ErrorCode.TooManySubscriptions);
-    data.pending.add(channel);
+    if (!mine.has(channel)) mine.set(channel, 1);
     try {
       const allowed = await registry.canSubscribe(data.viewer, parsed);
       if (!allowed) {
-        data.pending.delete(channel);
         // A subscription that is no longer allowed (access was revoked) stops receiving.
         detach(ws, channel);
         return refuse(ErrorCode.Forbidden);
       }
-      if (ws.readyState !== 1) return void data.pending.delete(channel);
+      // The socket left or unsubscribed while it was being authorised.
+      if (ws.readyState !== 1 || !mine.has(channel)) return;
       // The channel is made active BEFORE the replay is read, so events committed meanwhile land in its ring.
       let state = active.get(channel);
       if (!state) {
@@ -244,14 +249,13 @@ export function createRealtimeHub(options: HubOptions) {
         active.set(channel, state);
       }
       const startSeq = state.seq;
-      if (!data.subscriptions.has(channel)) {
-        data.subscriptions.add(channel);
+      if (mine.get(channel) !== 2) {
+        mine.set(channel, 2);
         state.members += 1;
       } else ws.unsubscribe(channel);
       const position = await readPosition(channel, after);
-      data.pending.delete(channel);
       // The socket went away or unsubscribed while the replay was read.
-      if (ws.readyState !== 1 || !data.subscriptions.has(channel)) return;
+      if (ws.readyState !== 1 || mine.get(channel) !== 2) return;
       let resync = position.resync;
       const arrived = state.seq - startSeq;
       // More events arrived than the ring holds: the gap cannot be closed from memory.
@@ -263,7 +267,6 @@ export function createRealtimeHub(options: HubOptions) {
         if (entry.seq > startSeq && !replayIds.has(entry.id)) ws.send(entry.frame);
       ws.subscribe(channel);
     } catch (error) {
-      data.pending.delete(channel);
       report("realtime_subscribe_failed", error);
       if (ws.readyState === 1) {
         detach(ws, channel);
@@ -323,7 +326,8 @@ export function createRealtimeHub(options: HubOptions) {
     },
     close(ws) {
       connections.delete(ws);
-      for (const channel of Array.from(ws.data.subscriptions)) detach(ws, channel);
+      if (ws.data.channels)
+        for (const channel of Array.from(ws.data.channels.keys())) detach(ws, channel);
       const remaining = (perIp.get(ws.data.ip) ?? 1) - 1;
       if (remaining <= 0) perIp.delete(ws.data.ip);
       else perIp.set(ws.data.ip, remaining);
@@ -369,8 +373,7 @@ export function createRealtimeHub(options: HubOptions) {
         ? { userId: principal.userId, isAdmin: principal.isAdmin }
         : { userId: null, isAdmin: false },
       sessionId: principal?.sessionId ?? null,
-      subscriptions: new Set(),
-      pending: new Set(),
+      channels: null,
       tokens: limits.messageBurst,
       tokensAt: now(),
     };

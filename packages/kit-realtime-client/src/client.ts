@@ -68,7 +68,9 @@ export interface RealtimeClient {
 
 /** Handlers for one declared channel: one function per event, each with its payload typed by the format. */
 export interface TypedHandlers<Format extends ChannelFormat<any>> {
-  on?: { [Name in EventsOf<Format>]?: (payload: PayloadOf<Format, Name>, event: EventMessage) => void };
+  on?: {
+    [Name in EventsOf<Format>]?: (payload: PayloadOf<Format, Name>, event: EventMessage) => void;
+  };
   onResync?(): void;
   onForbidden?(): void;
   poll?(): Promise<number | void>;
@@ -81,7 +83,9 @@ export function subscribeTo<Format extends ChannelFormat<any>>(
   key: string | number,
   handlers: TypedHandlers<Format>,
 ): () => void {
-  const on = handlers.on as Record<string, ((payload: unknown, event: EventMessage) => void) | undefined> | undefined;
+  const on = handlers.on as
+    | Record<string, ((payload: unknown, event: EventMessage) => void) | undefined>
+    | undefined;
   return client.subscribe(format.name(key), {
     onEvent: (event) => on?.[event.event]?.(event.payload, event),
     ...(handlers.onResync ? { onResync: handlers.onResync } : {}),
@@ -113,7 +117,8 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
   const failuresBeforePolling = options.failuresBeforePolling ?? 2;
   const connectTimeoutMs = options.connectTimeoutMs ?? 8_000;
   const defaultPollMs = options.defaultPollMs ?? 3_000;
-  const createSocket = options.createSocket ?? ((url: string) => new WebSocket(url) as unknown as SocketLike);
+  const createSocket =
+    options.createSocket ?? ((url: string) => new WebSocket(url) as unknown as SocketLike);
   const socketSupported = options.createSocket !== undefined || typeof WebSocket !== "undefined";
 
   const channels = new Map<string, ChannelState>();
@@ -182,7 +187,11 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
 
   function subscribeOnServer(channel: string, state: ChannelState) {
     if (state.isForbidden) return;
-    send(state.lastId === null ? { type: "subscribe", channel } : { type: "subscribe", channel, after: state.lastId });
+    send(
+      state.lastId === null
+        ? { type: "subscribe", channel }
+        : { type: "subscribe", channel, after: state.lastId },
+    );
   }
 
   function connect() {
@@ -229,15 +238,18 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
         if (!state) return;
         state.isLive = true;
         if (state.lastId === null || message.resync) state.lastId = message.cursor;
-        if (message.resync) for (const subscriber of Array.from(state.subscribers)) subscriber.onResync?.();
+        if (message.resync)
+          for (const subscriber of Array.from(state.subscribers)) subscriber.onResync?.();
         return;
       }
       case "event": {
         const state = channels.get(message.channel);
         if (!state || state.recentIds.has(message.id)) return;
         state.recentIds.add(message.id);
-        if (state.recentIds.size > RECENT_IDS) state.recentIds.delete(state.recentIds.values().next().value as string);
-        if (state.lastId === null || compareEventIds(message.id, state.lastId) > 0) state.lastId = message.id;
+        if (state.recentIds.size > RECENT_IDS)
+          state.recentIds.delete(state.recentIds.values().next().value as string);
+        if (state.lastId === null || compareEventIds(message.id, state.lastId) > 0)
+          state.lastId = message.id;
         if (state.subscribers.size === 1) {
           // The common case: no copy of the set per event.
           (state.subscribers.values().next().value as Subscriber).onEvent(message);
@@ -277,7 +289,8 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
     else if (current !== "polling") setStatus("connecting");
     const exponent = Math.max(0, Math.min(failures - 1, 10));
     const ceiling = Math.min(maxDelayMs, baseDelayMs * 2 ** exponent);
-    const wait = code === CloseCode.SessionEnded ? 0 : Math.round(ceiling / 2 + random() * (ceiling / 2));
+    const wait =
+      code === CloseCode.SessionEnded ? 0 : Math.round(ceiling / 2 + random() * (ceiling / 2));
     cancelReconnect?.();
     cancelReconnect = schedule(() => {
       cancelReconnect = null;
@@ -290,14 +303,21 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
       if (isClosed) return () => {};
       let state = channels.get(channel);
       if (!state) {
-        state = { subscribers: new Set(), lastId: null, recentIds: new Set(), isLive: false, isForbidden: false };
+        state = {
+          subscribers: new Set(),
+          lastId: null,
+          recentIds: new Set(),
+          isLive: false,
+          isForbidden: false,
+        };
         channels.set(channel, state);
       }
       state.subscribers.add(subscriber);
       if (state.isForbidden) schedule(() => subscriber.onForbidden?.(), 0);
       else if (state.isLive) schedule(() => subscriber.onResync?.(), 0);
       else if (socket === null && cancelReconnect === null) connect();
-      else if (socket !== null && state.subscribers.size === 1 && isOpen) subscribeOnServer(channel, state);
+      else if (socket !== null && state.subscribers.size === 1 && isOpen)
+        subscribeOnServer(channel, state);
       if (current === "polling" && !state.isForbidden) startPolling(subscriber);
       return () => {
         const existing = channels.get(channel);

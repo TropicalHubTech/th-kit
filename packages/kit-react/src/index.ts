@@ -1,4 +1,12 @@
-import { createContext, createElement, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import {
+  createContext,
+  createElement,
+  useContext,
+  useEffect,
+  useRef,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import {
   type EventMessage,
   type RealtimeClient,
@@ -72,7 +80,9 @@ export function useChannelEvents<Format extends ChannelFormat<any>>(
   handlers: TypedHandlers<Format>,
 ): void {
   const { on, ...rest } = handlers;
-  const handlersByEvent = on as Record<string, ((payload: unknown, event: EventMessage) => void) | undefined> | undefined;
+  const handlersByEvent = on as
+    | Record<string, ((payload: unknown, event: EventMessage) => void) | undefined>
+    | undefined;
   useChannel(key === null ? null : format.name(key), {
     ...rest,
     onEvent: (event) => handlersByEvent?.[event.event]?.(event.payload, event),

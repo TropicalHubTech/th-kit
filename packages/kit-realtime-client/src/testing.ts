@@ -22,7 +22,9 @@ export interface FakeRealtimeClient extends RealtimeClient {
   subscribersOf(channel: string): Subscriber[];
 }
 
-export function createFakeRealtimeClient(options: { resyncOnSubscribe?: boolean } = {}): FakeRealtimeClient {
+export function createFakeRealtimeClient(
+  options: { resyncOnSubscribe?: boolean } = {},
+): FakeRealtimeClient {
   const resyncOnSubscribe = options.resyncOnSubscribe ?? true;
   const channels = new Map<string, Set<Subscriber>>();
   const statusListeners = new Set<(status: RealtimeStatus) => void>();
@@ -58,7 +60,14 @@ export function createFakeRealtimeClient(options: { resyncOnSubscribe?: boolean 
       setStatus("idle");
     },
     emit(channel, event, payload = {}) {
-      const message: EventMessage = { type: "event", channel, id: String(nextId++), event, payload, at: "2026-01-01T00:00:00.000Z" };
+      const message: EventMessage = {
+        type: "event",
+        channel,
+        id: String(nextId++),
+        event,
+        payload,
+        at: "2026-01-01T00:00:00.000Z",
+      };
       for (const subscriber of subscribersOf(channel)) subscriber.onEvent(message);
     },
     resync(channel) {
@@ -136,7 +145,9 @@ export function createFakeSocketHarness(overrides: Partial<ClientOptions> = {}):
   const advance = async (ms: number) => {
     const until = clock + ms;
     for (;;) {
-      const due = timers.filter((timer) => timer.live && timer.at <= until).sort((a, b) => a.at - b.at)[0];
+      const due = timers
+        .filter((timer) => timer.live && timer.at <= until)
+        .sort((a, b) => a.at - b.at)[0];
       if (!due) break;
       due.live = false;
       clock = Math.max(clock, due.at);

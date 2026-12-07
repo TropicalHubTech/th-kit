@@ -1,7 +1,7 @@
 import type { SQL } from "bun";
 import type { NewEvent, Outbox, OutboxRow } from "./outbox.ts";
 
-// The Postgres outbox. Table and trigger: `sql/realtime-outbox.sql` (shipped in the package; the same shape Meigana already runs,
+// The Postgres outbox. Table and trigger: `sql/realtime-outbox.sql` (shipped in the package; the same shape a production store already runs,
 // so adopting it needs no migration there). Writers use `appendEvent` with the SAME transaction as their change.
 
 export interface SqlRunner {
