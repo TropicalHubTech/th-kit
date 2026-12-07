@@ -1,0 +1,368 @@
+import {
+  CloseCode,
+  ErrorCode,
+  HEARTBEAT_SECONDS,
+  compareEventIds,
+  parseServerMessage,
+  type ChannelFormat,
+  type ClientMessage,
+  type EventMessage,
+  type EventsOf,
+  type PayloadOf,
+} from "@tropicalhub/kit-realtime/protocol";
+
+/**
+ * Framework-agnostic realtime client (browser, phone or test): one WebSocket shared by every subscription, reconnect with
+ * exponential backoff and jitter, resume from the last event id seen on each channel, duplicate events dropped, and a polling
+ * fallback per subscription while the socket is not working. It touches no DOM and no framework.
+ *
+ * Contract for a screen: `subscribe(channel, { onEvent, onResync, poll })`, or the typed `subscribeTo(format, key, handlers)`.
+ *  - `onResync` means "read the state over HTTP now". It runs once the channel is live (first subscription, and after any
+ *    reconnect that may have missed events), so the screen needs no separate first fetch.
+ *  - `onEvent` is a nudge with a small payload; the screen may apply it or simply refetch.
+ *  - `poll` is the same HTTP read; it runs on a timer only while the socket is down. It may return the number of seconds to
+ *    wait before the next poll.
+ */
+export interface Subscriber {
+  onEvent(event: EventMessage): void;
+  onResync?(): void;
+  /** Not allowed or no such thing: no events will ever come, and polling stops for this subscriber. */
+  onForbidden?(): void;
+  poll?(): Promise<number | void>;
+}
+
+export type RealtimeStatus = "idle" | "connecting" | "open" | "polling";
+
+export interface SocketLike {
+  send(data: string): void;
+  close(code?: number, reason?: string): void;
+  onopen: ((event: unknown) => void) | null;
+  onmessage: ((event: { data: unknown }) => void) | null;
+  onclose: ((event: { code: number }) => void) | null;
+  onerror: ((event: unknown) => void) | null;
+}
+
+export interface ClientOptions {
+  /** `wss://site/realtime` (the session cookie rides on the handshake). A function is read on every attempt. */
+  url: string | (() => string);
+  createSocket?: (url: string) => SocketLike;
+  /** Timer seam: runs `run` after `ms` and returns its canceller. Tests drive it by hand. */
+  schedule?: (run: () => void, ms: number) => () => void;
+  random?: () => number;
+  baseDelayMs?: number;
+  maxDelayMs?: number;
+  /** Failed attempts in a row before subscribers with `poll` start polling. */
+  failuresBeforePolling?: number;
+  connectTimeoutMs?: number;
+  defaultPollMs?: number;
+}
+
+export interface RealtimeClient {
+  subscribe(channel: string, subscriber: Subscriber): () => void;
+  status(): RealtimeStatus;
+  onStatus(listener: (status: RealtimeStatus) => void): () => void;
+  /** Skips the wait before the next attempt (the tab came back, the network returned). */
+  reconnectNow(): void;
+  close(): void;
+}
+
+/** Handlers for one declared channel: one function per event, each with its payload typed by the format. */
+export interface TypedHandlers<Format extends ChannelFormat<any>> {
+  on?: { [Name in EventsOf<Format>]?: (payload: PayloadOf<Format, Name>, event: EventMessage) => void };
+  onResync?(): void;
+  onForbidden?(): void;
+  poll?(): Promise<number | void>;
+}
+
+/** Subscribes to a declared channel: the name is built by the format and each event arrives with its payload type. */
+export function subscribeTo<Format extends ChannelFormat<any>>(
+  client: RealtimeClient,
+  format: Format,
+  key: string | number,
+  handlers: TypedHandlers<Format>,
+): () => void {
+  const on = handlers.on as Record<string, ((payload: unknown, event: EventMessage) => void) | undefined> | undefined;
+  return client.subscribe(format.name(key), {
+    onEvent: (event) => on?.[event.event]?.(event.payload, event),
+    ...(handlers.onResync ? { onResync: handlers.onResync } : {}),
+    ...(handlers.onForbidden ? { onForbidden: handlers.onForbidden } : {}),
+    ...(handlers.poll ? { poll: handlers.poll } : {}),
+  });
+}
+
+interface ChannelState {
+  subscribers: Set<Subscriber>;
+  lastId: string | null;
+  recentIds: Set<string>;
+  isLive: boolean;
+  isForbidden: boolean;
+}
+
+const RECENT_IDS = 128;
+
+export function createRealtimeClient(options: ClientOptions): RealtimeClient {
+  const schedule =
+    options.schedule ??
+    ((run, ms) => {
+      const handle = setTimeout(run, ms);
+      return () => clearTimeout(handle);
+    });
+  const random = options.random ?? Math.random;
+  const baseDelayMs = options.baseDelayMs ?? 500;
+  const maxDelayMs = options.maxDelayMs ?? 30_000;
+  const failuresBeforePolling = options.failuresBeforePolling ?? 2;
+  const connectTimeoutMs = options.connectTimeoutMs ?? 8_000;
+  const defaultPollMs = options.defaultPollMs ?? 3_000;
+  const createSocket = options.createSocket ?? ((url: string) => new WebSocket(url) as unknown as SocketLike);
+  const socketSupported = options.createSocket !== undefined || typeof WebSocket !== "undefined";
+
+  const channels = new Map<string, ChannelState>();
+  const statusListeners = new Set<(status: RealtimeStatus) => void>();
+  const pollers = new Map<Subscriber, () => void>();
+  let current: RealtimeStatus = "idle";
+  let socket: SocketLike | null = null;
+  let failures = 0;
+  let cancelReconnect: (() => void) | null = null;
+  let cancelWatchdog: (() => void) | null = null;
+  let heartbeatMs = HEARTBEAT_SECONDS * 1000;
+  let isClosed = false;
+  let isOpen = false;
+
+  const setStatus = (next: RealtimeStatus) => {
+    if (next === current) return;
+    current = next;
+    for (const listener of Array.from(statusListeners)) listener(next);
+  };
+
+  const send = (message: ClientMessage) => {
+    socket?.send(JSON.stringify(message));
+  };
+
+  const armWatchdog = (ms: number) => {
+    cancelWatchdog?.();
+    cancelWatchdog = schedule(() => {
+      // Nothing heard in time (no hello, no heartbeat): the socket is dead even if the browser has not noticed.
+      socket?.close(4000, "silent");
+      handleClosed(socket, CloseCode.GoingAway);
+    }, ms);
+  };
+
+  function stopPolling() {
+    for (const cancel of pollers.values()) cancel();
+    pollers.clear();
+  }
+
+  function startPolling(subscriber: Subscriber) {
+    if (!subscriber.poll || pollers.has(subscriber)) return;
+    const arm = (ms: number) => {
+      pollers.set(
+        subscriber,
+        schedule(() => void cycle(), ms),
+      );
+    };
+    const cycle = async () => {
+      let nextMs = defaultPollMs;
+      try {
+        const seconds = await subscriber.poll?.();
+        if (typeof seconds === "number" && seconds > 0) nextMs = Math.max(500, seconds * 1000);
+      } catch {
+        // A failed poll waits the default and tries again; the screen shows its own error state.
+      }
+      // Stopped meanwhile (socket back, unsubscribed, closed): the entry is gone and nothing is re-armed.
+      if (pollers.has(subscriber) && current === "polling" && !isClosed) arm(nextMs);
+    };
+    arm(0);
+  }
+
+  function beginPolling() {
+    setStatus("polling");
+    for (const state of channels.values())
+      if (!state.isForbidden) for (const subscriber of state.subscribers) startPolling(subscriber);
+  }
+
+  function subscribeOnServer(channel: string, state: ChannelState) {
+    if (state.isForbidden) return;
+    send(state.lastId === null ? { type: "subscribe", channel } : { type: "subscribe", channel, after: state.lastId });
+  }
+
+  function connect() {
+    if (isClosed || socket !== null || channels.size === 0) return;
+    if (!socketSupported) {
+      beginPolling();
+      return;
+    }
+    if (current !== "polling") setStatus("connecting");
+    const url = typeof options.url === "function" ? options.url() : options.url;
+    const created = createSocket(url);
+    socket = created;
+    armWatchdog(connectTimeoutMs);
+    created.onopen = () => {
+      if (socket !== created) return;
+      isOpen = true;
+      for (const [channel, state] of channels) subscribeOnServer(channel, state);
+    };
+    created.onmessage = (event) => {
+      if (socket !== created || typeof event.data !== "string") return;
+      handleMessage(event.data);
+    };
+    created.onclose = (event) => handleClosed(created, event.code);
+    created.onerror = () => {
+      // `close` follows an error; the failure is counted there.
+    };
+  }
+
+  function handleMessage(text: string) {
+    const message = parseServerMessage(text);
+    if (message === null) return;
+    armWatchdog(heartbeatMs * 2);
+    switch (message.type) {
+      case "hello": {
+        heartbeatMs = message.heartbeatSeconds * 1000;
+        armWatchdog(heartbeatMs * 2);
+        failures = 0;
+        stopPolling();
+        setStatus("open");
+        return;
+      }
+      case "subscribed": {
+        const state = channels.get(message.channel);
+        if (!state) return;
+        state.isLive = true;
+        if (state.lastId === null || message.resync) state.lastId = message.cursor;
+        if (message.resync) for (const subscriber of Array.from(state.subscribers)) subscriber.onResync?.();
+        return;
+      }
+      case "event": {
+        const state = channels.get(message.channel);
+        if (!state || state.recentIds.has(message.id)) return;
+        state.recentIds.add(message.id);
+        if (state.recentIds.size > RECENT_IDS) state.recentIds.delete(state.recentIds.values().next().value as string);
+        if (state.lastId === null || compareEventIds(message.id, state.lastId) > 0) state.lastId = message.id;
+        if (state.subscribers.size === 1) {
+          // The common case: no copy of the set per event.
+          (state.subscribers.values().next().value as Subscriber).onEvent(message);
+          return;
+        }
+        for (const subscriber of Array.from(state.subscribers)) subscriber.onEvent(message);
+        return;
+      }
+      case "error": {
+        if (message.channel === undefined || message.code !== ErrorCode.Forbidden) return;
+        const state = channels.get(message.channel);
+        if (!state) return;
+        state.isForbidden = true;
+        for (const subscriber of Array.from(state.subscribers)) {
+          pollers.get(subscriber)?.();
+          pollers.delete(subscriber);
+          subscriber.onForbidden?.();
+        }
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
+  function handleClosed(closed: SocketLike | null, code: number) {
+    if (closed === null || socket !== closed) return;
+    socket = null;
+    isOpen = false;
+    cancelWatchdog?.();
+    cancelWatchdog = null;
+    for (const state of channels.values()) state.isLive = false;
+    if (isClosed) return;
+    // An ended session is not a failure: the next attempt simply arrives anonymous.
+    if (code !== CloseCode.SessionEnded) failures += 1;
+    if (failures >= failuresBeforePolling) beginPolling();
+    else if (current !== "polling") setStatus("connecting");
+    const exponent = Math.max(0, Math.min(failures - 1, 10));
+    const ceiling = Math.min(maxDelayMs, baseDelayMs * 2 ** exponent);
+    const wait = code === CloseCode.SessionEnded ? 0 : Math.round(ceiling / 2 + random() * (ceiling / 2));
+    cancelReconnect?.();
+    cancelReconnect = schedule(() => {
+      cancelReconnect = null;
+      connect();
+    }, wait);
+  }
+
+  return {
+    subscribe(channel, subscriber) {
+      if (isClosed) return () => {};
+      let state = channels.get(channel);
+      if (!state) {
+        state = { subscribers: new Set(), lastId: null, recentIds: new Set(), isLive: false, isForbidden: false };
+        channels.set(channel, state);
+      }
+      state.subscribers.add(subscriber);
+      if (state.isForbidden) schedule(() => subscriber.onForbidden?.(), 0);
+      else if (state.isLive) schedule(() => subscriber.onResync?.(), 0);
+      else if (socket === null && cancelReconnect === null) connect();
+      else if (socket !== null && state.subscribers.size === 1 && isOpen) subscribeOnServer(channel, state);
+      if (current === "polling" && !state.isForbidden) startPolling(subscriber);
+      return () => {
+        const existing = channels.get(channel);
+        if (!existing?.subscribers.delete(subscriber)) return;
+        pollers.get(subscriber)?.();
+        pollers.delete(subscriber);
+        if (existing.subscribers.size > 0) return;
+        channels.delete(channel);
+        if (existing.isLive) send({ type: "unsubscribe", channel });
+        if (channels.size === 0) {
+          cancelReconnect?.();
+          cancelReconnect = null;
+          cancelWatchdog?.();
+          cancelWatchdog = null;
+          const closing = socket;
+          socket = null;
+          isOpen = false;
+          closing?.close(1000, "idle");
+          failures = 0;
+          setStatus("idle");
+        }
+      };
+    },
+    status: () => current,
+    onStatus(listener) {
+      statusListeners.add(listener);
+      return () => statusListeners.delete(listener);
+    },
+    reconnectNow() {
+      if (isClosed || socket !== null || channels.size === 0) return;
+      cancelReconnect?.();
+      cancelReconnect = null;
+      connect();
+    },
+    close() {
+      isClosed = true;
+      cancelReconnect?.();
+      cancelWatchdog?.();
+      stopPolling();
+      const closing = socket;
+      socket = null;
+      isOpen = false;
+      closing?.close(1000, "closed");
+      channels.clear();
+      setStatus("idle");
+    },
+  };
+}
+
+export interface BrowserClientOptions extends Omit<ClientOptions, "url"> {
+  /** Path of the socket on the site's own host (the session cookie rides on the handshake). Default `/realtime`. */
+  path?: string;
+}
+
+/**
+ * The page's one realtime client. Nothing is opened until a screen subscribes, and the address is read from `location` on every
+ * attempt, so creating it during server rendering is harmless (the server never subscribes).
+ */
+export function createBrowserRealtimeClient(options: BrowserClientOptions = {}): RealtimeClient {
+  const { path = "/realtime", ...rest } = options;
+  return createRealtimeClient({
+    ...rest,
+    url: () => {
+      if (typeof location === "undefined") return "";
+      return `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${path}`;
+    },
+  });
+}

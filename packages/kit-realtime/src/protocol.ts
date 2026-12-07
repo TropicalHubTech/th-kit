@@ -131,7 +131,7 @@ export function defineChannelFormat<Events extends EventMap>(
     throw new Error(`${who}: kind must be lowercase letters, digits and hyphens`);
   if (spec.prefix === "" && (spec.suffix ?? "") === "")
     throw new Error(`${who}: a prefix or a suffix is required so kinds cannot collide`);
-  if (/[\s\u0000]/.test(spec.prefix + (spec.suffix ?? "")))
+  if (/\s/.test(spec.prefix + (spec.suffix ?? "")) || (spec.prefix + (spec.suffix ?? "")).includes("\u0000"))
     throw new Error(`${who}: prefix and suffix cannot contain whitespace`);
   if (spec.events.length === 0) throw new Error(`${who}: declare at least one event`);
   const shape: KeyShape = typeof spec.key === "string" ? KEY_SHAPES[spec.key] : spec.key;
