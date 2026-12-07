@@ -4,3 +4,4 @@ coverage
 *.tsbuildinfo
 .claude/
 bench-results.tmp
+.npmrc

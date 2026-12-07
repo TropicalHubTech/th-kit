@@ -25,6 +25,7 @@
     "check:generic": "bun scripts/check-generic.ts",
     "verify:package": "bash scripts/verify-package.sh",
     "changeset": "changeset",
+    "release": "bun scripts/publish.ts",
     "version-packages": "changeset version && bun scripts/sync-versions.ts && bun run docs:agents",
     "verify": "bun run typecheck && bun run lint && bun run format:check && bun run check:generic && bun run docs:check && bun run test:pg && bun run size"
   },

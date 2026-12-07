@@ -176,16 +176,17 @@ export function createPostgresStore(db: SqlRunner, options: PostgresStoreOptions
       );
     },
 
-    async recoverStale(leaseMs) {
+    async recoverStale(leaseMs, sensitiveKinds = []) {
       const rows = await db.query<{ id: string; kind: string; status: JobStatus }>(
         `UPDATE jobs
             SET status = CASE WHEN attempts < max_attempts THEN 'queued' ELSE 'failed' END,
                 finished_at = CASE WHEN attempts < max_attempts THEN NULL ELSE ${NOW(2)} END,
                 run_at = CASE WHEN attempts < max_attempts THEN ${NOW(2)} ELSE run_at END,
+                payload = CASE WHEN attempts >= max_attempts AND kind = ANY(${textList(3)}) THEN '{}'::jsonb ELSE payload END,
                 locked_at = NULL, locked_by = NULL, last_error = 'lease_expired', updated_at = ${NOW(2)}
           WHERE status = 'running' AND locked_at < ${NOW(2)} - ($1::double precision * interval '1 millisecond')
          RETURNING id::text AS id, kind, status`,
-        [leaseMs, now()],
+        [leaseMs, now(), JSON.stringify(sensitiveKinds)],
       );
       return rows.map((row): RecoveredJob => ({
         id: row.id,

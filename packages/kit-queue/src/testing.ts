@@ -355,6 +355,60 @@ export function runQueueConformance(
       });
     });
 
+    test("sensitive payload: also wiped when the last attempt dies by lease expiry, kept while a retry may still need it", async () => {
+      await scenario(async ({ clock, driver, store }) => {
+        const once = defineJob({
+          kind: "conformance.secret.once",
+          schema: parsePayload,
+          sensitivePayload: true,
+          handler: async () => {},
+        });
+        const twice = defineJob({
+          kind: "conformance.secret.twice",
+          schema: parsePayload,
+          sensitivePayload: true,
+          attempts: 2,
+          handler: async () => {},
+        });
+        const plain = defineJob({
+          kind: "conformance.plain.once",
+          schema: parsePayload,
+          handler: async () => {},
+        });
+        const a = await put(store, once, { secret: "token-a" });
+        const b = await put(store, twice, { secret: "token-b" });
+        const c = await put(store, plain, { secret: "not-secret" });
+        // A worker took them and crashed: the lease runs out and the sweep of another worker recovers them.
+        await store.claim({
+          queue: "default",
+          workerId: "crashed",
+          kinds: [once.kind, twice.kind, plain.kind],
+          limit: 5,
+        });
+        clock.advance(61_000);
+        const worker = createWorker({
+          driver: driver(),
+          jobs: [once, twice, plain],
+          queues: { default: 1 },
+        });
+        await worker.sweep();
+        expect(await store.inspect(a.id)).toMatchObject({
+          status: "failed",
+          lastError: "lease_expired",
+        });
+        expect((await store.inspect(a.id))?.payload).toEqual({});
+        expect(await store.inspect(b.id)).toMatchObject({
+          status: "queued",
+          payload: { secret: "token-b" },
+        });
+        expect(await store.inspect(c.id)).toMatchObject({
+          status: "failed",
+          payload: { secret: "not-secret" },
+        });
+        await worker.stop();
+      });
+    });
+
     test("retention, dead retry and unhandled kinds", async () => {
       await scenario(async ({ clock, driver, store }) => {
         const failing = defineJob({

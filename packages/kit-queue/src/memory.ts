@@ -180,7 +180,7 @@ export function createMemoryQueue(options: { clock?: Clock; db?: SqlRunner } = {
       unlock(row);
       return true;
     },
-    async recoverStale(leaseMs) {
+    async recoverStale(leaseMs, sensitiveKinds = []) {
       const cutoff = clock.now().getTime() - leaseMs;
       const recovered: RecoveredJob[] = [];
       for (const row of rows.values()) {
@@ -192,7 +192,7 @@ export function createMemoryQueue(options: { clock?: Clock; db?: SqlRunner } = {
           unlock(row);
           recovered.push({ id: row.id, kind: row.kind, outcome: "requeued" });
         } else {
-          dead(row, "lease_expired", false);
+          dead(row, "lease_expired", sensitiveKinds.includes(row.kind));
           recovered.push({ id: row.id, kind: row.kind, outcome: "dead" });
         }
       }

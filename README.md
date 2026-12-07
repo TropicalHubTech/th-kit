@@ -13,8 +13,8 @@ Cada base nasceu em produção e só entra aqui depois de provar a segunda apari
 | `@tropicalhubtech/kit-mcp` | servidor MCP sobre `Bun.serve` a partir das mesmas ferramentas: `initialize`, `tools/list`, `tools/call`, autenticação, limites | 3,3 KB |
 | `@tropicalhubtech/kit-realtime` | canais declarados, autorização por tipo, hub para `Bun.serve` alimentado por outbox (LISTEN/NOTIFY), retomada sem perda, limites | 4,6 KB |
 | `@tropicalhubtech/kit-realtime-client` | cliente de navegador e Bun: reconexão com recuo, retomada, polling de reserva, tipagem por canal | 2,1 KB |
-| `@tropicalhubtech/kit-queue` | fila de jobs sobre Postgres: `defineJob`, reivindicação `SKIP LOCKED` em um comando, lease com batimento, recuo com jitter, pool por fila, recorrentes (cron ou intervalo) sem duplicar entre instâncias, driver em memória, suíte de conformidade | QUEUE_KB |
-| `@tropicalhubtech/kit-mail` | provedores (Resend por HTTP, SMTP de desenvolvimento, fake), `defineMailTemplate`, layout responsivo com gêmeo em texto, supressão, descadastro e envio pela fila com limpeza do payload | MAIL_KB |
+| `@tropicalhubtech/kit-queue` | fila de jobs sobre Postgres: `defineJob`, reivindicação `SKIP LOCKED` em um comando, lease com batimento, recuo com jitter, pool por fila, recorrentes (cron ou intervalo) sem duplicar entre instâncias, driver em memória, suíte de conformidade | 7,4 KB (núcleo) + 2,5 KB (`/postgres`) |
+| `@tropicalhubtech/kit-mail` | provedores (Resend por HTTP, SMTP de desenvolvimento, fake), `defineMailTemplate`, layout responsivo com gêmeo em texto, supressão, descadastro e envio pela fila com limpeza do payload | 5,5 KB (núcleo) + 1,7 KB (`/queue`) |
 | `@tropicalhubtech/kit-react` | `RealtimeProvider`, `useChannel`, `useRealtimeStatus` | 0,5 KB |
 
 
@@ -56,6 +56,34 @@ export const channels = createChannelRegistry([
 
 O hub nunca é editado. O cliente recebe `order.shipped` tipado (`subscribeTo`), e `runChannelAuthorizationMatrix` testa quem pode ou não assinar.
 
+## Declare um job e um e-mail
+
+```ts
+import { createWorker, defineJob, defineRecurring } from "@tropicalhubtech/kit-queue";
+import { createPostgresDriver, enqueueJob, fromBunSql } from "@tropicalhubtech/kit-queue/postgres";
+import { createResendProvider, defineMailTemplate, mailLayout } from "@tropicalhubtech/kit-mail";
+import { createMailer } from "@tropicalhubtech/kit-mail/queue";
+
+export const chargeCard = defineJob({
+  kind: "card.charge", queue: "external", schema: parseCharge, // attempts: 1 (padrão): nunca repetido sozinho
+  handler: async ({ payload, signal }) => gateway.charge(payload, { signal }),
+});
+const receipt = defineMailTemplate({
+  key: "receipt", subject: "Seu recibo", requiredProps: ["link"],
+  render: ({ link }) => mailLayout({ title: "Recibo", lang: "pt-BR", blocks: [{ type: "button", label: "Ver recibo", url: link }] }),
+});
+const mailer = createMailer({ provider: createResendProvider({ apiKey }), from: "Loja <nao-responda@example.com>", templates: [receipt] });
+
+await sql.begin(async (tx) => { /* sua mudança */ await enqueueJob(fromBunSql(tx), chargeCard, { orderId }); });
+await createWorker({
+  driver: createPostgresDriver({ url }), jobs: [chargeCard, mailer.job],
+  queues: { default: 4, external: 2, mail: 4 }, // um laço e um pool por fila
+  recurring: [defineRecurring({ name: "nightly", job: cleanup, cron: "0 3 * * *", timeZone: "America/Sao_Paulo", payload: {} })],
+}).start();
+```
+
+O job nasce na transação da mudança; o worker reivindica em lote com `SKIP LOCKED`, renova a lease, recua com jitter e solta o que sobrou ao desligar. O e-mail é um job: as props sensíveis (um link de redefinição) são apagadas quando ele sai. Testes: `createMemoryQueue`, `createFakeClock`, `createFakeMailProvider` e `runQueueConformance`.
+
 ## MCP a partir da mesma ferramenta
 
 ```ts
@@ -81,6 +109,8 @@ flowchart LR
   OUT -- LISTEN/NOTIFY --> HUB[kit-realtime: hub]
   HUB -- um publish nativo --> CL[kit-realtime-client]
   CL --> RE[kit-react]
+  Q[kit-queue: worker] --> ML[kit-mail: Mailer]
+  Q -- outcome tipado --> OUT
 ```
 
 Detalhes e o diagrama de sequência em `docs/architecture.md`.
@@ -95,10 +125,10 @@ Detalhes e o diagrama de sequência em `docs/architecture.md`.
 ```
 
 ```bash
-bun add @tropicalhubtech/kit-tools @tropicalhubtech/kit-ai @tropicalhubtech/kit-realtime
+bun add @tropicalhubtech/kit-tools @tropicalhubtech/kit-ai @tropicalhubtech/kit-realtime @tropicalhubtech/kit-queue @tropicalhubtech/kit-mail
 ```
 
-O token precisa de `read:packages`. Migrações SQL vêm dentro dos pacotes: `sql/ai-ledger.sql` e `sql/realtime-outbox.sql`. Passo a passo para a Meigana em `docs/meigana-migration.md`.
+O token precisa de `read:packages`. Migrações SQL vêm dentro dos pacotes: `sql/ai-ledger.sql`, `sql/realtime-outbox.sql` e `sql/queue.sql`. Passo a passo para a Meigana em `docs/meigana-migration.md`.
 
 ## Desempenho
 
@@ -110,7 +140,7 @@ Hub contra o laço ingênuo (2000 sockets reais, mediana de 3 execuções, Ryzen
 | CPU de servidor por evento | 19,6 ms | 35,6 µs |
 | Memória por socket | 4,4 KB | 7,3 KB |
 
-Sobrecarga do laço de IA: 0,6 µs por resposta e 1,1 µs por passo de ferramenta. Método, todos os números e os orçamentos de tamanho (que quebram o CI) em `docs/performance.md`.
+Sobrecarga do laço de IA: 0,6 µs por resposta e 1,1 µs por passo de ferramenta. Fila (Postgres 17, 20 mil jobs): 1,4 mil jobs por segundo com 1 processo worker, 4,1 mil com 4 e 5,6 mil com 16; latência de enfileirar até começar p50 3 ms e p99 9 ms (`bun run bench:queue`). Método, todos os números e os orçamentos de tamanho (que quebram o CI) em `docs/performance.md`.
 
 ## Versionamento e manutenção
 
@@ -125,7 +155,8 @@ Cada pacote traz `AGENTS.md` (guia) e `llms.txt`; a raiz traz `llms.txt` e `llms
 ```bash
 bun install
 bun run verify   # tipos, lint, formato, genericidade, docs, testes com Postgres, tamanho
-bun run bench    # benchmark manual
+bun run bench    # benchmark manual (hub e IA)
+bun run bench:queue  # benchmark da fila (contêiner Postgres descartável)
 ```
 
 Testes com Postgres usam Docker (`postgres:17-alpine`) ou `TEST_DATABASE_URL`.

@@ -85,8 +85,11 @@ export interface QueueStore {
   ): Promise<boolean>;
   /** Shutdown: hand an interrupted job back without spending an attempt. */
   release(id: string, workerId: string): Promise<boolean>;
-  /** Running jobs whose lease expired: back to the queue while attempts remain, dead otherwise. */
-  recoverStale(leaseMs: number): Promise<RecoveredJob[]>;
+  /**
+   * Running jobs whose lease expired: back to the queue while attempts remain, dead otherwise. A job that dies this way and is of a
+   * `sensitiveKinds` kind has its payload wiped, like any other final state; a requeued one keeps it (the retry needs it).
+   */
+  recoverStale(leaseMs: number, sensitiveKinds?: readonly string[]): Promise<RecoveredJob[]>;
   /** An operator sends a dead job back; attempts start over. */
   retryDead(id: string): Promise<boolean>;
   /** Queued jobs of kinds no worker here handles (a newer deploy enqueued a kind this version lacks). */

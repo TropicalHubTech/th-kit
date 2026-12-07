@@ -121,7 +121,11 @@ export function createWorker(options: WorkerOptions): Worker {
 
   async function sweep(): Promise<void> {
     try {
-      const recovered = await systemConnection().store.recoverStale(timing.leaseMs);
+      const sensitiveKinds = registry
+        .all()
+        .filter((job) => job.sensitivePayload)
+        .map((job) => job.kind);
+      const recovered = await systemConnection().store.recoverStale(timing.leaseMs, sensitiveKinds);
       for (const job of recovered) {
         log.warn("lease_recovered", { jobId: job.id, kind: job.kind, outcome: job.outcome });
         if (job.outcome === "dead")

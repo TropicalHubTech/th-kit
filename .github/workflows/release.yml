@@ -25,16 +25,15 @@ jobs:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
       - run: bunx tsc -b
-      # Publishing goes to GitHub Packages with the workflow token; the scope (@tropicalhubtech) matches the organization.
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          registry-url: https://npm.pkg.github.com
-          scope: "@tropicalhubtech"
+      # Publishing goes to GitHub Packages with the workflow token (the scope @tropicalhubtech matches the organization).
+      # bun publish reads the token from .npmrc; `bun run release` publishes through bun, not npm, so workspace:* ranges are resolved.
+      - run: echo "//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}" > .npmrc
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - uses: changesets/action@v1
         with:
           version: bun run version-packages
-          publish: bunx changeset publish
+          publish: bun run release
           title: "Version packages"
           commit: "Version packages"
         env:

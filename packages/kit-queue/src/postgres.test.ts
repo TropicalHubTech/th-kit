@@ -97,24 +97,54 @@ describe.skipIf(!url)("postgres specifics", () => {
     expect(worker.stats().listening).toBe(true);
   });
 
-  test("the claim is one statement: it uses the claim index and locks only what it takes", async () => {
+  test("the hot paths are one round trip each: enqueue, claim (a whole batch), lease renewal (every job at once) and completion", async () => {
     await fresh();
-    const store = createPostgresStore(fromBunSql(sql as never));
-    for (let n = 0; n < 5; n++)
-      await store.enqueue({ queue: "default", kind: "pg.claim", payload: { n }, maxAttempts: 1 });
-    const taken = await store.claim({
-      queue: "default",
-      workerId: "a",
-      kinds: ["pg.claim"],
-      limit: 2,
-    });
-    expect(taken.length).toBe(2);
+    let queries = 0;
+    const counting = {
+      query: <T>(text: string, params?: unknown[]) => {
+        queries++;
+        return fromBunSql(sql as never).query<T>(text, params);
+      },
+    };
+    const store = createPostgresStore(counting);
+    const round = async <T>(action: () => Promise<T>): Promise<[T, number]> => {
+      queries = 0;
+      const result = await action();
+      return [result, queries];
+    };
+    for (let n = 0; n < 5; n++) {
+      const [, trips] = await round(() =>
+        store.enqueue({ queue: "default", kind: "pg.claim", payload: { n }, maxAttempts: 1 }),
+      );
+      expect(trips).toBe(1);
+    }
+    const [taken, claimTrips] = await round(() =>
+      store.claim({ queue: "default", workerId: "a", kinds: ["pg.claim"], limit: 4 }),
+    );
+    expect([taken.length, claimTrips]).toEqual([4, 1]);
+    const [, emptyTrips] = await round(() =>
+      store.claim({ queue: "other", workerId: "a", kinds: ["pg.claim"], limit: 4 }),
+    );
+    expect(emptyTrips).toBe(1);
+    const [renewed, renewTrips] = await round(() =>
+      store.renewLeases(
+        taken.map((job) => job.id),
+        "a",
+      ),
+    );
+    expect([renewed.length, renewTrips]).toEqual([4, 1]);
+    const [, completeTrips] = await round(() =>
+      store.complete(taken[0]?.id as string, "a", { clearPayload: false }),
+    );
+    expect(completeTrips).toBe(1);
+    // The claim locks exactly what it takes: 4 running, 1 left for others.
     const states = await sql?.unsafe(
       "SELECT status, count(*)::int AS n FROM jobs GROUP BY status ORDER BY status",
     );
     expect(states).toEqual([
-      { status: "queued", n: 3 },
-      { status: "running", n: 2 },
+      { status: "queued", n: 1 },
+      { status: "running", n: 3 },
+      { status: "succeeded", n: 1 },
     ]);
   });
 });

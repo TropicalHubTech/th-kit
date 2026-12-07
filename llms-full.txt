@@ -1166,6 +1166,10 @@ Máquina: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Mediana de 3 e
 | `kit-ai`                          | 8353 B  | 9400 B    | provedor, livro de custo, laço, defesas |
 | `kit-mcp`                         | 3304 B  | 3700 B    |                                         |
 | `kit-realtime` (servidor)         | 4564 B  | 5100 B    | hub, canais, outbox                     |
+| `kit-queue` (servidor)            | 7560 B  | 8300 B    | definição, worker, recorrentes, memória |
+| `kit-queue/postgres` (servidor)   | 2547 B  | 2800 B    | repositório Postgres e driver           |
+| `kit-mail` (servidor)             | 5608 B  | 6200 B    | provedores, modelos, layout, supressão  |
+| `kit-mail/queue` (servidor)       | 1785 B  | 2000 B    | `Mailer` sobre a fila                   |
 
 Método: `scripts/measure-size.ts` empacota o `dist/` de cada pacote com `Bun.build` (minify, alvo `browser` ou `bun`) e comprime com gzip. Os pacotes de navegador também falham se o bundle contiver identificadores só de servidor.
 
@@ -1219,6 +1223,29 @@ bun run bench
 ```
 
 Os números de tamanho são determinísticos; os de benchmark variam alguns por cento entre execuções e por isso valem a mediana de 3.
+
+## Fila: vazão e latência de enfileirar até começar
+
+`bun run bench:queue` (`scripts/bench/queue.ts`), mediana de 3 execuções, mesma máquina das outras medidas, Postgres 17.11 num contêiner descartável (`postgres:17-alpine`, configuração padrão exceto `max_connections=500`, disco local, `synchronous_commit` ligado). O contêiner é removido ao fim e só roda com o computador parado. Valores brutos em `docs/bench-queue-latest.json`.
+
+| Processos worker | Slots por worker | Jobs por segundo (reivindicar e concluir) | Latência p50 | Latência p99 |
+| ---------------- | ---------------- | ----------------------------------------- | ------------ | ------------ |
+| 1                | 8                | 1.357                                     | 3 ms         | 10 ms        |
+| 4                | 8                | 4.148                                     | 3 ms         | 9 ms         |
+| 16               | 8                | 5.564                                     | 3 ms         | 9 ms         |
+
+Método:
+
+- **Vazão:** 20.000 jobs de um handler vazio são inseridos de uma vez, liberados 3 segundos depois (todos os workers já estão de pé e ociosos), e cada processo worker (`bun`, um `createWorker` com um pool próprio) drena. O resultado é `20000 / (último finished_at - run_at)`, lido do banco, então o relógio é o do Postgres. Cada job custa um comando de reivindicação (compartilhado por até 8 jobs) e um comando de conclusão.
+- **Latência:** com os workers ociosos e acordados só pelo `NOTIFY` (o poll fica em 1 s), um produtor insere 200 jobs por segundo por 8 segundos, um `enqueueJob` por job; o handler registra `Date.now() - t`, onde `t` é tirado imediatamente antes do `INSERT`. Mesma máquina, mesmo relógio. Todas as 1.600 amostras de cada execução precisam chegar (a medição falha se faltar alguma).
+- **Um comando por reivindicação:** provado por teste (`postgres.test.ts` conta as idas ao banco: enfileirar, reivindicar um lote inteiro, renovar a lease de todos os jobs em andamento e concluir custam uma cada).
+
+Leitura honesta:
+
+- A vazão cresce quase linear de 1 para 4 processos (3,1 vezes) e achata em 16 (4,1 vezes): o gargalo passa a ser o próprio Postgres e os 12 núcleos da máquina, que também hospedam o contêiner e os 16 processos. O teto é de uma instância Postgres numa máquina; para mais, o caminho é mais núcleos de banco, não mais workers.
+- O custo dominante por job é o comando de conclusão (uma ida ao banco por job). Agrupar conclusões em um comando é a próxima otimização conhecida; fica registrada aqui e só entra com a medida que a justifique.
+- A latência de p50 de 3 ms é o `NOTIFY` mais um `UPDATE ... RETURNING` na mesma máquina; em rede de verdade soma a ida e volta. O p99 de 9 a 10 ms vem de o gerador de carga, o banco e os workers dividirem os mesmos núcleos.
+- Sem comparação com uma fila de outro produto: o ponto aqui é ter o número, o método e um orçamento contra regressão, e provar que a reivindicação não passa de uma ida ao banco.
 
 ---
 

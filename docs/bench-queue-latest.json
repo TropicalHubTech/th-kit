@@ -6,28 +6,28 @@
       "workers": 1,
       "slotsPerWorker": 8,
       "backlog": 20000,
-      "jobsPerSecond": 1386,
+      "jobsPerSecond": 1357,
       "latencyRatePerSecond": 200,
       "p50Ms": 3,
-      "p99Ms": 6
+      "p99Ms": 10
     },
     {
       "workers": 4,
       "slotsPerWorker": 8,
       "backlog": 20000,
-      "jobsPerSecond": 4213,
+      "jobsPerSecond": 4148,
       "latencyRatePerSecond": 200,
       "p50Ms": 3,
-      "p99Ms": 6
+      "p99Ms": 9
     },
     {
       "workers": 16,
       "slotsPerWorker": 8,
       "backlog": 20000,
-      "jobsPerSecond": 4928,
+      "jobsPerSecond": 5564,
       "latencyRatePerSecond": 200,
-      "p50Ms": 4,
-      "p99Ms": 11
+      "p50Ms": 3,
+      "p99Ms": 9
     }
   ]
 }
