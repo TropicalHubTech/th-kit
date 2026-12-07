@@ -176,17 +176,18 @@ export function createPostgresStore(db: SqlRunner, options: PostgresStoreOptions
       );
     },
 
-    async recoverStale(leaseMs, sensitiveKinds = []) {
+    async recoverStale(leaseMs, sensitiveKinds = [], attemptLimits = {}) {
+      const limit = "COALESCE((($4::text)::jsonb ->> kind)::int, max_attempts)";
       const rows = await db.query<{ id: string; kind: string; status: JobStatus }>(
         `UPDATE jobs
-            SET status = CASE WHEN attempts < max_attempts THEN 'queued' ELSE 'failed' END,
-                finished_at = CASE WHEN attempts < max_attempts THEN NULL ELSE ${NOW(2)} END,
-                run_at = CASE WHEN attempts < max_attempts THEN ${NOW(2)} ELSE run_at END,
-                payload = CASE WHEN attempts >= max_attempts AND kind = ANY(${textList(3)}) THEN '{}'::jsonb ELSE payload END,
-                locked_at = NULL, locked_by = NULL, last_error = 'lease_expired', updated_at = ${NOW(2)}
+            SET status = CASE WHEN attempts < ${limit} THEN 'queued' ELSE 'failed' END,
+                finished_at = CASE WHEN attempts < ${limit} THEN NULL ELSE ${NOW(2)} END,
+                run_at = CASE WHEN attempts < ${limit} THEN ${NOW(2)} ELSE run_at END,
+                payload = CASE WHEN attempts >= ${limit} AND kind = ANY(${textList(3)}) THEN '{}'::jsonb ELSE payload END,
+                locked_at = NULL, locked_by = NULL, last_error = 'Error: lease_expired', updated_at = ${NOW(2)}
           WHERE status = 'running' AND locked_at < ${NOW(2)} - ($1::double precision * interval '1 millisecond')
          RETURNING id::text AS id, kind, status`,
-        [leaseMs, now(), JSON.stringify(sensitiveKinds)],
+        [leaseMs, now(), JSON.stringify(sensitiveKinds), JSON.stringify(attemptLimits)],
       );
       return rows.map((row): RecoveredJob => ({
         id: row.id,

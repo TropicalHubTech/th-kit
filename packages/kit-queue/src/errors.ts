@@ -24,6 +24,11 @@ export class QueueDeclarationError extends Error {
   }
 }
 
+/** `last_error` for a reason the queue itself records (lease expired, shutdown, no handler): same `Name: message` form as a thrown error. */
+export function reasonText(reason: string): string {
+  return safeErrorMessage(new Error(reason));
+}
+
 /** One line, bounded, no stack and no cause chain: safe for a `last_error` column and for logs. */
 export function safeErrorMessage(error: unknown): string {
   const text = error instanceof Error ? `${error.name}: ${error.message}` : String(error);

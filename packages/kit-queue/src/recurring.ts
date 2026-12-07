@@ -88,6 +88,8 @@ export function createRecurringScheduler(options: {
   entries: readonly RecurringDefinition<unknown>[];
   clock?: Clock;
   log?: QueueLogger;
+  /** Called when enqueuing an entry fails (database down); the scheduler logs it and keeps ticking either way. */
+  onError?: (error: unknown, context: { name: string; kind: string; queue: string }) => void;
 }): RecurringScheduler {
   const clock = options.clock ?? systemClock;
   const log = options.log ?? silentLogger;
@@ -132,6 +134,15 @@ export function createRecurringScheduler(options: {
           kind: entry.job.kind,
           error: safeErrorMessage(error),
         });
+        try {
+          options.onError?.(error, {
+            name: entry.name,
+            kind: entry.job.kind,
+            queue: entry.job.queue,
+          });
+        } catch {
+          // A broken error hook must not stop the other entries.
+        }
       }
     }
     return created;

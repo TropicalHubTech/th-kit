@@ -1,5 +1,5 @@
 // One runner per queue: its own claim loop, its own concurrency limit and its own database pool.
-import { PermanentJobError, RetryLaterError, safeErrorMessage } from "./errors.ts";
+import { PermanentJobError, reasonText, RetryLaterError, safeErrorMessage } from "./errors.ts";
 import { computeBackoffMs } from "./backoff.ts";
 import type { JobRegistry } from "./job.ts";
 import type {
@@ -201,7 +201,9 @@ export class QueueRunner {
     };
     if (!definition) {
       // The claim filters by known kinds, so this only happens if the registry changed under us.
-      await connection.store.fail(job.id, workerId, "no_handler", { clearPayload: false });
+      await connection.store.fail(job.id, workerId, reasonText("no_handler"), {
+        clearPayload: false,
+      });
       return;
     }
     const clearPayload = definition.sensitivePayload;
@@ -246,7 +248,7 @@ export class QueueRunner {
           job,
           payload,
           attempt: job.attempts,
-          maxAttempts: job.maxAttempts,
+          maxAttempts: definition.attempts,
           db: this.options.connection.db,
           signal: controller.signal,
           log: this.options.log,
@@ -273,7 +275,8 @@ export class QueueRunner {
     const { connection, workerId, log, random } = this.options;
     this.failed++;
     const permanent = error instanceof PermanentJobError;
-    const canRetry = !permanent && job.attempts < job.maxAttempts;
+    // The declaration is the authority: a kind declared single-attempt is never retried, whatever its row says.
+    const canRetry = !permanent && job.attempts < definition.attempts;
     const message = safeErrorMessage(error);
     try {
       if (canRetry) {
@@ -360,15 +363,19 @@ export class QueueRunner {
     const { connection, registry, workerId, log } = this.options;
     const definition = registry.get(job.kind);
     try {
-      if (job.maxAttempts > 1) {
+      if ((definition?.attempts ?? job.maxAttempts) > 1) {
         await connection.store.release(job.id, workerId);
         log.warn("job_released_on_shutdown", { jobId: job.id, kind: job.kind });
       } else {
         // Single-attempt work may have half happened (a payment, a send): leave it for a person.
-        await connection.store.fail(job.id, workerId, "interrupted_by_shutdown", {
+        await connection.store.fail(job.id, workerId, reasonText("interrupted_by_shutdown"), {
           clearPayload: Boolean(definition?.sensitivePayload),
         });
-        log.error("job_dead", { jobId: job.id, kind: job.kind, error: "interrupted_by_shutdown" });
+        log.error("job_dead", {
+          jobId: job.id,
+          kind: job.kind,
+          error: reasonText("interrupted_by_shutdown"),
+        });
       }
     } catch (error) {
       log.error("job_state_update_failed", { jobId: job.id, error: safeErrorMessage(error) });

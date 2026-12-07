@@ -207,7 +207,7 @@ export function runQueueConformance(
           [`${retryable.id}:requeued`, `${single.id}:dead`].sort(),
         );
         expect(await store.complete(retryable.id, "a", { clearPayload: false })).toBe(false);
-        expect((await store.inspect(single.id))?.lastError).toBe("lease_expired");
+        expect((await store.inspect(single.id))?.lastError).toBe("Error: lease_expired");
         const [again] = await store.claim({
           queue: "default",
           workerId: "b",
@@ -217,6 +217,57 @@ export function runQueueConformance(
         expect(again?.id).toBe(retryable.id);
         expect(again?.attempts).toBe(2);
         expect(await store.complete(retryable.id, "b", { clearPayload: false })).toBe(true);
+      });
+    });
+
+    test("declared attempts are the authority: a kind declared single-attempt is never requeued by the sweep, whatever the row says", async () => {
+      await scenario(async ({ clock, store }) => {
+        const once = defineJob({
+          kind: "conformance.declared-once",
+          schema: parsePayload,
+          handler: async () => {},
+        });
+        const { id } = await store.enqueue({
+          queue: "default",
+          kind: once.kind,
+          payload: {},
+          maxAttempts: 5,
+        });
+        await store.claim({ queue: "default", workerId: "a", kinds: [once.kind], limit: 1 });
+        clock.advance(61_000);
+        expect(await store.recoverStale(60_000, [], { [once.kind]: 1 })).toEqual([
+          { id, kind: once.kind, outcome: "dead" },
+        ]);
+        expect(await store.inspect(id)).toMatchObject({
+          status: "failed",
+          lastError: "Error: lease_expired",
+        });
+      });
+    });
+
+    test("declared attempts are the authority: a failing single-attempt kind dies at once even if its row allows more", async () => {
+      await scenario(async ({ driver, store }) => {
+        const once = defineJob({
+          kind: "conformance.declared-once-fail",
+          schema: parsePayload,
+          handler: async () => {
+            throw new Error("boom");
+          },
+        });
+        const { id } = await store.enqueue({
+          queue: "default",
+          kind: once.kind,
+          payload: {},
+          maxAttempts: 5,
+        });
+        const worker = createWorker({ driver: driver(), jobs: [once], queues: { default: 1 } });
+        await worker.processAvailable();
+        expect(await store.inspect(id)).toMatchObject({
+          status: "failed",
+          attempts: 1,
+          lastError: "Error: boom",
+        });
+        await worker.stop();
       });
     });
 
@@ -394,7 +445,7 @@ export function runQueueConformance(
         await worker.sweep();
         expect(await store.inspect(a.id)).toMatchObject({
           status: "failed",
-          lastError: "lease_expired",
+          lastError: "Error: lease_expired",
         });
         expect((await store.inspect(a.id))?.payload).toEqual({});
         expect(await store.inspect(b.id)).toMatchObject({
@@ -552,7 +603,7 @@ export function runQueueConformance(
         expect(await store.inspect(a.id)).toMatchObject({ status: "queued", attempts: 0 });
         expect(await store.inspect(b.id)).toMatchObject({
           status: "failed",
-          lastError: "interrupted_by_shutdown",
+          lastError: "Error: interrupted_by_shutdown",
         });
       });
     });

@@ -23,6 +23,11 @@ export interface WorkerOptions {
   jobs: readonly JobDefinition<unknown, unknown>[];
   /** The queues this process drains, with the slots (concurrency) of each: `{ default: 4, external: 2 }`. */
   queues: Record<string, number>;
+  /**
+   * By default a drained queue with no declared job is a boot error (almost always a typo in the queue name). Set this for a
+   * worker that drains a queue on purpose before any job exists on it (a shared deployment config, a queue kept for later).
+   */
+  allowEmptyQueues?: boolean;
   recurring?: readonly RecurringDefinition<unknown>[];
   log?: QueueLogger;
   workerId?: string;
@@ -74,9 +79,9 @@ export function createWorker(options: WorkerOptions): Worker {
       throw new QueueDeclarationError(
         `createWorker: queue "${queue}" needs an integer concurrency >= 1, got ${slots}.`,
       );
-    if (registry.kinds(queue).length === 0)
+    if (!options.allowEmptyQueues && registry.kinds(queue).length === 0)
       throw new QueueDeclarationError(
-        `createWorker: queue "${queue}" is drained here but no job is declared on it (jobs use: ${registry.queues().join(", ") || "none"}). Fix the queue name.`,
+        `createWorker: queue "${queue}" is drained here but no job is declared on it (jobs use: ${registry.queues().join(", ") || "none"}). Fix the queue name, or set allowEmptyQueues if the queue is meant to stay empty here.`,
       );
   }
   const workerId = options.workerId ?? `worker-${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
@@ -117,6 +122,8 @@ export function createWorker(options: WorkerOptions): Worker {
       entries: options.recurring ?? [],
       clock,
       log,
+      onError: (error, context) =>
+        options.onError?.(error, { phase: "cron", queue: context.queue }),
     }));
 
   async function sweep(): Promise<void> {
@@ -125,7 +132,14 @@ export function createWorker(options: WorkerOptions): Worker {
         .all()
         .filter((job) => job.sensitivePayload)
         .map((job) => job.kind);
-      const recovered = await systemConnection().store.recoverStale(timing.leaseMs, sensitiveKinds);
+      const attemptLimits = Object.fromEntries(
+        registry.all().map((job) => [job.kind, job.attempts]),
+      );
+      const recovered = await systemConnection().store.recoverStale(
+        timing.leaseMs,
+        sensitiveKinds,
+        attemptLimits,
+      );
       for (const job of recovered) {
         log.warn("lease_recovered", { jobId: job.id, kind: job.kind, outcome: job.outcome });
         if (job.outcome === "dead")

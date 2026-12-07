@@ -1,3 +1,4 @@
+import { reasonText } from "./errors.ts";
 import {
   systemClock,
   type Clock,
@@ -180,19 +181,19 @@ export function createMemoryQueue(options: { clock?: Clock; db?: SqlRunner } = {
       unlock(row);
       return true;
     },
-    async recoverStale(leaseMs, sensitiveKinds = []) {
+    async recoverStale(leaseMs, sensitiveKinds = [], attemptLimits = {}) {
       const cutoff = clock.now().getTime() - leaseMs;
       const recovered: RecoveredJob[] = [];
       for (const row of rows.values()) {
         if (row.status !== "running" || !row.lockedAt || row.lockedAt.getTime() >= cutoff) continue;
-        if (row.attempts < row.maxAttempts) {
+        if (row.attempts < (attemptLimits[row.kind] ?? row.maxAttempts)) {
           row.status = "queued";
           row.runAt = clock.now();
-          row.lastError = "lease_expired";
+          row.lastError = reasonText("lease_expired");
           unlock(row);
           recovered.push({ id: row.id, kind: row.kind, outcome: "requeued" });
         } else {
-          dead(row, "lease_expired", sensitiveKinds.includes(row.kind));
+          dead(row, reasonText("lease_expired"), sensitiveKinds.includes(row.kind));
           recovered.push({ id: row.id, kind: row.kind, outcome: "dead" });
         }
       }

@@ -65,6 +65,19 @@ describe("declarations fail loud at boot", () => {
     );
   });
 
+  test("allowEmptyQueues lets a worker drain a queue no job is declared on", async () => {
+    const job = defineJob({ ...base, kind: "a.b" });
+    const driver = createMemoryQueue();
+    const worker = createWorker({
+      driver,
+      jobs: [job],
+      queues: { default: 1, spare: 1 },
+      allowEmptyQueues: true,
+    });
+    expect(await worker.processAvailable()).toBe(0);
+    await worker.stop();
+  });
+
   test("a payload that fails the schema never reaches the queue", async () => {
     const strict = defineJob({
       kind: "strict.job",
@@ -230,6 +243,25 @@ describe("recurring jobs", () => {
     expect(() => createRecurringScheduler({ store: queue.store, entries: [entry, entry] })).toThrow(
       /declared twice/,
     );
+  });
+
+  test("onError receives an enqueue failure with the entry name, kind and queue", async () => {
+    const { store } = createMemoryQueue();
+    const failing = { ...store, enqueue: async () => Promise.reject(new Error("db down")) };
+    const entry = defineRecurring({ name: "every-5s", job: tick, everyMs: 5_000, payload: {} });
+    const clock = createFakeClock();
+    const reported: { message: string; name: string; kind: string; queue: string }[] = [];
+    const scheduler = createRecurringScheduler({
+      store: failing,
+      entries: [entry],
+      clock,
+      onError: (error, context) => reported.push({ message: (error as Error).message, ...context }),
+    });
+    clock.advance(5_000);
+    expect(await scheduler.fireDue()).toBe(0);
+    expect(reported).toEqual([
+      { message: "db down", name: "every-5s", kind: "recurring.tick", queue: "default" },
+    ]);
   });
 
   test("a started worker enqueues its recurring entries and runs them", async () => {

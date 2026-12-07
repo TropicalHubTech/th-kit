@@ -88,8 +88,14 @@ export interface QueueStore {
   /**
    * Running jobs whose lease expired: back to the queue while attempts remain, dead otherwise. A job that dies this way and is of a
    * `sensitiveKinds` kind has its payload wiped, like any other final state; a requeued one keeps it (the retry needs it).
+   * `attemptLimits` maps a kind to its declared attempts: for those kinds it replaces the row's `max_attempts` (the declaration
+   * is the authority, so a single-attempt kind is never requeued); kinds not listed keep the row's value. The worker passes it.
    */
-  recoverStale(leaseMs: number, sensitiveKinds?: readonly string[]): Promise<RecoveredJob[]>;
+  recoverStale(
+    leaseMs: number,
+    sensitiveKinds?: readonly string[],
+    attemptLimits?: Readonly<Record<string, number>>,
+  ): Promise<RecoveredJob[]>;
   /** An operator sends a dead job back; attempts start over. */
   retryDead(id: string): Promise<boolean>;
   /** Queued jobs of kinds no worker here handles (a newer deploy enqueued a kind this version lacks). */
