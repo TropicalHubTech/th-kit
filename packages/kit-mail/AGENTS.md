@@ -84,7 +84,7 @@ Outro e-mail é outro `defineMailTemplate` na lista `templates`; outro fornecedo
 - `function createMailRegistry(templates: readonly MailTemplate<never>[]): MailRegistry`: The templates a process can send.
 - `function createMemorySuppressionList(): SuppressionList &`: An in-memory list for tests.
 - `function createResendProvider(options: ResendOptions): MailProvider`: Resend (and any Resend-compatible API) through `fetch`: no SDK.
-- `function createUnsubscribeSigner(secret: string): UnsubscribeSigner`: Signs and verifies unsubscribe tokens (HMAC-SHA256, payload `{ e: address, c: category }` in base64url) with a secret of at least 16 characters.
+- `function createUnsubscribeSigner(`: Signs and verifies unsubscribe tokens (HMAC-SHA256, payload `{ e: address, c: category }` in base64url) with a secret of at least 16 characters (`minSecretLength` changes the floor; the default stays 16).
 - `const DEFAULT_MAIL_THEME: MailTheme`: Neutral, high-contrast defaults (text on surface above 12:1, button text above 7:1).
 - `function defineMailTemplate<P extends Record<string, unknown>>(`: Declares a mail template, validated at boot: `defineMailTemplate({ key: "welcome", subject: "Welcome", requiredProps: ["name"], render: ({ name }) => layout(...) })`.
 - `interface DevProviderOptions`
@@ -100,6 +100,7 @@ Outro e-mail é outro `defineMailTemplate` na lista `templates`; outro fornecedo
 - `interface MailMessage`: One message ready for the wire.
 - `interface MailProvider`
 - `interface MailRegistry`
+- `interface MailRenderContext`: What the mailer knows about the one recipient a mail is rendered for.
 - `interface MailTemplate<P extends Record<string, unknown>`
 - `class MailTemplateError extends Error`: A template was given the wrong props or produced an unsendable mail.
 - `interface MailTemplateSpec<P extends Record<string, unknown>>`
@@ -116,7 +117,7 @@ Outro e-mail é outro `defineMailTemplate` na lista `templates`; outro fornecedo
 - `interface SmtpTarget`
 - `interface SuppressionList`: Who asked not to receive a category.
 - `interface UnsubscribeClaims`
-- `function unsubscribeHeaders(url: string): Record<string, string>`: The two headers for one-click unsubscribe.
+- `function unsubscribeHeaders(`: The two headers for one-click unsubscribe.
 - `interface UnsubscribeSigner`
 
 ### `@tropicalhubtech/kit-mail/queue`

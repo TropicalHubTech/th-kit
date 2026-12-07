@@ -31,11 +31,17 @@ export interface UnsubscribeSigner {
 
 /**
  * Signs and verifies unsubscribe tokens (HMAC-SHA256, payload `{ e: address, c: category }` in base64url) with a secret of at least 16
- * characters. The format is fixed on purpose: a link already sitting in someone's inbox must verify forever.
+ * characters (`minSecretLength` changes the floor; the default stays 16). The format is fixed on purpose: a link already sitting in someone's inbox must verify forever.
  */
-export function createUnsubscribeSigner(secret: string): UnsubscribeSigner {
-  if (secret.length < 16)
-    throw new Error("createUnsubscribeSigner: the secret must be at least 16 characters.");
+export function createUnsubscribeSigner(
+  secret: string,
+  options: { minSecretLength?: number } = {},
+): UnsubscribeSigner {
+  const minSecretLength = options.minSecretLength ?? 16;
+  if (secret.length < minSecretLength)
+    throw new Error(
+      `createUnsubscribeSigner: the secret must be at least ${minSecretLength} characters.`,
+    );
   return {
     async create(claims) {
       const payload = Buffer.from(
@@ -64,11 +70,20 @@ export function createUnsubscribeSigner(secret: string): UnsubscribeSigner {
   };
 }
 
-/** The two headers for one-click unsubscribe. `url` must be https and absolute. */
-export function unsubscribeHeaders(url: string): Record<string, string> {
-  if (!/^https:\/\//i.test(url) || /[<>\r\n]/.test(url))
+/**
+ * The two headers for one-click unsubscribe. `url` must be https and absolute; `allowInsecure: true` also accepts http, for
+ * local development and E2E (never in production: mail clients ignore a non-https one-click link).
+ */
+export function unsubscribeHeaders(
+  url: string,
+  options: { allowInsecure?: boolean } = {},
+): Record<string, string> {
+  const scheme = options.allowInsecure ? /^https?:\/\//i : /^https:\/\//i;
+  if (!scheme.test(url) || /[<>\r\n]/.test(url))
     throw new Error(
-      "unsubscribeHeaders: the URL must be an absolute https URL (one-click unsubscribe requires https).",
+      options.allowInsecure
+        ? "unsubscribeHeaders: the URL must be an absolute http or https URL."
+        : "unsubscribeHeaders: the URL must be an absolute https URL (one-click unsubscribe requires https). For local development pass { allowInsecure: true }.",
     );
   return { "List-Unsubscribe": `<${url}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" };
 }

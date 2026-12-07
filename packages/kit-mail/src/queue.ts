@@ -30,6 +30,8 @@ export interface MailPayload {
   to: string[];
   props: Record<string, unknown>;
   tags?: Record<string, string>;
+  /** Files to attach. Content is base64 so the payload stays JSON (use `attachments` of `SendMailInput` to pass bytes). */
+  attachments?: { filename: string; contentType: string; contentBase64: string }[];
 }
 
 export type MailResult =
@@ -48,6 +50,8 @@ export interface MailerOptions {
     template: string;
     category: string;
   }) => string | Promise<string>;
+  /** Accept an http unsubscribe link (local development and E2E only). Default false: production links must be https. */
+  allowInsecureUnsubscribe?: boolean;
   /** Default `mail`: its own claim loop and pool, so a slow provider never delays other jobs. */
   queue?: string;
   /** Default `mail.send`. */
@@ -65,6 +69,8 @@ export interface SendMailInput {
   to: string | readonly string[];
   props: Record<string, unknown>;
   tags?: Record<string, string>;
+  /** Files to attach, as bytes. */
+  attachments?: readonly { filename: string; contentType: string; content: Uint8Array }[];
   /** Same key on the queue never enqueues twice, and it is the provider's idempotency key. Default: the job id. */
   idempotencyKey?: string;
   runAt?: Date;
@@ -109,15 +115,6 @@ export function createMailer(options: MailerOptions): Mailer {
   async function deliver(payload: MailPayload, idempotencyKey: string): Promise<MailResult> {
     const template = registry.get(payload.template);
     if (!template) throw new PermanentJobError(`unknown_template: ${payload.template}`);
-    let rendered: ReturnType<MailTemplate["render"]>;
-    try {
-      rendered = template.render(payload.props);
-    } catch (error) {
-      // Rendering is deterministic: trying again gives the same failure.
-      throw new PermanentJobError(
-        `template_failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
     const seen = new Set<string>();
     let recipients: string[] = [];
     for (const raw of payload.to) {
@@ -144,15 +141,27 @@ export function createMailer(options: MailerOptions): Mailer {
       recipients = kept;
     }
     const first = recipients[0] as string;
-    const headers = template.optOut
-      ? unsubscribeHeaders(
-          await (options.unsubscribeUrl as NonNullable<MailerOptions["unsubscribeUrl"]>)({
-            address: first,
-            template: template.key,
-            category: template.category,
-          }),
-        )
+    const unsubscribeUrl = template.optOut
+      ? await (options.unsubscribeUrl as NonNullable<MailerOptions["unsubscribeUrl"]>)({
+          address: first,
+          template: template.key,
+          category: template.category,
+        })
       : undefined;
+    const headers = unsubscribeUrl
+      ? unsubscribeHeaders(unsubscribeUrl, {
+          allowInsecure: options.allowInsecureUnsubscribe === true,
+        })
+      : undefined;
+    let rendered: ReturnType<MailTemplate["render"]>;
+    try {
+      rendered = template.render(payload.props, unsubscribeUrl ? { unsubscribeUrl } : {});
+    } catch (error) {
+      // Rendering is deterministic: trying again gives the same failure.
+      throw new PermanentJobError(
+        `template_failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
     const tags = {
       template: template.key.replace(TAG_VALUE, "_"),
       category: template.category.replace(TAG_VALUE, "_"),
@@ -168,6 +177,15 @@ export function createMailer(options: MailerOptions): Mailer {
         replyTo: options.replyTo,
         headers,
         tags,
+        ...(payload.attachments?.length
+          ? {
+              attachments: payload.attachments.map((file) => ({
+                filename: file.filename,
+                contentType: file.contentType,
+                content: new Uint8Array(Buffer.from(file.contentBase64, "base64")),
+              })),
+            }
+          : {}),
         idempotencyKey,
       });
       return { status: "sent", id: result.id, provider: result.provider };
@@ -221,6 +239,15 @@ export function createMailer(options: MailerOptions): Mailer {
           to,
           props: input.props,
           ...(input.tags ? { tags: input.tags } : {}),
+          ...(input.attachments?.length
+            ? {
+                attachments: input.attachments.map((file) => ({
+                  filename: file.filename,
+                  contentType: file.contentType,
+                  contentBase64: Buffer.from(file.content).toString("base64"),
+                })),
+              }
+            : {}),
         },
         {
           ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),

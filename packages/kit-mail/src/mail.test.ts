@@ -344,6 +344,74 @@ describe("unsubscribe tokens and headers", () => {
   });
 });
 
+describe("unsubscribe over http, per-recipient render context, attachments, secret length", () => {
+  test("unsubscribeHeaders accepts http only with allowInsecure, and still refuses injection", () => {
+    expect(() => unsubscribeHeaders("http://localhost:3000/u")).toThrow(/allowInsecure/);
+    expect(
+      unsubscribeHeaders("http://localhost:3000/u", { allowInsecure: true })["List-Unsubscribe"],
+    ).toBe("<http://localhost:3000/u>");
+    expect(() => unsubscribeHeaders("ftp://x/u", { allowInsecure: true })).toThrow(/http/);
+    expect(() => unsubscribeHeaders("http://x/u>\r\nBcc: a", { allowInsecure: true })).toThrow();
+  });
+
+  test("createMailer with allowInsecureUnsubscribe sends an http unsubscribe link in dev", async () => {
+    const { mailer, provider } = setup({
+      allowInsecureUnsubscribe: true,
+      unsubscribeUrl: ({ address }) => `http://localhost:3000/u?a=${address}`,
+    });
+    await mailer.deliver({ template: "promo", to: ["a@example.com"], props: { offer: "x" } }, "k1");
+    expect(provider.sent[0]?.headers?.["List-Unsubscribe"]).toBe(
+      "<http://localhost:3000/u?a=a@example.com>",
+    );
+  });
+
+  test("a template renders with the unsubscribe link of its own recipient", async () => {
+    const footer = defineMailTemplate<{ offer: string }>({
+      key: "footer",
+      optOut: true,
+      subject: "Offer",
+      requiredProps: ["offer"],
+      render: ({ offer }, { unsubscribeUrl }) => ({
+        html: `<p>${escapeHtml(offer)}</p><a href="${escapeHtml(unsubscribeUrl ?? "")}">out</a>`,
+        text: `${offer} ${unsubscribeUrl ?? ""}`,
+      }),
+    });
+    const { mailer, provider } = setup({ templates: [footer] });
+    await mailer.deliver(
+      { template: "footer", to: ["pat@example.com"], props: { offer: "x" } },
+      "k",
+    );
+    const sent = provider.sent[0];
+    expect(sent?.text).toContain("https://shop.example.com/unsubscribe?a=pat%40example.com");
+    expect(sent?.html).toContain("a=pat%40example.com");
+    expect(sent?.headers?.["List-Unsubscribe"]).toContain("pat%40example.com");
+  });
+
+  test("attachments reach the provider, also through the queue", async () => {
+    const { mailer, provider, worker, store } = setup();
+    const content = new Uint8Array([1, 2, 3, 255]);
+    await mailer.enqueue(store, {
+      template: "welcome",
+      to: "a@example.com",
+      props,
+      attachments: [{ filename: "a.pdf", contentType: "application/pdf", content }],
+    });
+    await worker.processAvailable();
+    const attachment = provider.sent[0]?.attachments?.[0];
+    expect(attachment?.filename).toBe("a.pdf");
+    expect(attachment?.contentType).toBe("application/pdf");
+    expect([...(attachment?.content ?? [])]).toEqual([1, 2, 3, 255]);
+  });
+
+  test("createUnsubscribeSigner minSecretLength is configurable and the default is 16", () => {
+    expect(() => createUnsubscribeSigner("0123456789")).toThrow(/16 characters/);
+    expect(() => createUnsubscribeSigner("0123456789", { minSecretLength: 10 })).not.toThrow();
+    expect(() => createUnsubscribeSigner("0123456789", { minSecretLength: 32 })).toThrow(
+      /32 characters/,
+    );
+  });
+});
+
 describe("layout", () => {
   test("user text is escaped, links are restricted to http(s) and mailto, and the plain-text twin carries the same content", () => {
     const { html, text } = mailLayout({

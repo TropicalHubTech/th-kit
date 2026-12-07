@@ -12,13 +12,19 @@ export interface RenderedMail {
   text: string;
 }
 
+/** What the mailer knows about the one recipient a mail is rendered for. */
+export interface MailRenderContext {
+  /** The recipient's personal unsubscribe link. Set only for `optOut` templates, so a footer can print it. */
+  unsubscribeUrl?: string;
+}
+
 export interface MailTemplateSpec<P extends Record<string, unknown>> {
   /** Unique name: `welcome`, `receipt`. */
   key: string;
   subject: string | ((props: P) => string);
   /** Props that must be present (not undefined, null or empty string) or the mail is refused before it is queued. */
   requiredProps: readonly (keyof P & string)[];
-  render: (props: P) => RenderedMail;
+  render: (props: P, context: MailRenderContext) => RenderedMail;
   /** Marketing-like mail: the person may opt out. Suppression is consulted and unsubscribe headers are added. Default false. */
   optOut?: boolean;
   /** A label passed to the suppression check and sent as a tag. Default: the key. */
@@ -32,7 +38,7 @@ export interface MailTemplate<P extends Record<string, unknown> = Record<string,
   readonly category: string;
   /** Throws `MailTemplateError` naming every missing prop. */
   assertProps(props: unknown): void;
-  render(props: P): { subject: string } & RenderedMail;
+  render(props: P, context?: MailRenderContext): { subject: string } & RenderedMail;
 }
 
 /** A template was given the wrong props or produced an unsendable mail. Permanent: trying again gives the same result. */
@@ -90,7 +96,7 @@ export function defineMailTemplate<P extends Record<string, unknown>>(
     optOut: spec.optOut ?? false,
     category: spec.category ?? spec.key,
     assertProps,
-    render(props) {
+    render(props, context = {}) {
       assertProps(props);
       const subject = typeof spec.subject === "function" ? spec.subject(props) : spec.subject;
       if (!subject.trim() || /[\r\n]/.test(subject))
@@ -98,7 +104,7 @@ export function defineMailTemplate<P extends Record<string, unknown>>(
           `Template "${spec.key}" produced an empty subject or one with a line break (header injection).`,
           spec.key,
         );
-      const rendered = spec.render(props);
+      const rendered = spec.render(props, context);
       if (!rendered.html.trim() || !rendered.text.trim())
         throw new MailTemplateError(
           `Template "${spec.key}" must return both html and its plain-text twin.`,

@@ -22,6 +22,7 @@ export {
   MailDeclarationError,
   MailTemplateError,
   type MailRegistry,
+  type MailRenderContext,
   type MailTemplate,
   type MailTemplateSpec,
   type RenderedMail,
