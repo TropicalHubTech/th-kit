@@ -1,0 +1,388 @@
+import {
+  runTool,
+  type ToolContext,
+  type ToolDefinition,
+  type ToolRegistry,
+} from "@tropicalhub/kit-tools";
+import {
+  ErrorCode,
+  LEGACY_VERSIONS,
+  META_SERVER_INFO,
+  META_VERSION,
+  MODERN_VERSION,
+  SUPPORTED_VERSIONS,
+  type JsonRpcError,
+  type JsonRpcId,
+  type McpTool,
+  type McpToolResult,
+} from "./protocol.ts";
+
+// An MCP server over HTTP from the same tool registry the assistants use. `fetch` is a plain Request -> Response handler for
+// `Bun.serve`. A tool declared once (kit-tools) serves the assistant loop and this door, and `runTool` refuses identically on
+// both. The server is stateless: no session ids, no GET stream. Modern clients (2026-07-28, per-request metadata) and legacy
+// ones (the `initialize` handshake) are both served on the one endpoint.
+
+/** Who is calling, as the auth hook resolved it. `principal` feeds the tool context; it never comes from the body. */
+export interface McpPrincipal {
+  principal: string | null;
+  /** Free-form data for `createContext` (scopes, tenant). Never sent to the model or the client. */
+  claims?: Record<string, unknown>;
+}
+
+export interface McpLimits {
+  /** Largest request body, enforced while streaming (a lying content-length does not help). */
+  maxBodyBytes: number;
+  /** Tool calls one caller may make per minute. */
+  callsPerMinute: number;
+  /** Tool calls running at once on this server. */
+  maxConcurrentCalls: number;
+  /** A tool that runs longer is reported as failed (the client gets an error result; the tool is not cancelled). */
+  callTimeoutMs: number;
+}
+
+export const DEFAULT_MCP_LIMITS: McpLimits = {
+  maxBodyBytes: 64 * 1024,
+  callsPerMinute: 120,
+  maxConcurrentCalls: 32,
+  callTimeoutMs: 30_000,
+};
+
+export interface McpServerOptions<Context extends ToolContext = ToolContext> {
+  name: string;
+  version: string;
+  /** Natural-language guidance for the model on how to use this server. */
+  instructions?: string;
+  registry: ToolRegistry;
+  /**
+   * Resolves the caller from the request (a bearer token, a session). Return null to refuse with 401. Absent: every caller is
+   * anonymous and only `public` tools are listed and callable.
+   */
+  authenticate?: (request: Request) => Promise<McpPrincipal | null> | McpPrincipal | null;
+  /** The tool context for a call (add your database handle, tenant). Default: `{ principal }`. */
+  createContext?: (caller: McpPrincipal, request: Request) => Context;
+  /** Origins allowed when the request carries an `Origin` header (browsers). Default none: any Origin is refused (403). */
+  allowedOrigins?: readonly string[];
+  /** Path of the MCP endpoint. Default `/mcp`. */
+  path?: string;
+  limits?: Partial<McpLimits>;
+  /** Realm for the 401 `WWW-Authenticate` header. */
+  realm?: string;
+  now?: () => number;
+}
+
+export interface McpServer {
+  /** Handles one request; a path other than the endpoint answers 404. */
+  fetch(request: Request): Promise<Response>;
+  readonly path: string;
+}
+
+const JSON_HEADERS = { "content-type": "application/json" } as const;
+
+const reply = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
+  new Response(JSON.stringify(body), { status, headers: { ...JSON_HEADERS, ...headers } });
+
+const failure = (id: JsonRpcId | null, error: JsonRpcError, status = 200): Response =>
+  reply(status, { jsonrpc: "2.0", id, error });
+
+const success = (id: JsonRpcId, result: unknown): Response =>
+  reply(200, { jsonrpc: "2.0", id, result });
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** Reads the body up to `max` bytes, counting as it streams. Null when it is bigger. */
+async function readBody(request: Request, max: number): Promise<string | null> {
+  const declared = Number(request.headers.get("content-length") ?? 0);
+  if (declared > max) return null;
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+function describeTool(tool: ToolDefinition): McpTool {
+  const described: McpTool = {
+    name: tool.name,
+    description: tool.description,
+    inputSchema: tool.inputSchema as Record<string, unknown>,
+  };
+  // Structured content is only promised for object outputs (the spec lets any JSON value, but clients expect an object).
+  if (tool.outputSchema.type === "object")
+    described.outputSchema = tool.outputSchema as Record<string, unknown>;
+  return described;
+}
+
+export function createMcpServer<Context extends ToolContext = ToolContext>(
+  options: McpServerOptions<Context>,
+): McpServer {
+  const path = options.path ?? "/mcp";
+  const limits = { ...DEFAULT_MCP_LIMITS, ...options.limits };
+  const now = options.now ?? Date.now;
+  const allowedOrigins = new Set(options.allowedOrigins ?? []);
+  const realm = options.realm ?? "mcp";
+  const all = options.registry.all();
+  // The two possible listings are built once: the hot path is a lookup, not a map over the registry.
+  const publicTools = all.filter((tool) => tool.access === "public").map(describeTool);
+  const allTools = all.map(describeTool);
+  const serverInfo = { name: options.name, version: options.version };
+  const capabilities = { tools: {} };
+
+  let running = 0;
+  const windows = new Map<string, { start: number; count: number }>();
+  const takeCall = (key: string): boolean => {
+    const at = now();
+    let window = windows.get(key);
+    if (!window || at - window.start >= 60_000) {
+      if (windows.size > 10_000) windows.clear();
+      window = { start: at, count: 0 };
+      windows.set(key, window);
+    }
+    window.count += 1;
+    return window.count <= limits.callsPerMinute;
+  };
+
+  async function callTool(
+    name: string,
+    args: unknown,
+    caller: McpPrincipal,
+    request: Request,
+  ): Promise<McpToolResult | null> {
+    const tool = options.registry.get(name);
+    // A tool the caller may not see answers like one that does not exist.
+    if (!tool || (tool.access === "authenticated" && caller.principal === null)) return null;
+    const context = options.createContext
+      ? options.createContext(caller, request)
+      : ({ principal: caller.principal } as ToolContext);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<"timeout">((resolve) => {
+      timer = setTimeout(() => resolve("timeout"), limits.callTimeoutMs);
+    });
+    running += 1;
+    let outcome;
+    try {
+      outcome = await Promise.race([
+        runTool(tool, args ?? {}, context, { explain: true }),
+        timeout,
+      ]);
+    } finally {
+      running -= 1;
+      clearTimeout(timer);
+    }
+    if (outcome === "timeout")
+      return { content: [{ type: "text", text: "failed: the tool took too long" }], isError: true };
+    if (outcome.ok) {
+      const text = JSON.stringify(outcome.output);
+      return {
+        content: [{ type: "text", text }],
+        ...(tool.outputSchema.type === "object" ? { structuredContent: outcome.output } : {}),
+      };
+    }
+    const detail =
+      outcome.problems && outcome.problems.length > 0 ? `: ${outcome.problems.join("; ")}` : "";
+    return { content: [{ type: "text", text: `${outcome.reason}${detail}` }], isError: true };
+  }
+
+  async function fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    if (url.pathname !== path) return reply(404, { error: "not found" });
+    const origin = request.headers.get("origin");
+    if (origin !== null && !allowedOrigins.has(origin))
+      return failure(null, { code: ErrorCode.InvalidRequest, message: "Origin not allowed" }, 403);
+    // No GET stream and no sessions in this server: legacy GET/DELETE get the answer the spec prescribes.
+    if (request.method !== "POST")
+      return new Response(null, { status: 405, headers: { allow: "POST" } });
+
+    let caller: McpPrincipal = { principal: null };
+    if (options.authenticate) {
+      const resolved = await options.authenticate(request);
+      if (resolved === null)
+        return reply(
+          401,
+          { error: "unauthorized" },
+          { "www-authenticate": `Bearer realm="${realm}"` },
+        );
+      caller = resolved;
+    }
+
+    const text = await readBody(request, limits.maxBodyBytes);
+    if (text === null)
+      return failure(
+        null,
+        { code: ErrorCode.InvalidRequest, message: "Request body too large" },
+        413,
+      );
+    let message: unknown;
+    try {
+      message = JSON.parse(text);
+    } catch {
+      return failure(null, { code: ErrorCode.ParseError, message: "Parse error" }, 400);
+    }
+    if (!isRecord(message) || message.jsonrpc !== "2.0" || typeof message.method !== "string")
+      return failure(
+        null,
+        {
+          code: ErrorCode.InvalidRequest,
+          message: "Expected one JSON-RPC 2.0 request or notification (no batches)",
+        },
+        400,
+      );
+    const id =
+      typeof message.id === "string" || typeof message.id === "number" ? message.id : undefined;
+    const method = message.method;
+    const params = isRecord(message.params) ? message.params : {};
+
+    // Notifications are accepted and ignored: the server is stateless.
+    if (id === undefined) return new Response(null, { status: 202 });
+
+    // Which era is this? `initialize` is legacy; so is a request that names a legacy version (or none: spec allows 2025-03-26).
+    const header = request.headers.get("mcp-protocol-version");
+    const isLegacy =
+      method === "initialize" ||
+      header === null ||
+      (LEGACY_VERSIONS as readonly string[]).includes(header);
+    if (!isLegacy) {
+      const meta = isRecord(params._meta) ? params._meta : {};
+      if (header !== MODERN_VERSION)
+        return failure(
+          id,
+          {
+            code: ErrorCode.UnsupportedProtocolVersion,
+            message: "Unsupported protocol version",
+            data: { supported: SUPPORTED_VERSIONS, requested: header },
+          },
+          400,
+        );
+      if (meta[META_VERSION] !== MODERN_VERSION)
+        return failure(
+          id,
+          {
+            code: ErrorCode.HeaderMismatch,
+            message: "Header mismatch: MCP-Protocol-Version does not match _meta",
+          },
+          400,
+        );
+      if (request.headers.get("mcp-method") !== method)
+        return failure(
+          id,
+          {
+            code: ErrorCode.HeaderMismatch,
+            message: "Header mismatch: Mcp-Method is missing or does not match the body",
+          },
+          400,
+        );
+      if (
+        method === "tools/call" &&
+        decodeHeaderValue(request.headers.get("mcp-name")) !== params.name
+      )
+        return failure(
+          id,
+          {
+            code: ErrorCode.HeaderMismatch,
+            message: "Header mismatch: Mcp-Name is missing or does not match the body",
+          },
+          400,
+        );
+    }
+    const resultType = isLegacy ? {} : { resultType: "complete" as const };
+
+    switch (method) {
+      case "initialize": {
+        const requested = typeof params.protocolVersion === "string" ? params.protocolVersion : "";
+        const negotiated = (LEGACY_VERSIONS as readonly string[]).includes(requested)
+          ? requested
+          : LEGACY_VERSIONS[0];
+        return success(id, {
+          protocolVersion: negotiated,
+          capabilities,
+          serverInfo,
+          ...(options.instructions ? { instructions: options.instructions } : {}),
+        });
+      }
+      case "ping":
+        return success(id, {});
+      case "server/discover":
+        return success(id, {
+          ...resultType,
+          supportedVersions: SUPPORTED_VERSIONS,
+          capabilities,
+          _meta: { [META_SERVER_INFO]: serverInfo },
+          ...(options.instructions ? { instructions: options.instructions } : {}),
+        });
+      case "tools/list":
+        return success(id, {
+          ...resultType,
+          tools: caller.principal === null ? publicTools : allTools,
+        });
+      case "tools/call": {
+        if (typeof params.name !== "string")
+          return failure(
+            id,
+            { code: ErrorCode.InvalidParams, message: "params.name is required" },
+            400,
+          );
+        if (
+          running >= limits.maxConcurrentCalls ||
+          !takeCall(caller.principal ?? clientKey(request))
+        )
+          return failure(
+            id,
+            { code: ErrorCode.RateLimited, message: "Too many calls, try again shortly" },
+            429,
+          );
+        const result = await callTool(params.name, params.arguments, caller, request);
+        if (result === null)
+          return failure(id, {
+            code: ErrorCode.InvalidParams,
+            message: `Unknown tool: ${params.name}`,
+          });
+        return success(id, { ...resultType, ...result });
+      }
+      default:
+        return failure(
+          id,
+          { code: ErrorCode.MethodNotFound, message: `Method not found: ${method}` },
+          isLegacy ? 200 : 404,
+        );
+    }
+  }
+
+  return { fetch, path };
+}
+
+const clientKey = (request: Request): string =>
+  `anon:${request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local"}`;
+
+/** `Mcp-Name` may travel as `=?base64?...?=` when it is not plain ASCII. */
+function decodeHeaderValue(value: string | null): string | null {
+  if (value === null) return null;
+  const match = /^=\?base64\?(.*)\?=$/.exec(value);
+  return match ? Buffer.from(match[1] ?? "", "base64").toString("utf8") : value;
+}
+
+/** Convenience: serves the MCP endpoint on its own `Bun.serve` (port 0 picks a free one). */
+export function serveMcp<Context extends ToolContext = ToolContext>(
+  options: McpServerOptions<Context> & { port?: number; hostname?: string },
+): { server: ReturnType<typeof Bun.serve>; url: string; stop(): Promise<void> } {
+  const mcp = createMcpServer(options);
+  const server = Bun.serve({
+    port: options.port ?? 0,
+    hostname: options.hostname ?? "127.0.0.1",
+    fetch: mcp.fetch,
+  });
+  return {
+    server,
+    url: `http://${server.hostname}:${server.port}${mcp.path}`,
+    stop: () => server.stop(true),
+  };
+}

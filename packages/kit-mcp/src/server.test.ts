@@ -1,0 +1,278 @@
+import { afterAll, describe, expect, test } from "bun:test";
+import { createToolRegistry, defineTool, type ToolContext } from "@tropicalhub/kit-tools";
+import { serveMcp } from "./server.ts";
+import { createMcpTestClient } from "./testing.ts";
+import { MODERN_VERSION } from "./protocol.ts";
+
+const echo = defineTool<{ text: string }, { text: string }>({
+  name: "echo_text",
+  description: "Repeats the text.",
+  access: "public",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["text"],
+    properties: { text: { type: "string", maxLength: 8 } },
+  },
+  outputSchema: { type: "object", required: ["text"], properties: { text: { type: "string" } } },
+  execute: async ({ text }) => ({ text }),
+});
+const whoami = defineTool<Record<string, never>, { who: string }, ToolContext>({
+  name: "who_am_i",
+  description: "Returns the caller.",
+  access: "authenticated",
+  inputSchema: { type: "object", additionalProperties: false },
+  outputSchema: { type: "object", required: ["who"], properties: { who: { type: "string" } } },
+  execute: async (_input, context) => ({ who: context.principal ?? "nobody" }),
+});
+const slow = defineTool<Record<string, never>, { ok: boolean }>({
+  name: "slow_tool",
+  description: "Never answers in time.",
+  access: "public",
+  inputSchema: { type: "object", additionalProperties: false },
+  outputSchema: { type: "object" },
+  execute: () => new Promise(() => {}),
+});
+
+const registry = createToolRegistry([echo, whoami, slow]);
+const mcp = serveMcp({
+  name: "test-server",
+  version: "1.2.3",
+  registry,
+  authenticate: (request) => {
+    const token = request.headers.get("authorization");
+    if (token === null) return { principal: null };
+    return token === "Bearer good" ? { principal: "user-1" } : null;
+  },
+  limits: { callsPerMinute: 50, callTimeoutMs: 50, maxBodyBytes: 512 },
+});
+afterAll(() => mcp.stop());
+const anonymous = createMcpTestClient(fetch, { url: mcp.url });
+const signedIn = createMcpTestClient(fetch, { url: mcp.url, token: "good" });
+const post = (body: string, headers: Record<string, string> = {}) =>
+  fetch(mcp.url, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "mcp-protocol-version": MODERN_VERSION,
+      ...headers,
+    },
+    body,
+  });
+
+describe("discovery and listing", () => {
+  test("server/discover names the versions, the capability and the server", async () => {
+    const { body } = await anonymous.call("server/discover");
+    expect(body.result).toMatchObject({
+      supportedVersions: expect.arrayContaining([MODERN_VERSION]),
+      capabilities: { tools: {} },
+    });
+    expect(body.result._meta["io.modelcontextprotocol/serverInfo"]).toEqual({
+      name: "test-server",
+      version: "1.2.3",
+    });
+  });
+  test("tools/list shows an anonymous caller only public tools, in declaration order, with the JSON schemas", async () => {
+    const names = (await anonymous.call("tools/list")).body.result.tools.map(
+      (tool: { name: string }) => tool.name,
+    );
+    expect(names).toEqual(["echo_text", "slow_tool"]);
+    const listed = (await signedIn.call("tools/list")).body.result.tools;
+    expect(listed.map((tool: { name: string }) => tool.name)).toEqual([
+      "echo_text",
+      "who_am_i",
+      "slow_tool",
+    ]);
+    expect(listed[0]).toMatchObject({
+      inputSchema: echo.inputSchema,
+      outputSchema: echo.outputSchema,
+    });
+  });
+});
+
+describe("tools/call", () => {
+  test("runs a tool and returns text plus structured content", async () => {
+    const result = await anonymous.tool("echo_text", { text: "hi" });
+    expect(result).toMatchObject({
+      content: [{ type: "text", text: '{"text":"hi"}' }],
+      structuredContent: { text: "hi" },
+    });
+    expect(result.isError).toBeUndefined();
+  });
+  test("the principal comes from the auth hook, never from the arguments", async () => {
+    expect((await signedIn.tool("who_am_i", {})).structuredContent).toEqual({ who: "user-1" });
+  });
+  test("a tool the caller may not see is an unknown tool (a protocol error), not a hint that it exists", async () => {
+    const { body } = await anonymous.call("tools/call", { name: "who_am_i", arguments: {} });
+    expect(body.error).toMatchObject({ code: -32602, message: "Unknown tool: who_am_i" });
+    expect(
+      (await anonymous.call("tools/call", { name: "nope", arguments: {} })).body.error.message,
+    ).toBe("Unknown tool: nope");
+  });
+  test("bad input is an error RESULT the agent can fix, with the problems listed", async () => {
+    const result = await anonymous.tool("echo_text", { text: "far too long text" });
+    expect(result).toMatchObject({
+      isError: true,
+      content: [{ text: "bad_input: $.text: too long" }],
+    });
+  });
+  test("a tool that never answers fails by timeout without hanging the server", async () => {
+    const result = await anonymous.tool("slow_tool", {});
+    expect(result.isError).toBe(true);
+  });
+});
+
+describe("transport rules", () => {
+  test("a notification is accepted with 202 and no body", async () => {
+    const response = await post(
+      JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
+    );
+    expect(response.status).toBe(202);
+    expect(await response.text()).toBe("");
+  });
+  test("GET and DELETE are 405; unknown paths 404", async () => {
+    expect((await fetch(mcp.url)).status).toBe(405);
+    expect((await fetch(mcp.url, { method: "DELETE" })).status).toBe(405);
+    expect((await fetch(new URL("/other", mcp.url))).status).toBe(404);
+  });
+  test("a browser Origin that is not allowed is 403", async () => {
+    expect((await post("{}", { origin: "https://evil.example" })).status).toBe(403);
+  });
+  test("an unknown credential is 401 with a challenge; no credential is anonymous", async () => {
+    const response = await post("{}", { authorization: "Bearer bad" });
+    expect(response.status).toBe(401);
+    expect(response.headers.get("www-authenticate")).toContain("Bearer");
+  });
+  test("the body cap is enforced while streaming, even without a content-length", async () => {
+    const big = JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "ping",
+      params: { pad: "x".repeat(2_000) },
+    });
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(big));
+        controller.close();
+      },
+    });
+    const response = await fetch(mcp.url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: stream,
+      duplex: "half",
+    } as RequestInit);
+    expect(response.status).toBe(413);
+  });
+  test("malformed JSON, batches and a missing method are rejected with JSON-RPC errors", async () => {
+    expect((await post("{not json")).status).toBe(400);
+    expect((await post("[]")).status).toBe(400);
+    expect((await post(JSON.stringify({ jsonrpc: "2.0", id: 1 }))).status).toBe(400);
+  });
+  test("an unsupported protocol version lists the supported ones (-32022)", async () => {
+    const response = await post(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }), {
+      "mcp-protocol-version": "1900-01-01",
+    });
+    const body: any = await response.json();
+    expect(response.status).toBe(400);
+    expect(body.error).toMatchObject({ code: -32022, data: { requested: "1900-01-01" } });
+    expect(body.error.data.supported).toContain(MODERN_VERSION);
+  });
+  test("headers that disagree with the body are rejected (-32020): method, name, version", async () => {
+    const meta = { "io.modelcontextprotocol/protocolVersion": MODERN_VERSION };
+    const call = (headers: Record<string, string>, params: Record<string, unknown>) =>
+      post(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { ...params, _meta: meta },
+        }),
+        headers,
+      );
+    const good = { "mcp-method": "tools/call", "mcp-name": "echo_text" };
+    expect(
+      (
+        (await (
+          await call(
+            { ...good, "mcp-method": "tools/list" },
+            { name: "echo_text", arguments: { text: "a" } },
+          )
+        ).json()) as any
+      ).error.code,
+    ).toBe(-32020);
+    expect(
+      (
+        (await (
+          await call(
+            { ...good, "mcp-name": "other" },
+            { name: "echo_text", arguments: { text: "a" } },
+          )
+        ).json()) as any
+      ).error.code,
+    ).toBe(-32020);
+    expect((await call(good, { name: "echo_text", arguments: { text: "a" } })).status).toBe(200);
+    const mismatch = await post(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/list",
+        params: { _meta: { "io.modelcontextprotocol/protocolVersion": "2025-11-25" } },
+      }),
+      { "mcp-method": "tools/list" },
+    );
+    expect(((await mismatch.json()) as any).error.code).toBe(-32020);
+  });
+  test("a legacy client's initialize handshake is answered and negotiated", async () => {
+    const response = await post(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-06-18",
+          capabilities: {},
+          clientInfo: { name: "old", version: "1" },
+        },
+      }),
+      { "mcp-protocol-version": "" },
+    );
+    const body: any = await response.json();
+    expect(body.result).toMatchObject({
+      protocolVersion: "2025-06-18",
+      capabilities: { tools: {} },
+      serverInfo: { name: "test-server" },
+    });
+    const legacyList = await fetch(mcp.url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
+    });
+    const listed: any = await legacyList.json();
+    expect(listed.result.tools).toHaveLength(2);
+    expect(listed.result.resultType).toBeUndefined();
+  });
+});
+
+describe("limits", () => {
+  test("calls over the per-minute allowance are refused (429) and the rest of the server keeps working", async () => {
+    const limited = serveMcp({
+      name: "limited",
+      version: "1",
+      registry,
+      limits: { callsPerMinute: 2 },
+    });
+    try {
+      const client = createMcpTestClient(fetch, { url: limited.url });
+      const statuses: number[] = [];
+      for (let index = 0; index < 4; index++)
+        statuses.push(
+          (await client.call("tools/call", { name: "echo_text", arguments: { text: "a" } })).status,
+        );
+      expect(statuses).toEqual([200, 200, 429, 429]);
+      expect((await client.call("tools/list")).status).toBe(200);
+    } finally {
+      await limited.stop();
+    }
+  });
+});
