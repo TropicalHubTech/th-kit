@@ -1,4 +1,4 @@
-# @tropicalhub/kit-realtime-client
+# @tropicalhubtech/kit-realtime-client
 
 > Framework-free realtime client: one socket, reconnect with backoff, resume, polling fallback, fakes.
 

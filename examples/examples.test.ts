@@ -6,11 +6,11 @@ import {
   createMemoryLedger,
   provisionAssistants,
   runToolLoop,
-} from "@tropicalhub/kit-ai";
-import { runAbuseSuite } from "@tropicalhub/kit-ai/testing";
-import { createMcpTestClient } from "@tropicalhub/kit-mcp/testing";
-import { runChannelAuthorizationMatrix } from "@tropicalhub/kit-realtime/testing";
-import { runTool } from "@tropicalhub/kit-tools";
+} from "@tropicalhubtech/kit-ai";
+import { runAbuseSuite } from "@tropicalhubtech/kit-ai/testing";
+import { createMcpTestClient } from "@tropicalhubtech/kit-mcp/testing";
+import { runChannelAuthorizationMatrix } from "@tropicalhubtech/kit-realtime/testing";
+import { runTool } from "@tropicalhubtech/kit-tools";
 import { channels, ORDER_TOKEN } from "./order-channel.ts";
 import { registry, startMcp } from "./mcp-server.ts";
 import { checkStock, myOrders } from "./stock-tool.ts";

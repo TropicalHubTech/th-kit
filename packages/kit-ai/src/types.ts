@@ -1,4 +1,4 @@
-import type { ToolSpec } from "@tropicalhub/kit-tools";
+import type { ToolSpec } from "@tropicalhubtech/kit-tools";
 
 // What a model provider is, as far as assistants are concerned: one call that returns text. The real one speaks to an
 // HTTP gateway, the fake one answers from a script; the rest of the package never knows which.

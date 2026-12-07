@@ -1,4 +1,4 @@
--- @tropicalhub/kit-realtime outbox. Run once (idempotent).
+-- @tropicalhubtech/kit-realtime outbox. Run once (idempotent).
 -- A service writes the event in the SAME transaction as its change; the hub, LISTENing on 'realtime', pushes it to the sockets.
 -- Rows are kept briefly so a client that reconnects can catch up from the last id it saw; trim them with trimOutbox().
 CREATE TABLE IF NOT EXISTS realtime_events (

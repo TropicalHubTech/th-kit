@@ -107,4 +107,4 @@ export {
   type ToolDefinition,
   type ToolRegistry,
   type ToolSpec,
-} from "@tropicalhub/kit-tools";
+} from "@tropicalhubtech/kit-tools";

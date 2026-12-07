@@ -1,5 +1,5 @@
 {
-  "name": "@tropicalhub/kit-realtime-client",
+  "name": "@tropicalhubtech/kit-realtime-client",
   "version": "0.1.0",
   "description": "Framework-free realtime client: one socket, reconnect with backoff, resume, polling fallback, fakes.",
   "license": "UNLICENSED",
@@ -36,6 +36,6 @@
     "registry": "https://npm.pkg.github.com"
   },
   "dependencies": {
-    "@tropicalhub/kit-realtime": "workspace:*"
+    "@tropicalhubtech/kit-realtime": "workspace:*"
   }
 }

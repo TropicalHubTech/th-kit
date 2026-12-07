@@ -8,19 +8,19 @@ Cada base nasceu em produção e só entra aqui depois de provar a segunda apari
 
 | Pacote | O que entrega | gzip |
 | --- | --- | --- |
-| `@tropicalhub/kit-tools` | `defineTool`, registro e `runTool`: a ferramenta declarada uma vez, com validação de entrada e saída e acesso | 1,4 KB |
-| `@tropicalhub/kit-ai` | provedor (gateway HTTP e falso), livro de custo (memória e Postgres), laço de ferramentas, defesas contra abuso, `defineAssistant`, suíte de abuso | 8,4 KB |
-| `@tropicalhub/kit-mcp` | servidor MCP sobre `Bun.serve` a partir das mesmas ferramentas: `initialize`, `tools/list`, `tools/call`, autenticação, limites | 3,3 KB |
-| `@tropicalhub/kit-realtime` | canais declarados, autorização por tipo, hub para `Bun.serve` alimentado por outbox (LISTEN/NOTIFY), retomada sem perda, limites | 4,6 KB |
-| `@tropicalhub/kit-realtime-client` | cliente de navegador e Bun: reconexão com recuo, retomada, polling de reserva, tipagem por canal | 2,1 KB |
-| `@tropicalhub/kit-react` | `RealtimeProvider`, `useChannel`, `useRealtimeStatus` | 0,5 KB |
+| `@tropicalhubtech/kit-tools` | `defineTool`, registro e `runTool`: a ferramenta declarada uma vez, com validação de entrada e saída e acesso | 1,4 KB |
+| `@tropicalhubtech/kit-ai` | provedor (gateway HTTP e falso), livro de custo (memória e Postgres), laço de ferramentas, defesas contra abuso, `defineAssistant`, suíte de abuso | 8,4 KB |
+| `@tropicalhubtech/kit-mcp` | servidor MCP sobre `Bun.serve` a partir das mesmas ferramentas: `initialize`, `tools/list`, `tools/call`, autenticação, limites | 3,3 KB |
+| `@tropicalhubtech/kit-realtime` | canais declarados, autorização por tipo, hub para `Bun.serve` alimentado por outbox (LISTEN/NOTIFY), retomada sem perda, limites | 4,6 KB |
+| `@tropicalhubtech/kit-realtime-client` | cliente de navegador e Bun: reconexão com recuo, retomada, polling de reserva, tipagem por canal | 2,1 KB |
+| `@tropicalhubtech/kit-react` | `RealtimeProvider`, `useChannel`, `useRealtimeStatus` | 0,5 KB |
 
 Fila e e-mail ainda não foram extraídos: `docs/next.md` diz o que falta.
 
 ## Declare um assistente
 
 ```ts
-import { defineAssistant } from "@tropicalhub/kit-ai";
+import { defineAssistant } from "@tropicalhubtech/kit-ai";
 import { checkStock } from "./stock-tool.ts";
 
 export const stockHelper = defineAssistant<{ reply: string }>({
@@ -36,13 +36,13 @@ export const stockHelper = defineAssistant<{ reply: string }>({
 });
 ```
 
-Persona, limites de custo e escopo são dados; o laço, a reserva de custo, a defesa contra instrução vinda do usuário e a verificação de vazamento são do kit. Teste: `runAbuseSuite` (`@tropicalhub/kit-ai/testing`).
+Persona, limites de custo e escopo são dados; o laço, a reserva de custo, a defesa contra instrução vinda do usuário e a verificação de vazamento são do kit. Teste: `runAbuseSuite` (`@tropicalhubtech/kit-ai/testing`).
 
 ## Declare um canal
 
 ```ts
-import { createChannelRegistry, defineChannel } from "@tropicalhub/kit-realtime";
-import { defineChannelFormat } from "@tropicalhub/kit-realtime/protocol";
+import { createChannelRegistry, defineChannel } from "@tropicalhubtech/kit-realtime";
+import { defineChannelFormat } from "@tropicalhubtech/kit-realtime/protocol";
 
 export const orderFormat = defineChannelFormat<{ "order.shipped": { carrier: string } }>({
   kind: "order", prefix: "order:", key: "token", events: ["order.shipped"],
@@ -58,8 +58,8 @@ O hub nunca é editado. O cliente recebe `order.shipped` tipado (`subscribeTo`),
 ## MCP a partir da mesma ferramenta
 
 ```ts
-import { createToolRegistry } from "@tropicalhub/kit-tools";
-import { serveMcp } from "@tropicalhub/kit-mcp";
+import { createToolRegistry } from "@tropicalhubtech/kit-tools";
+import { serveMcp } from "@tropicalhubtech/kit-mcp";
 
 serveMcp({
   name: "stock-server", version: "0.1.0",
@@ -90,11 +90,11 @@ Detalhes e o diagrama de sequência em `docs/architecture.md`.
 
 ```toml
 [install.scopes]
-"@tropicalhub" = { token = "$GITHUB_TOKEN", url = "https://npm.pkg.github.com" }
+"@tropicalhubtech" = { token = "$GITHUB_TOKEN", url = "https://npm.pkg.github.com" }
 ```
 
 ```bash
-bun add @tropicalhub/kit-tools @tropicalhub/kit-ai @tropicalhub/kit-realtime
+bun add @tropicalhubtech/kit-tools @tropicalhubtech/kit-ai @tropicalhubtech/kit-realtime
 ```
 
 O token precisa de `read:packages`. Migrações SQL vêm dentro dos pacotes: `sql/ai-ledger.sql` e `sql/realtime-outbox.sql`. Passo a passo para a Meigana em `docs/meigana-migration.md`.

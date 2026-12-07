@@ -4,7 +4,7 @@ import {
   type JsonSchema,
   type ToolContext,
   type ToolDefinition,
-} from "@tropicalhub/kit-tools";
+} from "@tropicalhubtech/kit-tools";
 import {
   buildPrompt,
   createRecitationCheck,

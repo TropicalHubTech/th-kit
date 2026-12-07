@@ -8,7 +8,7 @@ Na raiz da Meigana, `bunfig.toml`:
 
 ```toml
 [install.scopes]
-"@tropicalhub" = { token = "$GITHUB_TOKEN", url = "https://npm.pkg.github.com" }
+"@tropicalhubtech" = { token = "$GITHUB_TOKEN", url = "https://npm.pkg.github.com" }
 ```
 
 `GITHUB_TOKEN` é um token com permissão `read:packages` (no CI, o `GITHUB_TOKEN` do workflow com `permissions: packages: read`). Dependências, no `package.json` do pacote que consome:
@@ -16,31 +16,31 @@ Na raiz da Meigana, `bunfig.toml`:
 ```json
 {
   "dependencies": {
-    "@tropicalhub/kit-tools": "^0.1.0",
-    "@tropicalhub/kit-ai": "^0.1.0",
-    "@tropicalhub/kit-realtime": "^0.1.0"
+    "@tropicalhubtech/kit-tools": "^0.1.0",
+    "@tropicalhubtech/kit-ai": "^0.1.0",
+    "@tropicalhubtech/kit-realtime": "^0.1.0"
   }
 }
 ```
 
-No `apps/web`: `@tropicalhub/kit-realtime-client` e `@tropicalhub/kit-react`. No servidor MCP, se a Meigana o expuser: `@tropicalhub/kit-mcp`.
+No `apps/web`: `@tropicalhubtech/kit-realtime-client` e `@tropicalhubtech/kit-react`. No servidor MCP, se a Meigana o expuser: `@tropicalhubtech/kit-mcp`.
 
-Aviso de escopo: o pacote usa o escopo `@tropicalhub` e o repositório mora na organização `TropicalHubTech`. O GitHub Packages exige que o escopo do npm seja igual ao dono (minúsculas) da organização que publica. Antes da primeira publicação, ou o escopo vira `@tropicalhubtech`, ou a organização precisa ter o nome `tropicalhub`. Decisão de nome, tomada uma vez.
+Escopo: o GitHub Packages exige que o escopo do npm seja igual ao dono (minúsculas) da organização que publica; por isso os pacotes usam `@tropicalhubtech` (organização `TropicalHubTech`).
 
 ## 2. IA (`packages/ai` da Meigana)
 
 | Hoje na Meigana                    | Passa a ser                                                                             |
 | ---------------------------------- | --------------------------------------------------------------------------------------- |
-| provedor, gateway, falso           | `@tropicalhub/kit-ai` (`createGatewayProvider`, `createFakeProvider`, `loadAiProvider`) |
+| provedor, gateway, falso           | `@tropicalhubtech/kit-ai` (`createGatewayProvider`, `createFakeProvider`, `loadAiProvider`) |
 | preços e custo em micro-dólares    | `createPricing`                                                                         |
-| livro de custo no Postgres         | `createPostgresLedger` (`@tropicalhub/kit-ai/postgres`) + `sql/ai-ledger.sql`           |
+| livro de custo no Postgres         | `createPostgresLedger` (`@tropicalhubtech/kit-ai/postgres`) + `sql/ai-ledger.sql`           |
 | laço de ferramentas, defesas, tags | `defineAssistant` + `answer()`                                                          |
-| suíte de abuso                     | `runAbuseSuite` de `@tropicalhub/kit-ai/testing`                                        |
+| suíte de abuso                     | `runAbuseSuite` de `@tropicalhubtech/kit-ai/testing`                                        |
 
 Passos:
 
 1. A Ana vira uma chamada a `defineAssistant({ key, instructions, scopeRules, audience, tools, output, limits, defaults })`. Persona, regras de escopo e texto ao cliente continuam na Meigana, em português; o kit não tem texto de produto.
-2. As ferramentas viram `defineTool` (`@tropicalhub/kit-tools`) com `access` `"public"` ou `"authenticated"`. O contexto traz `principal` (id da sessão), nunca vindo dos argumentos.
+2. As ferramentas viram `defineTool` (`@tropicalhubtech/kit-tools`) com `access` `"public"` ou `"authenticated"`. O contexto traz `principal` (id da sessão), nunca vindo dos argumentos.
 3. As tags de entrada do usuário e de resultado de ferramenta no prompt passam a ser `<user_message>` e `<tool_result>` (eram em português). Prompts salvos ou testes que citam as tags antigas mudam junto.
 4. Fuso do mês de custo: passar `monthTimeZone: "America/Sao_Paulo"` ao livro (era fixo no código; agora é opção, padrão UTC).
 5. Migração do livro de custo (única mudança de banco do passo): a coluna `advisor_chat_id` vira `scope` e entra a coluna `subject` (para o limite por pessoa por hora e dia). Há duas opções, a decidir pela Meigana: renomear com `ALTER TABLE ... RENAME COLUMN` e adicionar `subject` (preserva o histórico), ou criar as tabelas do kit e migrar as linhas com um `INSERT ... SELECT`. A primeira é o caminho curto.
@@ -52,12 +52,12 @@ Fica na Meigana: persona, textos, tabela de mensagens do chat, painel `/admin/as
 
 | Hoje na Meigana                                                   | Passa a ser                                                                                                                         |
 | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| arquivos de protocolo no pacote de contrato                       | `@tropicalhub/kit-realtime/protocol` (`defineChannelFormat`)                                                                        |
+| arquivos de protocolo no pacote de contrato                       | `@tropicalhubtech/kit-realtime/protocol` (`defineChannelFormat`)                                                                        |
 | canais, assinatura e autorização na API (`apps/api/src/realtime`) | `createChannelRegistry` + `defineChannel` (tipos de autorização `token`, `same_user`, `owner`, `owner_or_admin`, `admin`, `public`) |
 | hub, retomada, batimento, limites                                 | `createRealtimeHub` com `createPostgresOutbox`                                                                                      |
 | tabela `realtime_events` e gatilho                                | `sql/realtime-outbox.sql` (idempotente, mesma forma; não exige migração)                                                            |
-| `packages/client` (reconexão, retomada, polling)                  | `@tropicalhub/kit-realtime-client`                                                                                                  |
-| ganchos de React do `apps/web`                                    | `@tropicalhub/kit-react`                                                                                                            |
+| `packages/client` (reconexão, retomada, polling)                  | `@tropicalhubtech/kit-realtime-client`                                                                                                  |
+| ganchos de React do `apps/web`                                    | `@tropicalhubtech/kit-react`                                                                                                            |
 
 Passos: declarar cada canal com `defineChannel` e a verificação de existência/dono como função (`sqlCheck` monta a consulta a partir de SQL); ligar o hub ao `Bun.serve` da API (`hub.upgrade` e `hub.websocket`); trocar `INSERT` no outbox por `appendEvent(tx, ...)` na mesma transação da mudança; no web, trocar o cliente interno por `createBrowserRealtimeClient` e os ganchos por `useChannel`/`useChannelEvents`. O teste de autorização por canal passa a ser `runChannelAuthorizationMatrix`.
 

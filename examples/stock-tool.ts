@@ -1,4 +1,4 @@
-import { defineTool, type ToolContext } from "@tropicalhub/kit-tools";
+import { defineTool, type ToolContext } from "@tropicalhubtech/kit-tools";
 
 // A tool is declared ONCE. The assistant loop and the MCP server below both serve this very object.
 

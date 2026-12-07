@@ -1,5 +1,5 @@
 {
-  "name": "@tropicalhub/kit-ai",
+  "name": "@tropicalhubtech/kit-ai",
   "version": "0.1.0",
   "description": "Declarative AI assistants: provider, gateway, fake, cost ledger, tool-use loop, defineAssistant, abuse suite.",
   "license": "UNLICENSED",
@@ -42,6 +42,6 @@
     "registry": "https://npm.pkg.github.com"
   },
   "dependencies": {
-    "@tropicalhub/kit-tools": "workspace:*"
+    "@tropicalhubtech/kit-tools": "workspace:*"
   }
 }

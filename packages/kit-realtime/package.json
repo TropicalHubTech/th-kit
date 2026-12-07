@@ -1,5 +1,5 @@
 {
-  "name": "@tropicalhub/kit-realtime",
+  "name": "@tropicalhubtech/kit-realtime",
   "version": "0.1.0",
   "description": "Declarative realtime channels over WebSocket: protocol, channel registry with authorization, hub for Bun.serve fed by an outbox.",
   "license": "UNLICENSED",

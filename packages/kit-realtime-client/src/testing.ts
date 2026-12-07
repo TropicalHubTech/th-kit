@@ -1,4 +1,4 @@
-import type { EventMessage, ServerMessage } from "@tropicalhub/kit-realtime/protocol";
+import type { EventMessage, ServerMessage } from "@tropicalhubtech/kit-realtime/protocol";
 import {
   createRealtimeClient,
   type ClientOptions,

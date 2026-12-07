@@ -1,7 +1,7 @@
 // The cost ledger. A paid call is RESERVED before it is made (an upper estimate, atomically per feature key, so two workers
 // cannot both see room for the last call) and SETTLED after with what it really cost. Ceilings are compared against
 // reserved + settled, so a call in flight counts. The interface is what assistants need; `createMemoryLedger` serves tests
-// and development, `createPostgresLedger` (`@tropicalhub/kit-ai/postgres`) serves production.
+// and development, `createPostgresLedger` (`@tropicalhubtech/kit-ai/postgres`) serves production.
 
 export interface FeatureDefaults {
   enabled: boolean;

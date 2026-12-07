@@ -1,5 +1,5 @@
 // The realtime protocol shared by the server (Bun.serve WebSocket) and every client. JSON text frames only. This file is the
-// only part of the package a client imports (`@tropicalhub/kit-realtime/protocol`): no server code rides along.
+// only part of the package a client imports (`@tropicalhubtech/kit-realtime/protocol`): no server code rides along.
 //
 // Client to server: `subscribe` (with `after`, the last event id seen on that channel, to resume), `unsubscribe`, `ping`.
 // Server to client: `hello`, `subscribed`, `unsubscribed`, `event`, `error`, `heartbeat`, `pong`.

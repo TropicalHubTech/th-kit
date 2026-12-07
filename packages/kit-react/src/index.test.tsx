@@ -2,8 +2,8 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { defineChannelFormat } from "@tropicalhub/kit-realtime/protocol";
-import { createFakeRealtimeClient } from "@tropicalhub/kit-realtime-client/testing";
+import { defineChannelFormat } from "@tropicalhubtech/kit-realtime/protocol";
+import { createFakeRealtimeClient } from "@tropicalhubtech/kit-realtime-client/testing";
 import { RealtimeProvider, useChannelEvents, useRealtimeStatus } from "./index.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

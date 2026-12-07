@@ -17,54 +17,54 @@
       },
     },
     "examples": {
-      "name": "@tropicalhub/kit-examples",
+      "name": "@tropicalhubtech/kit-examples",
       "dependencies": {
-        "@tropicalhub/kit-ai": "workspace:*",
-        "@tropicalhub/kit-mcp": "workspace:*",
-        "@tropicalhub/kit-react": "workspace:*",
-        "@tropicalhub/kit-realtime": "workspace:*",
-        "@tropicalhub/kit-realtime-client": "workspace:*",
-        "@tropicalhub/kit-tools": "workspace:*",
+        "@tropicalhubtech/kit-ai": "workspace:*",
+        "@tropicalhubtech/kit-mcp": "workspace:*",
+        "@tropicalhubtech/kit-react": "workspace:*",
+        "@tropicalhubtech/kit-realtime": "workspace:*",
+        "@tropicalhubtech/kit-realtime-client": "workspace:*",
+        "@tropicalhubtech/kit-tools": "workspace:*",
       },
     },
     "packages/kit-ai": {
-      "name": "@tropicalhub/kit-ai",
+      "name": "@tropicalhubtech/kit-ai",
       "version": "0.1.0",
       "dependencies": {
-        "@tropicalhub/kit-tools": "workspace:*",
+        "@tropicalhubtech/kit-tools": "workspace:*",
       },
     },
     "packages/kit-mcp": {
-      "name": "@tropicalhub/kit-mcp",
+      "name": "@tropicalhubtech/kit-mcp",
       "version": "0.1.0",
       "dependencies": {
-        "@tropicalhub/kit-tools": "workspace:*",
+        "@tropicalhubtech/kit-tools": "workspace:*",
       },
     },
     "packages/kit-react": {
-      "name": "@tropicalhub/kit-react",
+      "name": "@tropicalhubtech/kit-react",
       "version": "0.1.0",
       "dependencies": {
-        "@tropicalhub/kit-realtime": "workspace:*",
-        "@tropicalhub/kit-realtime-client": "workspace:*",
+        "@tropicalhubtech/kit-realtime": "workspace:*",
+        "@tropicalhubtech/kit-realtime-client": "workspace:*",
       },
       "peerDependencies": {
         "react": "^19",
       },
     },
     "packages/kit-realtime": {
-      "name": "@tropicalhub/kit-realtime",
+      "name": "@tropicalhubtech/kit-realtime",
       "version": "0.1.0",
     },
     "packages/kit-realtime-client": {
-      "name": "@tropicalhub/kit-realtime-client",
+      "name": "@tropicalhubtech/kit-realtime-client",
       "version": "0.1.0",
       "dependencies": {
-        "@tropicalhub/kit-realtime": "workspace:*",
+        "@tropicalhubtech/kit-realtime": "workspace:*",
       },
     },
     "packages/kit-tools": {
-      "name": "@tropicalhub/kit-tools",
+      "name": "@tropicalhubtech/kit-tools",
       "version": "0.1.0",
     },
   },
@@ -157,19 +157,19 @@
 
     "@oxlint/binding-win32-x64-msvc": ["@oxlint/binding-win32-x64-msvc@1.97.0", "", { "os": "win32", "cpu": "x64" }, "sha512-zLJxu29XS+qosbfcKiwCap8tuHmSpGAWY3HYKSg60rd4xaEOucVqqlJaU6Ee60zPivahQGOHrfKxro5n5p59ww=="],
 
-    "@tropicalhub/kit-ai": ["@tropicalhub/kit-ai@workspace:packages/kit-ai"],
+    "@tropicalhubtech/kit-ai": ["@tropicalhubtech/kit-ai@workspace:packages/kit-ai"],
 
-    "@tropicalhub/kit-examples": ["@tropicalhub/kit-examples@workspace:examples"],
+    "@tropicalhubtech/kit-examples": ["@tropicalhubtech/kit-examples@workspace:examples"],
 
-    "@tropicalhub/kit-mcp": ["@tropicalhub/kit-mcp@workspace:packages/kit-mcp"],
+    "@tropicalhubtech/kit-mcp": ["@tropicalhubtech/kit-mcp@workspace:packages/kit-mcp"],
 
-    "@tropicalhub/kit-react": ["@tropicalhub/kit-react@workspace:packages/kit-react"],
+    "@tropicalhubtech/kit-react": ["@tropicalhubtech/kit-react@workspace:packages/kit-react"],
 
-    "@tropicalhub/kit-realtime": ["@tropicalhub/kit-realtime@workspace:packages/kit-realtime"],
+    "@tropicalhubtech/kit-realtime": ["@tropicalhubtech/kit-realtime@workspace:packages/kit-realtime"],
 
-    "@tropicalhub/kit-realtime-client": ["@tropicalhub/kit-realtime-client@workspace:packages/kit-realtime-client"],
+    "@tropicalhubtech/kit-realtime-client": ["@tropicalhubtech/kit-realtime-client@workspace:packages/kit-realtime-client"],
 
-    "@tropicalhub/kit-tools": ["@tropicalhub/kit-tools@workspace:packages/kit-tools"],
+    "@tropicalhubtech/kit-tools": ["@tropicalhubtech/kit-tools@workspace:packages/kit-tools"],
 
     "@types/bun": ["@types/bun@1.4.5", "", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
 
@@ -358,14 +358,6 @@
     "@manypkg/get-packages/@changesets/types": ["@changesets/types@4.1.0", "", {}, "sha512-LDQvVDv5Kb50ny2s25Fhm3d9QSZimsoUGBsUioj6MC3qbMUCuC8GPIvk/M6IvXx3lYhAs0lwWUQLb+VIEUCECw=="],
 
     "@manypkg/get-packages/fs-extra": ["fs-extra@8.1.0", "", { "dependencies": { "graceful-fs": "^4.2.0", "jsonfile": "^4.0.0", "universalify": "^0.1.0" } }, "sha512-yhlQgA6mnOJUKOsRUFsgJdQCvkKhcz8tlZG5HBQfReYZy46OwLcY+Zia0mtdHsOo9y/hP+CxMN0TU9QxoOtG4g=="],
-
-    "@types/ws/@types/node": ["@types/node@12.20.55", "", {}, "sha512-J8xLz7q2OFulZ2cyGTLE1TbbZcjpno7FaN6zdJNrgAdrJ+DZzh/uFR6YrTb4C+nXakvud8Q4+rbhoIWlYQbUFQ=="],
-
-    "buffer-image-size/@types/node": ["@types/node@12.20.55", "", {}, "sha512-J8xLz7q2OFulZ2cyGTLE1TbbZcjpno7FaN6zdJNrgAdrJ+DZzh/uFR6YrTb4C+nXakvud8Q4+rbhoIWlYQbUFQ=="],
-
-    "bun-types/@types/node": ["@types/node@12.20.55", "", {}, "sha512-J8xLz7q2OFulZ2cyGTLE1TbbZcjpno7FaN6zdJNrgAdrJ+DZzh/uFR6YrTb4C+nXakvud8Q4+rbhoIWlYQbUFQ=="],
-
-    "bun-types/undici-types": ["undici-types@8.14.1", "", {}, "sha512-yzyRonQ9qjBl2nyeY0t5/7K6j54Liqfi7zPRCn+GH1a+sIAUG+PMatjpIeKyZKgphmKmvtl5nX7xa3J6RJMqgQ=="],
 
     "read-yaml-file/js-yaml": ["js-yaml@3.15.3", "", { "dependencies": { "argparse": "^1.0.7", "esprima": "^4.0.0" }, "bin": { "js-yaml": "bin/js-yaml.js" } }, "sha512-QsPdBRWuIiRWy9ig+QjZEKaDTc89F1q8fvfiT2ZKPEm0iZbIxsL3zeivFQY0qyGNIartbFz2UEm8RGgMU5mVBQ=="],
 

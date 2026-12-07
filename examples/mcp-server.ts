@@ -1,5 +1,5 @@
-import { createToolRegistry } from "@tropicalhub/kit-tools";
-import { serveMcp } from "@tropicalhub/kit-mcp";
+import { createToolRegistry } from "@tropicalhubtech/kit-tools";
+import { serveMcp } from "@tropicalhubtech/kit-mcp";
 import { checkStock, myOrders } from "./stock-tool.ts";
 
 // The same tool objects the assistant uses, served over MCP. Bearer "user-token" is the signed-in caller.

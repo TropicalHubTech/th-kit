@@ -1,5 +1,5 @@
 {
-  "name": "@tropicalhub/kit-react",
+  "name": "@tropicalhubtech/kit-react",
   "version": "0.1.0",
   "description": "React hooks over the kit realtime client.",
   "license": "UNLICENSED",
@@ -31,8 +31,8 @@
     "registry": "https://npm.pkg.github.com"
   },
   "dependencies": {
-    "@tropicalhub/kit-realtime": "workspace:*",
-    "@tropicalhub/kit-realtime-client": "workspace:*"
+    "@tropicalhubtech/kit-realtime": "workspace:*",
+    "@tropicalhubtech/kit-realtime-client": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19"

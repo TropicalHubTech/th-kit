@@ -1,13 +1,13 @@
 {
-  "name": "@tropicalhub/kit-examples",
+  "name": "@tropicalhubtech/kit-examples",
   "private": true,
   "type": "module",
   "dependencies": {
-    "@tropicalhub/kit-ai": "workspace:*",
-    "@tropicalhub/kit-mcp": "workspace:*",
-    "@tropicalhub/kit-react": "workspace:*",
-    "@tropicalhub/kit-realtime": "workspace:*",
-    "@tropicalhub/kit-realtime-client": "workspace:*",
-    "@tropicalhub/kit-tools": "workspace:*"
+    "@tropicalhubtech/kit-ai": "workspace:*",
+    "@tropicalhubtech/kit-mcp": "workspace:*",
+    "@tropicalhubtech/kit-react": "workspace:*",
+    "@tropicalhubtech/kit-realtime": "workspace:*",
+    "@tropicalhubtech/kit-realtime-client": "workspace:*",
+    "@tropicalhubtech/kit-tools": "workspace:*"
   }
 }

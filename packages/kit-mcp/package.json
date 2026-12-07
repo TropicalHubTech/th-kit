@@ -1,5 +1,5 @@
 {
-  "name": "@tropicalhub/kit-mcp",
+  "name": "@tropicalhubtech/kit-mcp",
   "version": "0.1.0",
   "description": "MCP server over HTTP (Bun.serve) from the same tool registry the assistants use.",
   "license": "UNLICENSED",
@@ -36,6 +36,6 @@
     "registry": "https://npm.pkg.github.com"
   },
   "dependencies": {
-    "@tropicalhub/kit-tools": "workspace:*"
+    "@tropicalhubtech/kit-tools": "workspace:*"
   }
 }

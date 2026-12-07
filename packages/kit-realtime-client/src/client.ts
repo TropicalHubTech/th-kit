@@ -9,7 +9,7 @@ import {
   type EventMessage,
   type EventsOf,
   type PayloadOf,
-} from "@tropicalhub/kit-realtime/protocol";
+} from "@tropicalhubtech/kit-realtime/protocol";
 
 /**
  * Framework-agnostic realtime client (browser, phone or test): one WebSocket shared by every subscription, reconnect with

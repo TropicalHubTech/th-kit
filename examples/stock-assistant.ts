@@ -1,4 +1,4 @@
-import { defineAssistant } from "@tropicalhub/kit-ai";
+import { defineAssistant } from "@tropicalhubtech/kit-ai";
 import { checkStock } from "./stock-tool.ts";
 
 export interface StockReply {

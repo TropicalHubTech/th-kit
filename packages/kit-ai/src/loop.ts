@@ -3,7 +3,7 @@ import {
   type ToolContext,
   type ToolDefinition,
   type ToolFailure,
-} from "@tropicalhub/kit-tools";
+} from "@tropicalhubtech/kit-tools";
 import { TOOL_RESULT_MAX_CHARS, toolResultText } from "./guard.ts";
 import { defaultPricing, estimateTokens, type Pricing } from "./pricing.ts";
 import {

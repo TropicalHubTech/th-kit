@@ -13,11 +13,11 @@ import {
   type RealtimeStatus,
   type Subscriber,
   type TypedHandlers,
-} from "@tropicalhub/kit-realtime-client";
-import type { ChannelFormat } from "@tropicalhub/kit-realtime/protocol";
+} from "@tropicalhubtech/kit-realtime-client";
+import type { ChannelFormat } from "@tropicalhubtech/kit-realtime/protocol";
 
 // Thin hooks over the framework-free client. No business logic lives here: every rule (reconnect, resume, polling, dedup) is in
-// `@tropicalhub/kit-realtime-client`; this file only ties its lifecycle to a component's.
+// `@tropicalhubtech/kit-realtime-client`; this file only ties its lifecycle to a component's.
 
 const RealtimeContext = createContext<RealtimeClient | null>(null);
 

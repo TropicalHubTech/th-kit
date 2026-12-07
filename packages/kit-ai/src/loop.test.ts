@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { defineTool } from "@tropicalhub/kit-tools";
+import { defineTool } from "@tropicalhubtech/kit-tools";
 import { askForTools, createFakeProvider } from "./fake.ts";
 import { MAX_TOOL_CALLS_PER_STEP, estimateLoopCostMicros, runToolLoop } from "./loop.ts";
 import { AiProviderError, type CompletionRequest } from "./types.ts";

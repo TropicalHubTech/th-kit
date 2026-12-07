@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { defineTool } from "@tropicalhub/kit-tools";
+import { defineTool } from "@tropicalhubtech/kit-tools";
 import {
   answer,
   createAssistantRegistry,

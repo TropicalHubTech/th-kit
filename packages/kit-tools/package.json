@@ -1,5 +1,5 @@
 {
-  "name": "@tropicalhub/kit-tools",
+  "name": "@tropicalhubtech/kit-tools",
   "version": "0.1.0",
   "description": "Tool declaration shared by the AI loop and the MCP server: defineTool, registry, runTool, JSON-schema check.",
   "license": "UNLICENSED",

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { ToolContext } from "@tropicalhub/kit-tools";
+import type { ToolContext } from "@tropicalhubtech/kit-tools";
 import { answer, provisionAssistants, type Assistant, type AnswerResult } from "./assistant.ts";
 import { createFakeProvider, type FakeProvider, type FakeResponse } from "./fake.ts";
 import { createMemoryLedger, type CostLedger } from "./ledger.ts";
