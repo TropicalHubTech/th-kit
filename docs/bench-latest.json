@@ -1,0 +1,111 @@
+{
+  "machine": "AMD Ryzen 5 4500 6-Core Processor (12 threads), Bun 1.4.5",
+  "sockets": 2000,
+  "repeats": 3,
+  "results": [
+    {
+      "mode": "naive",
+      "sockets": 20,
+      "events": 300,
+      "ratePerSecond": 100,
+      "deliveries": 6000,
+      "expected": 6000,
+      "deliveriesPerSecond": 1923,
+      "p50Ms": 0.2,
+      "p99Ms": 2,
+      "maxMs": 2.5,
+      "ingestMicrosPerEvent": 304.7,
+      "bytesPerSocket": 37069
+    },
+    {
+      "mode": "naive",
+      "sockets": 2000,
+      "events": 200,
+      "ratePerSecond": 50,
+      "deliveries": 400000,
+      "expected": 400000,
+      "deliveriesPerSecond": 50501,
+      "p50Ms": 9.7,
+      "p99Ms": 24.8,
+      "maxMs": 31.7,
+      "ingestMicrosPerEvent": 19484.7,
+      "bytesPerSocket": 4395
+    },
+    {
+      "mode": "naive",
+      "sockets": 2000,
+      "events": 500,
+      "ratePerSecond": 0,
+      "deliveries": 1000000,
+      "expected": 1000000,
+      "deliveriesPerSecond": 101870,
+      "p50Ms": 9.6,
+      "p99Ms": 22.1,
+      "maxMs": 31,
+      "ingestMicrosPerEvent": 19602.4,
+      "bytesPerSocket": 4463
+    },
+    {
+      "mode": "hub",
+      "sockets": 20,
+      "events": 300,
+      "ratePerSecond": 100,
+      "deliveries": 6000,
+      "expected": 6000,
+      "deliveriesPerSecond": 1929,
+      "p50Ms": 0.2,
+      "p99Ms": 1.3,
+      "maxMs": 2.5,
+      "ingestMicrosPerEvent": 36.9,
+      "bytesPerSocket": 197222
+    },
+    {
+      "mode": "hub",
+      "sockets": 2000,
+      "events": 200,
+      "ratePerSecond": 50,
+      "deliveries": 400000,
+      "expected": 400000,
+      "deliveriesPerSecond": 54641,
+      "p50Ms": 8.8,
+      "p99Ms": 21.9,
+      "maxMs": 26.5,
+      "ingestMicrosPerEvent": 139.6,
+      "bytesPerSocket": 7455
+    },
+    {
+      "mode": "hub",
+      "sockets": 2000,
+      "events": 500,
+      "ratePerSecond": 0,
+      "deliveries": 1000000,
+      "expected": 1000000,
+      "deliveriesPerSecond": 1366715,
+      "p50Ms": 15,
+      "p99Ms": 31.4,
+      "maxMs": 36.2,
+      "ingestMicrosPerEvent": 35.6,
+      "bytesPerSocket": 7277
+    }
+  ],
+  "ai": {
+    "schemaCheck": {
+      "explainingMicros": 0.358,
+      "isValidMicros": 0.091
+    },
+    "costEstimate": {
+      "straightPortMicros": 1.618,
+      "arithmeticMicros": 0.004
+    },
+    "loop": {
+      "providerOnlyMicros": 0.057,
+      "plainAnswerMicros": 0.665,
+      "plainAnswerOverheadMicros": 0.608,
+      "toolStepAnswerMicros": 2.302,
+      "overheadPerStepMicros": 1.094,
+      "runToolMicros": 0.414,
+      "fullAnswerMicros": 7.782,
+      "callsMade": 120000
+    }
+  }
+}

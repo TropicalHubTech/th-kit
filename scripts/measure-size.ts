@@ -1,0 +1,88 @@
+// `bun run size`: bundles each entry point (minified, tree-shaken) and checks its gzip size against a budget. Run after `tsc -b`
+// (the budgets measure the built package, `dist/`). Browser-facing packages get tight budgets and a check that no server code
+// rides along; server packages get looser ones that still catch accidental bloat.
+import { gzipSync } from "node:zlib";
+
+interface Budget {
+  name: string;
+  entry: string;
+  target: "browser" | "bun";
+  maxGzipBytes: number;
+  external?: string[];
+  /** Strings that must NOT appear in the bundle (server code leaking into a client). */
+  forbidden?: string[];
+}
+
+const SERVER_ONLY = [
+  "createRealtimeHub",
+  "createChannelRegistry",
+  "server.publish",
+  "createMemoryOutbox",
+];
+
+export const budgets: Budget[] = [
+  {
+    name: "kit-realtime/protocol (client-safe)",
+    entry: "packages/kit-realtime/dist/protocol.js",
+    target: "browser",
+    maxGzipBytes: 1_450,
+    forbidden: SERVER_ONLY,
+  },
+  {
+    name: "kit-realtime-client",
+    entry: "packages/kit-realtime-client/dist/index.js",
+    target: "browser",
+    maxGzipBytes: 2_350,
+    forbidden: SERVER_ONLY,
+  },
+  {
+    name: "kit-react (react external)",
+    entry: "packages/kit-react/dist/index.js",
+    target: "browser",
+    maxGzipBytes: 700,
+    external: ["react"],
+    forbidden: SERVER_ONLY,
+  },
+  {
+    name: "kit-tools",
+    entry: "packages/kit-tools/dist/index.js",
+    target: "bun",
+    maxGzipBytes: 1_550,
+  },
+  { name: "kit-ai", entry: "packages/kit-ai/dist/index.js", target: "bun", maxGzipBytes: 9_400 },
+  { name: "kit-mcp", entry: "packages/kit-mcp/dist/index.js", target: "bun", maxGzipBytes: 3_700 },
+  {
+    name: "kit-realtime (server)",
+    entry: "packages/kit-realtime/dist/index.js",
+    target: "bun",
+    maxGzipBytes: 5_100,
+  },
+];
+
+if (import.meta.main) {
+  const rows: string[] = [];
+  let failed = false;
+  for (const budget of budgets) {
+    const result = await Bun.build({
+      entrypoints: [budget.entry],
+      minify: true,
+      target: budget.target,
+      format: "esm",
+      external: budget.external ?? [],
+    });
+    if (!result.success) {
+      console.error(`FAIL ${budget.name}: bundle failed`, result.logs);
+      process.exit(1);
+    }
+    const text = await result.outputs[0]!.text();
+    const size = gzipSync(text).length;
+    const leaked = (budget.forbidden ?? []).filter((word) => text.includes(word));
+    const ok = size <= budget.maxGzipBytes && leaked.length === 0;
+    failed ||= !ok;
+    rows.push(
+      `${ok ? "ok  " : "FAIL"} ${budget.name.padEnd(38)} ${String(size).padStart(6)} B gzip (budget ${budget.maxGzipBytes})${leaked.length ? `  server code leaked: ${leaked.join(", ")}` : ""}`,
+    );
+  }
+  console.log(rows.join("\n"));
+  process.exit(failed ? 1 : 0);
+}
