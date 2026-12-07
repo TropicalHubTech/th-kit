@@ -1,0 +1,459 @@
+import type { Server, ServerWebSocket, WebSocketHandler } from "bun";
+import type { ChannelRegistry, Viewer } from "./channels.ts";
+import type { Outbox, OutboxRow } from "./outbox.ts";
+import {
+  CloseCode,
+  DEFAULT_REALTIME_PATH,
+  ErrorCode,
+  HEARTBEAT_SECONDS,
+  MAX_CLIENT_MESSAGE_BYTES,
+  MAX_SUBSCRIPTIONS_PER_CONNECTION,
+  parseClientMessage,
+  type ServerMessage,
+} from "./protocol.ts";
+
+// The hub: WebSocket connections on `Bun.serve`, subscriptions authorised on every subscribe, and one relay from an outbox.
+//
+// Delivery. Two paths feed one `ingest`: the outbox's push (Postgres LISTEN/NOTIFY: the row is read by its exact id) and a
+// sweep that re-reads recent rows (lost notification, dropped LISTEN, late commit). A row is delivered once: `seen` remembers ids.
+// Nothing is read while nobody is subscribed.
+//
+// Hot path. An event is serialised ONCE into a frame string and handed to Bun's native pub/sub (`server.publish`), which fans it
+// out to every subscribed socket in native code: the JavaScript cost of an event is independent of how many sockets listen, and
+// no socket ever triggers a database query. Heartbeats work the same way (one publish for all). Session checks are one batched
+// call, never one per socket. A slow client is closed by Bun's backpressure limit and resumes from its last id.
+//
+// Resume. A client that reconnects sends the last id it saw and the server replays the channel from there, then continues live.
+// While the replay is read, events keep arriving in a small per-channel ring; right after the read, in one synchronous step, the
+// socket is sent the replay and the ring's tail and joins the native topic, so nothing falls in the gap and nothing is reordered.
+// When the replay cannot be trusted (first subscription, rows trimmed, too many to send) the answer says `resync`.
+
+export interface HubLimits {
+  maxConnections: number;
+  maxConnectionsPerIp: number;
+  /** Frames a connection may send in a burst, and how many it earns back per second. */
+  messageBurst: number;
+  messagesPerSecond: number;
+  /** Events kept per active channel while a replay is being read; more arrive than this and that subscribe says `resync`. */
+  ringSize: number;
+  /** An event whose payload is bigger than this goes out with an empty payload (the screen reads HTTP). */
+  maxPayloadBytes: number;
+  /** Unsent bytes a socket may hold before the server drops it (a client that cannot keep up). */
+  backpressureBytes: number;
+  maxReplay: number;
+}
+
+export const DEFAULT_HUB_LIMITS: HubLimits = {
+  maxConnections: 10_000,
+  maxConnectionsPerIp: 20,
+  messageBurst: 40,
+  messagesPerSecond: 4,
+  ringSize: 256,
+  maxPayloadBytes: 8 * 1024,
+  backpressureBytes: 512 * 1024,
+  maxReplay: 200,
+};
+
+/** Who opened the socket, as the auth hook resolved it. */
+export interface Principal extends Viewer {
+  /** Identifies the session behind the connection, for the batched session check. Absent: no re-check. */
+  sessionId?: string;
+}
+
+export interface HubOptions {
+  outbox: Outbox;
+  channels: ChannelRegistry;
+  /** Resolves the caller from the handshake (cookie, token). Null: anonymous (token channels still work). Throwing: 503. */
+  authenticate?: (request: Request) => Promise<Principal | null> | Principal | null;
+  /** One call for every signed-in socket due a check: returns the session ids still alive. The others are closed. */
+  checkSessions?: (sessionIds: string[]) => Promise<ReadonlySet<string>>;
+  /** Origins a handshake may come from. A handshake with an Origin not listed is refused (403). Required: no implicit trust. */
+  allowedOrigins: readonly string[];
+  /** Client address for the per-IP cap (read the proxy header here). Default: the socket address. */
+  clientIp?: (request: Request, server: Server<ConnectionData>) => string | null;
+  path?: string;
+  limits?: Partial<HubLimits>;
+  /** Re-reads recent rows this often: the safety net behind the push path. */
+  sweepMs?: number;
+  /** Housekeeping tick: heartbeats, session checks. */
+  tickMs?: number;
+  heartbeatMs?: number;
+  sessionCheckMs?: number;
+  /** Seconds of history the sweep re-reads; must exceed how long a transaction may run. */
+  sweepWindowSeconds?: number;
+  /** Structured error sink; keys are fixed (`realtime_relay_failed`, `realtime_subscribe_failed`, ...). */
+  onError?: (event: string, error: unknown) => void;
+  now?: () => number;
+}
+
+export interface ConnectionData {
+  id: number;
+  ip: string;
+  viewer: Viewer;
+  sessionId: string | null;
+  subscriptions: Set<string>;
+  /** Channels being authorised or replayed right now: they count toward the cap, so a burst of subscribes cannot slip past it. */
+  pending: Set<string>;
+  tokens: number;
+  tokensAt: number;
+}
+
+type Socket = ServerWebSocket<ConnectionData>;
+
+interface RingEntry {
+  seq: number;
+  id: string;
+  frame: string;
+}
+
+interface ChannelState {
+  members: number;
+  /** Events ingested on this channel so far; the ring holds the last `ringSize` of them. */
+  seq: number;
+  ring: RingEntry[];
+}
+
+const HEARTBEAT_TOPIC = "\u0000heartbeat";
+const HEARTBEAT_FRAME = '{"type":"heartbeat"}';
+const SEEN_KEPT_MS = 120_000;
+
+export function createRealtimeHub(options: HubOptions) {
+  const limits = { ...DEFAULT_HUB_LIMITS, ...options.limits };
+  const now = options.now ?? Date.now;
+  const sweepMs = options.sweepMs ?? 2_000;
+  const tickMs = options.tickMs ?? 5_000;
+  const heartbeatMs = options.heartbeatMs ?? HEARTBEAT_SECONDS * 1_000;
+  const sessionCheckMs = options.sessionCheckMs ?? 60_000;
+  const sweepWindowSeconds = options.sweepWindowSeconds ?? 30;
+  const path = options.path ?? DEFAULT_REALTIME_PATH;
+  const { outbox, channels: registry } = options;
+  const report = (event: string, error: unknown) => options.onError?.(event, error);
+
+  let server: Server<ConnectionData> | undefined;
+  const connections = new Set<Socket>();
+  const perIp = new Map<string, number>();
+  const active = new Map<string, ChannelState>();
+  const seen = new Map<string, number>();
+  let nextConnectionId = 1;
+  let isStopped = false;
+  let relayChain: Promise<void> = Promise.resolve();
+  let unlisten: (() => Promise<void> | void) | undefined;
+  let sweepTimer: ReturnType<typeof setInterval> | undefined;
+  let tickTimer: ReturnType<typeof setInterval> | undefined;
+  let nextHeartbeatAt = now() + heartbeatMs;
+  let nextSessionCheckAt = now() + sessionCheckMs;
+  let published = 0;
+
+  const send = (ws: Socket, message: ServerMessage): void => {
+    // 0 means the frame was dropped: the client is not keeping up, so it reconnects and resumes instead of missing events.
+    if (ws.send(JSON.stringify(message)) === 0) ws.close(CloseCode.TryAgainLater, "slow consumer");
+  };
+
+  /** The event frame, built once per row: the payload is serialised a single time whatever the audience size. */
+  function frameOf(row: OutboxRow): string {
+    let payload = JSON.stringify(row.payload ?? {});
+    if (payload.length > limits.maxPayloadBytes) payload = "{}";
+    return `{"type":"event","channel":${JSON.stringify(row.channel)},"id":"${row.id}","event":${JSON.stringify(row.event)},"payload":${payload},"at":"${row.createdAt}"}`;
+  }
+
+  /** Hands one row to every socket subscribed to its channel. Public: the benchmark and tests feed it directly. */
+  function ingest(row: OutboxRow): void {
+    if (seen.has(row.id)) return;
+    seen.set(row.id, now());
+    const state = active.get(row.channel);
+    if (!state) return;
+    const frame = frameOf(row);
+    state.seq += 1;
+    state.ring.push({ seq: state.seq, id: row.id, frame });
+    if (state.ring.length > limits.ringSize) state.ring.shift();
+    published += 1;
+    server?.publish(row.channel, frame);
+  }
+
+  const enqueue = (work: () => Promise<void>) => {
+    relayChain = relayChain
+      .then(work)
+      .catch((error: unknown) => report("realtime_relay_failed", error));
+  };
+
+  const onNotify = (id: string) => {
+    if (active.size === 0 || !/^\d{1,19}$/.test(id)) return;
+    enqueue(async () => {
+      const row = await outbox.readById(id);
+      if (row) ingest(row);
+    });
+  };
+
+  const sweep = () => {
+    const cutoff = now() - SEEN_KEPT_MS;
+    for (const [id, at] of seen) if (at < cutoff) seen.delete(id);
+    if (active.size === 0) return;
+    enqueue(async () => {
+      for (const row of await outbox.readRecent(sweepWindowSeconds)) ingest(row);
+    });
+  };
+
+  /** Where the outbox stands and how this channel's events after `after` look. */
+  async function readPosition(
+    channel: string,
+    after: string | undefined,
+  ): Promise<{ cursor: string; resync: boolean; replay: OutboxRow[] }> {
+    const position = await outbox.position();
+    const latest = BigInt(position.latest);
+    if (after === undefined) return { cursor: position.latest, resync: true, replay: [] };
+    const last = BigInt(after);
+    // Rows between `after` and the oldest one still kept were trimmed (or never committed): the client cannot trust its state.
+    const oldest = position.oldest === null ? null : BigInt(position.oldest);
+    const mayHaveGap = last > latest || (last < latest && (oldest === null || last + 1n < oldest));
+    if (mayHaveGap) return { cursor: position.latest, resync: true, replay: [] };
+    const rows = await outbox.readChannelAfter(channel, after, limits.maxReplay + 1);
+    if (rows.length > limits.maxReplay)
+      return { cursor: position.latest, resync: true, replay: [] };
+    return { cursor: position.latest, resync: false, replay: rows };
+  }
+
+  function detach(ws: Socket, channel: string): void {
+    if (!ws.data.subscriptions.delete(channel)) return;
+    ws.unsubscribe(channel);
+    const state = active.get(channel);
+    if (state && --state.members <= 0) active.delete(channel);
+  }
+
+  async function subscribe(ws: Socket, channel: string, after?: string): Promise<void> {
+    const refuse = (code: ErrorCode) => send(ws, { type: "error", code, channel });
+    const parsed = registry.parse(channel);
+    if (parsed === null) return refuse(ErrorCode.Forbidden);
+    const data = ws.data;
+    const isKnown = data.subscriptions.has(channel) || data.pending.has(channel);
+    if (!isKnown && data.subscriptions.size + data.pending.size >= MAX_SUBSCRIPTIONS_PER_CONNECTION)
+      return refuse(ErrorCode.TooManySubscriptions);
+    data.pending.add(channel);
+    try {
+      const allowed = await registry.canSubscribe(data.viewer, parsed);
+      if (!allowed) {
+        data.pending.delete(channel);
+        // A subscription that is no longer allowed (access was revoked) stops receiving.
+        detach(ws, channel);
+        return refuse(ErrorCode.Forbidden);
+      }
+      if (ws.readyState !== 1) return void data.pending.delete(channel);
+      // The channel is made active BEFORE the replay is read, so events committed meanwhile land in its ring.
+      let state = active.get(channel);
+      if (!state) {
+        state = { members: 0, seq: 0, ring: [] };
+        active.set(channel, state);
+      }
+      const startSeq = state.seq;
+      if (!data.subscriptions.has(channel)) {
+        data.subscriptions.add(channel);
+        state.members += 1;
+      } else ws.unsubscribe(channel);
+      const position = await readPosition(channel, after);
+      data.pending.delete(channel);
+      // The socket went away or unsubscribed while the replay was read.
+      if (ws.readyState !== 1 || !data.subscriptions.has(channel)) return;
+      let resync = position.resync;
+      const arrived = state.seq - startSeq;
+      // More events arrived than the ring holds: the gap cannot be closed from memory.
+      if (arrived > state.ring.length) resync = true;
+      const replayIds = new Set(position.replay.map((row) => row.id));
+      send(ws, { type: "subscribed", channel, cursor: position.cursor, resync });
+      if (!resync) for (const row of position.replay) ws.send(frameOf(row));
+      for (const entry of state.ring)
+        if (entry.seq > startSeq && !replayIds.has(entry.id)) ws.send(entry.frame);
+      ws.subscribe(channel);
+    } catch (error) {
+      data.pending.delete(channel);
+      report("realtime_subscribe_failed", error);
+      if (ws.readyState === 1) {
+        detach(ws, channel);
+        refuse(ErrorCode.Unavailable);
+      }
+    }
+  }
+
+  const takeToken = (data: ConnectionData): boolean => {
+    const at = now();
+    data.tokens = Math.min(
+      limits.messageBurst,
+      data.tokens + ((at - data.tokensAt) / 1000) * limits.messagesPerSecond,
+    );
+    data.tokensAt = at;
+    if (data.tokens < 1) return false;
+    data.tokens -= 1;
+    return true;
+  };
+
+  const websocket: WebSocketHandler<ConnectionData> = {
+    maxPayloadLength: MAX_CLIENT_MESSAGE_BYTES,
+    idleTimeout: 60,
+    sendPings: true,
+    backpressureLimit: limits.backpressureBytes,
+    closeOnBackpressureLimit: true,
+    perMessageDeflate: false,
+    open(ws) {
+      if (isStopped) {
+        ws.close(CloseCode.GoingAway, "shutting down");
+        return;
+      }
+      connections.add(ws);
+      ws.subscribe(HEARTBEAT_TOPIC);
+      send(ws, {
+        type: "hello",
+        heartbeatSeconds: Math.round(heartbeatMs / 1000),
+        authenticated: ws.data.viewer.userId !== null,
+      });
+    },
+    message(ws, raw) {
+      if (!takeToken(ws.data)) {
+        send(ws, { type: "error", code: ErrorCode.RateLimited });
+        ws.close(CloseCode.PolicyViolation, "too many messages");
+        return;
+      }
+      const message = typeof raw === "string" ? parseClientMessage(raw) : null;
+      if (message === null) {
+        send(ws, { type: "error", code: ErrorCode.InvalidMessage });
+        return;
+      }
+      if (message.type === "ping") send(ws, { type: "pong" });
+      else if (message.type === "unsubscribe") {
+        detach(ws, message.channel);
+        send(ws, { type: "unsubscribed", channel: message.channel });
+      } else void subscribe(ws, message.channel, message.after);
+    },
+    close(ws) {
+      connections.delete(ws);
+      for (const channel of Array.from(ws.data.subscriptions)) detach(ws, channel);
+      const remaining = (perIp.get(ws.data.ip) ?? 1) - 1;
+      if (remaining <= 0) perIp.delete(ws.data.ip);
+      else perIp.set(ws.data.ip, remaining);
+    },
+  };
+
+  /** The HTTP side of the handshake. Returns a Response to refuse, `undefined` once upgraded, `null` for another path. */
+  async function upgrade(
+    request: Request,
+    bunServer: Server<ConnectionData>,
+  ): Promise<Response | undefined | null> {
+    server = bunServer;
+    if (new URL(request.url).pathname !== path) return null;
+    if (request.headers.get("upgrade")?.toLowerCase() !== "websocket")
+      return new Response("Upgrade required", { status: 426 });
+    // A browser always sends Origin on a handshake and cookies ride along cross-site, so a foreign page must not get in.
+    const origin = request.headers.get("origin");
+    if (origin !== null && !options.allowedOrigins.includes(origin))
+      return new Response("Origin not allowed", { status: 403 });
+    if (isStopped || connections.size >= limits.maxConnections)
+      return new Response("Busy", { status: 503, headers: { "Retry-After": "5" } });
+    const ip = options.clientIp
+      ? (options.clientIp(request, bunServer) ?? "unknown")
+      : (bunServer.requestIP(request)?.address ?? "unknown");
+    if ((perIp.get(ip) ?? 0) >= limits.maxConnectionsPerIp)
+      return new Response("Too many connections", {
+        status: 429,
+        headers: { "Retry-After": "10" },
+      });
+    let principal: Principal | null = null;
+    if (options.authenticate) {
+      try {
+        principal = await options.authenticate(request);
+      } catch (error) {
+        report("realtime_authenticate_failed", error);
+        return new Response("Unavailable", { status: 503 });
+      }
+    }
+    const data: ConnectionData = {
+      id: nextConnectionId++,
+      ip,
+      viewer: principal
+        ? { userId: principal.userId, isAdmin: principal.isAdmin }
+        : { userId: null, isAdmin: false },
+      sessionId: principal?.sessionId ?? null,
+      subscriptions: new Set(),
+      pending: new Set(),
+      tokens: limits.messageBurst,
+      tokensAt: now(),
+    };
+    perIp.set(ip, (perIp.get(ip) ?? 0) + 1);
+    if (!bunServer.upgrade(request, { data })) {
+      const remaining = (perIp.get(ip) ?? 1) - 1;
+      if (remaining <= 0) perIp.delete(ip);
+      else perIp.set(ip, remaining);
+      return new Response("Upgrade failed", { status: 400 });
+    }
+    return undefined;
+  }
+
+  /** One heartbeat publish for everyone, and one batched session check: neither scales with a per-socket query. */
+  async function tick(): Promise<void> {
+    const at = now();
+    if (at >= nextHeartbeatAt) {
+      nextHeartbeatAt = at + heartbeatMs;
+      server?.publish(HEARTBEAT_TOPIC, HEARTBEAT_FRAME);
+    }
+    if (options.checkSessions && at >= nextSessionCheckAt) {
+      nextSessionCheckAt = at + sessionCheckMs;
+      const bySession = new Map<string, Socket[]>();
+      for (const ws of connections) {
+        const id = ws.data.sessionId;
+        if (id === null || ws.readyState !== 1) continue;
+        const list = bySession.get(id);
+        if (list) list.push(ws);
+        else bySession.set(id, [ws]);
+      }
+      if (bySession.size === 0) return;
+      try {
+        const alive = await options.checkSessions([...bySession.keys()]);
+        for (const [id, sockets] of bySession)
+          if (!alive.has(id))
+            for (const ws of sockets) ws.close(CloseCode.SessionEnded, "session ended");
+      } catch (error) {
+        // The database blinked: keep the sockets and ask again next round.
+        report("realtime_session_check_failed", error);
+      }
+    }
+  }
+
+  return {
+    websocket,
+    upgrade,
+    ingest,
+    /** Starts the push listener, the sweep and the tick. */
+    async start(bunServer?: Server<ConnectionData>) {
+      if (bunServer) server = bunServer;
+      if (outbox.listen) {
+        try {
+          const subscription = await outbox.listen(onNotify);
+          unlisten = () => subscription.unlisten();
+        } catch (error) {
+          // The sweep keeps delivery going without it.
+          report("realtime_listen_failed", error);
+        }
+      }
+      sweepTimer = setInterval(sweep, sweepMs);
+      tickTimer = setInterval(() => void tick(), tickMs);
+    },
+    /** Tells every client to go (they reconnect elsewhere), stops the timers and the listener. */
+    async stop() {
+      isStopped = true;
+      clearInterval(sweepTimer);
+      clearInterval(tickTimer);
+      for (const ws of Array.from(connections)) ws.close(CloseCode.GoingAway, "shutting down");
+      await unlisten?.();
+      await relayChain;
+    },
+    /** For diagnostics and tests. */
+    stats: () => ({
+      connections: connections.size,
+      channels: active.size,
+      published,
+      seen: seen.size,
+    }),
+    sweep,
+    tick,
+    /** Waits until the relay has processed everything queued so far (tests). */
+    idle: () => relayChain,
+  };
+}
+
+export type RealtimeHub = ReturnType<typeof createRealtimeHub>;

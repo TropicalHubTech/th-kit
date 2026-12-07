@@ -1,0 +1,395 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { createChannelRegistry, defineChannel } from "./channels.ts";
+import { createRealtimeHub, type ConnectionData, type HubOptions } from "./hub.ts";
+import { createMemoryOutbox } from "./outbox.ts";
+import { defineChannelFormat, type ServerMessage } from "./protocol.ts";
+import { runChannelAuthorizationMatrix, runOutboxConformance } from "./testing.ts";
+
+const TOKEN = "abcdefghijklmnopqrstuvwxyz012345";
+const orderFormat = defineChannelFormat<{ "order.paid": { number: string } }>({
+  kind: "order",
+  prefix: "order:",
+  key: "token",
+  events: ["order.paid"],
+});
+const cartFormat = defineChannelFormat<{ "cart.changed": Record<string, never> }>({
+  kind: "cart",
+  prefix: "cart:user:",
+  key: "id",
+  events: ["cart.changed"],
+});
+const adminFormat = defineChannelFormat<{ "probe.done": { ok: boolean } }>({
+  kind: "probe",
+  prefix: "probe:",
+  key: "id",
+  events: ["probe.done"],
+});
+
+const registry = createChannelRegistry([
+  defineChannel(orderFormat, { by: "token", exists: (key) => key === TOKEN }),
+  defineChannel(cartFormat, { by: "same_user" }),
+  defineChannel(adminFormat, { by: "admin" }),
+]);
+
+runChannelAuthorizationMatrix(registry, [
+  { kind: "order", existingKey: TOKEN, missingKey: "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz" },
+  { kind: "cart", ownerId: 7 },
+  { kind: "probe", existingKey: "3" },
+]);
+runOutboxConformance("memory", async () => createMemoryOutbox());
+
+interface Rig {
+  url: string;
+  outbox: ReturnType<typeof createMemoryOutbox>;
+  hub: ReturnType<typeof createRealtimeHub>;
+  open(headers?: Record<string, string>): Promise<Client>;
+}
+interface Client {
+  ws: WebSocket;
+  messages: ServerMessage[];
+  send(message: object): void;
+  next(match: (message: ServerMessage) => boolean): Promise<ServerMessage>;
+  closed: Promise<number>;
+}
+
+const stops: (() => Promise<void> | void)[] = [];
+afterEach(async () => {
+  for (const stop of stops.splice(0)) await stop();
+});
+
+async function rig(overrides: Partial<HubOptions> = {}): Promise<Rig> {
+  const outbox = createMemoryOutbox();
+  const hub = createRealtimeHub({
+    outbox,
+    channels: registry,
+    allowedOrigins: ["https://app.test"],
+    authenticate: (request) => {
+      const user = request.headers.get("x-user");
+      return user ? { userId: user, isAdmin: user === "admin", sessionId: `s-${user}` } : null;
+    },
+    sweepMs: 40,
+    tickMs: 20,
+    ...overrides,
+  });
+  const server = Bun.serve<ConnectionData>({
+    port: 0,
+    hostname: "127.0.0.1",
+    async fetch(request, bunServer) {
+      const upgraded = await hub.upgrade(request, bunServer);
+      return upgraded === null ? new Response("ok") : upgraded;
+    },
+    websocket: hub.websocket,
+  });
+  await hub.start(server);
+  stops.push(async () => {
+    await hub.stop();
+    await server.stop(true);
+  });
+  const url = `ws://127.0.0.1:${server.port}/realtime`;
+  return {
+    url,
+    outbox,
+    hub,
+    async open(headers = {}) {
+      const ws = new WebSocket(url, {
+        headers: { origin: "https://app.test", ...headers },
+      } as never);
+      const messages: ServerMessage[] = [];
+      const waiters: {
+        match: (message: ServerMessage) => boolean;
+        resolve: (message: ServerMessage) => void;
+      }[] = [];
+      ws.onmessage = (event) => {
+        const message = JSON.parse(String(event.data)) as ServerMessage;
+        messages.push(message);
+        for (const waiter of waiters.slice())
+          if (waiter.match(message)) {
+            waiters.splice(waiters.indexOf(waiter), 1);
+            waiter.resolve(message);
+          }
+      };
+      const closed = new Promise<number>((resolve) => {
+        ws.onclose = (event) => resolve(event.code);
+      });
+      await new Promise<void>((resolve, reject) => {
+        ws.onopen = () => resolve();
+        ws.onerror = () => reject(new Error("socket error"));
+      });
+      stops.push(() => ws.close());
+      return {
+        ws,
+        messages,
+        closed,
+        send: (message) => ws.send(JSON.stringify(message)),
+        next: (match) =>
+          new Promise((resolve, reject) => {
+            const found = messages.find(match);
+            if (found) return resolve(found);
+            waiters.push({ match, resolve });
+            setTimeout(
+              () => reject(new Error(`timed out; got ${JSON.stringify(messages)}`)),
+              2_000,
+            );
+          }),
+      };
+    },
+  };
+}
+
+const eventOf = (id: string) => (message: ServerMessage) =>
+  message.type === "event" && message.id === id;
+
+describe("hub over a real socket", () => {
+  test("hello, then a first subscription asks the client to resync and live events arrive", async () => {
+    const { open, outbox } = await rig();
+    const client = await open();
+    expect(await client.next((message) => message.type === "hello")).toMatchObject({
+      authenticated: false,
+    });
+    client.send({ type: "subscribe", channel: `order:${TOKEN}` });
+    expect(await client.next((message) => message.type === "subscribed")).toMatchObject({
+      resync: true,
+      cursor: "0",
+    });
+    const row = await outbox.append({
+      channel: `order:${TOKEN}`,
+      event: "order.paid",
+      payload: { number: "A1" },
+    });
+    expect(await client.next(eventOf(row.id))).toMatchObject({
+      channel: `order:${TOKEN}`,
+      event: "order.paid",
+      payload: { number: "A1" },
+    });
+  });
+
+  test("a forbidden channel, a made-up one and a malformed one all answer the same way", async () => {
+    const { open } = await rig();
+    const client = await open();
+    for (const channel of ["probe:3", "order:zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", "nonsense"])
+      client.send({ type: "subscribe", channel });
+    await client.next((message) => message.type === "error" && message.channel === "nonsense");
+    const errors = client.messages.filter((message) => message.type === "error");
+    expect(errors).toHaveLength(3);
+    for (const error of errors) expect(error).toMatchObject({ type: "error", code: "forbidden" });
+  });
+
+  test("the cart channel is only for its person; an administrator reaches the admin channel", async () => {
+    const { open } = await rig();
+    const seven = await open({ "x-user": "7" });
+    seven.send({ type: "subscribe", channel: "cart:user:7" });
+    seven.send({ type: "subscribe", channel: "cart:user:8" });
+    await seven.next((message) => message.type === "error" && message.channel === "cart:user:8");
+    expect(
+      seven.messages.some(
+        (message) => message.type === "subscribed" && message.channel === "cart:user:7",
+      ),
+    ).toBe(true);
+    const admin = await open({ "x-user": "admin" });
+    admin.send({ type: "subscribe", channel: "probe:3" });
+    expect(await admin.next((message) => message.type === "subscribed")).toMatchObject({
+      channel: "probe:3",
+    });
+  });
+
+  test("resume: events after the last seen id are replayed once, in order, then live continues", async () => {
+    const { open, outbox } = await rig();
+    const channel = `order:${TOKEN}`;
+    const first = await outbox.append({ channel, event: "order.paid", payload: { number: "1" } });
+    const second = await outbox.append({ channel, event: "order.paid", payload: { number: "2" } });
+    const third = await outbox.append({ channel, event: "order.paid", payload: { number: "3" } });
+    const client = await open();
+    client.send({ type: "subscribe", channel, after: first.id });
+    await client.next(eventOf(third.id));
+    const frames = client.messages.filter((message) => message.type !== "hello");
+    expect(frames.map((message) => (message.type === "event" ? message.id : message.type))).toEqual(
+      ["subscribed", second.id, third.id],
+    );
+    expect(frames[0]).toMatchObject({ resync: false });
+    const live = await outbox.append({ channel, event: "order.paid", payload: { number: "4" } });
+    await client.next(eventOf(live.id));
+  });
+
+  test("a resume from an id that trimmed history cannot cover says resync", async () => {
+    const { open, outbox } = await rig();
+    const channel = `order:${TOKEN}`;
+    for (let index = 0; index < 3; index++) await outbox.append({ channel, event: "order.paid" });
+    await outbox.trim(-1);
+    await outbox.append({ channel, event: "order.paid" });
+    const client = await open();
+    client.send({ type: "subscribe", channel, after: "1" });
+    expect(await client.next((message) => message.type === "subscribed")).toMatchObject({
+      resync: true,
+    });
+  });
+
+  test("an event whose commit the push path missed is still delivered by the sweep, exactly once", async () => {
+    const { open, outbox, hub } = await rig();
+    const channel = `order:${TOKEN}`;
+    const client = await open();
+    client.send({ type: "subscribe", channel });
+    await client.next((message) => message.type === "subscribed");
+    const row = await outbox.append({ channel, event: "order.paid" });
+    await client.next(eventOf(row.id));
+    hub.sweep();
+    await hub.idle();
+    await Bun.sleep(100);
+    expect(client.messages.filter(eventOf(row.id))).toHaveLength(1);
+  });
+
+  test("unsubscribed sockets get nothing and the channel goes idle", async () => {
+    const { open, outbox, hub } = await rig();
+    const channel = `order:${TOKEN}`;
+    const client = await open();
+    client.send({ type: "subscribe", channel });
+    await client.next((message) => message.type === "subscribed");
+    expect(hub.stats().channels).toBe(1);
+    client.send({ type: "unsubscribe", channel });
+    await client.next((message) => message.type === "unsubscribed");
+    expect(hub.stats().channels).toBe(0);
+    await outbox.append({ channel, event: "order.paid" });
+    await Bun.sleep(80);
+    expect(client.messages.some((message) => message.type === "event")).toBe(false);
+  });
+
+  test("a payload over the limit goes out empty (the screen reads HTTP)", async () => {
+    const { open, outbox } = await rig({ limits: { maxPayloadBytes: 50 } });
+    const channel = `order:${TOKEN}`;
+    const client = await open();
+    client.send({ type: "subscribe", channel });
+    await client.next((message) => message.type === "subscribed");
+    const row = await outbox.append({
+      channel,
+      event: "order.paid",
+      payload: { number: "x".repeat(500) },
+    });
+    expect(await client.next(eventOf(row.id))).toMatchObject({ payload: {} });
+  });
+});
+
+describe("limits and safety", () => {
+  test("a handshake from a foreign origin is refused", async () => {
+    const { url } = await rig();
+    const response = await fetch(url.replace("ws:", "http:"), {
+      headers: {
+        upgrade: "websocket",
+        connection: "upgrade",
+        origin: "https://evil.test",
+        "sec-websocket-key": "x",
+        "sec-websocket-version": "13",
+      },
+    });
+    expect(response.status).toBe(403);
+  });
+  test("too many connections from one address are refused with 429", async () => {
+    const { open, url } = await rig({ limits: { maxConnectionsPerIp: 2 } });
+    await open();
+    await open();
+    const response = await fetch(url.replace("ws:", "http:"), {
+      headers: {
+        upgrade: "websocket",
+        connection: "upgrade",
+        origin: "https://app.test",
+        "sec-websocket-key": "x",
+        "sec-websocket-version": "13",
+      },
+    });
+    expect(response.status).toBe(429);
+  });
+  test("invalid frames get an error; a flood is closed with policy violation", async () => {
+    const { open } = await rig({ limits: { messageBurst: 3, messagesPerSecond: 0 } });
+    const client = await open();
+    client.ws.send("not json");
+    expect(await client.next((message) => message.type === "error")).toMatchObject({
+      code: "invalid_message",
+    });
+    client.ws.send("again");
+    client.ws.send("again");
+    client.ws.send("again");
+    expect(await client.closed).toBe(1008);
+  });
+  test("the subscription cap holds even for a burst of subscribes", async () => {
+    const { open } = await rig();
+    const client = await open({ "x-user": "admin" });
+    for (let index = 1; index <= 20; index++)
+      client.send({ type: "subscribe", channel: `probe:${index}` });
+    await client.next(
+      (message) => message.type === "error" && message.code === "too_many_subscriptions",
+    );
+    await Bun.sleep(100);
+    expect(client.messages.filter((message) => message.type === "subscribed")).toHaveLength(16);
+  });
+  test("sessions are checked in ONE batched call and a dead session is closed with 4401", async () => {
+    const calls: string[][] = [];
+    const { open } = await rig({
+      sessionCheckMs: 30,
+      checkSessions: async (ids) => {
+        calls.push([...ids].sort());
+        return new Set(ids.filter((id) => id !== "s-8"));
+      },
+    });
+    const seven = await open({ "x-user": "7" });
+    const eight = await open({ "x-user": "8" });
+    const nine = await open({ "x-user": "9" });
+    expect(await eight.closed).toBe(4401);
+    expect(calls[0]).toEqual(["s-7", "s-8", "s-9"]);
+    expect(seven.ws.readyState).toBe(WebSocket.OPEN);
+    expect(nine.ws.readyState).toBe(WebSocket.OPEN);
+  });
+  test("a revoked authorization on a resubscribe drops the earlier subscription", async () => {
+    let allowed = true;
+    const flaky = createChannelRegistry([
+      defineChannel(orderFormat, { by: "token", exists: () => allowed }),
+    ]);
+    const { open, outbox } = await rig({ channels: flaky });
+    const channel = `order:${TOKEN}`;
+    const client = await open();
+    client.send({ type: "subscribe", channel });
+    await client.next((message) => message.type === "subscribed");
+    allowed = false;
+    client.send({ type: "subscribe", channel });
+    await client.next((message) => message.type === "error");
+    await outbox.append({ channel, event: "order.paid" });
+    await Bun.sleep(100);
+    expect(client.messages.some((message) => message.type === "event")).toBe(false);
+  });
+});
+
+describe("declarations", () => {
+  test("two channels cannot share a kind or a prefix", () => {
+    const again = defineChannelFormat<{ x: unknown }>({
+      kind: "order",
+      prefix: "other:",
+      key: "id",
+      events: ["x"],
+    });
+    expect(() =>
+      createChannelRegistry([
+        defineChannel(orderFormat, { by: "admin" }),
+        defineChannel(again, { by: "admin" }),
+      ]),
+    ).toThrow("declared twice");
+    const clash = defineChannelFormat<{ x: unknown }>({
+      kind: "clash",
+      prefix: "order:",
+      key: "id",
+      events: ["x"],
+    });
+    expect(() =>
+      createChannelRegistry([
+        defineChannel(orderFormat, { by: "admin" }),
+        defineChannel(clash, { by: "admin" }),
+      ]),
+    ).toThrow("same prefix");
+  });
+  test("a token channel must say how the thing is looked up", () => {
+    expect(() => defineChannel(orderFormat, { by: "token" } as never)).toThrow("exists(key)");
+  });
+  test("channel names are built and parsed by the same declaration", () => {
+    expect(orderFormat.name(TOKEN)).toBe(`order:${TOKEN}`);
+    expect(orderFormat.parse(`order:${TOKEN}`)).toBe(TOKEN);
+    expect(orderFormat.parse("order:short")).toBeNull();
+    expect(cartFormat.parse("cart:user:0")).toBeNull();
+    expect(cartFormat.name(7)).toBe("cart:user:7");
+  });
+});
