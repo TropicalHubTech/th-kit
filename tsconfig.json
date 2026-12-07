@@ -1,1 +1,1 @@
-{ "files": [], "references": [{ "path": "packages/kit-tools" }, { "path": "packages/kit-ai" }, { "path": "packages/kit-mcp" }, { "path": "packages/kit-realtime" }, { "path": "packages/kit-realtime-client" }, { "path": "packages/kit-react" }] }
+{ "files": [], "references": [{ "path": "packages/kit-tools" }, { "path": "packages/kit-ai" }, { "path": "packages/kit-mcp" }, { "path": "packages/kit-realtime" }, { "path": "packages/kit-realtime-client" }, { "path": "packages/kit-queue" }, { "path": "packages/kit-react" }] }

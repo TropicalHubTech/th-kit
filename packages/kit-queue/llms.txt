@@ -1,0 +1,5 @@
+# @tropicalhubtech/kit-queue
+
+> Declarative Postgres job queue: defineJob registry, SKIP LOCKED claim, leases, retry with backoff, per-queue pools, recurring jobs, in-memory fake and conformance suite.
+
+Versão 0.1.0. Guia completo: AGENTS.md (neste pacote). Tudo concatenado: llms-full.txt.
