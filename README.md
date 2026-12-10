@@ -8,20 +8,20 @@ Cada base nasceu em produção e só entra aqui depois de provar a segunda apari
 
 | Pacote | O que entrega | gzip |
 | --- | --- | --- |
-| `@tropicalhubtech/kit-tools` | `defineTool`, registro e `runTool`: a ferramenta declarada uma vez, com validação de entrada e saída e acesso | 1,4 KB |
-| `@tropicalhubtech/kit-ai` | provedor (gateway HTTP e falso), livro de custo (memória e Postgres), laço de ferramentas, defesas contra abuso, `defineAssistant`, suíte de abuso | 8,4 KB |
-| `@tropicalhubtech/kit-mcp` | servidor MCP sobre `Bun.serve` a partir das mesmas ferramentas: `initialize`, `tools/list`, `tools/call`, autenticação, limites | 3,3 KB |
-| `@tropicalhubtech/kit-realtime` | canais declarados, autorização por tipo, hub para `Bun.serve` alimentado por outbox (LISTEN/NOTIFY), retomada sem perda, limites | 4,6 KB |
-| `@tropicalhubtech/kit-realtime-client` | cliente de navegador e Bun: reconexão com recuo, retomada, polling de reserva, tipagem por canal | 2,1 KB |
-| `@tropicalhubtech/kit-queue` | fila de jobs sobre Postgres: `defineJob`, reivindicação `SKIP LOCKED` em um comando, lease com batimento, recuo com jitter, pool por fila, recorrentes (cron ou intervalo) sem duplicar entre instâncias, driver em memória, suíte de conformidade | 7,4 KB (núcleo) + 2,5 KB (`/postgres`) |
-| `@tropicalhubtech/kit-mail` | provedores (Resend por HTTP, SMTP de desenvolvimento, fake), `defineMailTemplate`, layout responsivo com gêmeo em texto, supressão, descadastro e envio pela fila com limpeza do payload | 5,5 KB (núcleo) + 1,7 KB (`/queue`) |
-| `@tropicalhubtech/kit-react` | `RealtimeProvider`, `useChannel`, `useRealtimeStatus` | 0,5 KB |
+| `@tropicalhub/kit-tools` | `defineTool`, registro e `runTool`: a ferramenta declarada uma vez, com validação de entrada e saída e acesso | 1,4 KB |
+| `@tropicalhub/kit-ai` | provedor (gateway HTTP e falso), livro de custo (memória e Postgres), laço de ferramentas, defesas contra abuso, `defineAssistant`, suíte de abuso | 8,4 KB |
+| `@tropicalhub/kit-mcp` | servidor MCP sobre `Bun.serve` a partir das mesmas ferramentas: `initialize`, `tools/list`, `tools/call`, autenticação, limites | 3,3 KB |
+| `@tropicalhub/kit-realtime` | canais declarados, autorização por tipo, hub para `Bun.serve` alimentado por outbox (LISTEN/NOTIFY), retomada sem perda, limites | 4,6 KB |
+| `@tropicalhub/kit-realtime-client` | cliente de navegador e Bun: reconexão com recuo, retomada, polling de reserva, tipagem por canal | 2,1 KB |
+| `@tropicalhub/kit-queue` | fila de jobs sobre Postgres: `defineJob`, reivindicação `SKIP LOCKED` em um comando, lease com batimento, recuo com jitter, pool por fila, recorrentes (cron ou intervalo) sem duplicar entre instâncias, driver em memória, suíte de conformidade | 7,4 KB (núcleo) + 2,5 KB (`/postgres`) |
+| `@tropicalhub/kit-mail` | provedores (Resend por HTTP, e-mail transacional do HubSpot, SMTP de desenvolvimento, fake), `defineMailTemplate`, layout responsivo com gêmeo em texto, supressão, descadastro e envio pela fila com limpeza do payload | 6,9 KB (núcleo) + 2,0 KB (`/queue`) |
+| `@tropicalhub/kit-react` | `RealtimeProvider`, `useChannel`, `useRealtimeStatus` | 0,5 KB |
 
 
 ## Declare um assistente
 
 ```ts
-import { defineAssistant } from "@tropicalhubtech/kit-ai";
+import { defineAssistant } from "@tropicalhub/kit-ai";
 import { checkStock } from "./stock-tool.ts";
 
 export const stockHelper = defineAssistant<{ reply: string }>({
@@ -37,13 +37,13 @@ export const stockHelper = defineAssistant<{ reply: string }>({
 });
 ```
 
-Persona, limites de custo e escopo são dados; o laço, a reserva de custo, a defesa contra instrução vinda do usuário e a verificação de vazamento são do kit. Teste: `runAbuseSuite` (`@tropicalhubtech/kit-ai/testing`).
+Persona, limites de custo e escopo são dados; o laço, a reserva de custo, a defesa contra instrução vinda do usuário e a verificação de vazamento são do kit. Teste: `runAbuseSuite` (`@tropicalhub/kit-ai/testing`).
 
 ## Declare um canal
 
 ```ts
-import { createChannelRegistry, defineChannel } from "@tropicalhubtech/kit-realtime";
-import { defineChannelFormat } from "@tropicalhubtech/kit-realtime/protocol";
+import { createChannelRegistry, defineChannel } from "@tropicalhub/kit-realtime";
+import { defineChannelFormat } from "@tropicalhub/kit-realtime/protocol";
 
 export const orderFormat = defineChannelFormat<{ "order.shipped": { carrier: string } }>({
   kind: "order", prefix: "order:", key: "token", events: ["order.shipped"],
@@ -59,10 +59,10 @@ O hub nunca é editado. O cliente recebe `order.shipped` tipado (`subscribeTo`),
 ## Declare um job e um e-mail
 
 ```ts
-import { createWorker, defineJob, defineRecurring } from "@tropicalhubtech/kit-queue";
-import { createPostgresDriver, enqueueJob, fromBunSql } from "@tropicalhubtech/kit-queue/postgres";
-import { createResendProvider, defineMailTemplate, mailLayout } from "@tropicalhubtech/kit-mail";
-import { createMailer } from "@tropicalhubtech/kit-mail/queue";
+import { createWorker, defineJob, defineRecurring } from "@tropicalhub/kit-queue";
+import { createPostgresDriver, enqueueJob, fromBunSql } from "@tropicalhub/kit-queue/postgres";
+import { createResendProvider, defineMailTemplate, mailLayout } from "@tropicalhub/kit-mail";
+import { createMailer } from "@tropicalhub/kit-mail/queue";
 
 export const chargeCard = defineJob({
   kind: "card.charge", queue: "external", schema: parseCharge, // attempts: 1 (padrão): nunca repetido sozinho
@@ -84,11 +84,13 @@ await createWorker({
 
 O job nasce na transação da mudança; o worker reivindica em lote com `SKIP LOCKED`, renova a lease, recua com jitter e solta o que sobrou ao desligar. O e-mail é um job: as props sensíveis (um link de redefinição) são apagadas quando ele sai. Testes: `createMemoryQueue`, `createFakeClock`, `createFakeMailProvider` e `runQueueConformance`.
 
+**Provedores de e-mail: comece com o Resend, migre para o HubSpot quando o cliente contratar o complemento.** Trocar `createResendProvider({ apiKey })` por `createHubspotTransactionalProvider({ accessToken, emailIds: { receipt: 4126643121 } })` é a única mudança: modelos, fila, supressão, descadastro e o código do app ficam iguais. O HubSpot envia um e-mail transacional já publicado no portal (tipo de assinatura "Transactional", só pela tela, com o escopo `transactional-email`), então a ponte é um mapa chave do modelo para id do e-mail, com as props como `{{ custom.nome }}`; o `createMailer` recusa na subida um modelo sem id. A diferença é de layout: no modo mapeado o visual é o modelo do HubSpot; no modo `envelopeEmailId` um único e-mail do HubSpot recebe o assunto e o corpo que o kit já renderizou. Anexo não é aceito (erro permanente claro), `tags` e cabeçalhos não existem, vários destinatários viram um envio cada, e a chave de idempotência vira o `sendId`. Passo a passo e limites no README do `kit-mail`.
+
 ## MCP a partir da mesma ferramenta
 
 ```ts
-import { createToolRegistry } from "@tropicalhubtech/kit-tools";
-import { serveMcp } from "@tropicalhubtech/kit-mcp";
+import { createToolRegistry } from "@tropicalhub/kit-tools";
+import { serveMcp } from "@tropicalhub/kit-mcp";
 
 serveMcp({
   name: "stock-server", version: "0.1.0",
@@ -115,20 +117,13 @@ flowchart LR
 
 Detalhes e o diagrama de sequência em `docs/architecture.md`.
 
-## Instalar (GitHub Packages)
-
-`bunfig.toml` do projeto:
-
-```toml
-[install.scopes]
-"@tropicalhubtech" = { token = "$GITHUB_TOKEN", url = "https://npm.pkg.github.com" }
-```
+## Instalar
 
 ```bash
-bun add @tropicalhubtech/kit-tools @tropicalhubtech/kit-ai @tropicalhubtech/kit-realtime @tropicalhubtech/kit-queue @tropicalhubtech/kit-mail
+bun add @tropicalhub/kit-tools @tropicalhub/kit-ai @tropicalhub/kit-realtime @tropicalhub/kit-queue @tropicalhub/kit-mail
 ```
 
-O token precisa de `read:packages`. Migrações SQL vêm dentro dos pacotes: `sql/ai-ledger.sql`, `sql/realtime-outbox.sql` e `sql/queue.sql`. Passo a passo para a Meigana em `docs/meigana-migration.md`.
+Cada pacote é independente: instale só os que usar. As migrações SQL vêm dentro dos pacotes: `sql/ai-ledger.sql`, `sql/realtime-outbox.sql` e `sql/queue.sql`.
 
 ## Desempenho
 
@@ -160,3 +155,7 @@ bun run bench:queue  # benchmark da fila (contêiner Postgres descartável)
 ```
 
 Testes com Postgres usam Docker (`postgres:17-alpine`) ou `TEST_DATABASE_URL`.
+
+## Licença
+
+[MIT](./LICENSE).

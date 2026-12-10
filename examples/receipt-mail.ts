@@ -1,11 +1,11 @@
+import { createWorker, defineJob, defineRecurring, type QueueDriver } from "@tropicalhub/kit-queue";
 import {
-  createWorker,
-  defineJob,
-  defineRecurring,
-  type QueueDriver,
-} from "@tropicalhubtech/kit-queue";
-import { defineMailTemplate, mailLayout, type MailProvider } from "@tropicalhubtech/kit-mail";
-import { createMailer, type Mailer } from "@tropicalhubtech/kit-mail/queue";
+  createHubspotTransactionalProvider,
+  defineMailTemplate,
+  mailLayout,
+  type MailProvider,
+} from "@tropicalhub/kit-mail";
+import { createMailer, type Mailer } from "@tropicalhub/kit-mail/queue";
 
 // A mail template is a declaration: key, subject, the props it needs, and how to render html with its plain-text twin.
 export const receipt = defineMailTemplate<{ orderNumber: string; link: string }>({
@@ -25,6 +25,15 @@ export const receipt = defineMailTemplate<{ orderNumber: string; link: string }>
 
 export const createReceiptMailer = (provider: MailProvider) =>
   createMailer({ provider, from: "Tool Shop <noreply@example.com>", templates: [receipt] });
+
+// Moving from Resend to HubSpot transactional mail is this provider alone: templates, queue and calls stay as they are.
+// Each template maps to a transactional email already published in the HubSpot portal; its props fill `{{ custom.<name> }}`.
+export const createHubspotReceiptProvider = (accessToken: string, fetchImpl?: typeof fetch) =>
+  createHubspotTransactionalProvider({
+    accessToken,
+    emailIds: { receipt: 4126643121 },
+    ...(fetchImpl ? { fetch: fetchImpl } : {}),
+  });
 
 // A job is a declaration too. attempts: 1 (the default) means a failure is never retried by itself.
 export const chargeCard = defineJob({

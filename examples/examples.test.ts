@@ -6,14 +6,19 @@ import {
   createMemoryLedger,
   provisionAssistants,
   runToolLoop,
-} from "@tropicalhubtech/kit-ai";
-import { runAbuseSuite } from "@tropicalhubtech/kit-ai/testing";
-import { createMcpTestClient } from "@tropicalhubtech/kit-mcp/testing";
-import { runChannelAuthorizationMatrix } from "@tropicalhubtech/kit-realtime/testing";
-import { createFakeMailProvider } from "@tropicalhubtech/kit-mail";
-import { createFakeClock, createMemoryQueue, enqueue } from "@tropicalhubtech/kit-queue";
-import { runTool } from "@tropicalhubtech/kit-tools";
-import { buildWorker, chargeCard, createReceiptMailer } from "./receipt-mail.ts";
+} from "@tropicalhub/kit-ai";
+import { runAbuseSuite } from "@tropicalhub/kit-ai/testing";
+import { createMcpTestClient } from "@tropicalhub/kit-mcp/testing";
+import { runChannelAuthorizationMatrix } from "@tropicalhub/kit-realtime/testing";
+import { createFakeMailProvider } from "@tropicalhub/kit-mail";
+import { createFakeClock, createMemoryQueue, enqueue } from "@tropicalhub/kit-queue";
+import { runTool } from "@tropicalhub/kit-tools";
+import {
+  buildWorker,
+  chargeCard,
+  createHubspotReceiptProvider,
+  createReceiptMailer,
+} from "./receipt-mail.ts";
 import { channels, ORDER_TOKEN } from "./order-channel.ts";
 import { registry, startMcp } from "./mcp-server.ts";
 import { checkStock, myOrders } from "./stock-tool.ts";
@@ -125,6 +130,29 @@ describe("jobs and mail declared once", () => {
     expect(provider.sent[0]?.text).toContain(link);
     expect((await queue.store.inspect(mail.id))?.payload).toEqual({});
     expect((await queue.store.inspect(charge.id))?.status).toBe("succeeded");
+    await worker.stop();
+  });
+
+  test("the same mailer sends through HubSpot transactional mail by changing only the provider", async () => {
+    const queue = createMemoryQueue({ clock: createFakeClock() });
+    const bodies: Record<string, any>[] = [];
+    const hubspotFetch = (async (_url: unknown, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return Response.json({ statusId: "st_1", status: "PENDING" });
+    }) as unknown as typeof fetch;
+    const mailer = createReceiptMailer(createHubspotReceiptProvider("pat-test", hubspotFetch));
+    const worker = buildWorker(queue, mailer);
+    await mailer.enqueue(queue.store, {
+      template: "receipt",
+      to: "buyer@example.com",
+      props: { orderNumber: "A-1", link: "https://shop.example.com/receipt?token=SECRET" },
+    });
+    await worker.processAvailable();
+    expect(bodies[0]).toMatchObject({
+      emailId: 4126643121,
+      message: { to: "buyer@example.com" },
+      customProperties: { orderNumber: "A-1" },
+    });
     await worker.stop();
   });
 });

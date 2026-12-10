@@ -1,20 +1,32 @@
 {
-  "name": "@tropicalhubtech/kit-mail",
-  "version": "0.2.0",
+  "name": "@tropicalhub/kit-mail",
+  "version": "0.3.0",
   "description": "Mail providers (Resend-compatible HTTP, dev SMTP forwarder, in-memory fake), declared templates with a safe email layout, and a queue-backed mailer with suppression, unsubscribe headers and payload scrub.",
-  "license": "UNLICENSED",
+  "keywords": [
+    "bun",
+    "email",
+    "mail",
+    "resend",
+    "templates",
+    "tropicalhub",
+    "unsubscribe"
+  ],
+  "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@github.com/TropicalHubTech/th-kit.git",
+    "url": "git+https://github.com/TropicalHubTech/th-kit.git",
     "directory": "packages/kit-mail"
   },
   "files": [
     "dist",
     "src",
     "!src/**/*.test.ts",
+    "!src/**/*.test.tsx",
     "AGENTS.md",
     "llms.txt",
-    "llms-full.txt"
+    "llms-full.txt",
+    "README.md",
+    "LICENSE"
   ],
   "type": "module",
   "sideEffects": false,
@@ -32,10 +44,10 @@
     "./package.json": "./package.json"
   },
   "publishConfig": {
-    "access": "restricted",
-    "registry": "https://npm.pkg.github.com"
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   },
   "dependencies": {
-    "@tropicalhubtech/kit-queue": "workspace:*"
+    "@tropicalhub/kit-queue": "workspace:*"
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createFakeClock, createMemoryQueue, createWorker } from "@tropicalhubtech/kit-queue";
+import { createFakeClock, createMemoryQueue, createWorker } from "@tropicalhub/kit-queue";
 import {
   createFakeMailProvider,
   createMailRegistry,

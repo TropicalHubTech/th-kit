@@ -10,7 +10,7 @@ import {
   type JobDefinition,
   type JobOutcome,
   type QueueStore,
-} from "@tropicalhubtech/kit-queue";
+} from "@tropicalhub/kit-queue";
 import {
   createMailRegistry,
   MailDeclarationError,
@@ -105,6 +105,7 @@ function parsePayload(value: unknown): MailPayload {
 export function createMailer(options: MailerOptions): Mailer {
   const registry = createMailRegistry(options.templates);
   const suppression = options.suppression ?? NO_SUPPRESSIONS;
+  options.provider.assertTemplates?.(registry.keys());
   for (const key of registry.keys()) {
     if (registry.get(key)?.optOut && !options.unsubscribeUrl)
       throw new MailDeclarationError(
@@ -187,6 +188,11 @@ export function createMailer(options: MailerOptions): Mailer {
             }
           : {}),
         idempotencyKey,
+        template: {
+          key: template.key,
+          props: payload.props,
+          ...(unsubscribeUrl ? { unsubscribeUrl } : {}),
+        },
       });
       return { status: "sent", id: result.id, provider: result.provider };
     } catch (error) {

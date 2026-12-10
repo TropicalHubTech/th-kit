@@ -18,6 +18,15 @@ export interface MailMessage {
     | undefined;
   /** Same key = same message: the provider dedupes retries, so a crash between "sent" and "marked done" never sends twice. */
   idempotencyKey?: string | undefined;
+  /** Where the message came from, for providers that send a template kept on their side (HubSpot) instead of the rendered html. */
+  template?:
+    | {
+        key: string;
+        props: Readonly<Record<string, unknown>>;
+        /** The recipient's personal unsubscribe link, set for opt-out templates only. */
+        unsubscribeUrl?: string | undefined;
+      }
+    | undefined;
 }
 
 export interface SendResult {
@@ -29,6 +38,8 @@ export interface SendResult {
 export interface MailProvider {
   readonly name: string;
   send(message: MailMessage): Promise<SendResult>;
+  /** Optional boot check: throws when the provider cannot send one of these template keys. `createMailer` calls it. */
+  assertTemplates?(keys: readonly string[]): void;
 }
 
 export type MailDeliveryErrorKind = "retryable" | "permanent";
