@@ -3,7 +3,7 @@ import {
   type ToolContext,
   type ToolDefinition,
   type ToolRegistry,
-} from "@tropicalhubtech/kit-tools";
+} from "@tropicalhub/kit-tools";
 import {
   ErrorCode,
   LEGACY_VERSIONS,

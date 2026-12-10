@@ -1,6 +1,6 @@
 # Loop de melhoria
 
-Quem consome o kit e acha bug, lacuna de tipo, gargalo ou melhoria **não contorna no projeto**: corrige aqui (skill `th-capacidades-base`).
+Quem consome o kit e acha bug, lacuna de tipo, gargalo ou melhoria **não contorna no projeto**: corrige aqui.
 
 ## Sob demanda
 

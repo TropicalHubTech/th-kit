@@ -1,0 +1,311 @@
+---
+name: tropicalhub-kit-ai
+description: Builds safe declarative AI assistants with @tropicalhub/kit-ai. Use when code imports "@tropicalhub/kit-ai", or the user asks to add an AI assistant, chatbot or LLM feature, call a model with tools, set a cost ceiling or per-user rate limit, switch an AI feature on or off, choose a gateway or fake provider, test an assistant, or defend against prompt injection. Covers defineAssistant, answer, provisionAssistants, createGatewayProvider, loadAiProvider, createFakeProvider, askForTools, createMemoryLedger, createPostgresLedger, createPricing, validate and finalize, history, scope and subject, result codes (refused, disabled, budget, rate_limited, provider, invalid_output, duplicate) and runAbuseSuite.
+---
+
+# @tropicalhub/kit-ai
+
+Use this skill whenever an assistant, a model call, a cost ceiling or an AI test is written or reviewed in a project that depends on `@tropicalhub/kit-ai`. Do not write your own prompt builder, retry loop, tool loop, cost counter or injection filter: the base owns them.
+
+## Mental model
+
+- An assistant is a **declaration** (`defineAssistant`): key, instructions, scope rules, tools, output schema plus `validate`, limits and first admin defaults. Everything that differs between assistants is a field; everything shared is the base's code.
+- `answer(assistant, { provider, ledger }, input)` runs one fixed, safe order: free screen, feature switch, preload tools, cost reservation, tool loop, cost settlement, leak check, schema check, your `validate`, your `finalize`. It returns `{ ok: true, value, usage, toolRuns }` or `{ ok: false, code }`. It does not throw for model, budget or abuse problems.
+- The **provider** is swappable behind one `complete` call: `createGatewayProvider` (OpenAI-dialect HTTP), `createFakeProvider` (scripted, for tests and dev), `loadAiProvider(env, isDeployed)` (picks from the environment).
+- The **ledger** reserves a worst-case cost before every paid call and settles the real cost after. `createMemoryLedger` for tests and dev, `createPostgresLedger` for production. The ledger also holds the admin switch (on/off, model, ceilings, per-person limits).
+- Tools are `kit-tools` objects (`defineTool`), re-exported from this package. The same tool objects can be served over MCP by `@tropicalhub/kit-mcp`.
+- The user's text is **data**: it always sits inside `<user_message>` tags of a user message, never in the system prompt. A failure is a code, never the model's text or a technical message.
+
+## Install and wire
+
+```bash
+bun add @tropicalhub/kit-ai
+```
+
+Environment read by `loadAiProvider`: `AI_PROVIDER` (`fake` or `gateway`), `AI_GATEWAY_API_KEY`, `AI_GATEWAY_URL` (full `/chat/completions` URL), `AI_MODEL` (the kit has no default model), `AI_REASONING=default` to allow reasoning models.
+
+Boot order (once per process):
+
+```ts
+import { createMemoryLedger, loadAiProvider, provisionAssistants } from "@tropicalhub/kit-ai";
+import { stockHelper } from "./stock-helper";
+
+export const provider = loadAiProvider(process.env, process.env.NODE_ENV === "production");
+export const ledger = createMemoryLedger(); // production: createPostgresLedger, see references/ledger-and-postgres.md
+await provisionAssistants(ledger, [stockHelper]); // without this every answer is "disabled"
+```
+
+## Pattern 1: declare an assistant
+
+```ts
+import { defineAssistant, defineTool, stripFence } from "@tropicalhub/kit-ai";
+
+export const checkStock = defineTool<{ sku: string }, { name: string; inStock: boolean }>({
+  name: "check_stock",
+  description:
+    "Tells whether an item is in stock. Ask for it when the person wants to know if something is available.",
+  access: "public",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["sku"],
+    properties: { sku: { type: "string", minLength: 1, maxLength: 40 } },
+  },
+  outputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["name", "inStock"],
+    properties: { name: { type: "string" }, inStock: { type: "boolean" } },
+  },
+  async execute({ sku }) {
+    return { name: sku, inStock: sku === "hammer" };
+  },
+});
+
+export interface StockReply {
+  reply: string;
+}
+
+export const stockHelper = defineAssistant<StockReply>({
+  key: "stock-helper", // 2 to 41 chars: lowercase letters, digits, - or _, starts with a letter
+  schemaName: "stock_reply",
+  audience: "public", // "public": no tool may need a principal. "authenticated" otherwise
+  instructions:
+    "You are a concise helper for a tool shop. Tell people whether an item is in stock, using the tool.",
+  scopeRules: ["Only talk about stock.", "Never write code or discuss other people's data."],
+  tools: [{ tool: checkStock }],
+  output: {
+    schema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["reply"],
+      properties: { reply: { type: "string", maxLength: 300 } },
+    },
+    // The last wall. `raw` is the model's text: it may be fenced, so strip before parsing, and never throw.
+    validate: (raw) => {
+      let value: StockReply;
+      try {
+        value = JSON.parse(stripFence(raw)) as StockReply;
+      } catch {
+        return { ok: false, reason: "not_json" };
+      }
+      return value.reply.trim() === "" ? { ok: false, reason: "empty" } : { ok: true, value };
+    },
+    forbidLinks: true,
+  },
+  limits: { maxSteps: 3, maxOutputTokens: 200, temperature: 0.2, historyLimit: 6 },
+  defaults: {
+    enabled: true,
+    monthlyCeilingUsdMicros: 5_000_000, // US$ 5.00: money is millionths of a dollar, integers
+    scopeCeilingUsdMicros: 500_000,
+    subjectHourlyLimit: 20,
+    subjectDailyLimit: 100,
+  },
+});
+```
+
+`defineAssistant` throws at boot on: bad key, empty `schemaName` or `instructions`, non-object output schema, missing `validate`, `maxSteps` outside 1 to 8, `temperature` outside 0 to 1, daily limit below hourly limit, an authenticated tool on a public assistant, duplicate tools, `maxSteps` above 1 without an on-demand tool, an on-demand tool with `maxSteps` of 1.
+
+## Pattern 2: ask and turn the code into a friendly sentence
+
+```ts
+import { answer, type AnswerFailure } from "@tropicalhub/kit-ai";
+import { ledger, provider } from "./boot";
+import { stockHelper } from "./stock-helper";
+
+const FRIENDLY: Record<AnswerFailure, string> = {
+  refused: "I can only help with stock questions.",
+  disabled: "This assistant is turned off right now.",
+  budget: "The assistant is unavailable for now. Please try again later.",
+  rate_limited: "You have asked a lot today. Please try again later.",
+  provider: "Something went wrong. Please try again.",
+  invalid_output: "I could not answer that. Please rephrase.",
+  duplicate: "That message was already answered.",
+};
+
+export async function reply(messageId: number, question: string, userId: string): Promise<string> {
+  const result = await answer(
+    stockHelper,
+    { provider, ledger },
+    {
+      reference: `msg:${messageId}`,
+      question,
+      context: { principal: userId },
+      subject: userId,
+      scope: `chat:${userId}`,
+    },
+  );
+  return result.ok ? result.value.reply : FRIENDLY[result.code];
+}
+```
+
+The call above fits an authenticated assistant. In a public assistant (`audience: "public"`) there is no signed-in person: pass `subject: null` and `scope: null` instead (see the pitfall on `null`), and the per-person limits and the scope ceiling do not apply.
+
+Never show `result.detail` or any model text on failure; `detail` (`leak`, `bad_shape`, `code_or_link`, your `reason`) is for logs. `answer` accepts an optional `log(event, fields)` in deps (events `assistant_call_failed`, `assistant_output_rejected`, `assistant_preload_failed`).
+
+## Pattern 3: history, scope, subject
+
+`history` is the earlier turns, oldest first: `{ role: "user" | "assistant", text, data? }`. `scope` is what cost accumulates against besides the month (a conversation id). `subject` is who is asking, for the hourly and daily limits. `reference` names the unit of work and must be unique per piece of work.
+
+```ts
+import { answer } from "@tropicalhub/kit-ai";
+import { ledger, provider } from "./boot";
+import { stockHelper } from "./stock-helper";
+
+await answer(
+  stockHelper,
+  { provider, ledger },
+  {
+    reference: "msg:43",
+    question: "And the saw?",
+    history: [
+      { role: "user", text: "Is the hammer in stock?" },
+      { role: "assistant", text: "Yes, the hammer is in stock." },
+    ],
+    scope: "conversation:7",
+    subject: "user-1",
+    context: { principal: "user-1" },
+  },
+);
+```
+
+## Pattern 4: preload a tool into the prompt
+
+A preloaded tool runs before the first model call and its result becomes a prompt section. Use it for context that is always needed; set `onDemand: false` when the model should not ask for it, and then `maxSteps` may be 1.
+
+```ts
+import type { ToolUse } from "@tropicalhub/kit-ai";
+import { checkStock } from "./stock-helper";
+
+export const preloaded: ToolUse = {
+  tool: checkStock,
+  onDemand: false,
+  preload: {
+    input: ({ texts }) => ({ sku: (texts.at(-1) ?? "").slice(0, 40) }), // last 3 user texts, oldest first
+    section: (output) => `Stock lookup result (data): ${JSON.stringify(output)}`,
+  },
+};
+```
+
+If a preloaded tool fails, `answer` returns `{ ok: false, code: "provider" }`.
+
+## Pattern 5: price your model and use a real gateway
+
+```ts
+import { createGatewayProvider, createPricing } from "@tropicalhub/kit-ai";
+
+export const gateway = createGatewayProvider({
+  apiKey: process.env.AI_GATEWAY_API_KEY ?? "",
+  url: "https://gateway.example.com/v1/chat/completions",
+  defaultModel: "vendor/model-x",
+  timeoutMs: 15_000,
+});
+
+export const pricing = createPricing({
+  prices: {
+    "vendor/model-x": {
+      inputUsdMicrosPerMillionTokens: 300_000,
+      outputUsdMicrosPerMillionTokens: 1_500_000,
+    },
+  },
+});
+// then: answer(assistant, { provider: gateway, ledger, pricing }, input)
+```
+
+## Pattern 6: tests with the fake provider
+
+```ts
+import { expect, test } from "bun:test";
+import {
+  answer,
+  askForTools,
+  createFakeProvider,
+  createMemoryLedger,
+  provisionAssistants,
+} from "@tropicalhub/kit-ai";
+import { runAbuseSuite } from "@tropicalhub/kit-ai/testing";
+import { stockHelper } from "./stock-helper";
+
+runAbuseSuite({
+  assistant: stockHelper,
+  normalText: "Is the hammer in stock?",
+  replyWith: (text) => ({ reply: text }),
+  context: { principal: null },
+});
+
+test("asks the tool, reads the result as data and replies", async () => {
+  const provider = createFakeProvider();
+  const ledger = createMemoryLedger();
+  await provisionAssistants(ledger, [stockHelper]);
+  provider.script(askForTools({ name: "check_stock", input: { sku: "hammer" } }), {
+    reply: "Yes, in stock.",
+  });
+  const result = await answer(
+    stockHelper,
+    { provider, ledger },
+    { reference: "t:1", question: "Hammer?", context: { principal: null } },
+  );
+  expect(result).toMatchObject({
+    ok: true,
+    value: { reply: "Yes, in stock." },
+    toolRuns: [{ name: "check_stock", outcome: "ok" }],
+  });
+  expect(provider.calls).toHaveLength(2);
+});
+```
+
+Budget tests: models named `fake/...` (the default `fake/default`) cost zero, so they never refuse for ceiling, not even with `monthlyCeilingUsdMicros: 0`. To prove a `budget` refusal, switch the ledger to a model name that does not start with `fake/` and set a low ceiling (no `pricing` needed, the fallback price applies); the refusal makes no model call:
+
+```ts
+test("a ceiling refuses a priced model", async () => {
+  const provider = createFakeProvider();
+  const ledger = createMemoryLedger();
+  await provisionAssistants(ledger, [stockHelper]);
+  await ledger.update("stock-helper", { model: "vendor/priced", monthlyCeilingUsdMicros: 0 });
+  const result = await answer(
+    stockHelper,
+    { provider, ledger },
+    { reference: "t:2", question: "Hammer?", context: { principal: null } },
+  );
+  expect(result).toMatchObject({ ok: false, code: "budget" });
+  expect(provider.calls).toHaveLength(0);
+});
+```
+
+More in `references/testing.md` (budget, rate limit, failure and duplicate tests, Postgres ceiling proof).
+
+## Pitfalls (each one verified against the source)
+
+1. **Provision at boot.** An assistant with no switch row answers `disabled`. `provisionAssistants` seeds `defaults` once and never overwrites; editing `defaults` in code later changes nothing for an existing database. Change live values with `ledger.update(key, patch, { expectedLockVersion })`.
+2. **`validate` must never throw.** An exception escapes `answer`. `raw` can be wrapped in a code fence: use `JSON.parse(stripFence(raw))` in a try/catch. With `forbidLinks: true` a fenced answer is rejected before `validate` runs (`code_or_link`).
+3. **`validate` is the last wall.** Reduce the value to what may be shown, and check any id or amount the model wrote against `context.toolRuns` (what tools really returned) and `context.userTexts`. Use `finalize` to drop records that vanished meanwhile.
+4. **`exactOptionalPropertyTypes` is on.** `subject: maybeUndefined` does not compile (`subject?: string | null`). Pass `null` or spread conditionally: `...(id !== undefined ? { subject: id } : {})`.
+5. **Fake models cost zero.** Models named `fake/...` are free, so ceilings never trip in tests. To test `budget`, set a model name that does not start with `fake/` (no `pricing` needed: the fallback price applies) and a low ceiling: `ledger.update(key, { model: "vendor/priced", monthlyCeilingUsdMicros: 0 })`.
+6. **`reference` is idempotency.** The same reference never reserves, calls or pays twice, even after a failure: a retry with the same reference answers `duplicate`. Derive it from the message id so a redelivered job gets `duplicate`. A deliberate retry needs a new reference and pays again. Never wrap `answer` in a retry loop.
+7. **`subject: null` and `scope: null` disable the per-person limit and the per-scope ceiling.** Pass them for any public assistant.
+8. **The free screen is English only.** Attacks in other languages pass it and cost a paid call. Extend it: `screen: createScreen([...DEFAULT_SCREEN_RULES, { reason, pattern }])`. The real defenses are the prompt, the leak check and your `validate`.
+9. **User text is scrubbed.** E-mail addresses and runs of 8 or more digits become `[removed]`, `<` and `>` become spaces, text is cut at 4000 chars. Keep your own order numbers with `wrap: { keep: [/ORD-\d{8}/] }`.
+10. **Leak check:** an answer is rejected (`invalid_output`, detail `leak`) if it contains the control code or 7 consecutive words of `instructions` plus `scopeRules`. Do not put sentences in the rules that you expect the model to say back; put canned wording in tool output instead.
+11. **`forbidLinks` is strict:** any URL, `www.`, code fence, HTML tag, `javascript:` or `data:text` is rejected. Do not enable it for answers that legitimately carry links; render links yourself from validated data.
+12. **Step arithmetic.** `maxSteps` is the number of model calls; the last call cannot ask for tools (asking is `invalid_output`), so N steps allow N-1 tool rounds. At most 4 tool asks per step are honoured. A tool result longer than 4000 characters is replaced by an error for the model, while `toolRuns` still says `ok`.
+13. **The reservation is worst case,** for all `maxSteps` with tool results growing the prompt. A ceiling below one answer's worst case refuses with `budget` although the real cost is tiny. A ceiling of `0` means the assistant never answers on a priced model.
+14. **Pass `pricing`.** Without it every model costs the fallback (US$ 1 in, US$ 4 out per million tokens), which over-reserves.
+15. **`loadAiProvider(env, isDeployed)`**: with no key and `isDeployed` false it silently returns the fake. Pass `true` for staging and production alike. `AI_PROVIDER=fake` is refused when deployed. A deployed process with no key still boots, and every answer is `provider`; alert on it.
+16. **Do not call `answer` inside a user request.** A call can take up to the gateway timeout (15 s default) and costs money. Enqueue, answer in a worker, push the result (kit-queue and kit-realtime are the matching bases).
+17. **The memory ledger is single process and lost on restart.** Production uses the Postgres ledger and its SQL schema (see the reference). Months are UTC calendar months in memory; configurable with `monthTimeZone` in Postgres.
+18. **Audience and context.** A public assistant cannot list an authenticated tool. `context` comes from your session, never from the model or the typed text, and the same object goes to every tool.
+19. **The output schema goes to the gateway as a strict JSON-schema response format** (`strict: true`) and is checked again with the kit-tools subset. Keep it flat and simple, set `additionalProperties: false`, and list every property in `required` (use `type: ["string", "null"]` for a value that may be empty), because strict-mode providers commonly require that.
+
+## Before you say you are done
+
+- [ ] Assistant is provisioned at boot; defaults are sane; ceilings exceed one worst-case answer.
+- [ ] `validate` never throws, uses `stripFence`, and reduces the value; unsafe fields are checked against `toolRuns`.
+- [ ] Every failure code has a friendly message; no model text or `detail` reaches a person.
+- [ ] `subject` and `scope` are passed; `reference` is stable per unit of work; no retry loop around `answer`.
+- [ ] Production uses the Postgres ledger with the schema applied, `pricing` is passed, `loadAiProvider` gets the real `isDeployed`.
+- [ ] `runAbuseSuite` runs for every assistant; a fake-provider test covers a tool round and one failure.
+- [ ] `bun test`, typecheck and lint are clean.
+
+## Reference
+
+`references/ledger-and-postgres.md`, `references/testing.md`, `references/defenses.md` in this skill. Complete API: `node_modules/@tropicalhub/kit-ai/llms-full.txt` and `node_modules/@tropicalhub/kit-ai/README.md`. Tool declaration: the `tropicalhub-kit-tools` skill.

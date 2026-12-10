@@ -1,6 +1,6 @@
-# @tropicalhubtech/kit-mail
+# @tropicalhub/kit-mail
 
-E-mail declarativo: interface de provedor com três drivers (HTTP compatível com Resend, encaminhador SMTP de desenvolvimento, fake em memória), `defineMailTemplate` com registro validado na subida, layout responsivo com estilos em linha e gêmeo em texto puro, lista de supressão, cabeçalhos de descadastro e um `Mailer` que enfileira o envio pelo `kit-queue`. Sem texto de produto: modelos, marca e idioma são de quem consome.
+E-mail declarativo: interface de provedor com quatro drivers (HTTP compatível com Resend, e-mail transacional do HubSpot, encaminhador SMTP de desenvolvimento, fake em memória), `defineMailTemplate` com registro validado na subida, layout responsivo com estilos em linha e gêmeo em texto puro, lista de supressão, cabeçalhos de descadastro e um `Mailer` que enfileira o envio pelo `kit-queue`. Sem texto de produto: modelos, marca e idioma são de quem consome.
 
 ## Provedor
 
@@ -9,10 +9,12 @@ interface MailProvider {
   name: string;
   send(message: MailMessage): Promise<SendResult>;
 }
-// MailMessage: { to, from, subject, html, text, replyTo?, headers?, tags?, attachments?, idempotencyKey? }
+// MailMessage: { to, from, subject, html, text, replyTo?, headers?, tags?, attachments?, idempotencyKey?, template? }
+// opcional: assertTemplates(keys), chamado pelo createMailer na subida
 ```
 
 - `createResendProvider({ apiKey, baseUrl?, fetch?, timeoutMs? })`: `fetch` puro, qualquer API compatível com Resend. `idempotencyKey` vira o cabeçalho `idempotency-key`, `tags` viram `[{ name, value }]`.
+- `createHubspotTransactionalProvider({ accessToken, emailIds?, envelopeEmailId?, apiVersion?, sendIdNamespace?, omitFrom?, baseUrl?, fetch?, timeoutMs? })`: trocar `createResendProvider` por ele é a única mudança do app (modelos, fila, supressão e descadastro iguais). O HubSpot só envia e-mail transacional já publicado no portal: `emailIds` liga a chave do modelo ao id (as props viram `customProperties`, lidas como `{{ custom.nome }}`; o layout é o do HubSpot) e `envelopeEmailId` usa um e-mail único que imprime `{{ custom.subject }}` e o corpo do kit (`html` e `text`; conferir no portal se o corpo precisa de `|safe`). Modelo sem id: o `createMailer` recusa na subida. Props têm de ser planas (texto, número, booleano, data), senão `hubspot_prop_not_flat`. Anexo: erro permanente `hubspot_attachments_unsupported`. Vários destinatários viram um envio cada. `idempotencyKey` vira o `sendId` (UUID estável por chave e destinatário; a deduplicação do HubSpot é permanente por portal, então ambientes que dividem o portal usam `sendIdNamespace` distinto). `tags` e `headers` não existem no HubSpot; o link de descadastro vai em `{{ custom.unsubscribe_url }}`. `contactProperties` vai sempre vazio. Erros dizem o conserto (403 `MISSING_SCOPES`: escopo `transactional-email` e complemento de e-mail transacional; 401: token). O resultado do envio é assíncrono (`statusId` vira o `id`).
 - `createDevProvider({ smtp: "localhost:1025", outboxDir? })`: TCP do Bun, sem dependência, só aceita host de loopback; com `outboxDir` guarda `.html`, `.txt` e `.json` de cada mensagem. Sem nenhum dos dois falha na subida.
 - `createFakeMailProvider()`: guarda em `sent`, repete o resultado para a mesma chave de idempotência como um provedor real, `attempts` mostra cada chamada, `failNextWith` e `failAllWith` roteirizam falhas. A fake é obrigatória nos testes e nunca vai a ambiente publicado.
 
@@ -43,7 +45,7 @@ const receipt = defineMailTemplate<{ orderNumber: string; link: string }>({
 ## Enviar pela fila
 
 ```ts
-import { createMailer } from "@tropicalhubtech/kit-mail/queue";
+import { createMailer } from "@tropicalhub/kit-mail/queue";
 const mailer = createMailer({
   provider,
   from: "Shop <noreply@example.com>",
@@ -61,11 +63,15 @@ await mailer.enqueue(store, {
 });
 ```
 
-- O job `mail.send` roda na fila `mail` (laço e pool próprios), até 5 tentativas com recuo; a chave de idempotência do provedor é a do enqueue ou `mail.send:<id do job>`, estável entre tentativas.
+- O job `mail.send` roda na fila `mail` (laço e pool próprios), até 5 tentativas com recuo; a chave de idempotência do provedor é `mail.send:<id do job>`, estável entre tentativas (a chave passada ao `enqueue` só deduplica o job na fila).
 - **Limpeza do payload:** o job é `sensitivePayload`; as props (um código de login, um link de redefinição) ficam enquanto uma nova tentativa pode precisar delas e são apagadas quando o e-mail sai ou morre. Um job morto não pode ser reenviado por operador, porque o conteúdo já foi apagado; enfileire de novo.
 - Endereço inválido, duplicado ou do domínio reservado `.invalid` (conta anonimizada) é descartado; sem destinatário usável o job termina como `skipped`, não como falha.
 - Modelo `optOut`: consulta `suppression.isSuppressed(address, { template, category })`, leva um destinatário por job (o link de descadastro é pessoal) e os cabeçalhos `List-Unsubscribe` e `List-Unsubscribe-Post` a partir de `unsubscribeUrl` (https obrigatório). `createUnsubscribeSigner(secret)` assina e verifica o token (HMAC-SHA256, não expira); a página e a tabela de supressão são do projeto. `createMemorySuppressionList()` serve aos testes.
-- `onOutcome` recebe o resultado tipado: `sent` (com `id` e provedor), `skipped` (`no_deliverable_recipient` ou `suppressed`), `retrying` ou `dead`. `mailer.deliver(payload, key)` roda a entrega sem fila, para testes e scripts.
+- `onOutcome` recebe o resultado tipado: `succeeded` (com `result.status` igual a `sent`, com `id` e provedor, ou `skipped`, com `no_deliverable_recipient` ou `suppressed`), `retrying` ou `dead`. `mailer.deliver(payload, key)` roda a entrega sem fila, para testes e scripts.
+
+## Para agentes de IA
+
+O pacote leva a própria skill de agente em `skills/tropicalhub-kit-mail/SKILL.md` (com `references/`), além de `llms.txt`, `llms-full.txt` e este `AGENTS.md`. Instale as skills de todos os pacotes `@tropicalhub` presentes no `node_modules` com `bunx @tropicalhub/skills install`: o comando copia a pasta `skills/` de cada pacote instalado para o diretório de skills do agente. Sem o comando, aponte o agente para `node_modules/@tropicalhub/kit-mail/llms-full.txt`. A skill traz o modelo mental, o setup mínimo, os padrões certos, as armadilhas e como testar com o fake.
 
 ## A segunda feature
 
@@ -75,12 +81,13 @@ Outro e-mail é outro `defineMailTemplate` na lista `templates`; outro fornecedo
 
 <!-- exports:start (generated by `bun run docs:agents`, do not edit) -->
 
-### `@tropicalhubtech/kit-mail`
+### `@tropicalhub/kit-mail`
 
 - `function bareAddress(address: string): string`: The bare address inside `"Name <a@b>"`.
 - `function classifyHttpStatus(status: number):`: HTTP status to retry decision, shared by HTTP providers.
 - `function createDevProvider(options: DevProviderOptions): MailProvider`: Development driver: nothing leaves the machine.
 - `function createFakeMailProvider(): FakeMailProvider`: Test driver: keeps every message in memory, never touches the network.
+- `function createHubspotTransactionalProvider(`: HubSpot transactional single-send through `fetch`: no SDK.
 - `function createMailRegistry(templates: readonly MailTemplate<never>[]): MailRegistry`: The templates a process can send.
 - `function createMemorySuppressionList(): SuppressionList &`: An in-memory list for tests.
 - `function createResendProvider(options: ResendOptions): MailProvider`: Resend (and any Resend-compatible API) through `fetch`: no SDK.
@@ -90,6 +97,7 @@ Outro e-mail é outro `defineMailTemplate` na lista `templates`; outro fornecedo
 - `interface DevProviderOptions`
 - `function escapeHtml(value: string): string`
 - `interface FakeMailProvider extends MailProvider`
+- `interface HubspotTransactionalOptions`
 - `function isPlausibleAddress(address: string): boolean`: A deliberately small check (one `@`, a dot in the domain, no spaces or angle brackets): the provider has the final say.
 - `type MailBlock`
 - `class MailDeclarationError extends Error`: A wrong declaration, found at boot.
@@ -120,7 +128,7 @@ Outro e-mail é outro `defineMailTemplate` na lista `templates`; outro fornecedo
 - `function unsubscribeHeaders(`: The two headers for one-click unsubscribe.
 - `interface UnsubscribeSigner`
 
-### `@tropicalhubtech/kit-mail/queue`
+### `@tropicalhub/kit-mail/queue`
 
 - `function createMailer(options: MailerOptions): Mailer`
 - `interface Mailer`

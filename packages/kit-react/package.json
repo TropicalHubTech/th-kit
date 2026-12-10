@@ -1,20 +1,31 @@
 {
-  "name": "@tropicalhubtech/kit-react",
-  "version": "0.1.1",
+  "name": "@tropicalhub/kit-react",
+  "version": "0.1.3",
   "description": "React hooks over the kit realtime client.",
-  "license": "UNLICENSED",
+  "keywords": [
+    "hooks",
+    "react",
+    "realtime",
+    "tropicalhub",
+    "websocket"
+  ],
+  "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@github.com/TropicalHubTech/th-kit.git",
+    "url": "git+https://github.com/TropicalHubTech/th-kit.git",
     "directory": "packages/kit-react"
   },
   "files": [
     "dist",
     "src",
     "!src/**/*.test.ts",
+    "!src/**/*.test.tsx",
     "AGENTS.md",
     "llms.txt",
-    "llms-full.txt"
+    "llms-full.txt",
+    "skills",
+    "README.md",
+    "LICENSE"
   ],
   "type": "module",
   "sideEffects": false,
@@ -27,12 +38,12 @@
     "./package.json": "./package.json"
   },
   "publishConfig": {
-    "access": "restricted",
-    "registry": "https://npm.pkg.github.com"
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   },
   "dependencies": {
-    "@tropicalhubtech/kit-realtime": "workspace:*",
-    "@tropicalhubtech/kit-realtime-client": "workspace:*"
+    "@tropicalhub/kit-realtime": "workspace:*",
+    "@tropicalhub/kit-realtime-client": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19"

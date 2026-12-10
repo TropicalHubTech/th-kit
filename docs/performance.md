@@ -65,7 +65,7 @@ Método: `scripts/bench/ai.ts` aquece o JIT, repete cada operação muitas vezes
 
 ## Rodada 0.2.0 (correção das 18 lacunas da adoção)
 
-Antes e depois no mesmo computador, com carga de fundo alheia (contêineres da Meigana ligados, carga média cerca de 4). Fila (`bench:queue`): 1 worker 1.357 para 1.650 jobs/s, 4 workers 4.148 para 4.468, 16 workers 5.564 para 5.140 (variação de execução com o Postgres dividindo os 12 núcleos; p99 igual ou menor). Hub (`bench`): rajada de 2000 sockets 1.366.715 para 1.519.460 entregas/s, p99 31,4 para 27,6 ms; 50 eventos/s sem diferença; 20 sockets p99 menor. IA (`answer` completo, tempo constante): 6,3 a 6,7 µs na base anterior contra 6,8 a 7,5 µs depois (3 execuções de cada lado, mesma carga), acréscimo de cerca de 8%, abaixo do limite de 20% da rotina, vindo do `lockVersion` e do tipo genérico do histórico no caminho de montagem; a linha de 7,0 µs acima é a medida dessa rodada.
+Antes e depois no mesmo computador, com carga de fundo alheia (contêineres de outro projeto ligados, carga média cerca de 4). Fila (`bench:queue`): 1 worker 1.357 para 1.650 jobs/s, 4 workers 4.148 para 4.468, 16 workers 5.564 para 5.140 (variação de execução com o Postgres dividindo os 12 núcleos; p99 igual ou menor). Hub (`bench`): rajada de 2000 sockets 1.366.715 para 1.519.460 entregas/s, p99 31,4 para 27,6 ms; 50 eventos/s sem diferença; 20 sockets p99 menor. IA (`answer` completo, tempo constante): 6,3 a 6,7 µs na base anterior contra 6,8 a 7,5 µs depois (3 execuções de cada lado, mesma carga), acréscimo de cerca de 8%, abaixo do limite de 20% da rotina, vindo do `lockVersion` e do tipo genérico do histórico no caminho de montagem; a linha de 7,0 µs acima é a medida dessa rodada.
 
 ## Como reproduzir
 

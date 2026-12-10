@@ -216,7 +216,7 @@ export function buildAgentDocs(root: string): Map<string, string> {
       );
   files.set(
     "llms.txt",
-    `# th-kit\n\n> Bases declarativas da Tropical Hub em Bun puro: fila de jobs sobre Postgres, e-mail com modelos declarados, IA com ferramentas e MCP, tempo real por WebSocket, SDK de cliente para web e celular. Pacotes \`@tropicalhubtech/*\`. Regras fixas: a feature é uma declaração; núcleo sem framework e sem dependência; fake obrigatória por provedor; serviço externo só no worker; erro de declaração diz o conserto.\n\n## Pacotes\n\n${index.join("\n")}\n\n## Documentação\n\n${docs.map((name) => `- [docs/${name}](docs/${name})`).join("\n")}\n- [Tudo concatenado](llms-full.txt)\n`,
+    `# th-kit\n\n> Bases declarativas da Tropical Hub em Bun puro: fila de jobs sobre Postgres, e-mail com modelos declarados, IA com ferramentas e MCP, tempo real por WebSocket, SDK de cliente para web e celular. Pacotes \`@tropicalhub/*\`. Regras fixas: a feature é uma declaração; núcleo sem framework e sem dependência; fake obrigatória por provedor; serviço externo só no worker; erro de declaração diz o conserto.\n\n## Pacotes\n\n${index.join("\n")}\n\n## Documentação\n\n${docs.map((name) => `- [docs/${name}](docs/${name})`).join("\n")}\n- [Tudo concatenado](llms-full.txt)\n`,
   );
   files.set("llms-full.txt", `${full.join("\n")}\n`);
   return files;

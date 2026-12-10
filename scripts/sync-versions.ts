@@ -1,5 +1,5 @@
 // After `changeset version`, keep the `workspace:*` ranges and the generated agent docs in step with the new versions.
-// Workspace ranges are resolved to real versions by `bun publish`, so there is nothing to rewrite in package.json;
+// Workspace ranges are resolved to real versions by `bun pm pack`, so there is nothing to rewrite in package.json;
 // this script only fails loudly if a package still points at a version that does not exist in the workspace.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

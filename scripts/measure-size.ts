@@ -73,14 +73,20 @@ export const budgets: Budget[] = [
     name: "kit-mail (server)",
     entry: "packages/kit-mail/dist/index.js",
     target: "bun",
-    maxGzipBytes: 6_200,
+    maxGzipBytes: 7_100, // +900 B: the HubSpot transactional provider (5.7 KB before, 7.0 KB now)
   },
   {
     name: "kit-mail/queue (server)",
     entry: "packages/kit-mail/dist/queue.js",
     target: "bun",
     maxGzipBytes: 2_200,
-    external: ["@tropicalhubtech/kit-queue"],
+    external: ["@tropicalhub/kit-queue"],
+  },
+  {
+    name: "skills (th-skills CLI)",
+    entry: "packages/skills/dist/cli.js",
+    target: "bun",
+    maxGzipBytes: 8_700,
   },
 ];
 

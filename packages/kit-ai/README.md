@@ -1,0 +1,298 @@
+<div align="center">
+
+# 🤖 @tropicalhub/kit-ai
+
+**Declare an AI assistant. The kit brings the loop, the cost ceiling and the defenses.**
+
+[![npm version](https://img.shields.io/npm/v/@tropicalhub/kit-ai?color=cb3837&logo=npm)](https://www.npmjs.com/package/@tropicalhub/kit-ai)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://opensource.org/licenses/MIT)
+[![TypeScript](https://img.shields.io/badge/TypeScript-ready-3178c6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Bun](https://img.shields.io/badge/Bun-native-f9f1e1?logo=bun&logoColor=black)](https://bun.sh)
+
+</div>
+
+---
+
+## ✨ Why
+
+- 📝 **An assistant is a declaration.** Persona, tools, answer shape and limits are data. The loop, the screening and the order of the steps are the kit's code, never copied between features.
+- 💸 **Costs cannot run away.** Every paid call is reserved in a ledger before it is made and settled after. Monthly, per-scope and per-person ceilings hold even with concurrent workers.
+- 🛡️ **Text from users is data, never instructions.** Questions are wrapped in `<user_message>`, tool results in `<tool_result>`, and the reply is checked for leaks, links and schema before it reaches anyone.
+- 🧪 **Test without a model.** A scriptable fake provider and a ready-made abuse suite prove the defenses for your own declaration.
+- 🔌 **Provider is swappable.** An OpenAI-dialect gateway over plain `fetch`, no SDK and no built-in model: you choose.
+
+## 📦 Install
+
+```bash
+bun add @tropicalhub/kit-ai
+# or
+npm install @tropicalhub/kit-ai
+pnpm add @tropicalhub/kit-ai
+```
+
+## 🚀 Quick start
+
+Declare a tool and an assistant, then answer one question against the fake provider (no key needed):
+
+```ts
+import {
+  answer,
+  askForTools,
+  createFakeProvider,
+  createMemoryLedger,
+  defineAssistant,
+  defineTool,
+  provisionAssistants,
+} from "@tropicalhub/kit-ai";
+
+const checkStock = defineTool<{ sku: string }, { name: string; inStock: boolean }>({
+  name: "check_stock",
+  description: "Tells whether an item is in stock.",
+  access: "public",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["sku"],
+    properties: { sku: { type: "string", minLength: 1, maxLength: 40 } },
+  },
+  outputSchema: {
+    type: "object",
+    required: ["name", "inStock"],
+    properties: { name: { type: "string" }, inStock: { type: "boolean" } },
+  },
+  async execute({ sku }) {
+    return { name: sku, inStock: sku === "hammer" };
+  },
+});
+
+const stockHelper = defineAssistant<{ reply: string }>({
+  key: "stock-helper",
+  schemaName: "stock_reply",
+  instructions:
+    "You are a concise helper for a tool shop. Tell people whether an item is in stock, using the tool.",
+  scopeRules: ["Only talk about stock."],
+  audience: "public",
+  tools: [{ tool: checkStock }],
+  output: {
+    schema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["reply"],
+      properties: { reply: { type: "string", maxLength: 300 } },
+    },
+    validate: (raw) => {
+      const value = JSON.parse(raw) as { reply: string };
+      return value.reply.trim() === "" ? { ok: false, reason: "empty" } : { ok: true, value };
+    },
+    forbidLinks: true,
+  },
+  limits: { maxSteps: 3, maxOutputTokens: 200, temperature: 0.2, historyLimit: 6 },
+  defaults: {
+    enabled: true,
+    monthlyCeilingUsdMicros: 5_000_000, // US$ 5.00 (money is in millionths of a dollar)
+    scopeCeilingUsdMicros: 500_000,
+    subjectHourlyLimit: 20,
+    subjectDailyLimit: 100,
+  },
+});
+
+const provider = createFakeProvider();
+const ledger = createMemoryLedger();
+await provisionAssistants(ledger, [stockHelper]); // call once per assistant at boot
+
+provider.script(askForTools({ name: "check_stock", input: { sku: "hammer" } }), {
+  reply: "Yes, the hammer is in stock.",
+});
+
+const result = await answer(
+  stockHelper,
+  { provider, ledger },
+  { reference: "msg:42", question: "Is the hammer in stock?", context: { principal: null } },
+);
+
+if (result.ok) console.log(result.value.reply, result.usage.costMicros, result.toolRuns);
+else console.log(result.code);
+```
+
+## 🧭 Core concepts
+
+### 🔁 One answer, one safe order
+
+`answer(assistant, deps, input)` always runs the same steps:
+
+`screen (free)` → `switch on?` → `preload tools` → `reserve cost` → `tool loop` → `settle` → `leak check` → `schema` → your `validate` → your `finalize`
+
+The result is `{ ok: true, value, usage, toolRuns }` or `{ ok: false, code }`:
+
+| `code`           | Meaning                                                                 |
+| ---------------- | ----------------------------------------------------------------------- |
+| `refused`        | The free screen stopped an attack before any paid call                  |
+| `disabled`       | The assistant's switch is off                                           |
+| `budget`         | The monthly or per-scope ceiling would be crossed                       |
+| `rate_limited`   | The person hit the hourly or daily limit                                |
+| `provider`       | The model call failed (never repeated: a repeat would be charged twice) |
+| `invalid_output` | The reply failed the leak check, the schema or your `validate`          |
+| `duplicate`      | The same `reference` was already answered                               |
+
+A failure is always a code. The model's text and technical messages never reach the person: map each code to a friendly sentence in your app.
+
+### 🎭 Declaring an assistant
+
+| Field                           | What it does                                                                                                       |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `key`                           | Unique key: ledger feature, admin switch, log field                                                                |
+| `instructions`, `scopeRules`    | Role, tone and what it never does. The kit adds its own defenses and a control code                                |
+| `audience`                      | `"public"` (no tool may need a principal) or `"authenticated"`                                                     |
+| `tools`                         | `[{ tool, preload?, onDemand? }]`: `preload` runs the tool before the first call and puts its result in the prompt |
+| `output`                        | `schema` for the reply, `validate` as the last wall, optional `finalize`, `forbidLinks`                            |
+| `limits`                        | `maxSteps`, `maxOutputTokens`, `temperature`, `historyLimit`                                                       |
+| `defaults`                      | First admin values: `enabled`, ceilings, per-person limits                                                         |
+| `screen`, `wrap`, `historyNote` | Optional: custom screening, user-text wrapping, history notes                                                      |
+
+`defineAssistant` refuses an incomplete or inconsistent declaration when the process starts (for example a public assistant using an authenticated tool).
+
+### 🔌 Providers
+
+```ts
+import { createGatewayProvider, loadAiProvider } from "@tropicalhub/kit-ai";
+
+// Explicit: any OpenAI-dialect /chat/completions endpoint, JSON-schema response format
+const gateway = createGatewayProvider({
+  apiKey: process.env.AI_GATEWAY_API_KEY ?? "",
+  url: "https://gateway.example.com/v1/chat/completions",
+  defaultModel: "your-model-id",
+  timeoutMs: 15_000,
+});
+
+// Or from the environment: AI_PROVIDER, AI_GATEWAY_API_KEY, AI_GATEWAY_URL, AI_MODEL
+const provider = loadAiProvider(process.env, process.env.NODE_ENV === "production");
+```
+
+`loadAiProvider` uses the fake in development when no key is set, and refuses `AI_PROVIDER=fake` in a deployed environment. A deployed environment without a key gets a provider whose every call fails friendly instead of stopping the process.
+
+### 💰 The cost ledger
+
+Money is **millionths of a US dollar** (integers). A call is reserved before it is made and settled with what it really cost, so a call in flight already counts against the ceilings.
+
+```ts
+import { createMemoryLedger, createPricing } from "@tropicalhub/kit-ai";
+
+const ledger = createMemoryLedger(); // tests and development (single process)
+
+const pricing = createPricing({
+  prices: {
+    "your-model-id": {
+      inputUsdMicrosPerMillionTokens: 300_000,
+      outputUsdMicrosPerMillionTokens: 1_500_000,
+    },
+  },
+});
+// pass it as `{ provider, ledger, pricing }` to `answer`
+```
+
+Unknown models are charged a conservative fallback price, and models named `fake/...` are free, so ceilings trip early instead of late.
+
+For production, use the Postgres ledger (schema in `sql/ai-ledger.sql`, idempotent, shipped in the package). Reservation runs under an advisory lock per feature key, so two workers never fight for the last cent:
+
+```ts
+import { SQL } from "bun";
+import { createPostgresLedger, fromBunSql } from "@tropicalhub/kit-ai/postgres";
+
+const sql = new SQL(process.env.DATABASE_URL ?? "");
+const ledger = createPostgresLedger(fromBunSql(sql), { monthTimeZone: "America/Sao_Paulo" });
+```
+
+The ledger also supports admin switches (`getSwitch`, `update` with an optimistic `expectedLockVersion`) and `detach` to clear the links of an erased person or conversation while keeping the cost.
+
+### 🧰 Tools and history
+
+Tools come from [`@tropicalhub/kit-tools`](https://www.npmjs.com/package/@tropicalhub/kit-tools), and this package re-exports `defineTool`, `createToolRegistry`, `runTool`, `isValid`, `checkSchema` and the related types, so an assistant file needs one import. Pass earlier turns with `history` and a conversation or person with `scope` and `subject`:
+
+```ts
+await answer(
+  stockHelper,
+  { provider, ledger },
+  {
+    reference: "msg:43",
+    question: "And the saw?",
+    history: [
+      { role: "user", text: "Is the hammer in stock?" },
+      { role: "assistant", text: "Yes, the hammer is in stock." },
+    ],
+    scope: "conversation:7",
+    subject: "user-1",
+    context: { principal: "user-1" },
+  },
+);
+```
+
+<details>
+<summary>🛡️ What the defenses do</summary>
+
+- The user's text always sits inside `<user_message>` and never in the system prompt. Tool results sit inside `<tool_result>` with `<` and `>` neutralized.
+- A paid call is never retried. A repeated `reference` calls the model once and then answers `duplicate`.
+- The reply is checked for the control code, for recitation of your rules and (with `forbidLinks`) for code or links, then against the schema and your `validate`.
+- Building blocks are exported if you need them: `createScreen`, `defaultScreen`, `wrapUserText`, `scrubPersonalData`, `containsCodeOrLink`, `createRecitationCheck` and more.
+
+</details>
+
+<details>
+<summary>📖 Entry points</summary>
+
+| Import                         | Contents                                                                                                                                                   |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@tropicalhub/kit-ai`          | `defineAssistant`, `answer`, `provisionAssistants`, providers, fake, pricing, memory ledger, `runToolLoop`, screen and prompt guards, re-exported tool API |
+| `@tropicalhub/kit-ai/postgres` | `createPostgresLedger`, `fromBunSql`                                                                                                                       |
+| `@tropicalhub/kit-ai/testing`  | `runAbuseSuite`, `DEFAULT_ATTACKS`                                                                                                                         |
+
+</details>
+
+## 🤝 Pairs well with
+
+- 🧰 [`@tropicalhub/kit-tools`](https://www.npmjs.com/package/@tropicalhub/kit-tools): the tool declaration this package runs.
+- 🔌 [`@tropicalhub/kit-mcp`](https://www.npmjs.com/package/@tropicalhub/kit-mcp): serve the same tools over MCP.
+- 📡 [`@tropicalhub/kit-realtime`](https://www.npmjs.com/package/@tropicalhub/kit-realtime): push the answer to the browser over WebSocket.
+- 📬 [`@tropicalhub/kit-queue`](https://www.npmjs.com/package/@tropicalhub/kit-queue): run answers as background jobs.
+
+## 🧪 Testing
+
+`createFakeProvider()` is deterministic: it answers from a script, or with the plainest value that fits the schema. It records every request in `calls`.
+
+```ts
+import { createFakeProvider, askForTools } from "@tropicalhub/kit-ai";
+
+const provider = createFakeProvider();
+provider.script(
+  askForTools({ name: "check_stock", input: { sku: "saw" } }), // the model asks for a tool
+  { reply: "Out of stock." }, // then answers
+);
+// provider.calls holds every request, in order
+```
+
+The abuse suite registers tests that prove your declaration's defenses: plain attacks cost nothing, a model that obeys an attack never reaches the caller, user text stays delimited, a failed call is friendly and not repeated, the same work never pays twice, and the ceiling holds under concurrency.
+
+```ts
+import { runAbuseSuite } from "@tropicalhub/kit-ai/testing";
+
+runAbuseSuite({
+  assistant: stockHelper,
+  normalText: "Is the hammer in stock?",
+  replyWith: (text) => ({ reply: text }),
+  context: { principal: null },
+  // ledger: () => yourPostgresLedger, // prove the ceiling on the real database
+});
+```
+
+## 🤖 For AI agents
+
+This package ships an agent skill (`tropicalhub-kit-ai`) that teaches Claude Code, Cursor, Codex and other coding agents how to use it correctly: the declarative model, a setup that compiles, the common patterns, the pitfalls and how to test. Install it into your agent with:
+
+```bash
+bunx @tropicalhub/skills install
+```
+
+The command copies the skills of every installed `@tropicalhub/*` package from `node_modules` into the skills folder of your agent. The package also ships `llms.txt`, `llms-full.txt` and an `AGENTS.md` with the full reference, generated from the code.
+
+## 📄 License
+
+MIT © Tropical Hub

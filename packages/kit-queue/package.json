@@ -1,21 +1,34 @@
 {
-  "name": "@tropicalhubtech/kit-queue",
-  "version": "0.2.0",
+  "name": "@tropicalhub/kit-queue",
+  "version": "0.2.3",
   "description": "Declarative Postgres job queue: defineJob registry, SKIP LOCKED claim, leases, retry with backoff, per-queue pools, recurring jobs, in-memory fake and conformance suite.",
-  "license": "UNLICENSED",
+  "keywords": [
+    "bun",
+    "cron",
+    "jobs",
+    "postgres",
+    "queue",
+    "tropicalhub",
+    "worker"
+  ],
+  "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@github.com/TropicalHubTech/th-kit.git",
+    "url": "git+https://github.com/TropicalHubTech/th-kit.git",
     "directory": "packages/kit-queue"
   },
   "files": [
     "dist",
     "src",
     "!src/**/*.test.ts",
+    "!src/**/*.test.tsx",
+    "skills",
     "AGENTS.md",
     "llms.txt",
     "llms-full.txt",
-    "sql"
+    "sql",
+    "README.md",
+    "LICENSE"
   ],
   "type": "module",
   "sideEffects": false,
@@ -38,7 +51,7 @@
     "./package.json": "./package.json"
   },
   "publishConfig": {
-    "access": "restricted",
-    "registry": "https://npm.pkg.github.com"
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   }
 }

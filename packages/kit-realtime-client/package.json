@@ -1,20 +1,31 @@
 {
-  "name": "@tropicalhubtech/kit-realtime-client",
-  "version": "0.1.1",
+  "name": "@tropicalhub/kit-realtime-client",
+  "version": "0.1.3",
   "description": "Framework-free realtime client: one socket, reconnect with backoff, resume, polling fallback, fakes.",
-  "license": "UNLICENSED",
+  "keywords": [
+    "client",
+    "realtime",
+    "reconnect",
+    "tropicalhub",
+    "websocket"
+  ],
+  "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@github.com/TropicalHubTech/th-kit.git",
+    "url": "git+https://github.com/TropicalHubTech/th-kit.git",
     "directory": "packages/kit-realtime-client"
   },
   "files": [
     "dist",
     "src",
     "!src/**/*.test.ts",
+    "!src/**/*.test.tsx",
     "AGENTS.md",
     "llms.txt",
-    "llms-full.txt"
+    "llms-full.txt",
+    "skills",
+    "README.md",
+    "LICENSE"
   ],
   "type": "module",
   "sideEffects": false,
@@ -32,10 +43,10 @@
     "./package.json": "./package.json"
   },
   "publishConfig": {
-    "access": "restricted",
-    "registry": "https://npm.pkg.github.com"
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   },
   "dependencies": {
-    "@tropicalhubtech/kit-realtime": "workspace:*"
+    "@tropicalhub/kit-realtime": "workspace:*"
   }
 }

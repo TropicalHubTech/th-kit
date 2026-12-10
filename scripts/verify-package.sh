@@ -16,33 +16,43 @@ mkdir -p "$work/consumer" && cd "$work/consumer"
 bun -e '
 import { readdirSync } from "node:fs";
 const dir = process.argv[1];
-const files = Object.fromEntries(readdirSync(dir).map((file) => [`@tropicalhubtech/${file.replace(/^tropicalhubtech-/, "").replace(/-\d.*$/, "")}`, `file:${dir}/${file}`]));
+const files = Object.fromEntries(readdirSync(dir).map((file) => [`@tropicalhub/${file.replace(/^tropicalhub-/, "").replace(/-\d.*$/, "")}`, `file:${dir}/${file}`]));
 await Bun.write("package.json", JSON.stringify({ name: "consumer", type: "module", private: true, dependencies: files, overrides: files }));
 ' "$work/tarballs"
 bun install >/dev/null
 cat > check.ts <<'TS'
-import { defineTool } from "@tropicalhubtech/kit-tools";
-import { defineAssistant } from "@tropicalhubtech/kit-ai";
-import { createMcpServer } from "@tropicalhubtech/kit-mcp";
-import { createChannelRegistry } from "@tropicalhubtech/kit-realtime";
-import { defineChannelFormat } from "@tropicalhubtech/kit-realtime/protocol";
-import { createRealtimeClient } from "@tropicalhubtech/kit-realtime-client";
-import { RealtimeProvider } from "@tropicalhubtech/kit-react";
-import { defineJob } from "@tropicalhubtech/kit-queue";
-import { createPostgresDriver } from "@tropicalhubtech/kit-queue/postgres";
-import { defineMailTemplate } from "@tropicalhubtech/kit-mail";
-import { createMailer } from "@tropicalhubtech/kit-mail/queue";
-for (const value of [defineTool, defineAssistant, createMcpServer, createChannelRegistry, defineChannelFormat, createRealtimeClient, RealtimeProvider, defineJob, createPostgresDriver, defineMailTemplate, createMailer]) {
+import { defineTool } from "@tropicalhub/kit-tools";
+import { defineAssistant } from "@tropicalhub/kit-ai";
+import { createMcpServer } from "@tropicalhub/kit-mcp";
+import { createChannelRegistry } from "@tropicalhub/kit-realtime";
+import { defineChannelFormat } from "@tropicalhub/kit-realtime/protocol";
+import { createRealtimeClient } from "@tropicalhub/kit-realtime-client";
+import { RealtimeProvider } from "@tropicalhub/kit-react";
+import { defineJob } from "@tropicalhub/kit-queue";
+import { createPostgresDriver } from "@tropicalhub/kit-queue/postgres";
+import { defineMailTemplate, createHubspotTransactionalProvider } from "@tropicalhub/kit-mail";
+import { createMailer } from "@tropicalhub/kit-mail/queue";
+for (const value of [defineTool, defineAssistant, createMcpServer, createChannelRegistry, defineChannelFormat, createRealtimeClient, RealtimeProvider, defineJob, createPostgresDriver, defineMailTemplate, createHubspotTransactionalProvider, createMailer]) {
   if (typeof value !== "function") throw new Error("export missing");
 }
 console.log("verify-package: all exports resolve from the tarballs");
 TS
 bun check.ts
-for pkg in kit-ai kit-realtime kit-tools kit-mcp kit-react kit-realtime-client kit-queue kit-mail; do
-  test -f "node_modules/@tropicalhubtech/$pkg/AGENTS.md" || { echo "missing AGENTS.md in $pkg"; exit 1; }
-  test -f "node_modules/@tropicalhubtech/$pkg/llms.txt" || { echo "missing llms.txt in $pkg"; exit 1; }
+for pkg in kit-ai kit-realtime kit-tools kit-mcp kit-react kit-realtime-client kit-queue kit-mail skills; do
+  test -f "node_modules/@tropicalhub/$pkg/AGENTS.md" || { echo "missing AGENTS.md in $pkg"; exit 1; }
+  test -f "node_modules/@tropicalhub/$pkg/llms.txt" || { echo "missing llms.txt in $pkg"; exit 1; }
+  test -f "node_modules/@tropicalhub/$pkg/LICENSE" || { echo "missing LICENSE in $pkg"; exit 1; }
+  test -f "node_modules/@tropicalhub/$pkg/README.md" || { echo "missing README.md in $pkg"; exit 1; }
 done
-test -f node_modules/@tropicalhubtech/kit-ai/sql/ai-ledger.sql
-test -f node_modules/@tropicalhubtech/kit-realtime/sql/realtime-outbox.sql
-test -f node_modules/@tropicalhubtech/kit-queue/sql/queue.sql
+test -f node_modules/@tropicalhub/kit-ai/sql/ai-ledger.sql
+test -f node_modules/@tropicalhub/kit-realtime/sql/realtime-outbox.sql
+test -f node_modules/@tropicalhub/kit-queue/sql/queue.sql
+# The CLI runs from the tarball under Node and Bun against a node_modules fixture (a skill inside a scoped package).
+fixture="$work/fixture"
+mkdir -p "$fixture/node_modules/@tropicalhub/demo/skills/demo-skill"
+printf '{"name":"fixture","private":true}\n' > "$fixture/package.json"
+printf '{"name":"@tropicalhub/demo","version":"1.0.0"}\n' > "$fixture/node_modules/@tropicalhub/demo/package.json"
+printf -- '---\nname: demo-skill\ndescription: Use when verifying the th-skills tarball.\n---\n\nBody.\n' > "$fixture/node_modules/@tropicalhub/demo/skills/demo-skill/SKILL.md"
+cli="$work/consumer/node_modules/@tropicalhub/skills/dist/cli.js"
+(cd "$fixture" && node "$cli" install >/dev/null && test -f .claude/skills/demo-skill/.th-skills.json && node "$cli" check >/dev/null && bun "$cli" check >/dev/null)
 echo "verify-package: ok"

@@ -44,6 +44,34 @@ describe("history turns carry typed extra data", () => {
   });
 });
 
+describe("historyLimit bounds how many past turns are sent", () => {
+  const history: HistoryTurn[] = [
+    { role: "user", text: "first" },
+    { role: "assistant", text: "second" },
+    { role: "user", text: "third" },
+  ];
+  const messagesFor = (historyLimit: number) =>
+    buildPrompt({
+      instructions: "i",
+      hasTools: false,
+      canary: "c",
+      sections: [],
+      history,
+      historyLimit,
+      question: "now",
+    }).messages;
+
+  test("0 sends no past turns, only the question", () => {
+    expect(messagesFor(0)).toHaveLength(1);
+  });
+
+  test("1 sends only the last past turn, a limit above the length sends all", () => {
+    expect(messagesFor(1).map((message) => message.role)).toEqual(["user", "user"]);
+    expect(messagesFor(1)[0]?.content).toContain("third");
+    expect(messagesFor(10)).toHaveLength(4);
+  });
+});
+
 describe("scrubPersonalData customisation", () => {
   test("replacement text and extra patterns; defaults unchanged", () => {
     expect(scrubPersonalData("a@b.co")).toBe("[removed]");

@@ -8,6 +8,7 @@ export {
   type MailLayoutInput,
   type MailTheme,
 } from "./layout.ts";
+export { createHubspotTransactionalProvider, type HubspotTransactionalOptions } from "./hubspot.ts";
 export { createResendProvider, type ResendOptions } from "./resend.ts";
 export {
   createDevProvider,

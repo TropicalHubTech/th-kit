@@ -1,6 +1,6 @@
 # Arquitetura
 
-O kit extrai da Meigana só o que já provou a segunda aparição: a feature é uma declaração, o que não muda entre duas features mora aqui uma vez. Regra completa na skill `th-capacidades-base`.
+O kit só recebe o que já provou a segunda aparição em produção: a feature é uma declaração, e o que não muda entre duas features mora aqui uma vez.
 
 ```mermaid
 flowchart LR

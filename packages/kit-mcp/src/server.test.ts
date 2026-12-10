@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { createToolRegistry, defineTool, type ToolContext } from "@tropicalhubtech/kit-tools";
+import { createToolRegistry, defineTool, type ToolContext } from "@tropicalhub/kit-tools";
 import { serveMcp } from "./server.ts";
 import { createMcpTestClient } from "./testing.ts";
 import { MODERN_VERSION } from "./protocol.ts";

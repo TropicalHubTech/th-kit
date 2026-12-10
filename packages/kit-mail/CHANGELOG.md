@@ -1,4 +1,35 @@
-# @tropicalhubtech/kit-mail
+# @tropicalhub/kit-mail
+
+## 0.3.2
+
+### Patch Changes
+
+- more precise skills and docs
+- Updated dependencies
+  - @tropicalhub/kit-queue@0.2.3
+
+## 0.3.1
+
+### Patch Changes
+
+- Ship agent skills inside the package (`skills/<name>/SKILL.md`, installed by `bunx th-skills install` from `@tropicalhub/skills`) and add a "For AI agents" section to the README.
+- More precise skills: examples import modules without the `.ts` extension, show where each import comes from, and cover the test setup (DOM, shared fake clock, invalid output, replay).
+- Updated dependencies
+  - @tropicalhub/kit-queue@0.2.2
+
+## 0.3.0
+
+### Minor Changes
+
+- Add `createHubspotTransactionalProvider`: send through HubSpot transactional email by changing only the provider passed to `createMailer`. Templates map to published HubSpot emails (`emailIds`, props become `customProperties`) or use one envelope email that prints the kit-rendered subject and body (`envelopeEmailId`). `MailMessage` gains an optional `template` field and `MailProvider` an optional `assertTemplates` boot check, so a template without an email id fails at startup. Attachments are refused with a permanent error, several recipients become one send each, and `idempotencyKey` becomes a stable `sendId`.
+
+## 0.2.1
+
+### Patch Changes
+
+- New README and metadata
+- Updated dependencies
+  - @tropicalhub/kit-queue@0.2.1
 
 ## 0.2.0
 
@@ -14,4 +45,4 @@
 ### Patch Changes
 
 - Updated dependencies
-  - @tropicalhubtech/kit-queue@0.2.0
+  - @tropicalhub/kit-queue@0.2.0

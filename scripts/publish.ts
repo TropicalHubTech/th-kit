@@ -1,14 +1,16 @@
-// `bun run release`: publishes every workspace package whose version is not on the registry yet, then tags the release.
-// Why not `changeset publish`: it publishes through npm, which would ship `workspace:*` ranges as they are. `bun publish` resolves
-// them to the real versions (the same resolution `bun pm pack` and `bun run verify:package` check). Needs `NODE_AUTH_TOKEN`
-// (a token with `write:packages`; in CI, the workflow's GITHUB_TOKEN). `--dry-run` lists what would be published and publishes nothing.
+// `bun run release`: publishes every workspace package whose version is not on npm yet, then tags the release.
+// Why not `changeset publish`: it publishes the package directory as it is, which would ship `workspace:*` ranges. Here `bun pm pack`
+// resolves them to the real versions and `npm publish <tarball> --access public` uploads that exact tarball. It runs from a
+// maintainer machine already logged in to npm (`npm login`, member of the `@tropicalhub` org); no CI and no provenance (private repository).
+// `--dry-run` lists what would be published and publishes nothing.
 import { $ } from "bun";
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const REGISTRY = "https://npm.pkg.github.com";
+const REGISTRY = "https://registry.npmjs.org";
 const dryRun = process.argv.includes("--dry-run");
-const token = Bun.env.NODE_AUTH_TOKEN;
+const workDir = mkdtempSync(join(tmpdir(), "th-kit-release-"));
 const root = new URL("..", import.meta.url).pathname;
 
 interface Manifest {
@@ -18,9 +20,7 @@ interface Manifest {
 }
 
 async function isPublished(name: string, version: string): Promise<boolean> {
-  const response = await fetch(`${REGISTRY}/${name.replace("/", "%2f")}`, {
-    headers: token ? { authorization: `Bearer ${token}` } : {},
-  });
+  const response = await fetch(`${REGISTRY}/${name.replace("/", "%2f")}`);
   if (response.status === 404) return false;
   if (!response.ok) throw new Error(`registry answered ${response.status} for ${name}`);
   const packument = (await response.json()) as { versions?: Record<string, unknown> };
@@ -34,6 +34,9 @@ const packages = readdirSync(join(root, "packages")).map((dir) => ({
   ) as Manifest,
 }));
 
+const loggedInAs = dryRun
+  ? ""
+  : (await $`npm whoami --registry ${REGISTRY}`.nothrow().quiet().text()).trim();
 let published = 0;
 for (const { dir, manifest } of packages) {
   if (manifest.private) continue;
@@ -46,13 +49,15 @@ for (const { dir, manifest } of packages) {
     console.log(`would publish ${label}`);
     continue;
   }
-  if (!token) throw new Error("NODE_AUTH_TOKEN is not set: nothing can be published.");
-  await $`bun publish --access restricted --registry ${REGISTRY}`.cwd(dir);
+  if (!loggedInAs) throw new Error("not logged in to npm: run `npm login` first.");
+  const tarball = (await $`bun pm pack --destination ${workDir} --quiet`.cwd(dir).text()).trim();
+  await $`npm publish ${tarball} --access public --registry ${REGISTRY}`.cwd(dir);
   console.log(`New tag: ${label}`);
   published += 1;
 }
 // Tag what was published so changesets and humans can see the release in git (and the changesets action reads the "New tag:" lines).
 if (published > 0 && !dryRun) await $`bunx changeset tag`.cwd(root);
+rmSync(workDir, { recursive: true, force: true });
 console.log(
   dryRun ? "release dry run: nothing published" : `release: ${published} package(s) published`,
 );

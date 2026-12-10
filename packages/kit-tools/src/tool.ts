@@ -22,7 +22,7 @@ export interface ToolDefinition<Input = any, Output = any, Context extends ToolC
   access: ToolAccess;
   /** An object schema with `additionalProperties: false`. */
   inputSchema: JsonSchema;
-  /** Checked on what `execute` returns: a field the schema does not list never leaves the tool. */
+  /** Checked on what `execute` returns. With `additionalProperties: false` a field the schema does not list fails the call (`bad_output`) instead of leaving the tool. */
   outputSchema: JsonSchema;
   execute(input: Input, context: Context): Promise<Output>;
 }
