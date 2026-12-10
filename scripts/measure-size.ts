@@ -82,6 +82,12 @@ export const budgets: Budget[] = [
     maxGzipBytes: 2_200,
     external: ["@tropicalhub/kit-queue"],
   },
+  {
+    name: "skills (th-skills CLI)",
+    entry: "packages/skills/dist/cli.js",
+    target: "bun",
+    maxGzipBytes: 8_700,
+  },
 ];
 
 if (import.meta.main) {

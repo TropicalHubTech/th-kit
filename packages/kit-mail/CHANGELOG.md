@@ -1,5 +1,22 @@
 # @tropicalhub/kit-mail
 
+## 0.3.2
+
+### Patch Changes
+
+- more precise skills and docs
+- Updated dependencies
+  - @tropicalhub/kit-queue@0.2.3
+
+## 0.3.1
+
+### Patch Changes
+
+- Ship agent skills inside the package (`skills/<name>/SKILL.md`, installed by `bunx th-skills install` from `@tropicalhub/skills`) and add a "For AI agents" section to the README.
+- More precise skills: examples import modules without the `.ts` extension, show where each import comes from, and cover the test setup (DOM, shared fake clock, invalid output, replay).
+- Updated dependencies
+  - @tropicalhub/kit-queue@0.2.2
+
 ## 0.3.0
 
 ### Minor Changes

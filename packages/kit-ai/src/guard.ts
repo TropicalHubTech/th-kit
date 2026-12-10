@@ -126,7 +126,7 @@ export function buildPrompt<Data = unknown>(
   ].filter((part) => part !== null);
   const wrap = input.wrap ?? {};
   const past: ChatMessage[] = [];
-  for (const turn of input.history.slice(-input.historyLimit))
+  for (const turn of input.history.slice(Math.max(0, input.history.length - input.historyLimit)))
     past.push(
       turn.role === "user"
         ? { role: "user", content: wrapUserText(turn.text, wrap) }

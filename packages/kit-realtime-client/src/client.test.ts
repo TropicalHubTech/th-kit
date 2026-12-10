@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { defineChannelFormat, type EventMessage } from "@tropicalhubtech/kit-realtime/protocol";
+import { defineChannelFormat, type EventMessage } from "@tropicalhub/kit-realtime/protocol";
 import { subscribeTo, type Subscriber } from "./client.ts";
 import { createFakeRealtimeClient, createFakeSocketHarness } from "./testing.ts";
 

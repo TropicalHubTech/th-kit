@@ -38,7 +38,7 @@ for (const value of [defineTool, defineAssistant, createMcpServer, createChannel
 console.log("verify-package: all exports resolve from the tarballs");
 TS
 bun check.ts
-for pkg in kit-ai kit-realtime kit-tools kit-mcp kit-react kit-realtime-client kit-queue kit-mail; do
+for pkg in kit-ai kit-realtime kit-tools kit-mcp kit-react kit-realtime-client kit-queue kit-mail skills; do
   test -f "node_modules/@tropicalhub/$pkg/AGENTS.md" || { echo "missing AGENTS.md in $pkg"; exit 1; }
   test -f "node_modules/@tropicalhub/$pkg/llms.txt" || { echo "missing llms.txt in $pkg"; exit 1; }
   test -f "node_modules/@tropicalhub/$pkg/LICENSE" || { echo "missing LICENSE in $pkg"; exit 1; }
@@ -47,4 +47,12 @@ done
 test -f node_modules/@tropicalhub/kit-ai/sql/ai-ledger.sql
 test -f node_modules/@tropicalhub/kit-realtime/sql/realtime-outbox.sql
 test -f node_modules/@tropicalhub/kit-queue/sql/queue.sql
+# The CLI runs from the tarball under Node and Bun against a node_modules fixture (a skill inside a scoped package).
+fixture="$work/fixture"
+mkdir -p "$fixture/node_modules/@tropicalhub/demo/skills/demo-skill"
+printf '{"name":"fixture","private":true}\n' > "$fixture/package.json"
+printf '{"name":"@tropicalhub/demo","version":"1.0.0"}\n' > "$fixture/node_modules/@tropicalhub/demo/package.json"
+printf -- '---\nname: demo-skill\ndescription: Use when verifying the th-skills tarball.\n---\n\nBody.\n' > "$fixture/node_modules/@tropicalhub/demo/skills/demo-skill/SKILL.md"
+cli="$work/consumer/node_modules/@tropicalhub/skills/dist/cli.js"
+(cd "$fixture" && node "$cli" install >/dev/null && test -f .claude/skills/demo-skill/.th-skills.json && node "$cli" check >/dev/null && bun "$cli" check >/dev/null)
 echo "verify-package: ok"

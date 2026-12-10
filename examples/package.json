@@ -1,15 +1,15 @@
 {
-  "name": "@tropicalhubtech/kit-examples",
+  "name": "@tropicalhub/kit-examples",
   "private": true,
   "type": "module",
   "dependencies": {
-    "@tropicalhubtech/kit-ai": "workspace:*",
-    "@tropicalhubtech/kit-mail": "workspace:*",
-    "@tropicalhubtech/kit-mcp": "workspace:*",
-    "@tropicalhubtech/kit-queue": "workspace:*",
-    "@tropicalhubtech/kit-react": "workspace:*",
-    "@tropicalhubtech/kit-realtime": "workspace:*",
-    "@tropicalhubtech/kit-realtime-client": "workspace:*",
-    "@tropicalhubtech/kit-tools": "workspace:*"
+    "@tropicalhub/kit-ai": "workspace:*",
+    "@tropicalhub/kit-mail": "workspace:*",
+    "@tropicalhub/kit-mcp": "workspace:*",
+    "@tropicalhub/kit-queue": "workspace:*",
+    "@tropicalhub/kit-react": "workspace:*",
+    "@tropicalhub/kit-realtime": "workspace:*",
+    "@tropicalhub/kit-realtime-client": "workspace:*",
+    "@tropicalhub/kit-tools": "workspace:*"
   }
 }

@@ -22,7 +22,7 @@ Cada base nasceu em produção e só entra aqui depois de provar a segunda apari
 
 ```ts
 import { defineAssistant } from "@tropicalhub/kit-ai";
-import { checkStock } from "./stock-tool.ts";
+import { checkStock } from "./stock-tool";
 
 export const stockHelper = defineAssistant<{ reply: string }>({
   key: "stock-helper",

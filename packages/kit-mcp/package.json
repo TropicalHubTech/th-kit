@@ -1,20 +1,32 @@
 {
-  "name": "@tropicalhubtech/kit-mcp",
-  "version": "0.1.0",
+  "name": "@tropicalhub/kit-mcp",
+  "version": "0.1.2",
   "description": "MCP server over HTTP (Bun.serve) from the same tool registry the assistants use.",
-  "license": "UNLICENSED",
+  "keywords": [
+    "bun",
+    "mcp",
+    "model-context-protocol",
+    "server",
+    "tools",
+    "tropicalhub"
+  ],
+  "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@github.com/TropicalHubTech/th-kit.git",
+    "url": "git+https://github.com/TropicalHubTech/th-kit.git",
     "directory": "packages/kit-mcp"
   },
   "files": [
     "dist",
     "src",
     "!src/**/*.test.ts",
+    "!src/**/*.test.tsx",
     "AGENTS.md",
     "llms.txt",
-    "llms-full.txt"
+    "llms-full.txt",
+    "skills",
+    "README.md",
+    "LICENSE"
   ],
   "type": "module",
   "sideEffects": false,
@@ -32,10 +44,10 @@
     "./package.json": "./package.json"
   },
   "publishConfig": {
-    "access": "restricted",
-    "registry": "https://npm.pkg.github.com"
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   },
   "dependencies": {
-    "@tropicalhubtech/kit-tools": "workspace:*"
+    "@tropicalhub/kit-tools": "workspace:*"
   }
 }

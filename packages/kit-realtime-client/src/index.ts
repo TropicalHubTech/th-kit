@@ -10,4 +10,4 @@ export {
   type Subscriber,
   type TypedHandlers,
 } from "./client.ts";
-export type { EventMessage } from "@tropicalhubtech/kit-realtime/protocol";
+export type { EventMessage } from "@tropicalhub/kit-realtime/protocol";

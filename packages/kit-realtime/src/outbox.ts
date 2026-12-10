@@ -1,6 +1,6 @@
 // The outbox: whoever changes state writes the event here in the same transaction, so delivery never depends on a process being
 // up at that instant. The hub reads from it; it never writes. `createMemoryOutbox` (tests, development, benchmarks) and the
-// Postgres one (`@tropicalhubtech/kit-realtime/postgres`) implement the same interface.
+// Postgres one (`@tropicalhub/kit-realtime/postgres`) implement the same interface.
 
 export interface OutboxRow {
   /** Decimal string (a bigint does not fit a JSON number). */

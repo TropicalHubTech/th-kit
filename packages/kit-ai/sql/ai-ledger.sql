@@ -1,4 +1,4 @@
--- @tropicalhubtech/kit-ai cost ledger. Run once (idempotent). Money is millionths of a US dollar.
+-- @tropicalhub/kit-ai cost ledger. Run once (idempotent). Money is millionths of a US dollar.
 CREATE TABLE IF NOT EXISTS ai_features (
   key text PRIMARY KEY,
   enabled boolean NOT NULL DEFAULT true,

@@ -230,7 +230,7 @@ const mailer = createMailer({
   from: "Shop <noreply@example.com>",
   replyTo: "support@example.com",
   templates: [welcome],
-  onOutcome: (outcome) => console.log(outcome.status), // sent, skipped, retrying or dead
+  onOutcome: (outcome) => console.log(outcome.status), // succeeded (result.status: sent or skipped), retrying or dead
 });
 
 const worker = createWorker({
@@ -253,7 +253,7 @@ What the mailer does for you:
 
 - 🧐 `mailer.enqueue` validates the template and props right away, so a caller bug fails in the caller, not in the worker.
 - 🗑️ Invalid, duplicated or `.invalid`-domain addresses (anonymised accounts) are dropped. With no usable recipient the job ends as `skipped`, not as a failure.
-- 🔑 The provider idempotency key is the one you pass, or `mail.send:<job id>`, stable across attempts.
+- 🔑 The provider idempotency key is `mail.send:<job id>`, stable across attempts. The key you pass to `enqueue` only dedupes the job itself.
 - 🧹 The job is `sensitivePayload`: props are kept while a retry may need them and wiped when the mail goes out or dies. A dead mail cannot be resent by an operator because its content is gone. Enqueue it again.
 - 📎 Pass `attachments: [{ filename, contentType, content: Uint8Array }]` and the mailer handles the encoding.
 - 🧪 `mailer.deliver(payload, key)` runs a delivery without a queue, for tests and scripts.
@@ -261,21 +261,21 @@ What the mailer does for you:
 <details>
 <summary><b>⚙️ All mailer options</b></summary>
 
-| Option                     | Default       | Purpose                                                                                                     |
-| -------------------------- | ------------- | ----------------------------------------------------------------------------------------------------------- |
-| `provider`                 | required      | A `MailProvider`                                                                                            |
-| `from`                     | required      | `"Name <address>"` or a bare address                                                                        |
-| `replyTo`                  | none          | Reply-To address                                                                                            |
-| `templates`                | required      | The templates this process can send                                                                         |
-| `suppression`              | none          | A `SuppressionList` consulted for `optOut` templates                                                        |
-| `unsubscribeUrl`           | none          | Builds a recipient's personal link. Required if any template is `optOut`                                    |
-| `allowInsecureUnsubscribe` | `false`       | Accept an http link (local development and E2E only)                                                        |
-| `queue`                    | `"mail"`      | Queue name                                                                                                  |
-| `kind`                     | `"mail.send"` | Job kind                                                                                                    |
-| `attempts`                 | `5`           | Safe to repeat thanks to the stable idempotency key                                                         |
-| `backoff`                  | queue default | `{ baseMs, maxMs }`                                                                                         |
-| `timeoutMs`                | `30000`       | Per-attempt timeout                                                                                         |
-| `onOutcome`                | none          | `sent` (with `id` and provider), `skipped` (`no_deliverable_recipient` or `suppressed`), `retrying`, `dead` |
+| Option                     | Default       | Purpose                                                                                                                                       |
+| -------------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `provider`                 | required      | A `MailProvider`                                                                                                                              |
+| `from`                     | required      | `"Name <address>"` or a bare address                                                                                                          |
+| `replyTo`                  | none          | Reply-To address                                                                                                                              |
+| `templates`                | required      | The templates this process can send                                                                                                           |
+| `suppression`              | none          | A `SuppressionList` consulted for `optOut` templates                                                                                          |
+| `unsubscribeUrl`           | none          | Builds a recipient's personal link. Required if any template is `optOut`                                                                      |
+| `allowInsecureUnsubscribe` | `false`       | Accept an http link (local development and E2E only)                                                                                          |
+| `queue`                    | `"mail"`      | Queue name                                                                                                                                    |
+| `kind`                     | `"mail.send"` | Job kind                                                                                                                                      |
+| `attempts`                 | `5`           | Safe to repeat thanks to the stable idempotency key                                                                                           |
+| `backoff`                  | queue default | `{ baseMs, maxMs }`                                                                                                                           |
+| `timeoutMs`                | `30000`       | Per-attempt timeout                                                                                                                           |
+| `onOutcome`                | none          | `succeeded` (`result.status` `sent` with `id` and provider, or `skipped` with `no_deliverable_recipient` or `suppressed`), `retrying`, `dead` |
 
 </details>
 
@@ -357,6 +357,14 @@ Pair it with `createMemoryQueue` and `createFakeClock` from `@tropicalhub/kit-qu
 - 📡 [`@tropicalhub/kit-realtime`](https://www.npmjs.com/package/@tropicalhub/kit-realtime) to tell the browser when a mail went out.
 - 🤖 [`@tropicalhub/kit-ai`](https://www.npmjs.com/package/@tropicalhub/kit-ai) and 🛠️ [`@tropicalhub/kit-tools`](https://www.npmjs.com/package/@tropicalhub/kit-tools) for assistants that trigger mail.
 
-## 📄 License
+## 🤖 For AI agents
+
+This package ships its own agent skill, plus `llms.txt`, `llms-full.txt` and `AGENTS.md`, so coding agents (Claude Code, Cursor, Codex and others) can use it correctly. Install the skills of every `@tropicalhub` package found in your `node_modules`:
+
+```sh
+bunx @tropicalhub/skills install
+```
+
+The command copies the `skills/` folder of each installed package into your agent's skills directory. The skill for this package is `tropicalhub-kit-mail`; it covers setup, the right patterns, common pitfalls and how to test. Without the command, point the agent at `node_modules/@tropicalhub/kit-mail/llms-full.txt`.
 
 MIT © Tropical Hub

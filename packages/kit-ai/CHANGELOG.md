@@ -1,4 +1,29 @@
-# @tropicalhubtech/kit-ai
+# @tropicalhub/kit-ai
+
+## 0.2.3
+
+### Patch Changes
+
+- more precise skills
+- more precise skills and docs
+
+## 0.2.2
+
+### Patch Changes
+
+- Ship agent skills inside the package (`skills/<name>/SKILL.md`, installed by `bunx th-skills install` from `@tropicalhub/skills`) and add a "For AI agents" section to the README.
+- More precise skills: examples import modules without the `.ts` extension, show where each import comes from, and cover the test setup (DOM, shared fake clock, invalid output, replay).
+- `historyLimit: 0` now sends no past messages to the model; it used to send the whole history (`slice(-0)`). Other values behave as before.
+- Updated dependencies
+  - @tropicalhub/kit-tools@0.1.2
+
+## 0.2.1
+
+### Patch Changes
+
+- New README and metadata
+- Updated dependencies
+  - @tropicalhub/kit-tools@0.1.1
 
 ## 0.2.0
 
