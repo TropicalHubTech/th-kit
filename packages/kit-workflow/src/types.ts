@@ -142,6 +142,11 @@ export type EventPayload =
       by: string;
       inputPatch?: Record<string, unknown>;
     }
+  /**
+   * The run changed hands: `from` is the owner before (null when it had none), `to` the owner now (null releases it), `by` who asked.
+   * Accepted in any status; it never moves the stage, the status or the approvals.
+   */
+  | { type: "owner_changed"; from: string | null; to: string | null; by: string }
   /** An outside event (a reply, a webhook). `key` makes delivery idempotent; what it does is declared in the workflow. */
   | { type: "signal_received"; name: string; key: string; payload: unknown };
 
@@ -174,6 +179,8 @@ export interface WorkflowState<Input = unknown> {
   workflow: string;
   input: Input;
   version: string | undefined;
+  /** Who holds the run (an operator id the consumer chooses), or null. Changed only by `owner_changed`. */
+  owner: string | null;
   currentStage: string;
   status: RunStatus;
   /** The output of every completed stage still standing (a rework clears the ones it sends back over). */

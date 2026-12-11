@@ -45,6 +45,7 @@ export function applyEvent<Input>(
       workflow: event.workflow,
       input: event.input as Input,
       version: event.version,
+      owner: null,
       currentStage: (workflow.stages[0] as { name: string }).name,
       status: "running",
       outputs: {},
@@ -314,6 +315,14 @@ export function applyEvent<Input>(
       next.input = { ...(state.input as object), ...event.inputPatch } as Input;
       return next;
     }
+
+    case "owner_changed":
+      if (event.from !== state.owner)
+        throw new InvariantError(
+          `The owner is ${state.owner ?? "no one"}, not ${event.from ?? "no one"}. Read the state again before changing it.`,
+        );
+      next.owner = event.to;
+      return next;
 
     case "signal_received": {
       const dedupKey = `${event.name}:${event.key}`;

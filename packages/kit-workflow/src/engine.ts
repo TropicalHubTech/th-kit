@@ -15,6 +15,7 @@ import {
   GateNotOpenError,
   InvariantError,
   NotResumableError,
+  OwnerConflictError,
   VersionChangeNotAllowedError,
   RunAlreadyExistsError,
   RunNotFoundError,
@@ -80,6 +81,15 @@ export interface WorkflowEngine<Input = unknown> {
     runId: string,
     input: { version: string; by: string; inputPatch?: Record<string, unknown> },
   ): Promise<WorkflowState<Input>>;
+  /**
+   * Gives the run to `to` (null releases it), recording `owner_changed` with who asked. Any status. With `expectedOwner`, a
+   * different current owner throws `OwnerConflictError` and writes nothing (a claim is `expectedOwner: null`). Already held by `to`:
+   * nothing is written. Never runs or queues a step.
+   */
+  assign(
+    runId: string,
+    input: { to: string | null; by: string; expectedOwner?: string | null },
+  ): Promise<WorkflowState<Input>>;
   /** Records an outside event. The same `name` and `key` twice changes nothing (`duplicate: true`). */
   signal(
     runId: string,
@@ -100,6 +110,7 @@ const MAX_STEPS = 200;
 const DEFAULT_MAX_OUTPUT_TOKENS = 4096;
 const DEFAULT_TOOL_STEPS = 4;
 const SIGNAL_ATTEMPTS = 3;
+const OWNER_ATTEMPTS = 3;
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -839,6 +850,29 @@ export function createWorkflowEngine<Input = unknown>(
             ...(change.inputPatch ? { inputPatch: change.inputPatch } : {}),
           },
         ]);
+      }),
+
+    assign: (runId, input) =>
+      withLock(runId, async () => {
+        const isName = (value: unknown) => typeof value === "string" && value.trim() !== "";
+        if (!isName(input.by))
+          throw new InvariantError("`by` is required: say who changes the owner.");
+        if (input.to !== null && !isName(input.to))
+          throw new InvariantError("`to` is a name, or null to release the run.");
+        for (let attempt = 1; ; attempt++) {
+          const state = await load(runId);
+          if (input.expectedOwner !== undefined && input.expectedOwner !== state.owner)
+            throw new OwnerConflictError(state.owner);
+          if (input.to === state.owner) return state;
+          try {
+            return await commit(state, runId, [
+              { type: "owner_changed", from: state.owner, to: input.to, by: input.by },
+            ]);
+          } catch (error) {
+            // Another writer got in between: read the owner again and check the expectation again.
+            if (!(error instanceof ConcurrencyError) || attempt >= OWNER_ATTEMPTS) throw error;
+          }
+        }
       }),
 
     async signal(runId, signal) {

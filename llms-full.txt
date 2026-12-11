@@ -1015,6 +1015,7 @@ Com `outcomes`, o agente responde `{ outcome: "resolved", output }`, `{ outcome:
 - **Retry limitado:** falha de modelo, saída inválida, entrada recusada ou check reprovado é uma tentativa da mesma etapa; esgotadas (`maxStageAttempts`) vem `intervention_requested`. `maxReworkRounds` limita as voltas de um portão.
 - **Sinais:** `engine.signal(runId, { name, key, payload })` grava `signal_received`. Mesmo `name` e `key` valem uma vez (webhook repetido), com ou sem corrida. O efeito vem da declaração: `attach` (o contexto entra em `context.context` da próxima etapa agent e é consumido quando ela termina), `reopen` (volta a uma etapa agent ou check, limpa saídas e revoga portões do trecho), `invalidate` (revoga a aprovação do portão e o devolve a ele). Sinal nunca avança, nunca pula etapa e nunca desfaz ação já executada (nesse caso só fica no log). Depois de `done` ou `discarded` o sinal só é registrado.
 - **Versão do run:** o `version` do `start` fica no run. `engine.changeVersion(runId, { version, by, inputPatch })` grava `version_changed` (versão antiga, nova, quem pediu) e faz merge raso de `inputPatch` no input, validado pelo `input` do workflow antes de gravar. Só vale com o run pausado (`waiting_gate`, `waiting_decision`, `paused_budget`, `needs_intervention`); com passo possivelmente em curso (`running`) ou terminado, `VersionChangeNotAllowedError`. Nunca executa passo.
+- **Dono da execução:** `state.owner` (`string | null`, `null` ao começar) só muda pelo evento `owner_changed` (`from`, `to`, `by`), aceito em qualquer status e etapa (inclusive `done` e `discarded`) e que nunca mexe em etapa, status nem aprovações. `engine.assign(runId, { to, by, expectedOwner? })` grava o evento: `to: null` solta o dono; `to` igual ao dono atual não grava nada; `expectedOwner` diferente do dono atual lança `OwnerConflictError` (`owner_conflict`, com `currentOwner`) sem gravar (reivindicar é `expectedOwner: null`, e só uma de duas reivindicações simultâneas vence). Repete até 3 vezes em `ConcurrencyError`, relendo o dono. Nunca executa nem enfileira passo.
 - **Observação:** `engine.subscribe(listener)` recebe cada evento logo depois de gravado (para publicar em canal em tempo real); um ouvinte que lança nunca derruba a execução.
 
 ## Armazenamento
@@ -1093,6 +1094,7 @@ Erros dizem o conserto e levam `code` estável (`approval_required`, `gate_not_o
 - `function messagePreviewGate<Input`: A gate that previews a text: approve sends it as shown, edit replaces it, request_changes sends the run back with the instruction, reject discards.
 - `interface MessagePreviewRequest`: (a) A text that will go out as shown: the person can edit it and send it.
 - `class NotResumableError extends WorkflowError`
+- `class OwnerConflictError extends WorkflowError`: `assign` found another owner than the one the caller expected: someone else took the run first.
 - `function parseChoiceDecision(value: unknown, request: ChoiceRequest): Decision`
 - `function parseChoiceRequest(value: unknown): ChoiceRequest`
 - `function parseCriticalActionDecision(value: unknown): Decision`
