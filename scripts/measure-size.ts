@@ -86,7 +86,7 @@ export const budgets: Budget[] = [
     name: "kit-workflow (server)",
     entry: "packages/kit-workflow/dist/index.js",
     target: "bun",
-    maxGzipBytes: 11_700,
+    maxGzipBytes: 11_900,
     external: ["@tropicalhub/kit-ai", "@tropicalhub/kit-tools"],
   },
   {
@@ -100,7 +100,7 @@ export const budgets: Budget[] = [
     name: "kit-workflow/queue (server)",
     entry: "packages/kit-workflow/dist/queue.js",
     target: "bun",
-    maxGzipBytes: 1_000,
+    maxGzipBytes: 1_030,
     external: ["@tropicalhub/kit-ai", "@tropicalhub/kit-tools", "@tropicalhub/kit-queue"],
   },
   {

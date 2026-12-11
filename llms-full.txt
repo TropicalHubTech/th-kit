@@ -1004,7 +1004,7 @@ Each gate can declare the **request** (`request: { schema, build }`: what the pe
 
 ## Outcomes of an agent stage
 
-With `outcomes`, the agent answers `{ outcome: "resolved", output }`, `{ outcome: "needs_decision", request }` (a typed request; the run stays in `waiting_decision` until `engine.answer`, and the stage runs again with the answer in `state.answers`) or `{ outcome: "blocked_external", question, evidence, attempted }` (goes to the intervention queue with the question and what was tried, with no new attempt). Exhausting the attempts also goes to the queue, with `intervention.cause` and `intervention.history` (the attempts made). A `needs_decision` that does not recommend approving (`requireRecommendation`) is refused as an attempt, with the rule `not_recommended`.
+With `outcomes`, the agent answers `{ outcome: "resolved", output }`, `{ outcome: "needs_decision", request }` (a typed request; the run stays in `waiting_decision` until `engine.answer(runId, decision, { requestSeq })`, and the stage runs again with the answer in `state.answers`) or `{ outcome: "blocked_external", question, evidence, attempted }` (goes to the intervention queue with the question and what was tried, with no new attempt). Exhausting the attempts also goes to the queue, with `intervention.cause` and `intervention.history` (the attempts made). A `needs_decision` that does not recommend approving (`requireRecommendation`) is refused as an attempt, with the rule `not_recommended`, so no person is ever asked to approve it. The open question is `state.pendingDecision { stage, request, seq }`; `seq` is its identity. An answer is validated against the request (an existing option, one only unless `multiple`, the reason of a reject), must say who answered (`decidedBy`) and is recorded with it. Pass `requestSeq` so the first answer wins: a repeat throws `DecisionAlreadyAnsweredError` (`decision_already_answered`, with `answeredBy`), a question that is not the open one (or a run that waits for nothing) `DecisionNotOpenError` (`decision_not_open`), both without writing; two workers answering at once cannot both write.
 
 ## Rules the engine guarantees (the conformance suite proves them)
 
@@ -1025,7 +1025,7 @@ With `outcomes`, the agent answers `{ outcome: "resolved", output }`, `{ outcome
 
 ## In the background (`@tropicalhub/kit-workflow/queue`)
 
-Create the engine with `autoAdvance: false` and use `createWorkflowQueue({ engine, store })`: one job per step (`workflow.<key>.step`); `start`, `decide`, `resume` and `deliverSignal` write the event and enqueue the next step; a paused run does not occupy a job. `attempts: 1` by default (a step may pay for a model call); a run whose job died comes back with `queue.resume`.
+Create the engine with `autoAdvance: false` and use `createWorkflowQueue({ engine, store })`: one job per step (`workflow.<key>.step`); `start`, `decide`, `answer`, `resume` and `deliverSignal` write the event and enqueue the next step; a paused run does not occupy a job. `attempts: 1` by default (a step may pay for a model call); a run whose job died comes back with `queue.resume`. `queue.answer(runId, requestSeq, decision)` answers an agent's question (`state.pendingDecision.seq`) through the same rules as `engine.answer`, then enqueues the next step: a consumer that only enqueues needs nothing else. A repeated answer is refused with `DecisionAlreadyAnsweredError` but still enqueues the step if the first caller died between writing and enqueueing (the step job is idempotent per log position), and any worker, with its own engine over the same log, can run it.
 
 ## Testing
 
@@ -1072,8 +1072,10 @@ Errors tell you the fix and carry a stable `code` (`approval_required`, `gate_no
 - `function criticalActionGate<Input`: A gate for an action that is hard to undo.
 - `interface CriticalActionRequest`: (c) An action that is hard to undo: what it does, its impact, why, and what happens if it is refused.
 - `interface Decision`: A human decision.
+- `class DecisionAlreadyAnsweredError extends WorkflowError`: Someone answered this question first (first answer wins).
 - `class DecisionInvalidError extends WorkflowError`: The decision is incomplete (a rework needs its comment or instruction) or its edited output broke the gate's `validate` hook.
 - `class DecisionNotAllowedError extends WorkflowError`
+- `class DecisionNotOpenError extends WorkflowError`: The question is not open: the run is not waiting for an answer, or it waits for another question than the one named.
 - `interface DecisionSpec<R`: A typed question a person answers: the request and the answer both pass a schema, and the log keeps both.
 - `const DEFAULT_POLICY: WorkflowPolicy`
 - `function defineWorkflow<Input`: Declares a workflow and checks the declaration now: a wrong one throws with the fix, at boot instead of at the first run.

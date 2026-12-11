@@ -209,7 +209,7 @@ export function applyEvent<Input>(
       if (workflow.stage(event.stage).kind !== "agent")
         throw new InvariantError(`Stage "${event.stage}" is not an agent stage.`);
       next.status = "waiting_decision";
-      next.pendingDecision = { stage: event.stage, request: event.request };
+      next.pendingDecision = { stage: event.stage, request: event.request, seq: event.seq };
       return next;
     }
 

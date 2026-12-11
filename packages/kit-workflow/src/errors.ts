@@ -68,6 +68,32 @@ export class DecisionInvalidError extends WorkflowError {
   }
 }
 
+/** The question is not open: the run is not waiting for an answer, or it waits for another question than the one named. */
+export class DecisionNotOpenError extends WorkflowError {
+  constructor(
+    readonly status: string,
+    readonly requestSeq?: number,
+  ) {
+    super(
+      "decision_not_open",
+      `The run is not waiting for ${requestSeq === undefined ? "an answer" : `the answer to question ${requestSeq}`} (status: ${status}). Read the run's state, and answer the question it shows now.`,
+    );
+  }
+}
+
+/** Someone answered this question first (first answer wins). Nothing was written; read the run to see what it did next. */
+export class DecisionAlreadyAnsweredError extends WorkflowError {
+  constructor(
+    readonly requestSeq: number,
+    readonly answeredBy: string,
+  ) {
+    super(
+      "decision_already_answered",
+      `Question ${requestSeq} was already answered by ${answeredBy}; the first answer wins. Read the run's state to see how it went on.`,
+    );
+  }
+}
+
 export class NotResumableError extends WorkflowError {
   constructor(readonly status: string) {
     super(

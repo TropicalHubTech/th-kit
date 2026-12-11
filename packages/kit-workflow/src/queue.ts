@@ -8,7 +8,7 @@ import {
   type QueueStore,
   type EnqueueResult,
 } from "@tropicalhub/kit-queue";
-import { WorkflowDeclarationError } from "./errors.ts";
+import { DecisionAlreadyAnsweredError, WorkflowDeclarationError } from "./errors.ts";
 import type { SignalInput, WorkflowEngine } from "./engine.ts";
 import type { Decision, WorkflowState } from "./types.ts";
 
@@ -35,6 +35,13 @@ export interface WorkflowQueue {
   /** Records the start and enqueues the first step. */
   start(input: { runId: string; input: unknown; version?: string }): Promise<WorkflowState>;
   decide(runId: string, gate: string, decision: Decision): Promise<WorkflowState>;
+  /**
+   * Answers the question an agent stage asked (`state.pendingDecision`, named by its `seq`): validated against the typed request,
+   * recorded with who answered, then the next step is enqueued. The first answer wins: a repeat throws
+   * `DecisionAlreadyAnsweredError` (and still enqueues the step if the first caller died before doing it), a question that is not
+   * open `DecisionNotOpenError`.
+   */
+  answer(runId: string, requestSeq: number, decision: Decision): Promise<WorkflowState>;
   resume(
     runId: string,
     input: { by: string; extraBudgetUsdMicros?: number },
@@ -129,6 +136,14 @@ export function createWorkflowQueue(options: WorkflowQueueOptions): WorkflowQueu
     signalJob,
     start: async (input) => then(await engine.start(input)),
     decide: async (runId, gate, decision) => then(await engine.decide(runId, gate, decision)),
+    answer: async (runId, requestSeq, decision) => {
+      try {
+        return await then(await engine.answer(runId, decision, { requestSeq }));
+      } catch (error) {
+        if (error instanceof DecisionAlreadyAnsweredError) await kick(runId); // heals an answer written without its step
+        throw error;
+      }
+    },
     resume: async (runId, input) => {
       const state = await engine.resume(runId, input);
       await kick(runId, { fresh: true });
