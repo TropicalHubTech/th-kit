@@ -1,6 +1,6 @@
 # th-kit
 
-**Declare a feature. O kit entrega o resto.** Bases em Bun puro para fila de jobs, e-mail, IA com ferramentas, MCP e tempo real, com zero dependência nos núcleos, SDK de cliente e suítes de conformidade.
+**Declare a feature. O kit entrega o resto.** Bases em Bun puro para fila de jobs, e-mail, IA com ferramentas, fluxos agênticos com portões humanos, MCP e tempo real, com zero dependência nos núcleos, SDK de cliente e suítes de conformidade.
 
 Cada base nasceu em produção e só entra aqui depois de provar a segunda aparição. A feature é uma declaração; o que não muda entre duas features mora aqui, uma vez.
 
@@ -15,6 +15,7 @@ Cada base nasceu em produção e só entra aqui depois de provar a segunda apari
 | `@tropicalhub/kit-realtime-client` | cliente de navegador e Bun: reconexão com recuo, retomada, polling de reserva, tipagem por canal | 2,1 KB |
 | `@tropicalhub/kit-queue` | fila de jobs sobre Postgres: `defineJob`, reivindicação `SKIP LOCKED` em um comando, lease com batimento, recuo com jitter, pool por fila, recorrentes (cron ou intervalo) sem duplicar entre instâncias, driver em memória, suíte de conformidade | 7,4 KB (núcleo) + 2,5 KB (`/postgres`) |
 | `@tropicalhub/kit-mail` | provedores (Resend por HTTP, e-mail transacional do HubSpot, SMTP de desenvolvimento, fake), `defineMailTemplate`, layout responsivo com gêmeo em texto, supressão, descadastro e envio pela fila com limpeza do payload | 6,9 KB (núcleo) + 2,0 KB (`/queue`) |
+| `@tropicalhub/kit-workflow` | fluxo agêntico declarativo: etapas `agent`, `action`, `gate` e `check` em ordem fixa, estado por reducer sobre log append-only (memória e Postgres), portões humanos, orçamento, retry limitado com intervenção, sinais externos idempotentes, execução pela fila, suítes de conformidade | 8,0 KB (núcleo) + 1,0 KB (`/postgres`) + 0,8 KB (`/queue`) |
 | `@tropicalhub/kit-react` | `RealtimeProvider`, `useChannel`, `useRealtimeStatus` | 0,5 KB |
 
 
@@ -85,6 +86,20 @@ await createWorker({
 O job nasce na transação da mudança; o worker reivindica em lote com `SKIP LOCKED`, renova a lease, recua com jitter e solta o que sobrou ao desligar. O e-mail é um job: as props sensíveis (um link de redefinição) são apagadas quando ele sai. Testes: `createMemoryQueue`, `createFakeClock`, `createFakeMailProvider` e `runQueueConformance`.
 
 **Provedores de e-mail: comece com o Resend, migre para o HubSpot quando o cliente contratar o complemento.** Trocar `createResendProvider({ apiKey })` por `createHubspotTransactionalProvider({ accessToken, emailIds: { receipt: 4126643121 } })` é a única mudança: modelos, fila, supressão, descadastro e o código do app ficam iguais. O HubSpot envia um e-mail transacional já publicado no portal (tipo de assinatura "Transactional", só pela tela, com o escopo `transactional-email`), então a ponte é um mapa chave do modelo para id do e-mail, com as props como `{{ custom.nome }}`; o `createMailer` recusa na subida um modelo sem id. A diferença é de layout: no modo mapeado o visual é o modelo do HubSpot; no modo `envelopeEmailId` um único e-mail do HubSpot recebe o assunto e o corpo que o kit já renderizou. Anexo não é aceito (erro permanente claro), `tags` e cabeçalhos não existem, vários destinatários viram um envio cada, e a chave de idempotência vira o `sendId`. Passo a passo e limites no README do `kit-mail`.
+
+## Declare um fluxo com portão humano
+
+```ts
+import { actionStage, agentStage, createWorkflowEngine, defineWorkflow, gateStage } from "@tropicalhub/kit-workflow";
+
+const noteFlow = defineWorkflow({ key: "note_flow", stages: [
+  agentStage({ name: "draft", system: "Write a note.", input: { schema: parseInput, build }, output: { schema: parseNote } }),
+  gateStage({ name: "review", reviews: "draft", decisions: { approve: { to: "continue" }, request_changes: { goto: "draft", feedback: "instruction" } } }),
+  actionStage({ name: "send", requires: "review", perform: sendNote }),
+] });
+```
+
+O modelo vê só o pacote de entrada que a etapa monta; o portão pausa sem custo; a ação só roda depois da aprovação (o reducer e o executor conferem, cada um por conta própria); o estado é sempre `reduceEvents(log)`. Testes: `runWorkflowConformance` e `runEventStoreConformance`.
 
 ## MCP a partir da mesma ferramenta
 

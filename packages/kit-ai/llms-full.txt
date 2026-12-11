@@ -48,6 +48,7 @@ Ordem fixa: triagem grátis (`screen`) -> chave ligada -> ferramentas pré-carre
 - `createGatewayProvider({ apiKey, url, defaultModel })`: dialeto OpenAI com `json_schema`; sem modelo embutido (a escolha é sua). `loadAiProvider(env, isDeployed)` recusa a fake em ambiente publicado.
 - `createFakeProvider()`: roteirizável (`script`, `askForTools`), grava `calls`. Obrigatória nos testes.
 - Livro: `createMemoryLedger()` (teste e dev) ou `createPostgresLedger(fromBunSql(sql))` de `@tropicalhub/kit-ai/postgres`. Esquema em `sql/ai-ledger.sql` (idempotente). A reserva roda sob trava consultiva por chave: dois workers não disputam o último centavo. Fuso do mês: `monthTimeZone`.
+- `extractJsonObject(texto)`: o primeiro objeto JSON de uma resposta do modelo, com cerca de código e prosa em volta toleradas (lança se não houver). `runToolLoop({ onCall })` avisa cada chamada ao modelo com os próprios tokens e custo, para quem grava um log chamada a chamada (o `kit-workflow` faz isso).
 - Preço: `createPricing({ prices })`; modelo desconhecido paga o preço conservador; `fake/...` é grátis.
 
 ## Testar
@@ -116,6 +117,7 @@ Este pacote leva uma skill de agente em `skills/tropicalhub-kit-ai/` (`SKILL.md`
 - `interface DetachInput`: Who to forget: rows of a scope (a conversation) and/or of a subject (a person) lose that link, never their cost.
 - `function estimateLoopCostMicros(`: What the ledger reserves for an answer of up to `maxSteps` calls: each call's prompt may have grown by the tool results, so every later call is estimated with room for `MAX_TOOL_CALLS_PER_STEP` full-size results.
 - `const estimateTokens`
+- `function extractJsonObject(text: string): unknown`: Reads the first complete JSON object out of a model reply, tolerating a code fence and prose around it.
 - `interface FakeProvider extends AiProvider`
 - `interface FakeProviderOptions`
 - `type FakeResponse`
@@ -128,6 +130,7 @@ Este pacote leva uma skill de agente em `skills/tropicalhub-kit-ai/` (`SKILL.md`
 - `interface GatewayOptions`
 - `interface HistoryTurn<Data`: One past turn.
 - `function loadAiProvider(env: Env, isDeployed: boolean): AiProvider`: Provider from the environment.
+- `interface LoopCall`: One finished model call of the loop.
 - `interface LoopUsage`
 - `const MAX_TOOL_CALLS_PER_STEP`: Tool asks the base honours in one model turn (the rest are ignored): a model that asks for fifty is misbehaving.
 - `const MAYBE_CHARGED: readonly AiErrorCode[]`: After these the provider may have run the model: the reserved cost is kept instead of released.

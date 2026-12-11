@@ -35,6 +35,9 @@
     },
     {
       "path": "../packages/kit-mail"
+    },
+    {
+      "path": "../packages/kit-workflow"
     }
   ]
 }

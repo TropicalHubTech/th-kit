@@ -1,0 +1,185 @@
+# @tropicalhub/kit-workflow 0.0.0
+
+> Declarative agentic workflows: ordered agent, action, gate and check stages, state rebuilt from an append-only event log, human gates, budgets, bounded retries, external signals, event store (memory and Postgres), conformance suites.
+
+# @tropicalhub/kit-workflow
+
+Fluxo agêntico declarativo: etapas em ordem fixa (`agent`, `action`, `gate`, `check`), estado sempre reconstruído por um reducer puro sobre um log de eventos append-only, portões humanos que pausam sem custo, orçamento por execução e por etapa, retry limitado que termina em intervenção humana com o estado preservado, sinais externos idempotentes, `EventStore` em memória e em Postgres, execução em segundo plano pela fila e suítes de conformidade. Não conhece domínio algum: o que é ticket, cliente ou ERP fica em quem consome.
+
+## Declarar um fluxo
+
+```ts
+const flow = defineWorkflow<Request>({
+  key: "note_flow",
+  policy: { maxStageAttempts: 2, budgets: { runUsdMicros: 50_000 } }, // padrão; `policy: (state) => ...` no motor resolve por execução
+  stages: [
+    agentStage({
+      name: "draft",
+      system: "Write a short note.",
+      input: { schema: parseInput, build: ({ state, context }) => ({ topic: state.input.topic }) }, // o modelo vê SÓ o que build devolve
+      output: { schema: parseOutput, jsonSchema },
+      checks: (output) => violations, // Violation[] reprova a tentativa e alimenta a próxima (state.lastViolations)
+      enrich: async (output) => ({ output }), // passo determinístico depois da saída válida; NÃO fica atrás de portão
+      tools: [lookup], // kit-tools; o laço do kit-ai roda cada chamada e o log guarda uma por uma
+    }),
+    gateStage({
+      name: "review",
+      reviews: "draft", // saída aprovada (ou editada) vai para state.approved.review
+      decisions: {
+        approve: { to: "continue" },
+        edit: { to: "continue" }, // `validate` confere a saída editada
+        request_changes: { goto: "draft", feedback: "instruction" }, // limpa as saídas do trecho e guarda a instrução em state.feedback.draft
+        reject: { discard: true },
+      },
+    }),
+    actionStage({
+      name: "send",
+      requires: "review",
+      perform: async (ctx) => ({ action: "send", result: {} }),
+    }),
+  ],
+  signals: {
+    customer_replied: {
+      payload: parseReply,
+      rules: [{ when: { stages: ["review"] }, effects: [{ attach: true }, { reopen: "draft" }] }],
+    },
+  },
+});
+const engine = createWorkflowEngine({
+  workflow: flow,
+  store: createMemoryEventStore(),
+  provider,
+  models: "vendor/model",
+});
+await engine.start({ runId: "r1", input: { topic: "x" } }); // roda até a primeira pausa
+await engine.decide("r1", "review", { decision: "approve", decidedBy: "ana" });
+```
+
+## Regras que o motor garante (a suíte de conformidade prova)
+
+- **Ordem fixa.** Nenhum modelo escolhe, pula ou reordena etapa. As únicas voltas são as declaradas nos portões (`goto`) e nos sinais (`reopen`, `invalidate`), e só para trás.
+- **Ação só com aprovação.** Duas camadas: o reducer recusa `stage_started`, `action_executed` e `stage_completed` de uma ação sem a aprovação do portão `requires` (`ApprovalRequiredError`), e o executor relê o log e confere de novo (`engine.executeAction`). A ação roda uma vez por aprovação: o resultado vai ao log antes de a etapa concluir, e a retomada o reaproveita.
+- **Pacote de entrada isolado.** `build` monta, `schema` confere (um campo fora da lista reprova a tentativa com `input_error`, antes de chamar o modelo) e o modelo recebe só o resultado do `parse`.
+- **Portão pausa sem custo** e a retomada vem do log, em qualquer processo.
+- **Dinheiro em micro-dólares inteiros** (como o kit-ai). Preço pela tabela do `createPricing` do kit-ai; cada chamada vira um `model_called` com modelo, tokens e custo. Orçamento: confere o gasto do log antes de cada chamada (`gasto >= limite + extra`) e pausa em `paused_budget`; `resume` exige extra suficiente. `ledger` (opcional) é uma segunda trava: cada chamada reserva e acerta no `CostLedger`; recusa pausa com `scope: "ledger"`.
+- **Retry limitado:** falha de modelo, saída inválida, entrada recusada ou check reprovado é uma tentativa da mesma etapa; esgotadas (`maxStageAttempts`) vem `intervention_requested`. `maxReworkRounds` limita as voltas de um portão.
+- **Sinais:** `engine.signal(runId, { name, key, payload })` grava `signal_received`. Mesmo `name` e `key` valem uma vez (webhook repetido), com ou sem corrida. O efeito vem da declaração: `attach` (o contexto entra em `context.context` da próxima etapa agent e é consumido quando ela termina), `reopen` (volta a uma etapa agent ou check, limpa saídas e revoga portões do trecho), `invalidate` (revoga a aprovação do portão e o devolve a ele). Sinal nunca avança, nunca pula etapa e nunca desfaz ação já executada (nesse caso só fica no log). Depois de `done` ou `discarded` o sinal só é registrado.
+- **Observação:** `engine.subscribe(listener)` recebe cada evento logo depois de gravado (para publicar em canal em tempo real); um ouvinte que lança nunca derruba a execução.
+
+## Armazenamento
+
+`createMemoryEventStore()` para teste e desenvolvimento. `createPostgresEventStore(fromBunSql(sql))` (`@tropicalhub/kit-workflow/postgres`) com `migrateWorkflowEvents(db)` no boot (SQL idempotente em `sql/workflow-events.sql`): a gravação é um único comando que só insere se a ponta do log for exatamente `expectedLastSeq` (sem buraco), a chave `(run_id, seq)` barra o escritor que corre junto (SQLSTATE 23505 em `errno`) e gatilhos recusam UPDATE, DELETE e TRUNCATE. Concorrência otimista: `ConcurrencyError`.
+
+## Em segundo plano (`@tropicalhub/kit-workflow/queue`)
+
+Crie o motor com `autoAdvance: false` e use `createWorkflowQueue({ engine, store })`: um job por passo (`workflow.<key>.step`), `start`, `decide`, `resume` e `deliverSignal` gravam o evento e enfileiram o próximo passo; run pausada não ocupa job. `attempts: 1` por padrão (um passo pode pagar uma chamada de modelo); uma run cujo job morreu volta com `queue.resume`.
+
+## Testar
+
+```ts
+import {
+  runEventStoreConformance,
+  runWorkflowConformance,
+} from "@tropicalhub/kit-workflow/testing";
+runEventStoreConformance("my store", async () => ({ store: myStore }));
+runWorkflowConformance("my store", async () => ({ store: myStore })); // o motor sobre o seu armazenamento, num fluxo de referência
+```
+
+`createFakeProvider` (do kit-ai) é o modelo falso; `createMemoryEventStore` é o armazenamento falso. Teste as regras do SEU fluxo (que ação fica atrás de qual portão) com o motor e os fakes; as garantias do motor já estão na conformidade.
+
+Erros dizem o conserto e levam `code` estável (`approval_required`, `gate_not_open`, `decision_not_allowed`, `decision_invalid`, `budget_still_exceeded`, `concurrency_conflict`, `unknown_signal`, ...). Núcleo sem dependência além do kit-ai e do kit-tools; validação de esquema é função `parse` ou objeto com `parse` (zod serve por cima, no consumidor).
+
+## Referência das exportações
+
+<!-- exports:start (generated by `bun run docs:agents`, do not edit) -->
+
+### `@tropicalhub/kit-workflow`
+
+- `const actionStage`
+- `interface ActionStageSpec<Input`
+- `const agentStage`
+- `interface AgentStageSpec<I`
+- `async function appendValidated<Input>(`: The only way the engine writes.
+- `function applyEvent<Input>(`: Applies one event to a state (null before the run starts).
+- `class ApprovalRequiredError extends WorkflowError`
+- `class BudgetStillExceededError extends WorkflowError`
+- `const checkStage`
+- `interface CheckStageSpec<Input`
+- `class ConcurrencyError extends WorkflowError`: Another writer appended first (or the caller's `expectedLastSeq` is wrong).
+- `interface CostSummary`
+- `function createMemoryEventStore(options:`: An in-process store: same rules as the Postgres one, single process only.
+- `function createWorkflowEngine<Input`: Builds the engine: the runner that moves a run through its declared stages, writing only validated events.
+- `interface Decision`
+- `class DecisionInvalidError extends WorkflowError`: The decision is incomplete (a rework needs its comment or instruction) or its edited output broke the gate's `validate` hook.
+- `type DecisionKind`
+- `class DecisionNotAllowedError extends WorkflowError`
+- `const DEFAULT_POLICY: WorkflowPolicy`
+- `function defineWorkflow<Input`: Declares a workflow and checks the declaration now: a wrong one throws with the fix, at boot instead of at the first run.
+- `const DONE`
+- `interface EngineDeps<Input`
+- `interface EventEnvelope`
+- `type EventPayload`
+- `interface EventStore`: The append-only log, one per run.
+- `type EventType`
+- `type FailureKind`
+- `function findBudgetBreach(`: The budget the run has run past before the next call, or null.
+- `interface GateApproval`
+- `class GateNotOpenError extends WorkflowError`
+- `interface GateSpec<Input`
+- `const gateStage`
+- `type GateTransition`: What a gate does with a decision.
+- `class InvariantError extends WorkflowError`: An event sequence that would break the state machine (a skipped or reordered stage, a wrong attempt number, ...).
+- `class NotResumableError extends WorkflowError`
+- `const parseWith`
+- `function reduceEvents<Input>(`
+- `class RunAlreadyExistsError extends WorkflowError`
+- `class RunNotFoundError extends WorkflowError`
+- `type RunStatus`
+- `interface RunView<Input>`
+- `type Schema<T>`: A zod-style object with `parse`, or a plain function.
+- `interface SignalContext`: What a signal brought, kept for the next agent stage's input package.
+- `type SignalEffect`: What a signal does to the run.
+- `interface SignalInput`
+- `class SignalInvalidError extends WorkflowError`
+- `interface SignalRule`
+- `interface SignalSpec<P`
+- `interface StageContext<Input`
+- `type StageDeclaration`
+- `type StageKind`
+- `class UnknownSignalError extends WorkflowError`
+- `interface Violation`: What a deterministic check found wrong.
+- `interface Workflow<Input`
+- `interface WorkflowDeclaration<Input`
+- `class WorkflowDeclarationError extends WorkflowError`: The workflow declaration is wrong.
+- `interface WorkflowEngine<Input`
+- `class WorkflowError extends Error`: Base class of every rule the engine enforces.
+- `type WorkflowEvent`
+- `interface WorkflowPolicy`: The limits of one run, resolved per run (they may depend on the run's input).
+- `interface WorkflowState<Input`
+
+### `@tropicalhub/kit-workflow/postgres`
+
+- `function createPostgresEventStore(`
+- `const fromBunSql`
+- `function isUniqueViolation(error: unknown): boolean`: True for the duplicate-key error (SQLSTATE 23505).
+- `async function migrateWorkflowEvents(db: SqlRunner): Promise<void>`: Applies the table and triggers (idempotent).
+- `interface SqlRunner`: The smallest SQL surface the store needs.
+
+### `@tropicalhub/kit-workflow/queue`
+
+- `function createWorkflowQueue(options: WorkflowQueueOptions): WorkflowQueue`
+- `interface SignalPayload extends StepPayload`
+- `interface StepPayload`
+- `interface WorkflowQueue`
+- `interface WorkflowQueueOptions`
+
+### `@tropicalhub/kit-workflow/testing`
+
+- `function createReferenceWorkflow(`: The workflow the conformance suite drives: analyze (agent) -> draft (agent, with a check) -> legal (gate) -> review (gate with edit and rework) -> publish (action behind review) -> release (gate) -> ship (action behind r
+- `function runEventStoreConformance(`
+- `function runWorkflowConformance(`
+- `const SECRET_MARKER`
+- `interface StoreConformanceSetup`
+- `interface WorkflowConformanceSetup`
+
+<!-- exports:end -->

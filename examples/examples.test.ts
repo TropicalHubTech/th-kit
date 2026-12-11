@@ -21,6 +21,7 @@ import {
 } from "./receipt-mail.ts";
 import { channels, ORDER_TOKEN } from "./order-channel.ts";
 import { registry, startMcp } from "./mcp-server.ts";
+import { createNoteEngine, sent } from "./approval-flow.ts";
 import { checkStock, myOrders } from "./stock-tool.ts";
 import { stockHelper } from "./stock-assistant.ts";
 
@@ -154,5 +155,24 @@ describe("jobs and mail declared once", () => {
       customProperties: { orderNumber: "A-1" },
     });
     await worker.stop();
+  });
+});
+
+describe("an approval workflow", () => {
+  test("the note is drafted, held at the gate, and sent only after the approval", async () => {
+    const provider = createFakeProvider({ respond: () => ({ text: "A short note." }) });
+    const engine = createNoteEngine(provider);
+    const waiting = await engine.start({ runId: "note-1", input: { topic: "launch" } });
+    expect(waiting).toMatchObject({ status: "waiting_gate", currentStage: "review" });
+    expect(sent).toEqual([]);
+    await expect(engine.executeAction("note-1", "send")).rejects.toMatchObject({
+      code: "approval_required",
+    });
+    const done = await engine.decide("note-1", "review", {
+      decision: "approve",
+      decidedBy: "editor",
+    });
+    expect(done.status).toBe("done");
+    expect(sent).toEqual(["A short note."]);
   });
 });

@@ -6,19 +6,22 @@ Máquina: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Mediana de 3 e
 
 ## Tamanho (gzip, minificado, com tree-shaking)
 
-| Pacote                            | Tamanho | Orçamento | Observação                                                                                            |
-| --------------------------------- | ------- | --------- | ----------------------------------------------------------------------------------------------------- |
-| `kit-realtime/protocol` (cliente) | 1314 B  | 1450 B    | sem código de servidor (checado)                                                                      |
-| `kit-realtime-client`             | 2075 B  | 2350 B    | sem código de servidor (checado)                                                                      |
-| `kit-react`                       | 496 B   | 700 B     | com `react` externo                                                                                   |
-| `kit-tools`                       | 1385 B  | 1550 B    |                                                                                                       |
-| `kit-ai`                          | 8577 B  | 9400 B    | provedor, livro de custo, laço, defesas                                                               |
-| `kit-mcp`                         | 3304 B  | 3700 B    |                                                                                                       |
-| `kit-realtime` (servidor)         | 4594 B  | 5100 B    | hub, canais, outbox                                                                                   |
-| `kit-queue` (servidor)            | 7705 B  | 8300 B    | definição, worker, recorrentes, memória                                                               |
-| `kit-queue/postgres` (servidor)   | 2577 B  | 2800 B    | repositório Postgres e driver                                                                         |
-| `kit-mail` (servidor)             | 5700 B  | 6200 B    | provedores, modelos, layout, supressão                                                                |
-| `kit-mail/queue` (servidor)       | 1996 B  | 2200 B    | `Mailer` sobre a fila (anexos e contexto por destinatário: +211 B; orçamento subiu de 2000 para 2200) |
+| Pacote                             | Tamanho | Orçamento | Observação                                                                                            |
+| ---------------------------------- | ------- | --------- | ----------------------------------------------------------------------------------------------------- |
+| `kit-realtime/protocol` (cliente)  | 1314 B  | 1450 B    | sem código de servidor (checado)                                                                      |
+| `kit-realtime-client`              | 2075 B  | 2350 B    | sem código de servidor (checado)                                                                      |
+| `kit-react`                        | 496 B   | 700 B     | com `react` externo                                                                                   |
+| `kit-tools`                        | 1385 B  | 1550 B    |                                                                                                       |
+| `kit-ai`                           | 8577 B  | 9400 B    | provedor, livro de custo, laço, defesas                                                               |
+| `kit-mcp`                          | 3304 B  | 3700 B    |                                                                                                       |
+| `kit-realtime` (servidor)          | 4594 B  | 5100 B    | hub, canais, outbox                                                                                   |
+| `kit-queue` (servidor)             | 7705 B  | 8300 B    | definição, worker, recorrentes, memória                                                               |
+| `kit-queue/postgres` (servidor)    | 2577 B  | 2800 B    | repositório Postgres e driver                                                                         |
+| `kit-mail` (servidor)              | 5700 B  | 6200 B    | provedores, modelos, layout, supressão                                                                |
+| `kit-mail/queue` (servidor)        | 1996 B  | 2200 B    | `Mailer` sobre a fila (anexos e contexto por destinatário: +211 B; orçamento subiu de 2000 para 2200) |
+| `kit-workflow` (servidor)          | 8222 B  | 8800 B    | motor, reducer, declaração, sinais, armazenamento em memória (kit-ai e kit-tools externos)            |
+| `kit-workflow/postgres` (servidor) | 1000 B  | 1200 B    | armazenamento em Postgres                                                                             |
+| `kit-workflow/queue` (servidor)    | 847 B   | 1000 B    | um job por passo sobre a fila                                                                         |
 
 Método: `scripts/measure-size.ts` empacota o `dist/` de cada pacote com `Bun.build` (minify, alvo `browser` ou `bun`) e comprime com gzip. Os pacotes de navegador também falham se o bundle contiver identificadores só de servidor.
 

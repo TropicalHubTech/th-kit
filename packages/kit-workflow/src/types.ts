@@ -1,0 +1,323 @@
+import type { CostLedger, FeatureDefaults, Pricing, AiProvider } from "@tropicalhub/kit-ai";
+import type { ToolContext, ToolDefinition } from "@tropicalhub/kit-tools";
+
+// The vocabulary of the package: events (the log), the state they reduce to, and the declarations of stages and signals.
+// Money is millionths of a US dollar (integers), like in kit-ai.
+
+/** A zod-style object with `parse`, or a plain function. Both must throw on invalid input and return the typed value. */
+export type Schema<T> = ((value: unknown) => T) | { parse(value: unknown): T };
+
+export const parseWith = <T>(schema: Schema<T>, value: unknown): T =>
+  typeof schema === "function" ? schema(value) : schema.parse(value);
+
+/** What a deterministic check found wrong. `rule` is a stable key; `detail` is for people. */
+export interface Violation {
+  rule: string;
+  detail: string;
+}
+
+export type RunStatus =
+  | "running"
+  | "waiting_gate"
+  | "paused_budget"
+  | "needs_intervention"
+  | "done"
+  | "discarded";
+
+export type StageKind = "agent" | "action" | "gate" | "check" | "terminal";
+
+export type DecisionKind = "approve" | "reject" | "edit" | "request_changes";
+
+export interface Decision {
+  decision: DecisionKind;
+  decidedBy: string;
+  /** Why (a `reject` that loops back asks for it). */
+  comment?: string;
+  /** What to change (a `request_changes` asks for it). */
+  instruction?: string;
+  /** The replacement output of an `edit`: it becomes the approved output of the gate. */
+  editedOutput?: unknown;
+}
+
+export type FailureKind =
+  | "model_error"
+  | "invalid_output"
+  | "input_error"
+  | "check_failed"
+  | "action_error";
+
+export interface EventEnvelope {
+  runId: string;
+  seq: number;
+  /** ISO time. */
+  at: string;
+}
+
+export type EventPayload =
+  | { type: "run_started"; workflow: string; input: unknown; version?: string }
+  | { type: "stage_started"; stage: string; attempt: number; version?: string }
+  | {
+      type: "model_called";
+      stage: string;
+      attempt: number;
+      model: string;
+      inputTokens: number;
+      outputTokens: number;
+      costUsdMicros: number;
+      /** True when the provider reported no usage and the cost is the estimate. */
+      isEstimated?: boolean;
+    }
+  | {
+      type: "stage_failed";
+      stage: string;
+      attempt: number;
+      kind: FailureKind;
+      reason: string;
+      violations: Violation[];
+    }
+  | { type: "stage_completed"; stage: string; output: unknown }
+  | { type: "action_executed"; stage: string; action: string; result: Record<string, unknown> }
+  | { type: "gate_opened"; gate: string }
+  | { type: "gate_decided"; gate: string; decision: Decision }
+  | {
+      type: "budget_exceeded";
+      stage: string;
+      scope: "run" | "stage" | "ledger";
+      limitUsdMicros: number;
+      spentUsdMicros: number;
+      reason?: string;
+    }
+  | { type: "intervention_requested"; stage: string; reason: string }
+  | { type: "resumed"; by: string; extraBudgetUsdMicros?: number }
+  /** An outside event (a reply, a webhook). `key` makes delivery idempotent; what it does is declared in the workflow. */
+  | { type: "signal_received"; name: string; key: string; payload: unknown };
+
+export type WorkflowEvent = EventEnvelope & EventPayload;
+export type EventType = EventPayload["type"];
+
+export interface CostSummary {
+  totalUsdMicros: number;
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+  byStage: Record<string, number>;
+}
+
+export interface GateApproval {
+  decision: Decision;
+  seq: number;
+}
+
+/** What a signal brought, kept for the next agent stage's input package. */
+export interface SignalContext {
+  name: string;
+  key: string;
+  payload: unknown;
+  seq: number;
+}
+
+export interface WorkflowState<Input = unknown> {
+  runId: string;
+  workflow: string;
+  input: Input;
+  version: string | undefined;
+  currentStage: string;
+  status: RunStatus;
+  /** The output of every completed stage still standing (a rework clears the ones it sends back over). */
+  outputs: Record<string, unknown>;
+  /** Attempts made on each stage since it last completed or was resumed. */
+  attempts: Record<string, number>;
+  /** Approvals still valid for the current work product, by gate. */
+  approvals: Record<string, GateApproval>;
+  /** What each approved gate approved: the reviewed stage's output, or the edited replacement. */
+  approved: Record<string, unknown>;
+  actionResults: Record<string, Record<string, unknown>>;
+  /** Reviewer feedback waiting for the stage a gate sent the run back to. */
+  feedback: Record<string, { text: string; previousOutput: unknown }>;
+  lastViolations: Violation[];
+  /** Times each gate sent the run back. */
+  rounds: Record<string, number>;
+  budgetBonusUsdMicros: number;
+  cost: CostSummary;
+  intervention: { stage: string; reason: string } | null;
+  /** Why a `paused_budget` run stopped. */
+  pause: { scope: "run" | "stage" | "ledger"; stage: string } | null;
+  /** Signals received and not yet consumed by an agent stage. */
+  context: SignalContext[];
+  /** Seq of the latest `stage_started`: an agent stage consumes only the signals that came before it. */
+  stageStartSeq: number;
+  /** Deduplication keys of every signal seen, by `name:key`. */
+  signalKeys: Record<string, number>;
+  lastSeq: number;
+}
+
+/** The limits of one run, resolved per run (they may depend on the run's input). */
+export interface WorkflowPolicy {
+  /** Attempts of one stage before the run goes to a person. Default 3. */
+  maxStageAttempts: number;
+  budgets?: { runUsdMicros?: number; stageUsdMicros?: number };
+  /** Most times a gate may send the run back before it goes to a person. Absent: no limit. */
+  maxReworkRounds?: Record<string, number>;
+}
+
+export const DEFAULT_POLICY: WorkflowPolicy = { maxStageAttempts: 3 };
+
+// ---- stage declarations ----
+
+export interface StageContext<Input = any> {
+  state: WorkflowState<Input>;
+  stage: string;
+  /** The attempt in progress (1 for the first). */
+  attempt: number;
+  /** Signal context not yet consumed: append it to the input package when the stage should see it. */
+  context: readonly SignalContext[];
+}
+
+export interface AgentStageSpec<I = any, O = any, Input = any> {
+  name: string;
+  /** The model's role and rules. */
+  system: string;
+  input: {
+    schema: Schema<I>;
+    /** Builds the ONLY thing the model sees besides `system`: the typed package. Nothing else is delivered. */
+    build(context: StageContext<Input>): I | Promise<unknown>;
+  };
+  output: {
+    schema: Schema<O>;
+    /** Sent to the provider as the answer's JSON schema. */
+    jsonSchema?: Record<string, unknown>;
+  };
+  /** Deterministic check of the output. Violations fail the attempt and feed the next one (`state.lastViolations`). */
+  checks?: (output: O, context: StageContext<Input>) => Violation[] | Promise<Violation[]>;
+  /**
+   * A deterministic side step after a valid output (never a model; NOT behind a gate, so keep it reversible or idempotent):
+   * returns the final output and, optionally, an action to record in the log.
+   */
+  enrich?: (
+    output: O,
+    context: StageContext<Input>,
+  ) => Promise<{ output: unknown; action?: { action: string; result: Record<string, unknown> } }>;
+  tools?: readonly ToolDefinition[];
+  toolContext?: (context: StageContext<Input>) => ToolContext;
+  /** Model calls of a tool loop. Default 4. */
+  maxSteps?: number;
+  /** Overrides the engine's model for this stage. */
+  model?: string;
+  maxOutputTokens?: number;
+  temperature?: number;
+}
+
+export interface ActionStageSpec<Input = any> {
+  name: string;
+  /** The gate whose approval must be in the log before this stage may start, run or complete. */
+  requires: string;
+  /** Deterministic pre-check; a violation sends the run to a person at once (retrying cannot fix it). */
+  precheck?: (context: StageContext<Input>) => Violation[] | Promise<Violation[]>;
+  /** The one external write. Called at most once per approval: its result is logged before the stage completes. */
+  perform(
+    context: StageContext<Input>,
+  ): Promise<{ action: string; result: Record<string, unknown> }>;
+}
+
+/** What a gate does with a decision. */
+export type GateTransition =
+  /** Go on to the next stage. */
+  | { to: "continue" }
+  /** Send the run back to `goto`, clearing the outputs from there up to the gate (or exactly `clear`). */
+  | { goto: string; clear?: readonly string[]; feedback?: "comment" | "instruction" }
+  /** End the run without finishing it (status `discarded`). */
+  | { discard: true };
+
+export interface GateSpec<Input = any> {
+  name: string;
+  /** The stage whose output the gate approves (`approve`) or replaces (`edit`). */
+  reviews?: string;
+  decisions: Partial<Record<DecisionKind, GateTransition>>;
+  /** Checks the replacement output of an `edit`; violations refuse the decision. */
+  validate?: (
+    editedOutput: unknown,
+    context: { state: WorkflowState<Input> },
+  ) => Violation[] | Promise<Violation[]>;
+}
+
+export interface CheckStageSpec<Input = any> {
+  name: string;
+  /** A deterministic validator over the run so far. Violations fail the attempt (bounded retries, then a person). */
+  check: (context: StageContext<Input>) => Violation[] | Promise<Violation[]>;
+}
+
+export type StageDeclaration =
+  | ({ kind: "agent" } & AgentStageSpec)
+  | ({ kind: "action" } & ActionStageSpec)
+  | ({ kind: "gate" } & GateSpec)
+  | ({ kind: "check" } & CheckStageSpec)
+  | { kind: "terminal"; name: string };
+
+// ---- signals ----
+
+/** What a signal does to the run. It never skips a stage or an approval. */
+export type SignalEffect =
+  /** Keep the signal for the next agent stage's input package (`context.context`); consumed when an agent stage completes. */
+  | { attach: true }
+  /** Go back to an earlier agent or check stage, clearing the outputs from there on and revoking the gates in between. */
+  | { reopen: string }
+  /** Revoke the approval of a gate: the run returns to that gate and needs a fresh decision. Ignored once an action behind it ran. */
+  | { invalidate: string };
+
+export interface SignalRule {
+  /** Applies only in these stages / statuses (absent: always). The first matching rule wins. */
+  when?: { stages?: readonly string[]; statuses?: readonly RunStatus[] };
+  effects: readonly SignalEffect[];
+}
+
+export interface SignalSpec<P = unknown> {
+  payload: Schema<P>;
+  rules: readonly SignalRule[];
+}
+
+export interface WorkflowDeclaration<Input = any> {
+  key: string;
+  stages: readonly StageDeclaration[];
+  /** Validates the input at `start`. */
+  input?: Schema<Input>;
+  /** Defaults for runs whose engine has no `policy` hook. */
+  policy?: Partial<WorkflowPolicy>;
+  signals?: Record<string, SignalSpec>;
+  /** Registers the workflow's feature switch in the cost ledger (needed when the engine is given a `ledger`). */
+  ledger?: FeatureDefaults;
+}
+
+export interface Workflow<Input = any> {
+  readonly key: string;
+  /** Declared stages in order, plus the implicit terminal `done`. */
+  readonly stages: readonly StageDeclaration[];
+  readonly signals: Readonly<Record<string, SignalSpec>>;
+  readonly policy: WorkflowPolicy;
+  readonly ledger: FeatureDefaults | undefined;
+  parseInput(value: unknown): Input;
+  indexOf(stage: string): number;
+  stage(name: string): StageDeclaration;
+  next(stage: string): string | null;
+}
+
+export const DONE = "done";
+
+// ---- engine dependencies ----
+
+export interface EngineDeps<Input = any> {
+  workflow: Workflow<Input>;
+  store: import("./store.ts").EventStore;
+  /** The model provider of kit-ai (the gateway one in production, the fake in tests). Needed when any stage is an agent. */
+  provider?: AiProvider;
+  pricing?: Pricing;
+  /** Optional extra guard: every model call is reserved and settled here too (ceilings, switch, rate limits). */
+  ledger?: CostLedger;
+  /** Model per agent stage, or one for all. A stage's own `model` wins. Default: the provider's default. */
+  models?: string | Record<string, string>;
+  /** Limits of one run; default the workflow's `policy`. */
+  policy?: (state: WorkflowState<Input>) => Partial<WorkflowPolicy>;
+  now?: () => Date;
+  maxOutputTokens?: number;
+  /** After `start`, `decide`, `resume` and `signal`, keep running until the next pause. Default true; false hands each step to a queue. */
+  autoAdvance?: boolean;
+}

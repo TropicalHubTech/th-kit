@@ -34,6 +34,19 @@ export interface ToolLoopInput {
   budgetMicros: number;
   pricing?: Pricing;
   signal?: AbortSignal | undefined;
+  /** Told about each model call as it finishes (its own tokens and cost), so a log can record calls one by one. */
+  onCall?: (call: LoopCall) => void;
+}
+
+/** One finished model call of the loop. */
+export interface LoopCall {
+  step: number;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  costMicros: number;
+  /** True when the gateway reported no usage and the cost is the reserved estimate. */
+  isEstimated: boolean;
 }
 
 export interface ToolRun {
@@ -128,10 +141,19 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
     const outputTokens = completion.outputTokens ?? request.maxOutputTokens;
     usage.inputTokens += inputTokens;
     usage.outputTokens += outputTokens;
-    usage.costMicros += reported
+    const callCost = reported
       ? pricing.costMicros(request.model, inputTokens, outputTokens)
       : estimate;
+    usage.costMicros += callCost;
     usage.isEstimated ||= !reported;
+    input.onCall?.({
+      step,
+      model: completion.model,
+      inputTokens,
+      outputTokens,
+      costMicros: callCost,
+      isEstimated: !reported,
+    });
 
     const asked = completion.toolCalls ?? [];
     if (asked.length === 0)

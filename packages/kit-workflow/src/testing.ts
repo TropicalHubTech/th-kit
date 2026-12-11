@@ -1,0 +1,987 @@
+import { describe, expect, test } from "bun:test";
+import {
+  AiProviderError,
+  createFakeProvider,
+  createMemoryLedger,
+  createPricing,
+  type FakeProvider,
+} from "@tropicalhub/kit-ai";
+import { actionStage, agentStage, defineWorkflow, gateStage } from "./define.ts";
+import { createWorkflowEngine, type WorkflowEngine } from "./engine.ts";
+import {
+  ApprovalRequiredError,
+  BudgetStillExceededError,
+  ConcurrencyError,
+  DecisionInvalidError,
+  DecisionNotAllowedError,
+  GateNotOpenError,
+  InvariantError,
+  NotResumableError,
+  RunAlreadyExistsError,
+  SignalInvalidError,
+  UnknownSignalError,
+} from "./errors.ts";
+import { applyEvent, reduceEvents } from "./reducer.ts";
+import { appendValidated, createMemoryEventStore, type EventStore } from "./store.ts";
+import type {
+  EventPayload,
+  Violation,
+  Workflow,
+  WorkflowEvent,
+  WorkflowPolicy,
+  WorkflowState,
+} from "./types.ts";
+
+export { createFakeProvider, createMemoryEventStore };
+
+// Conformance suites exported for stores and consumers. `runEventStoreConformance` checks the log contract of any EventStore;
+// `runWorkflowConformance` checks the guarantees of the engine (order, approvals, pauses, isolation, budgets, retries,
+// signals) on a reference workflow, over the store you give it. Consumers also run them in their own CI.
+
+export interface StoreConformanceSetup {
+  /** A store (empty or not: every test uses run ids of its own). Called once per test. */
+  (): Promise<{ store: EventStore; cleanup?(): Promise<void> }>;
+}
+
+const uniqueRun = (label: string): string => `${label}-${crypto.randomUUID()}`;
+
+const started = (
+  extra: Partial<Extract<EventPayload, { type: "run_started" }>> = {},
+): EventPayload => ({
+  type: "run_started",
+  workflow: "conformance",
+  input: { topic: "t" },
+  ...extra,
+});
+
+export function runEventStoreConformance(
+  name: string,
+  setup: StoreConformanceSetup,
+  skip = false,
+): void {
+  const suite = skip ? describe.skip : describe;
+  suite(`event store conformance: ${name}`, () => {
+    async function withStore(body: (store: EventStore) => Promise<void>) {
+      const { store, cleanup } = await setup();
+      try {
+        await body(store);
+      } finally {
+        await cleanup?.();
+      }
+    }
+
+    test("appends in order, numbers events from 1 and loads them back unchanged", () =>
+      withStore(async (store) => {
+        const runId = uniqueRun("order");
+        const first = await store.append(runId, 0, [started(), { type: "gate_opened", gate: "g" }]);
+        expect(first.map((event) => event.seq)).toEqual([1, 2]);
+        await store.append(runId, 2, [
+          {
+            type: "stage_completed",
+            stage: "s",
+            output: { nested: [1, { a: null }], text: "a\u00e7\u00e3o \u2713" },
+          },
+        ]);
+        const loaded = await store.load(runId);
+        expect(loaded.map((event) => event.seq)).toEqual([1, 2, 3]);
+        expect(loaded.map((event) => event.type)).toEqual([
+          "run_started",
+          "gate_opened",
+          "stage_completed",
+        ]);
+        expect(loaded[2]).toMatchObject({
+          runId,
+          output: { nested: [1, { a: null }], text: "a\u00e7\u00e3o \u2713" },
+        });
+        expect(typeof loaded[0]?.at).toBe("string");
+        expect(Number.isNaN(Date.parse(loaded[0]?.at as string))).toBe(false);
+      }));
+
+    test("an unknown run loads empty, and runs are isolated from each other", () =>
+      withStore(async (store) => {
+        const one = uniqueRun("one");
+        const two = uniqueRun("two");
+        expect(await store.load(one)).toEqual([]);
+        await store.append(one, 0, [started()]);
+        await store.append(two, 0, [started(), { type: "gate_opened", gate: "g" }]);
+        expect(await store.load(one)).toHaveLength(1);
+        expect(await store.load(two)).toHaveLength(2);
+        const ids = await store.listRunIds();
+        expect(ids).toContain(one);
+        expect(ids).toContain(two);
+      }));
+
+    test("a wrong expectedLastSeq writes nothing: behind (stale writer) and ahead (would leave a gap)", () =>
+      withStore(async (store) => {
+        const runId = uniqueRun("seq");
+        await store.append(runId, 0, [started(), { type: "gate_opened", gate: "g" }]);
+        await expect(
+          store.append(runId, 1, [{ type: "gate_opened", gate: "x" }]),
+        ).rejects.toBeInstanceOf(ConcurrencyError);
+        await expect(
+          store.append(runId, 5, [{ type: "gate_opened", gate: "x" }]),
+        ).rejects.toBeInstanceOf(ConcurrencyError);
+        await expect(store.append(runId, 0, [started()])).rejects.toBeInstanceOf(ConcurrencyError);
+        const loaded = await store.load(runId);
+        expect(loaded.map((event) => event.seq)).toEqual([1, 2]);
+      }));
+
+    test("concurrent writers racing for the same seq: exactly one wins, the log has no gap or duplicate", () =>
+      withStore(async (store) => {
+        const runId = uniqueRun("race");
+        await store.append(runId, 0, [started()]);
+        const attempts = await Promise.allSettled(
+          Array.from({ length: 6 }, (_, index) =>
+            store.append(runId, 1, [{ type: "gate_opened", gate: `g${index}` }]),
+          ),
+        );
+        expect(attempts.filter((outcome) => outcome.status === "fulfilled")).toHaveLength(1);
+        for (const outcome of attempts)
+          if (outcome.status === "rejected")
+            expect(outcome.reason).toBeInstanceOf(ConcurrencyError);
+        expect((await store.load(runId)).map((event) => event.seq)).toEqual([1, 2]);
+      }));
+
+    test("a batch is atomic: all of its events or none", () =>
+      withStore(async (store) => {
+        const runId = uniqueRun("batch");
+        await store.append(runId, 0, [started()]);
+        await expect(
+          store.append(runId, 0, [
+            { type: "gate_opened", gate: "a" },
+            { type: "gate_opened", gate: "b" },
+          ]),
+        ).rejects.toBeInstanceOf(ConcurrencyError);
+        expect(await store.load(runId)).toHaveLength(1);
+      }));
+
+    test("returned events are copies: changing them never changes the log", () =>
+      withStore(async (store) => {
+        const runId = uniqueRun("copy");
+        const written = await store.append(runId, 0, [started({ input: { list: [1] } })]);
+        (written[0] as { type: string }).type = "tampered";
+        const loaded = await store.load(runId);
+        loaded.length = 0;
+        const again = await store.load(runId);
+        expect(again[0]?.type).toBe("run_started");
+        ((again[0] as { input: { list: number[] } }).input.list as number[]).push(2);
+        expect(((await store.load(runId))[0] as { input: { list: number[] } }).input.list).toEqual([
+          1,
+        ]);
+      }));
+  });
+}
+
+// ---- the reference workflow ----
+
+interface RefInput {
+  topic: string;
+}
+interface RefEffects {
+  published: string[];
+  shipped: string[];
+}
+const FORBIDDEN = "FORBIDDEN";
+export const SECRET_MARKER = "SECRET-MARKER-7f3a";
+
+const strictKeys =
+  <T>(allowed: readonly string[]) =>
+  (value: unknown): T => {
+    const record = value as Record<string, unknown>;
+    const extra = Object.keys(record).filter((key) => !allowed.includes(key));
+    if (extra.length > 0) throw new Error(`unexpected field(s): ${extra.join(", ")}`);
+    return record as T;
+  };
+
+/**
+ * The workflow the conformance suite drives: analyze (agent) -> draft (agent, with a check) -> legal (gate) -> review (gate
+ * with edit and rework) -> publish (action behind review) -> release (gate) -> ship (action behind release).
+ */
+export function createReferenceWorkflow(
+  effects: RefEffects,
+  options: { leak?: boolean } = {},
+): Workflow<RefInput> {
+  const draftKeys = ["summary", "instruction", "previousDraft", "violations", "context"];
+  return defineWorkflow<RefInput>({
+    key: "conformance",
+    policy: { maxStageAttempts: 2 },
+    stages: [
+      agentStage({
+        name: "analyze",
+        system: "Analyze the topic.",
+        input: {
+          schema: strictKeys<{ topic: string }>(["topic"]),
+          build: ({ state }) => ({ topic: (state.input as RefInput).topic }),
+        },
+        output: {
+          schema: (value) => {
+            const record = value as { notes?: unknown; secret?: unknown };
+            if (typeof record.notes !== "string" || typeof record.secret !== "string")
+              throw new Error("notes and secret are required");
+            return record as { notes: string; secret: string };
+          },
+        },
+      }),
+      agentStage({
+        name: "draft",
+        system: "Write the draft.",
+        input: {
+          schema: strictKeys<Record<string, unknown>>(draftKeys),
+          build: ({ state, context }) => ({
+            summary: (state.outputs.analyze as { notes: string }).notes,
+            ...(state.feedback.draft
+              ? {
+                  instruction: state.feedback.draft.text,
+                  previousDraft: (state.feedback.draft.previousOutput as { text: string }).text,
+                }
+              : {}),
+            ...(state.lastViolations.length > 0 ? { violations: state.lastViolations } : {}),
+            ...(context.length > 0 ? { context: context.map((entry) => entry.payload) } : {}),
+            ...(options.leak
+              ? { secret: (state.outputs.analyze as { secret: string }).secret }
+              : {}),
+          }),
+        },
+        output: {
+          schema: (value) => {
+            const record = value as { text?: unknown };
+            if (typeof record.text !== "string") throw new Error("text is required");
+            return { text: record.text };
+          },
+        },
+        checks: (output): Violation[] =>
+          output.text.includes(FORBIDDEN)
+            ? [{ rule: "forbidden_word", detail: `The text uses ${FORBIDDEN}.` }]
+            : [],
+      }),
+      gateStage({ name: "legal", reviews: "draft", decisions: { approve: { to: "continue" } } }),
+      gateStage({
+        name: "review",
+        reviews: "draft",
+        decisions: {
+          approve: { to: "continue" },
+          edit: { to: "continue" },
+          request_changes: { goto: "draft", feedback: "instruction" },
+          reject: { discard: true },
+        },
+        validate: (edited): Violation[] =>
+          (edited as { text: string }).text.includes(FORBIDDEN)
+            ? [{ rule: "forbidden_word", detail: `The text uses ${FORBIDDEN}.` }]
+            : [],
+      }),
+      actionStage({
+        name: "publish",
+        requires: "review",
+        perform: async ({ state }) => {
+          effects.published.push((state.approved.review as { text: string }).text);
+          return { action: "publish", result: { id: `pub-${effects.published.length}` } };
+        },
+      }),
+      gateStage({ name: "release", decisions: { approve: { to: "continue" } } }),
+      actionStage({
+        name: "ship",
+        requires: "release",
+        perform: async () => {
+          effects.shipped.push("shipped");
+          return { action: "ship", result: { id: `ship-${effects.shipped.length}` } };
+        },
+      }),
+    ],
+    signals: {
+      customer_replied: {
+        payload: (value) => {
+          const record = value as { text?: unknown };
+          if (typeof record.text !== "string") throw new Error("text is required");
+          return { text: record.text };
+        },
+        rules: [
+          {
+            when: { stages: ["legal", "review"] },
+            effects: [{ attach: true }, { reopen: "draft" }],
+          },
+          { when: { stages: ["analyze", "draft"] }, effects: [{ attach: true }] },
+        ],
+      },
+      revoke: { payload: (value) => value ?? {}, rules: [{ effects: [{ invalidate: "legal" }] }] },
+    },
+  });
+}
+
+interface Harness {
+  engine: WorkflowEngine<RefInput>;
+  workflow: Workflow<RefInput>;
+  provider: FakeProvider;
+  effects: RefEffects;
+  store: EventStore;
+  /** Provider requests as `{ stage, input }`. */
+  requests(stage: string): { stage: string; input: Record<string, unknown> }[];
+}
+
+const PRICED = "priced/model";
+const CALL_COST = 3500; // 1000 input tokens * 1 + 500 output tokens * 5, in micro-dollars
+const pricing = createPricing({
+  prices: {
+    [PRICED]: {
+      inputUsdMicrosPerMillionTokens: 1_000_000,
+      outputUsdMicrosPerMillionTokens: 5_000_000,
+    },
+  },
+});
+
+export interface WorkflowConformanceSetup {
+  /** A store for one test. Every test uses run ids of its own, so a shared database is fine. */
+  (): Promise<{ store: EventStore; cleanup?(): Promise<void> }>;
+}
+
+function buildHarness(
+  store: EventStore,
+  options: {
+    policy?: Partial<WorkflowPolicy>;
+    leak?: boolean;
+    ledger?: boolean;
+    autoAdvance?: boolean;
+  } = {},
+  shared?: { effects: RefEffects },
+): Harness & { ledger: ReturnType<typeof createMemoryLedger> } {
+  const effects = shared?.effects ?? { published: [], shipped: [] };
+  const workflow = createReferenceWorkflow(effects, { leak: options.leak ?? false });
+  const provider = createFakeProvider({
+    defaultModel: PRICED,
+    inputTokens: 1000,
+    outputTokens: 500,
+    respond: (request) =>
+      request.schemaName === "analyze"
+        ? { notes: "notes about the topic", secret: SECRET_MARKER }
+        : { text: "A clean draft." },
+  });
+  const ledger = createMemoryLedger();
+  const engine = createWorkflowEngine<RefInput>({
+    workflow: options.ledger
+      ? Object.assign(Object.create(workflow), {
+          ledger: {
+            enabled: true,
+            monthlyCeilingUsdMicros: 1_000_000,
+            scopeCeilingUsdMicros: 1_000_000,
+            subjectHourlyLimit: 100,
+            subjectDailyLimit: 100,
+          },
+        })
+      : workflow,
+    store,
+    provider,
+    pricing,
+    ...(options.ledger ? { ledger } : {}),
+    policy: () => options.policy ?? {},
+    autoAdvance: options.autoAdvance ?? true,
+  });
+  return {
+    engine,
+    workflow,
+    provider,
+    effects,
+    store,
+    ledger,
+    requests: (stage) =>
+      provider.calls
+        .filter((call) => call.schemaName === stage)
+        .map((call) => ({
+          stage: call.schemaName,
+          input: JSON.parse(call.messages[0]?.content ?? "{}") as Record<string, unknown>,
+        })),
+  };
+}
+
+const approve = { decision: "approve", decidedBy: "reviewer" } as const;
+
+export function runWorkflowConformance(
+  name: string,
+  setup: WorkflowConformanceSetup,
+  skip = false,
+): void {
+  const suite = skip ? describe.skip : describe;
+  suite(`workflow conformance: ${name}`, () => {
+    async function scenario(
+      options: Parameters<typeof buildHarness>[1],
+      body: (harness: ReturnType<typeof buildHarness>, runId: string) => Promise<void>,
+    ) {
+      const { store, cleanup } = await setup();
+      try {
+        await body(buildHarness(store, options), uniqueRun("run"));
+      } finally {
+        await cleanup?.();
+      }
+    }
+    const start = (harness: Harness, runId: string) =>
+      harness.engine.start({ runId, input: { topic: "t" }, version: "v1" });
+    /** Runs to the `review` gate (draft done, legal approved). */
+    async function atReview(harness: Harness, runId: string) {
+      await start(harness, runId);
+      return harness.engine.decide(runId, "legal", approve);
+    }
+
+    // ---- order ----
+    test("order is fixed: a stage cannot be skipped, reordered or completed twice, and nothing invalid is stored", () =>
+      scenario({}, async (harness, runId) => {
+        const state = await start(harness, runId);
+        expect(state.currentStage).toBe("legal");
+        const illegal: EventPayload[] = [
+          { type: "stage_started", stage: "analyze", attempt: 1 },
+          { type: "stage_completed", stage: "publish", output: {} },
+          { type: "stage_started", stage: "ship", attempt: 1 },
+          { type: "gate_opened", gate: "release" },
+          { type: "stage_completed", stage: "analyze", output: {} },
+        ];
+        const before = (await harness.store.load(runId)).length;
+        for (const payload of illegal)
+          await expect(
+            appendValidated(harness.workflow, harness.store, runId, [payload], state),
+          ).rejects.toBeInstanceOf(InvariantError);
+        expect(await harness.store.load(runId)).toHaveLength(before);
+      }));
+
+    test("a full run completes the stages in the declared order", () =>
+      scenario({}, async (harness, runId) => {
+        await atReview(harness, runId);
+        await harness.engine.decide(runId, "review", approve);
+        const done = await harness.engine.decide(runId, "release", approve);
+        expect(done.status).toBe("done");
+        expect(done.currentStage).toBe("done");
+        const { events } = await harness.engine.getView(runId);
+        expect(
+          events.flatMap((event) => (event.type === "stage_completed" ? [event.stage] : [])),
+        ).toEqual(["analyze", "draft", "publish", "ship"]);
+        expect(
+          events.flatMap((event) => (event.type === "gate_decided" ? [event.gate] : [])),
+        ).toEqual(["legal", "review", "release"]);
+        expect(events.map((event) => event.seq)).toEqual(events.map((_, index) => index + 1));
+      }));
+
+    test("a second start of the same run is refused and a missing run says so", () =>
+      scenario({}, async (harness, runId) => {
+        await start(harness, runId);
+        await expect(start(harness, runId)).rejects.toBeInstanceOf(RunAlreadyExistsError);
+        await expect(harness.engine.advance(uniqueRun("none"))).rejects.toMatchObject({
+          code: "run_not_found",
+        });
+      }));
+
+    // ---- actions and approvals ----
+    test("approval layer 1 (reducer): an action stage cannot start, run or complete without its gate's approval", () =>
+      scenario({}, async (harness, runId) => {
+        const state = (await atReview(harness, runId)) as WorkflowState<RefInput>;
+        const forged: WorkflowState<RefInput> = {
+          ...state,
+          status: "running",
+          currentStage: "publish",
+        };
+        const attempts: WorkflowEvent[] = [
+          { type: "stage_started", stage: "publish", attempt: 1 },
+          { type: "action_executed", stage: "publish", action: "x", result: {} },
+          { type: "stage_completed", stage: "publish", output: {} },
+        ].map(
+          (payload) =>
+            ({
+              ...payload,
+              runId,
+              seq: state.lastSeq + 1,
+              at: "2026-01-01T00:00:00.000Z",
+            }) as WorkflowEvent,
+        );
+        for (const event of attempts)
+          expect(() => applyEvent(harness.workflow, forged, event)).toThrow(ApprovalRequiredError);
+        expect(harness.effects.published).toEqual([]);
+      }));
+
+    test("approval layer 2 (executor): calling the action directly does nothing without its gate's approval", () =>
+      scenario({}, async (harness, runId) => {
+        await atReview(harness, runId);
+        await expect(harness.engine.executeAction(runId, "publish")).rejects.toBeInstanceOf(
+          ApprovalRequiredError,
+        );
+        await expect(harness.engine.executeAction(runId, "ship")).rejects.toBeInstanceOf(
+          ApprovalRequiredError,
+        );
+        expect(harness.effects).toEqual({ published: [], shipped: [] });
+        // The approval of one gate does not unlock the action behind another.
+        await harness.engine.decide(runId, "review", approve);
+        expect(harness.effects.published).toHaveLength(1);
+        await expect(harness.engine.executeAction(runId, "ship")).rejects.toBeInstanceOf(
+          ApprovalRequiredError,
+        );
+        expect(harness.effects.shipped).toEqual([]);
+      }));
+
+    test("an action runs once: the executor cannot run it again after it completed", () =>
+      scenario({}, async (harness, runId) => {
+        await atReview(harness, runId);
+        await harness.engine.decide(runId, "review", approve);
+        await expect(harness.engine.executeAction(runId, "publish")).rejects.toBeInstanceOf(
+          InvariantError,
+        );
+        expect(harness.effects.published).toHaveLength(1);
+      }));
+
+    test("a requested change revokes the approval path of the review gate", () =>
+      scenario({}, async (harness, runId) => {
+        await atReview(harness, runId);
+        const state = await harness.engine.decide(runId, "review", {
+          decision: "request_changes",
+          decidedBy: "reviewer",
+          instruction: "Shorter.",
+        });
+        expect(state.approvals.review).toBeUndefined();
+        expect(state.approvals.legal).toBeUndefined(); // inside the cleared range, so it needs a fresh decision too
+        await expect(harness.engine.executeAction(runId, "publish")).rejects.toBeInstanceOf(
+          ApprovalRequiredError,
+        );
+        expect(harness.effects.published).toEqual([]);
+      }));
+
+    test("an action whose result was logged is not performed again after a restart", () =>
+      scenario({}, async (harness, runId) => {
+        await atReview(harness, runId);
+        await harness.engine.decide(runId, "review", approve);
+        const events = await harness.store.load(runId);
+        const cut = events.findIndex(
+          (event) => event.type === "action_executed" && event.stage === "publish",
+        );
+        // A log cut right after the action was recorded, before the stage completed.
+        const cutStore = createMemoryEventStore();
+        await cutStore.append(runId, 0, events.slice(0, cut + 1).map(stripEnvelope));
+        const fresh = buildHarness(cutStore, {}, { effects: harness.effects });
+        await fresh.engine.resume(runId, { by: "ops" });
+        expect(harness.effects.published).toHaveLength(1);
+      }));
+
+    // ---- gates ----
+    test("a gate pauses the run at no cost, and a new engine continues exactly from the log", () =>
+      scenario({}, async (harness, runId) => {
+        const waiting = await start(harness, runId);
+        expect(waiting.status).toBe("waiting_gate");
+        const calls = harness.provider.calls.length;
+        await harness.engine.advance(runId);
+        await harness.engine.advance(runId);
+        expect(harness.provider.calls).toHaveLength(calls);
+
+        const second = buildHarness(harness.store);
+        const afterDecision = await second.engine.decide(runId, "legal", approve);
+        expect(afterDecision.currentStage).toBe("review");
+        expect(second.provider.calls).toHaveLength(0); // earlier work came from the log, not from the model
+        expect(afterDecision.outputs.analyze).toEqual(waiting.outputs.analyze);
+        expect(afterDecision).toEqual(
+          reduceEvents(harness.workflow, await harness.store.load(runId)) as never,
+        );
+      }));
+
+    test("decisions are checked against the open gate and the declared transitions", () =>
+      scenario({}, async (harness, runId) => {
+        await start(harness, runId);
+        await expect(harness.engine.decide(runId, "review", approve)).rejects.toBeInstanceOf(
+          GateNotOpenError,
+        );
+        await expect(
+          harness.engine.decide(runId, "legal", {
+            decision: "reject",
+            decidedBy: "r",
+            comment: "no",
+          }),
+        ).rejects.toBeInstanceOf(DecisionNotAllowedError);
+        await expect(
+          harness.engine.decide(runId, "legal", { decision: "approve", decidedBy: " " }),
+        ).rejects.toBeInstanceOf(DecisionInvalidError);
+        expect((await harness.engine.getView(runId)).state.status).toBe("waiting_gate");
+      }));
+
+    test("request_changes goes back to the stage with the instruction and the previous output, and needs the instruction", () =>
+      scenario({}, async (harness, runId) => {
+        await atReview(harness, runId);
+        await expect(
+          harness.engine.decide(runId, "review", { decision: "request_changes", decidedBy: "r" }),
+        ).rejects.toBeInstanceOf(DecisionInvalidError);
+        harness.provider.script({ text: "Second draft." });
+        const state = await harness.engine.decide(runId, "review", {
+          decision: "request_changes",
+          decidedBy: "reviewer",
+          instruction: "Mention the deadline.",
+        });
+        expect(state.currentStage).toBe("legal");
+        const [, redraft] = harness.requests("draft");
+        expect(redraft?.input).toMatchObject({
+          instruction: "Mention the deadline.",
+          previousDraft: "A clean draft.",
+        });
+        expect(harness.effects.published).toEqual([]);
+      }));
+
+    test("an edit is validated, then becomes the approved output that the action receives", () =>
+      scenario({}, async (harness, runId) => {
+        await atReview(harness, runId);
+        const edit = (text: string) =>
+          harness.engine.decide(runId, "review", {
+            decision: "edit",
+            decidedBy: "r",
+            editedOutput: { text },
+          });
+        const refused = await edit(`has ${FORBIDDEN}`).catch((error: unknown) => error);
+        expect(refused).toBeInstanceOf(DecisionInvalidError);
+        expect((refused as DecisionInvalidError).violations).toEqual([
+          { rule: "forbidden_word", detail: expect.any(String) },
+        ]);
+        expect(harness.effects.published).toEqual([]);
+        await edit("Edited text.");
+        expect(harness.effects.published).toEqual(["Edited text."]);
+      }));
+
+    test("a discard ends the run without effects", () =>
+      scenario({}, async (harness, runId) => {
+        await atReview(harness, runId);
+        const state = await harness.engine.decide(runId, "review", {
+          decision: "reject",
+          decidedBy: "r",
+          comment: "no",
+        });
+        expect(state.status).toBe("discarded");
+        expect(harness.effects.published).toEqual([]);
+        await expect(harness.engine.resume(runId, { by: "ops" })).rejects.toBeInstanceOf(
+          NotResumableError,
+        );
+      }));
+
+    test("too many reworks send the run to a person, state preserved", () =>
+      scenario({ policy: { maxReworkRounds: { review: 1 } } }, async (harness, runId) => {
+        await atReview(harness, runId);
+        const change = {
+          decision: "request_changes",
+          decidedBy: "r",
+          instruction: "again",
+        } as const;
+        await harness.engine.decide(runId, "review", change);
+        await harness.engine.decide(runId, "legal", approve);
+        const state = await harness.engine.decide(runId, "review", change);
+        expect(state.status).toBe("needs_intervention");
+        expect(state.intervention?.stage).toBe("draft");
+        expect(state.outputs.analyze).toBeDefined();
+      }));
+
+    // ---- isolation ----
+    test("a stage sees only its own input package: nothing another stage produced leaks into it", () =>
+      scenario({}, async (harness, runId) => {
+        await start(harness, runId);
+        const [draft] = harness.requests("draft");
+        expect(Object.keys(draft?.input ?? {})).toEqual(["summary"]);
+        expect(
+          JSON.stringify(harness.provider.calls.find((call) => call.schemaName === "draft")),
+        ).not.toContain(SECRET_MARKER);
+        const [analyze] = harness.requests("analyze");
+        expect(analyze?.input).toEqual({ topic: "t" });
+      }));
+
+    test("a package with a field outside the stage's schema is refused before the model is called", () =>
+      scenario({ leak: true }, async (harness, runId) => {
+        const state = await start(harness, runId);
+        expect(harness.requests("draft")).toHaveLength(0);
+        const { events } = await harness.engine.getView(runId);
+        expect(events.find((event) => event.type === "stage_failed")).toMatchObject({
+          stage: "draft",
+          kind: "input_error",
+        });
+        expect(state.status).toBe("needs_intervention");
+      }));
+
+    // ---- checks, retry, intervention ----
+    test("a failed check is a failed attempt of the same stage, and its violations reach the next attempt", () =>
+      scenario({}, async (harness, runId) => {
+        harness.provider.script(
+          { notes: "n", secret: "s" },
+          { text: `bad ${FORBIDDEN}` },
+          { text: "good" },
+        );
+        const state = await start(harness, runId);
+        expect(state.currentStage).toBe("legal");
+        const [first, second] = harness.requests("draft");
+        expect(first?.input.violations).toBeUndefined();
+        expect(second?.input.violations).toEqual([
+          { rule: "forbidden_word", detail: expect.any(String) },
+        ]);
+        const { events } = await harness.engine.getView(runId);
+        expect(events.filter((event) => event.type === "stage_failed")).toHaveLength(1);
+        expect(
+          events
+            .filter((event) => event.type === "stage_started" && event.stage === "draft")
+            .map((event) => (event as { attempt: number }).attempt),
+        ).toEqual([1, 2]);
+      }));
+
+    test("exhausted retries go to a person with the state preserved; nothing runs on its own; resume continues from the stage", () =>
+      scenario({}, async (harness, runId) => {
+        harness.provider.script({ notes: "n", secret: "s" }, "not json", "still not json");
+        const state = await start(harness, runId);
+        expect(state.status).toBe("needs_intervention");
+        expect(state.currentStage).toBe("draft");
+        expect(state.outputs.analyze).toBeDefined();
+        const calls = harness.provider.calls.length;
+        await harness.engine.advance(runId);
+        expect(harness.provider.calls).toHaveLength(calls);
+        const resumed = await harness.engine.resume(runId, { by: "operator" });
+        expect(resumed.currentStage).toBe("legal");
+        expect(harness.requests("analyze")).toHaveLength(1); // not paid twice
+      }));
+
+    test("a provider that throws counts as a failed attempt too", () =>
+      scenario({}, async (harness, runId) => {
+        harness.provider.script(new AiProviderError("unavailable"), () => {
+          throw new Error("boom");
+        });
+        const state = await start(harness, runId);
+        expect(state.status).toBe("needs_intervention");
+        expect(state.intervention?.stage).toBe("analyze");
+      }));
+
+    test("a crash between steps is recovered by resume without repeating finished stages", () =>
+      scenario({}, async (harness, runId) => {
+        await start(harness, runId);
+        const events = await harness.store.load(runId);
+        const cut = events.findIndex(
+          (event) => event.type === "stage_completed" && event.stage === "analyze",
+        );
+        const cutStore = createMemoryEventStore();
+        await cutStore.append(runId, 0, events.slice(0, cut + 1).map(stripEnvelope));
+        const recovered = buildHarness(cutStore);
+        const state = await recovered.engine.resume(runId, { by: "operator" });
+        expect(state.currentStage).toBe("legal");
+        expect(recovered.provider.calls.map((call) => call.schemaName)).toEqual(["draft"]);
+      }));
+
+    // ---- cost ----
+    test("every model call is logged with its tokens and cost, and the run's cost is their sum", () =>
+      scenario({}, async (harness, runId) => {
+        const state = await start(harness, runId);
+        const { events } = await harness.engine.getView(runId);
+        const calls = events.filter((event) => event.type === "model_called");
+        expect(calls).toHaveLength(2);
+        expect(calls[0]).toMatchObject({
+          stage: "analyze",
+          model: PRICED,
+          inputTokens: 1000,
+          outputTokens: 500,
+          costUsdMicros: CALL_COST,
+        });
+        expect(state.cost).toMatchObject({
+          calls: 2,
+          totalUsdMicros: 2 * CALL_COST,
+          byStage: { analyze: CALL_COST, draft: CALL_COST },
+        });
+      }));
+
+    test("the run budget pauses before the call that would pass it; resume needs enough extra, then continues", () =>
+      scenario({ policy: { budgets: { runUsdMicros: CALL_COST } } }, async (harness, runId) => {
+        const state = await start(harness, runId);
+        expect(state.status).toBe("paused_budget");
+        expect(state.currentStage).toBe("draft");
+        expect(harness.provider.calls).toHaveLength(1);
+        const { events } = await harness.engine.getView(runId);
+        expect(events.find((event) => event.type === "budget_exceeded")).toMatchObject({
+          scope: "run",
+          stage: "draft",
+        });
+        await expect(harness.engine.resume(runId, { by: "ops" })).rejects.toBeInstanceOf(
+          BudgetStillExceededError,
+        );
+        const resumed = await harness.engine.resume(runId, {
+          by: "ops",
+          extraBudgetUsdMicros: 1_000_000,
+        });
+        expect(resumed.currentStage).toBe("legal");
+        expect(harness.requests("analyze")).toHaveLength(1);
+      }));
+
+    test("a stage that keeps failing runs into its own stage budget", () =>
+      scenario(
+        {
+          policy: {
+            maxStageAttempts: 5,
+            budgets: { runUsdMicros: 1_000_000, stageUsdMicros: 3000 },
+          },
+        },
+        async (harness, runId) => {
+          harness.provider.script("not json");
+          const state = await start(harness, runId);
+          expect(state.status).toBe("paused_budget");
+          expect(harness.requests("analyze")).toHaveLength(1);
+          expect(
+            (await harness.engine.getView(runId)).events.find(
+              (event) => event.type === "budget_exceeded",
+            ),
+          ).toMatchObject({
+            scope: "stage",
+            stage: "analyze",
+          });
+        },
+      ));
+
+    test("the cost ledger is an extra guard: a refusal pauses the run, and it resumes once the ledger allows", () =>
+      scenario({ ledger: true }, async (harness, runId) => {
+        await harness.ledger.ensure("conformance", {
+          enabled: true,
+          monthlyCeilingUsdMicros: 1_000_000,
+          scopeCeilingUsdMicros: 1_000_000,
+          subjectHourlyLimit: 100,
+          subjectDailyLimit: 100,
+        });
+        await harness.ledger.update("conformance", { enabled: false });
+        const state = await start(harness, runId);
+        expect(state.status).toBe("paused_budget");
+        expect(state.pause?.scope).toBe("ledger");
+        expect(harness.provider.calls).toHaveLength(0);
+        await harness.ledger.update("conformance", { enabled: true });
+        const resumed = await harness.engine.resume(runId, { by: "ops" });
+        expect(resumed.currentStage).toBe("legal");
+        expect(await harness.ledger.monthSpentMicros("conformance")).toBe(2 * CALL_COST);
+      }));
+
+    // ---- signals ----
+    test("a signal with an undeclared name or a bad payload is refused before anything is written", () =>
+      scenario({}, async (harness, runId) => {
+        await start(harness, runId);
+        const before = (await harness.store.load(runId)).length;
+        await expect(
+          harness.engine.signal(runId, { name: "nope", key: "1", payload: {} }),
+        ).rejects.toBeInstanceOf(UnknownSignalError);
+        await expect(
+          harness.engine.signal(runId, {
+            name: "customer_replied",
+            key: "1",
+            payload: { text: 5 },
+          }),
+        ).rejects.toBeInstanceOf(SignalInvalidError);
+        expect(await harness.store.load(runId)).toHaveLength(before);
+      }));
+
+    test("a repeated signal (same name and key) is applied once, however often it arrives", () =>
+      scenario({}, async (harness, runId) => {
+        await start(harness, runId);
+        const send = () =>
+          harness.engine.signal(runId, {
+            name: "customer_replied",
+            key: "msg-1",
+            payload: { text: "hello" },
+          });
+        const first = await send();
+        const eventsAfterFirst = (await harness.store.load(runId)).length;
+        const second = await send();
+        const [third, fourth] = await Promise.all([send(), send()]);
+        expect(first.duplicate).toBe(false);
+        expect([second.duplicate, third.duplicate, fourth.duplicate]).toEqual([true, true, true]);
+        expect(await harness.store.load(runId)).toHaveLength(eventsAfterFirst);
+        expect(
+          (await harness.store.load(runId)).filter((event) => event.type === "signal_received"),
+        ).toHaveLength(1);
+      }));
+
+    test("a signal while a gate is paused reopens the stage, attaches its context to that stage's input and asks for a fresh decision", () =>
+      scenario({}, async (harness, runId) => {
+        await atReview(harness, runId);
+        harness.provider.script({ text: "Draft after the reply." });
+        const { state } = await harness.engine.signal(runId, {
+          name: "customer_replied",
+          key: "msg-2",
+          payload: { text: "One more thing" },
+        });
+        expect(state.currentStage).toBe("legal");
+        expect(state.status).toBe("waiting_gate");
+        expect(state.approvals.legal).toBeUndefined();
+        const redraft = harness.requests("draft").at(-1);
+        expect(redraft?.input.context).toEqual([{ text: "One more thing" }]);
+        expect(harness.effects.published).toEqual([]);
+        // The context was consumed by that stage: a later redraft does not see it again.
+        harness.provider.script({ text: "Third draft." });
+        await harness.engine.decide(runId, "legal", approve);
+        await harness.engine.decide(runId, "review", {
+          decision: "request_changes",
+          decidedBy: "r",
+          instruction: "x",
+        });
+        expect(harness.requests("draft").at(-1)?.input.context).toBeUndefined();
+      }));
+
+    test("a signal can invalidate an approved gate before any action ran behind it, and never after", () =>
+      scenario({}, async (harness, runId) => {
+        await atReview(harness, runId);
+        const early = await harness.engine.signal(runId, {
+          name: "revoke",
+          key: "r1",
+          payload: {},
+        });
+        expect(early.state.currentStage).toBe("legal");
+        expect(early.state.status).toBe("waiting_gate");
+        expect(early.state.approvals.legal).toBeUndefined();
+        // Nothing can skip the gate: its approval is needed again.
+        await expect(harness.engine.executeAction(runId, "publish")).rejects.toBeInstanceOf(
+          ApprovalRequiredError,
+        );
+
+        await harness.engine.decide(runId, "legal", approve);
+        await harness.engine.decide(runId, "review", approve);
+        expect(harness.effects.published).toHaveLength(1);
+        const late = await harness.engine.signal(runId, { name: "revoke", key: "r2", payload: {} });
+        expect(late.state.currentStage).toBe("release"); // publish already ran: it cannot be undone, so the signal is only logged
+        expect(late.state.approvals.legal).toBeDefined();
+      }));
+
+    test("a signal that arrives after the run is done is logged and changes nothing", () =>
+      scenario({}, async (harness, runId) => {
+        await atReview(harness, runId);
+        await harness.engine.decide(runId, "review", approve);
+        const done = await harness.engine.decide(runId, "release", approve);
+        const result = await harness.engine.signal(runId, {
+          name: "customer_replied",
+          key: "late",
+          payload: { text: "hi" },
+        });
+        expect(result.duplicate).toBe(false);
+        expect(result.state.status).toBe("done");
+        expect({ ...result.state, lastSeq: 0, signalKeys: {} }).toEqual({
+          ...done,
+          lastSeq: 0,
+          signalKeys: {},
+        });
+        expect((await harness.store.load(runId)).at(-1)?.type).toBe("signal_received");
+      }));
+
+    test("a signal while the run is paused for budget keeps the pause, and does not skip ahead", () =>
+      scenario({ policy: { budgets: { runUsdMicros: CALL_COST } } }, async (harness, runId) => {
+        await start(harness, runId);
+        const { state } = await harness.engine.signal(runId, {
+          name: "customer_replied",
+          key: "p1",
+          payload: { text: "hey" },
+        });
+        expect(state.status).toBe("paused_budget");
+        expect(state.currentStage).toBe("draft");
+        expect(state.context).toHaveLength(1);
+      }));
+
+    // ---- observation ----
+    test("subscribers see every stored event in order; a throwing subscriber never breaks the run", () =>
+      scenario({}, async (harness, runId) => {
+        const seen: WorkflowEvent[] = [];
+        const stop = harness.engine.subscribe((event) => seen.push(event));
+        harness.engine.subscribe(() => {
+          throw new Error("observer bug");
+        });
+        await start(harness, runId);
+        expect(seen.map((event) => event.seq)).toEqual(
+          (await harness.store.load(runId)).map((event) => event.seq),
+        );
+        stop();
+        const count = seen.length;
+        await harness.engine.decide(runId, "legal", approve);
+        expect(seen).toHaveLength(count);
+      }));
+  });
+}
+
+const stripEnvelope = (event: WorkflowEvent): EventPayload => {
+  const { runId: _run, seq: _seq, at: _at, ...payload } = event;
+  return payload as EventPayload;
+};

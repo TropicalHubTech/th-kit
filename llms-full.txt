@@ -59,6 +59,7 @@ Ordem fixa: triagem grátis (`screen`) -> chave ligada -> ferramentas pré-carre
 - `createGatewayProvider({ apiKey, url, defaultModel })`: dialeto OpenAI com `json_schema`; sem modelo embutido (a escolha é sua). `loadAiProvider(env, isDeployed)` recusa a fake em ambiente publicado.
 - `createFakeProvider()`: roteirizável (`script`, `askForTools`), grava `calls`. Obrigatória nos testes.
 - Livro: `createMemoryLedger()` (teste e dev) ou `createPostgresLedger(fromBunSql(sql))` de `@tropicalhub/kit-ai/postgres`. Esquema em `sql/ai-ledger.sql` (idempotente). A reserva roda sob trava consultiva por chave: dois workers não disputam o último centavo. Fuso do mês: `monthTimeZone`.
+- `extractJsonObject(texto)`: o primeiro objeto JSON de uma resposta do modelo, com cerca de código e prosa em volta toleradas (lança se não houver). `runToolLoop({ onCall })` avisa cada chamada ao modelo com os próprios tokens e custo, para quem grava um log chamada a chamada (o `kit-workflow` faz isso).
 - Preço: `createPricing({ prices })`; modelo desconhecido paga o preço conservador; `fake/...` é grátis.
 
 ## Testar
@@ -127,6 +128,7 @@ Este pacote leva uma skill de agente em `skills/tropicalhub-kit-ai/` (`SKILL.md`
 - `interface DetachInput`: Who to forget: rows of a scope (a conversation) and/or of a subject (a person) lose that link, never their cost.
 - `function estimateLoopCostMicros(`: What the ledger reserves for an answer of up to `maxSteps` calls: each call's prompt may have grown by the tool results, so every later call is estimated with room for `MAX_TOOL_CALLS_PER_STEP` full-size results.
 - `const estimateTokens`
+- `function extractJsonObject(text: string): unknown`: Reads the first complete JSON object out of a model reply, tolerating a code fence and prose around it.
 - `interface FakeProvider extends AiProvider`
 - `interface FakeProviderOptions`
 - `type FakeResponse`
@@ -139,6 +141,7 @@ Este pacote leva uma skill de agente em `skills/tropicalhub-kit-ai/` (`SKILL.md`
 - `interface GatewayOptions`
 - `interface HistoryTurn<Data`: One past turn.
 - `function loadAiProvider(env: Env, isDeployed: boolean): AiProvider`: Provider from the environment.
+- `interface LoopCall`: One finished model call of the loop.
 - `interface LoopUsage`
 - `const MAX_TOOL_CALLS_PER_STEP`: Tool asks the base honours in one model turn (the rest are ignored): a model that asks for fifty is misbehaving.
 - `const MAYBE_CHARGED: readonly AiErrorCode[]`: After these the provider may have run the model: the reserved cost is kept instead of released.
@@ -935,6 +938,192 @@ Este pacote leva uma skill de agente em `skills/tropicalhub-kit-tools/` (`SKILL.
 
 ---
 
+# @tropicalhub/kit-workflow 0.0.0
+
+# @tropicalhub/kit-workflow
+
+Fluxo agêntico declarativo: etapas em ordem fixa (`agent`, `action`, `gate`, `check`), estado sempre reconstruído por um reducer puro sobre um log de eventos append-only, portões humanos que pausam sem custo, orçamento por execução e por etapa, retry limitado que termina em intervenção humana com o estado preservado, sinais externos idempotentes, `EventStore` em memória e em Postgres, execução em segundo plano pela fila e suítes de conformidade. Não conhece domínio algum: o que é ticket, cliente ou ERP fica em quem consome.
+
+## Declarar um fluxo
+
+```ts
+const flow = defineWorkflow<Request>({
+  key: "note_flow",
+  policy: { maxStageAttempts: 2, budgets: { runUsdMicros: 50_000 } }, // padrão; `policy: (state) => ...` no motor resolve por execução
+  stages: [
+    agentStage({
+      name: "draft",
+      system: "Write a short note.",
+      input: { schema: parseInput, build: ({ state, context }) => ({ topic: state.input.topic }) }, // o modelo vê SÓ o que build devolve
+      output: { schema: parseOutput, jsonSchema },
+      checks: (output) => violations, // Violation[] reprova a tentativa e alimenta a próxima (state.lastViolations)
+      enrich: async (output) => ({ output }), // passo determinístico depois da saída válida; NÃO fica atrás de portão
+      tools: [lookup], // kit-tools; o laço do kit-ai roda cada chamada e o log guarda uma por uma
+    }),
+    gateStage({
+      name: "review",
+      reviews: "draft", // saída aprovada (ou editada) vai para state.approved.review
+      decisions: {
+        approve: { to: "continue" },
+        edit: { to: "continue" }, // `validate` confere a saída editada
+        request_changes: { goto: "draft", feedback: "instruction" }, // limpa as saídas do trecho e guarda a instrução em state.feedback.draft
+        reject: { discard: true },
+      },
+    }),
+    actionStage({
+      name: "send",
+      requires: "review",
+      perform: async (ctx) => ({ action: "send", result: {} }),
+    }),
+  ],
+  signals: {
+    customer_replied: {
+      payload: parseReply,
+      rules: [{ when: { stages: ["review"] }, effects: [{ attach: true }, { reopen: "draft" }] }],
+    },
+  },
+});
+const engine = createWorkflowEngine({
+  workflow: flow,
+  store: createMemoryEventStore(),
+  provider,
+  models: "vendor/model",
+});
+await engine.start({ runId: "r1", input: { topic: "x" } }); // roda até a primeira pausa
+await engine.decide("r1", "review", { decision: "approve", decidedBy: "ana" });
+```
+
+## Regras que o motor garante (a suíte de conformidade prova)
+
+- **Ordem fixa.** Nenhum modelo escolhe, pula ou reordena etapa. As únicas voltas são as declaradas nos portões (`goto`) e nos sinais (`reopen`, `invalidate`), e só para trás.
+- **Ação só com aprovação.** Duas camadas: o reducer recusa `stage_started`, `action_executed` e `stage_completed` de uma ação sem a aprovação do portão `requires` (`ApprovalRequiredError`), e o executor relê o log e confere de novo (`engine.executeAction`). A ação roda uma vez por aprovação: o resultado vai ao log antes de a etapa concluir, e a retomada o reaproveita.
+- **Pacote de entrada isolado.** `build` monta, `schema` confere (um campo fora da lista reprova a tentativa com `input_error`, antes de chamar o modelo) e o modelo recebe só o resultado do `parse`.
+- **Portão pausa sem custo** e a retomada vem do log, em qualquer processo.
+- **Dinheiro em micro-dólares inteiros** (como o kit-ai). Preço pela tabela do `createPricing` do kit-ai; cada chamada vira um `model_called` com modelo, tokens e custo. Orçamento: confere o gasto do log antes de cada chamada (`gasto >= limite + extra`) e pausa em `paused_budget`; `resume` exige extra suficiente. `ledger` (opcional) é uma segunda trava: cada chamada reserva e acerta no `CostLedger`; recusa pausa com `scope: "ledger"`.
+- **Retry limitado:** falha de modelo, saída inválida, entrada recusada ou check reprovado é uma tentativa da mesma etapa; esgotadas (`maxStageAttempts`) vem `intervention_requested`. `maxReworkRounds` limita as voltas de um portão.
+- **Sinais:** `engine.signal(runId, { name, key, payload })` grava `signal_received`. Mesmo `name` e `key` valem uma vez (webhook repetido), com ou sem corrida. O efeito vem da declaração: `attach` (o contexto entra em `context.context` da próxima etapa agent e é consumido quando ela termina), `reopen` (volta a uma etapa agent ou check, limpa saídas e revoga portões do trecho), `invalidate` (revoga a aprovação do portão e o devolve a ele). Sinal nunca avança, nunca pula etapa e nunca desfaz ação já executada (nesse caso só fica no log). Depois de `done` ou `discarded` o sinal só é registrado.
+- **Observação:** `engine.subscribe(listener)` recebe cada evento logo depois de gravado (para publicar em canal em tempo real); um ouvinte que lança nunca derruba a execução.
+
+## Armazenamento
+
+`createMemoryEventStore()` para teste e desenvolvimento. `createPostgresEventStore(fromBunSql(sql))` (`@tropicalhub/kit-workflow/postgres`) com `migrateWorkflowEvents(db)` no boot (SQL idempotente em `sql/workflow-events.sql`): a gravação é um único comando que só insere se a ponta do log for exatamente `expectedLastSeq` (sem buraco), a chave `(run_id, seq)` barra o escritor que corre junto (SQLSTATE 23505 em `errno`) e gatilhos recusam UPDATE, DELETE e TRUNCATE. Concorrência otimista: `ConcurrencyError`.
+
+## Em segundo plano (`@tropicalhub/kit-workflow/queue`)
+
+Crie o motor com `autoAdvance: false` e use `createWorkflowQueue({ engine, store })`: um job por passo (`workflow.<key>.step`), `start`, `decide`, `resume` e `deliverSignal` gravam o evento e enfileiram o próximo passo; run pausada não ocupa job. `attempts: 1` por padrão (um passo pode pagar uma chamada de modelo); uma run cujo job morreu volta com `queue.resume`.
+
+## Testar
+
+```ts
+import {
+  runEventStoreConformance,
+  runWorkflowConformance,
+} from "@tropicalhub/kit-workflow/testing";
+runEventStoreConformance("my store", async () => ({ store: myStore }));
+runWorkflowConformance("my store", async () => ({ store: myStore })); // o motor sobre o seu armazenamento, num fluxo de referência
+```
+
+`createFakeProvider` (do kit-ai) é o modelo falso; `createMemoryEventStore` é o armazenamento falso. Teste as regras do SEU fluxo (que ação fica atrás de qual portão) com o motor e os fakes; as garantias do motor já estão na conformidade.
+
+Erros dizem o conserto e levam `code` estável (`approval_required`, `gate_not_open`, `decision_not_allowed`, `decision_invalid`, `budget_still_exceeded`, `concurrency_conflict`, `unknown_signal`, ...). Núcleo sem dependência além do kit-ai e do kit-tools; validação de esquema é função `parse` ou objeto com `parse` (zod serve por cima, no consumidor).
+
+## Referência das exportações
+
+<!-- exports:start (generated by `bun run docs:agents`, do not edit) -->
+
+### `@tropicalhub/kit-workflow`
+
+- `const actionStage`
+- `interface ActionStageSpec<Input`
+- `const agentStage`
+- `interface AgentStageSpec<I`
+- `async function appendValidated<Input>(`: The only way the engine writes.
+- `function applyEvent<Input>(`: Applies one event to a state (null before the run starts).
+- `class ApprovalRequiredError extends WorkflowError`
+- `class BudgetStillExceededError extends WorkflowError`
+- `const checkStage`
+- `interface CheckStageSpec<Input`
+- `class ConcurrencyError extends WorkflowError`: Another writer appended first (or the caller's `expectedLastSeq` is wrong).
+- `interface CostSummary`
+- `function createMemoryEventStore(options:`: An in-process store: same rules as the Postgres one, single process only.
+- `function createWorkflowEngine<Input`: Builds the engine: the runner that moves a run through its declared stages, writing only validated events.
+- `interface Decision`
+- `class DecisionInvalidError extends WorkflowError`: The decision is incomplete (a rework needs its comment or instruction) or its edited output broke the gate's `validate` hook.
+- `type DecisionKind`
+- `class DecisionNotAllowedError extends WorkflowError`
+- `const DEFAULT_POLICY: WorkflowPolicy`
+- `function defineWorkflow<Input`: Declares a workflow and checks the declaration now: a wrong one throws with the fix, at boot instead of at the first run.
+- `const DONE`
+- `interface EngineDeps<Input`
+- `interface EventEnvelope`
+- `type EventPayload`
+- `interface EventStore`: The append-only log, one per run.
+- `type EventType`
+- `type FailureKind`
+- `function findBudgetBreach(`: The budget the run has run past before the next call, or null.
+- `interface GateApproval`
+- `class GateNotOpenError extends WorkflowError`
+- `interface GateSpec<Input`
+- `const gateStage`
+- `type GateTransition`: What a gate does with a decision.
+- `class InvariantError extends WorkflowError`: An event sequence that would break the state machine (a skipped or reordered stage, a wrong attempt number, ...).
+- `class NotResumableError extends WorkflowError`
+- `const parseWith`
+- `function reduceEvents<Input>(`
+- `class RunAlreadyExistsError extends WorkflowError`
+- `class RunNotFoundError extends WorkflowError`
+- `type RunStatus`
+- `interface RunView<Input>`
+- `type Schema<T>`: A zod-style object with `parse`, or a plain function.
+- `interface SignalContext`: What a signal brought, kept for the next agent stage's input package.
+- `type SignalEffect`: What a signal does to the run.
+- `interface SignalInput`
+- `class SignalInvalidError extends WorkflowError`
+- `interface SignalRule`
+- `interface SignalSpec<P`
+- `interface StageContext<Input`
+- `type StageDeclaration`
+- `type StageKind`
+- `class UnknownSignalError extends WorkflowError`
+- `interface Violation`: What a deterministic check found wrong.
+- `interface Workflow<Input`
+- `interface WorkflowDeclaration<Input`
+- `class WorkflowDeclarationError extends WorkflowError`: The workflow declaration is wrong.
+- `interface WorkflowEngine<Input`
+- `class WorkflowError extends Error`: Base class of every rule the engine enforces.
+- `type WorkflowEvent`
+- `interface WorkflowPolicy`: The limits of one run, resolved per run (they may depend on the run's input).
+- `interface WorkflowState<Input`
+
+### `@tropicalhub/kit-workflow/postgres`
+
+- `function createPostgresEventStore(`
+- `const fromBunSql`
+- `function isUniqueViolation(error: unknown): boolean`: True for the duplicate-key error (SQLSTATE 23505).
+- `async function migrateWorkflowEvents(db: SqlRunner): Promise<void>`: Applies the table and triggers (idempotent).
+- `interface SqlRunner`: The smallest SQL surface the store needs.
+
+### `@tropicalhub/kit-workflow/queue`
+
+- `function createWorkflowQueue(options: WorkflowQueueOptions): WorkflowQueue`
+- `interface SignalPayload extends StepPayload`
+- `interface StepPayload`
+- `interface WorkflowQueue`
+- `interface WorkflowQueueOptions`
+
+### `@tropicalhub/kit-workflow/testing`
+
+- `function createReferenceWorkflow(`: The workflow the conformance suite drives: analyze (agent) -> draft (agent, with a check) -> legal (gate) -> review (gate with edit and rework) -> publish (action behind review) -> release (gate) -> ship (action behind r
+- `function runEventStoreConformance(`
+- `function runWorkflowConformance(`
+- `const SECRET_MARKER`
+- `interface StoreConformanceSetup`
+- `interface WorkflowConformanceSetup`
+
+<!-- exports:end -->
+
+---
+
 # @tropicalhub/skills 0.1.1
 
 # @tropicalhub/skills
@@ -1119,19 +1308,22 @@ Máquina: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Mediana de 3 e
 
 ## Tamanho (gzip, minificado, com tree-shaking)
 
-| Pacote                            | Tamanho | Orçamento | Observação                                                                                            |
-| --------------------------------- | ------- | --------- | ----------------------------------------------------------------------------------------------------- |
-| `kit-realtime/protocol` (cliente) | 1314 B  | 1450 B    | sem código de servidor (checado)                                                                      |
-| `kit-realtime-client`             | 2075 B  | 2350 B    | sem código de servidor (checado)                                                                      |
-| `kit-react`                       | 496 B   | 700 B     | com `react` externo                                                                                   |
-| `kit-tools`                       | 1385 B  | 1550 B    |                                                                                                       |
-| `kit-ai`                          | 8577 B  | 9400 B    | provedor, livro de custo, laço, defesas                                                               |
-| `kit-mcp`                         | 3304 B  | 3700 B    |                                                                                                       |
-| `kit-realtime` (servidor)         | 4594 B  | 5100 B    | hub, canais, outbox                                                                                   |
-| `kit-queue` (servidor)            | 7705 B  | 8300 B    | definição, worker, recorrentes, memória                                                               |
-| `kit-queue/postgres` (servidor)   | 2577 B  | 2800 B    | repositório Postgres e driver                                                                         |
-| `kit-mail` (servidor)             | 5700 B  | 6200 B    | provedores, modelos, layout, supressão                                                                |
-| `kit-mail/queue` (servidor)       | 1996 B  | 2200 B    | `Mailer` sobre a fila (anexos e contexto por destinatário: +211 B; orçamento subiu de 2000 para 2200) |
+| Pacote                             | Tamanho | Orçamento | Observação                                                                                            |
+| ---------------------------------- | ------- | --------- | ----------------------------------------------------------------------------------------------------- |
+| `kit-realtime/protocol` (cliente)  | 1314 B  | 1450 B    | sem código de servidor (checado)                                                                      |
+| `kit-realtime-client`              | 2075 B  | 2350 B    | sem código de servidor (checado)                                                                      |
+| `kit-react`                        | 496 B   | 700 B     | com `react` externo                                                                                   |
+| `kit-tools`                        | 1385 B  | 1550 B    |                                                                                                       |
+| `kit-ai`                           | 8577 B  | 9400 B    | provedor, livro de custo, laço, defesas                                                               |
+| `kit-mcp`                          | 3304 B  | 3700 B    |                                                                                                       |
+| `kit-realtime` (servidor)          | 4594 B  | 5100 B    | hub, canais, outbox                                                                                   |
+| `kit-queue` (servidor)             | 7705 B  | 8300 B    | definição, worker, recorrentes, memória                                                               |
+| `kit-queue/postgres` (servidor)    | 2577 B  | 2800 B    | repositório Postgres e driver                                                                         |
+| `kit-mail` (servidor)              | 5700 B  | 6200 B    | provedores, modelos, layout, supressão                                                                |
+| `kit-mail/queue` (servidor)        | 1996 B  | 2200 B    | `Mailer` sobre a fila (anexos e contexto por destinatário: +211 B; orçamento subiu de 2000 para 2200) |
+| `kit-workflow` (servidor)          | 8222 B  | 8800 B    | motor, reducer, declaração, sinais, armazenamento em memória (kit-ai e kit-tools externos)            |
+| `kit-workflow/postgres` (servidor) | 1000 B  | 1200 B    | armazenamento em Postgres                                                                             |
+| `kit-workflow/queue` (servidor)    | 847 B   | 1000 B    | um job por passo sobre a fila                                                                         |
 
 Método: `scripts/measure-size.ts` empacota o `dist/` de cada pacote com `Bun.build` (minify, alvo `browser` ou `bun`) e comprime com gzip. Os pacotes de navegador também falham se o bundle contiver identificadores só de servidor.
 
@@ -1215,6 +1407,82 @@ Leitura honesta:
 
 ---
 
+# examples/approval-flow.ts
+
+```ts
+import { createFakeProvider } from "@tropicalhub/kit-ai";
+import {
+  actionStage,
+  agentStage,
+  createMemoryEventStore,
+  createWorkflowEngine,
+  defineWorkflow,
+  gateStage,
+} from "@tropicalhub/kit-workflow";
+
+// A workflow with one model step, one human gate and one action behind the gate. The model drafts a note; a person approves,
+// edits or asks for changes; only then does the action run. State is rebuilt from the event log, so a restart loses nothing.
+
+interface Request {
+  topic: string;
+}
+
+export const sent: string[] = [];
+
+export const noteFlow = defineWorkflow<Request>({
+  key: "note_flow",
+  policy: { maxStageAttempts: 2, budgets: { runUsdMicros: 50_000 } },
+  stages: [
+    agentStage({
+      name: "draft",
+      system: "Write a short note about the topic.",
+      // The model sees only what `build` returns, checked by `schema`: nothing else of the run reaches it.
+      input: {
+        schema: (value) => value as { topic: string; instruction?: string },
+        build: ({ state }) => ({
+          topic: state.input.topic,
+          ...(state.feedback.draft ? { instruction: state.feedback.draft.text } : {}),
+        }),
+      },
+      output: {
+        schema: (value) => {
+          const { text } = value as { text?: unknown };
+          if (typeof text !== "string") throw new Error("text is required");
+          return { text };
+        },
+      },
+      checks: ({ text }) =>
+        text.length > 280 ? [{ rule: "too_long", detail: "Keep it under 280 characters." }] : [],
+    }),
+    gateStage({
+      name: "review",
+      reviews: "draft",
+      decisions: {
+        approve: { to: "continue" },
+        edit: { to: "continue" },
+        request_changes: { goto: "draft", feedback: "instruction" },
+        reject: { discard: true },
+      },
+    }),
+    actionStage({
+      name: "send",
+      requires: "review",
+      perform: async ({ state }) => {
+        const { text } = state.approved.review as { text: string };
+        sent.push(text);
+        return { action: "send_note", result: { delivered: true } };
+      },
+    }),
+  ],
+});
+
+export function createNoteEngine(provider = createFakeProvider()) {
+  return createWorkflowEngine({ workflow: noteFlow, store: createMemoryEventStore(), provider });
+}
+```
+
+---
+
 # examples/examples.test.ts
 
 ```ts
@@ -1241,6 +1509,7 @@ import {
 } from "./receipt-mail.ts";
 import { channels, ORDER_TOKEN } from "./order-channel.ts";
 import { registry, startMcp } from "./mcp-server.ts";
+import { createNoteEngine, sent } from "./approval-flow.ts";
 import { checkStock, myOrders } from "./stock-tool.ts";
 import { stockHelper } from "./stock-assistant.ts";
 
@@ -1374,6 +1643,25 @@ describe("jobs and mail declared once", () => {
       customProperties: { orderNumber: "A-1" },
     });
     await worker.stop();
+  });
+});
+
+describe("an approval workflow", () => {
+  test("the note is drafted, held at the gate, and sent only after the approval", async () => {
+    const provider = createFakeProvider({ respond: () => ({ text: "A short note." }) });
+    const engine = createNoteEngine(provider);
+    const waiting = await engine.start({ runId: "note-1", input: { topic: "launch" } });
+    expect(waiting).toMatchObject({ status: "waiting_gate", currentStage: "review" });
+    expect(sent).toEqual([]);
+    await expect(engine.executeAction("note-1", "send")).rejects.toMatchObject({
+      code: "approval_required",
+    });
+    const done = await engine.decide("note-1", "review", {
+      decision: "approve",
+      decidedBy: "editor",
+    });
+    expect(done.status).toBe("done");
+    expect(sent).toEqual(["A short note."]);
   });
 });
 ```
