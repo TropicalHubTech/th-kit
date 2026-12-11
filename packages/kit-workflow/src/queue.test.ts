@@ -11,7 +11,9 @@ function build(attempts?: number) {
   const store = createMemoryEventStore();
   const provider = createFakeProvider({
     respond: (request) =>
-      request.schemaName === "analyze" ? { notes: "n", secret: "s" } : { text: "A clean draft." },
+      request.schemaName === "analyze"
+        ? { outcome: "resolved", output: { notes: "n", secret: "s" } }
+        : { text: "A clean draft." },
   });
   const engine = createWorkflowEngine({ workflow, store, provider, autoAdvance: false });
   const driver = createMemoryQueue();

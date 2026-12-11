@@ -7,6 +7,7 @@ import {
   type FakeProvider,
 } from "@tropicalhub/kit-ai";
 import { actionStage, agentStage, defineWorkflow, gateStage } from "./define.ts";
+import { choiceDecisionSpec, criticalActionGate, messagePreviewGate } from "./requests.ts";
 import { createWorkflowEngine, type WorkflowEngine } from "./engine.ts";
 import {
   ApprovalRequiredError,
@@ -176,12 +177,15 @@ export function runEventStoreConformance(
 
 interface RefInput {
   topic: string;
+  /** What the author of the release request recommends. Default approve. */
+  recommend?: "approve" | "reject";
 }
 interface RefEffects {
   published: string[];
   shipped: string[];
 }
 const FORBIDDEN = "FORBIDDEN";
+const resolved = (output: unknown) => ({ outcome: "resolved", output });
 export const SECRET_MARKER = "SECRET-MARKER-7f3a";
 
 const strictKeys =
@@ -210,9 +214,13 @@ export function createReferenceWorkflow(
         name: "analyze",
         system: "Analyze the topic.",
         input: {
-          schema: strictKeys<{ topic: string }>(["topic"]),
-          build: ({ state }) => ({ topic: (state.input as RefInput).topic }),
+          schema: strictKeys<{ topic: string }>(["topic", "answer"]),
+          build: ({ state }) => ({
+            topic: (state.input as RefInput).topic,
+            ...(state.answers.analyze ? { answer: state.answers.analyze.decision.selection } : {}),
+          }),
         },
+        outcomes: { needsDecision: choiceDecisionSpec(), blockedExternal: true },
         output: {
           schema: (value) => {
             const record = value as { notes?: unknown; secret?: unknown };
@@ -255,16 +263,15 @@ export function createReferenceWorkflow(
             : [],
       }),
       gateStage({ name: "legal", reviews: "draft", decisions: { approve: { to: "continue" } } }),
-      gateStage({
+      messagePreviewGate<RefInput>({
         name: "review",
         reviews: "draft",
-        decisions: {
-          approve: { to: "continue" },
-          edit: { to: "continue" },
-          request_changes: { goto: "draft", feedback: "instruction" },
-          reject: { discard: true },
-        },
-        validate: (edited): Violation[] =>
+        reworkTo: "draft",
+        build: ({ state }) => ({
+          kind: "message_preview",
+          text: (state.outputs.draft as { text: string }).text,
+        }),
+        validateEdit: (edited): Violation[] =>
           (edited as { text: string }).text.includes(FORBIDDEN)
             ? [{ rule: "forbidden_word", detail: `The text uses ${FORBIDDEN}.` }]
             : [],
@@ -277,7 +284,21 @@ export function createReferenceWorkflow(
           return { action: "publish", result: { id: `pub-${effects.published.length}` } };
         },
       }),
-      gateStage({ name: "release", decisions: { approve: { to: "continue" } } }),
+      criticalActionGate<RefInput>({
+        name: "release",
+        onReject: { discard: true },
+        onNotRecommended: { discard: true },
+        build: ({ state }) => ({
+          kind: "critical_action",
+          whatItDoes: "Ships the published text.",
+          impact: "Visible to everyone.",
+          rationale: "It was reviewed.",
+          recommendation: {
+            verdict: (state.input as RefInput).recommend ?? "approve",
+            reason: "The reviewer's call.",
+          },
+        }),
+      }),
       actionStage({
         name: "ship",
         requires: "release",
@@ -351,7 +372,7 @@ function buildHarness(
     outputTokens: 500,
     respond: (request) =>
       request.schemaName === "analyze"
-        ? { notes: "notes about the topic", secret: SECRET_MARKER }
+        ? resolved({ notes: "notes about the topic", secret: SECRET_MARKER })
         : { text: "A clean draft." },
   });
   const ledger = createMemoryLedger();
@@ -692,7 +713,7 @@ export function runWorkflowConformance(
     test("a failed check is a failed attempt of the same stage, and its violations reach the next attempt", () =>
       scenario({}, async (harness, runId) => {
         harness.provider.script(
-          { notes: "n", secret: "s" },
+          resolved({ notes: "n", secret: "s" }),
           { text: `bad ${FORBIDDEN}` },
           { text: "good" },
         );
@@ -714,7 +735,11 @@ export function runWorkflowConformance(
 
     test("exhausted retries go to a person with the state preserved; nothing runs on its own; resume continues from the stage", () =>
       scenario({}, async (harness, runId) => {
-        harness.provider.script({ notes: "n", secret: "s" }, "not json", "still not json");
+        harness.provider.script(
+          resolved({ notes: "n", secret: "s" }),
+          "not json",
+          "still not json",
+        );
         const state = await start(harness, runId);
         expect(state.status).toBe("needs_intervention");
         expect(state.currentStage).toBe("draft");
@@ -959,6 +984,134 @@ export function runWorkflowConformance(
         expect(state.status).toBe("paused_budget");
         expect(state.currentStage).toBe("draft");
         expect(state.context).toHaveLength(1);
+      }));
+
+    // ---- typed requests, decisions and outcomes ----
+    test("a gate stores its typed request in the log and validates every decision against it", () =>
+      scenario({}, async (harness, runId) => {
+        const state = await atReview(harness, runId);
+        expect(state.requests.review).toEqual({ kind: "message_preview", text: "A clean draft." });
+        const { events } = await harness.engine.getView(runId);
+        expect(
+          events.find((event) => event.type === "gate_opened" && event.gate === "review"),
+        ).toMatchObject({
+          request: { kind: "message_preview", text: "A clean draft." },
+        });
+        const edit = { decision: "edit", decidedBy: "r" } as const;
+        await expect(
+          harness.engine.decide(runId, "review", { ...edit, editedOutput: {} }),
+        ).rejects.toBeInstanceOf(DecisionInvalidError);
+        await expect(
+          harness.engine.decide(runId, "review", { decision: "approve_all", decidedBy: "r" }),
+        ).rejects.toBeInstanceOf(DecisionNotAllowedError);
+        expect((await harness.engine.getView(runId)).state.status).toBe("waiting_gate");
+        await harness.engine.decide(runId, "review", approve);
+        const decided = (await harness.store.load(runId)).find(
+          (event) => event.type === "gate_decided" && event.gate === "review",
+        );
+        expect(decided).toMatchObject({ decision: { decision: "approve", decidedBy: "reviewer" } });
+        expect((await harness.engine.getView(runId)).state.requests.review).toBeUndefined();
+      }));
+
+    test("a critical action nobody recommends never opens the gate: the reason is logged and the run takes the declared path", () =>
+      scenario({}, async (harness, runId) => {
+        await harness.engine.start({ runId, input: { topic: "t", recommend: "reject" } });
+        await harness.engine.decide(runId, "legal", approve);
+        const state = await harness.engine.decide(runId, "review", approve);
+        expect(state.status).toBe("discarded");
+        expect(harness.effects.shipped).toEqual([]);
+        const { events } = await harness.engine.getView(runId);
+        expect(events.find((event) => event.type === "gate_bypassed")).toMatchObject({
+          gate: "release",
+          reason: "The reviewer's call.",
+          request: { kind: "critical_action", recommendation: { verdict: "reject" } },
+        });
+        expect(
+          events.some((event) => event.type === "gate_opened" && event.gate === "release"),
+        ).toBe(false);
+        await expect(harness.engine.decide(runId, "release", approve)).rejects.toBeInstanceOf(
+          GateNotOpenError,
+        );
+      }));
+
+    test("a stage that needs a decision waits with a typed question; the answer is validated against it and the stage runs again with it", () =>
+      scenario({}, async (harness, runId) => {
+        const question = {
+          kind: "choice",
+          question: "Which path?",
+          options: [
+            { id: "a", label: "Fast", consequences: "Cheaper, riskier.", recommended: true },
+            { id: "b", label: "Slow", consequences: "Safer, costs more." },
+          ],
+        };
+        harness.provider.script({ outcome: "needs_decision", request: question });
+        const waiting = await start(harness, runId);
+        expect(waiting.status).toBe("waiting_decision");
+        expect(waiting.pendingDecision).toEqual({ stage: "analyze", request: question });
+        const calls = harness.provider.calls.length;
+        await harness.engine.advance(runId);
+        expect(harness.provider.calls).toHaveLength(calls); // a pending question costs nothing
+        await expect(harness.engine.decide(runId, "legal", approve)).rejects.toBeInstanceOf(
+          GateNotOpenError,
+        );
+        await expect(
+          harness.engine.answer(runId, { decision: "choose", decidedBy: "r", selection: ["zzz"] }),
+        ).rejects.toBeInstanceOf(DecisionInvalidError);
+        await expect(
+          harness.engine.answer(runId, {
+            decision: "choose",
+            decidedBy: "r",
+            selection: ["a", "b"],
+          }),
+        ).rejects.toBeInstanceOf(DecisionInvalidError); // not a multiple choice
+        const answered = await harness.engine.answer(runId, {
+          decision: "choose",
+          decidedBy: "r",
+          selection: ["b"],
+        });
+        expect(answered.currentStage).toBe("legal");
+        expect(harness.requests("analyze").at(-1)?.input).toEqual({ topic: "t", answer: ["b"] });
+        const { events } = await harness.engine.getView(runId);
+        expect(events.find((event) => event.type === "decision_answered")).toMatchObject({
+          decision: { decision: "choose", selection: ["b"] },
+        });
+        await expect(
+          harness.engine.answer(runId, { decision: "choose", decidedBy: "r", selection: ["b"] }),
+        ).rejects.toBeInstanceOf(InvariantError);
+      }));
+
+    test("a stage blocked on something only an outsider has ends in the intervention queue with the question and what was tried", () =>
+      scenario({}, async (harness, runId) => {
+        harness.provider.script({
+          outcome: "blocked_external",
+          question: "Which account number is the right one?",
+          evidence: ["Two accounts match the name."],
+          attempted: ["Searched by name", "Searched by tax id"],
+        });
+        const state = await start(harness, runId);
+        expect(state.status).toBe("needs_intervention");
+        expect(state.intervention).toMatchObject({
+          stage: "analyze",
+          cause: "blocked_external",
+          blocked: {
+            question: "Which account number is the right one?",
+            evidence: ["Two accounts match the name."],
+            attempted: ["Searched by name", "Searched by tax id"],
+          },
+        });
+        expect(harness.provider.calls).toHaveLength(1); // blocked is an answer, not a failure: no retry
+      }));
+
+    test("an outcome the stage did not declare is an invalid answer, and exhausted retries carry the attempts that were made", () =>
+      scenario({}, async (harness, runId) => {
+        harness.provider.script("not json", { outcome: "dancing" });
+        const state = await start(harness, runId);
+        expect(state.status).toBe("needs_intervention");
+        expect(state.intervention?.cause).toBe("retries_exhausted");
+        expect(state.intervention?.history.map((entry) => [entry.attempt, entry.kind])).toEqual([
+          [1, "invalid_output"],
+          [2, "invalid_output"],
+        ]);
       }));
 
     // ---- observation ----

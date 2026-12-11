@@ -1,6 +1,7 @@
 import { ApprovalRequiredError, InvariantError } from "./errors.ts";
 import type {
   CostSummary,
+  GateTransition,
   RunStatus,
   SignalEffect,
   Workflow,
@@ -57,6 +58,10 @@ export function applyEvent<Input>(
       budgetBonusUsdMicros: 0,
       cost: emptyCost(),
       intervention: null,
+      requests: {},
+      pendingDecision: null,
+      answers: {},
+      history: {},
       pause: null,
       context: [],
       stageStartSeq: 0,
@@ -125,6 +130,18 @@ export function applyEvent<Input>(
       requireRunning();
       requireCurrent(event.stage);
       next.lastViolations = event.violations;
+      next.history = {
+        ...state.history,
+        [event.stage]: [
+          ...(state.history[event.stage] ?? []),
+          {
+            attempt: event.attempt,
+            kind: event.kind,
+            reason: event.reason,
+            violations: event.violations,
+          },
+        ],
+      };
       return next;
 
     case "action_executed":
@@ -148,6 +165,8 @@ export function applyEvent<Input>(
       next.lastViolations = [];
       next.actionResults = withoutKeys(state.actionResults, [event.stage]);
       next.feedback = withoutKeys(state.feedback, [event.stage]);
+      next.history = withoutKeys(state.history, [event.stage]);
+      next.answers = withoutKeys(state.answers, [event.stage]);
       if (declared.kind === "agent")
         next.context = state.context.filter((entry) => entry.seq > state.stageStartSeq);
       next.currentStage = upcoming;
@@ -161,6 +180,48 @@ export function applyEvent<Input>(
       if (workflow.stage(event.gate).kind !== "gate")
         throw new InvariantError(`Stage "${event.gate}" is not a gate.`);
       next.status = "waiting_gate";
+      if (event.request !== undefined)
+        next.requests = { ...state.requests, [event.gate]: event.request };
+      return next;
+    }
+
+    case "gate_bypassed": {
+      requireRunning();
+      requireCurrent(event.gate);
+      const gate = workflow.stage(event.gate);
+      if (gate.kind !== "gate" || !gate.onNotRecommended)
+        throw new InvariantError(`Gate "${event.gate}" declares no onNotRecommended path.`);
+      return leaveGate(
+        workflow,
+        state,
+        next,
+        gate.name,
+        gate.onNotRecommended,
+        event.reason,
+        undefined,
+      );
+    }
+
+    case "decision_requested": {
+      requireRunning();
+      requireCurrent(event.stage);
+      if (workflow.stage(event.stage).kind !== "agent")
+        throw new InvariantError(`Stage "${event.stage}" is not an agent stage.`);
+      next.status = "waiting_decision";
+      next.pendingDecision = { stage: event.stage, request: event.request };
+      return next;
+    }
+
+    case "decision_answered": {
+      if (state.status !== "waiting_decision" || state.pendingDecision?.stage !== event.stage)
+        throw new InvariantError(`Stage "${event.stage}" is not waiting for an answer.`);
+      next.status = "running";
+      next.answers = {
+        ...state.answers,
+        [event.stage]: { request: state.pendingDecision.request, decision: event.decision },
+      };
+      next.pendingDecision = null;
+      next.attempts = { ...state.attempts, [event.stage]: 0 };
       return next;
     }
 
@@ -174,23 +235,21 @@ export function applyEvent<Input>(
       const transition = gate.decisions[kind];
       if (!transition)
         throw new InvariantError(`Decision "${kind}" is not declared for gate "${event.gate}".`);
-      next.status = "running";
-      if ("discard" in transition) {
-        next.status = "discarded";
-        next.approvals = withoutKeys(state.approvals, [event.gate]);
-        return next;
-      }
+      next.requests = withoutKeys(state.requests, [event.gate]);
       if ("to" in transition) {
         let approved: unknown;
         if (kind === "edit") {
           if (event.decision.editedOutput === undefined)
             throw new InvariantError("An edit needs the replacement output.");
           approved = event.decision.editedOutput;
+        } else if (event.decision.selection !== undefined) {
+          approved = { selection: event.decision.selection };
         } else if (gate.reviews !== undefined) {
           approved = state.outputs[gate.reviews];
           if (approved === undefined)
             throw new InvariantError(`There is no output of "${gate.reviews}" to approve.`);
         }
+        next.status = "running";
         next.approvals = {
           ...state.approvals,
           [event.gate]: { decision: event.decision, seq: event.seq },
@@ -200,36 +259,15 @@ export function applyEvent<Input>(
         next.currentStage = workflow.next(event.gate) as string;
         return next;
       }
-      // A rework: back to an earlier stage, with the approval of this gate revoked.
       const text =
-        transition.feedback === "comment"
+        "goto" in transition && transition.feedback === "comment"
           ? event.decision.comment
-          : transition.feedback === "instruction"
+          : "goto" in transition && transition.feedback === "instruction"
             ? event.decision.instruction
             : undefined;
-      if (transition.feedback && (text === undefined || text.trim() === ""))
+      if ("goto" in transition && transition.feedback && (text === undefined || text.trim() === ""))
         throw new InvariantError(`The decision "${kind}" needs its ${transition.feedback}.`);
-      const from = workflow.indexOf(transition.goto);
-      const to = workflow.indexOf(event.gate);
-      const cleared =
-        transition.clear ?? workflow.stages.slice(from, to).map((stage) => stage.name);
-      const previousOutput = state.outputs[gate.reviews ?? transition.goto];
-      next.outputs = withoutKeys(state.outputs, cleared);
-      next.attempts = withoutKeys(state.attempts, cleared);
-      // The approval of this gate and of any gate inside the cleared range is no longer valid.
-      const revoked = [
-        event.gate,
-        ...cleared.filter((name) => workflow.stage(name).kind === "gate"),
-      ];
-      next.approvals = withoutKeys(state.approvals, revoked);
-      next.approved = withoutKeys(state.approved, revoked);
-      next.rounds = { ...state.rounds, [event.gate]: (state.rounds[event.gate] ?? 0) + 1 };
-      next.feedback =
-        text === undefined
-          ? state.feedback
-          : { ...state.feedback, [transition.goto]: { text, previousOutput } };
-      next.currentStage = transition.goto;
-      return next;
+      return leaveGate(workflow, state, next, event.gate, transition, text, gate.reviews);
     }
 
     case "budget_exceeded":
@@ -241,7 +279,13 @@ export function applyEvent<Input>(
     case "intervention_requested":
       requireRunning();
       next.status = "needs_intervention";
-      next.intervention = { stage: event.stage, reason: event.reason };
+      next.intervention = {
+        stage: event.stage,
+        reason: event.reason,
+        cause: event.cause ?? "retries_exhausted",
+        ...(event.blocked ? { blocked: event.blocked } : {}),
+        history: state.history[event.stage] ?? [],
+      };
       return next;
 
     case "resumed":
@@ -265,6 +309,44 @@ export function applyEvent<Input>(
     default:
       throw new InvariantError(`Unknown event ${(event as { type: string }).type}.`);
   }
+}
+
+/** Leaves a gate without approving it: back to an earlier stage (outputs cleared, approvals of the range revoked) or to the end. */
+function leaveGate<Input>(
+  workflow: Workflow<Input>,
+  state: WorkflowState<Input>,
+  next: WorkflowState<Input>,
+  gateName: string,
+  transition: Exclude<GateTransition, { to: "continue" }>,
+  text: string | undefined,
+  reviews: string | undefined,
+): WorkflowState<Input> {
+  next.requests = withoutKeys(state.requests, [gateName]);
+  if ("discard" in transition) {
+    next.status = "discarded";
+    next.approvals = withoutKeys(state.approvals, [gateName]);
+    return next;
+  }
+  const from = workflow.indexOf(transition.goto);
+  const to = workflow.indexOf(gateName);
+  const cleared = transition.clear ?? workflow.stages.slice(from, to).map((stage) => stage.name);
+  const previousOutput = state.outputs[reviews ?? transition.goto];
+  // The approval of this gate and of any gate inside the cleared range is no longer valid.
+  const revoked = [gateName, ...cleared.filter((name) => workflow.stage(name).kind === "gate")];
+  next.status = "running";
+  next.outputs = withoutKeys(state.outputs, cleared);
+  next.attempts = withoutKeys(state.attempts, cleared);
+  next.history = withoutKeys(state.history, cleared);
+  next.answers = withoutKeys(state.answers, cleared);
+  next.approvals = withoutKeys(state.approvals, revoked);
+  next.approved = withoutKeys(state.approved, revoked);
+  next.rounds = { ...state.rounds, [gateName]: (state.rounds[gateName] ?? 0) + 1 };
+  next.feedback =
+    text === undefined
+      ? state.feedback
+      : { ...state.feedback, [transition.goto]: { text, previousOutput } };
+  next.currentStage = transition.goto;
+  return next;
 }
 
 /** What a signal does, by the declared rules. It can only go back, never forward: no stage and no approval is skipped. */
@@ -342,12 +424,19 @@ function rewind<Input>(
     ...state,
     outputs: withoutKeys(state.outputs, names),
     attempts: withoutKeys(state.attempts, names),
+    history: withoutKeys(state.history, names),
+    answers: withoutKeys(state.answers, names),
+    requests: withoutKeys(state.requests, names),
     actionResults: withoutKeys(state.actionResults, names),
     approvals: withoutKeys(state.approvals, gates),
     approved: withoutKeys(state.approved, gates),
     lastViolations: [],
     currentStage: names[0] as string,
-    status: state.status === "waiting_gate" ? "running" : state.status,
+    status:
+      state.status === "waiting_gate" || state.status === "waiting_decision"
+        ? "running"
+        : state.status,
+    pendingDecision: state.status === "waiting_decision" ? null : state.pendingDecision,
   };
 }
 

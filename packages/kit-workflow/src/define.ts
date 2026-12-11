@@ -7,6 +7,7 @@ import {
   type AgentStageSpec,
   type CheckStageSpec,
   type GateSpec,
+  type GateTransition,
   type StageDeclaration,
   type Workflow,
   type WorkflowDeclaration,
@@ -94,6 +95,14 @@ export function defineWorkflow<Input = unknown>(
           );
         if (!stage.output?.schema)
           fail(`${owner} needs output: { schema }`, "Pass a parse function or { parse }.");
+        if (stage.outcomes?.needsDecision) {
+          const asks = stage.outcomes.needsDecision;
+          if (!asks.request || typeof asks.decision !== "function")
+            fail(
+              `${owner} outcomes.needsDecision needs request and decision`,
+              "Pass { request: schema, decision: (value, request) => Decision }.",
+            );
+        }
         break;
       case "action": {
         if (typeof stage.perform !== "function")
@@ -117,23 +126,45 @@ export function defineWorkflow<Input = unknown>(
             `${owner} reviews "${stage.reviews}", which comes later`,
             "A gate reviews an earlier stage.",
           );
-        for (const [kind, transition] of Object.entries(stage.decisions)) {
-          if (!("goto" in transition)) continue;
-          const target = at(transition.goto, `${owner} decision "${kind}"`);
+        const checkGoto = (
+          label: string,
+          transition: Extract<GateTransition, { goto: string }>,
+        ): void => {
+          const target = at(transition.goto, `${owner} ${label}`);
           const targetKind = stages[target]?.kind;
           if (target >= position || (targetKind !== "agent" && targetKind !== "check"))
             fail(
-              `${owner} decision "${kind}" goes back to "${transition.goto}"`,
+              `${owner} ${label} goes back to "${transition.goto}"`,
               "A rework goes back to an earlier agent or check stage.",
             );
-          for (const name of transition.clear ?? []) {
-            const cleared = at(name, `${owner} decision "${kind}" clear`);
-            if (cleared >= position || stages[cleared]?.kind === "action")
+          const cleared =
+            transition.clear ?? stages.slice(target, position).map((candidate) => candidate.name);
+          for (const name of cleared) {
+            const index = at(name, `${owner} ${label} clear`);
+            if (index >= position || stages[index]?.kind === "action")
               fail(
-                `${owner} decision "${kind}" clears "${name}"`,
-                "Only earlier agent or check outputs can be cleared; an action that ran cannot be undone.",
+                `${owner} ${label} would clear "${name}"`,
+                "A rework cannot clear an action that already ran: go back to a stage after it, or list `clear` explicitly without actions.",
               );
           }
+        };
+        for (const [kind, transition] of Object.entries(stage.decisions))
+          if ("goto" in transition) checkGoto(`decision "${kind}"`, transition);
+        if (stage.requireRecommendation) {
+          if (!stage.request || !stage.onNotRecommended)
+            fail(
+              `${owner} sets requireRecommendation`,
+              "It needs `request` (with a recommendation) and `onNotRecommended` (back to an earlier stage, or { discard: true }).",
+            );
+        }
+        if (stage.onNotRecommended) {
+          if ("to" in stage.onNotRecommended)
+            fail(
+              `${owner} onNotRecommended goes forward`,
+              "A request nobody recommends must go back or end the run: forward would skip the approval.",
+            );
+          if ("goto" in stage.onNotRecommended)
+            checkGoto("onNotRecommended", stage.onNotRecommended);
         }
         if (stage.decisions.edit && stage.reviews === undefined)
           fail(

@@ -19,6 +19,8 @@ export interface Violation {
 export type RunStatus =
   | "running"
   | "waiting_gate"
+  /** An agent stage asked a typed question (`needs_decision`) and waits for the answer. */
+  | "waiting_decision"
   | "paused_budget"
   | "needs_intervention"
   | "done"
@@ -26,10 +28,12 @@ export type RunStatus =
 
 export type StageKind = "agent" | "action" | "gate" | "check" | "terminal";
 
-export type DecisionKind = "approve" | "reject" | "edit" | "request_changes";
-
+/**
+ * A human decision. `decision` is a kind the gate declares (`approve`, `reject`, `edit`, `request_changes`, `choose`, ...); the
+ * gate's decision schema (a discriminated union) validates the rest. Everything is stored in the log as given.
+ */
 export interface Decision {
-  decision: DecisionKind;
+  decision: string;
   decidedBy: string;
   /** Why (a `reject` that loops back asks for it). */
   comment?: string;
@@ -37,6 +41,31 @@ export interface Decision {
   instruction?: string;
   /** The replacement output of an `edit`: it becomes the approved output of the gate. */
   editedOutput?: unknown;
+  /** The chosen option ids of a `choose`. */
+  selection?: string[];
+}
+
+export type InterventionCause =
+  | "retries_exhausted"
+  | "blocked_external"
+  | "rework_limit"
+  | "precheck_failed"
+  | "request_failed"
+  | "duplicate_call";
+
+/** The way out of an agent stage that cannot go on: what was tried and the exact question for whoever can answer. */
+export interface BlockedExternal {
+  question: string;
+  evidence: string[];
+  attempted: string[];
+}
+
+/** One failed attempt of a stage, kept so a person who takes over sees what was already tried. */
+export interface AttemptRecord {
+  attempt: number;
+  kind: FailureKind;
+  reason: string;
+  violations: Violation[];
 }
 
 export type FailureKind =
@@ -77,8 +106,14 @@ export type EventPayload =
     }
   | { type: "stage_completed"; stage: string; output: unknown }
   | { type: "action_executed"; stage: string; action: string; result: Record<string, unknown> }
-  | { type: "gate_opened"; gate: string }
+  /** The gate opened and waits; `request` is what the person is asked (typed by the gate's request schema). */
+  | { type: "gate_opened"; gate: string; request?: unknown }
   | { type: "gate_decided"; gate: string; decision: Decision }
+  /** The gate did not open: its request is not recommended by whoever built it, so the run took the declared alternative. */
+  | { type: "gate_bypassed"; gate: string; request: unknown; reason: string }
+  /** An agent stage asked a typed question (`needs_decision`) and the run waits for the answer. */
+  | { type: "decision_requested"; stage: string; attempt: number; request: unknown }
+  | { type: "decision_answered"; stage: string; decision: Decision }
   | {
       type: "budget_exceeded";
       stage: string;
@@ -87,7 +122,14 @@ export type EventPayload =
       spentUsdMicros: number;
       reason?: string;
     }
-  | { type: "intervention_requested"; stage: string; reason: string }
+  | {
+      type: "intervention_requested";
+      stage: string;
+      reason: string;
+      cause?: InterventionCause;
+      /** Set when the stage ended `blocked_external`: what only someone outside can answer. */
+      blocked?: BlockedExternal;
+    }
   | { type: "resumed"; by: string; extraBudgetUsdMicros?: number }
   /** An outside event (a reply, a webhook). `key` makes delivery idempotent; what it does is declared in the workflow. */
   | { type: "signal_received"; name: string; key: string; payload: unknown };
@@ -139,7 +181,22 @@ export interface WorkflowState<Input = unknown> {
   rounds: Record<string, number>;
   budgetBonusUsdMicros: number;
   cost: CostSummary;
-  intervention: { stage: string; reason: string } | null;
+  intervention: {
+    stage: string;
+    reason: string;
+    cause: InterventionCause;
+    blocked?: BlockedExternal;
+    /** What was tried on the stage before this (its failed attempts). */
+    history: AttemptRecord[];
+  } | null;
+  /** The request each open gate shows (cleared when it is decided). */
+  requests: Record<string, unknown>;
+  /** The question an agent stage waits an answer for, while `waiting_decision`. */
+  pendingDecision: { stage: string; request: unknown } | null;
+  /** The answer a `needs_decision` got, for the stage that re-runs with it (cleared when the stage completes). */
+  answers: Record<string, { request: unknown; decision: Decision }>;
+  /** Failed attempts of the stage in progress (cleared when it completes). */
+  history: Record<string, AttemptRecord[]>;
   /** Why a `paused_budget` run stopped. */
   pause: { scope: "run" | "stage" | "ledger"; stage: string } | null;
   /** Signals received and not yet consumed by an agent stage. */
@@ -173,6 +230,18 @@ export interface StageContext<Input = any> {
   context: readonly SignalContext[];
 }
 
+/** A typed question a person answers: the request and the answer both pass a schema, and the log keeps both. */
+export interface DecisionSpec<R = any> {
+  request: Schema<R>;
+  /** Validates the answer against the request (it may need it: the chosen ids must be among the options). Throw to refuse. */
+  decision: (value: unknown, request: R) => Decision;
+  /**
+   * A request whose `recommendation.verdict` is not `approve` is never put to a person: the run takes the alternative path and the
+   * reason goes to the log. Nobody is interrupted for something its author does not recommend.
+   */
+  requireRecommendation?: boolean;
+}
+
 export interface AgentStageSpec<I = any, O = any, Input = any> {
   name: string;
   /** The model's role and rules. */
@@ -197,6 +266,12 @@ export interface AgentStageSpec<I = any, O = any, Input = any> {
     output: O,
     context: StageContext<Input>,
   ) => Promise<{ output: unknown; action?: { action: string; result: Record<string, unknown> } }>;
+  /**
+   * Turns the answer into a union, so a stage never has to fake an output: `resolved` (with `output`), `needs_decision` (a typed
+   * request, answered through `engine.answer`) or `blocked_external` (what was tried and the exact question). Declare which of the
+   * last two this stage may use.
+   */
+  outcomes?: { needsDecision?: DecisionSpec; blockedExternal?: boolean };
   tools?: readonly ToolDefinition[];
   toolContext?: (context: StageContext<Input>) => ToolContext;
   /** Model calls of a tool loop. Default 4. */
@@ -232,7 +307,19 @@ export interface GateSpec<Input = any> {
   name: string;
   /** The stage whose output the gate approves (`approve`) or replaces (`edit`). */
   reviews?: string;
-  decisions: Partial<Record<DecisionKind, GateTransition>>;
+  /** What the person is asked: built when the gate opens, validated by the schema, stored in `gate_opened` and in `state.requests`. */
+  request?: {
+    schema: Schema<any>;
+    build(context: { state: WorkflowState<Input> }): unknown | Promise<unknown>;
+  };
+  /** Validates the decision (a discriminated union on `decision`), given the request it answers. Refusals are `DecisionInvalidError`. */
+  decision?: (value: Decision, request: any) => Decision;
+  /** Open the gate only when the request recommends approving (`request.recommendation.verdict`). Needs `request` and `onNotRecommended`. */
+  requireRecommendation?: boolean;
+  /** Where a not-recommended request goes instead of a person: back to an earlier stage, or the end. Never forward. */
+  onNotRecommended?: Exclude<GateTransition, { to: "continue" }>;
+  /** What each decision kind does. A kind that is not here is refused (`decision_not_allowed`). */
+  decisions: Record<string, GateTransition>;
   /** Checks the replacement output of an `edit`; violations refuse the decision. */
   validate?: (
     editedOutput: unknown,

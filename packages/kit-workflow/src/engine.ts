@@ -25,10 +25,12 @@ import { reduceEvents } from "./reducer.ts";
 import { appendValidated } from "./store.ts";
 import {
   parseWith,
-  type Decision,
   type EngineDeps,
+  type BlockedExternal,
+  type Decision,
   type EventPayload,
   type FailureKind,
+  type InterventionCause,
   type StageContext,
   type StageDeclaration,
   type Violation,
@@ -61,6 +63,8 @@ export interface WorkflowEngine<Input = unknown> {
   step(runId: string): Promise<WorkflowState<Input>>;
   /** A human decision at the open gate. Validated, appended, then the run continues. */
   decide(runId: string, gate: string, decision: Decision): Promise<WorkflowState<Input>>;
+  /** Answers the question of an agent stage that ended `needs_decision`; the stage runs again with the answer in `state.answers`. */
+  answer(runId: string, decision: Decision): Promise<WorkflowState<Input>>;
   /** Continues a paused, stuck or interrupted run. State comes only from the log. */
   resume(
     runId: string,
@@ -108,6 +112,75 @@ export function findBudgetBreach(
   if (stageUsdMicros !== undefined && stageSpent >= stageUsdMicros + bonus)
     return { scope: "stage", limitUsdMicros: stageUsdMicros + bonus, spentUsdMicros: stageSpent };
   return null;
+}
+
+type AgentSpec = Extract<StageDeclaration, { kind: "agent" }>;
+
+/** The provider-facing answer schema of a stage with outcomes: one object whose `outcome` says which fields follow. */
+function outcomeJsonSchema(spec: AgentSpec): Record<string, unknown> {
+  const outcomes = [
+    "resolved",
+    ...(spec.outcomes?.needsDecision ? ["needs_decision"] : []),
+    ...(spec.outcomes?.blockedExternal ? ["blocked_external"] : []),
+  ];
+  const strings = { type: "array", items: { type: "string" } };
+  return {
+    type: "object",
+    properties: {
+      outcome: { enum: outcomes },
+      output: spec.output.jsonSchema ?? { type: "object" },
+      request: { type: "object" },
+      question: { type: "string" },
+      evidence: strings,
+      attempted: strings,
+    },
+    required: ["outcome"],
+  };
+}
+
+type Outcome =
+  | { kind: "resolved"; output: unknown }
+  | { kind: "needs_decision"; request: unknown }
+  | { kind: "blocked"; blocked: BlockedExternal };
+
+function parseOutcome(spec: AgentSpec, value: unknown): Outcome {
+  const envelope = value as Record<string, unknown>;
+  const stringsOf = (field: string): string[] => {
+    const list = envelope[field];
+    if (!Array.isArray(list) || list.some((entry) => typeof entry !== "string"))
+      throw new Error(`"${field}" must be a list of strings`);
+    return list as string[];
+  };
+  switch (envelope.outcome) {
+    case "resolved":
+      return { kind: "resolved", output: parseWith(spec.output.schema, envelope.output) };
+    case "needs_decision": {
+      if (!spec.outcomes?.needsDecision)
+        throw new Error(
+          'This stage cannot end "needs_decision"; answer "resolved" or "blocked_external".',
+        );
+      return {
+        kind: "needs_decision",
+        request: parseWith(spec.outcomes.needsDecision.request, envelope.request),
+      };
+    }
+    case "blocked_external": {
+      if (!spec.outcomes?.blockedExternal)
+        throw new Error('This stage cannot end "blocked_external".');
+      if (typeof envelope.question !== "string" || envelope.question.trim() === "")
+        throw new Error('"blocked_external" needs the exact question for whoever can answer');
+      return {
+        kind: "blocked",
+        blocked: {
+          question: envelope.question,
+          evidence: stringsOf("evidence"),
+          attempted: stringsOf("attempted"),
+        },
+      };
+    }
+    default:
+      throw new Error('The answer needs "outcome": resolved, needs_decision or blocked_external.');
+  }
 }
 
 /** Builds the engine: the runner that moves a run through its declared stages, writing only validated events. */
@@ -186,6 +259,7 @@ export function createWorkflowEngine<Input = unknown>(
       reason: string;
       violations?: Violation[];
       forceIntervention?: boolean;
+      cause?: InterventionCause;
     },
   ): Promise<WorkflowState<Input>> {
     const payloads: EventPayload[] = [
@@ -203,6 +277,8 @@ export function createWorkflowEngine<Input = unknown>(
         type: "intervention_requested",
         stage: failure.stage,
         reason: `Stage "${failure.stage}" failed: ${failure.reason}`,
+        cause:
+          failure.cause ?? (failure.forceIntervention ? "precheck_failed" : "retries_exhausted"),
       });
     return commit(state, state.runId, payloads);
   }
@@ -269,7 +345,9 @@ export function createWorkflowEngine<Input = unknown>(
       system: spec.system,
       messages: [{ role: "user", content: userText }],
       schemaName: stage,
-      schema: spec.output.jsonSchema ?? { type: "object" },
+      schema: spec.outcomes
+        ? outcomeJsonSchema(spec)
+        : (spec.output.jsonSchema ?? { type: "object" }),
       maxOutputTokens,
       temperature: spec.temperature ?? 0,
       ...(tools.length > 0
@@ -307,6 +385,7 @@ export function createWorkflowEngine<Input = unknown>(
             reason:
               "A call with this reference was already reserved in the cost ledger and may have been charged. Check the ledger, then resume.",
             forceIntervention: true,
+            cause: "duplicate_call",
           });
         return commit(current, state.runId, [
           {
@@ -368,7 +447,45 @@ export function createWorkflowEngine<Input = unknown>(
 
     let output: unknown;
     try {
-      output = parseWith(spec.output.schema, extractJsonObject(result.content));
+      const parsed = extractJsonObject(result.content);
+      if (spec.outcomes) {
+        const outcome = parseOutcome(spec, parsed);
+        if (outcome.kind === "blocked")
+          return commit(current, state.runId, [
+            {
+              type: "intervention_requested",
+              stage,
+              reason: outcome.blocked.question,
+              cause: "blocked_external",
+              blocked: outcome.blocked,
+            },
+          ]);
+        if (outcome.kind === "needs_decision") {
+          const asks = spec.outcomes.needsDecision as NonNullable<
+            NonNullable<typeof spec.outcomes>["needsDecision"]
+          >;
+          const verdict = (
+            outcome.request as { recommendation?: { verdict?: string; reason?: string } }
+          ).recommendation;
+          if (asks.requireRecommendation && verdict?.verdict !== "approve")
+            return failStage(current, {
+              stage,
+              attempt,
+              kind: "check_failed",
+              reason: "The stage asked for a decision it does not recommend.",
+              violations: [
+                {
+                  rule: "not_recommended",
+                  detail: `Do not ask a person to approve what you do not recommend (${verdict?.reason ?? "no recommendation given"}). Take another path or say you are blocked.`,
+                },
+              ],
+            });
+          return commit(current, state.runId, [
+            { type: "decision_requested", stage, attempt, request: outcome.request },
+          ]);
+        }
+        output = outcome.output;
+      } else output = parseWith(spec.output.schema, parsed);
     } catch (error) {
       return failStage(current, {
         stage,
@@ -501,13 +618,46 @@ export function createWorkflowEngine<Input = unknown>(
     ]);
   }
 
+  async function openGate(
+    state: WorkflowState<Input>,
+    spec: Extract<StageDeclaration, { kind: "gate" }>,
+  ): Promise<WorkflowState<Input>> {
+    if (!spec.request)
+      return commit(state, state.runId, [{ type: "gate_opened", gate: spec.name }]);
+    let request: unknown;
+    try {
+      request = parseWith(spec.request.schema, await spec.request.build({ state }));
+    } catch (error) {
+      return commit(state, state.runId, [
+        {
+          type: "intervention_requested",
+          stage: spec.name,
+          reason: `Could not build the request of gate "${spec.name}": ${messageOf(error)}`,
+          cause: "request_failed",
+        },
+      ]);
+    }
+    const recommendation = (request as { recommendation?: { verdict?: string; reason?: string } })
+      .recommendation;
+    if (spec.requireRecommendation && recommendation?.verdict !== "approve")
+      return commit(state, state.runId, [
+        {
+          type: "gate_bypassed",
+          gate: spec.name,
+          request,
+          reason: recommendation?.reason ?? "The request does not recommend approving.",
+        },
+      ]);
+    return commit(state, state.runId, [{ type: "gate_opened", gate: spec.name, request }]);
+  }
+
   async function stepUnlocked(runId: string): Promise<WorkflowState<Input>> {
     const state = await load(runId);
     if (state.status !== "running") return state;
     const spec = workflow.stage(state.currentStage);
     switch (spec.kind) {
       case "gate":
-        return commit(state, runId, [{ type: "gate_opened", gate: spec.name }]);
+        return openGate(state, spec);
       case "agent":
         return runAgent(state, spec);
       case "check":
@@ -560,14 +710,22 @@ export function createWorkflowEngine<Input = unknown>(
     advance: (runId) => withLock(runId, () => advanceUnlocked(runId)),
     step: (runId) => withLock(runId, () => stepUnlocked(runId)),
 
-    decide: (runId, gate, decision) =>
+    decide: (runId, gate, rawDecision) =>
       withLock(runId, async () => {
+        let decision = rawDecision;
         const state = await load(runId);
         const spec = workflow.stage(state.currentStage);
         if (state.currentStage !== gate || state.status !== "waiting_gate" || spec.kind !== "gate")
           throw new GateNotOpenError(gate, state.currentStage);
         const transition = spec.decisions[decision.decision];
         if (!transition) throw new DecisionNotAllowedError(gate, decision.decision);
+        if (spec.decision) {
+          try {
+            decision = spec.decision(decision, state.requests[gate]);
+          } catch (error) {
+            throw new DecisionInvalidError(messageOf(error));
+          }
+        }
         if (typeof decision.decidedBy !== "string" || decision.decidedBy.trim() === "")
           throw new DecisionInvalidError("Say who is deciding: decidedBy is required.");
         if ("goto" in transition && transition.feedback) {
@@ -595,9 +753,33 @@ export function createWorkflowEngine<Input = unknown>(
               type: "intervention_requested",
               stage: transition.goto,
               reason: `Gate "${gate}" sent the run back more than ${limit} time(s).`,
+              cause: "rework_limit",
             },
           ]);
         return continueUnlocked(runId, current);
+      }),
+
+    answer: (runId, raw) =>
+      withLock(runId, async () => {
+        const state = await load(runId);
+        const pending = state.pendingDecision;
+        const spec = pending ? workflow.stage(pending.stage) : undefined;
+        if (state.status !== "waiting_decision" || !pending || spec?.kind !== "agent")
+          throw new InvariantError(
+            `The run is not waiting for an answer (status: ${state.status}). Read its state first.`,
+          );
+        let decision: Decision;
+        try {
+          decision = spec.outcomes?.needsDecision?.decision(raw, pending.request) ?? raw;
+        } catch (error) {
+          throw new DecisionInvalidError(messageOf(error));
+        }
+        if (typeof decision.decidedBy !== "string" || decision.decidedBy.trim() === "")
+          throw new DecisionInvalidError("Say who is deciding: decidedBy is required.");
+        const answered = await commit(state, runId, [
+          { type: "decision_answered", stage: pending.stage, decision },
+        ]);
+        return continueUnlocked(runId, answered);
       }),
 
     resume: (runId, input) =>

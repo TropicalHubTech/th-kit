@@ -47,7 +47,10 @@ export class GateNotOpenError extends WorkflowError {
 }
 
 export class DecisionNotAllowedError extends WorkflowError {
-  constructor(gate: string, decision: string) {
+  constructor(
+    readonly gate: string,
+    readonly decision: string,
+  ) {
     super(
       "decision_not_allowed",
       `Gate "${gate}" does not accept the decision "${decision}". Declare it in the gate's \`decisions\` or send another one.`,
@@ -66,7 +69,7 @@ export class DecisionInvalidError extends WorkflowError {
 }
 
 export class NotResumableError extends WorkflowError {
-  constructor(status: string) {
+  constructor(readonly status: string) {
     super(
       "not_resumable",
       `A run in status "${status}" cannot be resumed; only paused_budget, needs_intervention or an interrupted running run can.`,
@@ -84,13 +87,13 @@ export class BudgetStillExceededError extends WorkflowError {
 }
 
 export class RunNotFoundError extends WorkflowError {
-  constructor(runId: string) {
+  constructor(readonly runId: string) {
     super("run_not_found", `Run "${runId}" has no events. Check the id or start the run first.`);
   }
 }
 
 export class RunAlreadyExistsError extends WorkflowError {
-  constructor(runId: string) {
+  constructor(readonly runId: string) {
     super("run_already_exists", `Run "${runId}" already exists. Use another id, or continue it.`);
   }
 }

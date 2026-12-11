@@ -51,6 +51,18 @@ await engine.start({ runId: "r1", input: { topic: "x" } }); // roda até a prime
 await engine.decide("r1", "review", { decision: "approve", decidedBy: "ana" });
 ```
 
+## Pedidos e decisões tipados
+
+Cada portão pode declarar o **pedido** (`request: { schema, build }`: o que a pessoa vê, validado e guardado no `gate_opened`) e a **decisão** (`decision: (valor, pedido) => Decision`: união discriminada validada contra o pedido). As decisões que o portão aceita são as chaves de `decisions` (`approve`, `edit`, `choose`, `reject`, qualquer nome); o log guarda pedido e decisão. O kit traz três tipos prontos, sem vocabulário de domínio:
+
+- `messagePreviewGate`: texto exato que sairá, com `approve`, `edit` (texto substituto, validado por `validateEdit`), `request_changes` (volta com a instrução) e `reject`.
+- `choiceGate`: 2 ou 3 opções com consequências, exatamente uma `recommended`, seleção simples ou `multiple`; `choose` valida os ids contra o pedido.
+- `criticalActionGate`: `whatItDoes`, `impact`, `rationale`, `ifRejected` e `recommendation {verdict, reason}`. Com `requireRecommendation`, um pedido cuja recomendação não é aprovar **não abre o portão**: o motor registra `gate_bypassed` com o motivo e segue por `onNotRecommended` (volta a uma etapa anterior ou encerra; nunca adiante).
+
+## Saídas de uma etapa de agente
+
+Com `outcomes`, o agente responde `{ outcome: "resolved", output }`, `{ outcome: "needs_decision", request }` (pedido tipado; o run fica em `waiting_decision` até `engine.answer`, e a etapa roda de novo com a resposta em `state.answers`) ou `{ outcome: "blocked_external", question, evidence, attempted }` (vai para a fila de intervenção com a pergunta e o que foi tentado, sem nova tentativa). Esgotar as tentativas também vai para a fila, com `intervention.cause` e `intervention.history` (as tentativas feitas). Um `needs_decision` que não recomenda aprovar (`requireRecommendation`) é recusado como tentativa, com a regra `not_recommended`.
+
 ## Regras que o motor garante (a suíte de conformidade prova)
 
 - **Ordem fixa.** Nenhum modelo escolhe, pula ou reordena etapa. As únicas voltas são as declaradas nos portões (`goto`) e nos sinais (`reopen`, `invalidate`), e só para trás.
@@ -98,17 +110,26 @@ Erros dizem o conserto e levam `code` estável (`approval_required`, `gate_not_o
 - `async function appendValidated<Input>(`: The only way the engine writes.
 - `function applyEvent<Input>(`: Applies one event to a state (null before the run starts).
 - `class ApprovalRequiredError extends WorkflowError`
+- `interface AttemptRecord`: One failed attempt of a stage, kept so a person who takes over sees what was already tried.
+- `interface BlockedExternal`: The way out of an agent stage that cannot go on: what was tried and the exact question for whoever can answer.
 - `class BudgetStillExceededError extends WorkflowError`
 - `const checkStage`
 - `interface CheckStageSpec<Input`
+- `const choiceDecisionSpec`: Decision specs to give an agent stage's `outcomes.needsDecision`.
+- `function choiceGate<Input`: A gate that asks for one option (or several, when `multiple`): `choose` continues, `reject` takes `onReject` (default: end the run).
+- `interface ChoiceOption`
+- `interface ChoiceRequest`: (b) Two or three ways to act, each with its consequences and exactly one recommended.
 - `class ConcurrencyError extends WorkflowError`: Another writer appended first (or the caller's `expectedLastSeq` is wrong).
 - `interface CostSummary`
 - `function createMemoryEventStore(options:`: An in-process store: same rules as the Postgres one, single process only.
 - `function createWorkflowEngine<Input`: Builds the engine: the runner that moves a run through its declared stages, writing only validated events.
-- `interface Decision`
+- `const criticalActionDecisionSpec`
+- `function criticalActionGate<Input`: A gate for an action that is hard to undo.
+- `interface CriticalActionRequest`: (c) An action that is hard to undo: what it does, its impact, why, and what happens if it is refused.
+- `interface Decision`: A human decision.
 - `class DecisionInvalidError extends WorkflowError`: The decision is incomplete (a rework needs its comment or instruction) or its edited output broke the gate's `validate` hook.
-- `type DecisionKind`
 - `class DecisionNotAllowedError extends WorkflowError`
+- `interface DecisionSpec<R`: A typed question a person answers: the request and the answer both pass a schema, and the log keeps both.
 - `const DEFAULT_POLICY: WorkflowPolicy`
 - `function defineWorkflow<Input`: Declares a workflow and checks the declaration now: a wrong one throws with the fix, at boot instead of at the first run.
 - `const DONE`
@@ -124,9 +145,20 @@ Erros dizem o conserto e levam `code` estável (`approval_required`, `gate_not_o
 - `interface GateSpec<Input`
 - `const gateStage`
 - `type GateTransition`: What a gate does with a decision.
+- `type InterventionCause`
 - `class InvariantError extends WorkflowError`: An event sequence that would break the state machine (a skipped or reordered stage, a wrong attempt number, ...).
+- `function messagePreviewGate<Input`: A gate that previews a text: approve sends it as shown, edit replaces it, request_changes sends the run back with the instruction, reject discards.
+- `interface MessagePreviewRequest`: (a) A text that will go out as shown: the person can edit it and send it.
 - `class NotResumableError extends WorkflowError`
+- `function parseChoiceDecision(value: unknown, request: ChoiceRequest): Decision`
+- `function parseChoiceRequest(value: unknown): ChoiceRequest`
+- `function parseCriticalActionDecision(value: unknown): Decision`
+- `function parseCriticalActionRequest(value: unknown): CriticalActionRequest`
+- `function parseMessagePreviewDecision(value: unknown): Decision`: Kinds this union does not know pass through untouched: the gate answers them with `decision_not_allowed`.
+- `function parseMessagePreviewRequest(value: unknown): MessagePreviewRequest`
+- `function parseRecommendation(value: unknown): Recommendation`
 - `const parseWith`
+- `interface Recommendation`: What the author of a request advises.
 - `function reduceEvents<Input>(`
 - `class RunAlreadyExistsError extends WorkflowError`
 - `class RunNotFoundError extends WorkflowError`
