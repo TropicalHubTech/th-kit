@@ -122,3 +122,22 @@ describe("tool loop", () => {
     );
   });
 });
+
+describe("tool loop per-call report", () => {
+  test("onCall is told about every model call, with its own tokens and cost", async () => {
+    const provider = createFakeProvider({ inputTokens: 100, outputTokens: 10 });
+    provider.script(askForTools({ name: "lookup_item", input: { id: 1 } }), { reply: "done" });
+    const calls: { step: number; inputTokens: number; outputTokens: number; costMicros: number }[] =
+      [];
+    const result = await runToolLoop({
+      ...base,
+      provider,
+      onCall: (call) => calls.push(call),
+    });
+    expect(result.ok).toBe(true);
+    expect(calls.map((call) => call.step)).toEqual([1, 2]);
+    expect(calls.every((call) => call.inputTokens === 100 && call.outputTokens === 10)).toBe(true);
+    if (result.ok)
+      expect(calls.reduce((sum, call) => sum + call.costMicros, 0)).toBe(result.costMicros);
+  });
+});

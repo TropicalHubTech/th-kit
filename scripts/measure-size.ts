@@ -83,6 +83,27 @@ export const budgets: Budget[] = [
     external: ["@tropicalhub/kit-queue"],
   },
   {
+    name: "kit-workflow (server)",
+    entry: "packages/kit-workflow/dist/index.js",
+    target: "bun",
+    maxGzipBytes: 11_400,
+    external: ["@tropicalhub/kit-ai", "@tropicalhub/kit-tools"],
+  },
+  {
+    name: "kit-workflow/postgres (server)",
+    entry: "packages/kit-workflow/dist/postgres.js",
+    target: "bun",
+    maxGzipBytes: 1_200,
+    external: ["@tropicalhub/kit-ai", "@tropicalhub/kit-tools"],
+  },
+  {
+    name: "kit-workflow/queue (server)",
+    entry: "packages/kit-workflow/dist/queue.js",
+    target: "bun",
+    maxGzipBytes: 1_000,
+    external: ["@tropicalhub/kit-ai", "@tropicalhub/kit-tools", "@tropicalhub/kit-queue"],
+  },
+  {
     name: "skills (th-skills CLI)",
     entry: "packages/skills/dist/cli.js",
     target: "bun",

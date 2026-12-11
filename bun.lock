@@ -27,6 +27,7 @@
         "@tropicalhub/kit-realtime": "workspace:*",
         "@tropicalhub/kit-realtime-client": "workspace:*",
         "@tropicalhub/kit-tools": "workspace:*",
+        "@tropicalhub/kit-workflow": "workspace:*",
       },
     },
     "packages/kit-ai": {
@@ -79,6 +80,15 @@
     "packages/kit-tools": {
       "name": "@tropicalhub/kit-tools",
       "version": "0.1.2",
+    },
+    "packages/kit-workflow": {
+      "name": "@tropicalhub/kit-workflow",
+      "version": "0.0.0",
+      "dependencies": {
+        "@tropicalhub/kit-ai": "workspace:*",
+        "@tropicalhub/kit-queue": "workspace:*",
+        "@tropicalhub/kit-tools": "workspace:*",
+      },
     },
     "packages/skills": {
       "name": "@tropicalhub/skills",
@@ -194,6 +204,8 @@
     "@tropicalhub/kit-realtime-client": ["@tropicalhub/kit-realtime-client@workspace:packages/kit-realtime-client"],
 
     "@tropicalhub/kit-tools": ["@tropicalhub/kit-tools@workspace:packages/kit-tools"],
+
+    "@tropicalhub/kit-workflow": ["@tropicalhub/kit-workflow@workspace:packages/kit-workflow"],
 
     "@tropicalhub/skills": ["@tropicalhub/skills@workspace:packages/skills"],
 

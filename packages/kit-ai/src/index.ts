@@ -69,10 +69,12 @@ export {
   type UpdateOptions,
   type UpdateResult,
 } from "./ledger.ts";
+export { extractJsonObject } from "./json.ts";
 export {
   estimateLoopCostMicros,
   runToolLoop,
   MAX_TOOL_CALLS_PER_STEP,
+  type LoopCall,
   type LoopUsage,
   type ToolLoopInput,
   type ToolLoopResult,
