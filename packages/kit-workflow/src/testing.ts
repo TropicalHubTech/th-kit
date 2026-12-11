@@ -1140,6 +1140,9 @@ export function runWorkflowConformance(
         await expect(answer("r", "a", requestSeq + 7)).rejects.toBeInstanceOf(DecisionNotOpenError);
         await expect(answer("r", "zzz")).rejects.toBeInstanceOf(DecisionInvalidError);
         await expect(answer(" ", "a")).rejects.toBeInstanceOf(DecisionInvalidError); // who answered must be known
+        await expect(
+          harness.engine.answer(runId, { decision: "approve", decidedBy: "r" }, { requestSeq }),
+        ).rejects.toBeInstanceOf(DecisionInvalidError); // a choice takes "choose" or "reject", nothing else
         // Two engines over the same log (two workers): the store's check lets only one append.
         const rival = buildHarness(harness.store);
         const outcomes = await Promise.allSettled([
