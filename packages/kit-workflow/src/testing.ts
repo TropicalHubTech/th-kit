@@ -486,6 +486,27 @@ export function runWorkflowConformance(
         });
       }));
 
+    test("stage order (reducer): an event for a stage that is not the current one is refused, so nothing is skipped or reordered", () =>
+      scenario({}, async (harness, runId) => {
+        const paused = await start(harness, runId);
+        expect(paused.currentStage).toBe("legal");
+        // Forged as running, so only the stage check can refuse these.
+        const state = { ...paused, status: "running" } as WorkflowState<RefInput>;
+        const at = { runId, seq: state.lastSeq + 1, at: "2026-01-01T00:00:00.000Z" };
+        for (const payload of [
+          { type: "stage_started", stage: "draft", attempt: 1 },
+          { type: "stage_completed", stage: "analyze", output: {} },
+          { type: "gate_opened", gate: "review" },
+        ] as const)
+          expect(() =>
+            applyEvent(
+              harness.workflow,
+              state as WorkflowState<RefInput>,
+              { ...payload, ...at } as WorkflowEvent,
+            ),
+          ).toThrow(InvariantError);
+      }));
+
     // ---- actions and approvals ----
     test("approval layer 1 (reducer): an action stage cannot start, run or complete without its gate's approval", () =>
       scenario({}, async (harness, runId) => {
@@ -901,6 +922,15 @@ export function runWorkflowConformance(
         expect(
           (await harness.store.load(runId)).filter((event) => event.type === "signal_received"),
         ).toHaveLength(1);
+        // The reducer alone also applies a delivery of the same key once (a writer racing the engine's check).
+        const log = await harness.store.load(runId);
+        const received = log.find((event) => event.type === "signal_received");
+        if (!received) throw new Error("the signal was not logged");
+        const replayed = reduceEvents(harness.workflow, [
+          ...log,
+          { ...received, seq: log.length + 1 },
+        ]);
+        expect(replayed?.context).toEqual(reduceEvents(harness.workflow, log)?.context);
       }));
 
     test("a signal while a gate is paused reopens the stage, attaches its context to that stage's input and asks for a fresh decision", () =>
