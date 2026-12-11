@@ -1,28 +1,28 @@
-# Loop de melhoria
+# Improvement loop
 
-Quem consome o kit e acha bug, lacuna de tipo, gargalo ou melhoria **não contorna no projeto**: corrige aqui.
+Anyone who consumes the kit and finds a bug, a type gap, a bottleneck or an improvement **does not work around it in the project**: they fix it here.
 
-## Sob demanda
+## On demand
 
-1. Reproduza com um teste que falha neste repositório.
-2. Corrija numa worktree, com `bun run verify` verde (tipos, lint, formato, genericidade, docs de agente, testes com Postgres, tamanho).
-3. Mexeu em caminho quente (hub, laço, ledger, cliente)? Rode `bun run bench` e cole antes e depois na descrição.
-4. Um PR por rodada, com entrada de versão (`bunx changeset`). Merge sem squash.
-5. O projeto consumidor aponta para a versão corrigida (`bun link` durante o trabalho, versão publicada depois) e roda a suíte dele contra ela.
-6. Quebra de contrato público exige nota de migração e ajuste de todos os consumidores conhecidos no mesmo ciclo.
+1. Reproduce it with a failing test in this repository.
+2. Fix it in a worktree, with `bun run verify` green (types, lint, format, genericity, agent docs, tests with Postgres, size).
+3. Touched a hot path (hub, loop, ledger, client)? Run `bun run bench` and paste before and after into the description.
+4. One PR per round, with a version entry (`bunx changeset`). Merge without squash.
+5. The consuming project points to the fixed version (`bun link` while working, the published version afterwards) and runs its own suite against it.
+6. Breaking a public contract requires a migration note and updating every known consumer in the same cycle.
 
-## Rotina semanal (descrita, ainda não automatizada)
+## Weekly routine (described, not yet automated)
 
-Nenhuma automação agendada que abre PR foi criada. Quando for ligada, a rotina é um agente em nuvem (`schedule`) semanal que roda este roteiro numa worktree limpa e abre **um** PR agrupado se achar algo:
+No scheduled automation that opens PRs has been created. When it is turned on, the routine is a weekly cloud agent (`schedule`) that runs this checklist in a clean worktree and opens **one** grouped PR if it finds anything:
 
-| Passo                  | Comando ou critério                                       | Ação se falhar                                                                                             |
-| ---------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Gates                  | `bun install --frozen-lockfile && bun run verify`         | corrigir a causa; teste instável é investigado, nunca repetido nem pulado                                  |
-| Tamanho                | `bun run size`                                            | orçamento estourou: achar a causa; subir orçamento só com justificativa no PR                              |
-| Desempenho             | `bun run bench`; comparar com `docs/bench-latest.json`    | piora de mais de 20% em p99, eventos por segundo, memória por socket ou custo do passo do laço: investigar |
-| Dependências           | `bun outdated`                                            | atualizar patch e minor com gates verdes; major vira nota                                                  |
-| Tipos frouxos          | buscar `any` e `as` novos em `packages/*/src`             | trocar por tipo real ou justificar em comentário curto                                                     |
-| Documentação de agente | `bun run docs:check`                                      | `bun run docs:agents`                                                                                      |
-| Consumidores           | rodar a suíte dos projetos que usam o kit contra o `main` | quebra: abrir o PR com a nota de migração                                                                  |
+| Step                | Command or criterion                                           | Action on failure                                                                               |
+| ------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Gates               | `bun install --frozen-lockfile && bun run verify`              | fix the cause; a flaky test is investigated, never retried or skipped                           |
+| Size                | `bun run size`                                                 | budget exceeded: find the cause; raise the budget only with a justification in the PR           |
+| Performance         | `bun run bench`; compare with `docs/bench-latest.json`         | more than 20% worse in p99, events per second, memory per socket or loop step cost: investigate |
+| Dependencies        | `bun outdated`                                                 | update patch and minor with green gates; a major becomes a note                                 |
+| Loose types         | search for new `any` and `as` in `packages/*/src`              | replace with a real type or justify in a short comment                                          |
+| Agent documentation | `bun run docs:check`                                           | `bun run docs:agents`                                                                           |
+| Consumers           | run the suites of the projects that use the kit against `main` | breakage: open the PR with the migration note                                                   |
 
-Regras da rotina: nunca muda contrato público sem nota de migração, nunca publica versão sozinha, nunca faz merge, nunca roda sem os gates verdes.
+Routine rules: it never changes a public contract without a migration note, never publishes a version on its own, never merges, and never runs without green gates.

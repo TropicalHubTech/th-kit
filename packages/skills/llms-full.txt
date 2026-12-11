@@ -4,30 +4,30 @@
 
 # @tropicalhub/skills
 
-CLI `th-skills`: instala nas pastas do agente as skills que viajam dentro dos pacotes `@tropicalhub/*` (`node_modules/@tropicalhub/<pkg>/skills/<skill>/SKILL.md`, mais `references/` opcional). ESM, sem dependências, Node 20+ e Bun.
+The `th-skills` CLI: installs into the agent's folders the skills that ship inside the `@tropicalhub/*` packages (`node_modules/@tropicalhub/<pkg>/skills/<skill>/SKILL.md`, plus an optional `references/`). ESM, no dependencies, Node 20+ and Bun.
 
-## Comandos
+## Commands
 
-- `th-skills install [--target claude|agents|both] [--global] [--dry-run] [--force] [--no-agents-md]`: copia para `.claude/skills/<skill>/` e `.agents/skills/<skill>/` (padrão: as duas), ou para `~/.claude/skills` e `~/.agents/skills` com `--global`.
-- `th-skills list`: skills achadas e se estão instaladas.
-- `th-skills check`: sai com 1 se falta, está velha, foi editada ou sobrou skill gerenciada, ou se o bloco do AGENTS.md/CLAUDE.md está fora de dia. Para CI e hook.
-- `th-skills validate [caminho]`: para autores (skill, pasta `skills/` ou pacote): `name` kebab-case igual à pasta, `description` de 1 a 1024 caracteres, corpo não vazio, links relativos que existem e ficam dentro da skill, até 500 linhas, nenhum segredo óbvio. Sai com 1 se algo falha.
+- `th-skills install [--target claude|agents|both] [--global] [--dry-run] [--force] [--no-agents-md]`: copies into `.claude/skills/<skill>/` and `.agents/skills/<skill>/` (default: both), or into `~/.claude/skills` and `~/.agents/skills` with `--global`.
+- `th-skills list`: the skills found and whether they are installed.
+- `th-skills check`: exits with 1 if a managed skill is missing, stale, edited or left over, or if the `AGENTS.md`/`CLAUDE.md` block is out of date. For CI and hooks.
+- `th-skills validate [path]`: for authors (a skill, a `skills/` folder or a package): kebab-case `name` equal to the folder, a `description` of 1 to 1024 characters, a non-empty body, relative links that exist and stay inside the skill, up to 500 lines, no obvious secrets. Exits with 1 if anything fails.
 
-Códigos de saída: 0 ok, 1 problema, 2 uso errado.
+Exit codes: 0 ok, 1 problem, 2 wrong usage.
 
-## Regras do comportamento
+## Behavior rules
 
-- Descoberta a partir do `cwd` subindo até a raiz do projeto (`.git`, lockfile ou `workspaces`), em `node_modules` hoisted e nos de workspaces (`apps/*`, `packages/*` e os declarados), seguindo symlinks por realpath; só o escopo `@tropicalhub`. Mesmo pacote em duas versões: vence a maior. Em monorepo rode na raiz do workspace: as skills vão para `<raiz>/.claude/skills`; de uma subpasta o comando sobe até a raiz, exceto se a subpasta tem lockfile ou `.git` próprio (vira raiz própria).
-- Cada skill instalada recebe `.th-skills.json` (pacote, versão, hash do conteúdo). O CLI só sobrescreve ou apaga pasta com esse marcador; pasta de mesmo nome sem marcador é recusada, salvo `--force`. Skills gerenciadas cujo pacote saiu do projeto são podadas (não no modo `--global`).
-- Cópia atômica (pasta temporária e `rename`). Symlink dentro da skill que aponta para fora dela é erro. Nada é escrito fora do projeto sem `--global`; pasta de destino que por symlink sai do projeto é recusada.
-- Duas skills com o mesmo nome em pacotes diferentes: erro claro, nada é escrito.
-- O bloco `<!-- th-skills:start -->` ... `<!-- th-skills:end -->` é mantido em `AGENTS.md` e `CLAUDE.md` só se já existirem; nunca cria arquivo. `--no-agents-md` desliga. O bloco é enxuto: instrução de carregar sob demanda (`<pasta>/<name>/SKILL.md`) e uma linha por skill (nome, `pacote@versão`, gatilho de até ~100 caracteres cortado em fronteira de palavra); a descrição completa fica só no `SKILL.md`.
+- Discovery starts from the `cwd` and walks up to the project root (`.git`, lockfile or `workspaces`), through hoisted `node_modules` and those of workspaces (`apps/*`, `packages/*` and the declared ones), following symlinks by realpath; only the `@tropicalhub` scope. The same package in two versions: the higher one wins. In a monorepo run it at the workspace root: the skills go to `<root>/.claude/skills`; from a subfolder the command walks up to the root, unless the subfolder has its own lockfile or `.git` (it becomes its own root).
+- Each installed skill gets a `.th-skills.json` (package, version, content hash). The CLI only overwrites or deletes a folder that has this marker; a folder with the same name and no marker is refused, unless `--force`. Managed skills whose package left the project are pruned (not in `--global` mode).
+- Atomic copy (temporary folder and `rename`). A symlink inside the skill that points outside it is an error. Nothing is written outside the project without `--global`; a destination folder that leaves the project through a symlink is refused.
+- Two skills with the same name in different packages: a clear error, nothing is written.
+- The `<!-- th-skills:start -->` ... `<!-- th-skills:end -->` block is maintained in `AGENTS.md` and `CLAUDE.md` only if they already exist; it never creates a file. `--no-agents-md` turns it off. The block is lean: an instruction to load on demand (`<folder>/<name>/SKILL.md`) and one line per skill (name, `package@version`, a trigger of up to ~100 characters cut at a word boundary); the full description lives only in `SKILL.md`.
 
-## Para autores de pacote
+## For package authors
 
-Skill em `packages/<pkg>/skills/<skill-name>/SKILL.md` e `"skills"` em `files` do `package.json`. Rode `bunx th-skills validate packages/<pkg>` antes de publicar. Cor só em terminal e sem `NO_COLOR`.
+Put the skill in `packages/<pkg>/skills/<skill-name>/SKILL.md` and add `"skills"` to `files` in `package.json`. Run `bunx th-skills validate packages/<pkg>` before publishing. Color only on a terminal and without `NO_COLOR`.
 
-## Referência das exportações
+## Exports reference
 
 <!-- exports:start (generated by `bun run docs:agents`, do not edit) -->
 

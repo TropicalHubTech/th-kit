@@ -1,6 +1,59 @@
-# @tropicalhub/kit-workflow
+<div align="center">
 
-Declarative agentic workflows for Bun: stages in a fixed order (`agent`, `action`, `gate`, `check`), run state rebuilt from an append-only event log, human gates that pause at no cost, budgets, bounded retries that end in a person with the state preserved, idempotent external signals, and conformance suites. Generic: it knows nothing about tickets, CRMs or ERPs.
+# 🧭 @tropicalhub/kit-workflow
+
+**Declarative agentic workflows for Bun. Declare the stages, let people approve what matters, and resume from the log.**
+
+[![npm version](https://img.shields.io/npm/v/@tropicalhub/kit-workflow?style=flat-square&color=cb3837&logo=npm)](https://www.npmjs.com/package/@tropicalhub/kit-workflow)
+[![license: MIT](https://img.shields.io/npm/l/@tropicalhub/kit-workflow?style=flat-square&color=blue)](https://www.npmjs.com/package/@tropicalhub/kit-workflow)
+[![bun](https://img.shields.io/badge/runtime-bun-f9f1e1?style=flat-square&logo=bun&logoColor=black)](https://bun.sh)
+[![TypeScript](https://img.shields.io/badge/types-included-3178c6?style=flat-square&logo=typescript&logoColor=white)](https://www.npmjs.com/package/@tropicalhub/kit-workflow)
+[![zero third-party dependencies](https://img.shields.io/badge/third--party%20deps-0-brightgreen?style=flat-square)](https://www.npmjs.com/package/@tropicalhub/kit-workflow)
+
+</div>
+
+---
+
+## ✨ Why
+
+- 🧾 **Declarative.** A workflow is one `defineWorkflow` call with stages in a fixed order: `agent`, `action`, `gate` and `check`. Another workflow is another declaration, and nothing in the kit gets edited.
+- 🔢 **Order is data.** The code decides the next stage. No model picks, skips or reorders one; the only way back is a rework path you declared.
+- 🗃️ **State is a replay.** A run is an append-only event log, and its state is always `reduceEvents(workflow, log)`. Restart the process and the run continues exactly where it stopped.
+- 🙋 **Human gates with typed requests.** A gate pauses at no cost, shows the person a typed request (a message preview, a choice between options, a critical action) and records a typed decision.
+- 🧭 **The recommendation rule.** With `requireRecommendation`, a request whose author does not recommend approving never reaches a person: the run takes a declared way out and the reason goes to the log.
+- 🤖 **Agent outcomes instead of faked answers.** An agent stage ends `resolved`, `needs_decision` (a typed question for a person) or `blocked_external` (what was tried and the exact question).
+- 💸 **Budgets and bounded retries.** Money in integer micro-dollars, per run and per stage. A failing stage retries a bounded number of times, then lands on a person with the whole history, state preserved.
+- 📨 **External signals, once.** A reply or a webhook is logged once per key and can only send the run back, never skip a stage or an approval.
+- 👤 **Run owner and pinned versions.** `assign` gives a run an owner with a race-safe claim; `changeVersion` moves a paused run to another version of its rules only by an explicit, logged act.
+- 🔒 **Safe by construction.** An action runs only behind its gate's approval, checked twice (the reducer and the executor), and the model sees only the typed package a stage builds.
+- 🗄️ **Postgres and queue adapters.** An event store with optimistic concurrency and an immutable table, and a [kit-queue](https://www.npmjs.com/package/@tropicalhub/kit-queue) adapter that runs one job per step.
+- 🧪 **Test without a database.** A fake model, an in-memory store and conformance suites for any store you write.
+- 🪶 **No third-party dependencies.** Only Bun and the sibling kit packages.
+
+## 📦 Install
+
+```bash
+bun add @tropicalhub/kit-workflow @tropicalhub/kit-ai
+```
+
+```bash
+npm install @tropicalhub/kit-workflow @tropicalhub/kit-ai
+pnpm add @tropicalhub/kit-workflow @tropicalhub/kit-ai
+```
+
+> 🧰 Run on Bun. [`@tropicalhub/kit-ai`](https://www.npmjs.com/package/@tropicalhub/kit-ai) provides the model provider (a gateway one in production, a fake in tests), the pricing table and the cost ledger. The Postgres store uses Bun's built-in SQL client, and `/queue` needs [`@tropicalhub/kit-queue`](https://www.npmjs.com/package/@tropicalhub/kit-queue).
+
+For Postgres, apply the migration once at boot (it is idempotent):
+
+```ts
+import { fromBunSql, migrateWorkflowEvents } from "@tropicalhub/kit-workflow/postgres";
+
+await migrateWorkflowEvents(fromBunSql(sql)); // or: psql "$DATABASE_URL" -f node_modules/@tropicalhub/kit-workflow/sql/workflow-events.sql
+```
+
+## 🚀 Quick start
+
+A model drafts a note, a person approves, edits or asks for changes, and only then does the action run. This example uses the fake provider and the in-memory store, so it runs anywhere with no database and no API key:
 
 ```ts
 import { createFakeProvider } from "@tropicalhub/kit-ai";
@@ -13,47 +66,336 @@ import {
   gateStage,
 } from "@tropicalhub/kit-workflow";
 
-const flow = defineWorkflow<{ topic: string }>({
+interface Request {
+  topic: string;
+}
+
+const noteFlow = defineWorkflow<Request>({
   key: "note_flow",
+  policy: { maxStageAttempts: 2, budgets: { runUsdMicros: 50_000 } },
   stages: [
     agentStage({
       name: "draft",
-      system: "Write a short note.",
-      input: { schema: (v) => v, build: ({ state }) => ({ topic: state.input.topic }) },
-      output: { schema: (v) => v as { text: string } },
+      system: "Write a short note about the topic.",
+      // The model sees only what `build` returns, checked by `schema`.
+      input: {
+        schema: (value) => value as { topic: string; instruction?: string },
+        build: ({ state }) => ({
+          topic: state.input.topic,
+          ...(state.feedback.draft ? { instruction: state.feedback.draft.text } : {}),
+        }),
+      },
+      output: {
+        schema: (value) => {
+          const { text } = value as { text?: unknown };
+          if (typeof text !== "string") throw new Error("text is required");
+          return { text };
+        },
+      },
+      checks: ({ text }) =>
+        text.length > 280 ? [{ rule: "too_long", detail: "Keep it under 280 characters." }] : [],
     }),
     gateStage({
       name: "review",
       reviews: "draft",
       decisions: {
         approve: { to: "continue" },
+        edit: { to: "continue" },
         request_changes: { goto: "draft", feedback: "instruction" },
+        reject: { discard: true },
       },
     }),
     actionStage({
       name: "send",
       requires: "review",
-      perform: async ({ state }) => ({ action: "send", result: { sent: state.approved.review } }),
+      perform: async ({ state }) => {
+        const { text } = state.approved.review as { text: string };
+        console.log("sending:", text);
+        return { action: "send_note", result: { delivered: true } };
+      },
     }),
   ],
 });
+
 const engine = createWorkflowEngine({
-  workflow: flow,
+  workflow: noteFlow,
   store: createMemoryEventStore(),
-  provider: createFakeProvider(),
+  provider: createFakeProvider({ respond: () => ({ text: "A short note." }) }),
 });
-await engine.start({ runId: "r1", input: { topic: "launch" } }); // stops at the gate
-await engine.decide("r1", "review", { decision: "approve", decidedBy: "editor" }); // the action runs only now
+
+const waiting = await engine.start({ runId: "note-1", input: { topic: "launch" } });
+console.log(waiting.status, waiting.currentStage); // waiting_gate review: the action has not run
+
+const done = await engine.decide("note-1", "review", { decision: "approve", decidedBy: "editor" });
+console.log(done.status); // done: the action ran only now
 ```
 
-- **Order is data.** The code decides the next stage; no model picks, skips or reorders one.
-- **Approvals are checked twice.** The reducer and the executor each refuse an action without its gate's approval.
-- **Isolated input.** A model sees only the typed package the stage builds, nothing else of the run.
-- **Replay.** State is `reduceEvents(workflow, log)`; a new process resumes exactly where the last one stopped.
-- **Money** in micro-dollars, priced and reserved through `@tropicalhub/kit-ai` (pricing table, provider, cost ledger, tool loop).
-- **Signals** (a reply, a webhook) are logged once per key and can only send the run back, never skip a stage or an approval.
-- **Stores:** memory, and Postgres in `@tropicalhub/kit-workflow/postgres` (optimistic concurrency, immutable at the database).
-- **Background:** `@tropicalhub/kit-workflow/queue` runs one job per step on `@tropicalhub/kit-queue`.
-- **Conformance:** `runEventStoreConformance` and `runWorkflowConformance` in `@tropicalhub/kit-workflow/testing`.
+The same declaration is in [`examples/approval-flow.ts`](https://github.com/TropicalHubTech/th-kit/blob/main/examples/approval-flow.ts), and the repository tests it.
 
-Full guide for people and agents: [AGENTS.md](./AGENTS.md). Runnable example: `examples/approval-flow.ts`.
+In production, swap the fake for the gateway provider and the memory store for Postgres:
+
+```ts
+import { createGatewayProvider } from "@tropicalhub/kit-ai";
+import { createPostgresEventStore, fromBunSql } from "@tropicalhub/kit-workflow/postgres";
+
+const engine = createWorkflowEngine({
+  workflow: noteFlow,
+  store: createPostgresEventStore(fromBunSql(sql)),
+  provider: createGatewayProvider({
+    apiKey: process.env.AI_GATEWAY_KEY!,
+    url: "https://gateway.example.com/v1/chat/completions", // any OpenAI-dialect endpoint
+    defaultModel: "vendor/model",
+  }),
+  models: { draft: "vendor/other-model" }, // optional: a model per agent stage, or one string for all
+});
+```
+
+## 🧱 Stages
+
+Stages run in the order you declare them. The engine writes only validated events, and the state is a pure function of the log.
+
+| Stage         | What it does                                                                                                                                                      |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agentStage`  | One model step with a typed input package, a typed output, optional `checks`, `enrich` and `tools`. A failed attempt feeds the next one (`state.lastViolations`). |
+| `checkStage`  | A deterministic check with no model. A violation counts as an attempt of the stage.                                                                               |
+| `gateStage`   | A pause for a person. Its `decisions` map a decision name to `to: "continue"`, `goto` (a rework path, going back only) or `discard`.                              |
+| `actionStage` | The one external write. It `requires` a gate, runs at most once per approval and logs its result before completing.                                               |
+
+The model sees only what the stage's `input.build` returns, validated by `input.schema`. A field outside the schema fails the attempt before the model is called, so a run's other data (other customers, other stages) cannot leak into a prompt.
+
+## 🙋 Gates, typed requests and decisions
+
+A gate can declare a typed **request** (what the person is shown, validated and stored in the log) and a typed **decision** (validated against that request). The kit ships three kinds with no domain vocabulary:
+
+```ts
+import { choiceGate, criticalActionGate, messagePreviewGate } from "@tropicalhub/kit-workflow";
+
+// (a) A text that goes out exactly as shown. approve, edit (replacement text checked by validateEdit), request_changes, reject.
+messagePreviewGate({
+  name: "preview",
+  reviews: "draft",
+  reworkTo: "draft",
+  build: ({ state }) => ({
+    kind: "message_preview",
+    text: (state.outputs.draft as { text: string }).text,
+    recipient: "team",
+  }),
+});
+
+// (b) Two or three options with consequences, exactly one recommended. choose validates the ids against the request.
+choiceGate({
+  name: "route",
+  build: () => ({
+    kind: "choice",
+    question: "How should we proceed?",
+    options: [
+      {
+        id: "retry",
+        label: "Retry",
+        consequences: "Costs one more model call.",
+        recommended: true,
+      },
+      { id: "escalate", label: "Escalate", consequences: "A person takes over." },
+    ],
+  }),
+});
+
+// (c) An action that is hard to undo, with a mandatory recommendation.
+criticalActionGate({
+  name: "confirm_delete",
+  build: ({ state }) => ({
+    kind: "critical_action",
+    whatItDoes: "Deletes the record.",
+    impact: "It cannot be restored.",
+    rationale: "The record is a duplicate.",
+    ifRejected: "The duplicate stays.",
+    recommendation: { verdict: "approve", reason: "Both records are identical." },
+  }),
+  onReject: { goto: "analyze" },
+  onNotRecommended: { goto: "analyze" },
+});
+```
+
+### The recommendation rule
+
+`criticalActionGate` sets `requireRecommendation`, and you can set it on any gate that has a typed request. A request whose recommendation is not `approve` never opens the gate: the engine logs `gate_bypassed` with the reason and follows `onNotRecommended`, which goes back to an earlier stage or ends the run and **never forward**. Nobody is asked to approve what the author does not recommend.
+
+### Agent outcomes
+
+With `outcomes`, an agent stage stops faking an output when it cannot produce one:
+
+```ts
+import { criticalActionDecisionSpec } from "@tropicalhub/kit-workflow";
+
+agentStage({
+  name: "plan",
+  // ...system, input, output
+  outcomes: { needsDecision: criticalActionDecisionSpec(), blockedExternal: true },
+});
+```
+
+| The model answers                                                | What happens                                                                                                                            |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `{ outcome: "resolved", output }`                                | The output is validated and the stage completes.                                                                                        |
+| `{ outcome: "needs_decision", request }`                         | The run waits in `waiting_decision` for `engine.answer(runId, decision)`, then the stage runs again with the answer in `state.answers`. |
+| `{ outcome: "blocked_external", question, evidence, attempted }` | The run goes to the intervention queue with the question and what was tried, with no new attempt.                                       |
+
+## 💸 Budgets, retries and intervention
+
+```ts
+defineWorkflow({
+  key: "w",
+  stages: [/* ... */],
+  policy: {
+    maxStageAttempts: 3,
+    budgets: { runUsdMicros: 50_000, stageUsdMicros: 20_000 },
+    maxReworkRounds: { review: 2 },
+  },
+});
+```
+
+- **Money** is in integer micro-dollars, priced by `@tropicalhub/kit-ai`'s pricing table. Every model call becomes a `model_called` event with model, tokens and cost.
+- **Budgets** are checked against the log's spend before each call. A run past its limit stops in `paused_budget`, and `engine.resume(runId, { by, extraBudgetUsdMicros })` must add enough to go on. Pass a `ledger` (a kit-ai `CostLedger`) for a second guard that reserves and settles every call.
+- **Retries are bounded.** A model failure, invalid output, refused input or failed check is one attempt of the same stage. When `maxStageAttempts` runs out the run lands in `needs_intervention` with `intervention.cause` and `intervention.history` (the attempts already made). `maxReworkRounds` limits how often a gate may send the run back.
+- Resolve a stuck run with `engine.resume(runId, { by })`; its state comes only from the log.
+
+## 📨 External signals
+
+A signal is something that happened outside the run (a customer reply, a webhook). It is logged once per `name` and `key`, so a repeated delivery changes nothing. What it does comes from the declaration, never from the sender:
+
+```ts
+const flow = defineWorkflow({
+  key: "support",
+  stages: [/* draft, review, send ... */],
+  signals: {
+    customer_replied: {
+      payload: parseReply,
+      rules: [{ when: { stages: ["review"] }, effects: [{ attach: true }, { reopen: "draft" }] }],
+    },
+  },
+});
+
+const { state, duplicate } = await engine.signal("r1", {
+  name: "customer_replied",
+  key: "mail-123", // dedup key
+  payload: { text: "Actually, make it Friday." },
+});
+```
+
+| Effect                   | What it does                                                                                                     |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `{ attach: true }`       | Keeps the signal for the next agent stage's input (`context.context`); it is consumed when that stage completes. |
+| `{ reopen: "stage" }`    | Goes back to an earlier agent or check stage, clears the outputs from there and revokes the gates in between.    |
+| `{ invalidate: "gate" }` | Revokes that gate's approval; the run returns to the gate and needs a fresh decision.                            |
+
+A signal never advances the run, never skips a stage and never undoes an action that already ran (it stays in the log). After `done` or `discarded` it is only recorded.
+
+## 👤 Owner and pinned versions
+
+```ts
+// Claim a run. Of two simultaneous claims, only one wins; the other gets OwnerConflictError.
+await engine.assign("r1", { to: "ana", by: "ana", expectedOwner: null });
+await engine.assign("r1", { to: null, by: "ana" }); // release it
+
+// Start a run on one version of your rules, and upgrade it only by an explicit, logged act.
+await engine.start({ runId: "r2", input: { rules: "v1" }, version: "v1" });
+await engine.changeVersion("r2", { version: "v2", by: "ana", inputPatch: { rules: "v2" } });
+```
+
+- `state.owner` is `string | null` and changes only through the `owner_changed` event, in any status. It never touches a stage, a status or an approval, and assigning never runs a step.
+- `changeVersion` records `version_changed` (from, to, who asked) and shallow-merges `inputPatch` into the input, validated by the workflow's `input` schema before anything is written. It works only on a paused run (`waiting_gate`, `waiting_decision`, `paused_budget`, `needs_intervention`); a run with a step possibly in flight, or an ended one, throws `VersionChangeNotAllowedError`. It never runs a step.
+
+## 👀 Observing runs
+
+`engine.subscribe(listener)` calls the listener with every event right after it is stored (to publish it on a realtime channel, for example) and returns the function that unsubscribes. A listener that throws never breaks the run.
+
+```ts
+const unsubscribe = engine.subscribe((event) => console.log(event.type));
+```
+
+`engine.getView(runId)` returns the state and the events; `engine.listRuns()` lists the runs of the store.
+
+## 🗄️ Stores and background execution
+
+| Import                               | What is inside                                                                                             |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `@tropicalhub/kit-workflow`          | the engine, `defineWorkflow`, the stage and gate helpers, `reduceEvents`, `createMemoryEventStore`, errors |
+| `@tropicalhub/kit-workflow/postgres` | `createPostgresEventStore`, `migrateWorkflowEvents`, `fromBunSql`                                          |
+| `@tropicalhub/kit-workflow/queue`    | `createWorkflowQueue`: one kit-queue job per step                                                          |
+| `@tropicalhub/kit-workflow/testing`  | `runEventStoreConformance`, `runWorkflowConformance`, `createReferenceWorkflow`                            |
+
+The Postgres store appends in a single statement that inserts only if the log's end is exactly `expectedLastSeq` (no gaps), the `(run_id, seq)` key rejects a concurrent writer (`ConcurrencyError`), and triggers refuse UPDATE, DELETE and TRUNCATE.
+
+To run steps in the background, build the engine with `autoAdvance: false` and drive it through the queue adapter. A paused run occupies no job:
+
+```ts
+import { createWorker } from "@tropicalhub/kit-queue";
+import { createWorkflowQueue } from "@tropicalhub/kit-workflow/queue";
+
+const engine = createWorkflowEngine({ workflow: noteFlow, store, provider, autoAdvance: false });
+const workflows = createWorkflowQueue({ engine, store: driver.store });
+const worker = createWorker({ driver, jobs: [...workflows.jobs], queues: { workflow: 2 } });
+
+await workflows.start({ runId: "r1", input: { topic: "launch" } }); // records the start and enqueues the first step
+await workflows.decide("r1", "review", { decision: "approve", decidedBy: "editor" });
+await workflows.deliverSignal("r1", { name: "customer_replied", key: "mail-123", payload: {} });
+```
+
+Step jobs default to `attempts: 1`, because a step may pay for a model call and a repeat would be paid twice. A run whose job died comes back with `workflows.resume`.
+
+## 🧪 Testing
+
+`createFakeProvider` (from kit-ai) is the fake model and `createMemoryEventStore` is the fake store. Test the rules of _your_ workflow (which action sits behind which gate) with the engine and the fakes; the engine's own guarantees are proven by the conformance suites, which also check any store you write:
+
+```ts
+import { createMemoryEventStore } from "@tropicalhub/kit-workflow";
+import {
+  runEventStoreConformance,
+  runWorkflowConformance,
+} from "@tropicalhub/kit-workflow/testing";
+
+runEventStoreConformance("my store", async () => ({ store: createMemoryEventStore() })); // replace with your store
+runWorkflowConformance("my store", async () => ({ store: createMemoryEventStore() })); // the engine on your store, on a reference workflow
+```
+
+## 🛡️ What the engine guarantees
+
+| Guarantee             | How it holds                                                                                                                            |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Fixed order           | No model chooses, skips or reorders a stage. The only way back is a declared `goto` (gates) or `reopen` / `invalidate` (signals).       |
+| Action after approval | The reducer refuses an action without its gate's approval (`ApprovalRequiredError`), and the executor rereads the log and checks again. |
+| Action runs once      | Its result is in the log before the stage completes, and a resume reuses it.                                                            |
+| Isolated input        | The model gets only the parsed output of the stage's `input.build`.                                                                     |
+| Free pause            | A gate holds no process, job or timer. Any process resumes from the log.                                                                |
+| Bounded cost          | Integer micro-dollars, checked before every call; an over-limit run stops in `paused_budget`.                                           |
+| Bounded retries       | `maxStageAttempts` and `maxReworkRounds` end in a person, never in a loop.                                                              |
+| Idempotent signals    | The same `name` and `key` count once, with or without a race.                                                                           |
+| Safe ownership        | `expectedOwner` makes a claim race-safe (`OwnerConflictError`).                                                                         |
+| Pinned version        | A run keeps its `version` until an explicit, logged `changeVersion` on a paused run.                                                    |
+| Immutable log         | One statement per append, optimistic concurrency, and database triggers against UPDATE, DELETE and TRUNCATE.                            |
+
+Errors tell you the fix and carry a stable `code` (`approval_required`, `gate_not_open`, `decision_not_allowed`, `decision_invalid`, `budget_still_exceeded`, `concurrency_conflict`, `owner_conflict`, `unknown_signal`, and more).
+
+## 📏 Size
+
+The core is **11.4 KB gzip**, `/postgres` adds **1.0 KB** and `/queue` **0.8 KB** (measured with `bun run size` in the repository, which fails CI past a budget). Sibling kit packages are external to those numbers.
+
+## 🤝 Pairs well with
+
+- 🤖 [`@tropicalhub/kit-ai`](https://www.npmjs.com/package/@tropicalhub/kit-ai) provides the model provider, pricing and the cost ledger.
+- 🚦 [`@tropicalhub/kit-queue`](https://www.npmjs.com/package/@tropicalhub/kit-queue) runs one job per step in the background.
+- 🛠️ [`@tropicalhub/kit-tools`](https://www.npmjs.com/package/@tropicalhub/kit-tools) declares the tools an agent stage can call.
+- 📡 [`@tropicalhub/kit-realtime`](https://www.npmjs.com/package/@tropicalhub/kit-realtime) publishes `engine.subscribe` events to browsers.
+- 📧 [`@tropicalhub/kit-mail`](https://www.npmjs.com/package/@tropicalhub/kit-mail) sends the e-mail an action stage decides to send.
+
+## 🤖 For AI agents
+
+This package ships its own agent skill, plus `llms.txt`, `llms-full.txt` and `AGENTS.md`, so coding agents (Claude Code, Cursor, Codex and others) can use it correctly. Install the skills of every `@tropicalhub` package found in your `node_modules`:
+
+```sh
+bunx @tropicalhub/skills install
+```
+
+The command copies the `skills/` folder of each installed package into your agent's skills directory. The skill for this package is `tropicalhub-kit-workflow`; it covers the mental model, how to declare a workflow step by step, common pitfalls and how to test. Without the command, point the agent at `node_modules/@tropicalhub/kit-workflow/llms-full.txt`.
+
+MIT © Tropical Hub

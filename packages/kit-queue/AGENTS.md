@@ -1,30 +1,30 @@
 # @tropicalhub/kit-queue
 
-Fila de jobs sobre Postgres, declarativa: `defineJob` + registro validado na subida, reivindicação com `FOR UPDATE SKIP LOCKED` em um único comando, lease com batimento, recuo exponencial com jitter, pool por fila, jobs recorrentes sem duplicar entre instâncias, driver em memória e suíte de conformidade. Zero dependência.
+A declarative Postgres job queue: `defineJob` + a registry validated at startup, claiming with `FOR UPDATE SKIP LOCKED` in a single command, a lease with a heartbeat, exponential backoff with jitter, a pool per queue, recurring jobs that do not duplicate across instances, an in-memory driver and a conformance suite. Zero dependencies.
 
-## Declarar um job
+## Declaring a job
 
 ```ts
 const sendReceipt = defineJob({
-  kind: "receipt.send", // único, `a-z0-9.:_-`
-  queue: "default", // fila com laço e pool próprios
-  schema: parseReceipt, // função ou objeto com parse(); valida no enqueue e antes de rodar
-  attempts: 5, // 1 (padrão) = nunca repetido sozinho
+  kind: "receipt.send", // unique, `a-z0-9.:_-`
+  queue: "default", // queue with its own loop and pool
+  schema: parseReceipt, // a function or an object with parse(); validates at enqueue and before running
+  attempts: 5, // 1 (default) = never retried on its own
   backoff: { baseMs: 1_000, maxMs: 60_000 },
   timeoutMs: 30_000,
-  sensitivePayload: true, // payload apagado ao chegar a um estado final
+  sensitivePayload: true, // payload wiped when it reaches a final state
   handler: async ({ payload, signal, db, attempt }) => {
     /* ... */
   },
   onOutcome: (outcome) => {
-    /* succeeded (com result) | retrying | dead */
+    /* succeeded (with result) | retrying | dead */
   },
 });
 ```
 
-Chamada paga ou externa que não pode rodar duas vezes: deixe `attempts` em 1. Falha vai direto para o estado morto (`failed`) e a lease expirada também mata o job, porque parte do trabalho pode já ter acontecido. Mais de uma tentativa declara o handler seguro para repetir. `PermanentJobError` pula as tentativas restantes; `RetryLaterError(msg, delayMs)` escolhe o atraso (um Retry-After).
+A paid or external call that must not run twice: leave `attempts` at 1. A failure goes straight to the dead state (`failed`) and an expired lease also kills the job, because part of the work may already have happened. Declaring more than one attempt declares the handler safe to repeat. `PermanentJobError` skips the remaining attempts; `RetryLaterError(msg, delayMs)` chooses the delay (a Retry-After).
 
-## Enfileirar
+## Enqueueing
 
 ```ts
 await enqueue(
@@ -33,21 +33,21 @@ await enqueue(
   { orderId },
   { idempotencyKey: `receipt:${orderId}`, runAt, priority },
 );
-// dentro da transação da mudança: o job existe exatamente quando ela confirmou
+// inside the transaction of the change: the job exists exactly when it committed
 await sql.begin(async (tx) => {
   /* ... */ await enqueueJob(fromBunSql(tx), sendReceipt, { orderId });
 });
 ```
 
-Mesma chave na mesma fila nunca enfileira duas vezes. Payload que não passa no esquema nunca chega à tabela.
+The same key on the same queue never enqueues twice. A payload that fails the schema never reaches the table.
 
-## Rodar o worker
+## Running the worker
 
 ```ts
 const worker = createWorker({
-  driver: createPostgresDriver({ url: DATABASE_URL }), // um pool por fila (concorrência + 1) e um de sistema
+  driver: createPostgresDriver({ url: DATABASE_URL }), // one pool per queue (concurrency + 1) and one for the system
   jobs: [sendReceipt, buildReport],
-  queues: { default: 4, external: 2 }, // fila lenta nunca tira conexão da default
+  queues: { default: 4, external: 2 }, // a slow queue never takes a connection from default
   recurring: [
     defineRecurring({
       name: "nightly",
@@ -62,32 +62,32 @@ const worker = createWorker({
   onOutcome,
   onError,
 });
-await worker.start(); // SIGTERM: await worker.stop() (drena, depois solta o que sobrou)
+await worker.start(); // SIGTERM: await worker.stop() (drains, then releases what is left)
 ```
 
-Migração: `sql/queue.sql` (idempotente; mesma forma da tabela `jobs` em produção, sem migração onde já existe). Um registro com `kind` duplicado, uma fila drenada sem job, `heartbeatMs` maior que metade da lease, cron inválido ou fuso desconhecido falham na subida com a mensagem do conserto.
+Migration: `sql/queue.sql` (idempotent; same shape as the `jobs` table in production, no migration where it already exists). A registry with a duplicate `kind`, a drained queue with no job, `heartbeatMs` greater than half the lease, an invalid cron or an unknown time zone all fail at startup with a message telling you the fix.
 
-## Recorrentes
+## Recurring jobs
 
-`defineRecurring({ name, job, cron | everyMs, timeZone, payload })`. Todo processo agenda as mesmas entradas; a chave de idempotência é o nome mais o instante exato do tick, então um enqueue por tick vence em qualquer número de instâncias (no máximo uma vez por tick). Tick perdido enquanto todos estavam parados não é reexecutado.
+`defineRecurring({ name, job, cron | everyMs, timeZone, payload })`. Every process schedules the same entries; the idempotency key is the name plus the exact instant of the tick, so one enqueue per tick wins across any number of instances (at most once per tick). A tick missed while everyone was down is not re-run.
 
-## Observabilidade
+## Observability
 
-Chaves de log fixas (`LOG_KEYS`): `job_succeeded`, `job_retry_scheduled`, `job_dead`, `lease_lost`, `lease_recovered`, `claim_failed` e as demais, sempre com campos do conjunto `workerId, jobId, kind, queue, attempt, durationMs, delayMs, error, permanent, outcome, count, name`. Erro nunca leva payload nem pilha. `onOutcome` (por job, tipado, ou do worker) roda depois do estado gravado, só se este worker ainda tinha a lease, e nunca derruba o job.
+Fixed log keys (`LOG_KEYS`): `job_succeeded`, `job_retry_scheduled`, `job_dead`, `lease_lost`, `lease_recovered`, `claim_failed` and the rest, always with fields from the set `workerId, jobId, kind, queue, attempt, durationMs, delayMs, error, permanent, outcome, count, name`. An error never carries the payload or the stack. `onOutcome` (per job, typed, or the worker's) runs after the state is written, only if this worker still held the lease, and never brings the job down.
 
-## Testar
+## Testing
 
-`createMemoryQueue({ clock })` é o driver falso com a mesma semântica; `createFakeClock()` move o tempo à mão. `worker.processAvailable()` roda tudo que está pronto sem timers. `runQueueConformance(name, setup)` (`@tropicalhub/kit-queue/testing`) prova num driver novo: exclusividade da reivindicação sob concorrência, nenhuma execução dupla, idempotência, ordem, reivindicação de lease expirada, batimento, recuo com relógio falso, tentativa única, retenção, tempo limite, isolamento entre filas e desligamento.
+`createMemoryQueue({ clock })` is the fake driver with the same semantics; `createFakeClock()` moves time by hand. `worker.processAvailable()` runs everything that is ready without timers. `runQueueConformance(name, setup)` (`@tropicalhub/kit-queue/testing`) proves on a new driver: claim exclusivity under concurrency, no double execution, idempotency, ordering, claiming an expired lease, the heartbeat, backoff with a fake clock, a single attempt, retention, timeout, isolation between queues and shutdown.
 
-## Para agentes de IA
+## For AI agents
 
-O pacote leva a própria skill de agente em `skills/tropicalhub-kit-queue/SKILL.md` (com `references/`), além de `llms.txt`, `llms-full.txt` e este `AGENTS.md`. Instale as skills de todos os pacotes `@tropicalhub` presentes no `node_modules` com `bunx @tropicalhub/skills install`: o comando copia a pasta `skills/` de cada pacote instalado para o diretório de skills do agente. Sem o comando, aponte o agente para `node_modules/@tropicalhub/kit-queue/llms-full.txt`. A skill traz o modelo mental, o setup mínimo, os padrões certos, as armadilhas e como testar com o fake.
+The package ships its own agent skill in `skills/tropicalhub-kit-queue/SKILL.md` (with `references/`), plus `llms.txt`, `llms-full.txt` and this `AGENTS.md`. Install the skills of every `@tropicalhub` package present in `node_modules` with `bunx @tropicalhub/skills install`: the command copies the `skills/` folder of each installed package into the agent's skills directory. Without the command, point the agent at `node_modules/@tropicalhub/kit-queue/llms-full.txt`. The skill covers the mental model, the minimal setup, the right patterns, the pitfalls and how to test with the fake.
 
-## A segunda feature
+## The second feature
 
-Outro job é outro `defineJob`; outra fila é só um nome novo em `queues`; outra rotina é um `defineRecurring`. Nada no kit é editado.
+Another job is another `defineJob`; another queue is just a new name in `queues`; another routine is a `defineRecurring`. Nothing in the kit is edited.
 
-## Referência das exportações
+## Exports reference
 
 <!-- exports:start (generated by `bun run docs:agents`, do not edit) -->
 

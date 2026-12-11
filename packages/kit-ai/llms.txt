@@ -2,4 +2,4 @@
 
 > Declarative AI assistants: provider, gateway, fake, cost ledger, tool-use loop, defineAssistant, abuse suite.
 
-Versão 0.2.3. Guia completo: AGENTS.md (neste pacote). Tudo concatenado: llms-full.txt.
+Version 0.2.3. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.

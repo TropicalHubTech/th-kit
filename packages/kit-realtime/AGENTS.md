@@ -1,8 +1,8 @@
 # @tropicalhub/kit-realtime
 
-Tempo real declarativo: protocolo, canais com autorização declarada, hub para `Bun.serve` alimentado por uma caixa de saída (outbox) e adaptador Postgres com LISTEN/NOTIFY.
+Declarative realtime: a protocol, channels with declared authorization, a hub for `Bun.serve` fed by an outbox, and a Postgres adapter with LISTEN/NOTIFY.
 
-## Declarar um canal
+## Declaring a channel
 
 ```ts
 const orderFormat = defineChannelFormat<{ "order.shipped": { carrier: string } }>({
@@ -19,19 +19,19 @@ const channels = createChannelRegistry([
 ]);
 ```
 
-O formato (`@tropicalhub/kit-realtime/protocol`) é compartilhado com o cliente: monta o nome (`orderFormat.name(token)`) e tipa o payload de cada evento. Criar canal novo é declarar; o hub nunca é editado.
+The format (`@tropicalhub/kit-realtime/protocol`) is shared with the client: it builds the name (`orderFormat.name(token)`) and types the payload of each event. Creating a new channel is a declaration; the hub is never edited.
 
-## Autorização (sempre declarada, reconferida a cada inscrição)
+## Authorization (always declared, rechecked on every subscription)
 
-`token` (o segredo no nome é a credencial e a coisa precisa existir), `same_user`, `owner` (com `open` opcional para coisa sem dono), `owner_or_admin`, `admin`, `public`. Proibido, inexistente e malformado respondem igual (`forbidden`), para ninguém sondar ids. Acesso revogado numa reinscrição derruba a inscrição anterior.
+`token` (the secret in the name is the credential and the thing must exist), `same_user`, `owner` (with an optional `open` for things with no owner), `owner_or_admin`, `admin`, `public`. Forbidden, nonexistent and malformed all answer the same (`forbidden`), so nobody can probe ids. Access revoked on a resubscription drops the previous subscription.
 
-## Subir o hub
+## Starting the hub
 
 ```ts
 const hub = createRealtimeHub({
   outbox: createPostgresOutbox(fromBunSql(sql)),
   channels,
-  allowedOrigins: ["https://app.exemplo"],
+  allowedOrigins: ["https://app.example.com"],
   authenticate,
   checkSessions,
 });
@@ -45,29 +45,29 @@ const server = Bun.serve({
 await hub.start(server);
 ```
 
-`upgrade` devolve `Response` para recusar, `undefined` quando fez o upgrade e `null` para outro caminho (trate você).
+`upgrade` returns a `Response` to refuse, `undefined` when it performed the upgrade and `null` for another path (you handle it).
 
-## Quem grava eventos
+## Who writes events
 
-Na mesma transação da mudança: `appendEvent(tx, { channel, event, payload })` (`@tropicalhub/kit-realtime/postgres`). Esquema em `sql/realtime-outbox.sql` (idempotente). Pode-se podar com `trimOutbox` num cron.
+In the same transaction as the change: `appendEvent(tx, { channel, event, payload })` (`@tropicalhub/kit-realtime/postgres`). Schema in `sql/realtime-outbox.sql` (idempotent). The outbox can be pruned with `trimOutbox` in a cron.
 
-## Desempenho (por que é assim)
+## Performance (why it is built this way)
 
-O evento é serializado uma vez e entregue pelo pub/sub nativo do Bun: o custo em JavaScript não cresce com o número de sockets. Nenhuma consulta por socket; sessões são conferidas em lote (`checkSessions` recebe todos os ids, sempre como texto, de uma vez; `Principal.sessionId` aceita número). Use esse mesmo lote para atualizar o "visto por último" das sessões listadas (um `UPDATE ... WHERE id = ANY($1)`): um socket aberto por horas não faz requisição HTTP e a sessão pareceria ociosa. Formato de chave `identifier` serve para referência pública como número de pedido (`ABC-1234`). Cliente lento é fechado pelo limite de contrapressão e retoma do último id.
+The event is serialized once and delivered through Bun's native pub/sub: the JavaScript cost does not grow with the number of sockets. No query per socket; sessions are checked in batches (`checkSessions` receives all the ids at once, always as text; `Principal.sessionId` accepts a number). Use that same batch to update the "last seen" of the listed sessions (a single `UPDATE ... WHERE id = ANY($1)`): a socket open for hours makes no HTTP request, so the session would look idle. A key format of `identifier` suits a public reference such as an order number (`ABC-1234`). A slow client is closed by the backpressure limit and resumes from its last id.
 
-## Retomada
+## Resume
 
-Cliente manda `after`; o servidor reenvia o que faltou, ou diz `resync` quando o histórico não é confiável (primeira inscrição, linhas aparadas, muitas linhas). Eventos que chegam durante a leitura do replay ficam num anel por canal e saem na mesma etapa síncrona em que o socket entra no tópico: sem buraco e sem reordenar.
+The client sends `after`; the server resends what is missing, or says `resync` when the history cannot be trusted (first subscription, trimmed rows, too many rows). Events that arrive while the replay is being read sit in a ring per channel and go out in the same synchronous step in which the socket joins the topic: no gap and no reordering.
 
-## Testar
+## Testing
 
-`runChannelAuthorizationMatrix(registry, fixtures)` e `runOutboxConformance(nome, fabrica)` de `@tropicalhub/kit-realtime/testing`. A matriz exige uma fixture por canal declarado.
+`runChannelAuthorizationMatrix(registry, fixtures)` and `runOutboxConformance(name, factory)` from `@tropicalhub/kit-realtime/testing`. The matrix requires one fixture per declared channel.
 
-## Para agentes de IA
+## For AI agents
 
-O pacote leva a skill de agente `tropicalhub-kit-realtime` em `skills/` (instalação, padrões e armadilhas; testes com os fakes), além de `llms.txt`, `llms-full.txt` e este `AGENTS.md`. Para instalar as skills no projeto de quem consome: `bunx @tropicalhub/skills install` (copia as skills de todo `@tropicalhub/*` instalado para `.claude/skills` e `.agents/skills`; rode de novo depois de atualizar os pacotes). A skill é só instrução e referências; a referência completa continua em `node_modules/@tropicalhub/kit-realtime/llms-full.txt`.
+The package ships the `tropicalhub-kit-realtime` agent skill in `skills/` (installation, patterns and pitfalls; tests with the fakes), plus `llms.txt`, `llms-full.txt` and this `AGENTS.md`. To install the skills in the consumer's project: `bunx @tropicalhub/skills install` (copies the skills of every installed `@tropicalhub/*` package into `.claude/skills` and `.agents/skills`; run it again after updating the packages). The skill is only instructions and references; the full reference remains in `node_modules/@tropicalhub/kit-realtime/llms-full.txt`.
 
-## Referência das exportações
+## Exports reference
 
 <!-- exports:start (generated by `bun run docs:agents`, do not edit) -->
 

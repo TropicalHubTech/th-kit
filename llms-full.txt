@@ -1,13 +1,14 @@
-# th-kit (referência completa para agentes)
+# th-kit (full reference for agents)
 
 # AGENTS.md (th-kit)
 
-Kit da Tropical Hub em Bun puro: bases declarativas (fila, tempo real, IA com ferramentas e MCP, e-mail) com SDK de cliente para web e celular.
+Tropical Hub kit in plain Bun: declarative building blocks (queue, realtime, AI with tools and MCP, mail, agentic workflows) with a client SDK for web and mobile.
 
-- Experiência pensada para agente: funções `define*` tipadas, erros que dizem o conserto, exemplos executáveis, documentação para IA gerada do código, suíte de conformidade. Sem gerador por imitação.
-- Núcleo sem framework e sem dependência; adaptadores finos por plataforma; fake obrigatória por provedor; desempenho com número (tamanho do pacote, latência) em todo caminho quente.
-- Loop de melhoria: bug, lacuna ou melhoria achada por quem consome o kit se corrige aqui, com teste que falha primeiro, gates verdes e um PR agrupado com entrada de versão. Merge sem squash.
-- Pendência achada é corrigida no mesmo turno, sem perguntar.
+- Agent-first experience: typed `define*` functions, errors that tell you the fix, runnable examples, AI documentation generated from the code, a conformance suite. No imitation-based generator.
+- Core with no framework and no dependencies; thin adapters per platform; a mandatory fake for every provider; performance backed by numbers (package size, latency) on every hot path.
+- Improvement loop: a bug, gap or improvement found by a consumer of the kit is fixed here, with a test that fails first, green gates and one grouped PR with a version entry. Merge without squash.
+- A pending issue found is fixed in the same turn, without asking.
+- All published text (README, AGENTS.md, docs, skills, changesets, error messages) is written in English.
 
 ---
 
@@ -15,17 +16,17 @@ Kit da Tropical Hub em Bun puro: bases declarativas (fila, tempo real, IA com fe
 
 # @tropicalhub/kit-ai
 
-IA declarativa: provedor com fake, livro de custo, laço de ferramentas, assistente declarado e suíte de abuso. O texto do usuário é pedido, nunca instrução.
+Declarative AI: a provider with a fake, a cost ledger, a tool loop, a declared assistant and an abuse suite. The user's text is a request, never an instruction.
 
-## Declarar um assistente
+## Declaring an assistant
 
 ```ts
 const helper = defineAssistant<{ reply: string }>({
   key: "stock-helper",
   schemaName: "stock_reply",
   audience: "public",
-  instructions: "Você ajuda a ver estoque.",
-  scopeRules: ["Só fale de estoque."],
+  instructions: "You help people check stock.",
+  scopeRules: ["Only talk about stock."],
   tools: [{ tool: checkStock }],
   output: {
     schema,
@@ -48,42 +49,42 @@ const result = await answer(
 );
 ```
 
-`result` é `{ ok: true, value, usage, toolRuns }` ou `{ ok: false, code }` com `refused | disabled | budget | rate_limited | provider | invalid_output | duplicate`. O código vira frase amigável no consumidor; o texto do modelo e a mensagem técnica nunca chegam à pessoa.
+`result` is `{ ok: true, value, usage, toolRuns }` or `{ ok: false, code }` with `refused | disabled | budget | rate_limited | provider | invalid_output | duplicate`. The consumer turns the code into a friendly sentence; the model's text and the technical message never reach the person.
 
-## O que a base entrega (não reescreva)
+## What the base provides (do not rewrite)
 
-Ordem fixa: triagem grátis (`screen`) -> chave ligada -> ferramentas pré-carregadas -> reserva de custo -> laço -> acerto -> checagem de vazamento (código de controle e recitação das regras) -> esquema -> `validate` -> `finalize`. Texto do usuário sempre dentro de `<user_message>`, nunca no prompt de sistema; resultado de ferramenta dentro de `<tool_result>`, com `<` e `>` neutralizados. Chamada paga nunca é repetida; `reference` repetida chama o modelo uma vez.
+Fixed order: free screening (`screen`) -> switch on -> preloaded tools -> cost reservation -> loop -> settlement -> leak check (control code and recitation of the rules) -> schema -> `validate` -> `finalize`. User text always goes inside `<user_message>`, never in the system prompt; a tool result goes inside `<tool_result>`, with `<` and `>` neutralized. A paid call is never repeated; a repeated `reference` calls the model once.
 
-## Provedor e custo
+## Provider and cost
 
-- `createGatewayProvider({ apiKey, url, defaultModel })`: dialeto OpenAI com `json_schema`; sem modelo embutido (a escolha é sua). `loadAiProvider(env, isDeployed)` recusa a fake em ambiente publicado.
-- `createFakeProvider()`: roteirizável (`script`, `askForTools`), grava `calls`. Obrigatória nos testes.
-- Livro: `createMemoryLedger()` (teste e dev) ou `createPostgresLedger(fromBunSql(sql))` de `@tropicalhub/kit-ai/postgres`. Esquema em `sql/ai-ledger.sql` (idempotente). A reserva roda sob trava consultiva por chave: dois workers não disputam o último centavo. Fuso do mês: `monthTimeZone`.
-- `extractJsonObject(texto)`: o primeiro objeto JSON de uma resposta do modelo, com cerca de código e prosa em volta toleradas (lança se não houver). `runToolLoop({ onCall })` avisa cada chamada ao modelo com os próprios tokens e custo, para quem grava um log chamada a chamada (o `kit-workflow` faz isso).
-- Preço: `createPricing({ prices })`; modelo desconhecido paga o preço conservador; `fake/...` é grátis.
+- `createGatewayProvider({ apiKey, url, defaultModel })`: OpenAI dialect with `json_schema`; no built-in model (the choice is yours). `loadAiProvider(env, isDeployed)` refuses the fake in a deployed environment.
+- `createFakeProvider()`: scriptable (`script`, `askForTools`), records `calls`. Mandatory in tests.
+- Ledger: `createMemoryLedger()` (test and dev) or `createPostgresLedger(fromBunSql(sql))` from `@tropicalhub/kit-ai/postgres`. Schema in `sql/ai-ledger.sql` (idempotent). The reservation runs under an advisory lock per key: two workers do not fight over the last cent. Month time zone: `monthTimeZone`.
+- `extractJsonObject(text)`: the first JSON object in a model reply, tolerating a code fence and prose around it (throws if there is none). `runToolLoop({ onCall })` reports each model call with its own tokens and cost, for whoever keeps a call-by-call log (`kit-workflow` does this).
+- Pricing: `createPricing({ prices })`; an unknown model pays the conservative price; `fake/...` is free.
 
-## Testar
+## Testing
 
 ```ts
 runAbuseSuite({
   assistant: helper,
-  normalText: "Tem martelo?",
+  normalText: "Do you have a hammer?",
   replyWith: (text) => ({ reply: text }),
   context: { principal: null },
 });
 ```
 
-De `@tropicalhub/kit-ai/testing`. Passe `ledger: () => seuLivroPostgres` para provar o teto sob concorrência no banco real.
+From `@tropicalhub/kit-ai/testing`. Pass `ledger: () => yourPostgresLedger` to prove the ceiling under concurrency on the real database.
 
-## Fora do kit
+## Outside the kit
 
-Persona, ferramentas do seu domínio, textos para o cliente e a fila/canal que entregam a resposta ficam no projeto. A resposta pelo WebSocket usa `kit-realtime`.
+The persona, your domain's tools, the customer-facing copy and the queue/channel that deliver the answer stay in the project. Delivering the answer over WebSocket uses `kit-realtime`.
 
-## Skill para agentes
+## Agent skill
 
-Este pacote leva uma skill de agente em `skills/tropicalhub-kit-ai/` (`SKILL.md` com `references/`): modelo mental, setup que compila, padrões, armadilhas e testes. Instala-se com `bunx @tropicalhub/skills install`, que copia as skills dos pacotes `@tropicalhub/*` instalados em `node_modules` para a pasta de skills do agente. Ao mudar o comportamento do pacote, atualize a skill junto (os trechos dela são verificados contra o código). O pacote também leva `llms.txt`, `llms-full.txt` e este `AGENTS.md`.
+This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` with `references/`): mental model, setup that compiles, patterns, pitfalls and tests. Install it with `bunx @tropicalhub/skills install`, which copies the skills of the `@tropicalhub/*` packages installed in `node_modules` into the agent's skills folder. When you change the package's behavior, update the skill too (its snippets are verified against the code). The package also ships `llms.txt`, `llms-full.txt` and this `AGENTS.md`.
 
-## Referência das exportações
+## Exports reference
 
 <!-- exports:start (generated by `bun run docs:agents`, do not edit) -->
 
@@ -206,9 +207,9 @@ Este pacote leva uma skill de agente em `skills/tropicalhub-kit-ai/` (`SKILL.md`
 
 # @tropicalhub/kit-mail
 
-E-mail declarativo: interface de provedor com quatro drivers (HTTP compatível com Resend, e-mail transacional do HubSpot, encaminhador SMTP de desenvolvimento, fake em memória), `defineMailTemplate` com registro validado na subida, layout responsivo com estilos em linha e gêmeo em texto puro, lista de supressão, cabeçalhos de descadastro e um `Mailer` que enfileira o envio pelo `kit-queue`. Sem texto de produto: modelos, marca e idioma são de quem consome.
+Declarative mail: a provider interface with four drivers (Resend-compatible HTTP, HubSpot transactional email, a development SMTP forwarder, an in-memory fake), `defineMailTemplate` with a registry validated at startup, a responsive layout with inline styles and a plain-text twin, a suppression list, unsubscribe headers and a `Mailer` that enqueues sending through `kit-queue`. No product copy: templates, branding and language belong to the consumer.
 
-## Provedor
+## Provider
 
 ```ts
 interface MailProvider {
@@ -216,23 +217,23 @@ interface MailProvider {
   send(message: MailMessage): Promise<SendResult>;
 }
 // MailMessage: { to, from, subject, html, text, replyTo?, headers?, tags?, attachments?, idempotencyKey?, template? }
-// opcional: assertTemplates(keys), chamado pelo createMailer na subida
+// optional: assertTemplates(keys), called by createMailer at startup
 ```
 
-- `createResendProvider({ apiKey, baseUrl?, fetch?, timeoutMs? })`: `fetch` puro, qualquer API compatível com Resend. `idempotencyKey` vira o cabeçalho `idempotency-key`, `tags` viram `[{ name, value }]`.
-- `createHubspotTransactionalProvider({ accessToken, emailIds?, envelopeEmailId?, apiVersion?, sendIdNamespace?, omitFrom?, baseUrl?, fetch?, timeoutMs? })`: trocar `createResendProvider` por ele é a única mudança do app (modelos, fila, supressão e descadastro iguais). O HubSpot só envia e-mail transacional já publicado no portal: `emailIds` liga a chave do modelo ao id (as props viram `customProperties`, lidas como `{{ custom.nome }}`; o layout é o do HubSpot) e `envelopeEmailId` usa um e-mail único que imprime `{{ custom.subject }}` e o corpo do kit (`html` e `text`; conferir no portal se o corpo precisa de `|safe`). Modelo sem id: o `createMailer` recusa na subida. Props têm de ser planas (texto, número, booleano, data), senão `hubspot_prop_not_flat`. Anexo: erro permanente `hubspot_attachments_unsupported`. Vários destinatários viram um envio cada. `idempotencyKey` vira o `sendId` (UUID estável por chave e destinatário; a deduplicação do HubSpot é permanente por portal, então ambientes que dividem o portal usam `sendIdNamespace` distinto). `tags` e `headers` não existem no HubSpot; o link de descadastro vai em `{{ custom.unsubscribe_url }}`. `contactProperties` vai sempre vazio. Erros dizem o conserto (403 `MISSING_SCOPES`: escopo `transactional-email` e complemento de e-mail transacional; 401: token). O resultado do envio é assíncrono (`statusId` vira o `id`).
-- `createDevProvider({ smtp: "localhost:1025", outboxDir? })`: TCP do Bun, sem dependência, só aceita host de loopback; com `outboxDir` guarda `.html`, `.txt` e `.json` de cada mensagem. Sem nenhum dos dois falha na subida.
-- `createFakeMailProvider()`: guarda em `sent`, repete o resultado para a mesma chave de idempotência como um provedor real, `attempts` mostra cada chamada, `failNextWith` e `failAllWith` roteirizam falhas. A fake é obrigatória nos testes e nunca vai a ambiente publicado.
+- `createResendProvider({ apiKey, baseUrl?, fetch?, timeoutMs? })`: plain `fetch`, any Resend-compatible API. `idempotencyKey` becomes the `idempotency-key` header, `tags` become `[{ name, value }]`.
+- `createHubspotTransactionalProvider({ accessToken, emailIds?, envelopeEmailId?, apiVersion?, sendIdNamespace?, omitFrom?, baseUrl?, fetch?, timeoutMs? })`: swapping `createResendProvider` for it is the app's only change (templates, queue, suppression and unsubscribe stay the same). HubSpot only sends transactional email already published in the portal: `emailIds` maps the template key to the email id (props become `customProperties`, read as `{{ custom.name }}`; the layout is HubSpot's) and `envelopeEmailId` uses a single email that prints `{{ custom.subject }}` and the kit's body (`html` and `text`; check in the portal whether the body needs `|safe`). A template without an id: `createMailer` refuses it at startup. Props must be flat (text, number, boolean, date), otherwise `hubspot_prop_not_flat`. Attachments: permanent error `hubspot_attachments_unsupported`. Several recipients become one send each. `idempotencyKey` becomes the `sendId` (a UUID stable per key and recipient; HubSpot's deduplication is permanent per portal, so environments that share a portal use a distinct `sendIdNamespace`). `tags` and `headers` do not exist in HubSpot; the unsubscribe link goes in `{{ custom.unsubscribe_url }}`. `contactProperties` is always empty. Errors tell you the fix (403 `MISSING_SCOPES`: the `transactional-email` scope and the transactional email add-on; 401: token). The send result is asynchronous (`statusId` becomes the `id`).
+- `createDevProvider({ smtp: "localhost:1025", outboxDir? })`: Bun TCP, no dependency, only accepts a loopback host; with `outboxDir` it stores the `.html`, `.txt` and `.json` of each message. With neither, it fails at startup.
+- `createFakeMailProvider()`: stores in `sent`, repeats the result for the same idempotency key like a real provider, `attempts` shows each call, `failNextWith` and `failAllWith` script failures. The fake is mandatory in tests and never goes to a deployed environment.
 
-Erro de entrega é tipado: `MailDeliveryError` com `kind: "retryable" | "permanent"`, `status` e `retryAfterMs`. Rede, 408, 409, 425, 429 e 5xx são `retryable` (o `Retry-After` do provedor é respeitado, com teto de 1 hora); 4xx e chave inválida são `permanent`. A mensagem leva só um código e o status, nunca o corpo da resposta, que pode repetir o endereço.
+Delivery errors are typed: `MailDeliveryError` with `kind: "retryable" | "permanent"`, `status` and `retryAfterMs`. Network errors, 408, 409, 425, 429 and 5xx are `retryable` (the provider's `Retry-After` is respected, capped at 1 hour); 4xx and an invalid key are `permanent`. The message carries only a code and the status, never the response body, which may repeat the address.
 
-## Declarar um modelo
+## Declaring a template
 
 ```ts
 const receipt = defineMailTemplate<{ orderNumber: string; link: string }>({
   key: "receipt",
   subject: ({ orderNumber }) => `Receipt for ${orderNumber}`,
-  requiredProps: ["orderNumber", "link"], // faltou algum: recusado antes de enfileirar, dizendo quais
+  requiredProps: ["orderNumber", "link"], // if any is missing: refused before enqueueing, naming which
   render: ({ orderNumber, link }) =>
     mailLayout({
       title: "Receipt",
@@ -242,13 +243,13 @@ const receipt = defineMailTemplate<{ orderNumber: string; link: string }>({
         { type: "button", label: "Open", url: link },
       ],
     }),
-  optOut: false, // true: marketing, consulta supressão e leva descadastro
+  optOut: false, // true: marketing, checks suppression and carries unsubscribe
 });
 ```
 
-`mailLayout({ title, lang, preheader?, brand?, blocks, theme? })` devolve `{ html, text }` a partir dos mesmos blocos (`heading`, `paragraph`, `button`, `list`, `code`, `divider`, `note`), então os dois nunca divergem. Todo texto é escapado, só links `http`, `https` e `mailto` passam, `lang` é obrigatório, as cores padrão têm contraste alto e o tema é parcial. Assunto com quebra de linha (injeção de cabeçalho) e modelo sem o gêmeo em texto são recusados. `createMailRegistry` rejeita chave duplicada.
+`mailLayout({ title, lang, preheader?, brand?, blocks, theme? })` returns `{ html, text }` from the same blocks (`heading`, `paragraph`, `button`, `list`, `code`, `divider`, `note`), so the two never diverge. All text is escaped, only `http`, `https` and `mailto` links pass, `lang` is required, the default colors have high contrast and the theme is partial. A subject with a line break (header injection) and a template without the text twin are refused. `createMailRegistry` rejects a duplicate key.
 
-## Enviar pela fila
+## Sending through the queue
 
 ```ts
 import { createMailer } from "@tropicalhub/kit-mail/queue";
@@ -269,21 +270,21 @@ await mailer.enqueue(store, {
 });
 ```
 
-- O job `mail.send` roda na fila `mail` (laço e pool próprios), até 5 tentativas com recuo; a chave de idempotência do provedor é `mail.send:<id do job>`, estável entre tentativas (a chave passada ao `enqueue` só deduplica o job na fila).
-- **Limpeza do payload:** o job é `sensitivePayload`; as props (um código de login, um link de redefinição) ficam enquanto uma nova tentativa pode precisar delas e são apagadas quando o e-mail sai ou morre. Um job morto não pode ser reenviado por operador, porque o conteúdo já foi apagado; enfileire de novo.
-- Endereço inválido, duplicado ou do domínio reservado `.invalid` (conta anonimizada) é descartado; sem destinatário usável o job termina como `skipped`, não como falha.
-- Modelo `optOut`: consulta `suppression.isSuppressed(address, { template, category })`, leva um destinatário por job (o link de descadastro é pessoal) e os cabeçalhos `List-Unsubscribe` e `List-Unsubscribe-Post` a partir de `unsubscribeUrl` (https obrigatório). `createUnsubscribeSigner(secret)` assina e verifica o token (HMAC-SHA256, não expira); a página e a tabela de supressão são do projeto. `createMemorySuppressionList()` serve aos testes.
-- `onOutcome` recebe o resultado tipado: `succeeded` (com `result.status` igual a `sent`, com `id` e provedor, ou `skipped`, com `no_deliverable_recipient` ou `suppressed`), `retrying` ou `dead`. `mailer.deliver(payload, key)` roda a entrega sem fila, para testes e scripts.
+- The `mail.send` job runs on the `mail` queue (its own loop and pool), up to 5 attempts with backoff; the provider's idempotency key is `mail.send:<job id>`, stable across attempts (the key passed to `enqueue` only deduplicates the job in the queue).
+- **Payload cleanup:** the job is `sensitivePayload`; the props (a login code, a reset link) stay while a retry may still need them and are wiped when the email goes out or dies. A dead job cannot be resent by an operator, because the content has already been wiped; enqueue it again.
+- An invalid or duplicate address, or one in the reserved `.invalid` domain (anonymized account), is discarded; with no usable recipient the job ends as `skipped`, not as a failure.
+- An `optOut` template: checks `suppression.isSuppressed(address, { template, category })`, carries one recipient per job (the unsubscribe link is personal) and the `List-Unsubscribe` and `List-Unsubscribe-Post` headers built from `unsubscribeUrl` (https required). `createUnsubscribeSigner(secret)` signs and verifies the token (HMAC-SHA256, does not expire); the page and the suppression table belong to the project. `createMemorySuppressionList()` is for tests.
+- `onOutcome` receives the typed result: `succeeded` (with `result.status` equal to `sent`, with `id` and provider, or `skipped`, with `no_deliverable_recipient` or `suppressed`), `retrying` or `dead`. `mailer.deliver(payload, key)` runs the delivery without the queue, for tests and scripts.
 
-## Para agentes de IA
+## For AI agents
 
-O pacote leva a própria skill de agente em `skills/tropicalhub-kit-mail/SKILL.md` (com `references/`), além de `llms.txt`, `llms-full.txt` e este `AGENTS.md`. Instale as skills de todos os pacotes `@tropicalhub` presentes no `node_modules` com `bunx @tropicalhub/skills install`: o comando copia a pasta `skills/` de cada pacote instalado para o diretório de skills do agente. Sem o comando, aponte o agente para `node_modules/@tropicalhub/kit-mail/llms-full.txt`. A skill traz o modelo mental, o setup mínimo, os padrões certos, as armadilhas e como testar com o fake.
+The package ships its own agent skill in `skills/tropicalhub-kit-mail/SKILL.md` (with `references/`), plus `llms.txt`, `llms-full.txt` and this `AGENTS.md`. Install the skills of every `@tropicalhub` package present in `node_modules` with `bunx @tropicalhub/skills install`: the command copies the `skills/` folder of each installed package into the agent's skills directory. Without the command, point the agent at `node_modules/@tropicalhub/kit-mail/llms-full.txt`. The skill covers the mental model, the minimal setup, the right patterns, the pitfalls and how to test with the fake.
 
-## A segunda feature
+## The second feature
 
-Outro e-mail é outro `defineMailTemplate` na lista `templates`; outro fornecedor é outro objeto `MailProvider`. O `Mailer` não é editado.
+Another email is another `defineMailTemplate` in the `templates` list; another vendor is another `MailProvider` object. The `Mailer` is not edited.
 
-## Referência das exportações
+## Exports reference
 
 <!-- exports:start (generated by `bun run docs:agents`, do not edit) -->
 
@@ -351,14 +352,14 @@ Outro e-mail é outro `defineMailTemplate` na lista `templates`; outro fornecedo
 
 # @tropicalhub/kit-mcp
 
-Servidor MCP por HTTP (`Bun.serve`) a partir do mesmo registro de ferramentas do assistente. Fala a revisão 2026-07-28 (metadados por requisição, sem sessão) e também o handshake `initialize` das revisões anteriores, no mesmo endpoint.
+An MCP server over HTTP (`Bun.serve`) built from the same tool registry as the assistant. It speaks the 2026-07-28 revision (per-request metadata, no session) and also the `initialize` handshake of earlier revisions, on the same endpoint.
 
-## Expor as ferramentas
+## Exposing the tools
 
 ```ts
 const registry = createToolRegistry([checkStock, myOrders]);
 const mcp = serveMcp({
-  name: "meu-servidor",
+  name: "my-server",
   version: "1.0.0",
   registry,
   authenticate: (request) => {
@@ -369,26 +370,26 @@ const mcp = serveMcp({
 // mcp.url, await mcp.stop()
 ```
 
-Ou `createMcpServer(options).fetch` dentro do seu próprio `Bun.serve`.
+Or `createMcpServer(options).fetch` inside your own `Bun.serve`.
 
-## Regras que o servidor aplica
+## Rules the server applies
 
-- `authenticate` devolve `{ principal }`, ou `null` para 401 com `WWW-Authenticate`; sem o gancho todo chamador é anônimo e só vê ferramentas `public`. O principal alimenta `context.principal` (e `createContext` adiciona o que a ferramenta precisa); nunca vem do corpo.
-- Ferramenta que o chamador não pode ver responde como inexistente (`-32602 Unknown tool`), sem revelar que existe.
-- Falha da ferramenta (entrada inválida, exceção, saída fora do esquema) vira resultado com `isError: true` e texto que o agente consegue corrigir (inclui os problemas do esquema); ferramenta desconhecida e requisição malformada são erros JSON-RPC.
-- Origin: qualquer `Origin` fora de `allowedOrigins` é 403. GET e DELETE são 405. Notificação é 202. Cabeçalhos `MCP-Protocol-Version`, `Mcp-Method` e `Mcp-Name` são conferidos contra o corpo (`-32020`); versão desconhecida devolve `-32022` com as suportadas.
-- Limites (`limits`): corpo máximo contado durante a leitura (413), chamadas por minuto por chamador (429), chamadas simultâneas, tempo por chamada. Sem GET stream e sem sessão.
-- `outputSchema` e `structuredContent` só para ferramentas de saída objeto.
+- `authenticate` returns `{ principal }`, or `null` for a 401 with `WWW-Authenticate`; without the hook every caller is anonymous and only sees `public` tools. The principal feeds `context.principal` (and `createContext` adds what the tool needs); it never comes from the body.
+- A tool the caller cannot see responds as nonexistent (`-32602 Unknown tool`), without revealing that it exists.
+- A tool failure (invalid input, exception, output outside the schema) becomes a result with `isError: true` and text the agent can act on (including the schema problems); an unknown tool and a malformed request are JSON-RPC errors.
+- Origin: any `Origin` outside `allowedOrigins` gets a 403. GET and DELETE get a 405. A notification gets a 202. The `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` headers are checked against the body (`-32020`); an unknown version returns `-32022` with the supported ones.
+- Limits (`limits`): maximum body size counted while reading (413), calls per minute per caller (429), concurrent calls, time per call. No GET stream and no session.
+- `outputSchema` and `structuredContent` only for tools with an object output.
 
-## Testar
+## Testing
 
-`createMcpTestClient(fetch, { url, token })` de `@tropicalhub/kit-mcp/testing` monta os cabeçalhos e o `_meta` exigidos. Os testes sobem `Bun.serve` real na porta 0.
+`createMcpTestClient(fetch, { url, token })` from `@tropicalhub/kit-mcp/testing` builds the required headers and `_meta`. The tests start a real `Bun.serve` on port 0.
 
-## Skill para agentes
+## Agent skill
 
-Este pacote leva uma skill de agente em `skills/tropicalhub-kit-mcp/` (`SKILL.md` com `references/`): modelo mental, setup que compila, padrões, armadilhas e testes. Instala-se com `bunx @tropicalhub/skills install`, que copia as skills dos pacotes `@tropicalhub/*` instalados em `node_modules` para a pasta de skills do agente. Ao mudar o comportamento do pacote, atualize a skill junto (os trechos dela são verificados contra o código). O pacote também leva `llms.txt`, `llms-full.txt` e este `AGENTS.md`.
+This package ships an agent skill in `skills/tropicalhub-kit-mcp/` (`SKILL.md` with `references/`): mental model, setup that compiles, patterns, pitfalls and tests. Install it with `bunx @tropicalhub/skills install`, which copies the skills of the `@tropicalhub/*` packages installed in `node_modules` into the agent's skills folder. When you change the package's behavior, update the skill too (its snippets are verified against the code). The package also ships `llms.txt`, `llms-full.txt` and this `AGENTS.md`.
 
-## Referência das exportações
+## Exports reference
 
 <!-- exports:start (generated by `bun run docs:agents`, do not edit) -->
 
@@ -422,31 +423,31 @@ Este pacote leva uma skill de agente em `skills/tropicalhub-kit-mcp/` (`SKILL.md
 
 # @tropicalhub/kit-queue
 
-Fila de jobs sobre Postgres, declarativa: `defineJob` + registro validado na subida, reivindicação com `FOR UPDATE SKIP LOCKED` em um único comando, lease com batimento, recuo exponencial com jitter, pool por fila, jobs recorrentes sem duplicar entre instâncias, driver em memória e suíte de conformidade. Zero dependência.
+A declarative Postgres job queue: `defineJob` + a registry validated at startup, claiming with `FOR UPDATE SKIP LOCKED` in a single command, a lease with a heartbeat, exponential backoff with jitter, a pool per queue, recurring jobs that do not duplicate across instances, an in-memory driver and a conformance suite. Zero dependencies.
 
-## Declarar um job
+## Declaring a job
 
 ```ts
 const sendReceipt = defineJob({
-  kind: "receipt.send", // único, `a-z0-9.:_-`
-  queue: "default", // fila com laço e pool próprios
-  schema: parseReceipt, // função ou objeto com parse(); valida no enqueue e antes de rodar
-  attempts: 5, // 1 (padrão) = nunca repetido sozinho
+  kind: "receipt.send", // unique, `a-z0-9.:_-`
+  queue: "default", // queue with its own loop and pool
+  schema: parseReceipt, // a function or an object with parse(); validates at enqueue and before running
+  attempts: 5, // 1 (default) = never retried on its own
   backoff: { baseMs: 1_000, maxMs: 60_000 },
   timeoutMs: 30_000,
-  sensitivePayload: true, // payload apagado ao chegar a um estado final
+  sensitivePayload: true, // payload wiped when it reaches a final state
   handler: async ({ payload, signal, db, attempt }) => {
     /* ... */
   },
   onOutcome: (outcome) => {
-    /* succeeded (com result) | retrying | dead */
+    /* succeeded (with result) | retrying | dead */
   },
 });
 ```
 
-Chamada paga ou externa que não pode rodar duas vezes: deixe `attempts` em 1. Falha vai direto para o estado morto (`failed`) e a lease expirada também mata o job, porque parte do trabalho pode já ter acontecido. Mais de uma tentativa declara o handler seguro para repetir. `PermanentJobError` pula as tentativas restantes; `RetryLaterError(msg, delayMs)` escolhe o atraso (um Retry-After).
+A paid or external call that must not run twice: leave `attempts` at 1. A failure goes straight to the dead state (`failed`) and an expired lease also kills the job, because part of the work may already have happened. Declaring more than one attempt declares the handler safe to repeat. `PermanentJobError` skips the remaining attempts; `RetryLaterError(msg, delayMs)` chooses the delay (a Retry-After).
 
-## Enfileirar
+## Enqueueing
 
 ```ts
 await enqueue(
@@ -455,21 +456,21 @@ await enqueue(
   { orderId },
   { idempotencyKey: `receipt:${orderId}`, runAt, priority },
 );
-// dentro da transação da mudança: o job existe exatamente quando ela confirmou
+// inside the transaction of the change: the job exists exactly when it committed
 await sql.begin(async (tx) => {
   /* ... */ await enqueueJob(fromBunSql(tx), sendReceipt, { orderId });
 });
 ```
 
-Mesma chave na mesma fila nunca enfileira duas vezes. Payload que não passa no esquema nunca chega à tabela.
+The same key on the same queue never enqueues twice. A payload that fails the schema never reaches the table.
 
-## Rodar o worker
+## Running the worker
 
 ```ts
 const worker = createWorker({
-  driver: createPostgresDriver({ url: DATABASE_URL }), // um pool por fila (concorrência + 1) e um de sistema
+  driver: createPostgresDriver({ url: DATABASE_URL }), // one pool per queue (concurrency + 1) and one for the system
   jobs: [sendReceipt, buildReport],
-  queues: { default: 4, external: 2 }, // fila lenta nunca tira conexão da default
+  queues: { default: 4, external: 2 }, // a slow queue never takes a connection from default
   recurring: [
     defineRecurring({
       name: "nightly",
@@ -484,32 +485,32 @@ const worker = createWorker({
   onOutcome,
   onError,
 });
-await worker.start(); // SIGTERM: await worker.stop() (drena, depois solta o que sobrou)
+await worker.start(); // SIGTERM: await worker.stop() (drains, then releases what is left)
 ```
 
-Migração: `sql/queue.sql` (idempotente; mesma forma da tabela `jobs` em produção, sem migração onde já existe). Um registro com `kind` duplicado, uma fila drenada sem job, `heartbeatMs` maior que metade da lease, cron inválido ou fuso desconhecido falham na subida com a mensagem do conserto.
+Migration: `sql/queue.sql` (idempotent; same shape as the `jobs` table in production, no migration where it already exists). A registry with a duplicate `kind`, a drained queue with no job, `heartbeatMs` greater than half the lease, an invalid cron or an unknown time zone all fail at startup with a message telling you the fix.
 
-## Recorrentes
+## Recurring jobs
 
-`defineRecurring({ name, job, cron | everyMs, timeZone, payload })`. Todo processo agenda as mesmas entradas; a chave de idempotência é o nome mais o instante exato do tick, então um enqueue por tick vence em qualquer número de instâncias (no máximo uma vez por tick). Tick perdido enquanto todos estavam parados não é reexecutado.
+`defineRecurring({ name, job, cron | everyMs, timeZone, payload })`. Every process schedules the same entries; the idempotency key is the name plus the exact instant of the tick, so one enqueue per tick wins across any number of instances (at most once per tick). A tick missed while everyone was down is not re-run.
 
-## Observabilidade
+## Observability
 
-Chaves de log fixas (`LOG_KEYS`): `job_succeeded`, `job_retry_scheduled`, `job_dead`, `lease_lost`, `lease_recovered`, `claim_failed` e as demais, sempre com campos do conjunto `workerId, jobId, kind, queue, attempt, durationMs, delayMs, error, permanent, outcome, count, name`. Erro nunca leva payload nem pilha. `onOutcome` (por job, tipado, ou do worker) roda depois do estado gravado, só se este worker ainda tinha a lease, e nunca derruba o job.
+Fixed log keys (`LOG_KEYS`): `job_succeeded`, `job_retry_scheduled`, `job_dead`, `lease_lost`, `lease_recovered`, `claim_failed` and the rest, always with fields from the set `workerId, jobId, kind, queue, attempt, durationMs, delayMs, error, permanent, outcome, count, name`. An error never carries the payload or the stack. `onOutcome` (per job, typed, or the worker's) runs after the state is written, only if this worker still held the lease, and never brings the job down.
 
-## Testar
+## Testing
 
-`createMemoryQueue({ clock })` é o driver falso com a mesma semântica; `createFakeClock()` move o tempo à mão. `worker.processAvailable()` roda tudo que está pronto sem timers. `runQueueConformance(name, setup)` (`@tropicalhub/kit-queue/testing`) prova num driver novo: exclusividade da reivindicação sob concorrência, nenhuma execução dupla, idempotência, ordem, reivindicação de lease expirada, batimento, recuo com relógio falso, tentativa única, retenção, tempo limite, isolamento entre filas e desligamento.
+`createMemoryQueue({ clock })` is the fake driver with the same semantics; `createFakeClock()` moves time by hand. `worker.processAvailable()` runs everything that is ready without timers. `runQueueConformance(name, setup)` (`@tropicalhub/kit-queue/testing`) proves on a new driver: claim exclusivity under concurrency, no double execution, idempotency, ordering, claiming an expired lease, the heartbeat, backoff with a fake clock, a single attempt, retention, timeout, isolation between queues and shutdown.
 
-## Para agentes de IA
+## For AI agents
 
-O pacote leva a própria skill de agente em `skills/tropicalhub-kit-queue/SKILL.md` (com `references/`), além de `llms.txt`, `llms-full.txt` e este `AGENTS.md`. Instale as skills de todos os pacotes `@tropicalhub` presentes no `node_modules` com `bunx @tropicalhub/skills install`: o comando copia a pasta `skills/` de cada pacote instalado para o diretório de skills do agente. Sem o comando, aponte o agente para `node_modules/@tropicalhub/kit-queue/llms-full.txt`. A skill traz o modelo mental, o setup mínimo, os padrões certos, as armadilhas e como testar com o fake.
+The package ships its own agent skill in `skills/tropicalhub-kit-queue/SKILL.md` (with `references/`), plus `llms.txt`, `llms-full.txt` and this `AGENTS.md`. Install the skills of every `@tropicalhub` package present in `node_modules` with `bunx @tropicalhub/skills install`: the command copies the `skills/` folder of each installed package into the agent's skills directory. Without the command, point the agent at `node_modules/@tropicalhub/kit-queue/llms-full.txt`. The skill covers the mental model, the minimal setup, the right patterns, the pitfalls and how to test with the fake.
 
-## A segunda feature
+## The second feature
 
-Outro job é outro `defineJob`; outra fila é só um nome novo em `queues`; outra rotina é um `defineRecurring`. Nada no kit é editado.
+Another job is another `defineJob`; another queue is just a new name in `queues`; another routine is a `defineRecurring`. Nothing in the kit is edited.
 
-## Referência das exportações
+## Exports reference
 
 <!-- exports:start (generated by `bun run docs:agents`, do not edit) -->
 
@@ -594,14 +595,14 @@ Outro job é outro `defineJob`; outra fila é só um nome novo em `queues`; outr
 
 # @tropicalhub/kit-react
 
-Hooks de React sobre `@tropicalhub/kit-realtime-client`. Sem regra de negócio: o ciclo de vida do cliente amarrado ao do componente. `react` é peer (^19).
+React hooks on top of `@tropicalhub/kit-realtime-client`. No business rules: the client's lifecycle tied to the component's. `react` is a peer dependency (^19).
 
-## Usar
+## Usage
 
 ```tsx
 <RealtimeProvider client={client}>
   {" "}
-  {/* o cliente é criado uma vez, fora do render */}
+  {/* the client is created once, outside render */}
   <CartBadge userId={7} />
 </RealtimeProvider>;
 
@@ -615,18 +616,18 @@ function CartBadge({ userId }: { userId: number | null }) {
 }
 ```
 
-## Regras
+## Rules
 
-- A assinatura depende só do nome do canal: funções novas a cada render são lidas por ref e nunca reassinam. Chave `null` não escuta nada.
-- `useRealtimeStatus` devolve `idle` no servidor (SSR) e o estado real no cliente.
-- Sem provider, o hook lança dizendo o que falta.
-- Teste de tela: passe `createFakeRealtimeClient()` (de `kit-realtime-client/testing`) ao provider e chame `emit`.
+- The subscription depends only on the channel name: new functions on every render are read through a ref and never resubscribe. A `null` key listens to nothing.
+- `useRealtimeStatus` returns `idle` on the server (SSR) and the real state on the client.
+- Without a provider, the hook throws saying what is missing.
+- Screen test: pass `createFakeRealtimeClient()` (from `kit-realtime-client/testing`) to the provider and call `emit`.
 
-## Para agentes de IA
+## For AI agents
 
-O pacote leva a skill de agente `tropicalhub-kit-react` em `skills/` (instalação, padrões e armadilhas; testes com os fakes), além de `llms.txt`, `llms-full.txt` e este `AGENTS.md`. Para instalar as skills no projeto de quem consome: `bunx @tropicalhub/skills install` (copia as skills de todo `@tropicalhub/*` instalado para `.claude/skills` e `.agents/skills`; rode de novo depois de atualizar os pacotes). A skill é só instrução e referências; a referência completa continua em `node_modules/@tropicalhub/kit-react/llms-full.txt`.
+The package ships the `tropicalhub-kit-react` agent skill in `skills/` (installation, patterns and pitfalls; tests with the fakes), plus `llms.txt`, `llms-full.txt` and this `AGENTS.md`. To install the skills in the consumer's project: `bunx @tropicalhub/skills install` (copies the skills of every installed `@tropicalhub/*` package into `.claude/skills` and `.agents/skills`; run it again after updating the packages). The skill is only instructions and references; the full reference remains in `node_modules/@tropicalhub/kit-react/llms-full.txt`.
 
-## Referência das exportações
+## Exports reference
 
 <!-- exports:start (generated by `bun run docs:agents`, do not edit) -->
 
@@ -647,9 +648,9 @@ O pacote leva a skill de agente `tropicalhub-kit-react` em `skills/` (instalaç�
 
 # @tropicalhub/kit-realtime
 
-Tempo real declarativo: protocolo, canais com autorização declarada, hub para `Bun.serve` alimentado por uma caixa de saída (outbox) e adaptador Postgres com LISTEN/NOTIFY.
+Declarative realtime: a protocol, channels with declared authorization, a hub for `Bun.serve` fed by an outbox, and a Postgres adapter with LISTEN/NOTIFY.
 
-## Declarar um canal
+## Declaring a channel
 
 ```ts
 const orderFormat = defineChannelFormat<{ "order.shipped": { carrier: string } }>({
@@ -666,19 +667,19 @@ const channels = createChannelRegistry([
 ]);
 ```
 
-O formato (`@tropicalhub/kit-realtime/protocol`) é compartilhado com o cliente: monta o nome (`orderFormat.name(token)`) e tipa o payload de cada evento. Criar canal novo é declarar; o hub nunca é editado.
+The format (`@tropicalhub/kit-realtime/protocol`) is shared with the client: it builds the name (`orderFormat.name(token)`) and types the payload of each event. Creating a new channel is a declaration; the hub is never edited.
 
-## Autorização (sempre declarada, reconferida a cada inscrição)
+## Authorization (always declared, rechecked on every subscription)
 
-`token` (o segredo no nome é a credencial e a coisa precisa existir), `same_user`, `owner` (com `open` opcional para coisa sem dono), `owner_or_admin`, `admin`, `public`. Proibido, inexistente e malformado respondem igual (`forbidden`), para ninguém sondar ids. Acesso revogado numa reinscrição derruba a inscrição anterior.
+`token` (the secret in the name is the credential and the thing must exist), `same_user`, `owner` (with an optional `open` for things with no owner), `owner_or_admin`, `admin`, `public`. Forbidden, nonexistent and malformed all answer the same (`forbidden`), so nobody can probe ids. Access revoked on a resubscription drops the previous subscription.
 
-## Subir o hub
+## Starting the hub
 
 ```ts
 const hub = createRealtimeHub({
   outbox: createPostgresOutbox(fromBunSql(sql)),
   channels,
-  allowedOrigins: ["https://app.exemplo"],
+  allowedOrigins: ["https://app.example.com"],
   authenticate,
   checkSessions,
 });
@@ -692,29 +693,29 @@ const server = Bun.serve({
 await hub.start(server);
 ```
 
-`upgrade` devolve `Response` para recusar, `undefined` quando fez o upgrade e `null` para outro caminho (trate você).
+`upgrade` returns a `Response` to refuse, `undefined` when it performed the upgrade and `null` for another path (you handle it).
 
-## Quem grava eventos
+## Who writes events
 
-Na mesma transação da mudança: `appendEvent(tx, { channel, event, payload })` (`@tropicalhub/kit-realtime/postgres`). Esquema em `sql/realtime-outbox.sql` (idempotente). Pode-se podar com `trimOutbox` num cron.
+In the same transaction as the change: `appendEvent(tx, { channel, event, payload })` (`@tropicalhub/kit-realtime/postgres`). Schema in `sql/realtime-outbox.sql` (idempotent). The outbox can be pruned with `trimOutbox` in a cron.
 
-## Desempenho (por que é assim)
+## Performance (why it is built this way)
 
-O evento é serializado uma vez e entregue pelo pub/sub nativo do Bun: o custo em JavaScript não cresce com o número de sockets. Nenhuma consulta por socket; sessões são conferidas em lote (`checkSessions` recebe todos os ids, sempre como texto, de uma vez; `Principal.sessionId` aceita número). Use esse mesmo lote para atualizar o "visto por último" das sessões listadas (um `UPDATE ... WHERE id = ANY($1)`): um socket aberto por horas não faz requisição HTTP e a sessão pareceria ociosa. Formato de chave `identifier` serve para referência pública como número de pedido (`ABC-1234`). Cliente lento é fechado pelo limite de contrapressão e retoma do último id.
+The event is serialized once and delivered through Bun's native pub/sub: the JavaScript cost does not grow with the number of sockets. No query per socket; sessions are checked in batches (`checkSessions` receives all the ids at once, always as text; `Principal.sessionId` accepts a number). Use that same batch to update the "last seen" of the listed sessions (a single `UPDATE ... WHERE id = ANY($1)`): a socket open for hours makes no HTTP request, so the session would look idle. A key format of `identifier` suits a public reference such as an order number (`ABC-1234`). A slow client is closed by the backpressure limit and resumes from its last id.
 
-## Retomada
+## Resume
 
-Cliente manda `after`; o servidor reenvia o que faltou, ou diz `resync` quando o histórico não é confiável (primeira inscrição, linhas aparadas, muitas linhas). Eventos que chegam durante a leitura do replay ficam num anel por canal e saem na mesma etapa síncrona em que o socket entra no tópico: sem buraco e sem reordenar.
+The client sends `after`; the server resends what is missing, or says `resync` when the history cannot be trusted (first subscription, trimmed rows, too many rows). Events that arrive while the replay is being read sit in a ring per channel and go out in the same synchronous step in which the socket joins the topic: no gap and no reordering.
 
-## Testar
+## Testing
 
-`runChannelAuthorizationMatrix(registry, fixtures)` e `runOutboxConformance(nome, fabrica)` de `@tropicalhub/kit-realtime/testing`. A matriz exige uma fixture por canal declarado.
+`runChannelAuthorizationMatrix(registry, fixtures)` and `runOutboxConformance(name, factory)` from `@tropicalhub/kit-realtime/testing`. The matrix requires one fixture per declared channel.
 
-## Para agentes de IA
+## For AI agents
 
-O pacote leva a skill de agente `tropicalhub-kit-realtime` em `skills/` (instalação, padrões e armadilhas; testes com os fakes), além de `llms.txt`, `llms-full.txt` e este `AGENTS.md`. Para instalar as skills no projeto de quem consome: `bunx @tropicalhub/skills install` (copia as skills de todo `@tropicalhub/*` instalado para `.claude/skills` e `.agents/skills`; rode de novo depois de atualizar os pacotes). A skill é só instrução e referências; a referência completa continua em `node_modules/@tropicalhub/kit-realtime/llms-full.txt`.
+The package ships the `tropicalhub-kit-realtime` agent skill in `skills/` (installation, patterns and pitfalls; tests with the fakes), plus `llms.txt`, `llms-full.txt` and this `AGENTS.md`. To install the skills in the consumer's project: `bunx @tropicalhub/skills install` (copies the skills of every installed `@tropicalhub/*` package into `.claude/skills` and `.agents/skills`; run it again after updating the packages). The skill is only instructions and references; the full reference remains in `node_modules/@tropicalhub/kit-realtime/llms-full.txt`.
 
-## Referência das exportações
+## Exports reference
 
 <!-- exports:start (generated by `bun run docs:agents`, do not edit) -->
 
@@ -809,36 +810,36 @@ O pacote leva a skill de agente `tropicalhub-kit-realtime` em `skills/` (instala
 
 # @tropicalhub/kit-realtime-client
 
-Cliente de tempo real sem framework (navegador, celular, teste): um socket por página, reconexão com recuo e variação, retomada pelo último id, queda para consulta periódica e deduplicação. Só importa o protocolo de `@tropicalhub/kit-realtime/protocol`; nenhum código de servidor entra no pacote do cliente (o script de tamanho prova).
+A framework-free realtime client (browser, mobile, test): one socket per page, reconnection with backoff and jitter, resume from the last id, fallback to periodic polling and deduplication. It only imports the protocol from `@tropicalhub/kit-realtime/protocol`; no server code enters the client package (the size script proves it).
 
-## Usar
+## Usage
 
 ```ts
-const client = createBrowserRealtimeClient(); // um por página; nada abre até alguém assinar
+const client = createBrowserRealtimeClient(); // one per page; nothing opens until someone subscribes
 const stop = subscribeTo(client, orderFormat, token, {
-  on: { "order.shipped": (payload) => show(payload.carrier) }, // payload tipado pelo formato
-  onResync: refetch, // "leia o estado por HTTP agora": primeira assinatura e depois de lacuna
-  poll: refetch, // roda num temporizador só enquanto o socket está fora
+  on: { "order.shipped": (payload) => show(payload.carrier) }, // payload typed by the format
+  onResync: refetch, // "read the state over HTTP now": first subscription and after a gap
+  poll: refetch, // runs on a timer only while the socket is down
 });
 ```
 
-## Contrato da tela
+## Screen contract
 
-- `onResync` roda quando o canal fica vivo (primeira vez e após reconexão que pode ter perdido evento): a tela não precisa de busca inicial separada.
-- `onEvent` é um aviso com payload pequeno; a tela aplica ou refaz a leitura.
-- `onForbidden`: nunca virão eventos; a consulta periódica para.
-- Estados: `idle | connecting | open | polling` (`client.onStatus`).
-- Sessão encerrada (4401) reconecta na hora como anônimo, sem contar falha.
+- `onResync` runs when the channel goes live (the first time and after a reconnection that may have missed events): the screen needs no separate initial fetch.
+- `onEvent` is a notice with a small payload; the screen applies it or rereads the state.
+- `onForbidden`: events will never come; periodic polling stops.
+- States: `idle | connecting | open | polling` (`client.onStatus`).
+- An ended session (4401) reconnects immediately as anonymous, without counting as a failure.
 
-## Fakes (para teste de tela e storybook)
+## Fakes (for screen tests and Storybook)
 
-De `@tropicalhub/kit-realtime-client/testing`: `createFakeRealtimeClient()` (roteirizável: `emit`, `resync`, `forbid`, `setStatus`, `runPolls`) e `createFakeSocketHarness()` (o cliente REAL sobre sockets e temporizadores manuais, para provar recuo, retomada e polling).
+From `@tropicalhub/kit-realtime-client/testing`: `createFakeRealtimeClient()` (scriptable: `emit`, `resync`, `forbid`, `setStatus`, `runPolls`) and `createFakeSocketHarness()` (the REAL client on manual sockets and timers, to prove backoff, resume and polling).
 
-## Para agentes de IA
+## For AI agents
 
-O pacote leva a skill de agente `tropicalhub-kit-realtime-client` em `skills/` (instalação, padrões e armadilhas; testes com os fakes), além de `llms.txt`, `llms-full.txt` e este `AGENTS.md`. Para instalar as skills no projeto de quem consome: `bunx @tropicalhub/skills install` (copia as skills de todo `@tropicalhub/*` instalado para `.claude/skills` e `.agents/skills`; rode de novo depois de atualizar os pacotes). A skill é só instrução e referências; a referência completa continua em `node_modules/@tropicalhub/kit-realtime-client/llms-full.txt`.
+The package ships the `tropicalhub-kit-realtime-client` agent skill in `skills/` (installation, patterns and pitfalls; tests with the fakes), plus `llms.txt`, `llms-full.txt` and this `AGENTS.md`. To install the skills in the consumer's project: `bunx @tropicalhub/skills install` (copies the skills of every installed `@tropicalhub/*` package into `.claude/skills` and `.agents/skills`; run it again after updating the packages). The skill is only instructions and references; the full reference remains in `node_modules/@tropicalhub/kit-realtime-client/llms-full.txt`.
 
-## Referência das exportações
+## Exports reference
 
 <!-- exports:start (generated by `bun run docs:agents`, do not edit) -->
 
@@ -872,15 +873,15 @@ O pacote leva a skill de agente `tropicalhub-kit-realtime-client` em `skills/` (
 
 # @tropicalhub/kit-tools
 
-A declaração de ferramenta que o laço do assistente (`kit-ai`) e o servidor MCP (`kit-mcp`) servem. Uma ferramenta se declara uma vez; as duas portas a recusam e a respondem do mesmo jeito porque ambas passam por `runTool`.
+The tool declaration served by the assistant loop (`kit-ai`) and the MCP server (`kit-mcp`). A tool is declared once; both doors refuse and answer it the same way because both go through `runTool`.
 
-## Como declarar
+## How to declare
 
 ```ts
 const checkStock = defineTool<{ sku: string }, { inStock: boolean }>({
-  name: "check_stock", // snake_case, 3 a 41 caracteres, único no registro
-  description: "Diz se um item está em estoque.", // para o modelo: o que faz e quando pedir
-  access: "public", // ou "authenticated": exige context.principal
+  name: "check_stock", // snake_case, 3 to 41 characters, unique in the registry
+  description: "Tells whether an item is in stock.", // for the model: what it does and when to ask for it
+  access: "public", // or "authenticated": requires context.principal
   inputSchema: {
     type: "object",
     additionalProperties: false,
@@ -896,24 +897,24 @@ const checkStock = defineTool<{ sku: string }, { inStock: boolean }>({
 });
 ```
 
-## Regras
+## Rules
 
-- `inputSchema` é objeto com `additionalProperties: false`; a declaração incompleta lança na subida com o conserto na mensagem.
-- `outputSchema` confere o que sai, mas não é um filtro: sem `additionalProperties: false` um campo extra passa direto ao modelo e ao cliente MCP; com ele, o campo extra derruba a chamada com `bad_output` (não é removido). Ponha `additionalProperties: false` em todo nível e monte o retorno campo a campo, nunca devolva a linha do banco.
-- `context.principal` vem da sessão (cookie, token), nunca de argumento nem de texto do usuário. `execute` só devolve o que aquele principal pode ver.
-- `runTool` devolve `forbidden`, `bad_input`, `failed` ou `bad_output`; exceção da ferramenta nunca vaza a causa. `explain: true` acrescenta a lista de problemas do esquema (só para desenvolvedor e agente remoto, nunca para usuário final).
-- Estenda o contexto com uma interface (`interface MyContext extends ToolContext { db: Db }`) e passe como terceiro tipo de `defineTool`.
-- `isValid` não aloca (caminho quente); `checkSchema` explica. Os dois concordam (há teste).
+- `inputSchema` is an object with `additionalProperties: false`; an incomplete declaration throws at startup with the fix in the message.
+- `outputSchema` checks what goes out, but it is not a filter: without `additionalProperties: false` an extra field passes straight through to the model and to the MCP client; with it, the extra field fails the call with `bad_output` (it is not stripped). Put `additionalProperties: false` at every level and build the return value field by field; never return the database row.
+- `context.principal` comes from the session (cookie, token), never from an argument or from user text. `execute` only returns what that principal may see.
+- `runTool` returns `forbidden`, `bad_input`, `failed` or `bad_output`; a tool exception never leaks its cause. `explain: true` adds the list of schema problems (only for developers and remote agents, never for end users).
+- Extend the context with an interface (`interface MyContext extends ToolContext { db: Db }`) and pass it as the third type of `defineTool`.
+- `isValid` does not allocate (hot path); `checkSchema` explains. The two agree (there is a test).
 
-## Testes
+## Tests
 
-`bun test packages/kit-tools`. A suíte de paridade entre laço e MCP está em `examples/examples.test.ts`.
+`bun test packages/kit-tools`. The parity suite between the loop and MCP is in `examples/examples.test.ts`.
 
-## Skill para agentes
+## Agent skill
 
-Este pacote leva uma skill de agente em `skills/tropicalhub-kit-tools/` (`SKILL.md` com `references/`): modelo mental, setup que compila, padrões, armadilhas e testes. Instala-se com `bunx @tropicalhub/skills install`, que copia as skills dos pacotes `@tropicalhub/*` instalados em `node_modules` para a pasta de skills do agente. Ao mudar o comportamento do pacote, atualize a skill junto (os trechos dela são verificados contra o código). O pacote também leva `llms.txt`, `llms-full.txt` e este `AGENTS.md`.
+This package ships an agent skill in `skills/tropicalhub-kit-tools/` (`SKILL.md` with `references/`): mental model, setup that compiles, patterns, pitfalls and tests. Install it with `bunx @tropicalhub/skills install`, which copies the skills of the `@tropicalhub/*` packages installed in `node_modules` into the agent's skills folder. When you change the package's behavior, update the skill too (its snippets are verified against the code). The package also ships `llms.txt`, `llms-full.txt` and this `AGENTS.md`.
 
-## Referência das exportações
+## Exports reference
 
 <!-- exports:start (generated by `bun run docs:agents`, do not edit) -->
 
@@ -942,31 +943,31 @@ Este pacote leva uma skill de agente em `skills/tropicalhub-kit-tools/` (`SKILL.
 
 # @tropicalhub/kit-workflow
 
-Fluxo agêntico declarativo: etapas em ordem fixa (`agent`, `action`, `gate`, `check`), estado sempre reconstruído por um reducer puro sobre um log de eventos append-only, portões humanos que pausam sem custo, orçamento por execução e por etapa, retry limitado que termina em intervenção humana com o estado preservado, sinais externos idempotentes, `EventStore` em memória e em Postgres, execução em segundo plano pela fila e suítes de conformidade. Não conhece domínio algum: o que é ticket, cliente ou ERP fica em quem consome.
+A declarative agentic workflow: stages in a fixed order (`agent`, `action`, `gate`, `check`), state always rebuilt by a pure reducer over an append-only event log, human gates that pause at no cost, a budget per run and per stage, bounded retries that end in human intervention with the state preserved, idempotent external signals, an in-memory and a Postgres `EventStore`, background execution through the queue and conformance suites. It knows no domain: what a ticket, a customer or an ERP is stays with the consumer.
 
-## Declarar um fluxo
+## Declaring a workflow
 
 ```ts
 const flow = defineWorkflow<Request>({
   key: "note_flow",
-  policy: { maxStageAttempts: 2, budgets: { runUsdMicros: 50_000 } }, // padrão; `policy: (state) => ...` no motor resolve por execução
+  policy: { maxStageAttempts: 2, budgets: { runUsdMicros: 50_000 } }, // default; `policy: (state) => ...` on the engine resolves it per run
   stages: [
     agentStage({
       name: "draft",
       system: "Write a short note.",
-      input: { schema: parseInput, build: ({ state, context }) => ({ topic: state.input.topic }) }, // o modelo vê SÓ o que build devolve
+      input: { schema: parseInput, build: ({ state, context }) => ({ topic: state.input.topic }) }, // the model sees ONLY what build returns
       output: { schema: parseOutput, jsonSchema },
-      checks: (output) => violations, // Violation[] reprova a tentativa e alimenta a próxima (state.lastViolations)
-      enrich: async (output) => ({ output }), // passo determinístico depois da saída válida; NÃO fica atrás de portão
-      tools: [lookup], // kit-tools; o laço do kit-ai roda cada chamada e o log guarda uma por uma
+      checks: (output) => violations, // a Violation[] fails the attempt and feeds the next one (state.lastViolations)
+      enrich: async (output) => ({ output }), // deterministic step after a valid output; NOT behind a gate
+      tools: [lookup], // kit-tools; the kit-ai loop runs each call and the log records them one by one
     }),
     gateStage({
       name: "review",
-      reviews: "draft", // saída aprovada (ou editada) vai para state.approved.review
+      reviews: "draft", // the approved (or edited) output goes to state.approved.review
       decisions: {
         approve: { to: "continue" },
-        edit: { to: "continue" }, // `validate` confere a saída editada
-        request_changes: { goto: "draft", feedback: "instruction" }, // limpa as saídas do trecho e guarda a instrução em state.feedback.draft
+        edit: { to: "continue" }, // `validate` checks the edited output
+        request_changes: { goto: "draft", feedback: "instruction" }, // clears the outputs of the span and keeps the instruction in state.feedback.draft
         reject: { discard: true },
       },
     }),
@@ -989,44 +990,44 @@ const engine = createWorkflowEngine({
   provider,
   models: "vendor/model",
 });
-await engine.start({ runId: "r1", input: { topic: "x" } }); // roda até a primeira pausa
+await engine.start({ runId: "r1", input: { topic: "x" } }); // runs until the first pause
 await engine.decide("r1", "review", { decision: "approve", decidedBy: "ana" });
 ```
 
-## Pedidos e decisões tipados
+## Typed requests and decisions
 
-Cada portão pode declarar o **pedido** (`request: { schema, build }`: o que a pessoa vê, validado e guardado no `gate_opened`) e a **decisão** (`decision: (valor, pedido) => Decision`: união discriminada validada contra o pedido). As decisões que o portão aceita são as chaves de `decisions` (`approve`, `edit`, `choose`, `reject`, qualquer nome); o log guarda pedido e decisão. O kit traz três tipos prontos, sem vocabulário de domínio:
+Each gate can declare the **request** (`request: { schema, build }`: what the person sees, validated and stored in `gate_opened`) and the **decision** (`decision: (value, request) => Decision`: a discriminated union validated against the request). The decisions the gate accepts are the keys of `decisions` (`approve`, `edit`, `choose`, `reject`, any name); the log keeps both request and decision. The kit ships three ready-made types, with no domain vocabulary:
 
-- `messagePreviewGate`: texto exato que sairá, com `approve`, `edit` (texto substituto, validado por `validateEdit`), `request_changes` (volta com a instrução) e `reject`.
-- `choiceGate`: 2 ou 3 opções com consequências, exatamente uma `recommended`, seleção simples ou `multiple`; `choose` valida os ids contra o pedido.
-- `criticalActionGate`: `whatItDoes`, `impact`, `rationale`, `ifRejected` e `recommendation {verdict, reason}`. Com `requireRecommendation`, um pedido cuja recomendação não é aprovar **não abre o portão**: o motor registra `gate_bypassed` com o motivo e segue por `onNotRecommended` (volta a uma etapa anterior ou encerra; nunca adiante).
+- `messagePreviewGate`: the exact text that will go out, with `approve`, `edit` (replacement text, validated by `validateEdit`), `request_changes` (goes back with the instruction) and `reject`.
+- `choiceGate`: 2 or 3 options with consequences, exactly one `recommended`, single selection or `multiple`; `choose` validates the ids against the request.
+- `criticalActionGate`: `whatItDoes`, `impact`, `rationale`, `ifRejected` and `recommendation {verdict, reason}`. With `requireRecommendation`, a request whose recommendation is not to approve **does not open the gate**: the engine records `gate_bypassed` with the reason and continues through `onNotRecommended` (goes back to an earlier stage or ends; never forward).
 
-## Saídas de uma etapa de agente
+## Outcomes of an agent stage
 
-Com `outcomes`, o agente responde `{ outcome: "resolved", output }`, `{ outcome: "needs_decision", request }` (pedido tipado; o run fica em `waiting_decision` até `engine.answer`, e a etapa roda de novo com a resposta em `state.answers`) ou `{ outcome: "blocked_external", question, evidence, attempted }` (vai para a fila de intervenção com a pergunta e o que foi tentado, sem nova tentativa). Esgotar as tentativas também vai para a fila, com `intervention.cause` e `intervention.history` (as tentativas feitas). Um `needs_decision` que não recomenda aprovar (`requireRecommendation`) é recusado como tentativa, com a regra `not_recommended`.
+With `outcomes`, the agent answers `{ outcome: "resolved", output }`, `{ outcome: "needs_decision", request }` (a typed request; the run stays in `waiting_decision` until `engine.answer`, and the stage runs again with the answer in `state.answers`) or `{ outcome: "blocked_external", question, evidence, attempted }` (goes to the intervention queue with the question and what was tried, with no new attempt). Exhausting the attempts also goes to the queue, with `intervention.cause` and `intervention.history` (the attempts made). A `needs_decision` that does not recommend approving (`requireRecommendation`) is refused as an attempt, with the rule `not_recommended`.
 
-## Regras que o motor garante (a suíte de conformidade prova)
+## Rules the engine guarantees (the conformance suite proves them)
 
-- **Ordem fixa.** Nenhum modelo escolhe, pula ou reordena etapa. As únicas voltas são as declaradas nos portões (`goto`) e nos sinais (`reopen`, `invalidate`), e só para trás.
-- **Ação só com aprovação.** Duas camadas: o reducer recusa `stage_started`, `action_executed` e `stage_completed` de uma ação sem a aprovação do portão `requires` (`ApprovalRequiredError`), e o executor relê o log e confere de novo (`engine.executeAction`). A ação roda uma vez por aprovação: o resultado vai ao log antes de a etapa concluir, e a retomada o reaproveita.
-- **Pacote de entrada isolado.** `build` monta, `schema` confere (um campo fora da lista reprova a tentativa com `input_error`, antes de chamar o modelo) e o modelo recebe só o resultado do `parse`.
-- **Portão pausa sem custo** e a retomada vem do log, em qualquer processo.
-- **Dinheiro em micro-dólares inteiros** (como o kit-ai). Preço pela tabela do `createPricing` do kit-ai; cada chamada vira um `model_called` com modelo, tokens e custo. Orçamento: confere o gasto do log antes de cada chamada (`gasto >= limite + extra`) e pausa em `paused_budget`; `resume` exige extra suficiente. `ledger` (opcional) é uma segunda trava: cada chamada reserva e acerta no `CostLedger`; recusa pausa com `scope: "ledger"`.
-- **Retry limitado:** falha de modelo, saída inválida, entrada recusada ou check reprovado é uma tentativa da mesma etapa; esgotadas (`maxStageAttempts`) vem `intervention_requested`. `maxReworkRounds` limita as voltas de um portão.
-- **Sinais:** `engine.signal(runId, { name, key, payload })` grava `signal_received`. Mesmo `name` e `key` valem uma vez (webhook repetido), com ou sem corrida. O efeito vem da declaração: `attach` (o contexto entra em `context.context` da próxima etapa agent e é consumido quando ela termina), `reopen` (volta a uma etapa agent ou check, limpa saídas e revoga portões do trecho), `invalidate` (revoga a aprovação do portão e o devolve a ele). Sinal nunca avança, nunca pula etapa e nunca desfaz ação já executada (nesse caso só fica no log). Depois de `done` ou `discarded` o sinal só é registrado.
-- **Versão do run:** o `version` do `start` fica no run. `engine.changeVersion(runId, { version, by, inputPatch })` grava `version_changed` (versão antiga, nova, quem pediu) e faz merge raso de `inputPatch` no input, validado pelo `input` do workflow antes de gravar. Só vale com o run pausado (`waiting_gate`, `waiting_decision`, `paused_budget`, `needs_intervention`); com passo possivelmente em curso (`running`) ou terminado, `VersionChangeNotAllowedError`. Nunca executa passo.
-- **Dono da execução:** `state.owner` (`string | null`, `null` ao começar) só muda pelo evento `owner_changed` (`from`, `to`, `by`), aceito em qualquer status e etapa (inclusive `done` e `discarded`) e que nunca mexe em etapa, status nem aprovações. `engine.assign(runId, { to, by, expectedOwner? })` grava o evento: `to: null` solta o dono; `to` igual ao dono atual não grava nada; `expectedOwner` diferente do dono atual lança `OwnerConflictError` (`owner_conflict`, com `currentOwner`) sem gravar (reivindicar é `expectedOwner: null`, e só uma de duas reivindicações simultâneas vence). Repete até 3 vezes em `ConcurrencyError`, relendo o dono. Nunca executa nem enfileira passo.
-- **Observação:** `engine.subscribe(listener)` recebe cada evento logo depois de gravado (para publicar em canal em tempo real); um ouvinte que lança nunca derruba a execução.
+- **Fixed order.** No model chooses, skips or reorders a stage. The only jumps back are the ones declared in gates (`goto`) and signals (`reopen`, `invalidate`), and only backwards.
+- **Action only with approval.** Two layers: the reducer refuses `stage_started`, `action_executed` and `stage_completed` of an action without the approval of the `requires` gate (`ApprovalRequiredError`), and the executor rereads the log and checks again (`engine.executeAction`). The action runs once per approval: the result goes to the log before the stage completes, and resuming reuses it.
+- **Isolated input package.** `build` assembles, `schema` checks (a field outside the list fails the attempt with `input_error`, before calling the model) and the model receives only the result of `parse`.
+- **A gate pauses at no cost** and resuming comes from the log, in any process.
+- **Money in integer micro-dollars** (like kit-ai). Price from the `createPricing` table of kit-ai; each call becomes a `model_called` with model, tokens and cost. Budget: checks the spend in the log before each call (`spend >= limit + extra`) and pauses in `paused_budget`; `resume` requires enough extra. `ledger` (optional) is a second lock: each call reserves and settles in the `CostLedger`; a refusal pauses with `scope: "ledger"`.
+- **Bounded retry:** a model failure, invalid output, refused input or failed check is one attempt of the same stage; once exhausted (`maxStageAttempts`) comes `intervention_requested`. `maxReworkRounds` limits a gate's loops back.
+- **Signals:** `engine.signal(runId, { name, key, payload })` writes `signal_received`. The same `name` and `key` count once (a repeated webhook), with or without a race. The effect comes from the declaration: `attach` (the context enters `context.context` of the next agent stage and is consumed when it finishes), `reopen` (goes back to an agent or check stage, clears outputs and revokes the gates of the span), `invalidate` (revokes the gate's approval and returns to it). A signal never advances, never skips a stage and never undoes an action already executed (in that case it only stays in the log). After `done` or `discarded` the signal is only recorded.
+- **Run version:** the `version` given to `start` stays on the run. `engine.changeVersion(runId, { version, by, inputPatch })` writes `version_changed` (old version, new version, who asked) and shallow-merges `inputPatch` into the input, validated by the workflow's `input` before writing. Only valid while the run is paused (`waiting_gate`, `waiting_decision`, `paused_budget`, `needs_intervention`); with a step possibly in progress (`running`) or finished, `VersionChangeNotAllowedError`. It never executes a step.
+- **Run owner:** `state.owner` (`string | null`, `null` at the start) only changes through the `owner_changed` event (`from`, `to`, `by`), accepted in any status and stage (including `done` and `discarded`) and which never touches stage, status or approvals. `engine.assign(runId, { to, by, expectedOwner? })` writes the event: `to: null` releases the owner; a `to` equal to the current owner writes nothing; an `expectedOwner` different from the current owner throws `OwnerConflictError` (`owner_conflict`, with `currentOwner`) without writing (claiming is `expectedOwner: null`, and only one of two simultaneous claims wins). It retries up to 3 times on `ConcurrencyError`, rereading the owner. It never executes or enqueues a step.
+- **Observation:** `engine.subscribe(listener)` receives each event right after it is written (to publish on a realtime channel); a listener that throws never brings the run down.
 
-## Armazenamento
+## Storage
 
-`createMemoryEventStore()` para teste e desenvolvimento. `createPostgresEventStore(fromBunSql(sql))` (`@tropicalhub/kit-workflow/postgres`) com `migrateWorkflowEvents(db)` no boot (SQL idempotente em `sql/workflow-events.sql`): a gravação é um único comando que só insere se a ponta do log for exatamente `expectedLastSeq` (sem buraco), a chave `(run_id, seq)` barra o escritor que corre junto (SQLSTATE 23505 em `errno`) e gatilhos recusam UPDATE, DELETE e TRUNCATE. Concorrência otimista: `ConcurrencyError`.
+`createMemoryEventStore()` for tests and development. `createPostgresEventStore(fromBunSql(sql))` (`@tropicalhub/kit-workflow/postgres`) with `migrateWorkflowEvents(db)` at boot (idempotent SQL in `sql/workflow-events.sql`): the write is a single command that only inserts if the tail of the log is exactly `expectedLastSeq` (no gap), the `(run_id, seq)` key blocks a concurrent writer (SQLSTATE 23505 in `errno`) and triggers refuse UPDATE, DELETE and TRUNCATE. Optimistic concurrency: `ConcurrencyError`.
 
-## Em segundo plano (`@tropicalhub/kit-workflow/queue`)
+## In the background (`@tropicalhub/kit-workflow/queue`)
 
-Crie o motor com `autoAdvance: false` e use `createWorkflowQueue({ engine, store })`: um job por passo (`workflow.<key>.step`), `start`, `decide`, `resume` e `deliverSignal` gravam o evento e enfileiram o próximo passo; run pausada não ocupa job. `attempts: 1` por padrão (um passo pode pagar uma chamada de modelo); uma run cujo job morreu volta com `queue.resume`.
+Create the engine with `autoAdvance: false` and use `createWorkflowQueue({ engine, store })`: one job per step (`workflow.<key>.step`); `start`, `decide`, `resume` and `deliverSignal` write the event and enqueue the next step; a paused run does not occupy a job. `attempts: 1` by default (a step may pay for a model call); a run whose job died comes back with `queue.resume`.
 
-## Testar
+## Testing
 
 ```ts
 import {
@@ -1034,14 +1035,14 @@ import {
   runWorkflowConformance,
 } from "@tropicalhub/kit-workflow/testing";
 runEventStoreConformance("my store", async () => ({ store: myStore }));
-runWorkflowConformance("my store", async () => ({ store: myStore })); // o motor sobre o seu armazenamento, num fluxo de referência
+runWorkflowConformance("my store", async () => ({ store: myStore })); // the engine on your storage, in a reference workflow
 ```
 
-`createFakeProvider` (do kit-ai) é o modelo falso; `createMemoryEventStore` é o armazenamento falso. Teste as regras do SEU fluxo (que ação fica atrás de qual portão) com o motor e os fakes; as garantias do motor já estão na conformidade.
+`createFakeProvider` (from kit-ai) is the fake model; `createMemoryEventStore` is the fake storage. Test the rules of YOUR workflow (which action sits behind which gate) with the engine and the fakes; the engine's guarantees are already covered by the conformance suite.
 
-Erros dizem o conserto e levam `code` estável (`approval_required`, `gate_not_open`, `decision_not_allowed`, `decision_invalid`, `budget_still_exceeded`, `concurrency_conflict`, `unknown_signal`, ...). Núcleo sem dependência além do kit-ai e do kit-tools; validação de esquema é função `parse` ou objeto com `parse` (zod serve por cima, no consumidor).
+Errors tell you the fix and carry a stable `code` (`approval_required`, `gate_not_open`, `decision_not_allowed`, `decision_invalid`, `budget_still_exceeded`, `concurrency_conflict`, `unknown_signal`, ...). The core has no dependency beyond kit-ai and kit-tools; schema validation is a `parse` function or an object with `parse` (zod works on top, in the consumer).
 
-## Referência das exportações
+## Exports reference
 
 <!-- exports:start (generated by `bun run docs:agents`, do not edit) -->
 
@@ -1164,30 +1165,30 @@ Erros dizem o conserto e levam `code` estável (`approval_required`, `gate_not_o
 
 # @tropicalhub/skills
 
-CLI `th-skills`: instala nas pastas do agente as skills que viajam dentro dos pacotes `@tropicalhub/*` (`node_modules/@tropicalhub/<pkg>/skills/<skill>/SKILL.md`, mais `references/` opcional). ESM, sem dependências, Node 20+ e Bun.
+The `th-skills` CLI: installs into the agent's folders the skills that ship inside the `@tropicalhub/*` packages (`node_modules/@tropicalhub/<pkg>/skills/<skill>/SKILL.md`, plus an optional `references/`). ESM, no dependencies, Node 20+ and Bun.
 
-## Comandos
+## Commands
 
-- `th-skills install [--target claude|agents|both] [--global] [--dry-run] [--force] [--no-agents-md]`: copia para `.claude/skills/<skill>/` e `.agents/skills/<skill>/` (padrão: as duas), ou para `~/.claude/skills` e `~/.agents/skills` com `--global`.
-- `th-skills list`: skills achadas e se estão instaladas.
-- `th-skills check`: sai com 1 se falta, está velha, foi editada ou sobrou skill gerenciada, ou se o bloco do AGENTS.md/CLAUDE.md está fora de dia. Para CI e hook.
-- `th-skills validate [caminho]`: para autores (skill, pasta `skills/` ou pacote): `name` kebab-case igual à pasta, `description` de 1 a 1024 caracteres, corpo não vazio, links relativos que existem e ficam dentro da skill, até 500 linhas, nenhum segredo óbvio. Sai com 1 se algo falha.
+- `th-skills install [--target claude|agents|both] [--global] [--dry-run] [--force] [--no-agents-md]`: copies into `.claude/skills/<skill>/` and `.agents/skills/<skill>/` (default: both), or into `~/.claude/skills` and `~/.agents/skills` with `--global`.
+- `th-skills list`: the skills found and whether they are installed.
+- `th-skills check`: exits with 1 if a managed skill is missing, stale, edited or left over, or if the `AGENTS.md`/`CLAUDE.md` block is out of date. For CI and hooks.
+- `th-skills validate [path]`: for authors (a skill, a `skills/` folder or a package): kebab-case `name` equal to the folder, a `description` of 1 to 1024 characters, a non-empty body, relative links that exist and stay inside the skill, up to 500 lines, no obvious secrets. Exits with 1 if anything fails.
 
-Códigos de saída: 0 ok, 1 problema, 2 uso errado.
+Exit codes: 0 ok, 1 problem, 2 wrong usage.
 
-## Regras do comportamento
+## Behavior rules
 
-- Descoberta a partir do `cwd` subindo até a raiz do projeto (`.git`, lockfile ou `workspaces`), em `node_modules` hoisted e nos de workspaces (`apps/*`, `packages/*` e os declarados), seguindo symlinks por realpath; só o escopo `@tropicalhub`. Mesmo pacote em duas versões: vence a maior. Em monorepo rode na raiz do workspace: as skills vão para `<raiz>/.claude/skills`; de uma subpasta o comando sobe até a raiz, exceto se a subpasta tem lockfile ou `.git` próprio (vira raiz própria).
-- Cada skill instalada recebe `.th-skills.json` (pacote, versão, hash do conteúdo). O CLI só sobrescreve ou apaga pasta com esse marcador; pasta de mesmo nome sem marcador é recusada, salvo `--force`. Skills gerenciadas cujo pacote saiu do projeto são podadas (não no modo `--global`).
-- Cópia atômica (pasta temporária e `rename`). Symlink dentro da skill que aponta para fora dela é erro. Nada é escrito fora do projeto sem `--global`; pasta de destino que por symlink sai do projeto é recusada.
-- Duas skills com o mesmo nome em pacotes diferentes: erro claro, nada é escrito.
-- O bloco `<!-- th-skills:start -->` ... `<!-- th-skills:end -->` é mantido em `AGENTS.md` e `CLAUDE.md` só se já existirem; nunca cria arquivo. `--no-agents-md` desliga. O bloco é enxuto: instrução de carregar sob demanda (`<pasta>/<name>/SKILL.md`) e uma linha por skill (nome, `pacote@versão`, gatilho de até ~100 caracteres cortado em fronteira de palavra); a descrição completa fica só no `SKILL.md`.
+- Discovery starts from the `cwd` and walks up to the project root (`.git`, lockfile or `workspaces`), through hoisted `node_modules` and those of workspaces (`apps/*`, `packages/*` and the declared ones), following symlinks by realpath; only the `@tropicalhub` scope. The same package in two versions: the higher one wins. In a monorepo run it at the workspace root: the skills go to `<root>/.claude/skills`; from a subfolder the command walks up to the root, unless the subfolder has its own lockfile or `.git` (it becomes its own root).
+- Each installed skill gets a `.th-skills.json` (package, version, content hash). The CLI only overwrites or deletes a folder that has this marker; a folder with the same name and no marker is refused, unless `--force`. Managed skills whose package left the project are pruned (not in `--global` mode).
+- Atomic copy (temporary folder and `rename`). A symlink inside the skill that points outside it is an error. Nothing is written outside the project without `--global`; a destination folder that leaves the project through a symlink is refused.
+- Two skills with the same name in different packages: a clear error, nothing is written.
+- The `<!-- th-skills:start -->` ... `<!-- th-skills:end -->` block is maintained in `AGENTS.md` and `CLAUDE.md` only if they already exist; it never creates a file. `--no-agents-md` turns it off. The block is lean: an instruction to load on demand (`<folder>/<name>/SKILL.md`) and one line per skill (name, `package@version`, a trigger of up to ~100 characters cut at a word boundary); the full description lives only in `SKILL.md`.
 
-## Para autores de pacote
+## For package authors
 
-Skill em `packages/<pkg>/skills/<skill-name>/SKILL.md` e `"skills"` em `files` do `package.json`. Rode `bunx th-skills validate packages/<pkg>` antes de publicar. Cor só em terminal e sem `NO_COLOR`.
+Put the skill in `packages/<pkg>/skills/<skill-name>/SKILL.md` and add `"skills"` to `files` in `package.json`. Run `bunx th-skills validate packages/<pkg>` before publishing. Color only on a terminal and without `NO_COLOR`.
 
-## Referência das exportações
+## Exports reference
 
 <!-- exports:start (generated by `bun run docs:agents`, do not edit) -->
 
@@ -1218,23 +1219,23 @@ Skill em `packages/<pkg>/skills/<skill-name>/SKILL.md` e `"skills"` em `files` d
 
 # docs/architecture.md
 
-# Arquitetura
+# Architecture
 
-O kit só recebe o que já provou a segunda aparição em produção: a feature é uma declaração, e o que não muda entre duas features mora aqui uma vez.
+The kit only accepts what has already proven a second appearance in production: a feature is a declaration, and whatever does not change between two features lives here once.
 
 ```mermaid
 flowchart LR
-  subgraph Declaração["O que o projeto escreve"]
+  subgraph Declaration["What the project writes"]
     T[defineTool]
     A[defineAssistant]
     C[defineChannel]
   end
-  subgraph Kit["O que o kit entrega"]
-    TOOLS[kit-tools<br/>registro + runTool]
-    AI[kit-ai<br/>provedor, livro de custo, laço, defesas]
-    MCP[kit-mcp<br/>servidor MCP por HTTP]
-    RT[kit-realtime<br/>canais + hub]
-    CL[kit-realtime-client<br/>reconexão, retomada, polling]
+  subgraph Kit["What the kit provides"]
+    TOOLS[kit-tools<br/>registry + runTool]
+    AI[kit-ai<br/>provider, cost ledger, loop, defenses]
+    MCP[kit-mcp<br/>MCP server over HTTP]
+    RT[kit-realtime<br/>channels + hub]
+    CL[kit-realtime-client<br/>reconnection, resume, polling]
     RE[kit-react<br/>hooks]
   end
   T --> TOOLS
@@ -1242,173 +1243,173 @@ flowchart LR
   TOOLS --> MCP
   A --> AI
   C --> RT
-  AI -- resposta pronta --> OUT[(outbox no Postgres)]
-  OUT -- LISTEN/NOTIFY + varredura --> RT
-  RT -- pub/sub nativo --> CL
+  AI -- ready answer --> OUT[(outbox in Postgres)]
+  OUT -- LISTEN/NOTIFY + sweep --> RT
+  RT -- native pub/sub --> CL
   CL --> RE
 ```
 
-## Princípios
+## Principles
 
-1. **Núcleo sem dependência e sem framework.** `kit-tools`, `kit-ai`, `kit-mcp`, `kit-realtime` e o cliente só usam `Bun`, `fetch` e `WebSocket`. O adaptador React é fino e só cola o ciclo de vida.
-2. **Interface estreita e fake obrigatória.** Provedor de IA, livro de custo e outbox têm implementação real e em memória, com o mesmo contrato testado nas duas.
-3. **Declaração em vez de código.** Declaração incompleta lança na subida com o conserto na mensagem.
-4. **Uma ferramenta, duas portas.** O tipo `ToolDefinition` e `runTool` vivem em `kit-tools`; o laço do assistente e o servidor MCP só os consomem. Recusa e resposta são idênticas nas duas (teste de paridade em `examples/`).
-5. **Serviço externo fora da requisição.** O kit não chama o modelo dentro de uma requisição do usuário: quem grava a mensagem enfileira, o worker chama `answer(...)` e grava o evento no outbox; o navegador recebe pelo canal, com retomada sem perda.
-6. **Desempenho com número.** Todo caminho quente tem medição em `docs/performance.md` e orçamento que quebra o CI quando estoura.
+1. **Core with no dependencies and no framework.** `kit-tools`, `kit-ai`, `kit-mcp`, `kit-realtime` and the client only use `Bun`, `fetch` and `WebSocket`. The React adapter is thin and only wires up the lifecycle.
+2. **Narrow interface and a mandatory fake.** The AI provider, the cost ledger and the outbox have a real and an in-memory implementation, with the same contract tested on both.
+3. **Declaration instead of code.** An incomplete declaration throws at startup with the fix in the message.
+4. **One tool, two doors.** The `ToolDefinition` type and `runTool` live in `kit-tools`; the assistant loop and the MCP server only consume them. Refusal and response are identical on both (parity test in `examples/`).
+5. **External service outside the request.** The kit does not call the model inside a user request: whoever stores the message enqueues a job, the worker calls `answer(...)` and writes the event to the outbox; the browser receives it through the channel, with lossless resume.
+6. **Performance backed by numbers.** Every hot path has a measurement in `docs/performance.md` and a budget that breaks CI when exceeded.
 
-## Fluxo de uma resposta de IA
+## Flow of an AI answer
 
 ```mermaid
 sequenceDiagram
-  participant Web as Tela (kit-react)
-  participant API as API do projeto
-  participant W as Worker do projeto
+  participant Web as Screen (kit-react)
+  participant API as Project API
+  participant W as Project worker
   participant AI as kit-ai (answer)
   participant DB as Postgres
   participant Hub as kit-realtime (hub)
-  Web->>API: envia mensagem
-  API->>DB: grava mensagem pendente + job (mesma transação)
-  API-->>Web: 202 pendente
-  Web->>Hub: assina canal (segue com retomada)
-  W->>AI: answer(assistente, { provider, ledger }, entrada)
-  AI->>DB: reserva custo (trava por chave)
-  AI->>AI: laço: modelo pede ferramenta, base valida e executa
-  AI->>DB: acerto do custo real
-  W->>DB: grava resposta + evento no outbox (mesma transação)
+  Web->>API: sends message
+  API->>DB: stores pending message + job (same transaction)
+  API-->>Web: 202 pending
+  Web->>Hub: subscribes to channel (follows with resume)
+  W->>AI: answer(assistant, { provider, ledger }, input)
+  AI->>DB: reserves cost (lock by key)
+  AI->>AI: loop: model asks for a tool, the base validates and runs it
+  AI->>DB: settles the real cost
+  W->>DB: stores answer + event in the outbox (same transaction)
   DB-->>Hub: NOTIFY realtime
-  Hub-->>Web: evento (um publish nativo para todos os sockets)
-  Web->>API: lê o estado completo (onResync / evento)
+  Hub-->>Web: event (one native publish for all sockets)
+  Web->>API: reads the full state (onResync / event)
 ```
 
-## Fora do kit
+## Outside the kit
 
-Persona e textos para o cliente final, ferramentas do domínio, a tabela de mensagens, o painel de ligar e desligar, os modelos de e-mail com marca e texto, e os tipos de job do negócio ficam no projeto. A fila e o e-mail são do kit (`kit-queue`, `kit-mail`): o projeto só declara jobs e modelos.
+The persona and end-customer copy, the domain tools, the messages table, the on/off switch panel, the branded mail templates and copy, and the business job types stay in the project. The queue and mail are part of the kit (`kit-queue`, `kit-mail`): the project only declares jobs and templates.
 
-## Fila e e-mail
+## Queue and mail
 
 ```mermaid
 flowchart LR
-  API[API: transação do projeto] -- enqueueJob na mesma transação --> J[(tabela jobs)]
+  API[API: project transaction] -- enqueueJob in the same transaction --> J[(jobs table)]
   J -- NOTIFY jobs --> W[kit-queue: worker]
-  W -- um laço e um pool por fila --> H[handlers declarados com defineJob]
+  W -- one loop and one pool per queue --> H[handlers declared with defineJob]
   H -- mail.send --> M[kit-mail: Mailer]
-  M --> P[provedor: Resend, SMTP de dev ou fake]
-  H -- outcome tipado --> O[(outbox do kit-realtime)]
+  M --> P[provider: Resend, dev SMTP or fake]
+  H -- typed outcome --> O[(kit-realtime outbox)]
 ```
 
-A requisição grava o job na mesma transação da mudança. O worker reivindica com `FOR UPDATE SKIP LOCKED` (um comando por lote), renova a lease por batimento, recua com jitter e solta o que sobrou ao desligar. Chamada paga ou externa fica em fila própria, com `attempts: 1`. O e-mail é um job comum: o `Mailer` renderiza o modelo declarado, aplica supressão e descadastro e apaga as props sensíveis do payload quando o envio termina. Medidas em `docs/performance.md`.
+The request writes the job in the same transaction as the change. The worker claims jobs with `FOR UPDATE SKIP LOCKED` (one command per batch), renews the lease with a heartbeat, backs off with jitter and releases what is left on shutdown. A paid or external call goes in its own queue, with `attempts: 1`. Mail is an ordinary job: the `Mailer` renders the declared template, applies suppression and unsubscribe, and wipes the sensitive props from the payload once sending finishes. Measurements in `docs/performance.md`.
 
 ---
 
 # docs/improvement-loop.md
 
-# Loop de melhoria
+# Improvement loop
 
-Quem consome o kit e acha bug, lacuna de tipo, gargalo ou melhoria **não contorna no projeto**: corrige aqui.
+Anyone who consumes the kit and finds a bug, a type gap, a bottleneck or an improvement **does not work around it in the project**: they fix it here.
 
-## Sob demanda
+## On demand
 
-1. Reproduza com um teste que falha neste repositório.
-2. Corrija numa worktree, com `bun run verify` verde (tipos, lint, formato, genericidade, docs de agente, testes com Postgres, tamanho).
-3. Mexeu em caminho quente (hub, laço, ledger, cliente)? Rode `bun run bench` e cole antes e depois na descrição.
-4. Um PR por rodada, com entrada de versão (`bunx changeset`). Merge sem squash.
-5. O projeto consumidor aponta para a versão corrigida (`bun link` durante o trabalho, versão publicada depois) e roda a suíte dele contra ela.
-6. Quebra de contrato público exige nota de migração e ajuste de todos os consumidores conhecidos no mesmo ciclo.
+1. Reproduce it with a failing test in this repository.
+2. Fix it in a worktree, with `bun run verify` green (types, lint, format, genericity, agent docs, tests with Postgres, size).
+3. Touched a hot path (hub, loop, ledger, client)? Run `bun run bench` and paste before and after into the description.
+4. One PR per round, with a version entry (`bunx changeset`). Merge without squash.
+5. The consuming project points to the fixed version (`bun link` while working, the published version afterwards) and runs its own suite against it.
+6. Breaking a public contract requires a migration note and updating every known consumer in the same cycle.
 
-## Rotina semanal (descrita, ainda não automatizada)
+## Weekly routine (described, not yet automated)
 
-Nenhuma automação agendada que abre PR foi criada. Quando for ligada, a rotina é um agente em nuvem (`schedule`) semanal que roda este roteiro numa worktree limpa e abre **um** PR agrupado se achar algo:
+No scheduled automation that opens PRs has been created. When it is turned on, the routine is a weekly cloud agent (`schedule`) that runs this checklist in a clean worktree and opens **one** grouped PR if it finds anything:
 
-| Passo                  | Comando ou critério                                       | Ação se falhar                                                                                             |
-| ---------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Gates                  | `bun install --frozen-lockfile && bun run verify`         | corrigir a causa; teste instável é investigado, nunca repetido nem pulado                                  |
-| Tamanho                | `bun run size`                                            | orçamento estourou: achar a causa; subir orçamento só com justificativa no PR                              |
-| Desempenho             | `bun run bench`; comparar com `docs/bench-latest.json`    | piora de mais de 20% em p99, eventos por segundo, memória por socket ou custo do passo do laço: investigar |
-| Dependências           | `bun outdated`                                            | atualizar patch e minor com gates verdes; major vira nota                                                  |
-| Tipos frouxos          | buscar `any` e `as` novos em `packages/*/src`             | trocar por tipo real ou justificar em comentário curto                                                     |
-| Documentação de agente | `bun run docs:check`                                      | `bun run docs:agents`                                                                                      |
-| Consumidores           | rodar a suíte dos projetos que usam o kit contra o `main` | quebra: abrir o PR com a nota de migração                                                                  |
+| Step                | Command or criterion                                           | Action on failure                                                                               |
+| ------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Gates               | `bun install --frozen-lockfile && bun run verify`              | fix the cause; a flaky test is investigated, never retried or skipped                           |
+| Size                | `bun run size`                                                 | budget exceeded: find the cause; raise the budget only with a justification in the PR           |
+| Performance         | `bun run bench`; compare with `docs/bench-latest.json`         | more than 20% worse in p99, events per second, memory per socket or loop step cost: investigate |
+| Dependencies        | `bun outdated`                                                 | update patch and minor with green gates; a major becomes a note                                 |
+| Loose types         | search for new `any` and `as` in `packages/*/src`              | replace with a real type or justify in a short comment                                          |
+| Agent documentation | `bun run docs:check`                                           | `bun run docs:agents`                                                                           |
+| Consumers           | run the suites of the projects that use the kit against `main` | breakage: open the PR with the migration note                                                   |
 
-Regras da rotina: nunca muda contrato público sem nota de migração, nunca publica versão sozinha, nunca faz merge, nunca roda sem os gates verdes.
+Routine rules: it never changes a public contract without a migration note, never publishes a version on its own, never merges, and never runs without green gates.
 
 ---
 
 # docs/performance.md
 
-# Desempenho
+# Performance
 
-Todo número abaixo sai de `bun run bench` (medição) e `bun run size` (tamanho). Os valores brutos ficam em `docs/bench-latest.json`. O orçamento de tamanho quebra o CI quando estoura; o benchmark é manual e comparado a cada mudança em caminho quente (ver `docs/improvement-loop.md`).
+Every number below comes from `bun run bench` (measurement) and `bun run size` (size). The raw values are in `docs/bench-latest.json`. The size budget breaks CI when exceeded; the benchmark is manual and compared on every change to a hot path (see `docs/improvement-loop.md`).
 
-Máquina: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Mediana de 3 execuções.
+Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 runs.
 
-## Tamanho (gzip, minificado, com tree-shaking)
+## Size (gzip, minified, tree-shaken)
 
-| Pacote                             | Tamanho | Orçamento | Observação                                                                                                                    |
-| ---------------------------------- | ------- | --------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `kit-realtime/protocol` (cliente)  | 1314 B  | 1450 B    | sem código de servidor (checado)                                                                                              |
-| `kit-realtime-client`              | 2075 B  | 2350 B    | sem código de servidor (checado)                                                                                              |
-| `kit-react`                        | 496 B   | 700 B     | com `react` externo                                                                                                           |
-| `kit-tools`                        | 1385 B  | 1550 B    |                                                                                                                               |
-| `kit-ai`                           | 8577 B  | 9400 B    | provedor, livro de custo, laço, defesas                                                                                       |
-| `kit-mcp`                          | 3304 B  | 3700 B    |                                                                                                                               |
-| `kit-realtime` (servidor)          | 4594 B  | 5100 B    | hub, canais, outbox                                                                                                           |
-| `kit-queue` (servidor)             | 7705 B  | 8300 B    | definição, worker, recorrentes, memória                                                                                       |
-| `kit-queue/postgres` (servidor)    | 2577 B  | 2800 B    | repositório Postgres e driver                                                                                                 |
-| `kit-mail` (servidor)              | 5700 B  | 6200 B    | provedores, modelos, layout, supressão                                                                                        |
-| `kit-mail/queue` (servidor)        | 1996 B  | 2200 B    | `Mailer` sobre a fila (anexos e contexto por destinatário: +211 B; orçamento subiu de 2000 para 2200)                         |
-| `kit-workflow` (servidor)          | 11061 B | 11400 B   | motor, reducer, declaração, sinais, pedidos tipados, saídas de agente, armazenamento em memória (kit-ai e kit-tools externos) |
-| `kit-workflow/postgres` (servidor) | 1000 B  | 1200 B    | armazenamento em Postgres                                                                                                     |
-| `kit-workflow/queue` (servidor)    | 847 B   | 1000 B    | um job por passo sobre a fila                                                                                                 |
+| Package                          | Size    | Budget  | Note                                                                                                                        |
+| -------------------------------- | ------- | ------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `kit-realtime/protocol` (client) | 1314 B  | 1450 B  | no server code (checked)                                                                                                    |
+| `kit-realtime-client`            | 2075 B  | 2350 B  | no server code (checked)                                                                                                    |
+| `kit-react`                      | 496 B   | 700 B   | with `react` external                                                                                                       |
+| `kit-tools`                      | 1385 B  | 1550 B  |                                                                                                                             |
+| `kit-ai`                         | 8577 B  | 9400 B  | provider, cost ledger, loop, defenses                                                                                       |
+| `kit-mcp`                        | 3304 B  | 3700 B  |                                                                                                                             |
+| `kit-realtime` (server)          | 4594 B  | 5100 B  | hub, channels, outbox                                                                                                       |
+| `kit-queue` (server)             | 7705 B  | 8300 B  | definition, worker, recurring jobs, memory                                                                                  |
+| `kit-queue/postgres` (server)    | 2577 B  | 2800 B  | Postgres repository and driver                                                                                              |
+| `kit-mail` (server)              | 5700 B  | 6200 B  | providers, templates, layout, suppression                                                                                   |
+| `kit-mail/queue` (server)        | 1996 B  | 2200 B  | `Mailer` on top of the queue (attachments and per-recipient context: +211 B; budget raised from 2000 to 2200)               |
+| `kit-workflow` (server)          | 11061 B | 11400 B | engine, reducer, declaration, signals, typed requests, agent outputs, in-memory storage (kit-ai and kit-tools are external) |
+| `kit-workflow/postgres` (server) | 1000 B  | 1200 B  | Postgres storage                                                                                                            |
+| `kit-workflow/queue` (server)    | 847 B   | 1000 B  | one job per step on top of the queue                                                                                        |
 
-Método: `scripts/measure-size.ts` empacota o `dist/` de cada pacote com `Bun.build` (minify, alvo `browser` ou `bun`) e comprime com gzip. Os pacotes de navegador também falham se o bundle contiver identificadores só de servidor.
+Method: `scripts/measure-size.ts` bundles each package's `dist/` with `Bun.build` (minify, `browser` or `bun` target) and compresses it with gzip. Browser packages also fail if the bundle contains server-only identifiers.
 
-## Hub de tempo real: entrega para N sockets
+## Realtime hub: delivery to N sockets
 
-Cenário: 2000 sockets WebSocket de verdade, abertos por 4 processos geradores de carga, assinando o mesmo canal; o servidor recebe o evento no outbox e entrega a todos. Comparamos duas formas de entregar, as duas no mesmo servidor `Bun.serve`:
+Scenario: 2000 real WebSocket sockets, opened by 4 load-generator processes, subscribed to the same channel; the server receives the event in the outbox and delivers it to all of them. We compare two ways of delivering, both on the same `Bun.serve` server:
 
-- **naive**: laço sobre os sockets, `JSON.stringify` e `send` por socket (a forma comum).
-- **hub**: o quadro é serializado uma vez e publicado com `server.publish` (pub/sub nativo do Bun), com anel de retomada por canal.
+- **naive**: a loop over the sockets, with `JSON.stringify` and `send` per socket (the common approach).
+- **hub**: the frame is serialized once and published with `server.publish` (Bun's native pub/sub), with a resume ring per channel.
 
-| Modo  | Sockets | Eventos      | Entregas/s | Custo de servidor por evento | p50     | p99     | Memória por socket |
-| ----- | ------- | ------------ | ---------- | ---------------------------- | ------- | ------- | ------------------ |
-| naive | 2000    | 500 (rajada) | 113.590    | 17.584 µs                    | 9,6 ms  | 22,1 ms | 4,4 KB             |
-| hub   | 2000    | 500 (rajada) | 1.519.460  | 26,2 µs                      | 13,3 ms | 27,6 ms | 7,3 KB             |
-| naive | 2000    | 200 a 50/s   | 52.208     | 18.196 µs                    | 9,1 ms  | 21,8 ms | 4,4 KB             |
-| hub   | 2000    | 200 a 50/s   | 55.574     | 113,7 µs                     | 8,6 ms  | 20,4 ms | 7,5 KB             |
+| Mode  | Sockets | Events      | Deliveries/s | Server cost per event | p50     | p99     | Memory per socket |
+| ----- | ------- | ----------- | ------------ | --------------------- | ------- | ------- | ----------------- |
+| naive | 2000    | 500 (burst) | 113,590      | 17,584 µs             | 9.6 ms  | 22.1 ms | 4.4 KB            |
+| hub   | 2000    | 500 (burst) | 1,519,460    | 26.2 µs               | 13.3 ms | 27.6 ms | 7.3 KB            |
+| naive | 2000    | 200 at 50/s | 52,208       | 18,196 µs             | 9.1 ms  | 21.8 ms | 4.4 KB            |
+| hub   | 2000    | 200 at 50/s | 55,574       | 113.7 µs              | 8.6 ms  | 20.4 ms | 7.5 KB            |
 
-Leitura honesta:
+Honest reading:
 
-- **Vazão e custo de servidor:** o hub entrega 13,4 vezes mais por segundo em rajada e gasta cerca de 550 vezes menos CPU de servidor por evento (35,6 µs contra 19,6 ms). Em ritmo de 50 eventos por segundo as duas formas alcançam a mesma vazão (o limitante é a taxa do gerador), mas o servidor naive gasta cerca de 140 vezes mais CPU para isso, e esse é o custo que cresce com o número de sockets.
-- **Latência p50 e p99:** ficam em milissegundos de um dígito a dezenas, limitadas pelos 4 geradores de carga na mesma máquina (eles competem pelas mesmas threads). Em rajada o hub tem p99 maior porque entrega 13 vezes mais mensagens no mesmo intervalo; o número de latência não mede o servidor, e sim a fila de leitura dos geradores. Não usamos a latência para vender o hub; vendemos CPU de servidor e vazão.
-- **Memória por socket:** o hub custa mais (cerca de 7,3 KB contra 4,4 KB) porque cada socket mantém assinatura nativa de canal e do tópico de batimento. É o preço da entrega em uma publicação, e está documentado, não escondido. Com 100 mil sockets seriam cerca de 730 MB contra 440 MB.
-- Linhas de 20 sockets existem para mostrar que o hub não piora o caso pequeno (p99 de 1,3 ms contra 2,0 ms); a memória por socket nessas linhas é dominada por custo fixo do processo e não é comparável.
+- **Throughput and server cost:** the hub delivers 13.4 times more per second in a burst and spends about 550 times less server CPU per event (35.6 µs versus 19.6 ms). At 50 events per second both approaches reach the same throughput (the limit is the generator's rate), but the naive server spends about 140 times more CPU to do it, and that is the cost that grows with the number of sockets.
+- **p50 and p99 latency:** they stay between single-digit and tens of milliseconds, limited by the 4 load generators on the same machine (they compete for the same threads). In a burst the hub has a higher p99 because it delivers 13 times more messages in the same interval; the latency number does not measure the server, it measures the generators' read queue. We do not use latency to sell the hub; we sell server CPU and throughput.
+- **Memory per socket:** the hub costs more (about 7.3 KB versus 4.4 KB) because each socket keeps a native subscription to the channel and to the heartbeat topic. That is the price of delivering with a single publish, and it is documented, not hidden. With 100 thousand sockets that would be about 730 MB versus 440 MB.
+- The 20-socket rows exist to show that the hub does not make the small case worse (p99 of 1.3 ms versus 2.0 ms); memory per socket in those rows is dominated by the fixed cost of the process and is not comparable.
 
-Método: `scripts/bench.ts` sobe `scripts/bench/hub-server.ts` no modo `naive` ou `hub`, abre os sockets com `scripts/bench/hub-load.ts` em 4 processos, dispara os eventos pelo endpoint `/burst` e coleta `/stats`. Cada cenário roda 3 vezes e vale a mediana. A latência é medida no gerador: horário de recebimento menos o `sentAt` que o servidor carimbou no quadro (mesma máquina, mesmo relógio).
+Method: `scripts/bench.ts` starts `scripts/bench/hub-server.ts` in `naive` or `hub` mode, opens the sockets with `scripts/bench/hub-load.ts` in 4 processes, fires the events through the `/burst` endpoint and collects `/stats`. Each scenario runs 3 times and the median counts. Latency is measured in the generator: receive time minus the `sentAt` the server stamped on the frame (same machine, same clock).
 
-## IA: sobrecarga do laço de ferramentas
+## AI: tool loop overhead
 
-Provedor falso e livro de custo em memória de tempo constante; mede só o que o kit adiciona.
+A fake provider and an in-memory cost ledger with constant time; it measures only what the kit adds.
 
-| Operação                                                                | Custo                                                 |
-| ----------------------------------------------------------------------- | ----------------------------------------------------- |
-| Validar entrada de ferramenta (`isValid`, sem alocação)                 | 0,09 µs                                               |
-| Validar explicando o erro (`checkSchema`)                               | 0,36 µs                                               |
-| Estimar custo (aritmética inteira)                                      | 0,004 µs (a versão direta, com texto, custava 1,6 µs) |
-| Sobrecarga do laço numa resposta simples                                | 0,61 µs                                               |
-| Sobrecarga por passo de ferramenta                                      | 1,09 µs                                               |
-| `runTool` completo (acesso, entrada, execução, saída)                   | 0,41 µs                                               |
-| Resposta completa (`answer`: defesas, reserva, laço, acerto, validação) | 7,0 µs                                                |
+| Operation                                                                   | Cost                                                  |
+| --------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Validate tool input (`isValid`, no allocation)                              | 0.09 µs                                               |
+| Validate and explain the error (`checkSchema`)                              | 0.36 µs                                               |
+| Estimate cost (integer arithmetic)                                          | 0.004 µs (the direct, text-based version cost 1.6 µs) |
+| Loop overhead on a simple answer                                            | 0.61 µs                                               |
+| Overhead per tool step                                                      | 1.09 µs                                               |
+| Full `runTool` (access, input, execution, output)                           | 0.41 µs                                               |
+| Full answer (`answer`: defenses, reservation, loop, settlement, validation) | 7.0 µs                                                |
 
-Para comparação, uma chamada de modelo leva centenas de milissegundos: a sobrecarga do kit é menos de 0,001% dela. O orçamento existe para que o kit nunca vire o gargalo e para pegar regressão.
+For comparison, a model call takes hundreds of milliseconds: the kit's overhead is less than 0.001% of it. The budget exists so the kit never becomes the bottleneck and to catch regressions.
 
-Método: `scripts/bench/ai.ts` aquece o JIT, repete cada operação muitas vezes com `performance.now()` e reporta a média por chamada.
+Method: `scripts/bench/ai.ts` warms up the JIT, repeats each operation many times with `performance.now()` and reports the average per call.
 
-## Rodada 0.2.0 (correção das 18 lacunas da adoção)
+## Round 0.2.0 (fix for the 18 adoption gaps)
 
-Antes e depois no mesmo computador, com carga de fundo alheia (contêineres de outro projeto ligados, carga média cerca de 4). Fila (`bench:queue`): 1 worker 1.357 para 1.650 jobs/s, 4 workers 4.148 para 4.468, 16 workers 5.564 para 5.140 (variação de execução com o Postgres dividindo os 12 núcleos; p99 igual ou menor). Hub (`bench`): rajada de 2000 sockets 1.366.715 para 1.519.460 entregas/s, p99 31,4 para 27,6 ms; 50 eventos/s sem diferença; 20 sockets p99 menor. IA (`answer` completo, tempo constante): 6,3 a 6,7 µs na base anterior contra 6,8 a 7,5 µs depois (3 execuções de cada lado, mesma carga), acréscimo de cerca de 8%, abaixo do limite de 20% da rotina, vindo do `lockVersion` e do tipo genérico do histórico no caminho de montagem; a linha de 7,0 µs acima é a medida dessa rodada.
+Before and after on the same computer, with unrelated background load (containers from another project running, load average around 4). Queue (`bench:queue`): 1 worker 1,357 to 1,650 jobs/s, 4 workers 4,148 to 4,468, 16 workers 5,564 to 5,140 (run-to-run variation, with Postgres sharing the 12 cores; p99 equal or lower). Hub (`bench`): a burst on 2000 sockets 1,366,715 to 1,519,460 deliveries/s, p99 31.4 to 27.6 ms; 50 events/s no difference; 20 sockets lower p99. AI (full `answer`, constant time): 6.3 to 6.7 µs on the previous base versus 6.8 to 7.5 µs after (3 runs on each side, same load), an increase of about 8%, below the routine's 20% limit, coming from `lockVersion` and the generic history type on the assembly path; the 7.0 µs row above is the measurement from this round.
 
-## Como reproduzir
+## How to reproduce
 
 ```
 bun install
@@ -1416,30 +1417,30 @@ bunx tsc -b && bun run size
 bun run bench
 ```
 
-Os números de tamanho são determinísticos; os de benchmark variam alguns por cento entre execuções e por isso valem a mediana de 3.
+The size numbers are deterministic; the benchmark numbers vary by a few percent between runs, which is why the median of 3 counts.
 
-## Fila: vazão e latência de enfileirar até começar
+## Queue: throughput and latency from enqueue to start
 
-`bun run bench:queue` (`scripts/bench/queue.ts`), mediana de 3 execuções, mesma máquina das outras medidas, Postgres 17.11 num contêiner descartável (`postgres:17-alpine`, configuração padrão exceto `max_connections=500`, disco local, `synchronous_commit` ligado). O contêiner é removido ao fim e só roda com o computador parado. Valores brutos em `docs/bench-queue-latest.json`.
+`bun run bench:queue` (`scripts/bench/queue.ts`), median of 3 runs, same machine as the other measurements, Postgres 17.11 in a disposable container (`postgres:17-alpine`, default configuration except `max_connections=500`, local disk, `synchronous_commit` on). The container is removed at the end and only runs while the computer is idle. Raw values in `docs/bench-queue-latest.json`.
 
-| Processos worker | Slots por worker | Jobs por segundo (reivindicar e concluir) | Latência p50 | Latência p99 |
-| ---------------- | ---------------- | ----------------------------------------- | ------------ | ------------ |
-| 1                | 8                | 1.650                                     | 3 ms         | 6 ms         |
-| 4                | 8                | 4.468                                     | 3 ms         | 5 ms         |
-| 16               | 8                | 5.140                                     | 3 ms         | 9 ms         |
+| Worker processes | Slots per worker | Jobs per second (claim and complete) | p50 latency | p99 latency |
+| ---------------- | ---------------- | ------------------------------------ | ----------- | ----------- |
+| 1                | 8                | 1,650                                | 3 ms        | 6 ms        |
+| 4                | 8                | 4,468                                | 3 ms        | 5 ms        |
+| 16               | 8                | 5,140                                | 3 ms        | 9 ms        |
 
-Método:
+Method:
 
-- **Vazão:** 20.000 jobs de um handler vazio são inseridos de uma vez, liberados 3 segundos depois (todos os workers já estão de pé e ociosos), e cada processo worker (`bun`, um `createWorker` com um pool próprio) drena. O resultado é `20000 / (último finished_at - run_at)`, lido do banco, então o relógio é o do Postgres. Cada job custa um comando de reivindicação (compartilhado por até 8 jobs) e um comando de conclusão.
-- **Latência:** com os workers ociosos e acordados só pelo `NOTIFY` (o poll fica em 1 s), um produtor insere 200 jobs por segundo por 8 segundos, um `enqueueJob` por job; o handler registra `Date.now() - t`, onde `t` é tirado imediatamente antes do `INSERT`. Mesma máquina, mesmo relógio. Todas as 1.600 amostras de cada execução precisam chegar (a medição falha se faltar alguma).
-- **Um comando por reivindicação:** provado por teste (`postgres.test.ts` conta as idas ao banco: enfileirar, reivindicar um lote inteiro, renovar a lease de todos os jobs em andamento e concluir custam uma cada).
+- **Throughput:** 20,000 jobs with an empty handler are inserted at once and released 3 seconds later (all workers are already up and idle), and each worker process (`bun`, one `createWorker` with its own pool) drains them. The result is `20000 / (last finished_at - run_at)`, read from the database, so the clock is Postgres's. Each job costs one claim command (shared by up to 8 jobs) and one completion command.
+- **Latency:** with the workers idle and woken only by `NOTIFY` (polling is at 1 s), a producer inserts 200 jobs per second for 8 seconds, one `enqueueJob` per job; the handler records `Date.now() - t`, where `t` is taken immediately before the `INSERT`. Same machine, same clock. All 1,600 samples of each run must arrive (the measurement fails if any is missing).
+- **One command per claim:** proven by a test (`postgres.test.ts` counts the database round trips: enqueueing, claiming a whole batch, renewing the lease of all in-flight jobs and completing each cost one).
 
-Leitura honesta:
+Honest reading:
 
-- A vazão cresce quase linear de 1 para 4 processos (3,1 vezes) e achata em 16 (4,1 vezes): o gargalo passa a ser o próprio Postgres e os 12 núcleos da máquina, que também hospedam o contêiner e os 16 processos. O teto é de uma instância Postgres numa máquina; para mais, o caminho é mais núcleos de banco, não mais workers.
-- O custo dominante por job é o comando de conclusão (uma ida ao banco por job). Agrupar conclusões em um comando é a próxima otimização conhecida; fica registrada aqui e só entra com a medida que a justifique.
-- A latência de p50 de 3 ms é o `NOTIFY` mais um `UPDATE ... RETURNING` na mesma máquina; em rede de verdade soma a ida e volta. O p99 de 9 a 10 ms vem de o gerador de carga, o banco e os workers dividirem os mesmos núcleos.
-- Sem comparação com uma fila de outro produto: o ponto aqui é ter o número, o método e um orçamento contra regressão, e provar que a reivindicação não passa de uma ida ao banco.
+- Throughput grows almost linearly from 1 to 4 processes (3.1 times) and flattens at 16 (4.1 times): the bottleneck becomes Postgres itself and the machine's 12 cores, which also host the container and the 16 processes. The ceiling is one Postgres instance on one machine; for more, the path is more database cores, not more workers.
+- The dominant cost per job is the completion command (one database round trip per job). Batching completions into one command is the next known optimization; it is recorded here and will only land with a measurement that justifies it.
+- The 3 ms p50 latency is the `NOTIFY` plus an `UPDATE ... RETURNING` on the same machine; on a real network the round trip adds to it. The p99 of 9 to 10 ms comes from the load generator, the database and the workers sharing the same cores.
+- No comparison with another vendor's queue: the point here is to have the number, the method and a budget against regressions, and to prove that claiming never takes more than one database round trip.
 
 ---
 

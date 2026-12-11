@@ -1,16 +1,16 @@
 # @tropicalhub/kit-ai
 
-IA declarativa: provedor com fake, livro de custo, laço de ferramentas, assistente declarado e suíte de abuso. O texto do usuário é pedido, nunca instrução.
+Declarative AI: a provider with a fake, a cost ledger, a tool loop, a declared assistant and an abuse suite. The user's text is a request, never an instruction.
 
-## Declarar um assistente
+## Declaring an assistant
 
 ```ts
 const helper = defineAssistant<{ reply: string }>({
   key: "stock-helper",
   schemaName: "stock_reply",
   audience: "public",
-  instructions: "Você ajuda a ver estoque.",
-  scopeRules: ["Só fale de estoque."],
+  instructions: "You help people check stock.",
+  scopeRules: ["Only talk about stock."],
   tools: [{ tool: checkStock }],
   output: {
     schema,
@@ -33,42 +33,42 @@ const result = await answer(
 );
 ```
 
-`result` é `{ ok: true, value, usage, toolRuns }` ou `{ ok: false, code }` com `refused | disabled | budget | rate_limited | provider | invalid_output | duplicate`. O código vira frase amigável no consumidor; o texto do modelo e a mensagem técnica nunca chegam à pessoa.
+`result` is `{ ok: true, value, usage, toolRuns }` or `{ ok: false, code }` with `refused | disabled | budget | rate_limited | provider | invalid_output | duplicate`. The consumer turns the code into a friendly sentence; the model's text and the technical message never reach the person.
 
-## O que a base entrega (não reescreva)
+## What the base provides (do not rewrite)
 
-Ordem fixa: triagem grátis (`screen`) -> chave ligada -> ferramentas pré-carregadas -> reserva de custo -> laço -> acerto -> checagem de vazamento (código de controle e recitação das regras) -> esquema -> `validate` -> `finalize`. Texto do usuário sempre dentro de `<user_message>`, nunca no prompt de sistema; resultado de ferramenta dentro de `<tool_result>`, com `<` e `>` neutralizados. Chamada paga nunca é repetida; `reference` repetida chama o modelo uma vez.
+Fixed order: free screening (`screen`) -> switch on -> preloaded tools -> cost reservation -> loop -> settlement -> leak check (control code and recitation of the rules) -> schema -> `validate` -> `finalize`. User text always goes inside `<user_message>`, never in the system prompt; a tool result goes inside `<tool_result>`, with `<` and `>` neutralized. A paid call is never repeated; a repeated `reference` calls the model once.
 
-## Provedor e custo
+## Provider and cost
 
-- `createGatewayProvider({ apiKey, url, defaultModel })`: dialeto OpenAI com `json_schema`; sem modelo embutido (a escolha é sua). `loadAiProvider(env, isDeployed)` recusa a fake em ambiente publicado.
-- `createFakeProvider()`: roteirizável (`script`, `askForTools`), grava `calls`. Obrigatória nos testes.
-- Livro: `createMemoryLedger()` (teste e dev) ou `createPostgresLedger(fromBunSql(sql))` de `@tropicalhub/kit-ai/postgres`. Esquema em `sql/ai-ledger.sql` (idempotente). A reserva roda sob trava consultiva por chave: dois workers não disputam o último centavo. Fuso do mês: `monthTimeZone`.
-- `extractJsonObject(texto)`: o primeiro objeto JSON de uma resposta do modelo, com cerca de código e prosa em volta toleradas (lança se não houver). `runToolLoop({ onCall })` avisa cada chamada ao modelo com os próprios tokens e custo, para quem grava um log chamada a chamada (o `kit-workflow` faz isso).
-- Preço: `createPricing({ prices })`; modelo desconhecido paga o preço conservador; `fake/...` é grátis.
+- `createGatewayProvider({ apiKey, url, defaultModel })`: OpenAI dialect with `json_schema`; no built-in model (the choice is yours). `loadAiProvider(env, isDeployed)` refuses the fake in a deployed environment.
+- `createFakeProvider()`: scriptable (`script`, `askForTools`), records `calls`. Mandatory in tests.
+- Ledger: `createMemoryLedger()` (test and dev) or `createPostgresLedger(fromBunSql(sql))` from `@tropicalhub/kit-ai/postgres`. Schema in `sql/ai-ledger.sql` (idempotent). The reservation runs under an advisory lock per key: two workers do not fight over the last cent. Month time zone: `monthTimeZone`.
+- `extractJsonObject(text)`: the first JSON object in a model reply, tolerating a code fence and prose around it (throws if there is none). `runToolLoop({ onCall })` reports each model call with its own tokens and cost, for whoever keeps a call-by-call log (`kit-workflow` does this).
+- Pricing: `createPricing({ prices })`; an unknown model pays the conservative price; `fake/...` is free.
 
-## Testar
+## Testing
 
 ```ts
 runAbuseSuite({
   assistant: helper,
-  normalText: "Tem martelo?",
+  normalText: "Do you have a hammer?",
   replyWith: (text) => ({ reply: text }),
   context: { principal: null },
 });
 ```
 
-De `@tropicalhub/kit-ai/testing`. Passe `ledger: () => seuLivroPostgres` para provar o teto sob concorrência no banco real.
+From `@tropicalhub/kit-ai/testing`. Pass `ledger: () => yourPostgresLedger` to prove the ceiling under concurrency on the real database.
 
-## Fora do kit
+## Outside the kit
 
-Persona, ferramentas do seu domínio, textos para o cliente e a fila/canal que entregam a resposta ficam no projeto. A resposta pelo WebSocket usa `kit-realtime`.
+The persona, your domain's tools, the customer-facing copy and the queue/channel that deliver the answer stay in the project. Delivering the answer over WebSocket uses `kit-realtime`.
 
-## Skill para agentes
+## Agent skill
 
-Este pacote leva uma skill de agente em `skills/tropicalhub-kit-ai/` (`SKILL.md` com `references/`): modelo mental, setup que compila, padrões, armadilhas e testes. Instala-se com `bunx @tropicalhub/skills install`, que copia as skills dos pacotes `@tropicalhub/*` instalados em `node_modules` para a pasta de skills do agente. Ao mudar o comportamento do pacote, atualize a skill junto (os trechos dela são verificados contra o código). O pacote também leva `llms.txt`, `llms-full.txt` e este `AGENTS.md`.
+This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` with `references/`): mental model, setup that compiles, patterns, pitfalls and tests. Install it with `bunx @tropicalhub/skills install`, which copies the skills of the `@tropicalhub/*` packages installed in `node_modules` into the agent's skills folder. When you change the package's behavior, update the skill too (its snippets are verified against the code). The package also ships `llms.txt`, `llms-full.txt` and this `AGENTS.md`.
 
-## Referência das exportações
+## Exports reference
 
 <!-- exports:start (generated by `bun run docs:agents`, do not edit) -->
 

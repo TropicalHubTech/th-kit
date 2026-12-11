@@ -1,8 +1,9 @@
 # AGENTS.md (th-kit)
 
-Kit da Tropical Hub em Bun puro: bases declarativas (fila, tempo real, IA com ferramentas e MCP, e-mail) com SDK de cliente para web e celular.
+Tropical Hub kit in plain Bun: declarative building blocks (queue, realtime, AI with tools and MCP, mail, agentic workflows) with a client SDK for web and mobile.
 
-- Experiência pensada para agente: funções `define*` tipadas, erros que dizem o conserto, exemplos executáveis, documentação para IA gerada do código, suíte de conformidade. Sem gerador por imitação.
-- Núcleo sem framework e sem dependência; adaptadores finos por plataforma; fake obrigatória por provedor; desempenho com número (tamanho do pacote, latência) em todo caminho quente.
-- Loop de melhoria: bug, lacuna ou melhoria achada por quem consome o kit se corrige aqui, com teste que falha primeiro, gates verdes e um PR agrupado com entrada de versão. Merge sem squash.
-- Pendência achada é corrigida no mesmo turno, sem perguntar.
+- Agent-first experience: typed `define*` functions, errors that tell you the fix, runnable examples, AI documentation generated from the code, a conformance suite. No imitation-based generator.
+- Core with no framework and no dependencies; thin adapters per platform; a mandatory fake for every provider; performance backed by numbers (package size, latency) on every hot path.
+- Improvement loop: a bug, gap or improvement found by a consumer of the kit is fixed here, with a test that fails first, green gates and one grouped PR with a version entry. Merge without squash.
+- A pending issue found is fixed in the same turn, without asking.
+- All published text (README, AGENTS.md, docs, skills, changesets, error messages) is written in English.
