@@ -15,6 +15,7 @@ import {
   GateNotOpenError,
   InvariantError,
   NotResumableError,
+  VersionChangeNotAllowedError,
   RunAlreadyExistsError,
   RunNotFoundError,
   SignalInvalidError,
@@ -69,6 +70,15 @@ export interface WorkflowEngine<Input = unknown> {
   resume(
     runId: string,
     input: { by: string; extraBudgetUsdMicros?: number },
+  ): Promise<WorkflowState<Input>>;
+  /**
+   * Moves a paused run to another version and shallow-merges `inputPatch` into its input (validated with the workflow's `input`
+   * schema before anything is written). Records `version_changed` with who asked. Refused while a step may be in flight and
+   * after the run ended (`VersionChangeNotAllowedError`). It never runs a step: the run stays as paused as it was.
+   */
+  changeVersion(
+    runId: string,
+    input: { version: string; by: string; inputPatch?: Record<string, unknown> },
   ): Promise<WorkflowState<Input>>;
   /** Records an outside event. The same `name` and `key` twice changes nothing (`duplicate: true`). */
   signal(
@@ -809,6 +819,26 @@ export function createWorkflowEngine<Input = unknown>(
           },
         ]);
         return continueUnlocked(runId, resumed);
+      }),
+
+    changeVersion: (runId, change) =>
+      withLock(runId, async () => {
+        if (typeof change.by !== "string" || change.by.trim() === "")
+          throw new InvariantError("Say who is changing the version: `by` is required.");
+        const state = await load(runId);
+        if (state.status === "running" || state.status === "done" || state.status === "discarded")
+          throw new VersionChangeNotAllowedError(state.status);
+        // The merged input must still be a valid input of the workflow.
+        workflow.parseInput({ ...(state.input as object), ...change.inputPatch });
+        return commit(state, runId, [
+          {
+            type: "version_changed",
+            from: state.version,
+            to: change.version,
+            by: change.by,
+            ...(change.inputPatch ? { inputPatch: change.inputPatch } : {}),
+          },
+        ]);
       }),
 
     async signal(runId, signal) {

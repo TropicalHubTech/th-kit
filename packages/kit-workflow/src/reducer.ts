@@ -1,4 +1,4 @@
-import { ApprovalRequiredError, InvariantError } from "./errors.ts";
+import { ApprovalRequiredError, InvariantError, VersionChangeNotAllowedError } from "./errors.ts";
 import type {
   CostSummary,
   GateTransition,
@@ -297,6 +297,23 @@ export function applyEvent<Input>(
       next.budgetBonusUsdMicros = state.budgetBonusUsdMicros + (event.extraBudgetUsdMicros ?? 0);
       next.attempts = { ...state.attempts, [state.currentStage]: 0 };
       return next;
+
+    case "version_changed": {
+      const paused: readonly RunStatus[] = [
+        "waiting_gate",
+        "waiting_decision",
+        "paused_budget",
+        "needs_intervention",
+      ];
+      if (!paused.includes(state.status)) throw new VersionChangeNotAllowedError(state.status);
+      if (event.from !== state.version)
+        throw new InvariantError(
+          `The run is on version "${state.version ?? "none"}", not "${event.from ?? "none"}". Read its state again before changing the version.`,
+        );
+      next.version = event.to;
+      next.input = { ...(state.input as object), ...event.inputPatch } as Input;
+      return next;
+    }
 
     case "signal_received": {
       const dedupKey = `${event.name}:${event.key}`;

@@ -77,6 +77,16 @@ export class NotResumableError extends WorkflowError {
   }
 }
 
+/** A run only changes version while paused (gate, decision, budget, intervention): a step in flight would run half under each version. */
+export class VersionChangeNotAllowedError extends WorkflowError {
+  constructor(readonly status: string) {
+    super(
+      "version_change_not_allowed",
+      `A run in status "${status}" cannot change version. Wait until it is paused (waiting_gate, waiting_decision, paused_budget or needs_intervention); a finished run keeps the version it was decided under.`,
+    );
+  }
+}
+
 export class BudgetStillExceededError extends WorkflowError {
   constructor() {
     super(

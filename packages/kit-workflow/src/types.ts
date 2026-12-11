@@ -131,6 +131,17 @@ export type EventPayload =
       blocked?: BlockedExternal;
     }
   | { type: "resumed"; by: string; extraBudgetUsdMicros?: number }
+  /**
+   * The run moved to another version (of the rules it was started under) while paused. `inputPatch` is shallow-merged into the
+   * run's input, so what the stages read from now on is what the new version brings; `from` must be the version it was on.
+   */
+  | {
+      type: "version_changed";
+      from: string | undefined;
+      to: string;
+      by: string;
+      inputPatch?: Record<string, unknown>;
+    }
   /** An outside event (a reply, a webhook). `key` makes delivery idempotent; what it does is declared in the workflow. */
   | { type: "signal_received"; name: string; key: string; payload: unknown };
 

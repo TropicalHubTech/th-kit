@@ -72,6 +72,7 @@ Com `outcomes`, o agente responde `{ outcome: "resolved", output }`, `{ outcome:
 - **Dinheiro em micro-dólares inteiros** (como o kit-ai). Preço pela tabela do `createPricing` do kit-ai; cada chamada vira um `model_called` com modelo, tokens e custo. Orçamento: confere o gasto do log antes de cada chamada (`gasto >= limite + extra`) e pausa em `paused_budget`; `resume` exige extra suficiente. `ledger` (opcional) é uma segunda trava: cada chamada reserva e acerta no `CostLedger`; recusa pausa com `scope: "ledger"`.
 - **Retry limitado:** falha de modelo, saída inválida, entrada recusada ou check reprovado é uma tentativa da mesma etapa; esgotadas (`maxStageAttempts`) vem `intervention_requested`. `maxReworkRounds` limita as voltas de um portão.
 - **Sinais:** `engine.signal(runId, { name, key, payload })` grava `signal_received`. Mesmo `name` e `key` valem uma vez (webhook repetido), com ou sem corrida. O efeito vem da declaração: `attach` (o contexto entra em `context.context` da próxima etapa agent e é consumido quando ela termina), `reopen` (volta a uma etapa agent ou check, limpa saídas e revoga portões do trecho), `invalidate` (revoga a aprovação do portão e o devolve a ele). Sinal nunca avança, nunca pula etapa e nunca desfaz ação já executada (nesse caso só fica no log). Depois de `done` ou `discarded` o sinal só é registrado.
+- **Versão do run:** o `version` do `start` fica no run. `engine.changeVersion(runId, { version, by, inputPatch })` grava `version_changed` (versão antiga, nova, quem pediu) e faz merge raso de `inputPatch` no input, validado pelo `input` do workflow antes de gravar. Só vale com o run pausado (`waiting_gate`, `waiting_decision`, `paused_budget`, `needs_intervention`); com passo possivelmente em curso (`running`) ou terminado, `VersionChangeNotAllowedError`. Nunca executa passo.
 - **Observação:** `engine.subscribe(listener)` recebe cada evento logo depois de gravado (para publicar em canal em tempo real); um ouvinte que lança nunca derruba a execução.
 
 ## Armazenamento
@@ -175,6 +176,7 @@ Erros dizem o conserto e levam `code` estável (`approval_required`, `gate_not_o
 - `type StageDeclaration`
 - `type StageKind`
 - `class UnknownSignalError extends WorkflowError`
+- `class VersionChangeNotAllowedError extends WorkflowError`: A run only changes version while paused (gate, decision, budget, intervention): a step in flight would run half under each version.
 - `interface Violation`: What a deterministic check found wrong.
 - `interface Workflow<Input`
 - `interface WorkflowDeclaration<Input`
