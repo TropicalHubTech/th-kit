@@ -197,6 +197,27 @@ describe("gate and outcome declarations", () => {
   });
 });
 
+describe("the answer to a critical action", () => {
+  test("takes approve or reject (with its comment), and refuses a kind that belongs to another request", () => {
+    const spec = criticalActionDecisionSpec();
+    const request = parseCriticalActionRequest({
+      whatItDoes: "w",
+      impact: "i",
+      rationale: "r",
+      recommendation: { verdict: "approve", reason: "safe" },
+    });
+    expect(spec.decision({ decision: "approve", decidedBy: "ana" }, request)).toMatchObject({
+      decision: "approve",
+    });
+    expect(() => spec.decision({ decision: "reject", decidedBy: "ana" }, request)).toThrow(
+      /comment/,
+    );
+    expect(() =>
+      spec.decision({ decision: "choose", decidedBy: "ana", selection: ["a"] }, request),
+    ).toThrow(/not "choose"/);
+  });
+});
+
 describe("a needs_decision nobody recommends", () => {
   test("is refused as an attempt with the reason, and the next attempt may take another path", async () => {
     const asks = agentStage({

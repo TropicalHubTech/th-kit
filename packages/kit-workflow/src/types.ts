@@ -209,8 +209,8 @@ export interface WorkflowState<Input = unknown> {
   } | null;
   /** The request each open gate shows (cleared when it is decided). */
   requests: Record<string, unknown>;
-  /** The question an agent stage waits an answer for, while `waiting_decision`. */
-  pendingDecision: { stage: string; request: unknown } | null;
+  /** The question an agent stage waits an answer for, while `waiting_decision`. `seq` identifies the question (its log position): answer it by that. */
+  pendingDecision: { stage: string; request: unknown; seq: number } | null;
   /** The answer a `needs_decision` got, for the stage that re-runs with it (cleared when the stage completes). */
   answers: Record<string, { request: unknown; decision: Decision }>;
   /** Failed attempts of the stage in progress (cleared when it completes). */

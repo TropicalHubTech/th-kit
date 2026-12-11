@@ -29,7 +29,7 @@ Use it when a process mixes model steps with real-world consequences and a perso
 6. **Set the policy.** `policy: { maxStageAttempts, budgets: { runUsdMicros, stageUsdMicros }, maxReworkRounds }`. Without `maxReworkRounds` a gate may send the run back forever.
 7. **Declare signals** for things that happen outside (reply, webhook): `signals: { name: { payload, rules } }`.
 8. **Build the engine** with `createWorkflowEngine({ workflow, store, provider, models })`: memory store and fake provider in tests, `createPostgresEventStore(fromBunSql(sql))` (after `migrateWorkflowEvents`) and the gateway provider in production. For background execution use `autoAdvance: false` plus `createWorkflowQueue`.
-9. **Drive it:** `engine.start({ runId, input, version? })` runs until the first pause, `engine.decide(runId, gate, { decision, decidedBy, ... })` answers a gate, `engine.answer(runId, decision)` answers a `needs_decision`, `engine.resume(runId, { by, extraBudgetUsdMicros? })` continues a paused or stuck run, `engine.signal(runId, { name, key, payload })` records an outside event.
+9. **Drive it:** `engine.start({ runId, input, version? })` runs until the first pause, `engine.decide(runId, gate, { decision, decidedBy, ... })` answers a gate, `engine.answer(runId, decision, { requestSeq: state.pendingDecision.seq })` answers a `needs_decision`, `engine.resume(runId, { by, extraBudgetUsdMicros? })` continues a paused or stuck run, `engine.signal(runId, { name, key, payload })` records an outside event.
 
 ## Typed requests and the recommendation rule
 
@@ -43,7 +43,7 @@ A gate can carry a typed request (what the person is shown, stored in the log) a
 
 With `outcomes`, an agent answers `{ outcome: "resolved", output }`, `{ outcome: "needs_decision", request }` or `{ outcome: "blocked_external", question, evidence, attempted }`.
 
-- Use `needs_decision` when the model reaches a fork that is a person's call. Declare it with `outcomes: { needsDecision: criticalActionDecisionSpec() }` (or `choiceDecisionSpec()`). The run waits in `waiting_decision`; `engine.answer` re-runs the stage with the answer in `state.answers`, so read it in `input.build`.
+- Use `needs_decision` when the model reaches a fork that is a person's call. Declare it with `outcomes: { needsDecision: criticalActionDecisionSpec() }` (or `choiceDecisionSpec()`). The run waits in `waiting_decision`; `engine.answer` re-runs the stage with the answer in `state.answers`, so read it in `input.build`. Always pass `requestSeq` (the `seq` of `state.pendingDecision`): the first answer wins, a repeat throws `DecisionAlreadyAnsweredError` and a stale or closed question `DecisionNotOpenError`. With the queue adapter use `queue.answer(runId, requestSeq, decision)`, which also enqueues the next step.
 - Use `blocked_external` when the model cannot go on without something it cannot get (a missing fact, a system it cannot reach). The run goes to the intervention queue with the question and what was tried, with no new attempt. Declare it with `blockedExternal: true`.
 - Do not use either to hide a validation failure: a bad output is an attempt, retried up to `maxStageAttempts`, then `needs_intervention` with `intervention.history`.
 - A `needs_decision` that does not recommend approving (with `requireRecommendation`) is refused as an attempt with rule `not_recommended`.

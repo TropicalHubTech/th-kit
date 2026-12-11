@@ -10,8 +10,10 @@ import {
   ApprovalRequiredError,
   BudgetStillExceededError,
   ConcurrencyError,
+  DecisionAlreadyAnsweredError,
   DecisionInvalidError,
   DecisionNotAllowedError,
+  DecisionNotOpenError,
   GateNotOpenError,
   InvariantError,
   NotResumableError,
@@ -65,8 +67,17 @@ export interface WorkflowEngine<Input = unknown> {
   step(runId: string): Promise<WorkflowState<Input>>;
   /** A human decision at the open gate. Validated, appended, then the run continues. */
   decide(runId: string, gate: string, decision: Decision): Promise<WorkflowState<Input>>;
-  /** Answers the question of an agent stage that ended `needs_decision`; the stage runs again with the answer in `state.answers`. */
-  answer(runId: string, decision: Decision): Promise<WorkflowState<Input>>;
+  /**
+   * Answers the question of an agent stage that ended `needs_decision`; the stage runs again with the answer in `state.answers`.
+   * Pass `requestSeq` (`state.pendingDecision.seq`) to name the question: the first answer wins, a repeat throws
+   * `DecisionAlreadyAnsweredError` and another question than the open one `DecisionNotOpenError`, both without writing. Without it
+   * the answer goes to whatever question is open now, so a late repeat could answer the next one: always pass it from a UI or an API.
+   */
+  answer(
+    runId: string,
+    decision: Decision,
+    options?: { requestSeq?: number },
+  ): Promise<WorkflowState<Input>>;
   /** Continues a paused, stuck or interrupted run. State comes only from the log. */
   resume(
     runId: string,
@@ -111,6 +122,7 @@ const DEFAULT_MAX_OUTPUT_TOKENS = 4096;
 const DEFAULT_TOOL_STEPS = 4;
 const SIGNAL_ATTEMPTS = 3;
 const OWNER_ATTEMPTS = 3;
+const ANSWER_ATTEMPTS = 3;
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -780,27 +792,50 @@ export function createWorkflowEngine<Input = unknown>(
         return continueUnlocked(runId, current);
       }),
 
-    answer: (runId, raw) =>
+    answer: (runId, raw, options = {}) =>
       withLock(runId, async () => {
-        const state = await load(runId);
-        const pending = state.pendingDecision;
-        const spec = pending ? workflow.stage(pending.stage) : undefined;
-        if (state.status !== "waiting_decision" || !pending || spec?.kind !== "agent")
-          throw new InvariantError(
-            `The run is not waiting for an answer (status: ${state.status}). Read its state first.`,
-          );
-        let decision: Decision;
-        try {
-          decision = spec.outcomes?.needsDecision?.decision(raw, pending.request) ?? raw;
-        } catch (error) {
-          throw new DecisionInvalidError(messageOf(error));
+        for (let attempt = 1; ; attempt++) {
+          const state = await load(runId);
+          const pending = state.pendingDecision;
+          const spec = pending ? workflow.stage(pending.stage) : undefined;
+          const { requestSeq } = options;
+          if (requestSeq !== undefined && pending?.seq !== requestSeq) {
+            const events = await store.load(runId);
+            const asked = events.find(
+              (event) => event.seq === requestSeq && event.type === "decision_requested",
+            );
+            const answered = events.find(
+              (event) =>
+                event.type === "decision_answered" &&
+                event.seq > requestSeq &&
+                event.stage === (asked as { stage?: string } | undefined)?.stage,
+            );
+            if (answered?.type === "decision_answered")
+              throw new DecisionAlreadyAnsweredError(requestSeq, answered.decision.decidedBy);
+            throw new DecisionNotOpenError(state.status, requestSeq);
+          }
+          if (state.status !== "waiting_decision" || !pending || spec?.kind !== "agent")
+            throw new DecisionNotOpenError(state.status);
+          let decision: Decision;
+          try {
+            decision = spec.outcomes?.needsDecision?.decision(raw, pending.request) ?? raw;
+          } catch (error) {
+            throw new DecisionInvalidError(messageOf(error));
+          }
+          if (typeof decision.decidedBy !== "string" || decision.decidedBy.trim() === "")
+            throw new DecisionInvalidError("Say who is deciding: decidedBy is required.");
+          let answered: WorkflowState<Input>;
+          try {
+            answered = await commit(state, runId, [
+              { type: "decision_answered", stage: pending.stage, decision },
+            ]);
+          } catch (error) {
+            // Another writer got in between (the other answer, probably): look at the log again and classify.
+            if (!(error instanceof ConcurrencyError) || attempt >= ANSWER_ATTEMPTS) throw error;
+            continue;
+          }
+          return continueUnlocked(runId, answered);
         }
-        if (typeof decision.decidedBy !== "string" || decision.decidedBy.trim() === "")
-          throw new DecisionInvalidError("Say who is deciding: decidedBy is required.");
-        const answered = await commit(state, runId, [
-          { type: "decision_answered", stage: pending.stage, decision },
-        ]);
-        return continueUnlocked(runId, answered);
       }),
 
     resume: (runId, input) =>

@@ -174,17 +174,28 @@ export function parseCriticalActionDecision(value: unknown): Decision {
   return decision;
 }
 
+/** An agent's question has no gate to refuse a kind it does not take, so its spec does: a "choose" answers a choice, an "approve" a critical action. */
+const onlyKinds = (value: unknown, kinds: readonly string[]): unknown => {
+  const kind = record(value, "the decision").decision;
+  return kinds.includes(kind as string)
+    ? value
+    : fail(
+        `this request takes ${kinds.map((entry) => `"${entry}"`).join(" or ")}, not "${String(kind)}"`,
+      );
+};
+
 /** Decision specs to give an agent stage's `outcomes.needsDecision`. */
 export const choiceDecisionSpec = (
   options: { requireRecommendation?: boolean } = {},
 ): DecisionSpec<ChoiceRequest> => ({
   request: parseChoiceRequest,
-  decision: (value, request) => parseChoiceDecision(value, request),
+  decision: (value, request) =>
+    parseChoiceDecision(onlyKinds(value, ["choose", "reject"]), request),
   ...(options.requireRecommendation ? { requireRecommendation: true } : {}),
 });
 export const criticalActionDecisionSpec = (): DecisionSpec<CriticalActionRequest> => ({
   request: parseCriticalActionRequest,
-  decision: (value) => parseCriticalActionDecision(value),
+  decision: (value) => parseCriticalActionDecision(onlyKinds(value, ["approve", "reject"])),
   requireRecommendation: true,
 });
 

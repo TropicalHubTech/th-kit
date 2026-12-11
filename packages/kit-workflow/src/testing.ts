@@ -13,8 +13,10 @@ import {
   ApprovalRequiredError,
   BudgetStillExceededError,
   ConcurrencyError,
+  DecisionAlreadyAnsweredError,
   DecisionInvalidError,
   DecisionNotAllowedError,
+  DecisionNotOpenError,
   GateNotOpenError,
   InvariantError,
   NotResumableError,
@@ -1079,7 +1081,11 @@ export function runWorkflowConformance(
         harness.provider.script({ outcome: "needs_decision", request: question });
         const waiting = await start(harness, runId);
         expect(waiting.status).toBe("waiting_decision");
-        expect(waiting.pendingDecision).toEqual({ stage: "analyze", request: question });
+        expect(waiting.pendingDecision).toEqual({
+          stage: "analyze",
+          request: question,
+          seq: waiting.lastSeq,
+        });
         const calls = harness.provider.calls.length;
         await harness.engine.advance(runId);
         expect(harness.provider.calls).toHaveLength(calls); // a pending question costs nothing
@@ -1109,7 +1115,65 @@ export function runWorkflowConformance(
         });
         await expect(
           harness.engine.answer(runId, { decision: "choose", decidedBy: "r", selection: ["b"] }),
-        ).rejects.toBeInstanceOf(InvariantError);
+        ).rejects.toBeInstanceOf(DecisionNotOpenError);
+      }));
+
+    test("an answer names the question it answers: the first answer wins, a repeat or a stale one is refused with a typed error, and another engine continues without repeating work", () =>
+      scenario({}, async (harness, runId) => {
+        const question = {
+          kind: "choice",
+          question: "Which path?",
+          options: [
+            { id: "a", label: "Fast", consequences: "Cheaper, riskier.", recommended: true },
+            { id: "b", label: "Slow", consequences: "Safer, costs more." },
+          ],
+        };
+        harness.provider.script({ outcome: "needs_decision", request: question });
+        const waiting = await start(harness, runId);
+        const requestSeq = waiting.pendingDecision?.seq as number;
+        const answer = (by: string, option: string, seq = requestSeq) =>
+          harness.engine.answer(
+            runId,
+            { decision: "choose", decidedBy: by, selection: [option] },
+            { requestSeq: seq },
+          );
+        await expect(answer("r", "a", requestSeq + 7)).rejects.toBeInstanceOf(DecisionNotOpenError);
+        await expect(answer("r", "zzz")).rejects.toBeInstanceOf(DecisionInvalidError);
+        await expect(answer(" ", "a")).rejects.toBeInstanceOf(DecisionInvalidError); // who answered must be known
+        await expect(
+          harness.engine.answer(runId, { decision: "approve", decidedBy: "r" }, { requestSeq }),
+        ).rejects.toBeInstanceOf(DecisionInvalidError); // a choice takes "choose" or "reject", nothing else
+        // Two engines over the same log (two workers): the store's check lets only one append.
+        const rival = buildHarness(harness.store);
+        const outcomes = await Promise.allSettled([
+          answer("first", "a"),
+          rival.engine.answer(
+            runId,
+            { decision: "choose", decidedBy: "second", selection: ["b"] },
+            { requestSeq },
+          ),
+        ]);
+        expect(outcomes.filter((outcome) => outcome.status === "fulfilled")).toHaveLength(1);
+        const refused = outcomes.find((outcome) => outcome.status === "rejected") as
+          | PromiseRejectedResult
+          | undefined;
+        expect(refused?.reason).toBeInstanceOf(DecisionAlreadyAnsweredError);
+        const { events } = await harness.engine.getView(runId);
+        const answers = events.filter((event) => event.type === "decision_answered");
+        expect(answers).toHaveLength(1);
+        expect(refused?.reason.answeredBy).toBe(
+          (answers[0] as { decision: { decidedBy: string } }).decision.decidedBy,
+        );
+        await expect(answer("third", "a")).rejects.toBeInstanceOf(DecisionAlreadyAnsweredError);
+        const calls = harness.provider.calls.length;
+        const other = buildHarness(harness.store);
+        const state = await other.engine.advance(runId);
+        expect(state.currentStage).toBe("legal");
+        expect(harness.provider.calls).toHaveLength(calls);
+        expect(other.provider.calls).toHaveLength(0);
+        await expect(
+          harness.engine.answer(runId, { decision: "choose", decidedBy: "r", selection: ["a"] }),
+        ).rejects.toBeInstanceOf(DecisionNotOpenError);
       }));
 
     test("a stage blocked on something only an outsider has ends in the intervention queue with the question and what was tried", () =>
