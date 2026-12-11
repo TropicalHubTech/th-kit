@@ -2,13 +2,16 @@ import { describe, expect, test } from "bun:test";
 import {
   actionStage,
   agentStage,
+  applyEvent,
   createWorkflowEngine,
   criticalActionDecisionSpec,
   defineWorkflow,
   gateStage,
+  InvariantError,
   parseChoiceDecision,
   parseChoiceRequest,
   parseCriticalActionRequest,
+  VersionChangeNotAllowedError,
   WorkflowDeclarationError,
 } from "./index.ts";
 import { createFakeProvider } from "@tropicalhub/kit-ai";
@@ -230,5 +233,127 @@ describe("a needs_decision nobody recommends", () => {
     expect(second.violations[0]?.rule).toBe("not_recommended");
     const { events } = await engine.getView("r");
     expect(events.filter((event) => event.type === "decision_requested")).toHaveLength(1);
+  });
+});
+
+describe("changing the version a run is pinned to", () => {
+  interface Input {
+    rules: string;
+  }
+  const writer = agentStage({
+    name: "write",
+    system: "Write.",
+    input: {
+      schema: (value) => value,
+      build: ({ state }) => ({ rules: (state.input as Input).rules }),
+    },
+    output: { schema: (value) => value },
+  });
+  const publish = actionStage({
+    name: "publish",
+    requires: "review",
+    perform: async () => ({ action: "publish", result: {} }),
+  });
+  const makeEngine = (autoAdvance = true) => {
+    const provider = createFakeProvider();
+    provider.script({ ok: 1 }, { ok: 2 });
+    const store = createMemoryEventStore();
+    const engine = createWorkflowEngine<Input>({
+      workflow: defineWorkflow<Input>({ key: "w", stages: [writer, gate, publish] }),
+      store,
+      provider,
+      autoAdvance,
+    });
+    return { engine, provider, store };
+  };
+
+  test("a run waiting at a gate takes the new input and version, logs who asked, and the next stage sees it", async () => {
+    const { engine } = makeEngine();
+    const waiting = await engine.start({ runId: "r", input: { rules: "v1" }, version: "v1" });
+    expect(waiting.status).toBe("waiting_gate");
+    const changed = await engine.changeVersion("r", {
+      version: "v2",
+      by: "ana",
+      inputPatch: { rules: "v2" },
+    });
+    expect(changed.version).toBe("v2");
+    expect(changed.input).toEqual({ rules: "v2" });
+    const { events, state } = await engine.getView("r");
+    expect(events.at(-1)).toMatchObject({
+      type: "version_changed",
+      from: "v1",
+      to: "v2",
+      by: "ana",
+    });
+    expect(state.version).toBe("v2");
+  });
+
+  test("a run with a step in flight or already finished refuses, and says to wait or why", async () => {
+    const { engine } = makeEngine(false);
+    await engine.start({ runId: "r", input: { rules: "v1" }, version: "v1" });
+    await expect(
+      engine.changeVersion("r", { version: "v2", by: "ana", inputPatch: { rules: "v2" } }),
+    ).rejects.toThrow(VersionChangeNotAllowedError);
+    const { engine: finished } = makeEngine();
+    await finished.start({ runId: "d", input: { rules: "v1" }, version: "v1" });
+    await finished.decide("d", "review", { decision: "approve", decidedBy: "x" });
+    await expect(finished.changeVersion("d", { version: "v2", by: "ana" })).rejects.toThrow(/done/);
+  });
+
+  test("the reducer alone refuses a change while the run is running, whoever writes it", async () => {
+    const { engine } = makeEngine(false);
+    await engine.start({ runId: "r", input: { rules: "v1" }, version: "v1" });
+    const { state, events } = await engine.getView("r");
+    expect(state.status).toBe("running");
+    expect(() =>
+      applyEvent(engine.workflow, state, {
+        type: "version_changed",
+        runId: "r",
+        seq: events.length + 1,
+        at: new Date().toISOString(),
+        from: "v1",
+        to: "v2",
+        by: "ana",
+      }),
+    ).toThrow(VersionChangeNotAllowedError);
+  });
+
+  test("an input that no longer parses is refused before anything is written", async () => {
+    const provider = createFakeProvider();
+    provider.script({ ok: 1 });
+    const engine = createWorkflowEngine<Input>({
+      workflow: defineWorkflow<Input>({
+        key: "w",
+        stages: [writer, gate],
+        input: (value) => {
+          if (typeof (value as Input).rules !== "string") throw new Error("rules must be text");
+          return value as Input;
+        },
+      }),
+      store: createMemoryEventStore(),
+      provider,
+    });
+    await engine.start({ runId: "r", input: { rules: "v1" }, version: "v1" });
+    await expect(
+      engine.changeVersion("r", { version: "v2", by: "ana", inputPatch: { rules: 7 } }),
+    ).rejects.toThrow(/rules must be text/);
+    expect((await engine.getView("r")).state.version).toBe("v1");
+  });
+
+  test("the reducer refuses a change whose `from` is not the run's current version", async () => {
+    const { engine } = makeEngine();
+    await engine.start({ runId: "r", input: { rules: "v1" }, version: "v1" });
+    const { state, events } = await engine.getView("r");
+    expect(() =>
+      applyEvent(engine.workflow, state, {
+        type: "version_changed",
+        runId: "r",
+        seq: events.length + 1,
+        at: new Date().toISOString(),
+        from: "other",
+        to: "v2",
+        by: "ana",
+      }),
+    ).toThrow(InvariantError);
   });
 });
