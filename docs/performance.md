@@ -1,76 +1,76 @@
-# Desempenho
+# Performance
 
-Todo número abaixo sai de `bun run bench` (medição) e `bun run size` (tamanho). Os valores brutos ficam em `docs/bench-latest.json`. O orçamento de tamanho quebra o CI quando estoura; o benchmark é manual e comparado a cada mudança em caminho quente (ver `docs/improvement-loop.md`).
+Every number below comes from `bun run bench` (measurement) and `bun run size` (size). The raw values are in `docs/bench-latest.json`. The size budget breaks CI when exceeded; the benchmark is manual and compared on every change to a hot path (see `docs/improvement-loop.md`).
 
-Máquina: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Mediana de 3 execuções.
+Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 runs.
 
-## Tamanho (gzip, minificado, com tree-shaking)
+## Size (gzip, minified, tree-shaken)
 
-| Pacote                             | Tamanho | Orçamento | Observação                                                                                                                    |
-| ---------------------------------- | ------- | --------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `kit-realtime/protocol` (cliente)  | 1314 B  | 1450 B    | sem código de servidor (checado)                                                                                              |
-| `kit-realtime-client`              | 2075 B  | 2350 B    | sem código de servidor (checado)                                                                                              |
-| `kit-react`                        | 496 B   | 700 B     | com `react` externo                                                                                                           |
-| `kit-tools`                        | 1385 B  | 1550 B    |                                                                                                                               |
-| `kit-ai`                           | 8577 B  | 9400 B    | provedor, livro de custo, laço, defesas                                                                                       |
-| `kit-mcp`                          | 3304 B  | 3700 B    |                                                                                                                               |
-| `kit-realtime` (servidor)          | 4594 B  | 5100 B    | hub, canais, outbox                                                                                                           |
-| `kit-queue` (servidor)             | 7705 B  | 8300 B    | definição, worker, recorrentes, memória                                                                                       |
-| `kit-queue/postgres` (servidor)    | 2577 B  | 2800 B    | repositório Postgres e driver                                                                                                 |
-| `kit-mail` (servidor)              | 5700 B  | 6200 B    | provedores, modelos, layout, supressão                                                                                        |
-| `kit-mail/queue` (servidor)        | 1996 B  | 2200 B    | `Mailer` sobre a fila (anexos e contexto por destinatário: +211 B; orçamento subiu de 2000 para 2200)                         |
-| `kit-workflow` (servidor)          | 11061 B | 11400 B   | motor, reducer, declaração, sinais, pedidos tipados, saídas de agente, armazenamento em memória (kit-ai e kit-tools externos) |
-| `kit-workflow/postgres` (servidor) | 1000 B  | 1200 B    | armazenamento em Postgres                                                                                                     |
-| `kit-workflow/queue` (servidor)    | 847 B   | 1000 B    | um job por passo sobre a fila                                                                                                 |
+| Package                          | Size    | Budget  | Note                                                                                                                        |
+| -------------------------------- | ------- | ------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `kit-realtime/protocol` (client) | 1314 B  | 1450 B  | no server code (checked)                                                                                                    |
+| `kit-realtime-client`            | 2075 B  | 2350 B  | no server code (checked)                                                                                                    |
+| `kit-react`                      | 496 B   | 700 B   | with `react` external                                                                                                       |
+| `kit-tools`                      | 1385 B  | 1550 B  |                                                                                                                             |
+| `kit-ai`                         | 8577 B  | 9400 B  | provider, cost ledger, loop, defenses                                                                                       |
+| `kit-mcp`                        | 3304 B  | 3700 B  |                                                                                                                             |
+| `kit-realtime` (server)          | 4594 B  | 5100 B  | hub, channels, outbox                                                                                                       |
+| `kit-queue` (server)             | 7705 B  | 8300 B  | definition, worker, recurring jobs, memory                                                                                  |
+| `kit-queue/postgres` (server)    | 2577 B  | 2800 B  | Postgres repository and driver                                                                                              |
+| `kit-mail` (server)              | 5700 B  | 6200 B  | providers, templates, layout, suppression                                                                                   |
+| `kit-mail/queue` (server)        | 1996 B  | 2200 B  | `Mailer` on top of the queue (attachments and per-recipient context: +211 B; budget raised from 2000 to 2200)               |
+| `kit-workflow` (server)          | 11061 B | 11400 B | engine, reducer, declaration, signals, typed requests, agent outputs, in-memory storage (kit-ai and kit-tools are external) |
+| `kit-workflow/postgres` (server) | 1000 B  | 1200 B  | Postgres storage                                                                                                            |
+| `kit-workflow/queue` (server)    | 847 B   | 1000 B  | one job per step on top of the queue                                                                                        |
 
-Método: `scripts/measure-size.ts` empacota o `dist/` de cada pacote com `Bun.build` (minify, alvo `browser` ou `bun`) e comprime com gzip. Os pacotes de navegador também falham se o bundle contiver identificadores só de servidor.
+Method: `scripts/measure-size.ts` bundles each package's `dist/` with `Bun.build` (minify, `browser` or `bun` target) and compresses it with gzip. Browser packages also fail if the bundle contains server-only identifiers.
 
-## Hub de tempo real: entrega para N sockets
+## Realtime hub: delivery to N sockets
 
-Cenário: 2000 sockets WebSocket de verdade, abertos por 4 processos geradores de carga, assinando o mesmo canal; o servidor recebe o evento no outbox e entrega a todos. Comparamos duas formas de entregar, as duas no mesmo servidor `Bun.serve`:
+Scenario: 2000 real WebSocket sockets, opened by 4 load-generator processes, subscribed to the same channel; the server receives the event in the outbox and delivers it to all of them. We compare two ways of delivering, both on the same `Bun.serve` server:
 
-- **naive**: laço sobre os sockets, `JSON.stringify` e `send` por socket (a forma comum).
-- **hub**: o quadro é serializado uma vez e publicado com `server.publish` (pub/sub nativo do Bun), com anel de retomada por canal.
+- **naive**: a loop over the sockets, with `JSON.stringify` and `send` per socket (the common approach).
+- **hub**: the frame is serialized once and published with `server.publish` (Bun's native pub/sub), with a resume ring per channel.
 
-| Modo  | Sockets | Eventos      | Entregas/s | Custo de servidor por evento | p50     | p99     | Memória por socket |
-| ----- | ------- | ------------ | ---------- | ---------------------------- | ------- | ------- | ------------------ |
-| naive | 2000    | 500 (rajada) | 113.590    | 17.584 µs                    | 9,6 ms  | 22,1 ms | 4,4 KB             |
-| hub   | 2000    | 500 (rajada) | 1.519.460  | 26,2 µs                      | 13,3 ms | 27,6 ms | 7,3 KB             |
-| naive | 2000    | 200 a 50/s   | 52.208     | 18.196 µs                    | 9,1 ms  | 21,8 ms | 4,4 KB             |
-| hub   | 2000    | 200 a 50/s   | 55.574     | 113,7 µs                     | 8,6 ms  | 20,4 ms | 7,5 KB             |
+| Mode  | Sockets | Events      | Deliveries/s | Server cost per event | p50     | p99     | Memory per socket |
+| ----- | ------- | ----------- | ------------ | --------------------- | ------- | ------- | ----------------- |
+| naive | 2000    | 500 (burst) | 113,590      | 17,584 µs             | 9.6 ms  | 22.1 ms | 4.4 KB            |
+| hub   | 2000    | 500 (burst) | 1,519,460    | 26.2 µs               | 13.3 ms | 27.6 ms | 7.3 KB            |
+| naive | 2000    | 200 at 50/s | 52,208       | 18,196 µs             | 9.1 ms  | 21.8 ms | 4.4 KB            |
+| hub   | 2000    | 200 at 50/s | 55,574       | 113.7 µs              | 8.6 ms  | 20.4 ms | 7.5 KB            |
 
-Leitura honesta:
+Honest reading:
 
-- **Vazão e custo de servidor:** o hub entrega 13,4 vezes mais por segundo em rajada e gasta cerca de 550 vezes menos CPU de servidor por evento (35,6 µs contra 19,6 ms). Em ritmo de 50 eventos por segundo as duas formas alcançam a mesma vazão (o limitante é a taxa do gerador), mas o servidor naive gasta cerca de 140 vezes mais CPU para isso, e esse é o custo que cresce com o número de sockets.
-- **Latência p50 e p99:** ficam em milissegundos de um dígito a dezenas, limitadas pelos 4 geradores de carga na mesma máquina (eles competem pelas mesmas threads). Em rajada o hub tem p99 maior porque entrega 13 vezes mais mensagens no mesmo intervalo; o número de latência não mede o servidor, e sim a fila de leitura dos geradores. Não usamos a latência para vender o hub; vendemos CPU de servidor e vazão.
-- **Memória por socket:** o hub custa mais (cerca de 7,3 KB contra 4,4 KB) porque cada socket mantém assinatura nativa de canal e do tópico de batimento. É o preço da entrega em uma publicação, e está documentado, não escondido. Com 100 mil sockets seriam cerca de 730 MB contra 440 MB.
-- Linhas de 20 sockets existem para mostrar que o hub não piora o caso pequeno (p99 de 1,3 ms contra 2,0 ms); a memória por socket nessas linhas é dominada por custo fixo do processo e não é comparável.
+- **Throughput and server cost:** the hub delivers 13.4 times more per second in a burst and spends about 550 times less server CPU per event (35.6 µs versus 19.6 ms). At 50 events per second both approaches reach the same throughput (the limit is the generator's rate), but the naive server spends about 140 times more CPU to do it, and that is the cost that grows with the number of sockets.
+- **p50 and p99 latency:** they stay between single-digit and tens of milliseconds, limited by the 4 load generators on the same machine (they compete for the same threads). In a burst the hub has a higher p99 because it delivers 13 times more messages in the same interval; the latency number does not measure the server, it measures the generators' read queue. We do not use latency to sell the hub; we sell server CPU and throughput.
+- **Memory per socket:** the hub costs more (about 7.3 KB versus 4.4 KB) because each socket keeps a native subscription to the channel and to the heartbeat topic. That is the price of delivering with a single publish, and it is documented, not hidden. With 100 thousand sockets that would be about 730 MB versus 440 MB.
+- The 20-socket rows exist to show that the hub does not make the small case worse (p99 of 1.3 ms versus 2.0 ms); memory per socket in those rows is dominated by the fixed cost of the process and is not comparable.
 
-Método: `scripts/bench.ts` sobe `scripts/bench/hub-server.ts` no modo `naive` ou `hub`, abre os sockets com `scripts/bench/hub-load.ts` em 4 processos, dispara os eventos pelo endpoint `/burst` e coleta `/stats`. Cada cenário roda 3 vezes e vale a mediana. A latência é medida no gerador: horário de recebimento menos o `sentAt` que o servidor carimbou no quadro (mesma máquina, mesmo relógio).
+Method: `scripts/bench.ts` starts `scripts/bench/hub-server.ts` in `naive` or `hub` mode, opens the sockets with `scripts/bench/hub-load.ts` in 4 processes, fires the events through the `/burst` endpoint and collects `/stats`. Each scenario runs 3 times and the median counts. Latency is measured in the generator: receive time minus the `sentAt` the server stamped on the frame (same machine, same clock).
 
-## IA: sobrecarga do laço de ferramentas
+## AI: tool loop overhead
 
-Provedor falso e livro de custo em memória de tempo constante; mede só o que o kit adiciona.
+A fake provider and an in-memory cost ledger with constant time; it measures only what the kit adds.
 
-| Operação                                                                | Custo                                                 |
-| ----------------------------------------------------------------------- | ----------------------------------------------------- |
-| Validar entrada de ferramenta (`isValid`, sem alocação)                 | 0,09 µs                                               |
-| Validar explicando o erro (`checkSchema`)                               | 0,36 µs                                               |
-| Estimar custo (aritmética inteira)                                      | 0,004 µs (a versão direta, com texto, custava 1,6 µs) |
-| Sobrecarga do laço numa resposta simples                                | 0,61 µs                                               |
-| Sobrecarga por passo de ferramenta                                      | 1,09 µs                                               |
-| `runTool` completo (acesso, entrada, execução, saída)                   | 0,41 µs                                               |
-| Resposta completa (`answer`: defesas, reserva, laço, acerto, validação) | 7,0 µs                                                |
+| Operation                                                                   | Cost                                                  |
+| --------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Validate tool input (`isValid`, no allocation)                              | 0.09 µs                                               |
+| Validate and explain the error (`checkSchema`)                              | 0.36 µs                                               |
+| Estimate cost (integer arithmetic)                                          | 0.004 µs (the direct, text-based version cost 1.6 µs) |
+| Loop overhead on a simple answer                                            | 0.61 µs                                               |
+| Overhead per tool step                                                      | 1.09 µs                                               |
+| Full `runTool` (access, input, execution, output)                           | 0.41 µs                                               |
+| Full answer (`answer`: defenses, reservation, loop, settlement, validation) | 7.0 µs                                                |
 
-Para comparação, uma chamada de modelo leva centenas de milissegundos: a sobrecarga do kit é menos de 0,001% dela. O orçamento existe para que o kit nunca vire o gargalo e para pegar regressão.
+For comparison, a model call takes hundreds of milliseconds: the kit's overhead is less than 0.001% of it. The budget exists so the kit never becomes the bottleneck and to catch regressions.
 
-Método: `scripts/bench/ai.ts` aquece o JIT, repete cada operação muitas vezes com `performance.now()` e reporta a média por chamada.
+Method: `scripts/bench/ai.ts` warms up the JIT, repeats each operation many times with `performance.now()` and reports the average per call.
 
-## Rodada 0.2.0 (correção das 18 lacunas da adoção)
+## Round 0.2.0 (fix for the 18 adoption gaps)
 
-Antes e depois no mesmo computador, com carga de fundo alheia (contêineres de outro projeto ligados, carga média cerca de 4). Fila (`bench:queue`): 1 worker 1.357 para 1.650 jobs/s, 4 workers 4.148 para 4.468, 16 workers 5.564 para 5.140 (variação de execução com o Postgres dividindo os 12 núcleos; p99 igual ou menor). Hub (`bench`): rajada de 2000 sockets 1.366.715 para 1.519.460 entregas/s, p99 31,4 para 27,6 ms; 50 eventos/s sem diferença; 20 sockets p99 menor. IA (`answer` completo, tempo constante): 6,3 a 6,7 µs na base anterior contra 6,8 a 7,5 µs depois (3 execuções de cada lado, mesma carga), acréscimo de cerca de 8%, abaixo do limite de 20% da rotina, vindo do `lockVersion` e do tipo genérico do histórico no caminho de montagem; a linha de 7,0 µs acima é a medida dessa rodada.
+Before and after on the same computer, with unrelated background load (containers from another project running, load average around 4). Queue (`bench:queue`): 1 worker 1,357 to 1,650 jobs/s, 4 workers 4,148 to 4,468, 16 workers 5,564 to 5,140 (run-to-run variation, with Postgres sharing the 12 cores; p99 equal or lower). Hub (`bench`): a burst on 2000 sockets 1,366,715 to 1,519,460 deliveries/s, p99 31.4 to 27.6 ms; 50 events/s no difference; 20 sockets lower p99. AI (full `answer`, constant time): 6.3 to 6.7 µs on the previous base versus 6.8 to 7.5 µs after (3 runs on each side, same load), an increase of about 8%, below the routine's 20% limit, coming from `lockVersion` and the generic history type on the assembly path; the 7.0 µs row above is the measurement from this round.
 
-## Como reproduzir
+## How to reproduce
 
 ```
 bun install
@@ -78,27 +78,27 @@ bunx tsc -b && bun run size
 bun run bench
 ```
 
-Os números de tamanho são determinísticos; os de benchmark variam alguns por cento entre execuções e por isso valem a mediana de 3.
+The size numbers are deterministic; the benchmark numbers vary by a few percent between runs, which is why the median of 3 counts.
 
-## Fila: vazão e latência de enfileirar até começar
+## Queue: throughput and latency from enqueue to start
 
-`bun run bench:queue` (`scripts/bench/queue.ts`), mediana de 3 execuções, mesma máquina das outras medidas, Postgres 17.11 num contêiner descartável (`postgres:17-alpine`, configuração padrão exceto `max_connections=500`, disco local, `synchronous_commit` ligado). O contêiner é removido ao fim e só roda com o computador parado. Valores brutos em `docs/bench-queue-latest.json`.
+`bun run bench:queue` (`scripts/bench/queue.ts`), median of 3 runs, same machine as the other measurements, Postgres 17.11 in a disposable container (`postgres:17-alpine`, default configuration except `max_connections=500`, local disk, `synchronous_commit` on). The container is removed at the end and only runs while the computer is idle. Raw values in `docs/bench-queue-latest.json`.
 
-| Processos worker | Slots por worker | Jobs por segundo (reivindicar e concluir) | Latência p50 | Latência p99 |
-| ---------------- | ---------------- | ----------------------------------------- | ------------ | ------------ |
-| 1                | 8                | 1.650                                     | 3 ms         | 6 ms         |
-| 4                | 8                | 4.468                                     | 3 ms         | 5 ms         |
-| 16               | 8                | 5.140                                     | 3 ms         | 9 ms         |
+| Worker processes | Slots per worker | Jobs per second (claim and complete) | p50 latency | p99 latency |
+| ---------------- | ---------------- | ------------------------------------ | ----------- | ----------- |
+| 1                | 8                | 1,650                                | 3 ms        | 6 ms        |
+| 4                | 8                | 4,468                                | 3 ms        | 5 ms        |
+| 16               | 8                | 5,140                                | 3 ms        | 9 ms        |
 
-Método:
+Method:
 
-- **Vazão:** 20.000 jobs de um handler vazio são inseridos de uma vez, liberados 3 segundos depois (todos os workers já estão de pé e ociosos), e cada processo worker (`bun`, um `createWorker` com um pool próprio) drena. O resultado é `20000 / (último finished_at - run_at)`, lido do banco, então o relógio é o do Postgres. Cada job custa um comando de reivindicação (compartilhado por até 8 jobs) e um comando de conclusão.
-- **Latência:** com os workers ociosos e acordados só pelo `NOTIFY` (o poll fica em 1 s), um produtor insere 200 jobs por segundo por 8 segundos, um `enqueueJob` por job; o handler registra `Date.now() - t`, onde `t` é tirado imediatamente antes do `INSERT`. Mesma máquina, mesmo relógio. Todas as 1.600 amostras de cada execução precisam chegar (a medição falha se faltar alguma).
-- **Um comando por reivindicação:** provado por teste (`postgres.test.ts` conta as idas ao banco: enfileirar, reivindicar um lote inteiro, renovar a lease de todos os jobs em andamento e concluir custam uma cada).
+- **Throughput:** 20,000 jobs with an empty handler are inserted at once and released 3 seconds later (all workers are already up and idle), and each worker process (`bun`, one `createWorker` with its own pool) drains them. The result is `20000 / (last finished_at - run_at)`, read from the database, so the clock is Postgres's. Each job costs one claim command (shared by up to 8 jobs) and one completion command.
+- **Latency:** with the workers idle and woken only by `NOTIFY` (polling is at 1 s), a producer inserts 200 jobs per second for 8 seconds, one `enqueueJob` per job; the handler records `Date.now() - t`, where `t` is taken immediately before the `INSERT`. Same machine, same clock. All 1,600 samples of each run must arrive (the measurement fails if any is missing).
+- **One command per claim:** proven by a test (`postgres.test.ts` counts the database round trips: enqueueing, claiming a whole batch, renewing the lease of all in-flight jobs and completing each cost one).
 
-Leitura honesta:
+Honest reading:
 
-- A vazão cresce quase linear de 1 para 4 processos (3,1 vezes) e achata em 16 (4,1 vezes): o gargalo passa a ser o próprio Postgres e os 12 núcleos da máquina, que também hospedam o contêiner e os 16 processos. O teto é de uma instância Postgres numa máquina; para mais, o caminho é mais núcleos de banco, não mais workers.
-- O custo dominante por job é o comando de conclusão (uma ida ao banco por job). Agrupar conclusões em um comando é a próxima otimização conhecida; fica registrada aqui e só entra com a medida que a justifique.
-- A latência de p50 de 3 ms é o `NOTIFY` mais um `UPDATE ... RETURNING` na mesma máquina; em rede de verdade soma a ida e volta. O p99 de 9 a 10 ms vem de o gerador de carga, o banco e os workers dividirem os mesmos núcleos.
-- Sem comparação com uma fila de outro produto: o ponto aqui é ter o número, o método e um orçamento contra regressão, e provar que a reivindicação não passa de uma ida ao banco.
+- Throughput grows almost linearly from 1 to 4 processes (3.1 times) and flattens at 16 (4.1 times): the bottleneck becomes Postgres itself and the machine's 12 cores, which also host the container and the 16 processes. The ceiling is one Postgres instance on one machine; for more, the path is more database cores, not more workers.
+- The dominant cost per job is the completion command (one database round trip per job). Batching completions into one command is the next known optimization; it is recorded here and will only land with a measurement that justifies it.
+- The 3 ms p50 latency is the `NOTIFY` plus an `UPDATE ... RETURNING` on the same machine; on a real network the round trip adds to it. The p99 of 9 to 10 ms comes from the load generator, the database and the workers sharing the same cores.
+- No comparison with another vendor's queue: the point here is to have the number, the method and a budget against regressions, and to prove that claiming never takes more than one database round trip.

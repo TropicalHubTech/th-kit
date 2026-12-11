@@ -4,31 +4,31 @@
 
 # @tropicalhub/kit-workflow
 
-Fluxo agêntico declarativo: etapas em ordem fixa (`agent`, `action`, `gate`, `check`), estado sempre reconstruído por um reducer puro sobre um log de eventos append-only, portões humanos que pausam sem custo, orçamento por execução e por etapa, retry limitado que termina em intervenção humana com o estado preservado, sinais externos idempotentes, `EventStore` em memória e em Postgres, execução em segundo plano pela fila e suítes de conformidade. Não conhece domínio algum: o que é ticket, cliente ou ERP fica em quem consome.
+A declarative agentic workflow: stages in a fixed order (`agent`, `action`, `gate`, `check`), state always rebuilt by a pure reducer over an append-only event log, human gates that pause at no cost, a budget per run and per stage, bounded retries that end in human intervention with the state preserved, idempotent external signals, an in-memory and a Postgres `EventStore`, background execution through the queue and conformance suites. It knows no domain: what a ticket, a customer or an ERP is stays with the consumer.
 
-## Declarar um fluxo
+## Declaring a workflow
 
 ```ts
 const flow = defineWorkflow<Request>({
   key: "note_flow",
-  policy: { maxStageAttempts: 2, budgets: { runUsdMicros: 50_000 } }, // padrão; `policy: (state) => ...` no motor resolve por execução
+  policy: { maxStageAttempts: 2, budgets: { runUsdMicros: 50_000 } }, // default; `policy: (state) => ...` on the engine resolves it per run
   stages: [
     agentStage({
       name: "draft",
       system: "Write a short note.",
-      input: { schema: parseInput, build: ({ state, context }) => ({ topic: state.input.topic }) }, // o modelo vê SÓ o que build devolve
+      input: { schema: parseInput, build: ({ state, context }) => ({ topic: state.input.topic }) }, // the model sees ONLY what build returns
       output: { schema: parseOutput, jsonSchema },
-      checks: (output) => violations, // Violation[] reprova a tentativa e alimenta a próxima (state.lastViolations)
-      enrich: async (output) => ({ output }), // passo determinístico depois da saída válida; NÃO fica atrás de portão
-      tools: [lookup], // kit-tools; o laço do kit-ai roda cada chamada e o log guarda uma por uma
+      checks: (output) => violations, // a Violation[] fails the attempt and feeds the next one (state.lastViolations)
+      enrich: async (output) => ({ output }), // deterministic step after a valid output; NOT behind a gate
+      tools: [lookup], // kit-tools; the kit-ai loop runs each call and the log records them one by one
     }),
     gateStage({
       name: "review",
-      reviews: "draft", // saída aprovada (ou editada) vai para state.approved.review
+      reviews: "draft", // the approved (or edited) output goes to state.approved.review
       decisions: {
         approve: { to: "continue" },
-        edit: { to: "continue" }, // `validate` confere a saída editada
-        request_changes: { goto: "draft", feedback: "instruction" }, // limpa as saídas do trecho e guarda a instrução em state.feedback.draft
+        edit: { to: "continue" }, // `validate` checks the edited output
+        request_changes: { goto: "draft", feedback: "instruction" }, // clears the outputs of the span and keeps the instruction in state.feedback.draft
         reject: { discard: true },
       },
     }),
@@ -51,44 +51,44 @@ const engine = createWorkflowEngine({
   provider,
   models: "vendor/model",
 });
-await engine.start({ runId: "r1", input: { topic: "x" } }); // roda até a primeira pausa
+await engine.start({ runId: "r1", input: { topic: "x" } }); // runs until the first pause
 await engine.decide("r1", "review", { decision: "approve", decidedBy: "ana" });
 ```
 
-## Pedidos e decisões tipados
+## Typed requests and decisions
 
-Cada portão pode declarar o **pedido** (`request: { schema, build }`: o que a pessoa vê, validado e guardado no `gate_opened`) e a **decisão** (`decision: (valor, pedido) => Decision`: união discriminada validada contra o pedido). As decisões que o portão aceita são as chaves de `decisions` (`approve`, `edit`, `choose`, `reject`, qualquer nome); o log guarda pedido e decisão. O kit traz três tipos prontos, sem vocabulário de domínio:
+Each gate can declare the **request** (`request: { schema, build }`: what the person sees, validated and stored in `gate_opened`) and the **decision** (`decision: (value, request) => Decision`: a discriminated union validated against the request). The decisions the gate accepts are the keys of `decisions` (`approve`, `edit`, `choose`, `reject`, any name); the log keeps both request and decision. The kit ships three ready-made types, with no domain vocabulary:
 
-- `messagePreviewGate`: texto exato que sairá, com `approve`, `edit` (texto substituto, validado por `validateEdit`), `request_changes` (volta com a instrução) e `reject`.
-- `choiceGate`: 2 ou 3 opções com consequências, exatamente uma `recommended`, seleção simples ou `multiple`; `choose` valida os ids contra o pedido.
-- `criticalActionGate`: `whatItDoes`, `impact`, `rationale`, `ifRejected` e `recommendation {verdict, reason}`. Com `requireRecommendation`, um pedido cuja recomendação não é aprovar **não abre o portão**: o motor registra `gate_bypassed` com o motivo e segue por `onNotRecommended` (volta a uma etapa anterior ou encerra; nunca adiante).
+- `messagePreviewGate`: the exact text that will go out, with `approve`, `edit` (replacement text, validated by `validateEdit`), `request_changes` (goes back with the instruction) and `reject`.
+- `choiceGate`: 2 or 3 options with consequences, exactly one `recommended`, single selection or `multiple`; `choose` validates the ids against the request.
+- `criticalActionGate`: `whatItDoes`, `impact`, `rationale`, `ifRejected` and `recommendation {verdict, reason}`. With `requireRecommendation`, a request whose recommendation is not to approve **does not open the gate**: the engine records `gate_bypassed` with the reason and continues through `onNotRecommended` (goes back to an earlier stage or ends; never forward).
 
-## Saídas de uma etapa de agente
+## Outcomes of an agent stage
 
-Com `outcomes`, o agente responde `{ outcome: "resolved", output }`, `{ outcome: "needs_decision", request }` (pedido tipado; o run fica em `waiting_decision` até `engine.answer`, e a etapa roda de novo com a resposta em `state.answers`) ou `{ outcome: "blocked_external", question, evidence, attempted }` (vai para a fila de intervenção com a pergunta e o que foi tentado, sem nova tentativa). Esgotar as tentativas também vai para a fila, com `intervention.cause` e `intervention.history` (as tentativas feitas). Um `needs_decision` que não recomenda aprovar (`requireRecommendation`) é recusado como tentativa, com a regra `not_recommended`.
+With `outcomes`, the agent answers `{ outcome: "resolved", output }`, `{ outcome: "needs_decision", request }` (a typed request; the run stays in `waiting_decision` until `engine.answer`, and the stage runs again with the answer in `state.answers`) or `{ outcome: "blocked_external", question, evidence, attempted }` (goes to the intervention queue with the question and what was tried, with no new attempt). Exhausting the attempts also goes to the queue, with `intervention.cause` and `intervention.history` (the attempts made). A `needs_decision` that does not recommend approving (`requireRecommendation`) is refused as an attempt, with the rule `not_recommended`.
 
-## Regras que o motor garante (a suíte de conformidade prova)
+## Rules the engine guarantees (the conformance suite proves them)
 
-- **Ordem fixa.** Nenhum modelo escolhe, pula ou reordena etapa. As únicas voltas são as declaradas nos portões (`goto`) e nos sinais (`reopen`, `invalidate`), e só para trás.
-- **Ação só com aprovação.** Duas camadas: o reducer recusa `stage_started`, `action_executed` e `stage_completed` de uma ação sem a aprovação do portão `requires` (`ApprovalRequiredError`), e o executor relê o log e confere de novo (`engine.executeAction`). A ação roda uma vez por aprovação: o resultado vai ao log antes de a etapa concluir, e a retomada o reaproveita.
-- **Pacote de entrada isolado.** `build` monta, `schema` confere (um campo fora da lista reprova a tentativa com `input_error`, antes de chamar o modelo) e o modelo recebe só o resultado do `parse`.
-- **Portão pausa sem custo** e a retomada vem do log, em qualquer processo.
-- **Dinheiro em micro-dólares inteiros** (como o kit-ai). Preço pela tabela do `createPricing` do kit-ai; cada chamada vira um `model_called` com modelo, tokens e custo. Orçamento: confere o gasto do log antes de cada chamada (`gasto >= limite + extra`) e pausa em `paused_budget`; `resume` exige extra suficiente. `ledger` (opcional) é uma segunda trava: cada chamada reserva e acerta no `CostLedger`; recusa pausa com `scope: "ledger"`.
-- **Retry limitado:** falha de modelo, saída inválida, entrada recusada ou check reprovado é uma tentativa da mesma etapa; esgotadas (`maxStageAttempts`) vem `intervention_requested`. `maxReworkRounds` limita as voltas de um portão.
-- **Sinais:** `engine.signal(runId, { name, key, payload })` grava `signal_received`. Mesmo `name` e `key` valem uma vez (webhook repetido), com ou sem corrida. O efeito vem da declaração: `attach` (o contexto entra em `context.context` da próxima etapa agent e é consumido quando ela termina), `reopen` (volta a uma etapa agent ou check, limpa saídas e revoga portões do trecho), `invalidate` (revoga a aprovação do portão e o devolve a ele). Sinal nunca avança, nunca pula etapa e nunca desfaz ação já executada (nesse caso só fica no log). Depois de `done` ou `discarded` o sinal só é registrado.
-- **Versão do run:** o `version` do `start` fica no run. `engine.changeVersion(runId, { version, by, inputPatch })` grava `version_changed` (versão antiga, nova, quem pediu) e faz merge raso de `inputPatch` no input, validado pelo `input` do workflow antes de gravar. Só vale com o run pausado (`waiting_gate`, `waiting_decision`, `paused_budget`, `needs_intervention`); com passo possivelmente em curso (`running`) ou terminado, `VersionChangeNotAllowedError`. Nunca executa passo.
-- **Dono da execução:** `state.owner` (`string | null`, `null` ao começar) só muda pelo evento `owner_changed` (`from`, `to`, `by`), aceito em qualquer status e etapa (inclusive `done` e `discarded`) e que nunca mexe em etapa, status nem aprovações. `engine.assign(runId, { to, by, expectedOwner? })` grava o evento: `to: null` solta o dono; `to` igual ao dono atual não grava nada; `expectedOwner` diferente do dono atual lança `OwnerConflictError` (`owner_conflict`, com `currentOwner`) sem gravar (reivindicar é `expectedOwner: null`, e só uma de duas reivindicações simultâneas vence). Repete até 3 vezes em `ConcurrencyError`, relendo o dono. Nunca executa nem enfileira passo.
-- **Observação:** `engine.subscribe(listener)` recebe cada evento logo depois de gravado (para publicar em canal em tempo real); um ouvinte que lança nunca derruba a execução.
+- **Fixed order.** No model chooses, skips or reorders a stage. The only jumps back are the ones declared in gates (`goto`) and signals (`reopen`, `invalidate`), and only backwards.
+- **Action only with approval.** Two layers: the reducer refuses `stage_started`, `action_executed` and `stage_completed` of an action without the approval of the `requires` gate (`ApprovalRequiredError`), and the executor rereads the log and checks again (`engine.executeAction`). The action runs once per approval: the result goes to the log before the stage completes, and resuming reuses it.
+- **Isolated input package.** `build` assembles, `schema` checks (a field outside the list fails the attempt with `input_error`, before calling the model) and the model receives only the result of `parse`.
+- **A gate pauses at no cost** and resuming comes from the log, in any process.
+- **Money in integer micro-dollars** (like kit-ai). Price from the `createPricing` table of kit-ai; each call becomes a `model_called` with model, tokens and cost. Budget: checks the spend in the log before each call (`spend >= limit + extra`) and pauses in `paused_budget`; `resume` requires enough extra. `ledger` (optional) is a second lock: each call reserves and settles in the `CostLedger`; a refusal pauses with `scope: "ledger"`.
+- **Bounded retry:** a model failure, invalid output, refused input or failed check is one attempt of the same stage; once exhausted (`maxStageAttempts`) comes `intervention_requested`. `maxReworkRounds` limits a gate's loops back.
+- **Signals:** `engine.signal(runId, { name, key, payload })` writes `signal_received`. The same `name` and `key` count once (a repeated webhook), with or without a race. The effect comes from the declaration: `attach` (the context enters `context.context` of the next agent stage and is consumed when it finishes), `reopen` (goes back to an agent or check stage, clears outputs and revokes the gates of the span), `invalidate` (revokes the gate's approval and returns to it). A signal never advances, never skips a stage and never undoes an action already executed (in that case it only stays in the log). After `done` or `discarded` the signal is only recorded.
+- **Run version:** the `version` given to `start` stays on the run. `engine.changeVersion(runId, { version, by, inputPatch })` writes `version_changed` (old version, new version, who asked) and shallow-merges `inputPatch` into the input, validated by the workflow's `input` before writing. Only valid while the run is paused (`waiting_gate`, `waiting_decision`, `paused_budget`, `needs_intervention`); with a step possibly in progress (`running`) or finished, `VersionChangeNotAllowedError`. It never executes a step.
+- **Run owner:** `state.owner` (`string | null`, `null` at the start) only changes through the `owner_changed` event (`from`, `to`, `by`), accepted in any status and stage (including `done` and `discarded`) and which never touches stage, status or approvals. `engine.assign(runId, { to, by, expectedOwner? })` writes the event: `to: null` releases the owner; a `to` equal to the current owner writes nothing; an `expectedOwner` different from the current owner throws `OwnerConflictError` (`owner_conflict`, with `currentOwner`) without writing (claiming is `expectedOwner: null`, and only one of two simultaneous claims wins). It retries up to 3 times on `ConcurrencyError`, rereading the owner. It never executes or enqueues a step.
+- **Observation:** `engine.subscribe(listener)` receives each event right after it is written (to publish on a realtime channel); a listener that throws never brings the run down.
 
-## Armazenamento
+## Storage
 
-`createMemoryEventStore()` para teste e desenvolvimento. `createPostgresEventStore(fromBunSql(sql))` (`@tropicalhub/kit-workflow/postgres`) com `migrateWorkflowEvents(db)` no boot (SQL idempotente em `sql/workflow-events.sql`): a gravação é um único comando que só insere se a ponta do log for exatamente `expectedLastSeq` (sem buraco), a chave `(run_id, seq)` barra o escritor que corre junto (SQLSTATE 23505 em `errno`) e gatilhos recusam UPDATE, DELETE e TRUNCATE. Concorrência otimista: `ConcurrencyError`.
+`createMemoryEventStore()` for tests and development. `createPostgresEventStore(fromBunSql(sql))` (`@tropicalhub/kit-workflow/postgres`) with `migrateWorkflowEvents(db)` at boot (idempotent SQL in `sql/workflow-events.sql`): the write is a single command that only inserts if the tail of the log is exactly `expectedLastSeq` (no gap), the `(run_id, seq)` key blocks a concurrent writer (SQLSTATE 23505 in `errno`) and triggers refuse UPDATE, DELETE and TRUNCATE. Optimistic concurrency: `ConcurrencyError`.
 
-## Em segundo plano (`@tropicalhub/kit-workflow/queue`)
+## In the background (`@tropicalhub/kit-workflow/queue`)
 
-Crie o motor com `autoAdvance: false` e use `createWorkflowQueue({ engine, store })`: um job por passo (`workflow.<key>.step`), `start`, `decide`, `resume` e `deliverSignal` gravam o evento e enfileiram o próximo passo; run pausada não ocupa job. `attempts: 1` por padrão (um passo pode pagar uma chamada de modelo); uma run cujo job morreu volta com `queue.resume`.
+Create the engine with `autoAdvance: false` and use `createWorkflowQueue({ engine, store })`: one job per step (`workflow.<key>.step`); `start`, `decide`, `resume` and `deliverSignal` write the event and enqueue the next step; a paused run does not occupy a job. `attempts: 1` by default (a step may pay for a model call); a run whose job died comes back with `queue.resume`.
 
-## Testar
+## Testing
 
 ```ts
 import {
@@ -96,14 +96,14 @@ import {
   runWorkflowConformance,
 } from "@tropicalhub/kit-workflow/testing";
 runEventStoreConformance("my store", async () => ({ store: myStore }));
-runWorkflowConformance("my store", async () => ({ store: myStore })); // o motor sobre o seu armazenamento, num fluxo de referência
+runWorkflowConformance("my store", async () => ({ store: myStore })); // the engine on your storage, in a reference workflow
 ```
 
-`createFakeProvider` (do kit-ai) é o modelo falso; `createMemoryEventStore` é o armazenamento falso. Teste as regras do SEU fluxo (que ação fica atrás de qual portão) com o motor e os fakes; as garantias do motor já estão na conformidade.
+`createFakeProvider` (from kit-ai) is the fake model; `createMemoryEventStore` is the fake storage. Test the rules of YOUR workflow (which action sits behind which gate) with the engine and the fakes; the engine's guarantees are already covered by the conformance suite.
 
-Erros dizem o conserto e levam `code` estável (`approval_required`, `gate_not_open`, `decision_not_allowed`, `decision_invalid`, `budget_still_exceeded`, `concurrency_conflict`, `unknown_signal`, ...). Núcleo sem dependência além do kit-ai e do kit-tools; validação de esquema é função `parse` ou objeto com `parse` (zod serve por cima, no consumidor).
+Errors tell you the fix and carry a stable `code` (`approval_required`, `gate_not_open`, `decision_not_allowed`, `decision_invalid`, `budget_still_exceeded`, `concurrency_conflict`, `unknown_signal`, ...). The core has no dependency beyond kit-ai and kit-tools; schema validation is a `parse` function or an object with `parse` (zod works on top, in the consumer).
 
-## Referência das exportações
+## Exports reference
 
 <!-- exports:start (generated by `bun run docs:agents`, do not edit) -->
 

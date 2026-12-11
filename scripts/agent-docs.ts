@@ -168,7 +168,7 @@ function withExports(agentsMarkdown: string, reference: string): string {
       new RegExp(`${START.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[\\s\\S]*?${END}`),
       () => block,
     );
-  return `${agentsMarkdown.trimEnd()}\n\n## Referência das exportações\n\n${block}\n`;
+  return `${agentsMarkdown.trimEnd()}\n\n## Exports reference\n\n${block}\n`;
 }
 
 export function buildAgentDocs(root: string): Map<string, string> {
@@ -177,7 +177,7 @@ export function buildAgentDocs(root: string): Map<string, string> {
   const full: string[] = [];
   const index: string[] = [];
   const rootAgents = read(join(root, "AGENTS.md"));
-  full.push(`# th-kit (referência completa para agentes)\n\n${rootAgents.trim()}`);
+  full.push(`# th-kit (full reference for agents)\n\n${rootAgents.trim()}`);
   for (const pkg of packages) {
     const agentsPath = join(pkg.dir, "AGENTS.md");
     if (!existsSync(agentsPath))
@@ -189,7 +189,7 @@ export function buildAgentDocs(root: string): Map<string, string> {
     files.set(`${relative}/AGENTS.md`, agents);
     files.set(
       `${relative}/llms.txt`,
-      `# ${pkg.name}\n\n> ${pkg.description}\n\nVersão ${pkg.version}. Guia completo: AGENTS.md (neste pacote). Tudo concatenado: llms-full.txt.\n`,
+      `# ${pkg.name}\n\n> ${pkg.description}\n\nVersion ${pkg.version}. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.\n`,
     );
     files.set(
       `${relative}/llms-full.txt`,
@@ -216,7 +216,7 @@ export function buildAgentDocs(root: string): Map<string, string> {
       );
   files.set(
     "llms.txt",
-    `# th-kit\n\n> Bases declarativas da Tropical Hub em Bun puro: fila de jobs sobre Postgres, e-mail com modelos declarados, IA com ferramentas e MCP, tempo real por WebSocket, SDK de cliente para web e celular. Pacotes \`@tropicalhub/*\`. Regras fixas: a feature é uma declaração; núcleo sem framework e sem dependência; fake obrigatória por provedor; serviço externo só no worker; erro de declaração diz o conserto.\n\n## Pacotes\n\n${index.join("\n")}\n\n## Documentação\n\n${docs.map((name) => `- [docs/${name}](docs/${name})`).join("\n")}\n- [Tudo concatenado](llms-full.txt)\n`,
+    `# th-kit\n\n> Declarative building blocks from Tropical Hub in plain Bun: a Postgres-backed job queue, mail with declared templates, AI with tools and MCP, realtime over WebSocket, and a client SDK for web and mobile. Packages \`@tropicalhub/*\`. Fixed rules: a feature is a declaration; core with no framework and no dependencies; a mandatory fake per provider; external services only in the worker; a declaration error tells you the fix.\n\n## Packages\n\n${index.join("\n")}\n\n## Documentation\n\n${docs.map((name) => `- [docs/${name}](docs/${name})`).join("\n")}\n- [Everything concatenated](llms-full.txt)\n`,
   );
   files.set("llms-full.txt", `${full.join("\n")}\n`);
   return files;

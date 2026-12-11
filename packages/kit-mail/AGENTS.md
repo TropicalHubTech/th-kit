@@ -1,8 +1,8 @@
 # @tropicalhub/kit-mail
 
-E-mail declarativo: interface de provedor com quatro drivers (HTTP compatível com Resend, e-mail transacional do HubSpot, encaminhador SMTP de desenvolvimento, fake em memória), `defineMailTemplate` com registro validado na subida, layout responsivo com estilos em linha e gêmeo em texto puro, lista de supressão, cabeçalhos de descadastro e um `Mailer` que enfileira o envio pelo `kit-queue`. Sem texto de produto: modelos, marca e idioma são de quem consome.
+Declarative mail: a provider interface with four drivers (Resend-compatible HTTP, HubSpot transactional email, a development SMTP forwarder, an in-memory fake), `defineMailTemplate` with a registry validated at startup, a responsive layout with inline styles and a plain-text twin, a suppression list, unsubscribe headers and a `Mailer` that enqueues sending through `kit-queue`. No product copy: templates, branding and language belong to the consumer.
 
-## Provedor
+## Provider
 
 ```ts
 interface MailProvider {
@@ -10,23 +10,23 @@ interface MailProvider {
   send(message: MailMessage): Promise<SendResult>;
 }
 // MailMessage: { to, from, subject, html, text, replyTo?, headers?, tags?, attachments?, idempotencyKey?, template? }
-// opcional: assertTemplates(keys), chamado pelo createMailer na subida
+// optional: assertTemplates(keys), called by createMailer at startup
 ```
 
-- `createResendProvider({ apiKey, baseUrl?, fetch?, timeoutMs? })`: `fetch` puro, qualquer API compatível com Resend. `idempotencyKey` vira o cabeçalho `idempotency-key`, `tags` viram `[{ name, value }]`.
-- `createHubspotTransactionalProvider({ accessToken, emailIds?, envelopeEmailId?, apiVersion?, sendIdNamespace?, omitFrom?, baseUrl?, fetch?, timeoutMs? })`: trocar `createResendProvider` por ele é a única mudança do app (modelos, fila, supressão e descadastro iguais). O HubSpot só envia e-mail transacional já publicado no portal: `emailIds` liga a chave do modelo ao id (as props viram `customProperties`, lidas como `{{ custom.nome }}`; o layout é o do HubSpot) e `envelopeEmailId` usa um e-mail único que imprime `{{ custom.subject }}` e o corpo do kit (`html` e `text`; conferir no portal se o corpo precisa de `|safe`). Modelo sem id: o `createMailer` recusa na subida. Props têm de ser planas (texto, número, booleano, data), senão `hubspot_prop_not_flat`. Anexo: erro permanente `hubspot_attachments_unsupported`. Vários destinatários viram um envio cada. `idempotencyKey` vira o `sendId` (UUID estável por chave e destinatário; a deduplicação do HubSpot é permanente por portal, então ambientes que dividem o portal usam `sendIdNamespace` distinto). `tags` e `headers` não existem no HubSpot; o link de descadastro vai em `{{ custom.unsubscribe_url }}`. `contactProperties` vai sempre vazio. Erros dizem o conserto (403 `MISSING_SCOPES`: escopo `transactional-email` e complemento de e-mail transacional; 401: token). O resultado do envio é assíncrono (`statusId` vira o `id`).
-- `createDevProvider({ smtp: "localhost:1025", outboxDir? })`: TCP do Bun, sem dependência, só aceita host de loopback; com `outboxDir` guarda `.html`, `.txt` e `.json` de cada mensagem. Sem nenhum dos dois falha na subida.
-- `createFakeMailProvider()`: guarda em `sent`, repete o resultado para a mesma chave de idempotência como um provedor real, `attempts` mostra cada chamada, `failNextWith` e `failAllWith` roteirizam falhas. A fake é obrigatória nos testes e nunca vai a ambiente publicado.
+- `createResendProvider({ apiKey, baseUrl?, fetch?, timeoutMs? })`: plain `fetch`, any Resend-compatible API. `idempotencyKey` becomes the `idempotency-key` header, `tags` become `[{ name, value }]`.
+- `createHubspotTransactionalProvider({ accessToken, emailIds?, envelopeEmailId?, apiVersion?, sendIdNamespace?, omitFrom?, baseUrl?, fetch?, timeoutMs? })`: swapping `createResendProvider` for it is the app's only change (templates, queue, suppression and unsubscribe stay the same). HubSpot only sends transactional email already published in the portal: `emailIds` maps the template key to the email id (props become `customProperties`, read as `{{ custom.name }}`; the layout is HubSpot's) and `envelopeEmailId` uses a single email that prints `{{ custom.subject }}` and the kit's body (`html` and `text`; check in the portal whether the body needs `|safe`). A template without an id: `createMailer` refuses it at startup. Props must be flat (text, number, boolean, date), otherwise `hubspot_prop_not_flat`. Attachments: permanent error `hubspot_attachments_unsupported`. Several recipients become one send each. `idempotencyKey` becomes the `sendId` (a UUID stable per key and recipient; HubSpot's deduplication is permanent per portal, so environments that share a portal use a distinct `sendIdNamespace`). `tags` and `headers` do not exist in HubSpot; the unsubscribe link goes in `{{ custom.unsubscribe_url }}`. `contactProperties` is always empty. Errors tell you the fix (403 `MISSING_SCOPES`: the `transactional-email` scope and the transactional email add-on; 401: token). The send result is asynchronous (`statusId` becomes the `id`).
+- `createDevProvider({ smtp: "localhost:1025", outboxDir? })`: Bun TCP, no dependency, only accepts a loopback host; with `outboxDir` it stores the `.html`, `.txt` and `.json` of each message. With neither, it fails at startup.
+- `createFakeMailProvider()`: stores in `sent`, repeats the result for the same idempotency key like a real provider, `attempts` shows each call, `failNextWith` and `failAllWith` script failures. The fake is mandatory in tests and never goes to a deployed environment.
 
-Erro de entrega é tipado: `MailDeliveryError` com `kind: "retryable" | "permanent"`, `status` e `retryAfterMs`. Rede, 408, 409, 425, 429 e 5xx são `retryable` (o `Retry-After` do provedor é respeitado, com teto de 1 hora); 4xx e chave inválida são `permanent`. A mensagem leva só um código e o status, nunca o corpo da resposta, que pode repetir o endereço.
+Delivery errors are typed: `MailDeliveryError` with `kind: "retryable" | "permanent"`, `status` and `retryAfterMs`. Network errors, 408, 409, 425, 429 and 5xx are `retryable` (the provider's `Retry-After` is respected, capped at 1 hour); 4xx and an invalid key are `permanent`. The message carries only a code and the status, never the response body, which may repeat the address.
 
-## Declarar um modelo
+## Declaring a template
 
 ```ts
 const receipt = defineMailTemplate<{ orderNumber: string; link: string }>({
   key: "receipt",
   subject: ({ orderNumber }) => `Receipt for ${orderNumber}`,
-  requiredProps: ["orderNumber", "link"], // faltou algum: recusado antes de enfileirar, dizendo quais
+  requiredProps: ["orderNumber", "link"], // if any is missing: refused before enqueueing, naming which
   render: ({ orderNumber, link }) =>
     mailLayout({
       title: "Receipt",
@@ -36,13 +36,13 @@ const receipt = defineMailTemplate<{ orderNumber: string; link: string }>({
         { type: "button", label: "Open", url: link },
       ],
     }),
-  optOut: false, // true: marketing, consulta supressão e leva descadastro
+  optOut: false, // true: marketing, checks suppression and carries unsubscribe
 });
 ```
 
-`mailLayout({ title, lang, preheader?, brand?, blocks, theme? })` devolve `{ html, text }` a partir dos mesmos blocos (`heading`, `paragraph`, `button`, `list`, `code`, `divider`, `note`), então os dois nunca divergem. Todo texto é escapado, só links `http`, `https` e `mailto` passam, `lang` é obrigatório, as cores padrão têm contraste alto e o tema é parcial. Assunto com quebra de linha (injeção de cabeçalho) e modelo sem o gêmeo em texto são recusados. `createMailRegistry` rejeita chave duplicada.
+`mailLayout({ title, lang, preheader?, brand?, blocks, theme? })` returns `{ html, text }` from the same blocks (`heading`, `paragraph`, `button`, `list`, `code`, `divider`, `note`), so the two never diverge. All text is escaped, only `http`, `https` and `mailto` links pass, `lang` is required, the default colors have high contrast and the theme is partial. A subject with a line break (header injection) and a template without the text twin are refused. `createMailRegistry` rejects a duplicate key.
 
-## Enviar pela fila
+## Sending through the queue
 
 ```ts
 import { createMailer } from "@tropicalhub/kit-mail/queue";
@@ -63,21 +63,21 @@ await mailer.enqueue(store, {
 });
 ```
 
-- O job `mail.send` roda na fila `mail` (laço e pool próprios), até 5 tentativas com recuo; a chave de idempotência do provedor é `mail.send:<id do job>`, estável entre tentativas (a chave passada ao `enqueue` só deduplica o job na fila).
-- **Limpeza do payload:** o job é `sensitivePayload`; as props (um código de login, um link de redefinição) ficam enquanto uma nova tentativa pode precisar delas e são apagadas quando o e-mail sai ou morre. Um job morto não pode ser reenviado por operador, porque o conteúdo já foi apagado; enfileire de novo.
-- Endereço inválido, duplicado ou do domínio reservado `.invalid` (conta anonimizada) é descartado; sem destinatário usável o job termina como `skipped`, não como falha.
-- Modelo `optOut`: consulta `suppression.isSuppressed(address, { template, category })`, leva um destinatário por job (o link de descadastro é pessoal) e os cabeçalhos `List-Unsubscribe` e `List-Unsubscribe-Post` a partir de `unsubscribeUrl` (https obrigatório). `createUnsubscribeSigner(secret)` assina e verifica o token (HMAC-SHA256, não expira); a página e a tabela de supressão são do projeto. `createMemorySuppressionList()` serve aos testes.
-- `onOutcome` recebe o resultado tipado: `succeeded` (com `result.status` igual a `sent`, com `id` e provedor, ou `skipped`, com `no_deliverable_recipient` ou `suppressed`), `retrying` ou `dead`. `mailer.deliver(payload, key)` roda a entrega sem fila, para testes e scripts.
+- The `mail.send` job runs on the `mail` queue (its own loop and pool), up to 5 attempts with backoff; the provider's idempotency key is `mail.send:<job id>`, stable across attempts (the key passed to `enqueue` only deduplicates the job in the queue).
+- **Payload cleanup:** the job is `sensitivePayload`; the props (a login code, a reset link) stay while a retry may still need them and are wiped when the email goes out or dies. A dead job cannot be resent by an operator, because the content has already been wiped; enqueue it again.
+- An invalid or duplicate address, or one in the reserved `.invalid` domain (anonymized account), is discarded; with no usable recipient the job ends as `skipped`, not as a failure.
+- An `optOut` template: checks `suppression.isSuppressed(address, { template, category })`, carries one recipient per job (the unsubscribe link is personal) and the `List-Unsubscribe` and `List-Unsubscribe-Post` headers built from `unsubscribeUrl` (https required). `createUnsubscribeSigner(secret)` signs and verifies the token (HMAC-SHA256, does not expire); the page and the suppression table belong to the project. `createMemorySuppressionList()` is for tests.
+- `onOutcome` receives the typed result: `succeeded` (with `result.status` equal to `sent`, with `id` and provider, or `skipped`, with `no_deliverable_recipient` or `suppressed`), `retrying` or `dead`. `mailer.deliver(payload, key)` runs the delivery without the queue, for tests and scripts.
 
-## Para agentes de IA
+## For AI agents
 
-O pacote leva a própria skill de agente em `skills/tropicalhub-kit-mail/SKILL.md` (com `references/`), além de `llms.txt`, `llms-full.txt` e este `AGENTS.md`. Instale as skills de todos os pacotes `@tropicalhub` presentes no `node_modules` com `bunx @tropicalhub/skills install`: o comando copia a pasta `skills/` de cada pacote instalado para o diretório de skills do agente. Sem o comando, aponte o agente para `node_modules/@tropicalhub/kit-mail/llms-full.txt`. A skill traz o modelo mental, o setup mínimo, os padrões certos, as armadilhas e como testar com o fake.
+The package ships its own agent skill in `skills/tropicalhub-kit-mail/SKILL.md` (with `references/`), plus `llms.txt`, `llms-full.txt` and this `AGENTS.md`. Install the skills of every `@tropicalhub` package present in `node_modules` with `bunx @tropicalhub/skills install`: the command copies the `skills/` folder of each installed package into the agent's skills directory. Without the command, point the agent at `node_modules/@tropicalhub/kit-mail/llms-full.txt`. The skill covers the mental model, the minimal setup, the right patterns, the pitfalls and how to test with the fake.
 
-## A segunda feature
+## The second feature
 
-Outro e-mail é outro `defineMailTemplate` na lista `templates`; outro fornecedor é outro objeto `MailProvider`. O `Mailer` não é editado.
+Another email is another `defineMailTemplate` in the `templates` list; another vendor is another `MailProvider` object. The `Mailer` is not edited.
 
-## Referência das exportações
+## Exports reference
 
 <!-- exports:start (generated by `bun run docs:agents`, do not edit) -->
 

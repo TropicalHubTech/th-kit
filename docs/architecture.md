@@ -1,20 +1,20 @@
-# Arquitetura
+# Architecture
 
-O kit só recebe o que já provou a segunda aparição em produção: a feature é uma declaração, e o que não muda entre duas features mora aqui uma vez.
+The kit only accepts what has already proven a second appearance in production: a feature is a declaration, and whatever does not change between two features lives here once.
 
 ```mermaid
 flowchart LR
-  subgraph Declaração["O que o projeto escreve"]
+  subgraph Declaration["What the project writes"]
     T[defineTool]
     A[defineAssistant]
     C[defineChannel]
   end
-  subgraph Kit["O que o kit entrega"]
-    TOOLS[kit-tools<br/>registro + runTool]
-    AI[kit-ai<br/>provedor, livro de custo, laço, defesas]
-    MCP[kit-mcp<br/>servidor MCP por HTTP]
-    RT[kit-realtime<br/>canais + hub]
-    CL[kit-realtime-client<br/>reconexão, retomada, polling]
+  subgraph Kit["What the kit provides"]
+    TOOLS[kit-tools<br/>registry + runTool]
+    AI[kit-ai<br/>provider, cost ledger, loop, defenses]
+    MCP[kit-mcp<br/>MCP server over HTTP]
+    RT[kit-realtime<br/>channels + hub]
+    CL[kit-realtime-client<br/>reconnection, resume, polling]
     RE[kit-react<br/>hooks]
   end
   T --> TOOLS
@@ -22,59 +22,59 @@ flowchart LR
   TOOLS --> MCP
   A --> AI
   C --> RT
-  AI -- resposta pronta --> OUT[(outbox no Postgres)]
-  OUT -- LISTEN/NOTIFY + varredura --> RT
-  RT -- pub/sub nativo --> CL
+  AI -- ready answer --> OUT[(outbox in Postgres)]
+  OUT -- LISTEN/NOTIFY + sweep --> RT
+  RT -- native pub/sub --> CL
   CL --> RE
 ```
 
-## Princípios
+## Principles
 
-1. **Núcleo sem dependência e sem framework.** `kit-tools`, `kit-ai`, `kit-mcp`, `kit-realtime` e o cliente só usam `Bun`, `fetch` e `WebSocket`. O adaptador React é fino e só cola o ciclo de vida.
-2. **Interface estreita e fake obrigatória.** Provedor de IA, livro de custo e outbox têm implementação real e em memória, com o mesmo contrato testado nas duas.
-3. **Declaração em vez de código.** Declaração incompleta lança na subida com o conserto na mensagem.
-4. **Uma ferramenta, duas portas.** O tipo `ToolDefinition` e `runTool` vivem em `kit-tools`; o laço do assistente e o servidor MCP só os consomem. Recusa e resposta são idênticas nas duas (teste de paridade em `examples/`).
-5. **Serviço externo fora da requisição.** O kit não chama o modelo dentro de uma requisição do usuário: quem grava a mensagem enfileira, o worker chama `answer(...)` e grava o evento no outbox; o navegador recebe pelo canal, com retomada sem perda.
-6. **Desempenho com número.** Todo caminho quente tem medição em `docs/performance.md` e orçamento que quebra o CI quando estoura.
+1. **Core with no dependencies and no framework.** `kit-tools`, `kit-ai`, `kit-mcp`, `kit-realtime` and the client only use `Bun`, `fetch` and `WebSocket`. The React adapter is thin and only wires up the lifecycle.
+2. **Narrow interface and a mandatory fake.** The AI provider, the cost ledger and the outbox have a real and an in-memory implementation, with the same contract tested on both.
+3. **Declaration instead of code.** An incomplete declaration throws at startup with the fix in the message.
+4. **One tool, two doors.** The `ToolDefinition` type and `runTool` live in `kit-tools`; the assistant loop and the MCP server only consume them. Refusal and response are identical on both (parity test in `examples/`).
+5. **External service outside the request.** The kit does not call the model inside a user request: whoever stores the message enqueues a job, the worker calls `answer(...)` and writes the event to the outbox; the browser receives it through the channel, with lossless resume.
+6. **Performance backed by numbers.** Every hot path has a measurement in `docs/performance.md` and a budget that breaks CI when exceeded.
 
-## Fluxo de uma resposta de IA
+## Flow of an AI answer
 
 ```mermaid
 sequenceDiagram
-  participant Web as Tela (kit-react)
-  participant API as API do projeto
-  participant W as Worker do projeto
+  participant Web as Screen (kit-react)
+  participant API as Project API
+  participant W as Project worker
   participant AI as kit-ai (answer)
   participant DB as Postgres
   participant Hub as kit-realtime (hub)
-  Web->>API: envia mensagem
-  API->>DB: grava mensagem pendente + job (mesma transação)
-  API-->>Web: 202 pendente
-  Web->>Hub: assina canal (segue com retomada)
-  W->>AI: answer(assistente, { provider, ledger }, entrada)
-  AI->>DB: reserva custo (trava por chave)
-  AI->>AI: laço: modelo pede ferramenta, base valida e executa
-  AI->>DB: acerto do custo real
-  W->>DB: grava resposta + evento no outbox (mesma transação)
+  Web->>API: sends message
+  API->>DB: stores pending message + job (same transaction)
+  API-->>Web: 202 pending
+  Web->>Hub: subscribes to channel (follows with resume)
+  W->>AI: answer(assistant, { provider, ledger }, input)
+  AI->>DB: reserves cost (lock by key)
+  AI->>AI: loop: model asks for a tool, the base validates and runs it
+  AI->>DB: settles the real cost
+  W->>DB: stores answer + event in the outbox (same transaction)
   DB-->>Hub: NOTIFY realtime
-  Hub-->>Web: evento (um publish nativo para todos os sockets)
-  Web->>API: lê o estado completo (onResync / evento)
+  Hub-->>Web: event (one native publish for all sockets)
+  Web->>API: reads the full state (onResync / event)
 ```
 
-## Fora do kit
+## Outside the kit
 
-Persona e textos para o cliente final, ferramentas do domínio, a tabela de mensagens, o painel de ligar e desligar, os modelos de e-mail com marca e texto, e os tipos de job do negócio ficam no projeto. A fila e o e-mail são do kit (`kit-queue`, `kit-mail`): o projeto só declara jobs e modelos.
+The persona and end-customer copy, the domain tools, the messages table, the on/off switch panel, the branded mail templates and copy, and the business job types stay in the project. The queue and mail are part of the kit (`kit-queue`, `kit-mail`): the project only declares jobs and templates.
 
-## Fila e e-mail
+## Queue and mail
 
 ```mermaid
 flowchart LR
-  API[API: transação do projeto] -- enqueueJob na mesma transação --> J[(tabela jobs)]
+  API[API: project transaction] -- enqueueJob in the same transaction --> J[(jobs table)]
   J -- NOTIFY jobs --> W[kit-queue: worker]
-  W -- um laço e um pool por fila --> H[handlers declarados com defineJob]
+  W -- one loop and one pool per queue --> H[handlers declared with defineJob]
   H -- mail.send --> M[kit-mail: Mailer]
-  M --> P[provedor: Resend, SMTP de dev ou fake]
-  H -- outcome tipado --> O[(outbox do kit-realtime)]
+  M --> P[provider: Resend, dev SMTP or fake]
+  H -- typed outcome --> O[(kit-realtime outbox)]
 ```
 
-A requisição grava o job na mesma transação da mudança. O worker reivindica com `FOR UPDATE SKIP LOCKED` (um comando por lote), renova a lease por batimento, recua com jitter e solta o que sobrou ao desligar. Chamada paga ou externa fica em fila própria, com `attempts: 1`. O e-mail é um job comum: o `Mailer` renderiza o modelo declarado, aplica supressão e descadastro e apaga as props sensíveis do payload quando o envio termina. Medidas em `docs/performance.md`.
+The request writes the job in the same transaction as the change. The worker claims jobs with `FOR UPDATE SKIP LOCKED` (one command per batch), renews the lease with a heartbeat, backs off with jitter and releases what is left on shutdown. A paid or external call goes in its own queue, with `attempts: 1`. Mail is an ordinary job: the `Mailer` renders the declared template, applies suppression and unsubscribe, and wipes the sensitive props from the payload once sending finishes. Measurements in `docs/performance.md`.

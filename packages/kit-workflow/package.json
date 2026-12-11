@@ -20,6 +20,7 @@
     "dist",
     "src",
     "!src/**/*.test.ts",
+    "skills",
     "AGENTS.md",
     "llms.txt",
     "llms-full.txt",

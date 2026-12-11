@@ -1,8 +1,8 @@
 # th-kit
 
-> Bases declarativas da Tropical Hub em Bun puro: fila de jobs sobre Postgres, e-mail com modelos declarados, IA com ferramentas e MCP, tempo real por WebSocket, SDK de cliente para web e celular. Pacotes `@tropicalhub/*`. Regras fixas: a feature é uma declaração; núcleo sem framework e sem dependência; fake obrigatória por provedor; serviço externo só no worker; erro de declaração diz o conserto.
+> Declarative building blocks from Tropical Hub in plain Bun: a Postgres-backed job queue, mail with declared templates, AI with tools and MCP, realtime over WebSocket, and a client SDK for web and mobile. Packages `@tropicalhub/*`. Fixed rules: a feature is a declaration; core with no framework and no dependencies; a mandatory fake per provider; external services only in the worker; a declaration error tells you the fix.
 
-## Pacotes
+## Packages
 
 - [@tropicalhub/kit-ai](packages/kit-ai/AGENTS.md) 0.2.3: Declarative AI assistants: provider, gateway, fake, cost ledger, tool-use loop, defineAssistant, abuse suite.
 - [@tropicalhub/kit-mail](packages/kit-mail/AGENTS.md) 0.3.2: Mail providers (Resend-compatible HTTP, dev SMTP forwarder, in-memory fake), declared templates with a safe email layout, and a queue-backed mailer with suppression, unsubscribe headers and payload scrub.
@@ -15,9 +15,9 @@
 - [@tropicalhub/kit-workflow](packages/kit-workflow/AGENTS.md) 0.0.0: Declarative agentic workflows: ordered agent, action, gate and check stages, state rebuilt from an append-only event log, human gates, budgets, bounded retries, external signals, event store (memory and Postgres), conformance suites.
 - [@tropicalhub/skills](packages/skills/AGENTS.md) 0.1.1: th-skills CLI: installs the agent skills that ship inside @tropicalhub/* npm packages into .claude/skills and .agents/skills, keeps them in sync, and validates skills for authors.
 
-## Documentação
+## Documentation
 
 - [docs/architecture.md](docs/architecture.md)
 - [docs/improvement-loop.md](docs/improvement-loop.md)
 - [docs/performance.md](docs/performance.md)
-- [Tudo concatenado](llms-full.txt)
+- [Everything concatenated](llms-full.txt)

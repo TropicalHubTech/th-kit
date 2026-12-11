@@ -1,25 +1,25 @@
 # th-kit
 
-**Declare a feature. O kit entrega o resto.** Bases em Bun puro para fila de jobs, e-mail, IA com ferramentas, fluxos agênticos com portões humanos, MCP e tempo real, com zero dependência nos núcleos, SDK de cliente e suítes de conformidade.
+**Declare a feature. The kit delivers the rest.** Plain Bun bases for job queues, e-mail, AI with tools, agentic workflows with human gates, MCP and realtime, with zero third-party dependencies in the cores, client SDKs and conformance suites.
 
-Cada base nasceu em produção e só entra aqui depois de provar a segunda aparição. A feature é uma declaração; o que não muda entre duas features mora aqui, uma vez.
+Every base was born in production and joins the kit only after it proves a second appearance. A feature is a declaration; what does not change between two features lives here, once.
 
-## Pacotes
+## Packages
 
-| Pacote | O que entrega | gzip |
+| Package | What it delivers | gzip |
 | --- | --- | --- |
-| `@tropicalhub/kit-tools` | `defineTool`, registro e `runTool`: a ferramenta declarada uma vez, com validação de entrada e saída e acesso | 1,4 KB |
-| `@tropicalhub/kit-ai` | provedor (gateway HTTP e falso), livro de custo (memória e Postgres), laço de ferramentas, defesas contra abuso, `defineAssistant`, suíte de abuso | 8,4 KB |
-| `@tropicalhub/kit-mcp` | servidor MCP sobre `Bun.serve` a partir das mesmas ferramentas: `initialize`, `tools/list`, `tools/call`, autenticação, limites | 3,3 KB |
-| `@tropicalhub/kit-realtime` | canais declarados, autorização por tipo, hub para `Bun.serve` alimentado por outbox (LISTEN/NOTIFY), retomada sem perda, limites | 4,6 KB |
-| `@tropicalhub/kit-realtime-client` | cliente de navegador e Bun: reconexão com recuo, retomada, polling de reserva, tipagem por canal | 2,1 KB |
-| `@tropicalhub/kit-queue` | fila de jobs sobre Postgres: `defineJob`, reivindicação `SKIP LOCKED` em um comando, lease com batimento, recuo com jitter, pool por fila, recorrentes (cron ou intervalo) sem duplicar entre instâncias, driver em memória, suíte de conformidade | 7,4 KB (núcleo) + 2,5 KB (`/postgres`) |
-| `@tropicalhub/kit-mail` | provedores (Resend por HTTP, e-mail transacional do HubSpot, SMTP de desenvolvimento, fake), `defineMailTemplate`, layout responsivo com gêmeo em texto, supressão, descadastro e envio pela fila com limpeza do payload | 6,9 KB (núcleo) + 2,0 KB (`/queue`) |
-| `@tropicalhub/kit-workflow` | fluxo agêntico declarativo: etapas `agent`, `action`, `gate` e `check` em ordem fixa, estado por reducer sobre log append-only (memória e Postgres), portões humanos, orçamento, retry limitado com intervenção, sinais externos idempotentes, execução pela fila, suítes de conformidade | 8,0 KB (núcleo) + 1,0 KB (`/postgres`) + 0,8 KB (`/queue`) |
-| `@tropicalhub/kit-react` | `RealtimeProvider`, `useChannel`, `useRealtimeStatus` | 0,5 KB |
+| [`@tropicalhub/kit-tools`](./packages/kit-tools) | `defineTool`, a registry and `runTool`: a tool declared once, with input and output validation and access control | 1.4 KB |
+| [`@tropicalhub/kit-ai`](./packages/kit-ai) | provider (HTTP gateway and fake), cost ledger (memory and Postgres), tool loop, abuse defenses, `defineAssistant`, abuse suite | 8.6 KB |
+| [`@tropicalhub/kit-mcp`](./packages/kit-mcp) | MCP server on `Bun.serve` built from the same tools: `initialize`, `tools/list`, `tools/call`, authentication, limits | 3.2 KB |
+| [`@tropicalhub/kit-realtime`](./packages/kit-realtime) | declared channels, per-kind authorization, a hub for `Bun.serve` fed by an outbox (LISTEN/NOTIFY), lossless resume, limits | 4.5 KB |
+| [`@tropicalhub/kit-realtime-client`](./packages/kit-realtime-client) | browser and Bun client: reconnect with backoff, resume, polling fallback, per-channel typing | 2.0 KB |
+| [`@tropicalhub/kit-queue`](./packages/kit-queue) | Postgres job queue: `defineJob`, `SKIP LOCKED` claim in one statement, lease with heartbeat, backoff with jitter, a pool per queue, recurring jobs (cron or interval) without duplicates across instances, in-memory driver, conformance suite | 7.5 KB (core) + 2.5 KB (`/postgres`) |
+| [`@tropicalhub/kit-mail`](./packages/kit-mail) | providers (Resend over HTTP, HubSpot transactional e-mail, development SMTP, fake), `defineMailTemplate`, responsive layout with a text twin, suppression, unsubscribe and queue delivery that wipes the payload | 6.9 KB (core) + 2.0 KB (`/queue`) |
+| [`@tropicalhub/kit-workflow`](./packages/kit-workflow) | declarative agentic workflows: `agent`, `action`, `gate` and `check` stages in a fixed order, state rebuilt by a reducer over an append-only log (memory and Postgres), human gates with typed requests and decisions (message preview, choice, critical action with a mandatory recommendation), agent outcomes (`resolved`, `needs_decision`, `blocked_external`), budgets, bounded retries ending in a person, idempotent external signals, run owner, version pinning (`changeVersion`), queue execution, conformance suites | 11.4 KB (core) + 1.0 KB (`/postgres`) + 0.8 KB (`/queue`) |
+| [`@tropicalhub/kit-react`](./packages/kit-react) | `RealtimeProvider`, `useChannel`, `useRealtimeStatus` | 0.5 KB |
 
 
-## Declare um assistente
+## Declare an assistant
 
 ```ts
 import { defineAssistant } from "@tropicalhub/kit-ai";
@@ -38,9 +38,9 @@ export const stockHelper = defineAssistant<{ reply: string }>({
 });
 ```
 
-Persona, limites de custo e escopo são dados; o laço, a reserva de custo, a defesa contra instrução vinda do usuário e a verificação de vazamento são do kit. Teste: `runAbuseSuite` (`@tropicalhub/kit-ai/testing`).
+Persona, cost limits and scope are data; the loop, the cost reservation, the defense against instructions coming from the user and the leak check belong to the kit. Test with `runAbuseSuite` (`@tropicalhub/kit-ai/testing`).
 
-## Declare um canal
+## Declare a channel
 
 ```ts
 import { createChannelRegistry, defineChannel } from "@tropicalhub/kit-realtime";
@@ -55,9 +55,9 @@ export const channels = createChannelRegistry([
 ]);
 ```
 
-O hub nunca é editado. O cliente recebe `order.shipped` tipado (`subscribeTo`), e `runChannelAuthorizationMatrix` testa quem pode ou não assinar.
+The hub is never edited. The client receives a typed `order.shipped` (`subscribeTo`), and `runChannelAuthorizationMatrix` tests who may or may not subscribe.
 
-## Declare um job e um e-mail
+## Declare a job and an e-mail
 
 ```ts
 import { createWorker, defineJob, defineRecurring } from "@tropicalhub/kit-queue";
@@ -66,28 +66,28 @@ import { createResendProvider, defineMailTemplate, mailLayout } from "@tropicalh
 import { createMailer } from "@tropicalhub/kit-mail/queue";
 
 export const chargeCard = defineJob({
-  kind: "card.charge", queue: "external", schema: parseCharge, // attempts: 1 (padrão): nunca repetido sozinho
+  kind: "card.charge", queue: "external", schema: parseCharge, // attempts: 1 (default): never repeated on its own
   handler: async ({ payload, signal }) => gateway.charge(payload, { signal }),
 });
 const receipt = defineMailTemplate({
-  key: "receipt", subject: "Seu recibo", requiredProps: ["link"],
-  render: ({ link }) => mailLayout({ title: "Recibo", lang: "pt-BR", blocks: [{ type: "button", label: "Ver recibo", url: link }] }),
+  key: "receipt", subject: "Your receipt", requiredProps: ["link"],
+  render: ({ link }) => mailLayout({ title: "Receipt", lang: "en", blocks: [{ type: "button", label: "View receipt", url: link }] }),
 });
-const mailer = createMailer({ provider: createResendProvider({ apiKey }), from: "Loja <nao-responda@example.com>", templates: [receipt] });
+const mailer = createMailer({ provider: createResendProvider({ apiKey }), from: "Shop <no-reply@example.com>", templates: [receipt] });
 
-await sql.begin(async (tx) => { /* sua mudança */ await enqueueJob(fromBunSql(tx), chargeCard, { orderId }); });
+await sql.begin(async (tx) => { /* your change */ await enqueueJob(fromBunSql(tx), chargeCard, { orderId }); });
 await createWorker({
   driver: createPostgresDriver({ url }), jobs: [chargeCard, mailer.job],
-  queues: { default: 4, external: 2, mail: 4 }, // um laço e um pool por fila
+  queues: { default: 4, external: 2, mail: 4 }, // one loop and one pool per queue
   recurring: [defineRecurring({ name: "nightly", job: cleanup, cron: "0 3 * * *", timeZone: "America/Sao_Paulo", payload: {} })],
 }).start();
 ```
 
-O job nasce na transação da mudança; o worker reivindica em lote com `SKIP LOCKED`, renova a lease, recua com jitter e solta o que sobrou ao desligar. O e-mail é um job: as props sensíveis (um link de redefinição) são apagadas quando ele sai. Testes: `createMemoryQueue`, `createFakeClock`, `createFakeMailProvider` e `runQueueConformance`.
+The job is born in the transaction of the change; the worker claims in batches with `SKIP LOCKED`, renews the lease, backs off with jitter and releases what is left on shutdown. An e-mail is a job: sensitive props (a reset link) are wiped when it is sent. Tests: `createMemoryQueue`, `createFakeClock`, `createFakeMailProvider` e `runQueueConformance`.
 
-**Provedores de e-mail: comece com o Resend, migre para o HubSpot quando o cliente contratar o complemento.** Trocar `createResendProvider({ apiKey })` por `createHubspotTransactionalProvider({ accessToken, emailIds: { receipt: 4126643121 } })` é a única mudança: modelos, fila, supressão, descadastro e o código do app ficam iguais. O HubSpot envia um e-mail transacional já publicado no portal (tipo de assinatura "Transactional", só pela tela, com o escopo `transactional-email`), então a ponte é um mapa chave do modelo para id do e-mail, com as props como `{{ custom.nome }}`; o `createMailer` recusa na subida um modelo sem id. A diferença é de layout: no modo mapeado o visual é o modelo do HubSpot; no modo `envelopeEmailId` um único e-mail do HubSpot recebe o assunto e o corpo que o kit já renderizou. Anexo não é aceito (erro permanente claro), `tags` e cabeçalhos não existem, vários destinatários viram um envio cada, e a chave de idempotência vira o `sendId`. Passo a passo e limites no README do `kit-mail`.
+**E-mail providers: start with Resend, move to HubSpot when the customer buys the add-on.** Swapping `createResendProvider({ apiKey })` for `createHubspotTransactionalProvider({ accessToken, emailIds: { receipt: 4126643121 } })` is the only change: templates, queue, suppression, unsubscribe and the app code stay the same. HubSpot sends a transactional e-mail already published in the portal (subscription type "Transactional", created only in the UI, with the `transactional-email` scope), so the bridge is a map from template key to e-mail id, with props written as `{{ custom.name }}`; `createMailer` refuses at boot a template without an id. The difference is the layout: in mapped mode the look is the HubSpot template; in `envelopeEmailId` mode a single HubSpot e-mail receives the subject and body the kit already rendered. Attachments are not accepted (a clear permanent error), `tags` and headers do not exist, several recipients become one send each, and the idempotency key becomes the `sendId`. Step by step and limits in the `kit-mail` README.
 
-## Declare um fluxo com portão humano
+## Declare a workflow with a human gate
 
 ```ts
 import { actionStage, agentStage, createWorkflowEngine, defineWorkflow, gateStage } from "@tropicalhub/kit-workflow";
@@ -99,9 +99,9 @@ const noteFlow = defineWorkflow({ key: "note_flow", stages: [
 ] });
 ```
 
-O modelo vê só o pacote de entrada que a etapa monta; o portão pausa sem custo; a ação só roda depois da aprovação (o reducer e o executor conferem, cada um por conta própria); o estado é sempre `reduceEvents(log)`. Testes: `runWorkflowConformance` e `runEventStoreConformance`.
+The model sees only the input package the stage builds; the gate pauses at no cost; the action runs only after the approval (the reducer and the executor each check it on their own); state is always `reduceEvents(log)`. Gates take typed requests and decisions (`messagePreviewGate`, `choiceGate`, `criticalActionGate`), and a run has signals, an owner and a pinned version. Tests: `runWorkflowConformance` and `runEventStoreConformance`. Details in the [`kit-workflow` README](./packages/kit-workflow/README.md).
 
-## MCP a partir da mesma ferramenta
+## MCP from the same tool
 
 ```ts
 import { createToolRegistry } from "@tropicalhub/kit-tools";
@@ -109,68 +109,78 @@ import { serveMcp } from "@tropicalhub/kit-mcp";
 
 serveMcp({
   name: "stock-server", version: "0.1.0",
-  registry: createToolRegistry([checkStock, myOrders]), // os mesmos objetos do assistente
-  authenticate: (request) => sessionOf(request), // { principal } ou null
+  registry: createToolRegistry([checkStock, myOrders]), // the same objects as the assistant
+  authenticate: (request) => sessionOf(request), // { principal } or null
 });
 ```
 
-A mesma recusa e a mesma resposta nas duas portas (teste de paridade em `examples/`).
+The same refusal and the same answer through both doors (parity test in `examples/`).
 
-## Como as peças se encaixam
+## How the pieces fit
 
 ```mermaid
 flowchart LR
-  T[defineTool] --> AI[kit-ai: assistente]
-  T --> MCP[kit-mcp: servidor MCP]
-  AI -- resposta --> OUT[(outbox Postgres)]
+  T[defineTool] --> AI[kit-ai: assistant]
+  T --> MCP[kit-mcp: MCP server]
+  AI -- reply --> OUT[(outbox Postgres)]
   OUT -- LISTEN/NOTIFY --> HUB[kit-realtime: hub]
-  HUB -- um publish nativo --> CL[kit-realtime-client]
+  HUB -- one native publish --> CL[kit-realtime-client]
   CL --> RE[kit-react]
   Q[kit-queue: worker] --> ML[kit-mail: Mailer]
-  Q -- outcome tipado --> OUT
+  Q --> WF[kit-workflow: steps]
+  AI --> WF
+  Q -- typed outcome --> OUT
 ```
 
-Detalhes e o diagrama de sequência em `docs/architecture.md`.
+Details and the sequence diagram in `docs/architecture.md`.
 
-## Instalar
+## Install
 
 ```bash
-bun add @tropicalhub/kit-tools @tropicalhub/kit-ai @tropicalhub/kit-realtime @tropicalhub/kit-queue @tropicalhub/kit-mail
+bun add @tropicalhub/kit-tools @tropicalhub/kit-ai @tropicalhub/kit-realtime @tropicalhub/kit-queue @tropicalhub/kit-mail @tropicalhub/kit-workflow
 ```
 
-Cada pacote é independente: instale só os que usar. As migrações SQL vêm dentro dos pacotes: `sql/ai-ledger.sql`, `sql/realtime-outbox.sql` e `sql/queue.sql`.
+Every package is independent: install only the ones you use. SQL migrations ship inside the packages: `sql/ai-ledger.sql`, `sql/realtime-outbox.sql`, `sql/queue.sql` and `sql/workflow-events.sql`.
 
-## Desempenho
+## Skills for coding agents
 
-Hub contra o laço ingênuo (2000 sockets reais, mediana de 3 execuções, Ryzen 5 4500, Bun 1.4.5):
+Every package except the installer ships an agent skill (`tropicalhub-kit-tools`, `tropicalhub-kit-ai`, `tropicalhub-kit-queue`, `tropicalhub-kit-workflow`, and so on). Install the skills of every `@tropicalhub` package found in your `node_modules`:
 
-| | Laço por socket | Hub |
+```bash
+bunx @tropicalhub/skills install
+```
+
+## Performance
+
+Hub against the naive loop (2000 real sockets, median of 3 runs, Ryzen 5 4500, Bun 1.4.5):
+
+| | Per-socket loop | Hub |
 | --- | --- | --- |
-| Entregas por segundo (rajada) | 101.870 | 1.366.715 |
-| CPU de servidor por evento | 19,6 ms | 35,6 µs |
-| Memória por socket | 4,4 KB | 7,3 KB |
+| Deliveries per second (burst) | 101,870 | 1,366,715 |
+| Server CPU per event | 19.6 ms | 35.6 µs |
+| Memory per socket | 4.4 KB | 7.3 KB |
 
-Sobrecarga do laço de IA: 0,6 µs por resposta e 1,1 µs por passo de ferramenta. Fila (Postgres 17, 20 mil jobs): 1,4 mil jobs por segundo com 1 processo worker, 4,1 mil com 4 e 5,6 mil com 16; latência de enfileirar até começar p50 3 ms e p99 9 ms (`bun run bench:queue`). Método, todos os números e os orçamentos de tamanho (que quebram o CI) em `docs/performance.md`.
+AI loop overhead: 0.6 µs per reply and 1.1 µs per tool step. Queue (Postgres 17, 20 thousand jobs): 1.4 thousand jobs per second with 1 worker process, 4.1 thousand with 4 and 5.6 thousand with 16; enqueue-to-start latency p50 3 ms and p99 9 ms (`bun run bench:queue`). Method, every number and the size budgets (which break CI) in `docs/performance.md`.
 
-## Versionamento e manutenção
+## Versioning and maintenance
 
-Versões por changesets (`bunx changeset`); veja `.changeset/README.md`. Corrigir aqui, nunca contornar no projeto: `docs/improvement-loop.md`.
+Versions are managed with changesets (`bunx changeset`); see `.changeset/README.md`. Fix things here, never work around them in the consuming project: `docs/improvement-loop.md`.
 
-## Para agentes
+## For agents
 
-Cada pacote traz `AGENTS.md` (guia) e `llms.txt`; a raiz traz `llms.txt` e `llms-full.txt`, gerados do código (`bun run docs:agents`).
+Every package ships `AGENTS.md` (guide), `llms.txt` and an agent skill; the root ships `llms.txt` and `llms-full.txt`, generated from the code (`bun run docs:agents`).
 
-## Desenvolvimento
+## Development
 
 ```bash
 bun install
-bun run verify   # tipos, lint, formato, genericidade, docs, testes com Postgres, tamanho
-bun run bench    # benchmark manual (hub e IA)
-bun run bench:queue  # benchmark da fila (contêiner Postgres descartável)
+bun run verify   # types, lint, format, genericity, docs, tests with Postgres, size
+bun run bench    # manual benchmark (hub and AI)
+bun run bench:queue  # queue benchmark (disposable Postgres container)
 ```
 
-Testes com Postgres usam Docker (`postgres:17-alpine`) ou `TEST_DATABASE_URL`.
+Postgres tests use Docker (`postgres:17-alpine`) or `TEST_DATABASE_URL`.
 
-## Licença
+## License
 
 [MIT](./LICENSE).
