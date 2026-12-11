@@ -87,6 +87,16 @@ export class VersionChangeNotAllowedError extends WorkflowError {
   }
 }
 
+/** `assign` found another owner than the one the caller expected: someone else took the run first. */
+export class OwnerConflictError extends WorkflowError {
+  constructor(readonly currentOwner: string | null) {
+    super(
+      "owner_conflict",
+      `The run is held by ${currentOwner ?? "no one"}, not by the expected owner. Read it again before taking it over.`,
+    );
+  }
+}
+
 export class BudgetStillExceededError extends WorkflowError {
   constructor() {
     super(

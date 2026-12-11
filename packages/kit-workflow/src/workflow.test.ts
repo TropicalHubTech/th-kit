@@ -357,3 +357,73 @@ describe("changing the version a run is pinned to", () => {
     ).toThrow(InvariantError);
   });
 });
+
+describe("the owner of a run", () => {
+  const makeState = async (finish: "waiting" | "done" | "discarded" | "running") => {
+    const provider = createFakeProvider();
+    provider.script({ ok: 1 });
+    const engine = createWorkflowEngine({
+      workflow: defineWorkflow({
+        key: "w",
+        stages: [
+          agent,
+          gateStage({
+            name: "review",
+            decisions: { approve: { to: "continue" }, reject: { discard: true } },
+          }),
+          actionStage({
+            name: "publish",
+            requires: "review",
+            perform: async () => ({ action: "publish", result: {} }),
+          }),
+        ],
+      }),
+      store: createMemoryEventStore(),
+      provider,
+      autoAdvance: finish !== "running",
+    });
+    await engine.start({ runId: "r", input: {} });
+    if (finish === "done")
+      await engine.decide("r", "review", { decision: "approve", decidedBy: "x" });
+    if (finish === "discarded")
+      await engine.decide("r", "review", { decision: "reject", decidedBy: "x", comment: "no" });
+    return engine;
+  };
+  const ownerEvent = (seq: number, from: string | null, to: string | null) =>
+    ({
+      type: "owner_changed",
+      runId: "r",
+      seq,
+      at: new Date().toISOString(),
+      from,
+      to,
+      by: "ana",
+    }) as const;
+
+  for (const status of ["running", "waiting", "done", "discarded"] as const) {
+    test(`an owner_changed is accepted while the run is ${status} and touches nothing but the owner`, async () => {
+      const engine = await makeState(status);
+      const { state, events } = await engine.getView("r");
+      const next = applyEvent(engine.workflow, state, ownerEvent(events.length + 1, null, "bia"));
+      expect(next.owner).toBe("bia");
+      expect({ ...next, owner: state.owner, lastSeq: 0 }).toEqual({ ...state, lastSeq: 0 });
+      const back = applyEvent(engine.workflow, next, ownerEvent(events.length + 2, "bia", null));
+      expect(back.owner).toBeNull();
+    });
+  }
+
+  test("the owner shows in the run list and in the view", async () => {
+    const engine = await makeState("waiting");
+    await engine.assign("r", { to: "ana", by: "ana" });
+    expect((await engine.listRuns()).map((run) => run.owner)).toEqual(["ana"]);
+    expect((await engine.getView("r")).state.owner).toBe("ana");
+  });
+
+  test("an owner_changed whose `from` is not the current owner is refused", async () => {
+    const engine = await makeState("waiting");
+    const { state, events } = await engine.getView("r");
+    expect(() =>
+      applyEvent(engine.workflow, state, ownerEvent(events.length + 1, "someone", "bia")),
+    ).toThrow(InvariantError);
+  });
+});

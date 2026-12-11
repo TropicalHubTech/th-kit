@@ -18,7 +18,9 @@ import {
   GateNotOpenError,
   InvariantError,
   NotResumableError,
+  OwnerConflictError,
   RunAlreadyExistsError,
+  RunNotFoundError,
   SignalInvalidError,
   UnknownSignalError,
 } from "./errors.ts";
@@ -1142,6 +1144,138 @@ export function runWorkflowConformance(
           [1, "invalid_output"],
           [2, "invalid_output"],
         ]);
+      }));
+
+    // ---- owner ----
+    test("a run has no owner at first; assigning records who held it before and who holds it now, and changes nothing else", () =>
+      scenario({}, async (harness, runId) => {
+        const waiting = await atReview(harness, runId);
+        expect(waiting.owner).toBeNull();
+        const claimed = await harness.engine.assign(runId, { to: "ana", by: "ana" });
+        expect(claimed.owner).toBe("ana");
+        const passed = await harness.engine.assign(runId, { to: "bia", by: "ana" });
+        const released = await harness.engine.assign(runId, { to: null, by: "bia" });
+        expect(passed.owner).toBe("bia");
+        expect(released.owner).toBeNull();
+        const { events, state } = await harness.engine.getView(runId);
+        expect(
+          events.flatMap((event) =>
+            event.type === "owner_changed" ? [[event.from, event.to, event.by]] : [],
+          ),
+        ).toEqual([
+          [null, "ana", "ana"],
+          ["ana", "bia", "ana"],
+          ["bia", null, "bia"],
+        ]);
+        expect({ ...released, owner: waiting.owner, lastSeq: 0 }).toEqual({
+          ...waiting,
+          lastSeq: 0,
+        });
+        expect(state.owner).toBeNull();
+      }));
+
+    test("the owner is rebuilt from the log and a finished or discarded run still changes hands", () =>
+      scenario({}, async (harness, runId) => {
+        await atReview(harness, runId);
+        await harness.engine.decide(runId, "review", approve);
+        const done = await harness.engine.decide(runId, "release", approve);
+        expect(done.status).toBe("done");
+        const assigned = await harness.engine.assign(runId, { to: "ana", by: "lead" });
+        expect(assigned.owner).toBe("ana");
+        expect(assigned.status).toBe("done");
+        expect(reduceEvents(harness.workflow, await harness.store.load(runId))?.owner).toBe("ana");
+
+        const discardedId = uniqueRun("run");
+        await atReview(harness, discardedId);
+        const discarded = await harness.engine.decide(discardedId, "review", {
+          decision: "reject",
+          decidedBy: "r",
+          comment: "no",
+        });
+        expect(discarded.status).toBe("discarded");
+        expect((await harness.engine.assign(discardedId, { to: "bia", by: "lead" })).owner).toBe(
+          "bia",
+        );
+      }));
+
+    test("assigning to the current owner writes nothing", () =>
+      scenario({}, async (harness, runId) => {
+        await start(harness, runId);
+        await harness.engine.assign(runId, { to: "ana", by: "ana" });
+        const before = (await harness.store.load(runId)).length;
+        const again = await harness.engine.assign(runId, { to: "ana", by: "someone-else" });
+        expect(again.owner).toBe("ana");
+        await harness.engine.assign(runId, { to: null, by: "ana" });
+        const unchanged = await harness.engine.assign(runId, { to: null, by: "ana" });
+        expect(unchanged.owner).toBeNull();
+        expect(await harness.store.load(runId)).toHaveLength(before + 1);
+      }));
+
+    test("an expected owner that is not the current one is refused, says who holds the run and writes nothing", () =>
+      scenario({}, async (harness, runId) => {
+        await start(harness, runId);
+        await harness.engine.assign(runId, { to: "ana", by: "ana" });
+        const before = (await harness.store.load(runId)).length;
+        const error = await harness.engine
+          .assign(runId, { to: "bia", by: "bia", expectedOwner: null })
+          .catch((caught: unknown) => caught);
+        expect(error).toBeInstanceOf(OwnerConflictError);
+        expect((error as OwnerConflictError).currentOwner).toBe("ana");
+        expect((error as OwnerConflictError).code).toBe("owner_conflict");
+        expect(await harness.store.load(runId)).toHaveLength(before);
+        const ok = await harness.engine.assign(runId, {
+          to: "bia",
+          by: "ana",
+          expectedOwner: "ana",
+        });
+        expect(ok.owner).toBe("bia");
+      }));
+
+    test("two operators claiming the same run at once: exactly one wins, in one engine and across two engines", () =>
+      scenario({}, async (harness, runId) => {
+        await start(harness, runId);
+        const sameEngine = await Promise.allSettled([
+          harness.engine.assign(runId, { to: "ana", by: "ana", expectedOwner: null }),
+          harness.engine.assign(runId, { to: "bia", by: "bia", expectedOwner: null }),
+        ]);
+        expect(sameEngine.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        const loser = sameEngine.find((result) => result.status === "rejected");
+        expect((loser as PromiseRejectedResult).reason).toBeInstanceOf(OwnerConflictError);
+
+        const other = buildHarness(harness.store, {}, { effects: harness.effects });
+        for (let round = 0; round < 5; round++) {
+          const id = uniqueRun("run");
+          await start(harness, id);
+          const results = await Promise.allSettled([
+            harness.engine.assign(id, { to: "ana", by: "ana", expectedOwner: null }),
+            other.engine.assign(id, { to: "bia", by: "bia", expectedOwner: null }),
+          ]);
+          expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+          const lost = results.find((result) => result.status === "rejected");
+          expect((lost as PromiseRejectedResult).reason).toBeInstanceOf(OwnerConflictError);
+          const log = await harness.store.load(id);
+          expect(log.filter((event) => event.type === "owner_changed")).toHaveLength(1);
+        }
+      }));
+
+    test("assign validates who, never runs a step, and a missing run says so", () =>
+      scenario({ autoAdvance: false }, async (harness, runId) => {
+        await expect(harness.engine.assign(runId, { to: "ana", by: "ana" })).rejects.toBeInstanceOf(
+          RunNotFoundError,
+        );
+        const started = await start(harness, runId);
+        await expect(harness.engine.assign(runId, { to: "ana", by: " " })).rejects.toBeInstanceOf(
+          InvariantError,
+        );
+        await expect(harness.engine.assign(runId, { to: "", by: "ana" })).rejects.toBeInstanceOf(
+          InvariantError,
+        );
+        const assigned = await harness.engine.assign(runId, { to: "ana", by: "ana" });
+        expect({ ...assigned, owner: started.owner, lastSeq: 0 }).toEqual({
+          ...started,
+          lastSeq: 0,
+        });
+        expect(assigned.status).toBe("running");
       }));
 
     // ---- observation ----
