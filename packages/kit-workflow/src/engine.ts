@@ -415,7 +415,9 @@ export function createWorkflowEngine<Input = unknown>(
           kind: failure.kind,
           reason: failure.reason,
           violations: failure.violations ?? [],
-          ...(failure.outcomeUnknown ? { outcomeUnknown: true } : {}),
+          ...(failure.outcomeUnknown === undefined
+            ? {}
+            : { outcomeUnknown: failure.outcomeUnknown }),
         },
       ];
       const goesBack = !failure.outcomeUnknown && appliesHeldRewind(fresh, running.stage);
@@ -751,7 +753,7 @@ export function createWorkflowEngine<Input = unknown>(
       return failStage(state, running, {
         kind: "action_error",
         reason: messageOf(error),
-        ...(mayHaveRun ? { outcomeUnknown: true } : {}),
+        outcomeUnknown: mayHaveRun,
         ...(forbidsRepeat ? { forceIntervention: true, cause: "not_retryable" as const } : {}),
       });
     };
@@ -773,6 +775,7 @@ export function createWorkflowEngine<Input = unknown>(
           reason: `The action cannot run: ${violations.map((entry) => entry.detail).join(" ")}`,
           violations,
           forceIntervention: true,
+          outcomeUnknown: false,
         });
       // Nothing was called yet: the last moment at which a signal can still take the run back on its own.
       const latest = await load(state.runId);
@@ -785,6 +788,7 @@ export function createWorkflowEngine<Input = unknown>(
         return failStage(latest, running, {
           kind: "action_error",
           reason: "A signal asked to go back before the action ran.",
+          outcomeUnknown: false,
         });
       let performed: Awaited<ReturnType<typeof spec.perform>>;
       try {

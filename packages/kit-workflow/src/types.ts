@@ -104,7 +104,10 @@ export type EventPayload =
     }
   | {
       type: "stage_failed";
-      /** `perform` was called and threw, so the effect may have happened: no held signal rewinds on its own. */
+      /**
+       * Action stages only. True: the effect may have happened, so no held signal rewinds on its own. False: this attempt
+       * certainly did nothing (`perform` was not called, or threw `ActionNotPerformedError`).
+       */
       outcomeUnknown?: boolean;
       stage: string;
       attempt: number;

@@ -995,6 +995,8 @@ export function runWorkflowConformance(
           });
           expect(state.approvals.legal).toBeUndefined();
           expect(await of("intervention_requested")).toEqual([]);
+          // The log itself says this attempt did nothing, for whoever reads it later.
+          expect(await of("stage_failed", "publish")).toMatchObject([{ outcomeUnknown: false }]);
           expect(calls).toBe(1);
         }));
 

@@ -308,7 +308,7 @@ perform: async ({ state, idempotencyKey }) => {
 },
 ```
 
-Throw `ActionNotPerformedError` only when nothing can have left: the request was never sent, or the other side answered that it did nothing. A timeout or a dropped connection after sending is not that. It speaks for its own attempt: one of unknown outcome before it keeps the signal held. It changes nothing when `precheck` throws it, since `perform` was not called.
+Throw `ActionNotPerformedError` only when nothing can have left: the request was never sent, or the other side answered that it did nothing. A timeout or a dropped connection after sending is not that. It speaks for its own attempt: one of unknown outcome before it keeps the signal held. It changes nothing when `precheck` throws it, since `perform` was not called. In the log, a `stage_failed` of an action says `outcomeUnknown: false` when the attempt certainly did nothing and `true` when it may have.
 
 ## 📨 External signals
 
