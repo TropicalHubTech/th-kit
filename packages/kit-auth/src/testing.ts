@@ -1139,7 +1139,10 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
       // Fifteen-minute windows alone would let strangers mail one inbox thousands of times a day.
       test("code mail to one address has a ceiling over a day, with room kept for a known browser", () =>
         withStore(async (store) => {
-          const h = harness(store, { limits: { codesPerDay: 6 } });
+          // A guess window shorter than a day: the purge must still keep a day of mail.
+          const h = harness(store, {
+            limits: { codesPerDay: 6, failedGuesses: { windowMs: 60 * MINUTE } },
+          });
           const first = await signIn(h);
           const { email } = first;
           const ask = (knownBrowser: string | null = null) =>
