@@ -216,7 +216,7 @@ const strictKeys =
  */
 export function createReferenceWorkflow(
   effects: RefEffects,
-  options: { leak?: boolean; autoRetry?: boolean } = {},
+  options: { leak?: boolean; autoRetry?: boolean; collapseHeldCopies?: boolean } = {},
 ): Workflow<RefInput> {
   const draftKeys = ["summary", "instruction", "previousDraft", "violations", "context"];
   return defineWorkflow<RefInput>({
@@ -340,9 +340,14 @@ export function createReferenceWorkflow(
           { when: { stages: ["analyze", "draft"] }, effects: [{ attach: true }] },
         ],
       },
-      revoke: { payload: (value) => value ?? {}, rules: [{ effects: [{ invalidate: "legal" }] }] },
+      revoke: {
+        payload: (value) => value ?? {},
+        collapseHeldCopies: options.collapseHeldCopies ?? false,
+        rules: [{ effects: [{ invalidate: "legal" }] }],
+      },
       redraft: {
         payload: (value) => value ?? {},
+        collapseHeldCopies: options.collapseHeldCopies ?? false,
         rules: [{ effects: [{ attach: true }, { reopen: "draft" }] }],
       },
     },
@@ -381,6 +386,7 @@ function buildHarness(
     policy?: Partial<WorkflowPolicy>;
     leak?: boolean;
     autoRetry?: boolean;
+    collapseHeldCopies?: boolean;
     ledger?: boolean;
     autoAdvance?: boolean;
   } = {},
@@ -390,6 +396,7 @@ function buildHarness(
   const workflow = createReferenceWorkflow(effects, {
     leak: options.leak ?? false,
     autoRetry: options.autoRetry ?? true,
+    collapseHeldCopies: options.collapseHeldCopies ?? false,
   });
   const provider = createFakeProvider({
     defaultModel: PRICED,
@@ -510,7 +517,7 @@ export function runWorkflowConformance(
       }
       async function race(
         body: (context: Race) => Promise<void>,
-        declared: { autoRetry?: boolean } = {},
+        declared: { autoRetry?: boolean; collapseHeldCopies?: boolean } = {},
       ) {
         const { store, cleanup } = await setup();
         try {
@@ -1116,59 +1123,220 @@ export function runWorkflowConformance(
       }
 
       test("a signal sent again while it is held writes nothing, whatever its key, and the person's answer stays good", () =>
+        race(
+          async (context) => {
+            const { first, other, runId } = context;
+            await refusedAfterUnknown(context);
+            const send = (key: string, payload: unknown) =>
+              other.engine.signal(runId, { name: "revoke", key, payload });
+            const { state: held } = await send("1", { reason: "refused", by: "system" });
+            const length = (await first.store.load(runId)).length;
+            // A store may give the payload back with its keys in another order: it is still the same signal.
+            for (const [key, payload] of [
+              ["2", { reason: "refused", by: "system" }],
+              ["3", { by: "system", reason: "refused" }],
+            ] as const) {
+              const again = await send(key, payload);
+              expect(again.duplicate).toBe(true);
+              expect(again.state.heldRewind?.seq).toBe(held.heldRewind?.seq as number);
+            }
+            expect(await first.store.load(runId)).toHaveLength(length);
+            // A sender that keys each resend by the log position does not grow the log either.
+            for (let resend = 0; resend < 3; resend++) {
+              const at = (await first.store.load(runId)).length;
+              await send(String(at), { reason: "refused", by: "system" });
+            }
+            expect(await first.store.load(runId)).toHaveLength(length);
+            const applied = await first.engine.resume(runId, {
+              by: "ops",
+              heldSignal: { choice: "apply", seq: held.heldRewind?.seq as number },
+            });
+            expect(applied).toMatchObject({ status: "waiting_gate", currentStage: "legal" });
+          },
+          { collapseHeldCopies: true },
+        ));
+
+      test("another event with the same payload is a new signal: written, its key counts, and an older answer is refused", () =>
         race(async (context) => {
           const { first, other, runId } = context;
           await refusedAfterUnknown(context);
-          const send = (key: string, payload: unknown) =>
-            other.engine.signal(runId, { name: "revoke", key, payload });
-          const { state: held } = await send("1", { reason: "refused", by: "system" });
-          const length = (await first.store.load(runId)).length;
-          // A store may give the payload back with its keys in another order: it is still the same signal.
-          for (const [key, payload] of [
-            ["2", { reason: "refused", by: "system" }],
-            ["3", { by: "system", reason: "refused" }],
-          ] as const) {
-            const again = await send(key, payload);
-            expect(again.duplicate).toBe(true);
-            expect(again.state.heldRewind?.seq).toBe(held.heldRewind?.seq as number);
-          }
-          expect(await first.store.load(runId)).toHaveLength(length);
-          const applied = await first.engine.resume(runId, {
-            by: "ops",
-            heldSignal: { choice: "apply", seq: held.heldRewind?.seq as number },
+          const send = (key: string) =>
+            other.engine.signal(runId, { name: "revoke", key, payload: {} });
+          const { state: held } = await send("msg-1");
+          const second = await send("msg-2");
+          expect(second.duplicate).toBe(false);
+          const seen = held.heldRewind?.seq as number;
+          const latest = second.state.heldRewind?.seq as number;
+          expect(latest).toBeGreaterThan(seen);
+          const resume = (choice: "apply" | "dismiss", seq: number) =>
+            first.engine.resume(runId, { by: "ops", heldSignal: { choice, seq } });
+          await expect(resume("dismiss", seen)).rejects.toBeInstanceOf(HeldSignalError);
+          expect((await resume("apply", latest)).currentStage).toBe("legal");
+          await first.engine.decide(runId, "legal", approve);
+          // Redelivered after it was answered: it was counted, so it does not revoke the new approval.
+          const again = await send("msg-2");
+          expect(again.duplicate).toBe(true);
+          expect(again.state).toMatchObject({ currentStage: "review" });
+          expect(again.state.approvals.legal).toBeDefined();
+        }));
+
+      test("without automatic retry, a signal back during a call that did nothing applies and still waits for resume", () =>
+        race(
+          async (context) => {
+            const { first, runId } = context;
+            await atReview(first, runId);
+            let calls = 0;
+            first.effects.onPublish = async () => {
+              calls++;
+              await signal(context, "revoke");
+              throw new ActionNotPerformedError("the connection was refused");
+            };
+            const state = await first.engine.decide(runId, "review", approve);
+            expect(state).toMatchObject({
+              status: "needs_intervention",
+              currentStage: "legal",
+              heldRewind: null,
+              intervention: { stage: "legal", cause: "not_retryable" },
+            });
+            expect(state.approvals.legal).toBeUndefined();
+            expect(calls).toBe(1);
+            const resumed = await first.engine.resume(runId, { by: "ops" });
+            expect(resumed).toMatchObject({ status: "waiting_gate", currentStage: "legal" });
+          },
+          { autoRetry: false },
+        ));
+
+      /** A point where a call stops until released. */
+      function pause() {
+        const reached = Promise.withResolvers<void>();
+        const released = Promise.withResolvers<void>();
+        return {
+          reached: reached.promise,
+          release: () => released.resolve(),
+          wait: () => {
+            reached.resolve();
+            return released.promise;
+          },
+        };
+      }
+
+      test("a replaced attempt stops driving however it ends: the newer one alone goes on", async () => {
+        for (const ends of ["precheck throws", "perform throws", "perform succeeds"] as const)
+          await race(async (context) => {
+            const { first, peer, runId, of } = context;
+            await atReview(first, runId);
+            const older = pause();
+            const newer = pause();
+            const newerCall = ends === "precheck throws" ? 1 : 2;
+            let calls = 0;
+            if (ends === "precheck throws")
+              first.effects.onPrecheck = async () => {
+                first.effects.onPrecheck = () => {};
+                await older.wait();
+                throw new Error("the lookup failed");
+              };
+            first.effects.onPublish = async () => {
+              calls++;
+              if (calls === newerCall) return newer.wait();
+              if (calls > newerCall || ends === "precheck throws") return;
+              await older.wait();
+              if (ends === "perform throws") throw new Error("the send got no answer");
+            };
+            const stale = first.engine.decide(runId, "review", approve);
+            await older.reached;
+            const taken = peer.engine.advance(runId);
+            await newer.reached;
+            older.release();
+            const woke = await stale;
+            expect(woke.status).toBe("running");
+            expect(calls).toBe(newerCall);
+            expect(await of("stage_started", "publish")).toHaveLength(2);
+            expect(
+              (await of("gate_opened")).filter(
+                (event) => "gate" in event && event.gate === "release",
+              ),
+            ).toEqual([]);
+            expect(woke.currentStage).toBe(ends === "perform succeeds" ? "release" : "publish");
+            newer.release();
+            expect(await taken).toMatchObject({ status: "waiting_gate", currentStage: "release" });
           });
-          expect(applied).toMatchObject({ status: "waiting_gate", currentStage: "legal" });
-        }));
+      });
 
-      test("two different signals held at once: sending either of them again writes nothing", () =>
-        race(async (context) => {
-          const { first, other, runId } = context;
-          await refusedAfterUnknown(context);
-          const send = (name: string, key: string) =>
-            other.engine.signal(runId, { name, key, payload: {} });
-          await send("redraft", "a");
-          expect((await send("revoke", "b")).duplicate).toBe(false);
-          const length = (await first.store.load(runId)).length;
-          expect((await send("redraft", "c")).duplicate).toBe(true);
-          expect((await send("revoke", "d")).duplicate).toBe(true);
-          expect(await first.store.load(runId)).toHaveLength(length);
-        }));
-
-      test("the same signal delivered by two processes at once is held once", () =>
+      test("a replaced model call is logged and goes no further: no third attempt is paid beside the newer one", () =>
         race(async (context) => {
           const { first, other, before, runId, of } = context;
-          await refusedAfterUnknown(context);
-          before(writes("signal_received"), () =>
-            other.engine.signal(runId, { name: "revoke", key: "theirs", payload: {} }),
-          );
-          const raced = await first.engine.signal(runId, {
-            name: "revoke",
-            key: "mine",
-            payload: {},
+          before(writes("model_called", "draft"), async () => {
+            const log = await other.store.load(runId);
+            await other.store.append(runId, log.length, [
+              { type: "stage_started", stage: "draft", attempt: 2, version: "v1" },
+            ]);
           });
-          expect(raced.duplicate).toBe(true);
-          expect(await of("signal_received")).toHaveLength(1);
+          const state = await start(first, runId);
+          expect(state).toMatchObject({ status: "running", currentStage: "draft" });
+          expect(first.requests("draft")).toHaveLength(1);
+          expect(await of("model_called", "draft")).toHaveLength(1);
         }));
+
+      test("an attempt the run was resumed past does not perform again: whoever resumed runs it", () =>
+        race(
+          async (context) => {
+            const { first, other, runId } = context;
+            await atReview(first, runId);
+            const older = pause();
+            let calls = 0;
+            first.effects.onPublish = async () => {
+              if (++calls > 1) return;
+              await older.wait();
+              throw new Error("the send got no answer");
+            };
+            const stale = first.engine.decide(runId, "review", approve);
+            await older.reached;
+            expect((await other.engine.step(runId)).intervention?.cause).toBe("not_retryable");
+            await other.engine.resume(runId, { by: "ops" });
+            older.release();
+            expect(await stale).toMatchObject({ status: "running", currentStage: "publish" });
+            expect(calls).toBe(1);
+            expect((await other.engine.step(runId)).currentStage).toBe("release");
+            expect(calls).toBe(2);
+          },
+          { autoRetry: false },
+        ));
+
+      test("two different signals held at once: sending either of them again writes nothing", () =>
+        race(
+          async (context) => {
+            const { first, other, runId } = context;
+            await refusedAfterUnknown(context);
+            const send = (name: string, key: string) =>
+              other.engine.signal(runId, { name, key, payload: {} });
+            await send("redraft", "a");
+            expect((await send("revoke", "b")).duplicate).toBe(false);
+            const length = (await first.store.load(runId)).length;
+            expect((await send("redraft", "c")).duplicate).toBe(true);
+            expect((await send("revoke", "d")).duplicate).toBe(true);
+            expect(await first.store.load(runId)).toHaveLength(length);
+          },
+          { collapseHeldCopies: true },
+        ));
+
+      test("the same signal delivered by two processes at once is held once", () =>
+        race(
+          async (context) => {
+            const { first, other, before, runId, of } = context;
+            await refusedAfterUnknown(context);
+            before(writes("signal_received"), () =>
+              other.engine.signal(runId, { name: "revoke", key: "theirs", payload: {} }),
+            );
+            const raced = await first.engine.signal(runId, {
+              name: "revoke",
+              key: "mine",
+              payload: {},
+            });
+            expect(raced.duplicate).toBe(true);
+            expect(await of("signal_received")).toHaveLength(1);
+          },
+          { collapseHeldCopies: true },
+        ));
 
       test("another process pausing the run while the action runs: the effect is still logged, and resume completes without doing it again", () =>
         race(async (context) => {

@@ -103,7 +103,8 @@ export interface WorkflowEngine<Input = unknown> {
   ): Promise<WorkflowState<Input>>;
   /**
    * Continues a paused, stuck or interrupted run. State comes only from the log. With a held signal (`state.heldRewind`) the
-   * person checks the external system first and answers with `heldSignal`; `HeldSignalError` otherwise.
+   * person checks the external system first and answers with `heldSignal`; `HeldSignalError` otherwise. The same answer by the
+   * same person repeated while the run is running is accepted and writes nothing (the first call may have stopped after writing).
    */
   resume(runId: string, input: ResumeInput): Promise<WorkflowState<Input>>;
   /**
@@ -125,9 +126,9 @@ export interface WorkflowEngine<Input = unknown> {
     input: { to: string | null; by: string; expectedOwner?: string | null },
   ): Promise<WorkflowState<Input>>;
   /**
-   * Records an outside event. The same `name` and `key` twice changes nothing (`duplicate: true`). So does a copy (same `name`
-   * and parsed payload, any key) of a signal already held in `state.heldRewind`, unless it now asks to go further back or would
-   * attach something new: nothing is written and `heldRewind.seq` stays.
+   * Records an outside event. The same `name` and `key` twice changes nothing (`duplicate: true`); every new `key` is a new
+   * event. A signal declared with `collapseHeldCopies` also writes nothing for a copy (same `name` and parsed payload, any key)
+   * of one held in `state.heldRewind`, unless it now asks to go further back or would attach something new.
    */
   signal(
     runId: string,
@@ -164,6 +165,11 @@ const isLive = (state: WorkflowState<any>, running: Attempt): boolean =>
   state.stageStartSeq === running.startSeq &&
   state.attempts[running.stage] === running.attempt;
 
+/** A later `stage_started`, or a `resume` past the attempt (it restarts the count), is someone else's: they drive from there. */
+const wasReplaced = (state: WorkflowState<any>, mine: Attempt): boolean =>
+  state.stageStartSeq !== mine.startSeq ||
+  (state.currentStage === mine.stage && state.attempts[mine.stage] === 0);
+
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
@@ -185,7 +191,7 @@ function isHeldCopy<Input>(
   signal: SignalInput,
   at: string,
 ): boolean {
-  if (!state.heldRewind) return false;
+  if (!state.heldRewind || !workflow.signals[signal.name]?.collapseHeldCopies) return false;
   const content = canonicalJson(signal.payload);
   const isSame = (other: { name: string; payload: unknown }) =>
     other.name === signal.name && canonicalJson(other.payload) === content;
@@ -422,14 +428,16 @@ export function createWorkflowEngine<Input = unknown>(
       ];
       const goesBack = !failure.outcomeUnknown && appliesHeldRewind(fresh, running.stage);
       const exhausted = running.attempt >= policyOf(fresh).maxStageAttempts;
-      if (!goesBack && (exhausted || failure.forceIntervention))
+      // A call that may not repeat on its own waits for a person also when the held signal applies now.
+      const forbidden = failure.cause === "not_retryable";
+      if (forbidden || (!goesBack && (exhausted || failure.forceIntervention)))
         payloads.push({
           type: "intervention_requested",
-          stage: running.stage,
+          stage: goesBack ? (fresh.heldRewind?.stage as string) : running.stage,
           reason: `Stage "${running.stage}" failed: ${failure.reason}`,
           // Whoever resumes must know first that a signal is waiting on this action.
           cause:
-            fresh.heldRewind !== null
+            fresh.heldRewind !== null && !goesBack
               ? "signal_held"
               : (failure.cause ??
                 (failure.forceIntervention ? "precheck_failed" : "retries_exhausted")),
@@ -451,7 +459,10 @@ export function createWorkflowEngine<Input = unknown>(
         ...(state.version !== undefined ? { version: state.version } : {}),
       },
     ]);
-    return started && { state: started, running: { stage, attempt, startSeq: started.lastSeq } };
+    if (!started) return null;
+    const running = { stage, attempt, startSeq: started.lastSeq };
+    opened.set(state, running);
+    return { state: started, running };
   }
 
   async function ensureLedger(): Promise<void> {
@@ -779,11 +790,7 @@ export function createWorkflowEngine<Input = unknown>(
         });
       // Nothing was called yet: the last moment at which a signal can still take the run back on its own.
       const latest = await load(state.runId);
-      if (!isLive(latest, running)) {
-        // A later `stage_started` is another executor's: that one drives the run from here on.
-        if (latest.stageStartSeq !== running.startSeq) handedOver.add(latest);
-        return latest;
-      }
+      if (!isLive(latest, running)) return latest;
       if (latest.heldRewind !== null)
         return failStage(latest, running, {
           kind: "action_error",
@@ -864,15 +871,21 @@ export function createWorkflowEngine<Input = unknown>(
     }
   }
 
-  /** States returned by an attempt that found another executor at work: this one stops driving. */
+  /** States returned by a step whose attempt was replaced: this executor stops driving. */
   const handedOver = new WeakSet<object>();
+  /** The attempt each step opened, by the state the step loaded. */
+  const opened = new WeakMap<object, Attempt>();
 
   async function stepUnlocked(runId: string): Promise<WorkflowState<Input>> {
     for (let attempt = 1; ; attempt++) {
       const state = await load(runId);
       if (state.status !== "running") return state;
       const next = await runStage(state);
-      if (next) return next;
+      if (next) {
+        const mine = opened.get(state);
+        if (mine && wasReplaced(next, mine)) handedOver.add(next);
+        return next;
+      }
       if (attempt >= CONFLICT_ATTEMPTS) throw new ConcurrencyError(runId);
     }
   }
@@ -889,6 +902,23 @@ export function createWorkflowEngine<Input = unknown>(
 
   const continueUnlocked = (runId: string, state: WorkflowState<Input>) =>
     autoAdvance ? advanceUnlocked(runId) : Promise.resolve(state);
+
+  /** Whether the log already holds this person's answer to this signal: a repeat of a call that stopped after writing it. */
+  async function wasAnswered(
+    runId: string,
+    by: string,
+    answer: NonNullable<ResumeInput["heldSignal"]>,
+  ): Promise<boolean> {
+    const events = await store.load(runId);
+    const index = events.findIndex((event) => event.seq > answer.seq && event.type === "resumed");
+    const resumed = events[index];
+    return (
+      resumed?.type === "resumed" &&
+      resumed.by === by &&
+      resumed.heldSignal === answer.choice &&
+      reduceEvents(workflow, events.slice(0, index))?.heldRewind?.seq === answer.seq
+    );
+  }
 
   return {
     workflow,
@@ -1054,6 +1084,8 @@ export function createWorkflowEngine<Input = unknown>(
           const state = await load(runId);
           const held = state.heldRewind;
           const answer = input.heldSignal;
+          if (answer && state.status === "running" && (await wasAnswered(runId, input.by, answer)))
+            return continueUnlocked(runId, state);
           if (
             answer !== undefined &&
             (state.status === "running" ||

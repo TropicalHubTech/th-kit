@@ -40,7 +40,7 @@ A step starts <!-- bench:workflow.wake.wakeP50Ms -->4.9 ms (p50) after the run i
 | Engine overhead per step, in-memory store: check / mixed agent | <!-- bench:workflow.engine.memory.checksStepMicros -->31.4 µs / <!-- bench:workflow.engine.memory.agentsStepMicros -->44.1 µs                                                                              |
 | Same step on the Postgres store                                | <!-- bench:workflow.engine.postgres.checksStepMs -->2.4 ms (mostly the commits)                                                                                                                            |
 | Memory per run paused at a gate (in-memory store)              | <!-- bench:workflow.memory.bytesPerPausedRun -->1,130 bytes                                                                                                                                                |
-| Size, core / `/postgres` / `/queue` (gzip)                     | <!-- bench:size.sizes.kit-workflow.gzipBytes /1000 -->13.9 KB / <!-- bench:size.sizes.kit-workflow/postgres.gzipBytes /1000 -->1.0 KB / <!-- bench:size.sizes.kit-workflow/queue.gzipBytes /1000 -->1.0 KB |
+| Size, core / `/postgres` / `/queue` (gzip)                     | <!-- bench:size.sizes.kit-workflow.gzipBytes /1000 -->14.1 KB / <!-- bench:size.sizes.kit-workflow/postgres.gzipBytes /1000 -->1.0 KB / <!-- bench:size.sizes.kit-workflow/queue.gzipBytes /1000 -->1.0 KB |
 
 The model is a fake that answers instantly: these are the engine's own costs. A run whose worker is killed resumes about one lease later, because the lease has to expire first. Sibling kit packages are not counted in the sizes.
 
@@ -308,11 +308,11 @@ perform: async ({ state, idempotencyKey }) => {
 },
 ```
 
-Throw `ActionNotPerformedError` only when nothing can have left: the request was never sent, or the other side answered that it did nothing. A timeout or a dropped connection after sending is not that. It speaks for its own attempt: one of unknown outcome before it keeps the signal held. It changes nothing when `precheck` throws it, since `perform` was not called. In the log, a `stage_failed` of an action says `outcomeUnknown: false` when the attempt certainly did nothing and `true` when it may have.
+Throw `ActionNotPerformedError` only when nothing can have left: the request was never sent, or the other side answered that it did nothing. A timeout or a dropped connection after sending is not that. It speaks for its own attempt: one of unknown outcome before it keeps the signal held. It changes no retry rule: with `autoRetry: false` a signal that arrived during the call takes the run back and the run still waits in `needs_intervention` until `resume`. It changes nothing when `precheck` throws it, since `perform` was not called. In the log, a `stage_failed` of an action says `outcomeUnknown: false` when the attempt certainly did nothing and `true` when it may have.
 
 ## 📨 External signals
 
-A signal is something that happened outside the run (a customer reply, a webhook). It is logged once per `name` and `key`, so a repeated delivery changes nothing. What it does comes from the declaration, never from the sender:
+A signal is something that happened outside the run (a customer reply, a webhook). It is logged once per `name` and `key`, so a repeated delivery changes nothing and every new `key` is a new event. What it does comes from the declaration, never from the sender:
 
 ```ts
 const flow = defineWorkflow({
@@ -339,7 +339,19 @@ const { state, duplicate } = await engine.signal("r1", {
 | `{ reopen: "stage" }`    | Goes back to an earlier agent or check stage, clears the outputs from there and revokes the gates in between.    |
 | `{ invalidate: "gate" }` | Revokes that gate's approval; the run returns to the gate and needs a fresh decision.                            |
 
-A signal never advances the run, never skips a stage and never goes back over an action that ran (it stays in the log). While an action may have run without a logged result, a `reopen` or `invalidate` is held: it applies on its own only if no attempt can have run (`perform` was never called, or threw `ActionNotPerformedError`), and is dropped if the result is logged. Otherwise the run stops in `needs_intervention` (cause `signal_held`) and a person decides: `engine.resume(runId, { by, heldSignal: { choice: "apply", seq: state.heldRewind.seq } })` goes back (the action did not run), `choice: "dismiss"` runs it with the same idempotency key. An answer about a signal that is no longer the latest one held is refused (`HeldSignalError`). `state.heldRewind.signals` lists what is waiting. Sending one of those again (same `name` and payload, any `key`) writes nothing and returns `duplicate: true`, so a loop that resends it neither grows the log nor makes a person's answer stale; a copy that now asks to go further back, or would attach something new, is written. After `done` or `discarded` a signal is only recorded. A `reopen` during a model call keeps that call's cost and drops its answer.
+A signal never advances the run, never skips a stage and never goes back over an action that ran (it stays in the log). While an action may have run without a logged result, a `reopen` or `invalidate` is held: it applies on its own only if no attempt can have run (`perform` was never called, or threw `ActionNotPerformedError`), and is dropped if the result is logged. Otherwise the run stops in `needs_intervention` (cause `signal_held`) and a person decides: `engine.resume(runId, { by, heldSignal: { choice: "apply", seq: state.heldRewind.seq } })` goes back (the action did not run), `choice: "dismiss"` runs it with the same idempotency key. An answer about a signal that is no longer the latest one held is refused (`HeldSignalError`). `state.heldRewind.signals` lists what is waiting. The same answer by the same person, repeated while the run is running, is accepted and writes nothing, so a `resume` whose step was never enqueued can simply be called again. After `done` or `discarded` a signal is only recorded. A `reopen` during a model call keeps that call's cost and drops its answer.
+
+Some signals are not events: your own code restates something it read (a refusal, a status) and may send it again under a new `key`. Declare those with `collapseHeldCopies: true`:
+
+```ts
+send_refused: {
+  payload: parseRefusal,
+  collapseHeldCopies: true,
+  rules: [{ effects: [{ invalidate: "review" }] }],
+},
+```
+
+While one with the same parsed payload is held, another writes nothing and returns `duplicate: true`, so a loop that resends it neither grows the log nor makes a person's answer stale; one that now asks to go further back, or would attach something new, is written. The key of a collapsed delivery is not remembered, so never set it for outside events: a second reply with the same text would vanish.
 
 ## 👤 Owner and pinned versions
 
@@ -427,7 +439,7 @@ runWorkflowConformance("my store", async () => ({ store: createMemoryEventStore(
 | Free pause            | A gate holds no process, job or timer. Any process resumes from the log.                                                                |
 | Bounded cost          | Integer micro-dollars, checked before every call; an over-limit run stops in `paused_budget`.                                           |
 | Bounded retries       | `maxStageAttempts` and `maxReworkRounds` end in a person, never in a loop.                                                              |
-| Idempotent signals    | The same `name` and `key` count once, with or without a race. A copy of a held signal is not written again.                             |
+| Idempotent signals    | The same `name` and `key` count once, with or without a race; every new key is written (unless `collapseHeldCopies`).                   |
 | Safe ownership        | `expectedOwner` makes a claim race-safe (`OwnerConflictError`).                                                                         |
 | Pinned version        | A run keeps its `version` until an explicit, logged `changeVersion` on a paused run.                                                    |
 | Immutable log         | One statement per append, optimistic concurrency, and database triggers against UPDATE, DELETE and TRUNCATE.                            |

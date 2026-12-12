@@ -87,7 +87,7 @@ export const budgets: Budget[] = [
     name: "kit-workflow (server)",
     entry: "packages/kit-workflow/dist/index.js",
     target: "bun",
-    maxGzipBytes: 14_000, // +1.9 KB: writes surviving concurrent writers, idempotency keys, held rewinds and their answers, non-retryable and not-performed actions (12.0 to 13.9 KB)
+    maxGzipBytes: 14_200, // +2.1 KB: writes surviving concurrent writers, idempotency keys, held rewinds and their answers, non-retryable and not-performed actions, replaced attempts and repeated answers (12.0 to 14.1 KB)
     external: ["@tropicalhub/kit-ai", "@tropicalhub/kit-tools"],
   },
   {

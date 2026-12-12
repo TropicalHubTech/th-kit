@@ -441,6 +441,12 @@ export interface SignalRule {
 export interface SignalSpec<P = unknown> {
   payload: Schema<P>;
   rules: readonly SignalRule[];
+  /**
+   * For a signal that restates something your code read (a refusal, a status) and may be sent again under a new key: while one
+   * with the same parsed payload is held in `state.heldRewind`, another writes nothing (`duplicate: true`) and its key is not
+   * remembered. Leave it off for outside events: by default every new key is a new event.
+   */
+  collapseHeldCopies?: boolean;
 }
 
 export interface WorkflowDeclaration<Input = any> {

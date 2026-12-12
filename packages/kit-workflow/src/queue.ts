@@ -48,7 +48,10 @@ export interface WorkflowQueue {
    * open `DecisionNotOpenError`.
    */
   answer(runId: string, requestSeq: number, decision: Decision): Promise<WorkflowState>;
-  /** On a paused run: records `resumed` and enqueues the step. On a running one: the recovery kick (`kick` with `fresh`). */
+  /**
+   * On a paused run: records `resumed` and enqueues the step. On a running one: the recovery kick (`kick` with `fresh`), also
+   * for the same `heldSignal` answer repeated after the enqueue failed.
+   */
   resume(runId: string, input: ResumeInput): Promise<WorkflowState>;
   /** Enqueues the delivery of a signal. Repeats of the same `name` and `key` enqueue nothing new (idempotent). */
   deliverSignal(runId: string, signal: SignalInput): Promise<EnqueueResult>;

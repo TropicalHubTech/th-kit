@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  ActionNotPerformedError,
   actionStage,
   agentStage,
   applyEvent,
@@ -614,6 +615,7 @@ describe("what a signal and a rework may and may not repeat", () => {
         signals: {
           undo: {
             payload: (value) => value,
+            collapseHeldCopies: true,
             rules: [
               { when: { statuses: ["running"] }, effects: [{ reopen: "polish" }] },
               { effects },
@@ -634,5 +636,39 @@ describe("what a signal and a rework may and may not repeat", () => {
       expect(copy.state.heldRewind?.stage).toBe(target);
       expect(copy.state.context).toHaveLength(attached);
     }
+  });
+
+  test("without automatic retry, a reopen held during a call that did nothing never performs again by itself", async () => {
+    let performs = 0;
+    const workflow = defineWorkflow({
+      key: "refused",
+      stages: [
+        review("ok", { approve: { to: "continue" } }),
+        agentOf("polish"),
+        actionStage({
+          name: "send",
+          requires: "ok",
+          autoRetry: false,
+          perform: async (): Promise<{ action: string; result: Record<string, unknown> }> => {
+            if (++performs > 1) return { action: "send", result: {} };
+            await other.signal("r", { name: "undo", key: "1", payload: {} });
+            throw new ActionNotPerformedError("refused");
+          },
+        }),
+      ],
+      signals: {
+        undo: { payload: (value) => value, rules: [{ effects: [{ reopen: "polish" }] }] },
+      },
+    });
+    const store = createMemoryEventStore();
+    const provider = createFakeProvider({ respond: () => ({ content: "{}" }) });
+    const engine = createWorkflowEngine({ workflow, store, provider });
+    const other = createWorkflowEngine({ workflow, store, provider, autoAdvance: false });
+    await engine.start({ runId: "r", input: {} });
+    const paused = await engine.decide("r", "ok", approveBy);
+    expect(paused).toMatchObject({ status: "needs_intervention", currentStage: "polish" });
+    expect(performs).toBe(1);
+    expect((await engine.resume("r", { by: "ops" })).status).toBe("done");
+    expect(performs).toBe(2);
   });
 });

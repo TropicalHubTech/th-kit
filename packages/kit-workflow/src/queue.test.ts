@@ -7,6 +7,7 @@ import {
   DecisionAlreadyAnsweredError,
   DecisionInvalidError,
   DecisionNotOpenError,
+  HeldSignalError,
   WorkflowDeclarationError,
 } from "./index.ts";
 import { createWorkflowQueue } from "./queue.ts";
@@ -267,6 +268,57 @@ describe("workflow on kit-queue: one job per step", () => {
     await drain();
     expect(effects.published).toHaveLength(1);
     expect((await engine.getView("p6")).state.intervention?.cause).toBe("not_retryable");
+    await worker.stop();
+  });
+
+  test("a resume with a held signal whose step was never enqueued is healed by the same call again", async () => {
+    const effects: Shared["effects"] = {
+      published: [],
+      shipped: [],
+      onPublish: () => {
+        throw new Error("the send got no answer");
+      },
+    };
+    const driver = createMemoryQueue();
+    const enqueueJob = driver.store.enqueue.bind(driver.store);
+    let outages = 0;
+    driver.store.enqueue = async (job) => {
+      if (outages-- > 0) throw new Error("the queue is unavailable");
+      return enqueueJob(job);
+    };
+    const { engine, queue, worker, drain } = build(undefined, {
+      effects,
+      store: createMemoryEventStore(),
+      driver,
+      autoRetry: false,
+    });
+    const by = { decision: "approve", decidedBy: "r" };
+    await queue.start({ runId: "p7", input: { topic: "t" } });
+    await drain();
+    await queue.decide("p7", "legal", by);
+    await drain();
+    await queue.decide("p7", "review", by);
+    await drain();
+    const { state } = await engine.signal("p7", { name: "revoke", key: "1", payload: {} });
+    const seq = state.heldRewind?.seq as number;
+    effects.onPublish = () => {};
+    const dismiss = { by: "ops", heldSignal: { choice: "dismiss" as const, seq } };
+    outages = 1;
+    await expect(queue.resume("p7", dismiss)).rejects.toThrow("the queue is unavailable");
+    // Only the same answer by the same person is a repeat.
+    await expect(queue.resume("p7", { ...dismiss, by: "bia" })).rejects.toBeInstanceOf(
+      HeldSignalError,
+    );
+    await expect(
+      queue.resume("p7", { by: "ops", heldSignal: { choice: "apply", seq } }),
+    ).rejects.toBeInstanceOf(HeldSignalError);
+    await expect(
+      queue.resume("p7", { by: "ops", heldSignal: { choice: "dismiss", seq: seq - 1 } }),
+    ).rejects.toBeInstanceOf(HeldSignalError);
+    await queue.resume("p7", dismiss);
+    await drain();
+    expect((await engine.getView("p7")).state.currentStage).toBe("release");
+    expect(effects.published).toHaveLength(1);
     await worker.stop();
   });
 
