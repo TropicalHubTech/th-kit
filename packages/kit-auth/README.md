@@ -29,12 +29,12 @@ Every signed-in request pays `authenticate`: one session read and your account l
 | Measure                                | Value                                                                                                                    |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `authenticate`, memory store, p50      | <!-- bench:auth.memory.authenticate.p50Micros -->1.2 µs                                                                  |
-| `authenticate`, Postgres 17, p50 / p99 | <!-- bench:auth.postgres.authenticate.p50Micros -->103 µs / <!-- bench:auth.postgres.authenticate.p99Micros -->197 µs    |
-| Code request, Postgres 17, p50         | <!-- bench:auth.postgres.requestCode.p50Micros /1000 -->3.4 ms                                                           |
-| Size, core / `/http` (gzip)            | <!-- bench:size.sizes.kit-auth.gzipBytes /1000 -->8.6 KB / <!-- bench:size.sizes.kit-auth/http.gzipBytes /1000 -->3.0 KB |
+| `authenticate`, Postgres 17, p50 / p99 | <!-- bench:auth.postgres.authenticate.p50Micros -->103 µs / <!-- bench:auth.postgres.authenticate.p99Micros -->211 µs    |
+| Code request, Postgres 17, p50         | <!-- bench:auth.postgres.requestCode.p50Micros /1000 -->5.1 ms                                                           |
+| Size, core / `/http` (gzip)            | <!-- bench:size.sizes.kit-auth.gzipBytes /1000 -->8.7 KB / <!-- bench:size.sizes.kit-auth/http.gzipBytes /1000 -->3.0 KB |
 | Size, browser `/client` (gzip)         | <!-- bench:size.sizes.kit-auth/client.gzipBytes /1000 -->2.1 KB                                                          |
 
-The times above were measured before the security fixes and not measured again since: a code request now takes a second counter for the daily ceiling, so expect it to cost more. The sizes are current. Run it on your machine with `bun run bench:auth`.
+One request at a time on a desktop computer. A code request commits three transactions (two request counts, one of them for the hourly mail ceiling, then the code), so its time is mostly database commits and round trips. It got slower with the security fixes, which added one of those transactions; `authenticate` did not change beyond run-to-run noise. Run it on your machine with `bun run bench:auth`.
 
 ## 📦 Install
 
