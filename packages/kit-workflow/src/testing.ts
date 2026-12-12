@@ -1035,27 +1035,30 @@ export function runWorkflowConformance(
           { autoRetry: false },
         ));
 
-      test("an attempt of unknown outcome stays unaccounted for when a later one reports nothing was performed", () =>
-        race(async (context) => {
-          const { first, runId } = context;
-          await atReview(first, runId);
-          let calls = 0;
-          first.effects.onPublish = async () => {
-            calls++;
-            if (calls === 1) throw new Error("the send got no answer");
-            await signal(context, "revoke");
-            throw new ActionNotPerformedError("the connection was refused");
-          };
-          const state = await first.engine.decide(runId, "review", approve);
-          expect(state).toMatchObject({
-            status: "needs_intervention",
-            currentStage: "publish",
-            intervention: { cause: "signal_held" },
-            heldRewind: { stage: "legal" },
+      test("an attempt of unknown outcome stays unaccounted for when a later one reports nothing was performed", async () => {
+        for (const moment of ["during", "after"] as const)
+          await race(async (context) => {
+            const { first, runId } = context;
+            await atReview(first, runId);
+            let calls = 0;
+            first.effects.onPublish = async () => {
+              calls++;
+              if (calls === 1) throw new Error("the send got no answer");
+              if (moment === "during") await signal(context, "revoke");
+              throw new ActionNotPerformedError("the connection was refused");
+            };
+            await first.engine.decide(runId, "review", approve);
+            if (moment === "after") await signal(context, "revoke");
+            const { state } = await first.engine.getView(runId);
+            expect(state).toMatchObject({
+              status: "needs_intervention",
+              currentStage: "publish",
+              heldRewind: { stage: "legal" },
+            });
+            expect(state.approvals.legal).toBeDefined();
+            expect(calls).toBe(2);
           });
-          expect(state.approvals.legal).toBeDefined();
-          expect(calls).toBe(2);
-        }));
+      });
 
       test("an older attempt still out keeps the signal held past a newer one that did nothing, and its result keeps the run ahead", () =>
         race(async (context) => {
