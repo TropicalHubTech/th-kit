@@ -1009,7 +1009,7 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
             methods: {
               password: {
                 storage: createMemoryAccounts().passwords,
-                hashing: { concurrency: 2, maxWaiting: 3, maxWaitMs: 60 },
+                hashing: { concurrency: 2, maxWaiting: 3, maxWaitMs: 1_000 },
                 hasher: {
                   hash: (password) => fake.hash(password),
                   verify: async (password, hash) => {
@@ -1029,9 +1029,15 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
               .signInWithPassword({ email: newEmail(), password: "whatever long", ip: newIpv4() })
               .catch((error: { code: string }) => outcomes.push(error.code)),
           );
-          // The two running ones are never released meanwhile: the six others must all be refused on their own.
-          await Bun.sleep(200);
-          expect(outcomes).toEqual(Array(6).fill("rate_limited"));
+          const refused = async (howMany: number) => {
+            for (let time = 0; time < 300 && outcomes.length < howMany; time++) await Bun.sleep(10);
+            await Bun.sleep(50);
+            return outcomes;
+          };
+          // Two run and three wait: the other three are turned away at once.
+          expect(await refused(3)).toEqual(Array(3).fill("rate_limited"));
+          // The two running ones are never released meanwhile: the waiting ones give up on their own.
+          expect(await refused(6)).toEqual(Array(6).fill("rate_limited"));
           expect(most).toBe(2);
           held = false;
           for (const done of release) done();
