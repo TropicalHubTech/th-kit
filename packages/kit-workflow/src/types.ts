@@ -115,7 +115,8 @@ export type EventPayload =
       reason: string;
       violations: Violation[];
     }
-  | { type: "stage_completed"; stage: string; output: unknown }
+  /** `skippedTo` is the stage the run continued at when the stage declares a `skip` that applied; replay follows it. */
+  | { type: "stage_completed"; stage: string; output: unknown; skippedTo?: string }
   | {
       type: "action_executed";
       stage: string;
@@ -128,7 +129,8 @@ export type EventPayload =
     }
   /** The gate opened and waits; `request` is what the person is asked (typed by the gate's request schema). */
   | { type: "gate_opened"; gate: string; request?: unknown }
-  | { type: "gate_decided"; gate: string; decision: Decision }
+  /** `endsRun` marks an approval at the last gate, which finishes the run. Logs of 0.1.0 have none: see `isReopenable`. */
+  | { type: "gate_decided"; gate: string; decision: Decision; endsRun?: boolean }
   /** The gate did not open: its request is not recommended by whoever built it, so the run took the declared alternative. */
   | { type: "gate_bypassed"; gate: string; request: unknown; reason: string }
   /** An agent stage asked a typed question (`needs_decision`) and the run waits for the answer. */
@@ -221,6 +223,8 @@ export interface WorkflowState<Input = unknown> {
   owner: string | null;
   currentStage: string;
   status: RunStatus;
+  /** Only on a `done` run that 0.1.0 approved at its last gate: signals still send it back, as they did there. */
+  isReopenable?: boolean | undefined;
   /** The output of every completed stage still standing (a rework clears the ones it sends back over). */
   outputs: Record<string, unknown>;
   /** Attempts made on each stage since it last completed or was resumed. */
@@ -345,6 +349,13 @@ export interface AgentStageSpec<I = any, O = any, Input = any> {
     output: O,
     context: StageContext<Input>,
   ) => Promise<{ output: unknown; action?: { action: string; result: Record<string, unknown> } }>;
+  /**
+   * A forward jump declared in advance: when `when` answers `true` as the stage completes, the run continues at `to` (a later
+   * agent or check stage) and the stages in between do not run. `defineWorkflow` refuses a jump over a gate or action that guards
+   * anything not jumped, and a way back into the middle of it. `when` is synchronous and reads the checked output BEFORE `enrich`.
+   * The answer is written in the log (`stage_completed.skippedTo`), so replay never asks again.
+   */
+  skip?: { to: string; when: (output: O, state: WorkflowState<Input>) => boolean };
   /**
    * Turns the answer into a union, so a stage never has to fake an output: `resolved` (with `output`), `needs_decision` (a typed
    * request, answered through `engine.answer`) or `blocked_external` (what was tried and the exact question). Declare which of the

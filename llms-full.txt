@@ -1261,7 +1261,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-tools/` (`SKILL.md`
 
 ---
 
-# @tropicalhub/kit-workflow 0.1.0
+# @tropicalhub/kit-workflow 0.2.0
 
 # @tropicalhub/kit-workflow
 
@@ -1316,6 +1316,10 @@ await engine.start({ runId: "r1", input: { topic: "x" } }); // runs until the fi
 await engine.decide("r1", "review", { decision: "approve", decidedBy: "ana" });
 ```
 
+## Skipping ahead
+
+An agent stage may declare one forward jump: `skip: { to, when: (output, state) => boolean }`. When `when` returns `true` as the stage completes, the run continues at `to` (a later agent or check stage) and the stages in between do not run. `when` is synchronous and reads the checked output before `enrich`; a throw or a non-boolean sends the run to a person without another model call. The declaration refuses a gate or action in between that does not depend on a stage in between (a gate without `reviews` included), anything outside that depends on one, and a rework or reopen into the middle (the first jumped stage is fine). Check stages in between do not run. A jump clears outputs and approvals an earlier pass left in the jumped stages; an action that ran stays. The jump is written in the log (`stage_completed.skippedTo`): replay follows the log, even after the declared skip changes, and never asks `when` again; a log without it runs every stage in order.
+
 ## Typed requests and decisions
 
 Each gate can declare the **request** (`request: { schema, build }`: what the person sees, validated and stored in `gate_opened`) and the **decision** (`decision: (value, request) => Decision`: a discriminated union validated against the request). The decisions the gate accepts are the keys of `decisions` (`approve`, `edit`, `choose`, `reject`, any name); the log keeps both request and decision. The kit ships three ready-made types, with no domain vocabulary:
@@ -1330,7 +1334,7 @@ With `outcomes`, the agent answers `{ outcome: "resolved", output }`, `{ outcome
 
 ## Rules the engine guarantees (the conformance suite proves them)
 
-- **Fixed order.** No model chooses, skips or reorders a stage. The only jumps back are the ones declared in gates (`goto`) and signals (`reopen`, `invalidate`), and only backwards.
+- **Fixed order.** No model chooses or reorders a stage; the one jump forward is a declared `skip`. The only jumps back are the ones declared in gates (`goto`) and signals (`reopen`, `invalidate`), and only backwards.
 - **Action only with approval.** Two layers: the reducer refuses `stage_started`, `action_executed` and `stage_completed` of an action without the approval of the `requires` gate (`ApprovalRequiredError`), and the executor rereads the log and checks again (`engine.executeAction`). The result goes to the log before the stage completes, and a logged result is never prechecked or performed again.
 - **What happened is never lost to a concurrent writer.** A model call and an external effect are facts: on a `ConcurrencyError` the engine rereads and writes them again. If somebody else took the run meanwhile they are written with `isLate: true` (cost counts; a late result is kept unless one is already on record) and advance nothing.
 - **One driver per run.** `state.driveSeq` is the `seq` of the last event that handed the run over: `stage_started`, `gate_opened`, `gate_decided`, `gate_bypassed`, `decision_requested`, `decision_answered`, `budget_exceeded`, `intervention_requested`, `resumed` and every way back (a signal's `reopen` / `invalidate`, a held one that applies). A completion, a fact, an attached or held signal and an owner change do not move it. An executor holds the value of its own last write: once it differs, it writes no outcome (completion, failure, question, intervention) and stops. It reads the log right before each model call, tool, `enrich` and `perform` and starts none once the hand-over is there; one written between that read and the call is not seen, so that call goes out, is logged and is followed by nothing. An effect it had already started is logged late, and whoever drives completes the stage from that result without performing again.
@@ -1703,7 +1707,7 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 | `kit-queue/postgres` (server)    | <!-- bench:size.sizes.kit-queue/postgres.gzipBytes -->2,978 B    | <!-- bench:size.sizes.kit-queue/postgres.budgetBytes -->3,000 B    | Postgres repository and driver                                                                                              |
 | `kit-mail` (server)              | <!-- bench:size.sizes.kit-mail.gzipBytes -->7,046 B              | <!-- bench:size.sizes.kit-mail.budgetBytes -->7,100 B              | providers, templates, layout, suppression                                                                                   |
 | `kit-mail/queue` (server)        | <!-- bench:size.sizes.kit-mail/queue.gzipBytes -->2,022 B        | <!-- bench:size.sizes.kit-mail/queue.budgetBytes -->2,200 B        | `Mailer` on top of the queue                                                                                                |
-| `kit-workflow` (server)          | <!-- bench:size.sizes.kit-workflow.gzipBytes -->14,392 B         | <!-- bench:size.sizes.kit-workflow.budgetBytes -->14,400 B         | engine, reducer, declaration, signals, typed requests, agent outputs, in-memory storage (kit-ai and kit-tools are external) |
+| `kit-workflow` (server)          | <!-- bench:size.sizes.kit-workflow.gzipBytes -->15,027 B         | <!-- bench:size.sizes.kit-workflow.budgetBytes -->15,050 B         | engine, reducer, declaration, signals, typed requests, agent outputs, in-memory storage (kit-ai and kit-tools are external) |
 | `kit-workflow/postgres` (server) | <!-- bench:size.sizes.kit-workflow/postgres.gzipBytes -->1,001 B | <!-- bench:size.sizes.kit-workflow/postgres.budgetBytes -->1,200 B | Postgres storage                                                                                                            |
 | `kit-workflow/queue` (server)    | <!-- bench:size.sizes.kit-workflow/queue.gzipBytes -->1,021 B    | <!-- bench:size.sizes.kit-workflow/queue.budgetBytes -->1,030 B    | one job per step on top of the queue                                                                                        |
 | `kit-auth` (server)              | <!-- bench:size.sizes.kit-auth.gzipBytes -->8,642 B              | <!-- bench:size.sizes.kit-auth.budgetBytes -->8,750 B              | declaration, codes, passwords, sessions, limits, memory store                                                               |

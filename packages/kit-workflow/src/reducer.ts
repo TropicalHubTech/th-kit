@@ -8,6 +8,7 @@ import type {
   WorkflowEvent,
   WorkflowState,
 } from "./types.ts";
+import { isWork } from "./define.ts";
 
 // The state machine. The state of a run is `reduceEvents(workflow, log)` and nothing else: no column, no cache that can drift.
 // `applyEvent` is pure and throws `InvariantError` (or `ApprovalRequiredError`) for any event that would break a rule, so the
@@ -41,6 +42,17 @@ function withoutKeys<T>(record: Record<string, T>, keys: readonly string[]): Rec
   const copy = { ...record };
   for (const key of keys) delete copy[key];
   return copy;
+}
+
+/** Moves a run that goes on to `stage`: past the last declared one it is done. */
+function enter<Input>(
+  workflow: Workflow<Input>,
+  next: WorkflowState<Input>,
+  stage: string,
+): WorkflowState<Input> {
+  next.currentStage = stage;
+  if (workflow.stage(stage).kind === "terminal") next.status = "done";
+  return next;
 }
 
 /** Applies one event to a state (null before the run starts). Pure, except for the collections grown in place under `ownsState`. */
@@ -229,9 +241,20 @@ export function applyEvent<Input>(
       if (declared.kind === "gate" || declared.kind === "terminal")
         throw new InvariantError(`Stage "${event.stage}" is not completed by an execution output.`);
       requireApproval(event.stage);
-      const upcoming = workflow.next(event.stage);
+      const from = workflow.indexOf(event.stage);
+      const upcoming = event.skippedTo ?? workflow.next(event.stage);
       if (!upcoming) throw new InvariantError("There is no next stage.");
-      next.outputs = { ...state.outputs, [event.stage]: event.output };
+      // The log is followed even after the declared skip changes: any forward jump to a stage that does work replays.
+      const to = workflow.indexOf(upcoming);
+      if (event.skippedTo !== undefined && !(to > from && isWork(workflow.stage(upcoming).kind)))
+        throw new InvariantError(`Stage "${event.stage}" cannot skip to "${upcoming}".`);
+      // What was jumped over no longer stands, so nothing of an earlier pass passes for this one's. An action that ran stays.
+      const jumped = workflow.stages
+        .slice(from + 1, to)
+        .flatMap((stage) => (stage.kind === "action" ? [] : [stage.name]));
+      next.outputs = withoutKeys({ ...state.outputs, [event.stage]: event.output }, jumped);
+      next.approvals = withoutKeys(state.approvals, jumped);
+      next.approved = withoutKeys(state.approved, jumped);
       next.attempts = { ...state.attempts, [event.stage]: 0 };
       next.lastViolations = [];
       next.actionResults = withoutKeys(state.actionResults, [event.stage]);
@@ -244,9 +267,7 @@ export function applyEvent<Input>(
       next.heldRewind = null;
       if (declared.kind === "action")
         next.actionCompletedSeq = { ...state.actionCompletedSeq, [event.stage]: event.seq };
-      next.currentStage = upcoming;
-      if (workflow.stage(upcoming).kind === "terminal") next.status = "done";
-      return next;
+      return enter(workflow, next, upcoming);
     }
 
     case "gate_opened": {
@@ -333,8 +354,10 @@ export function applyEvent<Input>(
         };
         next.approved =
           approved === undefined ? state.approved : { ...state.approved, [event.gate]: approved };
-        next.currentStage = workflow.next(event.gate) as string;
-        return next;
+        const entered = enter(workflow, next, workflow.next(event.gate) as string);
+        // 0.1.0 left a run past its last gate `running`, where signals sent it back: its logs, without `endsRun`, keep that.
+        if (entered.status === "done" && !event.endsRun) entered.isReopenable = true;
+        return entered;
       }
       const text =
         "goto" in transition && transition.feedback === "comment"
@@ -480,11 +503,12 @@ function applySignal<Input>(
   const spec = workflow.signals[event.name];
   if (!spec) throw new InvariantError(`The workflow declares no signal "${event.name}".`);
   const over: RunStatus[] = ["done", "discarded"];
-  if (over.includes(state.status)) return next;
+  const status = state.isReopenable ? "running" : state.status;
+  if (over.includes(status)) return next;
   const rule = spec.rules.find(
     (candidate) =>
       (!candidate.when?.stages || candidate.when.stages.includes(state.currentStage)) &&
-      (!candidate.when?.statuses || candidate.when.statuses.includes(state.status)),
+      (!candidate.when?.statuses || candidate.when.statuses.includes(status)),
   );
   if (!rule) return next;
   let result = next;
@@ -627,9 +651,10 @@ function rewind<Input>(
     lastViolations: [],
     currentStage: names[0] as string,
     status:
-      state.status === "waiting_gate" || state.status === "waiting_decision"
-        ? "running"
-        : state.status,
+      state.status === "paused_budget" || state.status === "needs_intervention"
+        ? state.status
+        : "running",
+    isReopenable: undefined,
     pendingGate: null,
     pendingDecision: state.status === "waiting_decision" ? null : state.pendingDecision,
     // Whoever was running what was left behind stops: `lastSeq` is the event that sent the run back.
