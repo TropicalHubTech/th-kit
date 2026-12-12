@@ -38,13 +38,15 @@ import { createAuthRoutes } from "@tropicalhub/kit-auth/http";
 import { createAuthClient } from "@tropicalhub/kit-auth/client";
 import { AuthProvider } from "@tropicalhub/kit-auth/react";
 import { runAuthConformance } from "@tropicalhub/kit-auth/testing";
-for (const value of [defineTool, defineAssistant, createMcpServer, createChannelRegistry, defineChannelFormat, createRealtimeClient, RealtimeProvider, defineJob, createPostgresDriver, defineMailTemplate, createHubspotTransactionalProvider, createMailer, defineAuth, createPostgresAuthStore, createAuthRoutes, createAuthClient, AuthProvider, runAuthConformance]) {
+import { createHubspot, createFakeHubspot, verifyWebhookSignature } from "@tropicalhub/kit-hubspot";
+import { runHubspotConformance } from "@tropicalhub/kit-hubspot/testing";
+for (const value of [defineTool, defineAssistant, createMcpServer, createChannelRegistry, defineChannelFormat, createRealtimeClient, RealtimeProvider, defineJob, createPostgresDriver, defineMailTemplate, createHubspotTransactionalProvider, createMailer, defineAuth, createPostgresAuthStore, createAuthRoutes, createAuthClient, AuthProvider, runAuthConformance, createHubspot, createFakeHubspot, verifyWebhookSignature, runHubspotConformance]) {
   if (typeof value !== "function") throw new Error("export missing");
 }
 console.log("verify-package: all exports resolve from the tarballs");
 TS
 bun check.ts
-for pkg in kit-ai kit-realtime kit-tools kit-mcp kit-react kit-realtime-client kit-queue kit-mail kit-auth skills; do
+for pkg in kit-ai kit-realtime kit-tools kit-mcp kit-react kit-realtime-client kit-queue kit-mail kit-auth kit-hubspot skills; do
   test -f "node_modules/@tropicalhub/$pkg/AGENTS.md" || { echo "missing AGENTS.md in $pkg"; exit 1; }
   test -f "node_modules/@tropicalhub/$pkg/llms.txt" || { echo "missing llms.txt in $pkg"; exit 1; }
   test -f "node_modules/@tropicalhub/$pkg/LICENSE" || { echo "missing LICENSE in $pkg"; exit 1; }
@@ -62,4 +64,12 @@ printf '{"name":"@tropicalhub/demo","version":"1.0.0"}\n' > "$fixture/node_modul
 printf -- '---\nname: demo-skill\ndescription: Use when verifying the th-skills tarball.\n---\n\nBody.\n' > "$fixture/node_modules/@tropicalhub/demo/skills/demo-skill/SKILL.md"
 cli="$work/consumer/node_modules/@tropicalhub/skills/dist/cli.js"
 (cd "$fixture" && node "$cli" install >/dev/null && test -f .claude/skills/demo-skill/.th-skills.json && node "$cli" check >/dev/null && bun "$cli" check >/dev/null)
+# The check command runs from the tarball under Node: it lists a legacy path and rewrites it. No step may depend on today's
+# date: the packed command warns about date versions near their end.
+hubspot_cli="$work/consumer/node_modules/@tropicalhub/kit-hubspot/dist/cli.js"
+mkdir -p "$work/legacy"
+printf 'fetch("/crm/v3/objects/contacts");\n' > "$work/legacy/client.js"
+if node "$hubspot_cli" check "$work/legacy" >/dev/null; then echo "kit-hubspot check missed a legacy path"; exit 1; fi
+node "$hubspot_cli" check --fix "$work/legacy" >/dev/null
+if grep -q '/crm/v3/' "$work/legacy/client.js"; then echo "kit-hubspot check --fix left a legacy path"; exit 1; fi
 echo "verify-package: ok"

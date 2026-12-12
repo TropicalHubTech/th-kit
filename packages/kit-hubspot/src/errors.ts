@@ -1,0 +1,69 @@
+export type HubspotErrorKind =
+  | "not_found"
+  | "validation"
+  | "auth"
+  | "rate_limited"
+  /** A write was sent and no answer proves it happened or not. Read before repeating it. */
+  | "unknown_outcome"
+  /** This client does not do that (a legacy path, an endpoint the fake does not emulate). Nothing was sent. */
+  | "unsupported"
+  | "unavailable";
+
+export interface HubspotErrorDetails {
+  kind: HubspotErrorKind;
+  operation: string;
+  hint: string;
+  status?: number | null;
+  category?: string | null;
+  policyName?: string | null;
+  correlationId?: string | null;
+  retryAfterMs?: number | null;
+  details?: readonly string[];
+  cause?: unknown;
+}
+
+/**
+ * The one error of the client. It never carries HubSpot's message or the request: both can echo personal data. `details` holds
+ * property names and scopes only, and `correlationId` finds the call in HubSpot's logs.
+ */
+export class HubspotError extends Error {
+  readonly kind: HubspotErrorKind;
+  readonly operation: string;
+  readonly status: number | null;
+  readonly category: string | null;
+  readonly policyName: string | null;
+  readonly correlationId: string | null;
+  /** Repeating the same call is safe and may succeed. */
+  readonly retryable: boolean;
+  readonly retryAfterMs: number | null;
+  readonly details: readonly string[];
+  constructor(input: HubspotErrorDetails) {
+    const facts = [input.status ? `HTTP ${input.status}` : null, input.category].filter(Boolean);
+    const suffix = facts.length > 0 ? ` (${facts.join(", ")})` : "";
+    super(`hubspot ${input.operation}: ${input.kind}${suffix}: ${input.hint}`, {
+      cause: input.cause,
+    });
+    this.name = "HubspotError";
+    this.kind = input.kind;
+    this.operation = input.operation;
+    this.status = input.status ?? null;
+    this.category = input.category ?? null;
+    this.policyName = input.policyName ?? null;
+    this.correlationId = input.correlationId ?? null;
+    this.retryable = input.kind === "rate_limited" || input.kind === "unavailable";
+    this.retryAfterMs = input.retryAfterMs ?? null;
+    this.details = input.details ?? [];
+  }
+}
+
+/** A wrong declaration, found at boot. The message says what to change. */
+export class HubspotDeclarationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "HubspotDeclarationError";
+  }
+}
+
+export function isHubspotError(error: unknown, kind?: HubspotErrorKind): error is HubspotError {
+  return error instanceof HubspotError && (kind === undefined || error.kind === kind);
+}

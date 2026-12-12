@@ -21,6 +21,7 @@
       "dependencies": {
         "@tropicalhub/kit-ai": "workspace:*",
         "@tropicalhub/kit-auth": "workspace:*",
+        "@tropicalhub/kit-hubspot": "workspace:*",
         "@tropicalhub/kit-mail": "workspace:*",
         "@tropicalhub/kit-mcp": "workspace:*",
         "@tropicalhub/kit-queue": "workspace:*",
@@ -47,6 +48,13 @@
       "optionalPeers": [
         "react",
       ],
+    },
+    "packages/kit-hubspot": {
+      "name": "@tropicalhub/kit-hubspot",
+      "version": "0.0.0",
+      "bin": {
+        "kit-hubspot": "./dist/cli.js",
+      },
     },
     "packages/kit-mail": {
       "name": "@tropicalhub/kit-mail",
@@ -203,6 +211,8 @@
     "@tropicalhub/kit-auth": ["@tropicalhub/kit-auth@workspace:packages/kit-auth"],
 
     "@tropicalhub/kit-examples": ["@tropicalhub/kit-examples@workspace:examples"],
+
+    "@tropicalhub/kit-hubspot": ["@tropicalhub/kit-hubspot@workspace:packages/kit-hubspot"],
 
     "@tropicalhub/kit-mail": ["@tropicalhub/kit-mail@workspace:packages/kit-mail"],
 

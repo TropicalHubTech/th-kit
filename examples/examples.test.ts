@@ -11,6 +11,7 @@ import { runAbuseSuite } from "@tropicalhub/kit-ai/testing";
 import { createMemoryAccounts, createMemoryAuthStore } from "@tropicalhub/kit-auth";
 import { createMcpTestClient } from "@tropicalhub/kit-mcp/testing";
 import { runChannelAuthorizationMatrix } from "@tropicalhub/kit-realtime/testing";
+import { createFakeHubspot } from "@tropicalhub/kit-hubspot";
 import { createFakeMailProvider } from "@tropicalhub/kit-mail";
 import { createFakeClock, createMemoryQueue, enqueue } from "@tropicalhub/kit-queue";
 import { runTool } from "@tropicalhub/kit-tools";
@@ -21,6 +22,7 @@ import {
   createReceiptMailer,
 } from "./receipt-mail.ts";
 import { channels, ORDER_TOKEN } from "./order-channel.ts";
+import { syncContact } from "./crm-sync.ts";
 import { registry, startMcp } from "./mcp-server.ts";
 import { createNoteEngine, sent } from "./approval-flow.ts";
 import { createCodeMailer, createShopAuth } from "./login.ts";
@@ -207,5 +209,16 @@ describe("sign-in wired to the queue and the mailer", () => {
     const issued = await auth.verifyCode({ email, code, browserToken });
     expect((await auth.authenticate(issued.token))?.account.email).toBe(email);
     await worker.stop();
+  });
+});
+
+describe("a contact kept in the CRM", () => {
+  test("is created once, and an answer lost on the way does not duplicate it", async () => {
+    const hubspot = createFakeHubspot({ env: {}, now: () => Date.parse("2026-10-01T00:00:00Z") });
+    const profile = { key: "a-42", firstName: "Ada" };
+    hubspot.failNext({ network: true, applied: true });
+    expect(await syncContact(hubspot, profile)).toBe("retry");
+    expect(await syncContact(hubspot, profile)).toBe("updated");
+    expect((await hubspot.search("contacts")).total).toBe(1);
   });
 });

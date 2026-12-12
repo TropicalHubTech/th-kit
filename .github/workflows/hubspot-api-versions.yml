@@ -1,0 +1,25 @@
+# Separate from ci.yml on purpose: these results depend on the date and on HubSpot, and a pull request gate must not.
+name: hubspot-api-versions
+
+on:
+  schedule:
+    - cron: "0 9 1 * *"
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - name: Support left for the pinned date version
+        run: bun scripts/hubspot/check-versions.ts
+      - name: Proven migration paths still hold against the live specs
+        if: always()
+        run: |
+          ulimit -v 4000000
+          timeout 600 bun scripts/hubspot/prove-migration.ts --check

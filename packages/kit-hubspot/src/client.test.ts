@@ -1,0 +1,333 @@
+import { describe, expect, test } from "bun:test";
+import { createHubspot, type HubspotOptions } from "./client.ts";
+import { HubspotDeclarationError, HubspotError } from "./errors.ts";
+import { createFakeHubspot } from "./fake.ts";
+
+const NOW = Date.parse("2026-10-01T00:00:00Z");
+
+function setup(options: Parameters<typeof createFakeHubspot>[0] = {}) {
+  const waits: number[] = [];
+  const warnings: string[] = [];
+  const fake = createFakeHubspot({
+    env: {},
+    now: () => NOW,
+    logger: { warn: (message) => void warnings.push(message) },
+    sleep: async (ms) => void waits.push(ms),
+    ...options,
+  });
+  return { fake, waits, warnings };
+}
+
+async function failureOf(promise: Promise<unknown>): Promise<HubspotError> {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof HubspotError) return error;
+    throw error;
+  }
+  throw new Error("expected a HubspotError");
+}
+
+const contact = { properties: { email: "someone@example.com" } };
+
+/** A client whose every call gets the same answer. */
+function answering(response: () => Response, options: Partial<HubspotOptions> = {}) {
+  const sent: { url: string; init: RequestInit }[] = [];
+  const hubspot = createHubspot({
+    token: "t",
+    now: () => NOW,
+    sleep: async () => {},
+    fetch: async (url, init) => {
+      sent.push({ url, init });
+      return response();
+    },
+    ...options,
+  });
+  return { hubspot, sent };
+}
+
+describe("retries", () => {
+  test("a 429 repeats a write after Retry-After, and the write happens once", async () => {
+    const { fake, waits } = setup();
+    fake.failNext({ status: 429, headers: { "retry-after": "2" } });
+    await fake.create("contacts", contact);
+    expect(waits).toEqual([2_000]);
+    expect(fake.calls).toHaveLength(2);
+  });
+
+  test("a 429 without Retry-After waits the interval header, or the window of the endpoint", async () => {
+    const { fake, waits } = setup();
+    fake.failNext({
+      status: 429,
+      headers: { "x-hubspot-ratelimit-interval-milliseconds": "4000" },
+    });
+    fake.failNext({ status: 429 });
+    await fake.create("contacts", contact);
+    fake.failNext({ status: 429 });
+    await fake.search("contacts");
+    expect(waits).toEqual([4_000, 10_000, 1_000]);
+  });
+
+  test("the daily policy and a wait longer than the limit end the call instead of sleeping", async () => {
+    const { fake, waits } = setup();
+    fake.failNext({ status: 429, policyName: "DAILY" });
+    const daily = await failureOf(fake.get("contacts", "1"));
+    expect([daily.kind, daily.policyName, daily.retryAfterMs]).toEqual([
+      "rate_limited",
+      "DAILY",
+      null,
+    ]);
+    fake.failNext({ status: 429, headers: { "retry-after": "600" } });
+    const long = await failureOf(fake.get("contacts", "1"));
+    expect([long.kind, long.retryAfterMs]).toEqual(["rate_limited", 600_000]);
+    expect(waits).toEqual([]);
+    expect(fake.calls).toHaveLength(2);
+  });
+
+  test("a write without a verdict is unknown_outcome and is never repeated", async () => {
+    const lost = [
+      { network: true, applied: true } as const,
+      { status: 502, applied: true },
+      { status: 500 },
+      { status: 408 },
+    ];
+    for (const failure of lost) {
+      const { fake } = setup();
+      fake.failNext(failure);
+      const error = await failureOf(fake.create("contacts", contact));
+      expect([error.kind, error.retryable]).toEqual(["unknown_outcome", false]);
+      expect(fake.calls).toHaveLength(1);
+    }
+  });
+
+  test("a read is repeated after a network or server failure, up to the attempts", async () => {
+    const { fake } = setup({ maxAttempts: 3 });
+    const id = fake.seed("contacts", { email: "someone@example.com" });
+    fake.failNext({ network: true });
+    fake.failNext({ status: 503 });
+    expect((await fake.get("contacts", id)).id).toBe(id);
+    fake.failNext({ status: 503 }, 3);
+    const error = await failureOf(fake.search("contacts"));
+    expect([error.kind, error.retryable]).toEqual(["unavailable", true]);
+    expect(fake.calls).toHaveLength(6);
+  });
+
+  test("a POST through request is a write unless it is declared a read", async () => {
+    const { fake } = setup();
+    const search = {
+      method: "POST",
+      path: "/crm/objects/2026-09/contacts/search",
+      body: {},
+    } as const;
+    fake.failNext({ status: 503 });
+    expect((await failureOf(fake.request(search))).kind).toBe("unknown_outcome");
+    fake.failNext({ status: 503 });
+    await fake.request({ ...search, read: true });
+    expect(fake.calls).toHaveLength(3);
+  });
+
+  test("a batch upsert that reports an unnamed error is unknown_outcome", async () => {
+    const answer = (category: string) =>
+      answering(() => Response.json({ results: [], errors: [{ category }] }, { status: 207 }));
+    const input = { idProperty: "email", id: "someone@example.com", properties: {} };
+    const unnamed = await failureOf(answer("INTERNAL_ERROR").hubspot.upsert("contacts", input));
+    const named = await failureOf(answer("VALIDATION_ERROR").hubspot.upsert("contacts", input));
+    expect([unnamed.kind, named.kind]).toEqual(["unknown_outcome", "validation"]);
+  });
+});
+
+test("a missing record answered with an HTML page is still not_found", async () => {
+  const page = () => new Response("<html><body>Not found</body></html>", { status: 404 });
+  const { hubspot } = answering(page);
+  expect((await failureOf(hubspot.get("contacts", "1"))).kind).toBe("not_found");
+});
+
+describe("secrets and personal data", () => {
+  test("the token is read at every call and sent only in the header, never followed elsewhere", async () => {
+    let current = "first";
+    const { hubspot, sent } = answering(() => Response.json({ results: [] }), {
+      token: () => current,
+    });
+    await hubspot.search("contacts");
+    current = "second";
+    await hubspot.search("contacts");
+    expect(sent.map(({ init }) => new Headers(init.headers).get("authorization"))).toEqual([
+      "Bearer first",
+      "Bearer second",
+    ]);
+    expect(sent.every(({ url, init }) => !url.includes("first") && init.redirect === "error")).toBe(
+      true,
+    );
+    current = "  ";
+    expect((await failureOf(hubspot.search("contacts"))).kind).toBe("auth");
+    expect(sent).toHaveLength(2);
+  });
+
+  test("the token never goes over plain http to another host", () => {
+    expect(() => createHubspot({ token: "t", baseUrl: "http://api.example.com" })).toThrow(
+      HubspotDeclarationError,
+    );
+    const now = () => NOW;
+    expect(() => createHubspot({ token: "t", baseUrl: "http://127.0.0.1:1", now })).not.toThrow();
+    expect(() => createHubspot({ token: "" })).toThrow(HubspotDeclarationError);
+  });
+
+  test("an id or a path cannot reach another endpoint or host", async () => {
+    const { fake } = setup();
+    for (const id of ["", ".", ".."])
+      expect((await failureOf(fake.archive("contacts", id))).kind).toBe("validation");
+    expect((await failureOf(fake.get("contacts/x", "1"))).kind).toBe("validation");
+    for (const path of ["//other.example.com/x", "https://other.example.com/x"])
+      expect((await failureOf(fake.request({ method: "GET", path }))).kind).toBe("validation");
+    expect(fake.calls).toEqual([]);
+  });
+
+  test("an error keeps property names and scopes and drops HubSpot's message", async () => {
+    const rejected = answering(() =>
+      Response.json(
+        {
+          category: "VALIDATION_ERROR",
+          correlationId: "abc-123",
+          message:
+            'Property values were not valid: [{"name":"phone_number","message":"private@example.com is invalid"}]',
+        },
+        { status: 400 },
+      ),
+    );
+    const invalid = await failureOf(rejected.hubspot.create("contacts", contact));
+    expect([invalid.kind, invalid.details, invalid.correlationId]).toEqual([
+      "validation",
+      ["phone_number"],
+      "abc-123",
+    ]);
+    expect(JSON.stringify([invalid, invalid.message])).not.toContain("private@example.com");
+    const forbidden = answering(() =>
+      Response.json(
+        { errors: [{ context: { requiredGranularScopes: ["crm.objects.contacts.write"] } }] },
+        { status: 403 },
+      ),
+    );
+    const scoped = await failureOf(forbidden.hubspot.create("contacts", contact));
+    expect([scoped.kind, scoped.details]).toEqual(["auth", ["crm.objects.contacts.write"]]);
+  });
+});
+
+describe("legacy paths", () => {
+  test("are refused before sending, naming the end date and the replacement but no id", async () => {
+    const { fake } = setup();
+    const error = await failureOf(
+      fake.request({ method: "GET", path: "/crm/v3/objects/contacts/private@example.com" }),
+    );
+    expect(error.kind).toBe("unsupported");
+    expect(error.message).toContain("September 2027");
+    expect(error.message).toContain("/crm/objects/2026-09/contacts/{}");
+    expect(error.message).not.toContain("private@example.com");
+    expect(fake.calls).toEqual([]);
+  });
+
+  test("are refused when a dot segment would fold into one", async () => {
+    const { fake } = setup();
+    const error = await failureOf(
+      fake.request({ method: "GET", path: "/crm/objects/../v3/objects/contacts" }),
+    );
+    expect(error.kind).toBe("unsupported");
+    expect(fake.calls).toEqual([]);
+  });
+
+  test("the opt-out needs a reason, is refused where a replacement exists, and warns once", async () => {
+    const { hubspot, sent } = answering(() => Response.json({}), { logger: { warn } });
+    const warnings: string[] = [];
+    function warn(message: string) {
+      warnings.push(message);
+    }
+    const form = { method: "GET", path: "/marketing/v3/forms" } as const;
+    expect((await failureOf(hubspot.request(form))).message).toContain("no date-based replacement");
+    const blank = await failureOf(hubspot.request({ ...form, allowLegacy: { reason: " " } }));
+    expect(blank.kind).toBe("unsupported");
+    const identical = await failureOf(
+      hubspot.request({
+        method: "GET",
+        path: "/crm/v3/owners",
+        allowLegacy: { reason: "not yet" },
+      }),
+    );
+    expect(identical.message).toContain("/crm/owners/2026-09");
+    expect(sent).toHaveLength(0);
+    await hubspot.request({ ...form, allowLegacy: { reason: "no replacement yet" } });
+    await hubspot.request({ ...form, allowLegacy: { reason: "no replacement yet" } });
+    expect(sent).toHaveLength(2);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("no replacement yet");
+  });
+
+  test("the pinned version warns once, only in its last six months", async () => {
+    const warnings: string[] = [];
+    const logger = { warn: (message: string) => void warnings.push(message) };
+    const empty = () => Response.json({ results: [] });
+    answering(empty, { logger, now: () => Date.parse("2027-08-31T00:00:00Z") });
+    expect(warnings).toEqual([]);
+    const { hubspot } = answering(empty, {
+      logger,
+      now: () => Date.parse("2027-09-01T00:00:00Z"),
+    });
+    await hubspot.search("contacts");
+    await hubspot.request({ method: "GET", path: "/crm/objects/2026-09/contacts" });
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("2026-09");
+  });
+});
+
+describe("limits", () => {
+  test("a search HubSpot would reject is refused before sending", async () => {
+    const { fake } = setup();
+    const filter = { propertyName: "email", operator: "HAS_PROPERTY" } as const;
+    const six = { filters: Array.from({ length: 6 }, () => filter) };
+    const refused = [
+      { filterGroups: Array.from({ length: 6 }, () => ({ filters: [filter] })) },
+      { filterGroups: [{ filters: Array.from({ length: 7 }, () => filter) }] },
+      { filterGroups: [six, six, six, { filters: [filter] }] },
+      { limit: 201 },
+      { after: "10000" },
+      { query: "x".repeat(3_000) },
+    ];
+    for (const query of refused)
+      expect((await failureOf(fake.search("contacts", query))).kind).toBe("validation");
+    expect(fake.calls).toEqual([]);
+  });
+
+  test("batchGet sends at most 100 ids per request", async () => {
+    const { fake } = setup();
+    const ids = Array.from({ length: 205 }, (_, index) =>
+      fake.seed("companies", { name: `${index}` }),
+    );
+    const result = await fake.batchGet("companies", ids);
+    expect(result.records).toHaveLength(205);
+    expect(fake.calls.map((call) => (call.body as { inputs: unknown[] }).inputs.length)).toEqual([
+      100, 100, 5,
+    ]);
+  });
+
+  test("a repeated page cursor stops the listing", async () => {
+    let pages = 0;
+    // Stops answering after a while, so a missing guard fails the test instead of looping.
+    const page = () =>
+      ++pages > 10
+        ? Response.json({}, { status: 400 })
+        : Response.json({ results: [], paging: { next: { after: "10" } } });
+    const { hubspot, sent } = answering(page);
+    const read = async () => {
+      for await (const _record of hubspot.searchAll("contacts")) continue;
+    };
+    expect((await failureOf(read())).kind).toBe("unavailable");
+    const listed = hubspot.associations.list({ type: "contacts", id: "1" }, "companies");
+    expect((await failureOf(listed)).kind).toBe("unavailable");
+    expect(sent).toHaveLength(4);
+  });
+});
+
+test("the fake refuses to exist in a published environment", () => {
+  expect(() => createFakeHubspot({ env: { NODE_ENV: "production" } })).toThrow(
+    HubspotDeclarationError,
+  );
+  expect(() => createFakeHubspot({ env: {}, isDeployed: true })).toThrow(HubspotDeclarationError);
+});
