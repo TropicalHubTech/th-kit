@@ -49,6 +49,7 @@ export {
   type MethodsView,
   type SessionView,
 } from "./protocol.ts";
+export { normalizeEmail } from "./protocol.ts";
 export type {
   AccountDirectory,
   AccountRef,

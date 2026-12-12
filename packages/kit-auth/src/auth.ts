@@ -12,7 +12,7 @@ import { type AuthDeclaration, type RequestLimit, readDeclaration } from "./decl
 import { AuthError } from "./errors.ts";
 import { createGate } from "./gate.ts";
 import { networkKeys } from "./network.ts";
-import type { CodePurpose, MethodsView } from "./protocol.ts";
+import { type CodePurpose, type MethodsView, normalizeEmail } from "./protocol.ts";
 import type {
   AccountRef,
   AttemptAction,
@@ -209,8 +209,12 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     );
   }
 
+  /** A directory may match more loosely than this package does: a variant it matched is not that account. */
+  const isAddressOf = (account: AccountRef, email: string): boolean =>
+    normalizeEmail(account.email) === email;
+
   function parseEmail(value: unknown): string {
-    const email = typeof value === "string" ? value.trim().toLowerCase() : "";
+    const email = typeof value === "string" ? normalizeEmail(value) : "";
     if (email.length > 254 || !EMAIL_PATTERN.test(email))
       throw new AuthError("invalid_email", { field: "email" });
     return email;
@@ -318,7 +322,7 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     );
     purgeSoon();
     const account = await accounts.findByEmail(email);
-    const recipient = account?.active ? account : null;
+    const recipient = account?.active && isAddressOf(account, email) ? account : null;
     const at = now();
     const code = generateCode(codes.digits);
     const codeId = randomUUID();
@@ -373,7 +377,7 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     if (live.accountId === null || !(await store.consumeCode(live.id, at))) throw refused;
     const account = await accounts.findById(live.accountId);
     // The code proves control of this address: it opens nothing once the address is no longer the account's.
-    if (!account?.active || account.email !== email) throw refused;
+    if (!account?.active || !isAddressOf(account, email)) throw refused;
     await store.forgetAttempts(guess);
     return account;
   }
@@ -412,7 +416,7 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       sessionId: record.id,
       expiresAt: absoluteExpiresAt,
       account: current,
-      knownBrowser: issueKnownBrowser(current.email),
+      knownBrowser: issueKnownBrowser(normalizeEmail(current.email)),
     };
   }
 
@@ -484,7 +488,8 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     const given = typeof input.password === "string" ? input.password : "";
     const isOwner = isKnownBrowser(input.knownBrowser, emailKeyOf(email));
     const guess = await takeAttempt("password-guess", passwordGuessLimit, email, input.ip, input);
-    const matches = await checkPassword(email, given, account?.active === true, isOwner);
+    const isEligible = account?.active === true && isAddressOf(account, email);
+    const matches = await checkPassword(email, given, isEligible, isOwner);
     if (!account || !matches) throw new AuthError("invalid_credentials");
     await store.forgetAttempts(keys);
     await store.forgetAttempts(guess);
@@ -596,21 +601,18 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       const session = await authenticate(input.sessionToken);
       if (!session) throw new AuthError("unauthenticated");
       const { account } = session;
-      const next = parseNewPassword(input.newPassword, account.email);
+      const email = normalizeEmail(account.email);
+      const next = parseNewPassword(input.newPassword, email);
       // A first password is a new way in: a session alone (which may be stolen) cannot create it.
-      if ((await storage.findByEmail(account.email)) === null) throw new AuthError("code_required");
-      const keys = await takeAttempt("password", limits.passwordAttempts, account.email, input.ip, {
+      if ((await storage.findByEmail(email)) === null) throw new AuthError("code_required");
+      const keys = await takeAttempt("password", limits.passwordAttempts, email, input.ip, {
         isSignedIn: true,
       });
-      const guess = await takeAttempt(
-        "password-guess",
-        passwordGuessLimit,
-        account.email,
-        input.ip,
-        { isSignedIn: true },
-      );
+      const guess = await takeAttempt("password-guess", passwordGuessLimit, email, input.ip, {
+        isSignedIn: true,
+      });
       const current = typeof input.currentPassword === "string" ? input.currentPassword : "";
-      if (!(await checkPassword(account.email, current, true, true)))
+      if (!(await checkPassword(email, current, true, true)))
         throw new AuthError("invalid_credentials", { field: "currentPassword" });
       await store.forgetAttempts(keys);
       await store.forgetAttempts(guess);

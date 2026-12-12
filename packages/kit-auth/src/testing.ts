@@ -591,6 +591,65 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
           expect(h.delivery.sent.map((sent) => sent.email)).toEqual([known]);
         }));
 
+      /** An application whose directory, like many databases, matches an address whatever its accents. */
+      function accentBlindHarness(store: AuthStore) {
+        const fold = (text: string) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "");
+        const directory = createMemoryAccounts();
+        const h = harness(store, {
+          accounts: {
+            ...directory.accounts,
+            findByEmail: (email) => directory.accounts.findByEmail(fold(email)),
+          },
+          methods: {
+            code: true,
+            password: {
+              storage: {
+                ...directory.passwords,
+                findByEmail: (email) => directory.passwords.findByEmail(fold(email)),
+              },
+              hasher: createFakeHasher(),
+            },
+          },
+        });
+        return { ...h, directory };
+      }
+
+      // A variant would get limits of its own, and a code for it would go to whoever holds that other address.
+      test("a spelling the directory folds into an account's address is no account", () =>
+        withStore(async (store) => {
+          const h = accentBlindHarness(store);
+          const email = newEmail();
+          const password = "a long first password";
+          h.directory.add(email, { passwordHash: await createFakeHasher().hash(password) });
+          const variant = email.replace("a", "\u00e1");
+          for (const send of [h.auth.requestCode, h.auth.requestPasswordReset])
+            await send({ email: variant, ip: newIpv4(), browserToken: null });
+          await h.auth.settled();
+          expect(h.delivery.sent).toEqual([]);
+          const enter = h.auth.signInWithPassword({ email: variant, password, ip: newIpv4() });
+          expect((await refusal(enter)).code).toBe("invalid_credentials");
+          await h.auth.signInWithPassword({ email, password, ip: newIpv4() });
+        }));
+
+      test("an address is the same whatever its case or the way its accents were typed", () =>
+        withStore(async (store) => {
+          const directory = createMemoryAccounts();
+          const stored = `Andr\u00c9-${randomUUID().slice(0, 8)}@Example.test`;
+          const account = directory.add(stored);
+          // Kept as the application wrote it, and found whatever the case.
+          directory.update(account.id, { email: stored });
+          const h = harness(store, {
+            accounts: {
+              ...directory.accounts,
+              findByEmail: async (email) =>
+                email === stored.toLowerCase() ? directory.accounts.findById(account.id) : null,
+            },
+          });
+          const typed = stored.normalize("NFD").toUpperCase();
+          const asked = await askForCode(h, stored.toLowerCase());
+          await h.auth.verifyCode({ email: typed, ...asked });
+        }));
+
       test("every refused code reads the same for an address with an account and one without", () =>
         withAuth(async (h) => {
           const known = newEmail();
