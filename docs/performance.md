@@ -19,7 +19,7 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 | `kit-queue/postgres` (server)    | 2978 B  | 3000 B  | Postgres repository and driver                                                                                              |
 | `kit-mail` (server)              | 5700 B  | 6200 B  | providers, templates, layout, suppression                                                                                   |
 | `kit-mail/queue` (server)        | 1996 B  | 2200 B  | `Mailer` on top of the queue (attachments and per-recipient context: +211 B; budget raised from 2000 to 2200)               |
-| `kit-workflow` (server)          | 12968 B | 13000 B | engine, reducer, declaration, signals, typed requests, agent outputs, in-memory storage (kit-ai and kit-tools are external) |
+| `kit-workflow` (server)          | 13484 B | 13550 B | engine, reducer, declaration, signals, typed requests, agent outputs, in-memory storage (kit-ai and kit-tools are external) |
 | `kit-workflow/postgres` (server) | 1000 B  | 1200 B  | Postgres storage                                                                                                            |
 | `kit-workflow/queue` (server)    | 1021 B  | 1030 B  | one job per step on top of the queue                                                                                        |
 

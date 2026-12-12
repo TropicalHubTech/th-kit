@@ -259,6 +259,21 @@ defineWorkflow({
 - **Retries are bounded.** A model failure, invalid output, refused input or failed check is one attempt of the same stage. When `maxStageAttempts` runs out the run lands in `needs_intervention` with `intervention.cause` and `intervention.history` (the attempts already made). `maxReworkRounds` limits how often a gate may send the run back.
 - Resolve a stuck run with `engine.resume(runId, { by })`; its state comes only from the log.
 
+### Actions that must not repeat
+
+By default a failed action is retried up to `maxStageAttempts`. When a repeat could reach someone twice, say so:
+
+```ts
+actionStage({
+  name: "send",
+  requires: "review",
+  autoRetry: false, // every failure, and any attempt that never reported, goes to a person
+  perform: async ({ state, idempotencyKey }) => sendNote(state, idempotencyKey),
+});
+```
+
+For a single call, throw `new ActionNotRetryableError("the send got no answer")` from `perform`. Either way the run stops in `needs_intervention` (`intervention.cause: "not_retryable"`) and only `engine.resume` runs the action again, with the same `idempotencyKey`. If the effect did happen, have `perform` find it by that key and return its result.
+
 ## 📨 External signals
 
 A signal is something that happened outside the run (a customer reply, a webhook). It is logged once per `name` and `key`, so a repeated delivery changes nothing. What it does comes from the declaration, never from the sender:
@@ -288,7 +303,7 @@ const { state, duplicate } = await engine.signal("r1", {
 | `{ reopen: "stage" }`    | Goes back to an earlier agent or check stage, clears the outputs from there and revokes the gates in between.    |
 | `{ invalidate: "gate" }` | Revokes that gate's approval; the run returns to the gate and needs a fresh decision.                            |
 
-A signal never advances the run, never skips a stage and never goes back over an action that ran (it stays in the log). While an action is running, a `reopen` or `invalidate` is held: it applies if the attempt fails, before any retry, and is dropped if the result is logged. If an earlier attempt never reported (dead worker, lost lease), the run stops in `needs_intervention` with cause `signal_held` for a person to check the external system; `resume` runs the action with the same idempotency key. After `done` or `discarded` a signal is only recorded. A `reopen` during a model call keeps that call's cost and drops its answer.
+A signal never advances the run, never skips a stage and never goes back over an action that ran (it stays in the log). While an action may have run without a logged result, a `reopen` or `invalidate` is held: it applies on its own only if `perform` was never called, and is dropped if the result is logged. Otherwise the run stops in `needs_intervention` (cause `signal_held`) and a person decides: `engine.resume(runId, { by, heldSignal: "apply" })` goes back (the action did not run), `heldSignal: "dismiss"` runs it with the same idempotency key. After `done` or `discarded` a signal is only recorded. A `reopen` during a model call keeps that call's cost and drops its answer.
 
 ## 👤 Owner and pinned versions
 
@@ -385,7 +400,7 @@ Errors tell you the fix and carry a stable `code` (`approval_required`, `gate_no
 
 ## 📏 Size
 
-The core is **12.7 KB gzip**, `/postgres` adds **1.0 KB** and `/queue` **1.0 KB** (measured with `bun run size` in the repository, which fails CI past a budget). Sibling kit packages are external to those numbers.
+The core is **13.2 KB gzip**, `/postgres` adds **1.0 KB** and `/queue` **1.0 KB** (measured with `bun run size` in the repository, which fails CI past a budget). Sibling kit packages are external to those numbers.
 
 ## 🤝 Pairs well with
 

@@ -9,7 +9,7 @@ import {
   type EnqueueResult,
 } from "@tropicalhub/kit-queue";
 import { DecisionAlreadyAnsweredError, WorkflowDeclarationError } from "./errors.ts";
-import type { SignalInput, WorkflowEngine } from "./engine.ts";
+import type { ResumeInput, SignalInput, WorkflowEngine } from "./engine.ts";
 import type { Decision, WorkflowState } from "./types.ts";
 
 export interface WorkflowQueueOptions {
@@ -49,10 +49,7 @@ export interface WorkflowQueue {
    */
   answer(runId: string, requestSeq: number, decision: Decision): Promise<WorkflowState>;
   /** On a paused run: records `resumed` and enqueues the step. On a running one: the recovery kick (`kick` with `fresh`). */
-  resume(
-    runId: string,
-    input: { by: string; extraBudgetUsdMicros?: number },
-  ): Promise<WorkflowState>;
+  resume(runId: string, input: ResumeInput): Promise<WorkflowState>;
   /** Enqueues the delivery of a signal. Repeats of the same `name` and `key` enqueue nothing new (idempotent). */
   deliverSignal(runId: string, signal: SignalInput): Promise<EnqueueResult>;
   /**

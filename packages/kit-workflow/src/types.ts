@@ -51,6 +51,8 @@ export type InterventionCause =
   | "rework_limit"
   /** A signal asked to go back while the action might have run: a person checks and resumes. */
   | "signal_held"
+  /** The action may have run and must not be repeated on its own: a person checks and resumes. */
+  | "not_retryable"
   | "precheck_failed"
   | "request_failed"
   | "duplicate_call";
@@ -102,6 +104,8 @@ export type EventPayload =
     }
   | {
       type: "stage_failed";
+      /** `perform` was called and threw, so the effect may have happened: no held signal rewinds on its own. */
+      outcomeUnknown?: boolean;
       stage: string;
       attempt: number;
       kind: FailureKind;
@@ -143,7 +147,13 @@ export type EventPayload =
       /** Set when the stage ended `blocked_external`: what only someone outside can answer. */
       blocked?: BlockedExternal;
     }
-  | { type: "resumed"; by: string; extraBudgetUsdMicros?: number }
+  | {
+      type: "resumed";
+      by: string;
+      extraBudgetUsdMicros?: number;
+      /** What to do with `heldRewind`: `apply` goes back (the action did not run), `dismiss` keeps going. */
+      heldSignal?: "apply" | "dismiss";
+    }
   /**
    * The run moved to another version (of the rules it was started under) while paused. `inputPatch` is shallow-merged into the
    * run's input, so what the stages read from now on is what the new version brings; `from` must be the version it was on.
@@ -239,13 +249,13 @@ export interface WorkflowState<Input = unknown> {
   /** Seq of the latest `stage_started` of each stage that ever started (kept through reworks). */
   startedStages: Record<string, number>;
   /**
-   * The action stage whose `perform` may be under way: started, with no result and no failure yet. `overlapped` when an attempt
-   * started before the earlier one reported: then no failure clears it. No signal goes back over it.
+   * The action stage that started and has no logged result. `uncertain` once an attempt may have run without one (it threw, or a
+   * newer one started before it reported); `unresolved` while the latest attempt has neither a definitive report nor a person.
    */
-  actionInFlight: { stage: string; overlapped: boolean } | null;
+  actionInFlight: { stage: string; uncertain: boolean; unresolved: boolean } | null;
   /**
-   * The stage a signal asked to go back to while the action might have been running. It applies when the attempt fails, is dropped
-   * when the result is logged, and otherwise stops the retry for a person.
+   * The stage a signal asked to go back to while the action might have run. It applies on its own only if `perform` was never
+   * called, is dropped when a result is logged, and otherwise waits for the choice a person makes on `resume`.
    */
   heldRewind: string | null;
   /** Seq of the latest `stage_completed` of each action stage: a later run of it is a new execution with a new key. */
@@ -351,6 +361,11 @@ export interface ActionStageSpec<Input = any> {
   perform(
     context: ActionContext<Input>,
   ): Promise<{ action: string; result: Record<string, unknown> }>;
+  /**
+   * `false`: the engine never calls `perform` again on its own. Any failure of it, and an attempt that never reported (dead
+   * process, lost lease, log that could not be written), goes to a person; only `resume` runs it again. Default true.
+   */
+  autoRetry?: boolean;
 }
 
 /** What a gate does with a decision. */

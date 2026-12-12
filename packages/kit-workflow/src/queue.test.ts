@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createFakeProvider } from "@tropicalhub/kit-ai";
-import { createMemoryQueue, createWorker } from "@tropicalhub/kit-queue";
+import { createFakeClock, createMemoryQueue, createWorker } from "@tropicalhub/kit-queue";
 import {
   createWorkflowEngine,
   createMemoryEventStore,
@@ -19,6 +19,7 @@ interface Shared {
     onPublish?: (idempotencyKey: string) => void | Promise<void>;
   };
   store: ReturnType<typeof createMemoryEventStore>;
+  autoRetry?: boolean;
   driver: ReturnType<typeof createMemoryQueue>;
 }
 
@@ -38,7 +39,7 @@ function holdPublish(effects: Shared["effects"]) {
 
 function build(attempts?: number, shared?: Shared) {
   const effects = shared?.effects ?? { published: [] as string[], shipped: [] as string[] };
-  const workflow = createReferenceWorkflow(effects);
+  const workflow = createReferenceWorkflow(effects, { autoRetry: shared?.autoRetry ?? true });
   const store = shared?.store ?? createMemoryEventStore();
   const provider = createFakeProvider({
     respond: (request) =>
@@ -231,6 +232,41 @@ describe("workflow on kit-queue: one job per step", () => {
     await driver.store.complete(finishing?.id as string, "slow", { clearPayload: false });
     await drain();
     expect((await engine.getView("p5")).state.currentStage).toBe("legal");
+    await worker.stop();
+  });
+
+  test("an action without automatic retry is not repeated by the job retry after its result could not be written", async () => {
+    const clock = createFakeClock();
+    const inner = createMemoryEventStore();
+    let outages = 1;
+    const store = {
+      ...inner,
+      async append(...args: Parameters<typeof inner.append>) {
+        if (outages > 0 && args[2].some((payload) => payload.type === "action_executed")) {
+          outages--;
+          throw new Error("the log is unavailable");
+        }
+        return inner.append(...args);
+      },
+    };
+    const effects = { published: [] as string[], shipped: [] as string[] };
+    const driver = createMemoryQueue({ clock });
+    const { engine, queue, worker, drain } = build(3, {
+      effects,
+      store,
+      driver,
+      autoRetry: false,
+    });
+    await queue.start({ runId: "p6", input: { topic: "t" } });
+    await drain();
+    await queue.decide("p6", "legal", { decision: "approve", decidedBy: "r" });
+    await drain();
+    await queue.decide("p6", "review", { decision: "approve", decidedBy: "r" });
+    await drain();
+    clock.advance(10 * 60_000); // past the backoff of the failed job
+    await drain();
+    expect(effects.published).toHaveLength(1);
+    expect((await engine.getView("p6")).state.intervention?.cause).toBe("not_retryable");
     await worker.stop();
   });
 

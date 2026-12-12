@@ -7,6 +7,7 @@ import {
   type LoopCall,
 } from "@tropicalhub/kit-ai";
 import {
+  ActionNotRetryableError,
   ApprovalRequiredError,
   BudgetStillExceededError,
   ConcurrencyError,
@@ -15,6 +16,7 @@ import {
   DecisionNotAllowedError,
   DecisionNotOpenError,
   GateNotOpenError,
+  HeldSignalError,
   InvariantError,
   NotResumableError,
   OwnerConflictError,
@@ -55,6 +57,13 @@ export interface SignalInput {
   payload: unknown;
 }
 
+export interface ResumeInput {
+  by: string;
+  extraBudgetUsdMicros?: number;
+  /** Required while `state.heldRewind` is set: `apply` goes back (the action did not run), `dismiss` keeps going. */
+  heldSignal?: "apply" | "dismiss";
+}
+
 export interface WorkflowEngine<Input = unknown> {
   readonly workflow: EngineDeps<Input>["workflow"];
   /** False when each step is handed to a queue (`@tropicalhub/kit-workflow/queue`). */
@@ -92,10 +101,7 @@ export interface WorkflowEngine<Input = unknown> {
    * Continues a paused, stuck or interrupted run. State comes only from the log. After `signal_held` the action runs with the same
    * idempotency key and the held signal no longer rewinds: check the external system first.
    */
-  resume(
-    runId: string,
-    input: { by: string; extraBudgetUsdMicros?: number },
-  ): Promise<WorkflowState<Input>>;
+  resume(runId: string, input: ResumeInput): Promise<WorkflowState<Input>>;
   /**
    * Moves a paused run to another version and shallow-merges `inputPatch` into its input (validated with the workflow's `input`
    * schema before anything is written). Records `version_changed` with who asked. Refused while a step may be in flight and
@@ -352,6 +358,7 @@ export function createWorkflowEngine<Input = unknown>(
       violations?: Violation[];
       forceIntervention?: boolean;
       cause?: InterventionCause;
+      outcomeUnknown?: boolean;
     },
   ): Promise<WorkflowState<Input>> {
     return record(state, (fresh) => {
@@ -364,23 +371,22 @@ export function createWorkflowEngine<Input = unknown>(
           kind: failure.kind,
           reason: failure.reason,
           violations: failure.violations ?? [],
+          ...(failure.outcomeUnknown ? { outcomeUnknown: true } : {}),
         },
       ];
-      const goesBack = appliesHeldRewind(fresh, running.stage);
+      const goesBack = !failure.outcomeUnknown && appliesHeldRewind(fresh, running.stage);
       const exhausted = running.attempt >= policyOf(fresh).maxStageAttempts;
       if (!goesBack && (exhausted || failure.forceIntervention))
         payloads.push({
           type: "intervention_requested",
           stage: running.stage,
           reason: `Stage "${running.stage}" failed: ${failure.reason}`,
+          // Whoever resumes must know first that a signal is waiting on this action.
           cause:
-            failure.cause ??
-            // Whoever resumes must know that a signal is waiting on this action.
-            (fresh.heldRewind !== null
+            fresh.heldRewind !== null
               ? "signal_held"
-              : failure.forceIntervention
-                ? "precheck_failed"
-                : "retries_exhausted"),
+              : (failure.cause ??
+                (failure.forceIntervention ? "precheck_failed" : "retries_exhausted")),
         });
       return payloads;
     });
@@ -669,14 +675,22 @@ export function createWorkflowEngine<Input = unknown>(
       throw new InvariantError(
         `Stage "${spec.name}" cannot run now (current stage: "${initial.currentStage}", status: ${initial.status}).`,
       );
-    // A signal asked to go back while an earlier attempt's outcome was unknown: performing again is a person's call.
-    if (initial.heldRewind && !initial.actionResults[spec.name])
+    // An earlier attempt may have run and something says not to repeat it: performing again is a person's call.
+    const blocked =
+      initial.actionResults[spec.name] !== undefined
+        ? undefined
+        : initial.heldRewind !== null
+          ? "signal_held"
+          : spec.autoRetry === false && initial.actionInFlight?.unresolved
+            ? "not_retryable"
+            : undefined;
+    if (blocked)
       return commitBeforeEffect(initial, [
         {
           type: "intervention_requested",
           stage: spec.name,
-          reason: `A signal asked to go back while "${spec.name}" might have run. Check the external system, then resume to run it with the same idempotency key.`,
-          cause: "signal_held",
+          reason: `"${spec.name}" might already have run. Check the external system, then resume to run it with the same idempotency key.`,
+          cause: blocked,
         },
       ]);
     const started = await begin(initial, spec.name);
@@ -684,6 +698,18 @@ export function createWorkflowEngine<Input = unknown>(
     const { state, running } = started;
     const stands = (fresh: WorkflowState<Input>) =>
       fresh.status === "running" && fresh.currentStage === spec.name;
+
+    const failAction = (error: unknown, performed: boolean) => {
+      const forbidsRepeat =
+        error instanceof ActionNotRetryableError || (performed && spec.autoRetry === false);
+      return failStage(state, running, {
+        kind: "action_error",
+        reason: messageOf(error),
+        // A call that threw may still have reached the other side.
+        ...(performed || forbidsRepeat ? { outcomeUnknown: true } : {}),
+        ...(forbidsRepeat ? { forceIntervention: true, cause: "not_retryable" as const } : {}),
+      });
+    };
 
     let current = state;
     // A logged result is the proof the effect happened: it is neither prechecked nor performed again.
@@ -694,7 +720,7 @@ export function createWorkflowEngine<Input = unknown>(
       try {
         violations = (await spec.precheck?.(actionContext)) ?? [];
       } catch (error) {
-        return failStage(state, running, { kind: "action_error", reason: messageOf(error) });
+        return failAction(error, false);
       }
       if (violations.length > 0)
         return failStage(state, running, {
@@ -703,11 +729,19 @@ export function createWorkflowEngine<Input = unknown>(
           violations,
           forceIntervention: true,
         });
+      // Nothing was called yet: the last moment at which a signal can still take the run back on its own.
+      const latest = await load(state.runId);
+      if (!stands(latest)) return latest;
+      if (latest.heldRewind !== null)
+        return failStage(latest, running, {
+          kind: "action_error",
+          reason: "A signal asked to go back before the action ran.",
+        });
       let performed: Awaited<ReturnType<typeof spec.perform>>;
       try {
         performed = await spec.perform(actionContext);
       } catch (error) {
-        return failStage(state, running, { kind: "action_error", reason: messageOf(error) });
+        return failAction(error, true);
       }
       // The effect happened: it goes to the log whatever else was written meanwhile.
       current = await record(state, (fresh) => [
@@ -914,9 +948,14 @@ export function createWorkflowEngine<Input = unknown>(
           const asking = requestSeq;
           if (asking !== undefined && pending?.seq !== asking) {
             const events = await store.load(runId);
-            const asked = events.find(
-              (event) => event.seq === asking && event.type === "decision_requested",
-            );
+            // A question opens at its request, and again at a version change while it waits.
+            const opening = events.find((event) => event.seq === asking)?.type;
+            const asked =
+              opening === "decision_requested" || opening === "version_changed"
+                ? events
+                    .filter((event) => event.seq <= asking && event.type === "decision_requested")
+                    .at(-1)
+                : undefined;
             const answered = events.find(
               (event) =>
                 event.type === "decision_answered" &&
@@ -971,6 +1010,9 @@ export function createWorkflowEngine<Input = unknown>(
             )
               throw new BudgetStillExceededError();
           }
+          const held = state.heldRewind;
+          if (held !== null && input.heldSignal === undefined)
+            throw new HeldSignalError(runId, state.currentStage, held);
           let resumed: WorkflowState<Input>;
           try {
             resumed = await commit(state, runId, [
@@ -980,6 +1022,7 @@ export function createWorkflowEngine<Input = unknown>(
                 ...(input.extraBudgetUsdMicros !== undefined
                   ? { extraBudgetUsdMicros: input.extraBudgetUsdMicros }
                   : {}),
+                ...(held !== null && input.heldSignal ? { heldSignal: input.heldSignal } : {}),
               },
             ]);
           } catch (error) {
@@ -1057,6 +1100,8 @@ export function createWorkflowEngine<Input = unknown>(
             if (!(error instanceof ConcurrencyError) || attempt >= CONFLICT_ATTEMPTS) throw error;
             continue;
           }
+          // A held signal means an attempt is under way or a person is due: driving the run from here would get in between.
+          if (recorded.heldRewind !== null) return { state: recorded, duplicate: false };
           return { state: await continueUnlocked(runId, recorded), duplicate: false };
         }
       });

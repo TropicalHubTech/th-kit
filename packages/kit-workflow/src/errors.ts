@@ -144,6 +144,26 @@ export class RunAlreadyExistsError extends WorkflowError {
   }
 }
 
+/**
+ * Thrown by `perform` (or `precheck`) when running the action again on its own could repeat the effect, such as a send whose answer
+ * never came: the run goes to a person at once, and only `resume` runs it again.
+ */
+export class ActionNotRetryableError extends WorkflowError {
+  constructor(message: string) {
+    super("action_not_retryable", message);
+  }
+}
+
+/** A signal is waiting on an action that might have run: `resume` must say what to do with it. */
+export class HeldSignalError extends WorkflowError {
+  constructor(runId: string, action: string, target: string) {
+    super(
+      "held_signal_pending",
+      `Run "${runId}" has a signal waiting on "${action}". Resume with heldSignal "apply" if the action did not run (goes back to "${target}"), or "dismiss" to keep going.`,
+    );
+  }
+}
+
 /** Another writer appended first (or the caller's `expectedLastSeq` is wrong). Nothing was written; reload and try again. */
 export class ConcurrencyError extends WorkflowError {
   constructor(runId: string) {

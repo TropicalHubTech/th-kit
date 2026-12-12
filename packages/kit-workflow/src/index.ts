@@ -8,6 +8,7 @@ export {
   findBudgetBreach,
   type RunView,
   type SignalInput,
+  type ResumeInput,
   type WorkflowEngine,
 } from "./engine.ts";
 export {

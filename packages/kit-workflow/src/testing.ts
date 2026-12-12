@@ -12,12 +12,14 @@ import { createWorkflowEngine, type WorkflowEngine } from "./engine.ts";
 import {
   ApprovalRequiredError,
   BudgetStillExceededError,
+  ActionNotRetryableError,
   ConcurrencyError,
   DecisionAlreadyAnsweredError,
   DecisionInvalidError,
   DecisionNotAllowedError,
   DecisionNotOpenError,
   GateNotOpenError,
+  HeldSignalError,
   InvariantError,
   NotResumableError,
   OwnerConflictError,
@@ -189,6 +191,7 @@ interface RefEffects {
   shipped: string[];
   /** Runs inside `publish` before it takes effect, with the key `perform` received: hold it, fail it or keep the key. */
   onPublish?: (idempotencyKey: string) => void | Promise<void>;
+  onPrecheck?: () => unknown;
 }
 const FORBIDDEN = "FORBIDDEN";
 const resolved = (output: unknown) => ({ outcome: "resolved", output });
@@ -209,7 +212,7 @@ const strictKeys =
  */
 export function createReferenceWorkflow(
   effects: RefEffects,
-  options: { leak?: boolean } = {},
+  options: { leak?: boolean; autoRetry?: boolean } = {},
 ): Workflow<RefInput> {
   const draftKeys = ["summary", "instruction", "previousDraft", "violations", "context"];
   return defineWorkflow<RefInput>({
@@ -285,6 +288,11 @@ export function createReferenceWorkflow(
       actionStage({
         name: "publish",
         requires: "review",
+        autoRetry: options.autoRetry ?? true,
+        precheck: async () => {
+          await effects.onPrecheck?.();
+          return [];
+        },
         perform: async ({ state, idempotencyKey }) => {
           await effects.onPublish?.(idempotencyKey);
           effects.published.push((state.approved.review as { text: string }).text);
@@ -370,13 +378,17 @@ function buildHarness(
   options: {
     policy?: Partial<WorkflowPolicy>;
     leak?: boolean;
+    autoRetry?: boolean;
     ledger?: boolean;
     autoAdvance?: boolean;
   } = {},
   shared?: { effects: RefEffects },
 ): Harness & { ledger: ReturnType<typeof createMemoryLedger> } {
   const effects = shared?.effects ?? { published: [], shipped: [] };
-  const workflow = createReferenceWorkflow(effects, { leak: options.leak ?? false });
+  const workflow = createReferenceWorkflow(effects, {
+    leak: options.leak ?? false,
+    autoRetry: options.autoRetry ?? true,
+  });
   const provider = createFakeProvider({
     defaultModel: PRICED,
     inputTokens: 1000,
@@ -488,20 +500,26 @@ export function runWorkflowConformance(
         other: ReturnType<typeof buildHarness>;
         /** A third one, for what arrives while `other` is busy running a step. */
         third: ReturnType<typeof buildHarness>;
+        /** Another process that also drives runs (`autoAdvance`). */
+        peer: ReturnType<typeof buildHarness>;
         before: ReturnType<typeof interleavedStore>["before"];
         runId: string;
         of(type: WorkflowEvent["type"], stage?: string): Promise<WorkflowEvent[]>;
       }
-      async function race(body: (context: Race) => Promise<void>) {
+      async function race(
+        body: (context: Race) => Promise<void>,
+        declared: { autoRetry?: boolean } = {},
+      ) {
         const { store, cleanup } = await setup();
         try {
           const between = interleavedStore(store);
           const effects: RefEffects = { published: [], shipped: [] };
           const runId = uniqueRun("race");
           await body({
-            first: buildHarness(between.store, {}, { effects }),
-            other: buildHarness(store, { autoAdvance: false }, { effects }),
-            third: buildHarness(store, { autoAdvance: false }, { effects }),
+            first: buildHarness(between.store, declared, { effects }),
+            other: buildHarness(store, { ...declared, autoAdvance: false }, { effects }),
+            third: buildHarness(store, { ...declared, autoAdvance: false }, { effects }),
+            peer: buildHarness(store, declared, { effects }),
             before: between.before,
             runId,
             of: async (type, stage) =>
@@ -567,22 +585,135 @@ export function runWorkflowConformance(
         };
       }
 
-      test("a revocation that arrives while the action runs takes effect if the attempt fails, before any retry", () =>
+      test("a revocation that arrives while the action runs is not retried under: a failed call may have happened, so a person decides", () =>
         race(async (context) => {
           const { first, runId } = context;
           await atReview(first, runId);
           let calls = 0;
           first.effects.onPublish = async () => {
             calls++;
-            if (calls > 1) return;
             await signal(context, "revoke");
-            throw new Error("the external system refused");
+            throw new Error("the send got no answer");
+          };
+          const state = await first.engine.decide(runId, "review", approve);
+          expect(state).toMatchObject({
+            status: "needs_intervention",
+            currentStage: "publish",
+            intervention: { cause: "signal_held" },
+            heldRewind: "legal",
+          });
+          expect(calls).toBe(1);
+          await expect(first.engine.resume(runId, { by: "ops" })).rejects.toBeInstanceOf(
+            HeldSignalError,
+          );
+          const applied = await first.engine.resume(runId, { by: "ops", heldSignal: "apply" });
+          expect(applied).toMatchObject({ status: "waiting_gate", currentStage: "legal" });
+          expect(applied.approvals.legal).toBeUndefined();
+          expect(calls).toBe(1);
+        }));
+
+      test("a revocation that arrives during the precheck stops the action before it runs", () =>
+        race(async (context) => {
+          const { first, runId } = context;
+          await atReview(first, runId);
+          first.effects.onPrecheck = async () => {
+            first.effects.onPrecheck = () => {};
+            await signal(context, "revoke");
+          };
+          const state = await first.engine.decide(runId, "review", approve);
+          expect(first.effects.published).toHaveLength(0);
+          expect(state).toMatchObject({ status: "waiting_gate", currentStage: "legal" });
+        }));
+
+      test("a run paused before the call was made is not performed: resume does it", () =>
+        race(async (context) => {
+          const { first, other, runId } = context;
+          await atReview(first, runId);
+          first.effects.onPrecheck = async () => {
+            first.effects.onPrecheck = () => {};
+            const log = await other.store.load(runId);
+            await other.store.append(runId, log.length, [
+              { type: "intervention_requested", stage: "publish", reason: "Stop for now." },
+            ]);
+          };
+          const paused = await first.engine.decide(runId, "review", approve);
+          expect(paused.status).toBe("needs_intervention");
+          expect(first.effects.published).toHaveLength(0);
+          await first.engine.resume(runId, { by: "ops" });
+          expect(first.effects.published).toHaveLength(1);
+        }));
+
+      test("a newer attempt that fails before calling does not send the run back while an older one is unaccounted for", () =>
+        race(async (context) => {
+          const { first, other, third, runId } = context;
+          await atReview(first, runId);
+          const held = holdFirstPublish();
+          first.effects.onPublish = held.hook(context);
+          const older = first.engine.decide(runId, "review", approve);
+          await held.reached;
+          first.effects.onPrecheck = async () => {
+            await third.engine.signal(runId, { name: "revoke", key: "k1", payload: {} });
+            throw new Error("the lookup failed");
+          };
+          const failed = await other.engine.step(runId);
+          expect(failed).toMatchObject({
+            currentStage: "publish",
+            heldRewind: "legal",
+            intervention: { cause: "signal_held" },
+          });
+          expect(failed.approvals.legal).toBeDefined();
+          held.release();
+          await older;
+          expect(first.effects.published).toHaveLength(1);
+        }));
+
+      test("a signal delivered to a second process while the action runs does not drive the run", () =>
+        race(async (context) => {
+          const { first, peer, runId, of } = context;
+          await atReview(first, runId);
+          let calls = 0;
+          first.effects.onPublish = async () => {
+            calls++;
+            const delivered = await peer.engine.signal(runId, {
+              name: "revoke",
+              key: "k1",
+              payload: {},
+            });
+            expect(delivered.state.status).toBe("running");
+            throw new Error("the send got no answer");
           };
           const state = await first.engine.decide(runId, "review", approve);
           expect(calls).toBe(1);
-          expect(state).toMatchObject({ status: "waiting_gate", currentStage: "legal" });
-          expect(state.approvals.legal).toBeUndefined();
-          expect(state.intervention).toBeNull();
+          expect(await of("stage_failed", "publish")).toHaveLength(1);
+          expect(state.intervention?.cause).toBe("signal_held");
+        }));
+
+      test("a version change gives the open question a new identity, and an answered one stays answered", () =>
+        scenario({}, async (harness, runId) => {
+          harness.provider.script({
+            outcome: "needs_decision",
+            request: {
+              kind: "choice",
+              question: "Which path?",
+              options: [
+                { id: "a", label: "Fast", consequences: "Riskier.", recommended: true },
+                { id: "b", label: "Slow", consequences: "Costlier." },
+              ],
+            },
+          });
+          const asked = await start(harness, runId);
+          const changed = await harness.engine.changeVersion(runId, { version: "v2", by: "ops" });
+          const pick = { decision: "choose", decidedBy: "ana", selection: ["a"] };
+          await expect(
+            harness.engine.answer(runId, pick, {
+              requestSeq: asked.pendingDecision?.seq as number,
+            }),
+          ).rejects.toBeInstanceOf(DecisionNotOpenError);
+          const requestSeq = changed.pendingDecision?.seq as number;
+          await harness.engine.answer(runId, pick, { requestSeq });
+          await expect(harness.engine.answer(runId, pick, { requestSeq })).rejects.toBeInstanceOf(
+            DecisionAlreadyAnsweredError,
+          );
         }));
 
       test("an attempt that never reported is not repeated under a revocation until a person says so, with the same key", () =>
@@ -601,7 +732,7 @@ export function runWorkflowConformance(
             intervention: { cause: "signal_held" },
           });
           expect(held.keys).toHaveLength(1);
-          await other.engine.resume(runId, { by: "ops" });
+          await other.engine.resume(runId, { by: "ops", heldSignal: "dismiss" });
           const done = await other.engine.step(runId);
           expect(done.currentStage).toBe("release");
           expect(new Set(held.keys).size).toBe(1);
@@ -641,12 +772,14 @@ export function runWorkflowConformance(
         race(async (context) => {
           const { first, other, third, runId } = context;
           await atReview(first, runId);
-          const held = holdFirstPublish(async () => {
-            throw new Error("the external system refused");
-          });
+          const held = holdFirstPublish();
           first.effects.onPublish = held.hook(context);
           const older = first.engine.decide(runId, "review", approve);
           await held.reached;
+          // The newer attempt fails before calling anything: that says nothing about the older one.
+          first.effects.onPrecheck = () => {
+            throw new Error("the lookup failed");
+          };
           await other.engine.step(runId);
           const { state } = await third.engine.signal(runId, {
             name: "revoke",
@@ -655,10 +788,94 @@ export function runWorkflowConformance(
           });
           expect(state).toMatchObject({ currentStage: "publish", heldRewind: "legal" });
           expect(state.approvals.legal).toBeDefined();
+          // The run was waiting for another reason: the signal that arrived since is not dropped unnamed.
+          await expect(third.engine.resume(runId, { by: "ops" })).rejects.toBeInstanceOf(
+            HeldSignalError,
+          );
           held.release();
           await older;
           expect(first.effects.published).toHaveLength(1);
         }));
+
+      test("an action that says it must not be repeated goes to a person at once, and runs again only on resume", () =>
+        race(async ({ first, runId }) => {
+          await atReview(first, runId);
+          const keys: string[] = [];
+          first.effects.onPublish = (key) => {
+            keys.push(key);
+            if (keys.length === 1) throw new ActionNotRetryableError("the send got no answer");
+          };
+          const paused = await first.engine.decide(runId, "review", approve);
+          expect(paused).toMatchObject({
+            status: "needs_intervention",
+            currentStage: "publish",
+            intervention: { cause: "not_retryable" },
+          });
+          expect(keys).toHaveLength(1);
+          const done = await first.engine.resume(runId, { by: "ops" });
+          expect(done.currentStage).toBe("release");
+          expect(keys).toHaveLength(2);
+          expect(new Set(keys).size).toBe(1);
+        }));
+
+      test("a revocation asked while such an action ran does not send the run back: its outcome is unknown", () =>
+        race(async (context) => {
+          const { first, runId } = context;
+          await atReview(first, runId);
+          let calls = 0;
+          first.effects.onPublish = async () => {
+            calls++;
+            await signal(context, "revoke");
+            throw new ActionNotRetryableError("the send got no answer");
+          };
+          const state = await first.engine.decide(runId, "review", approve);
+          expect(state).toMatchObject({
+            status: "needs_intervention",
+            currentStage: "publish",
+            intervention: { cause: "signal_held" },
+          });
+          expect(state.approvals.legal).toBeDefined();
+          expect(calls).toBe(1);
+        }));
+
+      test("an action declared without automatic retry is not repeated after any failure", () =>
+        race(
+          async ({ first, runId }) => {
+            await atReview(first, runId);
+            let calls = 0;
+            first.effects.onPublish = () => {
+              calls++;
+              throw new Error("the external system timed out");
+            };
+            const state = await first.engine.decide(runId, "review", approve);
+            expect(state.intervention?.cause).toBe("not_retryable");
+            // Whoever resumes reads what actually failed.
+            expect(state.intervention?.reason).toContain("timed out");
+            expect(calls).toBe(1);
+          },
+          { autoRetry: false },
+        ));
+
+      test("an action declared without automatic retry is not repeated after an attempt that never reported", () =>
+        race(
+          async (context) => {
+            const { first, other, runId } = context;
+            await atReview(first, runId);
+            const held = holdFirstPublish();
+            first.effects.onPublish = held.hook(context);
+            const lost = first.engine.decide(runId, "review", approve);
+            await held.reached;
+            const paused = await other.engine.step(runId);
+            expect(paused.intervention?.cause).toBe("not_retryable");
+            expect(held.keys).toHaveLength(1);
+            await other.engine.resume(runId, { by: "ops" });
+            expect((await other.engine.step(runId)).currentStage).toBe("release");
+            expect(held.keys).toHaveLength(2);
+            held.release();
+            await lost;
+          },
+          { autoRetry: false },
+        ));
 
       test("another process pausing the run while the action runs: the effect is still logged, and resume completes without doing it again", () =>
         race(async (context) => {
@@ -794,7 +1011,7 @@ export function runWorkflowConformance(
           expect(stuck.status).toBe("needs_intervention");
           failing = false;
           await first.engine.signal(runId, { name: "revoke", key: "k", payload: {} });
-          await first.engine.resume(runId, { by: "ops" });
+          await first.engine.resume(runId, { by: "ops", heldSignal: "apply" });
           await first.engine.decide(runId, "legal", approve);
           await first.engine.decide(runId, "review", approve);
           expect(first.effects.published).toHaveLength(1);

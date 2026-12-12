@@ -115,7 +115,11 @@ export function applyEvent<Input>(
       next.startedStages = { ...state.startedStages, [event.stage]: event.seq };
       next.actionInFlight =
         kind === "action"
-          ? { stage: event.stage, overlapped: state.actionInFlight?.stage === event.stage }
+          ? {
+              stage: event.stage,
+              uncertain: state.actionInFlight?.stage === event.stage,
+              unresolved: true,
+            }
           : null;
       if (kind === "gate" || kind === "terminal")
         throw new InvariantError(`Stage "${event.stage}" is not executable.`);
@@ -150,7 +154,7 @@ export function applyEvent<Input>(
     case "stage_failed":
       requireRunning();
       requireCurrent(event.stage);
-      if (!state.actionInFlight?.overlapped) next.actionInFlight = null;
+      next.actionInFlight = afterFailure(state, event.outcomeUnknown === true);
       next.lastViolations = event.violations;
       next.history = {
         ...state.history,
@@ -164,7 +168,9 @@ export function applyEvent<Input>(
           },
         ],
       };
-      return appliesHeldRewind(state, event.stage) ? applyHeldRewind(workflow, next) : next;
+      return !event.outcomeUnknown && appliesHeldRewind(state, event.stage)
+        ? applyHeldRewind(workflow, next)
+        : next;
 
     case "action_executed": {
       if (event.isLate) requireStarted(event.stage);
@@ -347,10 +353,21 @@ export function applyEvent<Input>(
       next.status = "running";
       next.intervention = null;
       next.pause = null;
-      // A person decided to go on: the signal no longer stops the retry.
-      next.heldRewind = null;
       next.budgetBonusUsdMicros = state.budgetBonusUsdMicros + (event.extraBudgetUsdMicros ?? 0);
       next.attempts = { ...state.attempts, [state.currentStage]: 0 };
+      if (state.actionInFlight)
+        next.actionInFlight = { ...state.actionInFlight, unresolved: false };
+      if (state.heldRewind !== null) {
+        if (!event.heldSignal)
+          throw new InvariantError("A signal is waiting: say whether `heldSignal` applies or not.");
+        next.heldRewind = null;
+        if (event.heldSignal === "apply")
+          return applyHeldRewind(workflow, {
+            ...next,
+            actionInFlight: null,
+            heldRewind: state.heldRewind,
+          });
+      }
       return next;
 
     case "version_changed": {
@@ -368,6 +385,8 @@ export function applyEvent<Input>(
       next.version = event.to;
       // What the person was looking at changed: a decision naming the old opening is refused.
       if (state.pendingGate) next.pendingGate = { ...state.pendingGate, seq: event.seq };
+      if (state.pendingDecision)
+        next.pendingDecision = { ...state.pendingDecision, seq: event.seq };
       next.input = { ...(state.input as object), ...event.inputPatch } as Input;
       return next;
     }
@@ -491,11 +510,21 @@ function goBack<Input>(
   return { ...state, heldRewind: workflow.stages[Math.min(held, target)]?.name as string };
 }
 
-/** A failure of the only attempt there was proves the action did not run: what a signal asked for applies now. */
+/** Only an attempt that never called `perform`, with no older one unaccounted for, proves the action did not run. */
+function afterFailure(
+  state: WorkflowState<any>,
+  unknown: boolean,
+): WorkflowState["actionInFlight"] {
+  const flight = state.actionInFlight;
+  if (!flight || (!unknown && !flight.uncertain)) return null;
+  return { stage: flight.stage, uncertain: true, unresolved: unknown };
+}
+
+/** Whether a failure that never called `perform` lets what a signal asked for apply now. */
 export function appliesHeldRewind(state: WorkflowState<any>, stage: string): boolean {
   return (
     state.heldRewind !== null &&
-    !state.actionInFlight?.overlapped &&
+    !state.actionInFlight?.uncertain &&
     state.actionResults[stage] === undefined
   );
 }
