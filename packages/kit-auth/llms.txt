@@ -1,0 +1,5 @@
+# @tropicalhub/kit-auth
+
+> Declarative login and sessions: e-mailed one-time codes, argon2id passwords, revocable sessions, request limits, Bun.serve routes, browser client and React hooks, memory and Postgres stores, conformance suite.
+
+Version 0.0.0. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.

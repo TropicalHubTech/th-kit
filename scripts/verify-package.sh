@@ -32,13 +32,19 @@ import { defineJob } from "@tropicalhub/kit-queue";
 import { createPostgresDriver } from "@tropicalhub/kit-queue/postgres";
 import { defineMailTemplate, createHubspotTransactionalProvider } from "@tropicalhub/kit-mail";
 import { createMailer } from "@tropicalhub/kit-mail/queue";
-for (const value of [defineTool, defineAssistant, createMcpServer, createChannelRegistry, defineChannelFormat, createRealtimeClient, RealtimeProvider, defineJob, createPostgresDriver, defineMailTemplate, createHubspotTransactionalProvider, createMailer]) {
+import { defineAuth } from "@tropicalhub/kit-auth";
+import { createPostgresAuthStore } from "@tropicalhub/kit-auth/postgres";
+import { createAuthRoutes } from "@tropicalhub/kit-auth/http";
+import { createAuthClient } from "@tropicalhub/kit-auth/client";
+import { AuthProvider } from "@tropicalhub/kit-auth/react";
+import { runAuthConformance } from "@tropicalhub/kit-auth/testing";
+for (const value of [defineTool, defineAssistant, createMcpServer, createChannelRegistry, defineChannelFormat, createRealtimeClient, RealtimeProvider, defineJob, createPostgresDriver, defineMailTemplate, createHubspotTransactionalProvider, createMailer, defineAuth, createPostgresAuthStore, createAuthRoutes, createAuthClient, AuthProvider, runAuthConformance]) {
   if (typeof value !== "function") throw new Error("export missing");
 }
 console.log("verify-package: all exports resolve from the tarballs");
 TS
 bun check.ts
-for pkg in kit-ai kit-realtime kit-tools kit-mcp kit-react kit-realtime-client kit-queue kit-mail skills; do
+for pkg in kit-ai kit-realtime kit-tools kit-mcp kit-react kit-realtime-client kit-queue kit-mail kit-auth skills; do
   test -f "node_modules/@tropicalhub/$pkg/AGENTS.md" || { echo "missing AGENTS.md in $pkg"; exit 1; }
   test -f "node_modules/@tropicalhub/$pkg/llms.txt" || { echo "missing llms.txt in $pkg"; exit 1; }
   test -f "node_modules/@tropicalhub/$pkg/LICENSE" || { echo "missing LICENSE in $pkg"; exit 1; }
@@ -47,6 +53,7 @@ done
 test -f node_modules/@tropicalhub/kit-ai/sql/ai-ledger.sql
 test -f node_modules/@tropicalhub/kit-realtime/sql/realtime-outbox.sql
 test -f node_modules/@tropicalhub/kit-queue/sql/queue.sql
+test -f node_modules/@tropicalhub/kit-auth/sql/auth.sql
 # The CLI runs from the tarball under Node and Bun against a node_modules fixture (a skill inside a scoped package).
 fixture="$work/fixture"
 mkdir -p "$fixture/node_modules/@tropicalhub/demo/skills/demo-skill"

@@ -8,6 +8,7 @@ import {
   runToolLoop,
 } from "@tropicalhub/kit-ai";
 import { runAbuseSuite } from "@tropicalhub/kit-ai/testing";
+import { createMemoryAccounts, createMemoryAuthStore } from "@tropicalhub/kit-auth";
 import { createMcpTestClient } from "@tropicalhub/kit-mcp/testing";
 import { runChannelAuthorizationMatrix } from "@tropicalhub/kit-realtime/testing";
 import { createFakeMailProvider } from "@tropicalhub/kit-mail";
@@ -22,6 +23,7 @@ import {
 import { channels, ORDER_TOKEN } from "./order-channel.ts";
 import { registry, startMcp } from "./mcp-server.ts";
 import { createNoteEngine, sent } from "./approval-flow.ts";
+import { createCodeMailer, createShopAuth } from "./login.ts";
 import { checkStock, myOrders } from "./stock-tool.ts";
 import { stockHelper } from "./stock-assistant.ts";
 
@@ -174,5 +176,36 @@ describe("an approval workflow", () => {
     });
     expect(done.status).toBe("done");
     expect(sent).toEqual(["A short note."]);
+  });
+});
+
+describe("sign-in wired to the queue and the mailer", () => {
+  test("the code travels as a job, is mailed, is wiped from the queue and signs the person in", async () => {
+    const queue = createMemoryQueue({ clock: createFakeClock() });
+    const provider = createFakeMailProvider();
+    const mailer = createCodeMailer(provider);
+    const worker = buildWorker(queue, mailer);
+    const directory = createMemoryAccounts();
+    const email = "buyer@example.com";
+    directory.add(email);
+    const auth = createShopAuth({
+      secret: "example-secret-example-secret-example",
+      store: createMemoryAuthStore(),
+      accounts: directory.accounts,
+      passwords: directory.passwords,
+      mailer,
+      queue: queue.store,
+    });
+    const { browserToken } = await auth.requestCode({
+      email,
+      ip: "198.51.100.1",
+      browserToken: null,
+    });
+    await auth.settled();
+    await worker.processAvailable();
+    const code = /\b\d{8}\b/.exec(provider.sent[0]?.text ?? "")?.[0] ?? "";
+    const issued = await auth.verifyCode({ email, code, browserToken });
+    expect((await auth.authenticate(issued.token))?.account.email).toBe(email);
+    await worker.stop();
   });
 });

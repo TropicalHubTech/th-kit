@@ -1,0 +1,245 @@
+// The declaration of `defineAuth`, checked at boot: every refusal says what to change.
+import { AuthDeclarationError } from "./errors.ts";
+import { SITE_PREFIX } from "./network.ts";
+import type {
+  AccountDirectory,
+  AttemptQuota,
+  AuthStore,
+  CodeDelivery,
+  PasswordHasher,
+  PasswordStorage,
+} from "./types.ts";
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const DAY = 24 * 60 * MINUTE;
+
+export interface CodePolicy {
+  /** Digits of a code (6 to 12, default 8). */
+  digits: number;
+  /** Default 10 minutes. */
+  validForMs: number;
+  /** Wrong tries one code accepts before it is dead, even for the right digits (1 to 10, default 5). */
+  maxAttempts: number;
+}
+
+export interface SessionPolicy {
+  /** A session ends after this long without use (sliding). Default 7 days. */
+  idleMs: number;
+  /** ...and never lives longer than this, however busy. Default 30 days. */
+  absoluteMs: number;
+  /** How often a busy session writes its last-seen time. Default 5 minutes. */
+  touchEveryMs: number;
+}
+
+export type RequestLimit = Omit<AttemptQuota, "since"> & { windowMs: number };
+
+export interface AuthLimits {
+  /** IPv6 prefix that counts as one network (48 to 64, default 64). */
+  ipv6NetworkPrefix: number;
+  /** Code requests, counted apart for sign-in and for password reset. */
+  codeRequests: RequestLimit;
+  /** Password checks: sign-in and the current password of a change. */
+  passwordAttempts: RequestLimit;
+}
+
+export interface PasswordMethod {
+  storage: PasswordStorage;
+  /** Shortest new password accepted (8 or more, default 10). */
+  minLength?: number;
+  /** Extra rule for new passwords. Return false to refuse (`weak_password`). */
+  check?: (password: string, context: { email: string }) => boolean;
+  /** Default: `Bun.password` with argon2id. */
+  hasher?: PasswordHasher;
+}
+
+export interface AuthDeclaration {
+  /** At least 32 random characters; keys the hashes of codes, addresses and networks. Changing it drops pending codes and counters. */
+  secret: string;
+  store: AuthStore;
+  accounts: AccountDirectory;
+  /** Which ways of signing in are on: `code: true`, `password: { storage }`, or both. */
+  methods: { code?: boolean; password?: PasswordMethod };
+  /** Hands a code to the person. Runs after the answer; queue the message here instead of sending it inline. */
+  deliverCode: (delivery: CodeDelivery) => void | Promise<void>;
+  codes?: Partial<CodePolicy>;
+  sessions?: Partial<SessionPolicy>;
+  limits?: {
+    ipv6NetworkPrefix?: number;
+    codeRequests?: Partial<RequestLimit>;
+    passwordAttempts?: Partial<RequestLimit>;
+  };
+  /** A delivery or a clean-up failed after the answer. The delivery error never carries the address or the code. */
+  onError?: (error: unknown, context: { during: "delivery" | "purge" | "password-verify" }) => void;
+  /** Only for tests: the clock every expiry and window reads. */
+  now?: () => Date;
+}
+
+export const DEFAULT_CODE_POLICY: CodePolicy = {
+  digits: 8,
+  validForMs: 10 * MINUTE,
+  maxAttempts: 5,
+};
+
+export const DEFAULT_SESSION_POLICY: SessionPolicy = {
+  idleMs: 7 * DAY,
+  absoluteMs: 30 * DAY,
+  touchEveryMs: 5 * MINUTE,
+};
+
+export const DEFAULT_LIMITS: AuthLimits = {
+  ipv6NetworkPrefix: 64,
+  codeRequests: {
+    windowMs: 15 * MINUTE,
+    maxPerEmailFromNetwork: 5,
+    maxPerNetwork: 20,
+    maxPerSite: 100,
+    maxPerEmailForRepeats: 15,
+    maxPerEmail: 50,
+  },
+  passwordAttempts: {
+    windowMs: 15 * MINUTE,
+    maxPerEmailFromNetwork: 10,
+    maxPerNetwork: 50,
+    maxPerSite: 200,
+    maxPerEmailForRepeats: 20,
+    maxPerEmail: 100,
+  },
+};
+
+export const DEFAULT_MIN_PASSWORD_LENGTH = 10;
+
+function fail(message: string): never {
+  throw new AuthDeclarationError(`defineAuth: ${message}`);
+}
+
+function assertKeys(where: string, value: object, known: readonly string[]): void {
+  for (const key of Object.keys(value))
+    if (!known.includes(key))
+      fail(`unknown key "${key}" in ${where}. Use one of: ${known.join(", ")}.`);
+}
+
+function assertMethodsOf(where: string, value: unknown, methods: readonly string[]): void {
+  for (const method of methods)
+    if (typeof (value as Record<string, unknown> | undefined)?.[method] !== "function")
+      fail(`${where}.${method} must be a function.`);
+}
+
+function integer(where: string, value: number, minimum: number, maximum: number): number {
+  if (!Number.isInteger(value) || value < minimum || value > maximum)
+    fail(`${where} must be an integer from ${minimum} to ${maximum}, got ${value}.`);
+  return value;
+}
+
+function requestLimit(
+  where: string,
+  base: RequestLimit,
+  given: Partial<RequestLimit> | undefined,
+): RequestLimit {
+  assertKeys(where, given ?? {}, Object.keys(base));
+  const limit = { ...base, ...given };
+  for (const [key, value] of Object.entries(limit))
+    if (key === "windowMs") integer(`${where}.${key}`, value, MINUTE, DAY);
+    else integer(`${where}.${key}`, value, 1, 1_000_000);
+  if (limit.maxPerEmailForRepeats > limit.maxPerEmail)
+    fail(`${where}.maxPerEmailForRepeats cannot exceed ${where}.maxPerEmail.`);
+  // Room above the repeats ceiling is what a person who has not asked yet is served from.
+  if (limit.maxPerEmailFromNetwork >= limit.maxPerEmail)
+    fail(
+      `${where}.maxPerEmailFromNetwork must be below ${where}.maxPerEmail, or one sender alone can lock an address out.`,
+    );
+  return limit;
+}
+
+export function readDeclaration(declaration: AuthDeclaration) {
+  assertKeys("the declaration", declaration, [
+    "secret",
+    "store",
+    "accounts",
+    "methods",
+    "deliverCode",
+    "codes",
+    "sessions",
+    "limits",
+    "onError",
+    "now",
+  ]);
+  if (typeof declaration.secret !== "string" || declaration.secret.length < 32)
+    fail(
+      "secret must be at least 32 random characters (for example `openssl rand -base64 32`), kept out of the repository.",
+    );
+  if (!declaration.store)
+    fail(
+      "store is missing. Use createPostgresAuthStore(sql) or, in tests, createMemoryAuthStore().",
+    );
+  assertMethodsOf("accounts", declaration.accounts, ["findByEmail", "findById", "bumpEpoch"]);
+  const methods = declaration.methods ?? {};
+  assertKeys("methods", methods, ["code", "password"]);
+  if (methods.code !== undefined && typeof methods.code !== "boolean")
+    fail("methods.code is true or false. Put digits, validity and tries in the `codes` key.");
+  if (!methods.code && !methods.password)
+    fail(
+      "no way to sign in is on. Set methods.code: true, methods.password: { storage }, or both.",
+    );
+  const password = methods.password;
+  if (password) {
+    assertKeys("methods.password", password, ["storage", "minLength", "check", "hasher"]);
+    assertMethodsOf("methods.password.storage", password.storage, ["findByEmail", "save"]);
+    if (password.hasher)
+      assertMethodsOf("methods.password.hasher", password.hasher, ["hash", "verify"]);
+  }
+  if (typeof declaration.deliverCode !== "function")
+    fail(
+      "deliverCode is missing: codes are how people sign in and reset passwords. Queue the e-mail there.",
+    );
+
+  assertKeys("codes", declaration.codes ?? {}, Object.keys(DEFAULT_CODE_POLICY));
+  const codes = { ...DEFAULT_CODE_POLICY, ...declaration.codes };
+  integer("codes.digits", codes.digits, 6, 12);
+  integer("codes.maxAttempts", codes.maxAttempts, 1, 10);
+  integer("codes.validForMs", codes.validForMs, MINUTE, 60 * MINUTE);
+
+  assertKeys("sessions", declaration.sessions ?? {}, Object.keys(DEFAULT_SESSION_POLICY));
+  const sessions = { ...DEFAULT_SESSION_POLICY, ...declaration.sessions };
+  integer("sessions.idleMs", sessions.idleMs, MINUTE, 365 * DAY);
+  integer("sessions.absoluteMs", sessions.absoluteMs, sessions.idleMs, 365 * DAY);
+  integer("sessions.touchEveryMs", sessions.touchEveryMs, 0, Math.floor(sessions.idleMs / 2));
+
+  assertKeys("limits", declaration.limits ?? {}, Object.keys(DEFAULT_LIMITS));
+  const limits: AuthLimits = {
+    ipv6NetworkPrefix: integer(
+      "limits.ipv6NetworkPrefix",
+      declaration.limits?.ipv6NetworkPrefix ?? DEFAULT_LIMITS.ipv6NetworkPrefix,
+      SITE_PREFIX,
+      64,
+    ),
+    codeRequests: requestLimit(
+      "limits.codeRequests",
+      DEFAULT_LIMITS.codeRequests,
+      declaration.limits?.codeRequests,
+    ),
+    passwordAttempts: requestLimit(
+      "limits.passwordAttempts",
+      DEFAULT_LIMITS.passwordAttempts,
+      declaration.limits?.passwordAttempts,
+    ),
+  };
+
+  return {
+    codes,
+    sessions,
+    limits,
+    hasCode: methods.code === true,
+    password: password
+      ? {
+          ...password,
+          minLength: integer(
+            "methods.password.minLength",
+            password.minLength ?? DEFAULT_MIN_PASSWORD_LENGTH,
+            8,
+            128,
+          ),
+        }
+      : null,
+  };
+}

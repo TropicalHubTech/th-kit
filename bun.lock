@@ -20,6 +20,7 @@
       "name": "@tropicalhub/kit-examples",
       "dependencies": {
         "@tropicalhub/kit-ai": "workspace:*",
+        "@tropicalhub/kit-auth": "workspace:*",
         "@tropicalhub/kit-mail": "workspace:*",
         "@tropicalhub/kit-mcp": "workspace:*",
         "@tropicalhub/kit-queue": "workspace:*",
@@ -36,6 +37,16 @@
       "dependencies": {
         "@tropicalhub/kit-tools": "workspace:*",
       },
+    },
+    "packages/kit-auth": {
+      "name": "@tropicalhub/kit-auth",
+      "version": "0.0.0",
+      "peerDependencies": {
+        "react": "^19",
+      },
+      "optionalPeers": [
+        "react",
+      ],
     },
     "packages/kit-mail": {
       "name": "@tropicalhub/kit-mail",
@@ -188,6 +199,8 @@
     "@oxlint/binding-win32-x64-msvc": ["@oxlint/binding-win32-x64-msvc@1.97.0", "", { "os": "win32", "cpu": "x64" }, "sha512-zLJxu29XS+qosbfcKiwCap8tuHmSpGAWY3HYKSg60rd4xaEOucVqqlJaU6Ee60zPivahQGOHrfKxro5n5p59ww=="],
 
     "@tropicalhub/kit-ai": ["@tropicalhub/kit-ai@workspace:packages/kit-ai"],
+
+    "@tropicalhub/kit-auth": ["@tropicalhub/kit-auth@workspace:packages/kit-auth"],
 
     "@tropicalhub/kit-examples": ["@tropicalhub/kit-examples@workspace:examples"],
 

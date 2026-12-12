@@ -32,6 +32,7 @@ const REQUIRED_MARKERS = [
     "kit-tools",
     "kit-mail",
     "kit-mcp",
+    "kit-auth",
   ].map((name) => `packages/${name}/README.md`),
 ];
 

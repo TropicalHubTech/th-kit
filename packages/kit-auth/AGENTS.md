@@ -1,0 +1,192 @@
+# @tropicalhub/kit-auth
+
+Login and session mechanics declared once: one-time codes by e-mail, argon2id passwords, revocable sessions, request limits, `Bun.serve` routes, a framework-free browser client, React hooks, memory and Postgres stores and the conformance suite that proves them. Users, roles, registration, invitations, second factor and profiles stay in the application. The core has no dependency; mail and queue are the application's choice (`deliverCode`).
+
+## Declare
+
+```ts
+import { defineAuth } from "@tropicalhub/kit-auth";
+import { createAuthRoutes } from "@tropicalhub/kit-auth/http";
+import { createPostgresAuthStore } from "@tropicalhub/kit-auth/postgres";
+
+const auth = defineAuth({
+  secret: Bun.env.AUTH_SECRET!, // 32+ random characters, outside the repository
+  store: createPostgresAuthStore(new Bun.SQL(Bun.env.DATABASE_URL!)), // apply sql/auth.sql first
+  accounts: { findByEmail, findById, bumpEpoch }, // your users table
+  methods: { code: true, password: { storage: { findByEmail: findHash, save: saveHash } } },
+  deliverCode: ({ email, code, codeId, purpose, validForMinutes }) => queueMail(/* ... */),
+});
+
+const http = createAuthRoutes(auth, {
+  origins: ["https://app.example.com"],
+  clientIp: { trustedProxyHops: 1 }, // 0 when Bun is reached directly
+});
+
+Bun.serve({ routes: { ...http.routes, ...yourRoutes }, fetch: notFound });
+```
+
+A wrong declaration throws `AuthDeclarationError` at boot, and the message says what to change.
+
+### What the application provides
+
+- `AccountRef` is `{ id, email, active, epoch }`. `email` is lowercase and unique; `findByEmail` receives it trimmed and lowercased. `epoch` is an integer column that starts at 0; `bumpEpoch` raises it by one and is committed when it resolves.
+- `PasswordStorage.findByEmail` returns the stored hash or `null`. Return `null` for every "no usable password" marker (an invited account that never chose one), or the person can never set the first one.
+- `deliverCode` runs after the answer. Queue the message there, use `codeId` as the idempotency key and never log the code.
+- Call `auth.endAllSessions(accountId)` when you disable an account, so that enabling it again does not revive old sessions.
+
+## Rules the kit enforces
+
+- **Sessions.** A random 256-bit token, stored only as a hash. Sliding expiry (7 days) capped by an absolute one (30 days). `signOut` ends one. `endAllSessions` raises the account epoch first: a session counts only while the epoch its sign-in was checked against holds, so a sign-in still in flight cannot survive it.
+- **Codes.** 8 digits, 10 minutes, 5 tries, one use, stored as an HMAC under `secret`. Attempt cap and single use are atomic in the store. Redeemed only from the browser that asked, only for its purpose, only while the address is still the account's. Asking is the same work and the same answer with or without an account.
+- **Passwords.** `Bun.password` with argon2id. Unknown address, no password, inactive account and wrong password answer the same after one verification. A reset or a change saves the new hash, ends every other session and opens one for this browser. A change needs the current password.
+- **Limits.** Counted per address and network, per network (IPv4 address or IPv6 /64), per IPv6 /48, and per address from everybody. Refused requests are not counted. A stranger cannot use up the address of somebody else: past the repeats ceiling a site that had not asked is still served. Password limits never block the code or the reset path.
+- **Routes.** `__Host-` cookies with `HttpOnly`, `Secure`, `SameSite=Lax`; every POST requires an allowed `Origin`; 16 KB bodies; `no-store`; an unexpected failure answers `unavailable` and reaches `onError` only.
+
+## Routes (mounted under `/auth`)
+
+| Route                                  | Body                                | Answer                                         |
+| -------------------------------------- | ----------------------------------- | ---------------------------------------------- |
+| `GET /methods`                         |                                     | `{ code, password }`                           |
+| `GET /session`                         |                                     | `{ account: { id, email }, expiresAt }` or 401 |
+| `POST /code`                           | `{ email }`                         | `{ expiresInSeconds }` + browser cookie        |
+| `POST /code/verify`                    | `{ email, code }`                   | session + cookie                               |
+| `POST /password`                       | `{ email, password }`               | session + cookie                               |
+| `POST /password/set`                   | `{ currentPassword?, newPassword }` | session + cookie                               |
+| `POST /password/reset/code`            | `{ email }`                         | `{ expiresInSeconds }` + browser cookie        |
+| `POST /password/reset`                 | `{ email, code, newPassword }`      | session + cookie                               |
+| `POST /sign-out`, `POST /sign-out-all` | `{}`                                | `{ ok: true }`                                 |
+
+Routes of a method that is off are not mounted. Errors are `{ error: { code, message, field?, retryAfterSeconds? } }` with the codes of `AUTH_ERRORS`: `invalid_request`, `invalid_email`, `invalid_code`, `invalid_credentials`, `weak_password`, `rate_limited`, `unauthenticated`, `origin_not_allowed`, `method_disabled`, `unavailable`. Show your own wording per code; the built-in English messages are safe defaults.
+
+Your own routes use the same session and the same Origin rule:
+
+```ts
+if (!http.isAllowedOrigin(request)) return new Response(null, { status: 403 }); // state changes
+const session = await http.authenticate(request);
+```
+
+## Client and React
+
+```ts
+import { createAuthClient } from "@tropicalhub/kit-auth/client";
+import { AuthProvider, useAuth, useAuthClient } from "@tropicalhub/kit-auth/react";
+```
+
+The client keeps one state (`unknown`, `signed-out`, `code-sent`, `signed-in`), the `pending` action and the last `error`. A server that cannot be reached is an error (`network` or `unavailable`), never "signed out". `useAuth()` re-renders on each change.
+
+On native, inject a `fetch` that keeps cookies and sends an `Origin` listed in `origins`.
+
+## Test
+
+```ts
+import {
+  createFakeDelivery,
+  createMemoryAccounts,
+  createMemoryAuthStore,
+} from "@tropicalhub/kit-auth";
+import { createFakeAuthClient } from "@tropicalhub/kit-auth/client";
+import { runAuthConformance } from "@tropicalhub/kit-auth/testing";
+
+runAuthConformance("my store", async () => ({ store: createMyStore() }));
+```
+
+The fakes never go to a deployed environment. A store of your own is only done when the whole suite passes against it.
+
+## Exports reference
+
+<!-- exports:start (generated by `bun run docs:agents`, do not edit) -->
+
+### `@tropicalhub/kit-auth`
+
+- `interface AccountDirectory`: The application's accounts.
+- `interface AccountRef`: What signing in needs to know about an account.
+- `interface AccountView`
+- `const argon2idHasher: PasswordHasher`
+- `type AttemptAction`
+- `interface AttemptCounts`: Requests already accepted inside the window, as a store counts them.
+- `interface AttemptKeys`: What a limit counts for one request.
+- `interface AttemptQuota`: What bounds a new request, counting the accepted ones made since `since`.
+- `interface Auth`
+- `const AUTH_ERRORS: Record<AuthErrorCode,`: HTTP status and default (English) message of each code.
+- `interface AuthDeclaration`
+- `class AuthDeclarationError extends Error`: A wrong declaration, found at boot.
+- `class AuthError extends Error`: A rule of signing in that was not met.
+- `type AuthErrorCode`: Why a request was refused.
+- `type AuthField`: The field of the form the refusal belongs to, when there is one.
+- `interface AuthLimits`
+- `interface AuthSession`
+- `interface AuthStore`: Persistence of codes, request counters and sessions.
+- `function clientAddress(input:`: The visitor's address.
+- `interface CodeDelivery`: One code to hand to the person.
+- `interface CodePolicy`
+- `type CodePurpose`: What a one-time code unlocks.
+- `interface CodeRecord`
+- `interface CodeRedemption`
+- `interface CodeRequest`
+- `interface CodeRequested`
+- `function createFakeDelivery(): FakeDelivery`
+- `function createFakeHasher(): FakeHasher`: A fast, deterministic stand-in for argon2 in tests.
+- `function createMemoryAccounts(): MemoryAccounts`: A fake account directory and password storage, for tests and local development.
+- `function createMemoryAuthStore(): AuthStore`
+- `const DEFAULT_CODE_POLICY: CodePolicy`
+- `const DEFAULT_LIMITS: AuthLimits`
+- `const DEFAULT_MIN_PASSWORD_LENGTH`
+- `const DEFAULT_SESSION_POLICY: SessionPolicy`
+- `function defineAuth(declaration: AuthDeclaration): Auth`: Declares how people sign in.
+- `interface ErrorView`
+- `interface FakeDelivery`
+- `interface FakeHasher extends PasswordHasher`
+- `interface IssuedSession`
+- `const isWithinQuota`: Whether one more request fits: the one decision every store shares.
+- `interface MemoryAccounts`
+- `interface MethodsView`
+- `interface PasswordChange`
+- `interface PasswordHasher`
+- `interface PasswordMethod`
+- `interface PasswordReset extends CodeRedemption`
+- `interface PasswordSignIn`
+- `interface PasswordStorage`: Where the application keeps password hashes (never passwords).
+- `type RequestLimit`
+- `interface SessionPolicy`
+- `interface SessionRecord`
+- `interface SessionView`
+
+### `@tropicalhub/kit-auth/postgres`
+
+- `function createPostgresAuthStore(sql: SQL): AuthStore`: The auth store on Postgres.
+
+### `@tropicalhub/kit-auth/http`
+
+- `type AuthHandler`
+- `interface AuthRoutes`
+- `interface AuthRoutesOptions`
+- `function createAuthRoutes(auth: Auth, options: AuthRoutesOptions): AuthRoutes`
+- `interface PeerSource`: What a handler needs from the Bun server: the address of the connection.
+
+### `@tropicalhub/kit-auth/client`
+
+- `type AuthAction`
+- `interface AuthClient`
+- `interface AuthClientOptions`
+- `type AuthResult`
+- `interface AuthSnapshot`
+- `type AuthState`
+- `interface ClientError`
+- `function createAuthClient(options: AuthClientOptions`
+- `function createFakeAuthClient(options: FakeAuthOptions`
+- `interface FakeAuthClient extends AuthClient`
+- `interface FakeAuthOptions`
+- `type FetchLike`
+
+### `@tropicalhub/kit-auth/react`
+
+- `function AuthProvider(props:`: Makes the client available and asks the server once who is signed in.
+- `function useAuth(): AuthSnapshot`: The current state, pending action and latest refusal; the actions are on `useAuthClient()`.
+- `function useAuthClient(): AuthClient`
+
+### `@tropicalhub/kit-auth/testing`
+
+- `interface AuthConformanceSetup`
+- `function runAuthConformance(name: string, setup: AuthConformanceSetup, skip`
+
+<!-- exports:end -->

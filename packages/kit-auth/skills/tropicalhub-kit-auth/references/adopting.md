@@ -1,0 +1,27 @@
+# Moving an existing login to kit-auth
+
+## Data
+
+- **Accounts.** Keep your table. Map `active` from whatever blocks a sign-in today (disabled, deleted, invitation not accepted) and add `epoch integer not null default 0`.
+- **E-mail.** The kit compares lowercase, trimmed addresses. Normalize the stored ones first and make the column unique.
+- **Password hashes.** The default hasher is `Bun.password`, which reads argon2 and bcrypt hashes; check a sample of yours before switching. Peppered or custom formats need `methods.password.hasher`. Markers for "no password yet" must read as `null`.
+- **Sessions and codes.** Old ones are not imported: people sign in once again. Drop the old tables after the switch.
+
+Hashes with a cost different from the default take a different time to verify than the placeholder used for unknown addresses. Rehash them to argon2id on the next successful sign-in, in your `hasher` or storage.
+
+## Behavior to check
+
+- Old clients that send a bearer token: the routes speak cookies. A native app keeps cookies and sends an `Origin` listed in `origins`.
+- Lockout of an account after wrong passwords is replaced by limits that a stranger cannot use to shut the owner out. Keep your alerting on `rate_limited` if you have it.
+- "Forgot password" by link becomes a code typed on the same browser that asked.
+- Registration and invitations stay yours. After you verify the person your way, let them sign in with a code, or let them set a password through the reset path.
+
+## Behind a proxy
+
+| Deployment                                                           | `trustedProxyHops` |
+| -------------------------------------------------------------------- | ------------------ |
+| Bun reached directly                                                 | 0                  |
+| One reverse proxy or load balancer that appends to `x-forwarded-for` | 1                  |
+| CDN in front of a load balancer                                      | 2                  |
+
+Bun must not be reachable around the proxies you declare.
