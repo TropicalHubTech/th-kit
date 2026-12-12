@@ -520,7 +520,7 @@ Another object type or operation is another call on the same client; an endpoint
 
 ---
 
-# @tropicalhub/kit-mail 0.3.3
+# @tropicalhub/kit-mail 0.3.4
 
 # @tropicalhub/kit-mail
 
@@ -736,7 +736,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-mcp/` (`SKILL.md` w
 
 ---
 
-# @tropicalhub/kit-queue 0.2.4
+# @tropicalhub/kit-queue 0.3.0
 
 # @tropicalhub/kit-queue
 
@@ -1261,7 +1261,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-tools/` (`SKILL.md`
 
 ---
 
-# @tropicalhub/kit-workflow 0.0.0
+# @tropicalhub/kit-workflow 0.1.0
 
 # @tropicalhub/kit-workflow
 

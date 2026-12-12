@@ -2,4 +2,4 @@
 
 > Mail providers (Resend-compatible HTTP, dev SMTP forwarder, in-memory fake), declared templates with a safe email layout, and a queue-backed mailer with suppression, unsubscribe headers and payload scrub.
 
-Version 0.3.3. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.
+Version 0.3.4. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.
