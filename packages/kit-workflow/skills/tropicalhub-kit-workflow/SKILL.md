@@ -13,7 +13,7 @@ Use it when a process mixes model steps with real-world consequences and a perso
 
 ## Mental model
 
-- A workflow is data: `defineWorkflow({ key, stages, policy, signals })`. Stages run in the declared order. The code decides the next stage; no model picks, skips or reorders one. The only way back is a rework path you declared (`goto` in a gate, `reopen` or `invalidate` in a signal rule).
+- A workflow is data: `defineWorkflow({ key, stages, policy, signals })`. Stages run in the declared order. The code decides the next stage; no model picks or reorders one, and the one jump forward is a declared `skip`. The only way back is a rework path you declared (`goto` in a gate, `reopen` or `invalidate` in a signal rule).
 - Four stage kinds: `agentStage` (one model step, typed input and output), `checkStage` (deterministic, no model), `gateStage` (a pause for a person) and `actionStage` (the one external write, behind a gate).
 - A run is an append-only event log. State is always `reduceEvents(workflow, log)`; nothing lives in memory that the log cannot rebuild. A new process resumes exactly where the last one stopped, and a gate waiting for a person holds no process, job or timer.
 - The model sees only the typed package that `input.build` returns, validated by `input.schema`. Nothing else of the run reaches it.
@@ -27,9 +27,10 @@ Use it when a process mixes model steps with real-world consequences and a perso
 4. **Put a gate before every action.** Use `messagePreviewGate` for a text that goes out as shown, `choiceGate` for two or three options with consequences (exactly one recommended), `criticalActionGate` for something hard to undo. Use plain `gateStage` when you need only approve, edit, request changes or reject. Declare where each decision goes: `to: "continue"`, `goto` (back only) or `discard`.
 5. **Write the action behind its gate.** `actionStage({ name, requires: "<gate>", perform })`. Read what was approved from `state.approved.<gate>` (the reviewed output, or the person's edit), never from `state.outputs`.
 6. **Set the policy.** `policy: { maxStageAttempts, budgets: { runUsdMicros, stageUsdMicros }, maxReworkRounds }`. Without `maxReworkRounds` a gate may send the run back forever.
-7. **Declare signals** for things that happen outside (reply, webhook): `signals: { name: { payload, rules } }`.
-8. **Build the engine** with `createWorkflowEngine({ workflow, store, provider, models })`: memory store and fake provider in tests, `createPostgresEventStore(fromBunSql(sql))` (after `migrateWorkflowEvents`) and the gateway provider in production. For background execution use `autoAdvance: false` plus `createWorkflowQueue`.
-9. **Drive it:** `engine.start({ runId, input, version? })` runs until the first pause, `engine.decide(runId, gate, { decision, decidedBy, ... }, { requestSeq: state.pendingGate.seq })` answers a gate, `engine.answer(runId, decision, { requestSeq: state.pendingDecision.seq })` answers a `needs_decision`, `engine.resume(runId, { by, extraBudgetUsdMicros? })` continues a paused or stuck run, `engine.signal(runId, { name, key, payload })` records an outside event.
+7. **Declare a `skip` only for work a run can do without.** `agentStage({ skip: { to, when } })`: a synchronous boolean `when` reads the checked output before `enrich` and the run continues at `to`. `defineWorkflow` refuses a jump over a gate or action that guards anything not jumped; a check that must always run goes outside the jump. Before the first jump, every process that reads or writes the log runs a version with `skip`.
+8. **Declare signals** for things that happen outside (reply, webhook): `signals: { name: { payload, rules } }`.
+9. **Build the engine** with `createWorkflowEngine({ workflow, store, provider, models })`: memory store and fake provider in tests, `createPostgresEventStore(fromBunSql(sql))` (after `migrateWorkflowEvents`) and the gateway provider in production. For background execution use `autoAdvance: false` plus `createWorkflowQueue`.
+10. **Drive it:** `engine.start({ runId, input, version? })` runs until the first pause, `engine.decide(runId, gate, { decision, decidedBy, ... }, { requestSeq: state.pendingGate.seq })` answers a gate, `engine.answer(runId, decision, { requestSeq: state.pendingDecision.seq })` answers a `needs_decision`, `engine.resume(runId, { by, extraBudgetUsdMicros? })` continues a paused or stuck run, `engine.signal(runId, { name, key, payload })` records an outside event.
 
 ## Typed requests and the recommendation rule
 
