@@ -21,6 +21,7 @@ Login is a declaration: `defineAuth({ secret, store, accounts, methods, deliverC
 - Protect your own state-changing routes with `http.isAllowedOrigin(request)` before `http.authenticate(request)`.
 - Call `auth.endAllSessions(id)` when an account is disabled, loses access or changes e-mail.
 - Choose the screen text from `error.code`, not from the message.
+- On your own transport, keep `knownBrowser.token` past sign-out and send it back: it is what keeps a crowd of strangers from using up the owner's limit.
 
 ## Pitfalls
 

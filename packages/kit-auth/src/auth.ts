@@ -22,6 +22,8 @@ import type {
 
 const MINUTE = 60_000;
 const DAY = 86_400_000;
+/** How long a browser that signed in stays known for its address. */
+const KNOWN_BROWSER_MS = 180 * DAY;
 /** Longest password read: hashing cost grows with the input, and nothing legitimate is longer. */
 const MAX_PASSWORD_LENGTH = 1024;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -31,7 +33,15 @@ export const argon2idHasher: PasswordHasher = {
   verify: (password, hash) => Bun.password.verify(password, hash),
 };
 
+/** Signed proof that a browser signed in to an address. It opens nothing: it only keeps strangers from using up its limit. */
+export interface KnownBrowser {
+  token: string;
+  expiresAt: Date;
+}
+
 export interface IssuedSession {
+  /** Keep it apart from the session and past sign-out; send it back as `knownBrowser`. */
+  knownBrowser: KnownBrowser;
   /** The secret the browser keeps. The store has only its hash. */
   token: string;
   sessionId: string;
@@ -52,6 +62,8 @@ export interface CodeRequest {
   ip: string;
   /** The token the asking browser already holds, if any. */
   browserToken: string | null;
+  /** The `knownBrowser.token` of an earlier sign-in on this browser. */
+  knownBrowser?: string | null;
 }
 
 export interface CodeRequested {
@@ -70,6 +82,8 @@ export interface PasswordSignIn {
   email: string;
   password: string;
   ip: string;
+  /** The `knownBrowser.token` of an earlier sign-in on this browser. */
+  knownBrowser?: string | null;
 }
 
 export interface PasswordChange {
@@ -173,12 +187,31 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
   const tokenOrNull = (token: unknown): string | null =>
     typeof token === "string" && TOKEN_PATTERN.test(token) ? token : null;
 
+  const knownBrowserMac = (seconds: number, emailKey: string): string =>
+    keyedHash(secret, "known-browser", `${seconds}:${emailKey}`);
+
+  function issueKnownBrowser(email: string): KnownBrowser {
+    const seconds = Math.floor((now().getTime() + KNOWN_BROWSER_MS) / 1000);
+    return {
+      token: `${seconds}.${knownBrowserMac(seconds, emailKeyOf(email))}`,
+      expiresAt: new Date(seconds * 1000),
+    };
+  }
+
+  function isKnownBrowser(token: unknown, emailKey: string): boolean {
+    if (typeof token !== "string") return false;
+    const [seconds = "", mac = ""] = token.split(".");
+    if (!/^\d{1,12}$/.test(seconds) || Number(seconds) * 1000 <= now().getTime()) return false;
+    return safeEqualHex(knownBrowserMac(Number(seconds), emailKey), mac);
+  }
+
   /** Counts the request against the limit, or refuses it. Refused requests are not counted, so a wait always ends. */
   async function takeAttempt(
     action: AttemptAction,
     limit: RequestLimit,
     email: string,
     ip: string,
+    proof: { knownBrowser?: string | null | undefined; isSignedIn?: boolean },
   ): Promise<AttemptKeys> {
     const at = now();
     const { network, site } = networkKeys(ip, limits.ipv6NetworkPrefix);
@@ -189,9 +222,16 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       siteKey: keyedHash(secret, "site", site),
     };
     const { windowMs, ...quota } = limit;
+    // Strangers stop at `maxPerEmail`. The person's own browser has as much again, so it cannot be crowded out.
+    const isOwner = proof.isSignedIn === true || isKnownBrowser(proof.knownBrowser, keys.emailKey);
+    const ownCeiling = quota.maxPerEmail * 2;
     const isAccepted = await store.takeAttempt(
       { ...keys, at },
-      { ...quota, since: new Date(at.getTime() - windowMs) },
+      {
+        ...quota,
+        ...(isOwner ? { maxPerEmail: ownCeiling, maxPerEmailForRepeats: ownCeiling } : {}),
+        since: new Date(at.getTime() - windowMs),
+      },
     );
     if (!isAccepted)
       throw new AuthError("rate_limited", { retryAfterSeconds: Math.ceil(windowMs / 1000) });
@@ -206,6 +246,7 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       limits.codeRequests,
       email,
       input.ip,
+      input,
     );
     purgeSoon();
     const account = await accounts.findByEmail(email);
@@ -295,7 +336,13 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       await discard();
       return null;
     }
-    return { token, sessionId: record.id, expiresAt: absoluteExpiresAt, account: current };
+    return {
+      token,
+      sessionId: record.id,
+      expiresAt: absoluteExpiresAt,
+      account: current,
+      knownBrowser: issueKnownBrowser(current.email),
+    };
   }
 
   async function authenticate(token: string | null | undefined): Promise<AuthSession | null> {
@@ -392,7 +439,7 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     async signInWithPassword(input) {
       requirePassword();
       const email = parseEmail(input.email);
-      const keys = await takeAttempt("password", limits.passwordAttempts, email, input.ip);
+      const keys = await takeAttempt("password", limits.passwordAttempts, email, input.ip, input);
       purgeSoon();
       // The account (and its epoch) is read before the password: see `replacePassword`.
       const account = await accounts.findByEmail(email);
@@ -417,6 +464,7 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
           limits.passwordAttempts,
           account.email,
           input.ip,
+          { isSignedIn: true },
         );
         const current = typeof input.currentPassword === "string" ? input.currentPassword : "";
         if (!(await checkPassword(account.email, current, true)))

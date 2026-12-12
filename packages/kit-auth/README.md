@@ -18,7 +18,7 @@
 - 🧩 **Only the mechanics.** Users, roles, registration and invitations stay yours. You declare how to look an account up; the kit does the dangerous parts.
 - 🔒 **The races are decided in the store.** Attempt caps, single use, request quotas and "sign out everywhere" hold when requests arrive together, on one process or several.
 - 🕵️ **No account enumeration.** Same answer and same work for an address with an account and one without.
-- 🚧 **Limits a stranger cannot turn against you.** Per address, network and IPv6 allocation, with no lockout of the person who owns the address.
+- 🚧 **Limits a stranger cannot turn against you.** Per address, network and IPv6 allocation. A browser that signed in before keeps its own room, so a crowd of strangers cannot shut its owner out.
 - 🧪 **Proven by a suite you can run.** `runAuthConformance` checks the rules against memory, Postgres or your own store.
 - 📦 **No dependency.** Bun, `Bun.password` and your database.
 
@@ -156,6 +156,8 @@ Optional. `Bun.password` with argon2id, at least 10 characters, plus your own `c
 
 Refused requests are not counted, so a wait always ends. Override with `limits.codeRequests` and `limits.passwordAttempts`. A successful sign-in forgets the tries of that network; a password reset forgets all of them.
 
+The ceiling per address is what stops somebody from mailing one inbox without end, and on its own it would let many strangers use it up. So every sign-in leaves a signed proof in the browser (the `__Host-auth_known` cookie, 180 days, kept past sign-out, holding no address). A request that carries it, or comes from a signed-in session, is measured against twice the ceiling, which strangers cannot fill. It skips nothing else: the network limits still apply. What is left: a person on a browser that never signed in can be refused while a wide crowd of networks keeps asking for their address.
+
 ### The visitor's address
 
 `clientIp: { trustedProxyHops }` is required. With 0 the `x-forwarded-for` header is ignored; with N the entry N places from the right is used. Too high a number lets visitors choose their own address; too low puts everybody in the proxy's limit.
@@ -168,7 +170,7 @@ Every `POST` needs an `Origin` from `origins`. Errors answer `{ error: { code, m
 
 ### Without the adapter
 
-`defineAuth` returns plain async functions (`requestCode`, `verifyCode`, `signInWithPassword`, `setPassword`, `requestPasswordReset`, `resetPassword`, `authenticate`, `signOut`, `endAllSessions`) that throw `AuthError`. Use them behind any transport.
+`defineAuth` returns plain async functions (`requestCode`, `verifyCode`, `signInWithPassword`, `setPassword`, `requestPasswordReset`, `resetPassword`, `authenticate`, `signOut`, `endAllSessions`) that throw `AuthError`. Use them behind any transport, and keep each issued `knownBrowser.token` in the client to send back as `knownBrowser`.
 
 ## 🧪 Testing and fakes
 

@@ -139,6 +139,7 @@ export function createAuthRoutes(auth: Auth, options: AuthRoutesOptions): AuthRo
   const host = isSecure ? "__Host-" : "";
   const sessionCookie = `${host}${prefix}_session`;
   const browserCookie = `${host}${prefix}_browser`;
+  const knownCookie = `${host}${prefix}_known`;
   const attributes = `Path=/; HttpOnly; SameSite=Lax${isSecure ? "; Secure" : ""}`;
   const issueSession = (issued: IssuedSession) =>
     `${sessionCookie}=${issued.token}; ${attributes}; Expires=${issued.expiresAt.toUTCString()}`;
@@ -204,7 +205,10 @@ export function createAuthRoutes(auth: Auth, options: AuthRoutesOptions): AuthRo
     };
   }
 
-  const signedIn = (issued: IssuedSession) => json(viewOf(issued), 200, [issueSession(issued)]);
+  const rememberBrowser = ({ token, expiresAt }: IssuedSession["knownBrowser"]) =>
+    `${knownCookie}=${token}; ${attributes}; Expires=${expiresAt.toUTCString()}`;
+  const signedIn = (issued: IssuedSession) =>
+    json(viewOf(issued), 200, [issueSession(issued), rememberBrowser(issued.knownBrowser)]);
 
   const codeRequest = (send: Auth["requestCode"]) =>
     post(async (request, ip) => {
@@ -213,6 +217,7 @@ export function createAuthRoutes(auth: Auth, options: AuthRoutesOptions): AuthRo
         email: body.email as string,
         ip,
         browserToken: readCookie(request, browserCookie),
+        knownBrowser: readCookie(request, knownCookie),
       });
       // The same answer, cookie included, for an address with an account and one without.
       const expiresInSeconds = Math.floor(expiresInMs / 1000);
@@ -286,6 +291,7 @@ export function createAuthRoutes(auth: Auth, options: AuthRoutesOptions): AuthRo
             email: body.email as string,
             password: body.password as string,
             ip,
+            knownBrowser: readCookie(request, knownCookie),
           }),
         );
       }),

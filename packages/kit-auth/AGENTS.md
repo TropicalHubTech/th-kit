@@ -39,8 +39,8 @@ A wrong declaration throws `AuthDeclarationError` at boot, and the message says 
 - **Sessions.** A random 256-bit token, stored only as a hash. Sliding expiry (7 days) capped by an absolute one (30 days). `signOut` ends one. `endAllSessions` raises the account epoch first: a session counts only while the epoch its sign-in was checked against holds, so a sign-in still in flight cannot survive it.
 - **Codes.** 8 digits, 10 minutes, 5 tries, one use, stored as an HMAC under `secret`. Attempt cap and single use are atomic in the store. Redeemed only from the browser that asked, only for its purpose, only while the address is still the account's. Asking is the same work and the same answer with or without an account.
 - **Passwords.** `Bun.password` with argon2id. Unknown address, no password, inactive account and wrong password answer the same after one verification. A reset or a change saves the new hash, ends every other session and opens one for this browser. A change needs the current password.
-- **Limits.** Counted per address and network, per network (IPv4 address or IPv6 /64), per IPv6 /48, and per address from everybody. Refused requests are not counted. A stranger cannot use up the address of somebody else: past the repeats ceiling a site that had not asked is still served. Password limits never block the code or the reset path.
-- **Routes.** `__Host-` cookies with `HttpOnly`, `Secure`, `SameSite=Lax`; every POST requires an allowed `Origin`; 16 KB bodies; `no-store`; an unexpected failure answers `unavailable` and reaches `onError` only.
+- **Limits.** Counted per address and network, per network (IPv4 address or IPv6 /64), per IPv6 /48, and per address from everybody. Refused requests are not counted. Past the repeats ceiling a site that had not asked is still served. Every sign-in leaves a signed proof in the browser (`knownBrowser`, 180 days): with it, or with a session, a request is measured against twice the address ceiling, which strangers cannot fill, so they cannot shut the owner out of a browser that signed in before. A browser that never did can still be refused while a wide crowd keeps asking. Password limits never block the code or the reset path.
+- **Routes.** `__Host-` cookies (session, asking browser, known browser) with `HttpOnly`, `Secure`, `SameSite=Lax`; every POST requires an allowed `Origin`; 16 KB bodies; `no-store`; an unexpected failure answers `unavailable` and reaches `onError` only.
 
 ## Routes (mounted under `/auth`)
 
@@ -55,6 +55,8 @@ A wrong declaration throws `AuthDeclarationError` at boot, and the message says 
 | `POST /password/reset/code`            | `{ email }`                         | `{ expiresInSeconds }` + browser cookie        |
 | `POST /password/reset`                 | `{ email, code, newPassword }`      | session + cookie                               |
 | `POST /sign-out`, `POST /sign-out-all` | `{}`                                | `{ ok: true }`                                 |
+
+Every answer that signs in also sets the known-browser cookie. Without the adapter, keep `IssuedSession.knownBrowser.token` in the client and pass it as `knownBrowser` to `requestCode`, `requestPasswordReset` and `signInWithPassword`.
 
 Routes of a method that is off are not mounted. Errors are `{ error: { code, message, field?, retryAfterSeconds? } }` with the codes of `AUTH_ERRORS`: `invalid_request`, `invalid_email`, `invalid_code`, `invalid_credentials`, `weak_password`, `rate_limited`, `unauthenticated`, `origin_not_allowed`, `method_disabled`, `unavailable`. Show your own wording per code; the built-in English messages are safe defaults.
 
@@ -138,6 +140,7 @@ The fakes never go to a deployed environment. A store of your own is only done w
 - `interface FakeHasher extends PasswordHasher`
 - `interface IssuedSession`
 - `const isWithinQuota`: Whether one more request fits: the one decision every store shares.
+- `interface KnownBrowser`: Signed proof that a browser signed in to an address.
 - `interface MemoryAccounts`
 - `interface MethodsView`
 - `interface PasswordChange`

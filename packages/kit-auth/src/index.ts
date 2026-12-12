@@ -7,6 +7,7 @@ export {
   type CodeRequest,
   type CodeRequested,
   type IssuedSession,
+  type KnownBrowser,
   type PasswordChange,
   type PasswordReset,
   type PasswordSignIn,

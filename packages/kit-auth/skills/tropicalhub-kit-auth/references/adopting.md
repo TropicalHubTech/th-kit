@@ -12,7 +12,7 @@ Hashes with a cost different from the default take a different time to verify th
 ## Behavior to check
 
 - Old clients that send a bearer token: the routes speak cookies. A native app keeps cookies and sends an `Origin` listed in `origins`.
-- Lockout of an account after wrong passwords is replaced by limits that a stranger cannot use to shut the owner out. Keep your alerting on `rate_limited` if you have it.
+- Lockout of an account after wrong passwords is replaced by request limits. Nobody is locked for good: a browser that signed in before keeps its own room, and a new browser is served again when the window passes. Keep your alerting on `rate_limited` if you have it.
 - "Forgot password" by link becomes a code typed on the same browser that asked.
 - Registration and invitations stay yours. After you verify the person your way, let them sign in with a code, or let them set a password through the reset path.
 

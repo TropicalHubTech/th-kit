@@ -142,9 +142,19 @@ function harness(store: AuthStore, overrides: Partial<AuthDeclaration> = {}): Ha
 async function askForCode(
   { auth, delivery }: Harness,
   email: string,
-  from: { ip?: string; browserToken?: string | null; purpose?: "sign-in" | "password-reset" } = {},
+  from: {
+    ip?: string;
+    browserToken?: string | null;
+    knownBrowser?: string;
+    purpose?: "sign-in" | "password-reset";
+  } = {},
 ) {
-  const input = { email, ip: from.ip ?? newIpv4(), browserToken: from.browserToken ?? null };
+  const input = {
+    email,
+    ip: from.ip ?? newIpv4(),
+    browserToken: from.browserToken ?? null,
+    knownBrowser: from.knownBrowser ?? null,
+  };
   const { browserToken } =
     from.purpose === "password-reset"
       ? await auth.requestPasswordReset(input)
@@ -675,6 +685,77 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
           expect(accepted).toBe(15);
           const mine = await askForCode(h, email);
           await h.auth.verifyCode({ email, ...mine });
+        }));
+
+      test("strangers spread over many networks cannot crowd out a browser that signed in before", () =>
+        withStore(async (store) => {
+          const small = { maxPerEmailFromNetwork: 2, maxPerEmailForRepeats: 3, maxPerEmail: 6 };
+          const h = harness(store, { limits: { codeRequests: small, passwordAttempts: small } });
+          const { email, password } = await addWithPassword(h);
+          const enter = (given: string, knownBrowser?: string) =>
+            h.auth.signInWithPassword({
+              email,
+              password: given,
+              ip: newIpv4(),
+              knownBrowser: knownBrowser ?? null,
+            });
+          const crowd = async () => {
+            for (let sender = 0; sender < 8; sender++) {
+              await askForCode(h, email).catch(() => {});
+              await enter("a wrong password").catch(() => {});
+            }
+          };
+          const first = await enter(password);
+          const proof = first.knownBrowser.token;
+          await crowd();
+
+          expect((await refusal(askForCode(h, email))).code).toBe("rate_limited");
+          expect((await refusal(enter(password))).code).toBe("rate_limited");
+
+          await h.auth.verifyCode({
+            email,
+            ...(await askForCode(h, email, { knownBrowser: proof })),
+          });
+          await askForCode(h, email, { knownBrowser: proof, purpose: "password-reset" });
+          await enter(password, proof);
+          // A signed-in person changing the password is not crowded out either.
+          await h.auth.setPassword({
+            sessionToken: first.token,
+            currentPassword: password,
+            newPassword: "a long second password",
+            ip: newIpv4(),
+          });
+        }));
+
+      test("the proof of a known browser holds for one address, for a while, and under a ceiling of its own", () =>
+        withStore(async (store) => {
+          const small = { maxPerEmailFromNetwork: 2, maxPerEmailForRepeats: 3, maxPerEmail: 6 };
+          const h = harness(store, { limits: { codeRequests: small } });
+          const victim = await signIn(h);
+          const other = await signIn(h);
+          const ask = (knownBrowser: string) => askForCode(h, victim.email, { knownBrowser });
+          const crowd = async () => {
+            for (let sender = 0; sender < 8; sender++)
+              await askForCode(h, victim.email).catch(() => {});
+          };
+          await crowd();
+
+          const [expiry = "", mac = ""] = victim.knownBrowser.token.split(".");
+          for (const useless of [other.knownBrowser.token, `${Number(expiry) + 1}.${mac}`, "1.00"])
+            expect((await refusal(ask(useless))).code).toBe("rate_limited");
+
+          let served = 0;
+          for (let request = 0; request < 20; request++)
+            await ask(victim.knownBrowser.token).then(
+              () => served++,
+              () => {},
+            );
+          expect(served).toBeGreaterThan(0);
+          expect(served).toBeLessThanOrEqual(small.maxPerEmail);
+
+          h.advance(181 * DAY);
+          await crowd();
+          expect((await refusal(ask(victim.knownBrowser.token))).code).toBe("rate_limited");
         }));
 
       test("the addresses of one IPv6 /64 are one network", () =>

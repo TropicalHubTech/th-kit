@@ -78,11 +78,11 @@ describe("auth routes", () => {
     const app = serve();
     const { asked, verified } = await signIn(app);
     expect(verified.status).toBe(200);
-    for (const [response, name] of [
-      [asked, "auth_browser"],
-      [verified, "auth_session"],
+    for (const [cookie, name] of [
+      [cookiesOf(asked)[0] ?? "", "auth_browser"],
+      [cookiesOf(verified)[0] ?? "", "auth_session"],
+      [cookiesOf(verified)[1] ?? "", "auth_known"],
     ] as const) {
-      const cookie = cookiesOf(response)[0] ?? "";
       expect(cookie).toStartWith(`__Host-${name}=`);
       for (const attribute of ["Path=/", "HttpOnly", "Secure", "SameSite=Lax"])
         expect(cookie.split("; ")).toContain(attribute);
@@ -138,6 +138,26 @@ describe("auth routes", () => {
     expect((await ask(proxied, "203.0.113.9, 198.51.100.1", "b@example.test")).status).toBe(429);
     expect((await ask(proxied, "198.51.100.1:4411", "c@example.test")).status).toBe(429);
     expect((await ask(proxied, "198.51.100.2", "d@example.test")).status).toBe(200);
+  });
+
+  test("the routes hand a signed-in browser its proof and take it back, past sign-out", async () => {
+    const small = { maxPerEmailFromNetwork: 2, maxPerEmailForRepeats: 2, maxPerEmail: 3 };
+    const app = serve({}, { limits: { codeRequests: small, passwordAttempts: small } });
+    const { verified, session } = await signIn(app);
+    const known = cookiesOf(verified)[1]?.split(";")[0] ?? "";
+    const signedOut = await app.post("/sign-out", {}, { cookie: `${session}; ${known}` });
+    expect(cookiesOf(signedOut).join()).not.toContain("auth_known");
+    for (let sender = 0; sender < 4; sender++) {
+      const ip = `198.51.100.${sender}`;
+      await app.auth.requestCode({ email: EMAIL, ip, browserToken: null }).catch(() => {});
+      const wrong = { email: EMAIL, password: "a wrong password", ip };
+      await app.auth.signInWithPassword(wrong).catch(() => {});
+    }
+    const password = { email: EMAIL, password: "a wrong password" };
+    expect((await app.post("/code", { email: EMAIL })).status).toBe(429);
+    expect((await app.post("/code", { email: EMAIL }, { cookie: known })).status).toBe(200);
+    expect((await app.post("/password", password)).status).toBe(429);
+    expect((await app.post("/password", password, { cookie: known })).status).toBe(401);
   });
 
   test("a refusal carries its code and wait, and a failure inside never says anything technical", async () => {
