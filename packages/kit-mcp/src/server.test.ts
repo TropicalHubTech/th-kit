@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { createToolRegistry, defineTool, type ToolContext } from "@tropicalhub/kit-tools";
-import { serveMcp } from "./server.ts";
+import { createMcpServer, serveMcp } from "./server.ts";
 import { createMcpTestClient } from "./testing.ts";
 import { MODERN_VERSION } from "./protocol.ts";
 
@@ -162,6 +162,27 @@ describe("transport rules", () => {
       body: stream,
       duplex: "half",
     } as RequestInit);
+    expect(response.status).toBe(413);
+  });
+  test("a content-length that understates the body does not lift the cap", async () => {
+    const big = JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "ping",
+      params: { pad: "x".repeat(2_000) },
+    });
+    const response = await createMcpServer({
+      name: "cap",
+      version: "1",
+      registry,
+      limits: { maxBodyBytes: 512 },
+    }).fetch(
+      new Request(mcp.url, {
+        method: "POST",
+        headers: { "content-type": "application/json", "content-length": "10" },
+        body: big,
+      }),
+    );
     expect(response.status).toBe(413);
   });
   test("malformed JSON, batches and a missing method are rejected with JSON-RPC errors", async () => {
