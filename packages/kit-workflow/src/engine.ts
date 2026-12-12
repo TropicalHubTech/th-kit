@@ -165,6 +165,12 @@ interface Driver {
   epoch: number;
 }
 
+/** The completion of an action whose effect is on record, whatever it returned (`null` and nothing included); else no event. */
+const completionOf = (state: WorkflowState<any>, stage: string): EventPayload[] =>
+  Object.hasOwn(state.actionResults, stage)
+    ? [{ type: "stage_completed", stage, output: state.actionResults[stage] }]
+    : [];
+
 /** False once the log handed the run to somebody else: this executor then writes only what already happened, and stops. */
 const drives = (state: WorkflowState<any>, driver: Driver): boolean =>
   state.driveSeq === driver.epoch;
@@ -198,6 +204,7 @@ function isHeldCopy<Input>(
   const after = applyEvent(workflow, state, {
     type: "signal_received",
     ...signal,
+    isGuarded: true,
     runId: state.runId,
     seq: state.lastSeq + 1,
     at,
@@ -425,9 +432,8 @@ export function createWorkflowEngine<Input = unknown>(
     return record(driver, state, (fresh, isDriving) => {
       if (!isDriving) return [];
       // An effect the log proves happened (the late call of a superseded executor) cannot fail: the stage completes with it.
-      const result = fresh.actionResults[running.stage];
-      if (result !== undefined)
-        return [{ type: "stage_completed", stage: running.stage, output: result }];
+      const completion = completionOf(fresh, running.stage);
+      if (completion[0]) return completion;
       const payloads: EventPayload[] = [
         {
           type: "stage_failed",
@@ -484,18 +490,21 @@ export function createWorkflowEngine<Input = unknown>(
     await ledgerReady;
   }
 
-  /** The provider as one driver may use it: the log is read right before each call, and a superseded driver starts none. */
-  const providerOf = (driver: Driver): AiProvider => {
-    const provider = deps.provider as AiProvider;
-    return {
-      defaultModel: provider.defaultModel,
-      async complete(request, options) {
-        if (!drives(await load(driver.runId), driver))
-          throw new AiProviderError("unavailable", "Another executor drives the run.");
-        return provider.complete(request, options);
+  /**
+   * One method of the provider, a tool or a stage as a driver may use it: the log is read right before each call. Everything else is
+   * read from the target itself, so one built from a class keeps its members.
+   */
+  const fenced = <T extends object>(driver: Driver, target: T, method: keyof T): T =>
+    Object.create(target, {
+      [method]: {
+        value: async (first: never, second: never) => {
+          if (!drives(await load(driver.runId), driver))
+            throw new AiProviderError("unavailable", "Superseded.");
+          // TypeScript emits `target[method](...)`: `this` stays the target.
+          return (target[method] as (a: never, b: never) => unknown)(first, second);
+        },
       },
-    };
-  };
+    });
 
   async function runAgent(
     driver: Driver,
@@ -524,7 +533,7 @@ export function createWorkflowEngine<Input = unknown>(
       });
     }
 
-    const provider = providerOf(driver);
+    const provider = fenced(driver, deps.provider as AiProvider, "complete");
     const models = deps.models;
     const model =
       spec.model ??
@@ -602,7 +611,7 @@ export function createWorkflowEngine<Input = unknown>(
     const result = await runToolLoop({
       provider,
       request,
-      tools,
+      tools: tools.map((tool) => fenced(driver, tool, "execute")),
       toolContext: spec.toolContext?.(stageContext) ?? { principal: null },
       maxSteps,
       budgetMicros,
@@ -713,11 +722,9 @@ export function createWorkflowEngine<Input = unknown>(
 
     let effect: Extract<EventPayload, { type: "action_executed" }> | undefined;
     if (spec.enrich) {
-      // The checks may have taken long: the side step is a call to the outside like the others.
-      const latest = await load(state.runId);
-      if (!drives(latest, driver)) return latest;
       try {
-        const enriched = await spec.enrich(output, checkContext);
+        // The checks may have taken long: the side step is fenced like the model and the tools.
+        const enriched = await fenced(driver, spec, "enrich").enrich!(output, checkContext);
         output = enriched.output;
         if (enriched.action) effect = { type: "action_executed", stage, ...enriched.action };
       } catch (error) {
@@ -774,20 +781,19 @@ export function createWorkflowEngine<Input = unknown>(
         `Stage "${spec.name}" cannot run now (current stage: "${initial.currentStage}", status: ${initial.status}).`,
       );
     // An earlier attempt may have run and something says not to repeat it: performing again is a person's call.
-    const blocked =
-      initial.actionResults[spec.name] !== undefined
-        ? undefined
-        : initial.heldRewind !== null
-          ? "signal_held"
-          : spec.autoRetry === false && initial.actionInFlight?.unresolved
-            ? "not_retryable"
-            : undefined;
+    const blocked = Object.hasOwn(initial.actionResults, spec.name)
+      ? undefined
+      : initial.heldRewind !== null
+        ? "signal_held"
+        : spec.autoRetry === false && initial.actionInFlight?.unresolved
+          ? "not_retryable"
+          : undefined;
     if (blocked)
       return commitBeforeEffect(driver, initial, [
         {
           type: "intervention_requested",
           stage: spec.name,
-          reason: `"${spec.name}" might already have run. Check the external system, then resume to run it with the same idempotency key.`,
+          reason: `"${spec.name}" may have run. Check the external system, then resume: it reuses the idempotency key.`,
           cause: blocked,
         },
       ]);
@@ -810,7 +816,7 @@ export function createWorkflowEngine<Input = unknown>(
 
     let current = state;
     // A logged result is the proof the effect happened: it is neither prechecked nor performed again.
-    if (!current.actionResults[spec.name]) {
+    if (!Object.hasOwn(current.actionResults, spec.name)) {
       const idempotencyKey = actionIdempotencyKey(state, spec.name, spec.requires) as string;
       const actionContext = { ...context(state, spec.name, running.attempt), idempotencyKey };
       let violations: Violation[];
@@ -831,7 +837,7 @@ export function createWorkflowEngine<Input = unknown>(
       // late call of a superseded executor may have logged its result meanwhile.
       current = await load(state.runId);
       if (!drives(current, driver)) return current;
-      if (!current.actionResults[spec.name]) {
+      if (!Object.hasOwn(current.actionResults, spec.name)) {
         if (current.heldRewind !== null)
           return failStage(driver, current, running, {
             kind: "action_error",
@@ -857,12 +863,9 @@ export function createWorkflowEngine<Input = unknown>(
         ]);
       }
     }
-    return record(driver, current, (fresh, isDriving) => {
-      const result = fresh.actionResults[spec.name];
-      return result && isDriving
-        ? [{ type: "stage_completed", stage: spec.name, output: result }]
-        : [];
-    });
+    return record(driver, current, (fresh, isDriving) =>
+      isDriving ? completionOf(fresh, spec.name) : [],
+    );
   }
 
   async function openGate(
@@ -1159,7 +1162,7 @@ export function createWorkflowEngine<Input = unknown>(
           if (held !== null && answer === undefined)
             throw new HeldSignalError(
               runId,
-              `a signal is waiting on "${state.currentStage}". Resume with heldSignal { choice, seq: state.heldRewind.seq }: "apply" if the action did not run (goes back to "${held.stage}"), "dismiss" to keep going.`,
+              `a signal waits on "${state.currentStage}". Resume with heldSignal { choice, seq: state.heldRewind.seq }: "apply" if the action did not run (back to "${held.stage}"), else "dismiss".`,
             );
           let resumed: WorkflowState<Input>;
           try {
@@ -1193,6 +1196,7 @@ export function createWorkflowEngine<Input = unknown>(
         return commit(state, runId, [
           {
             type: "version_changed",
+            renewsQuestion: true,
             from: state.version,
             to: change.version,
             by: change.by,
@@ -1244,7 +1248,13 @@ export function createWorkflowEngine<Input = unknown>(
           let recorded: WorkflowState<Input>;
           try {
             recorded = await commit(state, runId, [
-              { type: "signal_received", name: signal.name, key: signal.key, payload },
+              {
+                type: "signal_received",
+                name: signal.name,
+                key: signal.key,
+                payload,
+                isGuarded: true,
+              },
             ]);
           } catch (error) {
             // Another writer got in between (a repeated delivery, or a step): look again.
@@ -1252,8 +1262,8 @@ export function createWorkflowEngine<Input = unknown>(
             continue;
           }
           // Only a signal that sent the run back passed the drive to its sender: any other leaves it where it is.
-          if (recorded.driveSeq !== recorded.lastSeq) return { state: recorded, duplicate: false };
-          return { state: await continueFrom(recorded), duplicate: false };
+          const hasRewound = recorded.driveSeq === recorded.lastSeq;
+          return { state: hasRewound ? await continueFrom(recorded) : recorded, duplicate: false };
         }
       });
     },

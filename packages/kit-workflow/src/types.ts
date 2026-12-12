@@ -167,6 +167,8 @@ export type EventPayload =
       to: string;
       by: string;
       inputPatch?: Record<string, unknown>;
+      /** An open question gets a new identity, so its answer is asked again. Absent in logs of earlier releases. */
+      renewsQuestion?: boolean;
     }
   /**
    * The run changed hands: `from` is the owner before (null when it had none), `to` the owner now (null releases it), `by` who asked.
@@ -174,7 +176,17 @@ export type EventPayload =
    */
   | { type: "owner_changed"; from: string | null; to: string | null; by: string }
   /** An outside event (a reply, a webhook). `key` makes delivery idempotent; what it does is declared in the workflow. */
-  | { type: "signal_received"; name: string; key: string; payload: unknown };
+  | {
+      type: "signal_received";
+      name: string;
+      key: string;
+      payload: unknown;
+      /**
+       * Never sends the run back over an action that may have run: held while it might be running, dropped once it has a result.
+       * Absent in logs of earlier releases, whose signals replay as they applied then: at once.
+       */
+      isGuarded?: boolean;
+    };
 
 export type WorkflowEvent = EventEnvelope & EventPayload;
 export type EventType = EventPayload["type"];

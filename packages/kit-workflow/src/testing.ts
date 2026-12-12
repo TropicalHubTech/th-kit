@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   AiProviderError,
+  type AiProvider,
   createFakeProvider,
   createMemoryLedger,
   createPricing,
@@ -1836,6 +1837,91 @@ export function runWorkflowConformance(
         );
         expect(harness.effects.published).toEqual([]);
       }));
+
+    test("an effect is performed once and the run goes on, whatever it returned", async () => {
+      const { store, cleanup } = await setup();
+      try {
+        for (const result of [null, undefined, false, 0, ""]) {
+          let performs = 0;
+          const workflow = defineWorkflow({
+            key: "empty_result",
+            stages: [
+              gateStage({ name: "review", decisions: { approve: { to: "continue" } } }),
+              actionStage({
+                name: "send",
+                requires: "review",
+                // The type asks for a record; code in plain JavaScript, or a cast, returns anything.
+                perform: async () => (performs++, { action: "send", result: result as never }),
+              }),
+            ],
+          });
+          const engine = createWorkflowEngine({ workflow, store, provider: createFakeProvider() });
+          const runId = uniqueRun("empty-result");
+          await engine.start({ runId, input: {} });
+          expect((await engine.decide(runId, "review", approve)).status).toBe("done");
+          expect(performs).toBe(1);
+        }
+      } finally {
+        await cleanup?.();
+      }
+    });
+
+    test("an executor that lost the run executes no tool the model then asks for", async () => {
+      const { store, cleanup } = await setup();
+      try {
+        const runId = uniqueRun("superseded-tool");
+        let executions = 0;
+        const workflow = defineWorkflow({
+          key: "superseded_tool",
+          stages: [
+            agentStage({
+              name: "write",
+              system: "Write.",
+              input: { schema: (value) => value, build: () => ({}) },
+              output: { schema: (value) => value },
+              tools: [
+                {
+                  name: "create_note",
+                  description: "Creates a note.",
+                  inputSchema: { type: "object" },
+                  outputSchema: { type: "object" },
+                  access: "public",
+                  execute: async () => (executions++, {}),
+                },
+              ],
+            }),
+          ],
+          signals: {
+            redo: { payload: (value) => value, rules: [{ effects: [{ reopen: "write" }] }] },
+          },
+        });
+        const provider: AiProvider = {
+          defaultModel: PRICED,
+          complete: async () => {
+            // The run is handed over while the answer is on its way.
+            await other.signal(runId, { name: "redo", key: "1", payload: {} });
+            return {
+              content: "",
+              model: PRICED,
+              inputTokens: 1,
+              outputTokens: 1,
+              toolCalls: [{ id: "1", name: "create_note", input: {} }],
+            };
+          },
+        };
+        const deps = { workflow, store, provider, pricing };
+        const other = createWorkflowEngine({ ...deps, autoAdvance: false });
+        const state = await createWorkflowEngine(deps).start({ runId, input: {} });
+        expect(state).toMatchObject({ status: "running", currentStage: "write" });
+        expect(executions).toBe(0);
+        expect((await store.load(runId)).at(-1)).toMatchObject({
+          type: "model_called",
+          isLate: true,
+        });
+      } finally {
+        await cleanup?.();
+      }
+    });
 
     test("an action whose result was logged is not performed again after a restart", () =>
       scenario({}, async (harness, runId) => {

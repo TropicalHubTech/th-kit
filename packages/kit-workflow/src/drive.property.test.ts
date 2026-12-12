@@ -279,6 +279,16 @@ async function runSchedule(topology: Topology, seed: number): Promise<string[]> 
         input: { schema: passThrough, build: () => external("build", () => ({})) },
         output: { schema: passThrough },
         enrich: (output) => external("enrich", () => ({ output })),
+        tools: [
+          {
+            name: "create_note",
+            description: "Creates a note.",
+            inputSchema: { type: "object" },
+            outputSchema: { type: "object" },
+            access: "public",
+            execute: () => external("tool", () => ({})),
+          },
+        ],
       }),
       gateStage({
         name: "review",
@@ -332,7 +342,11 @@ async function runSchedule(topology: Topology, seed: number): Promise<string[]> 
         defaultModel: fake.defaultModel,
         complete: async (request, options) => {
           const answer = await external("model", () => fake.complete(request, options));
-          return answer;
+          // Now and then the model asks for the tool before it answers.
+          const hasRun = request.messages.some((message) => message.role === "tool");
+          return request.tools && !hasRun && chance(0.3)
+            ? { ...answer, toolCalls: [{ id: "note", name: "create_note", input: {} }] }
+            : answer;
         },
       },
       // Under a shared log, one of the two processes may only record, like an API beside a driver.

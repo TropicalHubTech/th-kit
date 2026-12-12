@@ -204,18 +204,14 @@ export function applyEvent<Input>(
       }
       const declared = workflow.stage(event.stage);
       // A result stands for the stage only under the execution it was performed for (a late one may belong to a revoked approval),
-      // and the first one wins: whatever else happened is in the log.
+      // and a late one never replaces what is recorded: whatever else happened is in the log.
       const standing =
         declared.kind === "action"
           ? event.idempotencyKey === undefined
             ? !event.isLate
             : event.idempotencyKey === actionIdempotencyKey(state, event.stage, declared.requires)
           : !event.isLate;
-      if (
-        standing &&
-        state.actionResults[event.stage] === undefined &&
-        (!event.isLate || state.outputs[event.stage] === undefined)
-      ) {
+      if (standing && !(event.isLate && hasRun(state, event.stage))) {
         next.actionResults = { ...state.actionResults, [event.stage]: event.result };
         // It ran: a signal that wanted it undone stays in the log only.
         if (state.actionInFlight?.stage === event.stage) {
@@ -407,7 +403,7 @@ export function applyEvent<Input>(
       next.version = event.to;
       // What the person was looking at changed: a decision naming the old opening is refused.
       if (state.pendingGate) next.pendingGate = { ...state.pendingGate, seq: event.seq };
-      if (state.pendingDecision)
+      if (event.renewsQuestion && state.pendingDecision)
         next.pendingDecision = { ...state.pendingDecision, seq: event.seq };
       next.input = { ...(state.input as object), ...event.inputPatch } as Input;
       return next;
@@ -519,11 +515,11 @@ function applyEffect<Input>(
   const current = workflow.indexOf(state.currentStage);
   if ("reopen" in effect) {
     const target = workflow.indexOf(effect.reopen);
-    return target <= current ? goBack(workflow, state, target) : state;
+    return target <= current ? goBack(workflow, state, target, event.isGuarded) : state;
   }
   const gate = workflow.indexOf(effect.invalidate);
   if (gate > current || !state.approvals[effect.invalidate]) return state;
-  return goBack(workflow, state, gate);
+  return goBack(workflow, state, gate, event.isGuarded);
 }
 
 /** Goes back to `target`, unless an action on the way ran; while the current one might be running, only remembers where to. */
@@ -531,10 +527,11 @@ function goBack<Input>(
   workflow: Workflow<Input>,
   state: WorkflowState<Input>,
   target: number,
+  isGuarded: boolean | undefined,
 ): WorkflowState<Input> {
   const current = workflow.indexOf(state.currentStage);
-  if (!canRewind(workflow, state, target, current)) return state;
-  if (state.actionInFlight?.stage !== state.currentStage)
+  if (!canRewind(workflow, state, target, current, isGuarded)) return state;
+  if (!isGuarded || state.actionInFlight?.stage !== state.currentStage)
     return rewind(workflow, state, target, current);
   const held = state.heldRewind === null ? target : workflow.indexOf(state.heldRewind.stage);
   const stage = workflow.stages[Math.min(held, target)]?.name as string;
@@ -557,7 +554,7 @@ export function appliesHeldRewind(state: WorkflowState<any>, stage: string): boo
   return (
     state.heldRewind !== null &&
     !state.actionInFlight?.uncertain &&
-    state.actionResults[stage] === undefined
+    !Object.hasOwn(state.actionResults, stage)
   );
 }
 
@@ -585,19 +582,24 @@ export function actionIdempotencyKey(
   return `${state.workflow}:${state.runId}:${stage}:${execution}`;
 }
 
+/** A completion or a result on record, by presence: an action may return `null` or nothing. */
+const hasRun = <Input>(state: WorkflowState<Input>, stage: string): boolean =>
+  Object.hasOwn(state.outputs, stage) || Object.hasOwn(state.actionResults, stage);
+
 /** False when an action in the range ran: its effect cannot be undone, so the run is not sent back over it. */
 function canRewind<Input>(
   workflow: Workflow<Input>,
   state: WorkflowState<Input>,
   from: number,
   to: number,
+  isGuarded: boolean | undefined,
 ): boolean {
+  // An earlier release looked at the output alone, and at its value: kept, so that its logs replay as written.
   return !workflow.stages
     .slice(from, to + 1)
     .some(
-      (stage) =>
-        stage.kind === "action" &&
-        (state.outputs[stage.name] !== undefined || state.actionResults[stage.name] !== undefined),
+      ({ kind, name }) =>
+        kind === "action" && (isGuarded ? hasRun(state, name) : state.outputs[name] !== undefined),
     );
 }
 

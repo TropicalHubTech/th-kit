@@ -40,7 +40,7 @@ A step starts <!-- bench:workflow.wake.wakeP50Ms -->4.9 ms (p50) after the run i
 | Engine overhead per step, in-memory store: check / mixed agent | <!-- bench:workflow.engine.memory.checksStepMicros -->31.4 µs / <!-- bench:workflow.engine.memory.agentsStepMicros -->44.1 µs                                                                              |
 | Same step on the Postgres store                                | <!-- bench:workflow.engine.postgres.checksStepMs -->2.4 ms (mostly the commits)                                                                                                                            |
 | Memory per run paused at a gate (in-memory store)              | <!-- bench:workflow.memory.bytesPerPausedRun -->1,130 bytes                                                                                                                                                |
-| Size, core / `/postgres` / `/queue` (gzip)                     | <!-- bench:size.sizes.kit-workflow.gzipBytes /1000 -->14.3 KB / <!-- bench:size.sizes.kit-workflow/postgres.gzipBytes /1000 -->1.0 KB / <!-- bench:size.sizes.kit-workflow/queue.gzipBytes /1000 -->1.0 KB |
+| Size, core / `/postgres` / `/queue` (gzip)                     | <!-- bench:size.sizes.kit-workflow.gzipBytes /1000 -->14.4 KB / <!-- bench:size.sizes.kit-workflow/postgres.gzipBytes /1000 -->1.0 KB / <!-- bench:size.sizes.kit-workflow/queue.gzipBytes /1000 -->1.0 KB |
 
 The model is a fake that answers instantly: these are the engine's own costs. A run whose worker is killed resumes about one lease later, because the lease has to expire first. Sibling kit packages are not counted in the sizes.
 
@@ -406,7 +406,7 @@ await workflows.deliverSignal("r1", { name: "customer_replied", key: "mail-123",
 
 Step jobs default to `attempts: 1`, because a step may pay for a model call and a repeat would be paid twice. A run whose job died comes back with `workflows.resume`. While a step's job holds its lease, no other step of that run starts on any worker: `resume`, signals and a reconciliation kick (`workflows.kick(runId, { fresh: true })`) wait or add nothing. A job that outlives `timeoutMs` or loses its lease may overlap with the next one, so keep `timeoutMs` above the longest step and rely on the idempotency key.
 
-**Upgrading.** Apply kit-queue's `sql/queue.sql`, then replace every worker, then the processes that enqueue: a 0.2 worker cannot claim anything while two jobs of one key collide. Do not run two engine versions over the same log, and do not roll back once a late record (`isLate`) was written: older reducers refuse it.
+**Upgrading.** Stop every process that writes the log or enqueues steps (an API that records decisions included), apply kit-queue's `sql/queue.sql`, then start all of them on the new version. No rolling update, and no rollback once the new version has written: older reducers refuse or misread its events. A log written by the previous release replays to the same state.
 
 ## 🔁 Concurrent writers and delivery
 
@@ -414,11 +414,11 @@ People and webhooks write to a run while its steps execute. Nothing that already
 
 ### One driver per run
 
-Every event that hands a run to somebody else (a new attempt, a decision, an answer, a resume, a pause, a way back) moves `state.driveSeq`. An executor whose own write is no longer that one logs only what already happened (model calls, effects, as `isLate`), starts no new call and stops.
+Every event that hands a run to somebody else (a new attempt, a decision, an answer, a resume, a pause, a way back) moves `state.driveSeq`. An executor whose own write is no longer that one logs only what already happened (model calls, effects, as `isLate`) and stops. It reads the log right before each model call, tool, `enrich` and `perform`, and starts none once the hand-over is there. A hand-over written between that read and the call is not seen: that one call goes out, is logged, and nothing follows it.
 
 - **Across processes, only the queue drives.** With `autoAdvance: false` and the queue adapter, `decide`, `answer`, `resume` and `deliverSignal` record and enqueue, one job per run. Calling `engine.signal` yourself under a queue records only: follow it with `queue.kick(runId)`. `advance`, `step` and `executeAction` run in the calling process, outside the queue: keep them for recovery and tooling.
 - **`autoAdvance` (the default) is for a single process.** The caller drives from its own write. A signal drives only when it sent the run back; any other one records and returns. Recover an interrupted run with `advance`, or `resume` without `heldSignal`.
-- **Engines that share a log without a queue are not coordinated.** A signal that sends a run back hands it to its sender, so a sender built with `autoAdvance: false` leaves it `running` until somebody calls `advance`. Taking over (`advance`, `step`, `executeAction`, or `resume` of a `running` run) may run beside the call a live executor already has in flight: nothing tells it apart from a dead one.
+- **Engines that share a log without a queue are not coordinated.** A signal that sends a run back hands it to its sender, so a sender built with `autoAdvance: false` leaves it `running` until somebody calls `advance`. Taking over (`advance`, `step`, `executeAction`, or `resume` of a `running` run) may run beside the call a live executor already has in flight: nothing tells a live one from a dead one.
 
 ## 🧪 Testing
 
