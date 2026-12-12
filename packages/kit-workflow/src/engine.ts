@@ -33,6 +33,7 @@ import {
 import { actionIdempotencyKey, appliesHeldRewind, applyEvent, reduceEvents } from "./reducer.ts";
 import { appendValidated } from "./store.ts";
 import {
+  DONE,
   parseWith,
   type EngineDeps,
   type BlockedExternal,
@@ -720,6 +721,22 @@ export function createWorkflowEngine<Input = unknown>(
         violations,
       });
 
+    // Asked before `enrich`: it reads the output the model gave, and when it fails there is no side effect to lose.
+    let skippedTo: string | undefined;
+    if (spec.skip)
+      try {
+        const jumps: unknown = spec.skip.when(output, current);
+        if (typeof jumps !== "boolean") throw new Error("it must return a boolean");
+        if (jumps) skippedTo = spec.skip.to;
+      } catch (error) {
+        // Another attempt would pay for the model again and fail the same way: a person looks.
+        return failStage(driver, current, running, {
+          kind: "action_error",
+          reason: `skip.when failed: ${messageOf(error)}`,
+          forceIntervention: true,
+        });
+      }
+
     let effect: Extract<EventPayload, { type: "action_executed" }> | undefined;
     if (spec.enrich) {
       try {
@@ -736,7 +753,15 @@ export function createWorkflowEngine<Input = unknown>(
     }
     return record(driver, current, (_fresh, isDriving) => {
       if (!isDriving) return effect ? [{ ...effect, isLate: true }] : [];
-      return [...(effect ? [effect] : []), { type: "stage_completed", stage, output }];
+      return [
+        ...(effect ? [effect] : []),
+        {
+          type: "stage_completed",
+          stage,
+          output,
+          ...(skippedTo !== undefined ? { skippedTo } : {}),
+        },
+      ];
     });
   }
 
@@ -1039,7 +1064,10 @@ export function createWorkflowEngine<Input = unknown>(
                 violations,
               );
           }
-          const payloads: EventPayload[] = [{ type: "gate_decided", gate, decision }];
+          const endsRun = "to" in transition && workflow.next(gate) === DONE;
+          const payloads: EventPayload[] = [
+            { type: "gate_decided", gate, decision, ...(endsRun && { endsRun }) },
+          ];
           if ("goto" in transition) {
             // The rework limit goes in the same write: no other writer can see the run going on past it.
             const decided = applyEvent(workflow, state, {
