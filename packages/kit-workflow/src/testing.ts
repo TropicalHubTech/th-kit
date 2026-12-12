@@ -600,13 +600,16 @@ export function runWorkflowConformance(
             status: "needs_intervention",
             currentStage: "publish",
             intervention: { cause: "signal_held" },
-            heldRewind: "legal",
+            heldRewind: { stage: "legal" },
           });
           expect(calls).toBe(1);
           await expect(first.engine.resume(runId, { by: "ops" })).rejects.toBeInstanceOf(
             HeldSignalError,
           );
-          const applied = await first.engine.resume(runId, { by: "ops", heldSignal: "apply" });
+          const applied = await first.engine.resume(runId, {
+            by: "ops",
+            heldSignal: { choice: "apply", seq: state.heldRewind?.seq as number },
+          });
           expect(applied).toMatchObject({ status: "waiting_gate", currentStage: "legal" });
           expect(applied.approvals.legal).toBeUndefined();
           expect(calls).toBe(1);
@@ -658,7 +661,7 @@ export function runWorkflowConformance(
           const failed = await other.engine.step(runId);
           expect(failed).toMatchObject({
             currentStage: "publish",
-            heldRewind: "legal",
+            heldRewind: { stage: "legal" },
             intervention: { cause: "signal_held" },
           });
           expect(failed.approvals.legal).toBeDefined();
@@ -732,7 +735,10 @@ export function runWorkflowConformance(
             intervention: { cause: "signal_held" },
           });
           expect(held.keys).toHaveLength(1);
-          await other.engine.resume(runId, { by: "ops", heldSignal: "dismiss" });
+          await other.engine.resume(runId, {
+            by: "ops",
+            heldSignal: { choice: "dismiss", seq: paused.heldRewind?.seq as number },
+          });
           const done = await other.engine.step(runId);
           expect(done.currentStage).toBe("release");
           expect(new Set(held.keys).size).toBe(1);
@@ -786,7 +792,7 @@ export function runWorkflowConformance(
             key: "k1",
             payload: {},
           });
-          expect(state).toMatchObject({ currentStage: "publish", heldRewind: "legal" });
+          expect(state).toMatchObject({ currentStage: "publish", heldRewind: { stage: "legal" } });
           expect(state.approvals.legal).toBeDefined();
           // The run was waiting for another reason: the signal that arrived since is not dropped unnamed.
           await expect(third.engine.resume(runId, { by: "ops" })).rejects.toBeInstanceOf(
@@ -795,6 +801,98 @@ export function runWorkflowConformance(
           held.release();
           await older;
           expect(first.effects.published).toHaveLength(1);
+        }));
+
+      /** Stalls the next precheck until released, like an attempt that outlived its lease before calling anything. */
+      function stallNextPrecheck(effects: RefEffects) {
+        let release!: () => void;
+        let entered!: () => void;
+        const released = new Promise<void>((resolve) => (release = resolve));
+        const reached = new Promise<void>((resolve) => (entered = resolve));
+        effects.onPrecheck = async () => {
+          effects.onPrecheck = () => {};
+          entered();
+          await released;
+        };
+        return { reached, release };
+      }
+
+      test("an attempt replaced while it prechecked never performs: revoked and approved again, the action runs once", () =>
+        race(async (context) => {
+          const { first, other, third, runId } = context;
+          await atReview(first, runId);
+          const stalled = stallNextPrecheck(first.effects);
+          const stale = first.engine.decide(runId, "review", approve);
+          await stalled.reached;
+          await third.engine.signal(runId, { name: "revoke", key: "k1", payload: {} });
+          const paused = await other.engine.step(runId);
+          await other.engine.resume(runId, {
+            by: "ops",
+            heldSignal: { choice: "apply", seq: paused.heldRewind?.seq as number },
+          });
+          await other.engine.advance(runId);
+          await other.engine.decide(runId, "legal", approve);
+          await other.engine.advance(runId);
+          await other.engine.decide(runId, "review", approve);
+          stalled.release();
+          await stale;
+          await other.engine.step(runId);
+          expect(first.effects.published).toHaveLength(1);
+        }));
+
+      test("without automatic retry, one resume performs once: the replaced attempt neither performs nor drives the run", () =>
+        race(
+          async (context) => {
+            const { first, other, runId } = context;
+            await atReview(first, runId);
+            const stalled = stallNextPrecheck(first.effects);
+            const stale = first.engine.decide(runId, "review", approve);
+            await stalled.reached;
+            expect((await other.engine.step(runId)).intervention?.cause).toBe("not_retryable");
+            await other.engine.resume(runId, { by: "ops" });
+            const held = holdFirstPublish();
+            first.effects.onPublish = held.hook(context);
+            const second = other.engine.step(runId);
+            await held.reached;
+            stalled.release();
+            const woke = await stale;
+            expect(held.keys).toHaveLength(1);
+            expect(woke.status).toBe("running");
+            held.release();
+            expect((await second).currentStage).toBe("release");
+          },
+          { autoRetry: false },
+        ));
+
+      test("a choice about a held signal answers what the person saw, and only the two choices exist", () =>
+        race(async (context) => {
+          const { first, other, runId } = context;
+          await atReview(first, runId);
+          first.effects.onPublish = async () => {
+            first.effects.onPublish = () => {};
+            await signal(context, "revoke");
+            throw new Error("the send got no answer");
+          };
+          const held = await first.engine.decide(runId, "review", approve);
+          const seen = held.heldRewind?.seq as number;
+          const { state } = await other.engine.signal(runId, {
+            name: "revoke",
+            key: "k2",
+            payload: {},
+          });
+          const latest = state.heldRewind?.seq as number;
+          expect(latest).toBeGreaterThan(seen);
+          const resume = (choice: string, seq: number) =>
+            first.engine.resume(runId, {
+              by: "ops",
+              heldSignal: { choice: choice as "apply", seq },
+            });
+          await expect(resume("dismiss", seen)).rejects.toBeInstanceOf(HeldSignalError);
+          await expect(resume("Apply", latest)).rejects.toBeInstanceOf(HeldSignalError);
+          expect(first.effects.published).toHaveLength(0);
+          expect((await resume("apply", latest)).currentStage).toBe("legal");
+          // Nothing is waiting anymore: a choice made on an old read is refused, not ignored.
+          await expect(resume("dismiss", latest)).rejects.toBeInstanceOf(HeldSignalError);
         }));
 
       test("an action that says it must not be repeated goes to a person at once, and runs again only on resume", () =>
@@ -1010,8 +1108,15 @@ export function runWorkflowConformance(
           const stuck = await first.engine.decide(runId, "review", approve);
           expect(stuck.status).toBe("needs_intervention");
           failing = false;
-          await first.engine.signal(runId, { name: "revoke", key: "k", payload: {} });
-          await first.engine.resume(runId, { by: "ops", heldSignal: "apply" });
+          const { state: held } = await first.engine.signal(runId, {
+            name: "revoke",
+            key: "k",
+            payload: {},
+          });
+          await first.engine.resume(runId, {
+            by: "ops",
+            heldSignal: { choice: "apply", seq: held.heldRewind?.seq as number },
+          });
           await first.engine.decide(runId, "legal", approve);
           await first.engine.decide(runId, "review", approve);
           expect(first.effects.published).toHaveLength(1);

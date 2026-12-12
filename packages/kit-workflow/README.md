@@ -40,7 +40,7 @@ A step starts <!-- bench:workflow.wake.wakeP50Ms -->4.9 ms (p50) after the run i
 | Engine overhead per step, in-memory store: check / mixed agent | <!-- bench:workflow.engine.memory.checksStepMicros -->31.4 µs / <!-- bench:workflow.engine.memory.agentsStepMicros -->44.1 µs                                                                              |
 | Same step on the Postgres store                                | <!-- bench:workflow.engine.postgres.checksStepMs -->2.4 ms (mostly the commits)                                                                                                                            |
 | Memory per run paused at a gate (in-memory store)              | <!-- bench:workflow.memory.bytesPerPausedRun -->1,130 bytes                                                                                                                                                |
-| Size, core / `/postgres` / `/queue` (gzip)                     | <!-- bench:size.sizes.kit-workflow.gzipBytes /1000 -->13.5 KB / <!-- bench:size.sizes.kit-workflow/postgres.gzipBytes /1000 -->1.0 KB / <!-- bench:size.sizes.kit-workflow/queue.gzipBytes /1000 -->1.0 KB |
+| Size, core / `/postgres` / `/queue` (gzip)                     | <!-- bench:size.sizes.kit-workflow.gzipBytes /1000 -->13.7 KB / <!-- bench:size.sizes.kit-workflow/postgres.gzipBytes /1000 -->1.0 KB / <!-- bench:size.sizes.kit-workflow/queue.gzipBytes /1000 -->1.0 KB |
 
 The model is a fake that answers instantly: these are the engine's own costs. A run whose worker is killed resumes about one lease later, because the lease has to expire first. Sibling kit packages are not counted in the sizes.
 
@@ -319,7 +319,7 @@ const { state, duplicate } = await engine.signal("r1", {
 | `{ reopen: "stage" }`    | Goes back to an earlier agent or check stage, clears the outputs from there and revokes the gates in between.    |
 | `{ invalidate: "gate" }` | Revokes that gate's approval; the run returns to the gate and needs a fresh decision.                            |
 
-A signal never advances the run, never skips a stage and never goes back over an action that ran (it stays in the log). While an action may have run without a logged result, a `reopen` or `invalidate` is held: it applies on its own only if `perform` was never called, and is dropped if the result is logged. Otherwise the run stops in `needs_intervention` (cause `signal_held`) and a person decides: `engine.resume(runId, { by, heldSignal: "apply" })` goes back (the action did not run), `heldSignal: "dismiss"` runs it with the same idempotency key. After `done` or `discarded` a signal is only recorded. A `reopen` during a model call keeps that call's cost and drops its answer.
+A signal never advances the run, never skips a stage and never goes back over an action that ran (it stays in the log). While an action may have run without a logged result, a `reopen` or `invalidate` is held: it applies on its own only if `perform` was never called, and is dropped if the result is logged. Otherwise the run stops in `needs_intervention` (cause `signal_held`) and a person decides: `engine.resume(runId, { by, heldSignal: { choice: "apply", seq: state.heldRewind.seq } })` goes back (the action did not run), `choice: "dismiss"` runs it with the same idempotency key. An answer about a signal that is no longer the latest one held is refused (`HeldSignalError`). After `done` or `discarded` a signal is only recorded. A `reopen` during a model call keeps that call's cost and drops its answer.
 
 ## 👤 Owner and pinned versions
 

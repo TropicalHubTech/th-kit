@@ -60,8 +60,11 @@ export interface SignalInput {
 export interface ResumeInput {
   by: string;
   extraBudgetUsdMicros?: number;
-  /** Required while `state.heldRewind` is set: `apply` goes back (the action did not run), `dismiss` keeps going. */
-  heldSignal?: "apply" | "dismiss";
+  /**
+   * Required on a paused run while `state.heldRewind` is set: `apply` goes back (the action did not run), `dismiss` keeps going.
+   * `seq` is the `state.heldRewind.seq` the person saw: a signal held since refuses the answer.
+   */
+  heldSignal?: { choice: "apply" | "dismiss"; seq: number };
 }
 
 export interface WorkflowEngine<Input = unknown> {
@@ -98,8 +101,8 @@ export interface WorkflowEngine<Input = unknown> {
     options?: { requestSeq?: number },
   ): Promise<WorkflowState<Input>>;
   /**
-   * Continues a paused, stuck or interrupted run. State comes only from the log. After `signal_held` the action runs with the same
-   * idempotency key and the held signal no longer rewinds: check the external system first.
+   * Continues a paused, stuck or interrupted run. State comes only from the log. With a held signal (`state.heldRewind`) the
+   * person checks the external system first and answers with `heldSignal`; `HeldSignalError` otherwise.
    */
   resume(runId: string, input: ResumeInput): Promise<WorkflowState<Input>>;
   /**
@@ -731,7 +734,11 @@ export function createWorkflowEngine<Input = unknown>(
         });
       // Nothing was called yet: the last moment at which a signal can still take the run back on its own.
       const latest = await load(state.runId);
-      if (!stands(latest)) return latest;
+      if (!isLive(latest, running)) {
+        // A later `stage_started` is another executor's: that one drives the run from here on.
+        if (latest.stageStartSeq !== running.startSeq) handedOver.add(latest);
+        return latest;
+      }
       if (latest.heldRewind !== null)
         return failStage(latest, running, {
           kind: "action_error",
@@ -811,6 +818,9 @@ export function createWorkflowEngine<Input = unknown>(
     }
   }
 
+  /** States returned by an attempt that found another executor at work: this one stops driving. */
+  const handedOver = new WeakSet<object>();
+
   async function stepUnlocked(runId: string): Promise<WorkflowState<Input>> {
     for (let attempt = 1; ; attempt++) {
       const state = await load(runId);
@@ -824,7 +834,7 @@ export function createWorkflowEngine<Input = unknown>(
   async function advanceUnlocked(runId: string): Promise<WorkflowState<Input>> {
     for (let count = 0; count < MAX_STEPS; count++) {
       const state = await stepUnlocked(runId);
-      if (state.status !== "running") return state;
+      if (state.status !== "running" || handedOver.has(state)) return state;
     }
     throw new InvariantError(
       `More than ${MAX_STEPS} steps without a pause: the workflow may loop. Check the gates' rework transitions.`,
@@ -996,6 +1006,18 @@ export function createWorkflowEngine<Input = unknown>(
       withLock(runId, async () => {
         for (let attempt = 1; ; attempt++) {
           const state = await load(runId);
+          const held = state.heldRewind;
+          const answer = input.heldSignal;
+          if (
+            answer !== undefined &&
+            (state.status === "running" ||
+              answer.seq !== held?.seq ||
+              (answer.choice !== "apply" && answer.choice !== "dismiss"))
+          )
+            throw new HeldSignalError(
+              runId,
+              'that answer matches no signal waiting now. Read the run\'s state again and answer "apply" or "dismiss".',
+            );
           if (state.status === "running") return continueUnlocked(runId, state);
           if (state.status !== "paused_budget" && state.status !== "needs_intervention")
             throw new NotResumableError(state.status);
@@ -1010,9 +1032,11 @@ export function createWorkflowEngine<Input = unknown>(
             )
               throw new BudgetStillExceededError();
           }
-          const held = state.heldRewind;
-          if (held !== null && input.heldSignal === undefined)
-            throw new HeldSignalError(runId, state.currentStage, held);
+          if (held !== null && answer === undefined)
+            throw new HeldSignalError(
+              runId,
+              `a signal is waiting on "${state.currentStage}". Resume with heldSignal { choice, seq: state.heldRewind.seq }: "apply" if the action did not run (goes back to "${held.stage}"), "dismiss" to keep going.`,
+            );
           let resumed: WorkflowState<Input>;
           try {
             resumed = await commit(state, runId, [
@@ -1022,7 +1046,7 @@ export function createWorkflowEngine<Input = unknown>(
                 ...(input.extraBudgetUsdMicros !== undefined
                   ? { extraBudgetUsdMicros: input.extraBudgetUsdMicros }
                   : {}),
-                ...(held !== null && input.heldSignal ? { heldSignal: input.heldSignal } : {}),
+                ...(answer ? { heldSignal: answer.choice } : {}),
               },
             ]);
           } catch (error) {

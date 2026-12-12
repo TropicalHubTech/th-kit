@@ -254,10 +254,11 @@ export interface WorkflowState<Input = unknown> {
    */
   actionInFlight: { stage: string; uncertain: boolean; unresolved: boolean } | null;
   /**
-   * The stage a signal asked to go back to while the action might have run. It applies on its own only if `perform` was never
-   * called, is dropped when a result is logged, and otherwise waits for the choice a person makes on `resume`.
+   * The stage a signal asked to go back to while the action might have run, and the seq of the latest signal held. It applies on
+   * its own only if `perform` was never called, is dropped when a result is logged, and otherwise waits for the choice a person
+   * makes on `resume`.
    */
-  heldRewind: string | null;
+  heldRewind: { stage: string; seq: number } | null;
   /** Seq of the latest `stage_completed` of each action stage: a later run of it is a new execution with a new key. */
   actionCompletedSeq: Record<string, number>;
   /** Deduplication keys of every signal seen, by `name:key`. */

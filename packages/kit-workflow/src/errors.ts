@@ -154,13 +154,10 @@ export class ActionNotRetryableError extends WorkflowError {
   }
 }
 
-/** A signal is waiting on an action that might have run: `resume` must say what to do with it. */
+/** A signal is waiting on an action that might have run: `resume` must say what to do with the one the person saw. */
 export class HeldSignalError extends WorkflowError {
-  constructor(runId: string, action: string, target: string) {
-    super(
-      "held_signal_pending",
-      `Run "${runId}" has a signal waiting on "${action}". Resume with heldSignal "apply" if the action did not run (goes back to "${target}"), or "dismiss" to keep going.`,
-    );
+  constructor(runId: string, detail: string) {
+    super("held_signal_pending", `Run "${runId}": ${detail}`);
   }
 }
 

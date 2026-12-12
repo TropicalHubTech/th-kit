@@ -27,7 +27,7 @@ function withoutKeys<T>(record: Record<string, T>, keys: readonly string[]): Rec
   return copy;
 }
 
-/** Applies one event to a state (null before the run starts). Pure; never mutates its inputs. */
+/** Applies one event to a state (null before the run starts). Pure, except for the collections grown in place under `ownsState`. */
 export function applyEvent<Input>(
   workflow: Workflow<Input>,
   previous: WorkflowState<Input> | null,
@@ -225,7 +225,6 @@ export function applyEvent<Input>(
         next.context = state.context.filter((entry) => entry.seq > state.stageStartSeq);
       next.actionInFlight = null;
       next.heldRewind = null;
-      next.heldRewind = null;
       if (declared.kind === "action")
         next.actionCompletedSeq = { ...state.actionCompletedSeq, [event.stage]: event.seq };
       next.currentStage = upcoming;
@@ -360,7 +359,7 @@ export function applyEvent<Input>(
       if (state.actionInFlight)
         next.actionInFlight = { ...state.actionInFlight, unresolved: false };
       if (state.heldRewind !== null) {
-        if (!event.heldSignal)
+        if (event.heldSignal !== "apply" && event.heldSignal !== "dismiss")
           throw new InvariantError("A signal is waiting: say whether `heldSignal` applies or not.");
         next.heldRewind = null;
         if (event.heldSignal === "apply")
@@ -512,8 +511,9 @@ function goBack<Input>(
   if (!canRewind(workflow, state, target, current)) return state;
   if (state.actionInFlight?.stage !== state.currentStage)
     return rewind(workflow, state, target, current);
-  const held = state.heldRewind === null ? target : workflow.indexOf(state.heldRewind);
-  return { ...state, heldRewind: workflow.stages[Math.min(held, target)]?.name as string };
+  const held = state.heldRewind === null ? target : workflow.indexOf(state.heldRewind.stage);
+  const stage = workflow.stages[Math.min(held, target)]?.name as string;
+  return { ...state, heldRewind: { stage, seq: state.lastSeq } };
 }
 
 /** Only an attempt that never called `perform`, with no older one unaccounted for, proves the action did not run. */
@@ -539,7 +539,7 @@ function applyHeldRewind<Input>(
   workflow: Workflow<Input>,
   state: WorkflowState<Input>,
 ): WorkflowState<Input> {
-  const target = workflow.indexOf(state.heldRewind as string);
+  const target = workflow.indexOf(state.heldRewind?.stage as string);
   const current = workflow.indexOf(state.currentStage);
   return { ...rewind(workflow, state, target, current), heldRewind: null };
 }

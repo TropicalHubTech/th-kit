@@ -45,15 +45,15 @@
       "budgetBytes": 2200
     },
     "kit-workflow": {
-      "gzipBytes": 13518,
-      "budgetBytes": 13550
+      "gzipBytes": 13656,
+      "budgetBytes": 13700
     },
     "kit-workflow/postgres": {
       "gzipBytes": 1001,
       "budgetBytes": 1200
     },
     "kit-workflow/queue": {
-      "gzipBytes": 1021,
+      "gzipBytes": 1020,
       "budgetBytes": 1030
     },
     "skills/cli": {
