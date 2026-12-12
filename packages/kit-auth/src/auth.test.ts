@@ -27,13 +27,15 @@ describe("declaration", () => {
       [{ secret: "short" }, "at least 32 random characters"],
       [{ methods: {} }, "methods.code: true"],
       [{ methods: { code: {} as never } }, "methods.code is true or false"],
-      [{ codes: { digits: 4 } }, "codes.digits must be an integer from 6"],
+      [{ codes: { digits: 4 } }, "codes.digits must be an integer from 7"],
       [{ codes: { maxAttempts: 100 } }, "codes.maxAttempts"],
       [{ sessions: { idleMs: 60_000_000, absoluteMs: 60_000 } }, "sessions.absoluteMs"],
       [{ limits: { codeRequests: { maxPerEmailFromNetwork: 50 } } }, "lock an address out"],
       [{ limits: { ipv6NetworkPrefix: 128 } }, "limits.ipv6NetworkPrefix"],
       // Every code mailed brings one try of its own: the mail ceiling is part of the odds, with the budget.
-      [{ codes: { digits: 6 } }, "raise codes.digits"],
+      [{ codes: { digits: 6 } }, "codes.digits must be an integer from 7"],
+      // A browser proof outlives "sign out everywhere", and its holder gets as much again: boot counts both.
+      [{ codes: { digits: 7 }, limits: { codesPerHour: 6 } }, "raise codes.digits"],
       [{ codes: { digits: 7 }, limits: { codesPerHour: 20 } }, "lower limits.codesPerHour"],
       [{ codes: { digits: 7 }, limits: { failedGuesses: { codes: 300 } } }, "raise codes.digits"],
       // Seconds written where milliseconds are expected would all but remove the limit.

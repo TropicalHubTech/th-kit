@@ -45,7 +45,7 @@
       "budgetBytes": 2200
     },
     "kit-auth": {
-      "gzipBytes": 8642,
+      "gzipBytes": 8682,
       "budgetBytes": 8750
     },
     "kit-auth/postgres": {
