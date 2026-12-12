@@ -83,31 +83,31 @@ Unsupported does not mean switched off: HubSpot says such calls may still work, 
 - The typed operations only use date-based paths.
 - `request` refuses a legacy path with an error that gives the end date and the replacement. Where HubSpot has no replacement, pass `allowLegacy: { reason }`: it sends the request and warns. It is refused when an identical replacement exists.
 - Warnings go to `logger` (default `console`), once per boot, with the fix: for an allowed legacy path at any date, and for the pinned version (or a date version in a raw path) within 6 months of its end.
-- A monthly workflow of this repository fails while the pinned version still has 9 months left, and when a path this package would rewrite is no longer identical in HubSpot's specs.
+- A monthly workflow of this repository fails while the pinned version still has 9 months left, and when a path this package calls identical is no longer so in HubSpot's specs.
 
-### `check`: find and fix legacy paths
+### `check`: find legacy paths
 
 ```bash
-bunx @tropicalhub/kit-hubspot check src        # list: file, line, end date, replacement. Exit 1 when something is left
-bunx @tropicalhub/kit-hubspot check --fix src  # rewrite the proven ones, list the rest
-bunx @tropicalhub/kit-hubspot check --json src
+bunx @tropicalhub/kit-hubspot check src         # file, line, path, verdict, replacement, end date, reason. Exit 1 when something is left
+bunx @tropicalhub/kit-hubspot check --json src  # the same, for an agent or a script to work through
 ```
 
-It reads source and config files (not `node_modules` or build output) and prints only the path found, never the line around it.
+It changes no file. It reads source and config files (not `node_modules` or build output) and prints only the path found, never the line around it.
 
 **What is reported.** Every legacy path under a root HubSpot uses, whatever precedes it: a variable host or base, a relative path, a route of your own. Only two things silence one: a literal URL on another company's host (`https://www.googleapis.com/calendar/v3/...`), and `kit-hubspot-ignore` on the line or the line above (silenced lines are counted). Expect some false positives, and silence them that way.
 
-**What `--fix` rewrites.** Only when all of this holds; everything else is listed with its replacement, for you:
+**Verdicts.** HubSpot's public OpenAPI specs decide them ([`migration-proof.json`](https://github.com/TropicalHubTech/th-kit/blob/main/packages/kit-hubspot/migration-proof.json) keeps the evidence):
 
-1. the file is JavaScript or TypeScript;
-2. the string or template literal itself starts with `https://api.hubapi.com/` and holds nothing after the path but a query;
-3. it is the first argument, directly, of `fetch(` or `axios.get|post|put|patch|delete(`, with nothing concatenated to it;
-4. `fetch` or `axios` is not declared or shadowed anywhere in that file (`import axios from "axios"` is fine);
-5. HubSpot's public OpenAPI specs prove that path keeps its parameters, request body and success response in the date-based version, for the method of that call ([`migration-proof.json`](https://github.com/TropicalHubTech/th-kit/blob/main/packages/kit-hubspot/migration-proof.json) keeps the evidence), and that version ends later than the legacy one (today the `lists` API does not: it is only on `2026-03`). A `fetch` whose options are not a literal object says nothing about its method, so it is left to you.
+- `identical`: every method of the path keeps its parameters, request body and success response in the date-based version;
+- `changed`: something differs, and the reason names the method and what;
+- `short_lived`: same shape, but the date version on offer ends no later than the legacy one (today the `lists` API, only on `2026-03`);
+- `unverified`: no specification for the path, or a base the code appends to;
+- `none`: no date-based replacement;
+- `ending`: a date version in its last six months.
 
-Most codebases call HubSpot through a client of their own, so expect most lines to be manual.
+A spec that is identical is not a promise of identical behavior: run your tests after moving a path. The skill says how an agent works through the report.
 
-**What is not checked** is listed and fails the command: a version held in a variable, a path inside a regular expression, the `@hubspot/api-client` SDK, a symbolic link that leads outside what you gave, a file over 2 MB or not UTF-8 (rewriting it would damage it). `kit-hubspot-ignore` silences a line; `--exclude <path or glob>` (repeatable) leaves files and folders out. It reads text, so it cannot see a path assembled at run time, and takes a `${...}` to hold one segment. A spec that is identical is not a promise of identical behavior: run your tests after `--fix`.
+**What is not checked** is listed and fails the command: a version held in a variable, a path inside a regular expression, the `@hubspot/api-client` SDK, a symbolic link that leads outside what you gave, a file over 2 MB or that is not UTF-8 text. `kit-hubspot-ignore` silences a line; `--exclude <path or glob>` (repeatable) leaves files and folders out. It reads text, so it cannot see a path assembled at run time, and takes a `${...}` to hold one segment.
 
 ## Webhooks
 
@@ -157,7 +157,7 @@ runHubspotConformance("my client", async () => ({ hubspot: myClient }));
 | Part (gzip)                                  | Measured                                                              |
 | -------------------------------------------- | --------------------------------------------------------------------- |
 | Client, fake and webhooks                    | <!-- bench:size.sizes.kit-hubspot.gzipBytes /1000 -->9.9 KB           |
-| Migration table, loaded only by legacy paths | <!-- bench:size.sizes.kit-hubspot/migration.gzipBytes /1000 -->9.7 KB |
-| `check` command                              | <!-- bench:size.sizes.kit-hubspot/cli.gzipBytes /1000 -->16.0 KB      |
+| Migration table, loaded only by legacy paths | <!-- bench:size.sizes.kit-hubspot/migration.gzipBytes /1000 -->9.2 KB |
+| `check` command                              | <!-- bench:size.sizes.kit-hubspot/cli.gzipBytes /1000 -->13.2 KB      |
 
 The time of a call is HubSpot's, so there is no latency benchmark.

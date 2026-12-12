@@ -57,12 +57,11 @@ printf '{"name":"@tropicalhub/demo","version":"1.0.0"}\n' > "$fixture/node_modul
 printf -- '---\nname: demo-skill\ndescription: Use when verifying the th-skills tarball.\n---\n\nBody.\n' > "$fixture/node_modules/@tropicalhub/demo/skills/demo-skill/SKILL.md"
 cli="$work/consumer/node_modules/@tropicalhub/skills/dist/cli.js"
 (cd "$fixture" && node "$cli" install >/dev/null && test -f .claude/skills/demo-skill/.th-skills.json && node "$cli" check >/dev/null && bun "$cli" check >/dev/null)
-# The check command runs from the tarball under Node: it lists a legacy path and rewrites it. No step may depend on today's
-# date: the packed command warns about date versions near their end.
+# The check command runs from the tarball under Node: it lists a legacy path with its replacement. No step may depend on
+# today's date: the packed command warns about date versions near their end.
 hubspot_cli="$work/consumer/node_modules/@tropicalhub/kit-hubspot/dist/cli.js"
 mkdir -p "$work/legacy"
 printf 'fetch("https://api.hubapi.com/crm/v3/objects/contacts");\n' > "$work/legacy/client.js"
-if node "$hubspot_cli" check "$work/legacy" >/dev/null; then echo "kit-hubspot check missed a legacy path"; exit 1; fi
-node "$hubspot_cli" check --fix "$work/legacy" >/dev/null
-if grep -q '/crm/v3/' "$work/legacy/client.js"; then echo "kit-hubspot check --fix left a legacy path"; exit 1; fi
+if node "$hubspot_cli" check --json "$work/legacy" > "$work/legacy.json"; then echo "kit-hubspot check missed a legacy path"; exit 1; fi
+if ! grep -q '"replacement": "/crm/objects/' "$work/legacy.json"; then echo "kit-hubspot check gave no replacement"; exit 1; fi
 echo "verify-package: ok"

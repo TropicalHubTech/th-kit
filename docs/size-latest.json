@@ -61,12 +61,12 @@
       "budgetBytes": 9900
     },
     "kit-hubspot/migration": {
-      "gzipBytes": 9694,
+      "gzipBytes": 9214,
       "budgetBytes": 12000
     },
     "kit-hubspot/cli": {
-      "gzipBytes": 15998,
-      "budgetBytes": 16000
+      "gzipBytes": 13245,
+      "budgetBytes": 13500
     },
     "skills/cli": {
       "gzipBytes": 8595,

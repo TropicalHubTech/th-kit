@@ -1,9 +1,9 @@
 import { check, formatReport, isClean } from "./check.ts";
 
-const USAGE = `Usage: kit-hubspot check [--fix] [--json] [--exclude <path or glob>]... <file or directory>...
+const USAGE = `Usage: kit-hubspot check [--json] [--exclude <path or glob>]... <file or directory>...
 
-Lists HubSpot API paths that lose support, with their end date and replacement.
---fix   rewrite https://api.hubapi.com/ URLs passed directly to fetch or axios, when proven identical
+Lists HubSpot API paths that lose support: file, line, verdict, replacement, end date and reason.
+It changes no file.
 --json  print the report as JSON
 --exclude <path or glob>  leave a file or folder out; may be repeated (quote a glob)
 A line with kit-hubspot-ignore, or right below one, is left alone.
@@ -30,21 +30,18 @@ export function runCommand(argv: readonly string[], io: CommandIo, now?: number)
     command !== "check" ||
     paths.length === 0 ||
     exclude.includes("") ||
-    flags.some((f) => !["--fix", "--json"].includes(f))
+    flags.some((flag) => flag !== "--json")
   ) {
     io.error(USAGE);
     return 2;
   }
-  const fix = flags.includes("--fix");
   let report;
   try {
-    report = check(paths, { fix, exclude, ...(now === undefined ? {} : { now }) });
+    report = check(paths, { exclude, ...(now === undefined ? {} : { now }) });
   } catch (error) {
     io.error(`kit-hubspot check: ${error instanceof Error ? error.message : String(error)}\n`);
     return 2;
   }
-  io.out(
-    flags.includes("--json") ? `${JSON.stringify(report, null, 2)}\n` : formatReport(report, fix),
-  );
+  io.out(flags.includes("--json") ? `${JSON.stringify(report, null, 2)}\n` : formatReport(report));
   return isClean(report) ? 0 : 1;
 }

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { check } from "./check.ts";
+import { check, type CheckReport } from "./check.ts";
 import { runCommand } from "./command.ts";
 import type { MigrationVerdict } from "./migration.ts";
 
@@ -22,119 +22,88 @@ function project(files: Record<string, string>): string {
   return folder;
 }
 
-/** Runs `fix` over one source and returns it afterwards with what was reported. */
-function fixLine(source: string, name = "a.ts") {
-  const folder = project({ [name]: `${source}\n` });
-  const { findings } = check([folder], { fix: true, now: NOW });
-  return {
-    after: readFileSync(join(folder, name), "utf8").trimEnd(),
-    findings: findings.map((finding) => [finding.verdict, finding.fixed]),
-  };
+/** The verdict of every path found in one source. */
+function verdictsOf(source: string, name = "a.ts"): string[] {
+  return check([project({ [name]: `${source}\n` })], { now: NOW }).findings.map(
+    (finding) => finding.verdict,
+  );
 }
 
-const API = "https://api.hubapi.com";
-const OWNERS = `${API}/crm/v3/owners`;
-const CONTACTS = `${API}/crm/v3/objects/contacts`;
+const CONTACTS = "https://api.hubapi.com/crm/v3/objects/contacts";
 
-describe("--fix rewrites a literal HubSpot URL passed straight to fetch or axios", () => {
-  const rewritten: [string, string][] = [
-    [`fetch("${OWNERS}");`, `fetch("${API}/crm/owners/2026-09");`],
+describe("each call carries what is needed to fix it", () => {
+  test("in JSON: file, line, path, verdict, replacement, end date and reason", () => {
+    const folder = project({
+      "a.ts": [
+        "get(`/crm/v3/objects/deals/${id}?properties=a`);",
+        'get("/crm/v3/pipelines/deals");',
+        'get("/email/public/v1/events");',
+      ].join("\n"),
+    });
+    let out = "";
+    const io = { out: (text: string) => void (out += text), error: () => {} };
+    runCommand(["check", "--json", folder], io, NOW);
+    const { findings } = JSON.parse(out) as CheckReport;
+    const file = join(folder, "a.ts");
+    expect(
+      findings.map((f) => [f.file, f.line, f.path, f.verdict, f.replacement, f.end.endsOn]),
+    ).toEqual([
+      [
+        file,
+        1,
+        "/crm/v3/objects/deals/{}",
+        "identical",
+        "/crm/objects/2026-09/deals/{}",
+        "2027-09-01",
+      ],
+      [file, 2, "/crm/v3/pipelines/deals", "changed", "/crm/pipelines/2026-09/deals", "2027-09-01"],
+      [file, 3, "/email/public/v1/events", "unverified", null, "2027-09-01"],
+    ]);
+    expect(findings.every((finding) => finding.reason.length > 0)).toBe(true);
+  });
+
+  const moved: [string, string][] = [
+    ["/crm/v3/owners/${id}/?idProperty=userId", "/crm/owners/2026-09/{}"],
+    ["/crm/v3/objects/contacts/batch/upsert", "/crm/objects/2026-09/contacts/batch/upsert"],
     [
-      `await fetch(\n  \`${API}/crm/v3/objects/deals/\${id}\`,\n  { method: "PATCH", headers, body },\n);`,
-      `await fetch(\n  \`${API}/crm/objects/2026-09/deals/\${id}\`,\n  { method: "PATCH", headers, body },\n);`,
-    ],
-    [
-      `fetch('${CONTACTS}/batch/upsert', { "method": "post", body: JSON.stringify({ inputs }) });`,
-      `fetch('${API}/crm/objects/2026-09/contacts/batch/upsert', { "method": "post", body: JSON.stringify({ inputs }) });`,
-    ],
-    [
-      `axios.get(\`${OWNERS}/\${id}?idProperty=userId\`, { headers });`,
-      `axios.get(\`${API}/crm/owners/2026-09/\${id}?idProperty=userId\`, { headers });`,
-    ],
-    [
-      `import axios from "axios";\nawait axios.post("${API}/crm/v3/objects/notes", body);`,
-      `import axios from "axios";\nawait axios.post("${API}/crm/objects/2026-09/notes", body);`,
+      "/crm/v4/objects/${from}/${a}/associations/default/${to}/${b}",
+      "/crm/objects/2026-09/{}/{}/associations/default/{}/{}",
     ],
   ];
-  for (const [before, after] of rewritten)
-    test(before, () => {
-      expect(fixLine(before)).toEqual({ after, findings: [["identical", true]] });
+  for (const [legacy, replacement] of moved)
+    test(`the version goes where HubSpot puts it: ${legacy}`, () => {
+      const folder = project({ "a.ts": `get(\`${legacy}\`);` });
+      const [finding] = check([folder], { now: NOW }).findings;
+      expect([finding?.verdict, finding?.replacement]).toEqual(["identical", replacement]);
     });
 
-  const extended = `\nfetch(\`\${BASE}/\${id}/associations/deals\`);`;
-  const left: [why: string, source: string, name?: string][] = [
-    [
-      "a wrapper that extends its argument",
-      `const fetchDeals = (base: string, id: string) => fetch(\`\${base}/\${id}/associations/deals\`);\nfetchDeals("${CONTACTS}", "1");`,
-    ],
-    [
-      "a local get",
-      `const get = (base: string) => fetch(base + "/1/associations/deals");\nget("${CONTACTS}");`,
-    ],
-    ["a factory", `const contacts = createHubspotResource("${CONTACTS}");`],
-    ["a pager", `paginate("${CONTACTS}", (row) => row.id);`],
-    ["a logger named like a request", `logHubspotRoute("${CONTACTS}");`],
-    ["a route decorator", `class C {\n  @Get("${CONTACTS}")\n  list() {}\n}`],
-    ["a route with a named handler", `api.get("${CONTACTS}", listHubspotContacts);`],
-    ["a client of the app", `const { data } = await api.get("${CONTACTS}");`],
-    ["a method called fetch", `this.fetch("${OWNERS}");`],
-    ["a generic axios call", `axios.request("${OWNERS}");`],
-    ["fetch declared here", `const fetch = traced(globalThis.fetch);\nfetch("${OWNERS}");`],
-    ["fetch as a parameter", `const run = (fetch: Fetcher) => fetch("${OWNERS}");`],
-    ["fetch imported", `import { fetch } from "./http.ts";\nfetch("${OWNERS}");`],
-    ["fetch taken from an object", `const { fetch } = deps;\nfetch("${OWNERS}");`],
-    ["axios made here", `const axios = createClient();\naxios.get("${OWNERS}");`],
-    ["axios from elsewhere", `import axios from "./client.ts";\naxios.get("${OWNERS}");`],
-    ["a concatenation", `fetch("${CONTACTS}" + suffix);`],
-    ["a concat call", `fetch("${CONTACTS}/".concat(id));`],
-    ["a ternary", `fetch(flag ? "${CONTACTS}" : other);`],
-    ["options from elsewhere", `fetch("${OWNERS}", options);`],
-    ["options spread", `fetch("${OWNERS}", { ...defaults });`],
-    ["a method from a variable", `fetch("${OWNERS}", { method });`],
-    ["a method the path does not have", `fetch("${OWNERS}", { method: "DELETE" });`],
-    ["options changed on the way", `fetch("${OWNERS}", { method: "GET" } && retrying);`],
-    ["a constant", `export const BASE =\n  "${CONTACTS}";`],
-    ["a constant extended later", `const BASE = "${CONTACTS}";${extended}`],
-    ["a path without a host", 'fetch("/crm/v3/owners");'],
-    ["a variable host", "fetch(`https://${HOST}/crm/v3/owners`);"],
-    ["a base variable", "fetch(`${BASE_URL}/crm/v3/owners`);"],
-    ["a local stand-in", 'fetch("http://localhost:3000/crm/v3/owners");'],
-    ["a comment", `// fetch("${OWNERS}")`],
-    ["a block comment", `/*\n fetch("${OWNERS}")\n */`],
-    ["Python", `requests.get("${OWNERS}")`, "a.py"],
-    ["shell", `curl "${OWNERS}"`, "a.sh"],
-    ["a settings file", `HUBSPOT_URL=${OWNERS}`, ".env.example"],
-  ];
-  for (const [why, source, name] of left)
-    test(why, () => {
-      const result = fixLine(source, name);
-      expect(result.after).toBe(source);
-      expect(result.findings.length).toBeGreaterThan(0);
-      expect(result.findings.every(([, fixed]) => fixed === false)).toBe(true);
-    });
-
-  const verdicts: [why: string, path: string, verdict: MigrationVerdict][] = [
+  const verdicts: [why: string, source: string, verdict: MigrationVerdict][] = [
     [
       "v3 associations have another shape",
-      "/crm/v3/objects/deals/1/associations/contacts",
+      "get(`/crm/v3/objects/deals/${id}/associations/contacts`);",
       "changed",
     ],
-    ["one method of the path differs", "/crm/v3/properties/line_items", "changed"],
-    ["the date version ends no later than the legacy one", "/crm/v3/lists/folders", "short_lived"],
-    ["no date-based version exists", "/marketing/v3/forms", "none"],
-    ["no specification", "/email/public/v1/events", "unverified"],
-    ["a trailing slash", "/crm/v3/owners/", "unverified"],
+    ["one method of the path differs", 'get("/crm/v3/properties/line_items");', "changed"],
+    [
+      "the date version ends no later than the legacy one",
+      'get("/crm/v3/lists/folders");',
+      "short_lived",
+    ],
+    ["no date-based version exists", 'post("/marketing/v3/forms");', "none"],
+    ["no specification", 'get("/email/public/v1/events");', "unverified"],
+    ["a suffix glued to a segment", "get(`/crm/v3/objects/deals${suffix}`);", "unverified"],
+    ["a base constant may be extended", 'const OBJECTS = "/crm/v3/objects";', "changed"],
+    [
+      "a base is not proven even when all under it is",
+      'const C = "/conversations/v3/conversations";',
+      "unverified",
+    ],
+    ["what is appended is not proven", 'get("/crm/v3/owners/" + id);', "unverified"],
   ];
-  for (const [why, path, verdict] of verdicts)
+  for (const [why, source, verdict] of verdicts)
     test(why, () => {
-      const source = `fetch("${API}${path}");`;
-      expect(fixLine(source)).toEqual({ after: source, findings: [[verdict, false]] });
+      expect(verdictsOf(source)).toEqual([verdict]);
     });
-
-  test("a suffix glued to a segment", () => {
-    const source = `fetch(\`${API}/crm/v3/objects/deals\${suffix}\`);`;
-    expect(fixLine(source)).toEqual({ after: source, findings: [["unverified", false]] });
-  });
 });
 
 describe("what is HubSpot's", () => {
@@ -151,14 +120,13 @@ describe("what is HubSpot's", () => {
     ["a.ts", 'http.get("/crm-associations/v1/associations/1/HUBSPOT_DEFINED/3");'],
     ["a.ts", 'post("/oauth/v1/token");'],
     ["a.ts", 'app.get("/api/crm/v3/objects/contacts", listOurContacts);'],
-    ["a.ts", 'fetch("https://api.hubapi.com" + "/crm/v3/owners");'],
+    ["a.ts", `fetch("${CONTACTS}");`],
+    ["a.ts", `// fetch("${CONTACTS}")`],
+    [".env.example", `HUBSPOT_URL=${CONTACTS}`],
   ];
   for (const [name, source] of reported)
-    test(`is listed for a person: ${source}`, () => {
-      const result = fixLine(source, name);
-      expect(result.after).toBe(source);
-      expect(result.findings).toHaveLength(1);
-      expect(result.findings[0]![1]).toBe(false);
+    test(`is listed: ${source}`, () => {
+      expect(verdictsOf(source, name)).toHaveLength(1);
     });
 
   test("a literal host that is not HubSpot's silences the path", () => {
@@ -195,26 +163,14 @@ describe("files", () => {
   const io = { out: () => {}, error: () => {} };
   const call = 'fetch("https://api.hubapi.com/crm/v3/owners");\n';
 
-  test("a file that is not UTF-8 is left byte for byte and reported", () => {
-    const folder = project({ "b.ts": call });
-    const bytes = Buffer.concat([
-      Buffer.from("// caf"),
-      Buffer.from([0xe9, 0x0a]),
-      Buffer.from(call),
-    ]);
-    writeFileSync(join(folder, "a.ts"), bytes);
-    const report = check([folder], { fix: true, now: NOW });
-    expect(readFileSync(join(folder, "a.ts")).equals(bytes)).toBe(true);
-    expect(report.skipped.map((entry) => entry.file)).toEqual([join(folder, "a.ts")]);
-    expect(runCommand(["check", "--fix", folder], io, NOW)).toBe(1);
-  });
-
-  test("a byte order mark survives a rewrite", () => {
-    const folder = project({ "a.ts": `\uFEFF${call}` });
-    check([folder], { fix: true, now: NOW });
-    const after = readFileSync(join(folder, "a.ts"));
-    expect([...after.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
-    expect(after.toString()).toContain("/crm/owners/2026-09");
+  test("a Latin-1 source is read, and a UTF-16 one is listed as not checked", () => {
+    const folder = project({ "a.ts": "", "b.ts": "" });
+    const accented = Buffer.concat([Buffer.from("// caf"), Buffer.from([0xe9, 0x0a])]);
+    writeFileSync(join(folder, "a.ts"), Buffer.concat([accented, Buffer.from(call)]));
+    writeFileSync(join(folder, "b.ts"), Buffer.from(`﻿${call}`, "utf16le"));
+    const report = check([folder], { now: NOW });
+    expect(report.findings.map((finding) => finding.file)).toEqual([join(folder, "a.ts")]);
+    expect(report.skipped.map((entry) => entry.file)).toEqual([join(folder, "b.ts")]);
   });
 
   test("a symbolic link given as the root is followed", () => {
@@ -299,7 +255,7 @@ describe("what is reported", () => {
     const [finding] = check([folder], { now: NOW }).findings;
     expect(finding?.verdict).toBe("unverified");
     expect(finding?.replacement).toBe("/settings/users/2026-09");
-    expect(finding?.note).toContain("no operation at exactly this path");
+    expect(finding?.reason).toContain("no operation at exactly this path");
   });
 
   test("a date version is reported only in its last six months", () => {
@@ -324,11 +280,10 @@ describe("what is reported", () => {
 
   test("the exit code is 0 only when nothing is left to do", () => {
     const io = { out: () => {}, error: () => {} };
-    const clean = project({ "a.ts": `fetch("${CONTACTS}");` });
-    expect(runCommand(["check", "--fix", clean], io, NOW)).toBe(0);
+    const clean = project({ "a.ts": 'get("/crm/objects/2026-09/contacts");' });
     expect(runCommand(["check", clean], io, NOW)).toBe(0);
     const manual = project({ "a.ts": 'get("/crm/v3/pipelines/deals");' });
-    expect(runCommand(["check", "--fix", manual], io, NOW)).toBe(1);
+    expect(runCommand(["check", manual], io, NOW)).toBe(1);
     expect(runCommand(["check", join(manual, "missing")], io, NOW)).toBe(2);
     expect(runCommand(["check", "--force", manual], io, NOW)).toBe(2);
   });

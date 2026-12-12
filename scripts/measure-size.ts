@@ -122,7 +122,7 @@ export const budgets: Budget[] = [
     name: "kit-hubspot/cli (check command)",
     entry: "packages/kit-hubspot/dist/cli.js",
     target: "bun",
-    maxGzipBytes: 16_000,
+    maxGzipBytes: 13_500,
   },
   {
     name: "skills (th-skills CLI)",

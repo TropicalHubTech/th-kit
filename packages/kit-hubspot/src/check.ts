@@ -1,8 +1,8 @@
-// `kit-hubspot check`: scans directories for HubSpot paths that lose support. Scanning never writes; `fix` rewrites only
-// literal `fetch` and `axios` calls on HubSpot's host that are proven to keep the same request and response.
-import { readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+// `kit-hubspot check`: scans directories for HubSpot paths that lose support. It writes nothing: the report says, call by
+// call, what a person or an agent has to change.
+import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, extname, join, relative, resolve, sep } from "node:path";
-import { applyRewrites, scanText, type PathMatch } from "./scan.ts";
+import { scanText, type PathMatch } from "./scan.ts";
 
 const SKIPPED_DIRECTORIES = new Set([
   ".git",
@@ -45,10 +45,9 @@ const LOCKFILES = new Set(["bun.lock", "composer.lock", "package-lock.json", "pn
 const MAX_BYTES = 2 * 1024 * 1024;
 const TEST_PATH = /(^|\/)(__tests__|__mocks__|e2e|fixtures|tests?)\/|\.(test|spec)\.[a-z]+$/;
 
-export interface Finding extends Omit<PathMatch, "start" | "stop" | "rewrite"> {
+export interface Finding extends PathMatch {
   file: string;
   test: boolean;
-  fixed: boolean;
 }
 
 export interface CheckReport {
@@ -64,7 +63,6 @@ export interface CheckReport {
 }
 
 export interface CheckOptions {
-  fix?: boolean;
   now?: number;
   /** Paths or globs (`*`, `**`, `?`) to leave out, relative to a scanned root or to the working directory. */
   exclude?: readonly string[];
@@ -138,17 +136,13 @@ function* filesIn(directory: string, walk: Walk): Generator<string> {
   }
 }
 
-/** The text of a file, or why it was not read. A file that is not UTF-8 would be damaged by writing it back. */
+/** The text of a file, or why it was not read. */
 function readSource(file: string): { text: string } | { reason: string } {
   try {
     if (statSync(file).size > MAX_BYTES) return { reason: "larger than 2 MB" };
-    const bytes = readFileSync(file);
-    try {
-      // `ignoreBOM` keeps a byte order mark in the text, so writing it back keeps it too.
-      return { text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes) };
-    } catch {
-      return { reason: "not valid UTF-8" };
-    }
+    const text = readFileSync(file, "utf8");
+    // A NUL byte: UTF-16 or binary, where no path would ever be found.
+    return text.includes("\0") ? { reason: "not a UTF-8 text file" } : { text };
   } catch {
     return { reason: "cannot be read" };
   }
@@ -196,53 +190,29 @@ export function check(paths: readonly string[], options: CheckOptions = {}): Che
       report.filesScanned++;
       // Relative to the scanned root: a parent folder called "hubspot" must not make every file count.
       const inside = relative(root, file) || basename(file);
-      const { matches, blindSpots, ignored } = scanText(source.text, inside, now);
+      const { matches, blindSpots, ignored } = scanText(source.text, now);
       report.ignored += ignored;
-      if (options.fix) {
-        const rewritten = applyRewrites(source.text, matches);
-        if (rewritten !== source.text) writeFileSync(file, rewritten);
-      }
       const test = TEST_PATH.test(inside);
-      for (const { start: _start, stop: _stop, rewrite, ...match } of matches)
-        report.findings.push({
-          ...match,
-          file,
-          test,
-          fixed: options.fix === true && rewrite !== null,
-        });
+      for (const match of matches) report.findings.push({ ...match, file, test });
       for (const spot of blindSpots) report.blindSpots.push({ file, ...spot });
     }
   }
   return report;
 }
 
-/** True when nothing is left to fix, to do by hand or to look at. */
+/** True when nothing is left to change or to look at. */
 export function isClean(report: CheckReport): boolean {
   return (
-    report.findings.every((finding) => finding.fixed) &&
-    report.blindSpots.length === 0 &&
-    report.skipped.length === 0
+    report.findings.length === 0 && report.blindSpots.length === 0 && report.skipped.length === 0
   );
 }
 
-const LABELS = {
-  identical: "auto",
-  changed: "manual",
-  indirect: "manual",
-  short_lived: "manual",
-  unverified: "manual",
-  ending: "manual",
-  none: "no replacement",
-} as const;
-
-export function formatReport(report: CheckReport, fix: boolean): string {
+export function formatReport(report: CheckReport): string {
   const lines: string[] = [];
   for (const finding of report.findings) {
-    const action = finding.fixed ? "fixed" : LABELS[finding.verdict];
     const target = finding.replacement ? ` -> ${finding.replacement}` : "";
-    const note = finding.note ? ` (${finding.note})` : "";
     lines.push(
-      `${finding.file}:${finding.line}  ${finding.path}  ${finding.version} ends ${finding.end.label}  ${action}${target}${note}`,
+      `${finding.file}:${finding.line}  ${finding.path}  ${finding.version} ends ${finding.end.label}  ${finding.verdict}${target} (${finding.reason})`,
     );
   }
   for (const spot of report.blindSpots)
@@ -250,17 +220,16 @@ export function formatReport(report: CheckReport, fix: boolean): string {
   for (const { file, reason } of report.skipped) lines.push(`${file}  not checked: ${reason}`);
   if (report.skipped.length > 0)
     lines.push("What is not checked fails the run: fix it, or leave it out with --exclude <path>.");
-  const count = (test: (finding: Finding) => boolean) => report.findings.filter(test).length;
   const files = new Set(report.findings.map((finding) => finding.file)).size;
-  const fixed = count((finding) => finding.fixed);
-  const auto = count((finding) => finding.verdict === "identical" && !finding.fixed);
-  const none = count((finding) => finding.verdict === "none");
-  const manual = report.findings.length - fixed - auto - none;
+  const verdicts = new Map<string, number>();
+  for (const { verdict } of report.findings)
+    verdicts.set(verdict, (verdicts.get(verdict) ?? 0) + 1);
   if (report.findings.length === 0)
     lines.push(`kit-hubspot check: no legacy HubSpot path in ${report.filesScanned} files`);
   else {
+    const counts = [...verdicts].map(([verdict, count]) => `${count} ${verdict}`).join(", ");
     lines.push(
-      `kit-hubspot check: ${report.findings.length} legacy path(s) in ${files} file(s): ${fix ? `${fixed} fixed` : `${auto} auto (rewritten by --fix)`}, ${manual} manual, ${none} without replacement`,
+      `kit-hubspot check: ${report.findings.length} legacy path(s) in ${files} file(s): ${counts}`,
     );
     lines.push("Unsupported calls may still work, without fixes or stability guarantees.");
   }

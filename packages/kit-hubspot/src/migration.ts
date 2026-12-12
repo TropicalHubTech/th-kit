@@ -1,10 +1,10 @@
 // Which date-based path replaces a legacy one, decided from the table derived from HubSpot's specs. Used by the raw request
 // guard (loaded only when a legacy path shows up) and by the `check` command.
-import { METHODS, MIGRATION_ROWS, type MigrationRow } from "./migration-table.ts";
+import { MIGRATION_ROWS, type MigrationRow } from "./migration-table.ts";
 import { versionEnd } from "./versions.ts";
 
 export type MigrationVerdict =
-  /** A complete path whose every method keeps its request and response shape: safe to rewrite. */
+  /** A complete path whose every method keeps its request and response shape. */
   | "identical"
   /** Same shape, but the date version found ends no later than the legacy one: moving gains nothing yet. */
   | "short_lived"
@@ -21,14 +21,10 @@ export interface MigrationPlan {
   replacement: string | null;
   /** The date-based path as the specs name it, with `{}` for variables: safe to show in an error. */
   pattern: string | null;
-  /** Where the version goes, to rewrite a literal without touching its other segments. Set for `identical` only. */
-  move: { version: string; position: number } | null;
-  /** The HTTP methods proven for this path. Empty unless `identical`. */
-  methods: readonly string[];
   note: string | null;
 }
 
-/** v1 and v2 families the public catalog does not describe: where to look, never a rewrite. */
+/** v1 and v2 families the public catalog does not describe: where to look, never a replacement. */
 const HINTS: [prefix: string, hint: string][] = [
   ["contacts/v1/lists", "the CRM lists API"],
   ["contacts/v1", "CRM objects contacts (different shape)"],
@@ -52,17 +48,14 @@ interface Row {
   legacy: string[];
   current: string[] | null;
   note: string | null;
-  /** Bit mask over `METHODS`, on rows with nothing to note. */
-  methods: number;
 }
 
 let parsed: Row[] | undefined;
 const rows = (): Row[] =>
-  (parsed ??= MIGRATION_ROWS.map(([legacy, current, proof]: MigrationRow) => ({
+  (parsed ??= MIGRATION_ROWS.map(([legacy, current, note]: MigrationRow) => ({
     legacy: split(legacy),
     current: current === null ? null : split(current),
-    note: typeof proof === "string" ? proof : null,
-    methods: typeof proof === "number" ? proof : 0,
+    note,
   })));
 
 const compatible = (given: string, known: string): boolean =>
@@ -99,7 +92,7 @@ function moveOf(row: Row): { version: string; position: number } | null {
 }
 
 /** `segments` of a legacy path with its version moved to the date-based place. */
-export function moveVersion<T>(
+function moveVersion<T>(
   segments: readonly T[],
   isLegacy: (segment: T) => boolean,
   version: T,
@@ -109,24 +102,10 @@ export function moveVersion<T>(
   return [...rest.slice(0, position), version, ...rest.slice(position)];
 }
 
-/** The methods every row the path may stand for has. A variable stands for a variable before it stands for a fixed word. */
-function provenMethods(segments: readonly string[], list: readonly Row[]): string[] {
-  let rowsLeft = list;
-  segments.forEach((segment, index) => {
-    if (segment !== VARIABLE) return;
-    const open = rowsLeft.filter((row) => row.legacy[index] === VARIABLE);
-    if (open.length > 0) rowsLeft = open;
-  });
-  const shared = rowsLeft.reduce((mask, row) => mask & row.methods, ~0);
-  return METHODS.filter((_, bit) => shared & (1 << bit));
-}
-
 const plain = (verdict: MigrationVerdict, note: string): MigrationPlan => ({
   verdict,
   replacement: null,
   pattern: null,
-  move: null,
-  methods: [],
   note,
 });
 
@@ -146,7 +125,7 @@ export function planMigration(path: string, options: { open?: boolean } = {}): M
     return plain(
       "unverified",
       hint
-        ? `no specification to prove a rewrite; see ${hint[1]}`
+        ? `no specification to compare; see ${hint[1]}`
         : "no specification for this path: check HubSpot's migration guide",
     );
   }
@@ -169,17 +148,14 @@ export function planMigration(path: string, options: { open?: boolean } = {}): M
     const to = versionEnd(move.version);
     if (from && to && to.endsOn <= from.endsOn) {
       const note = `same shape, but ${move.version} ends ${to.label}, no later than ${from.version}: wait for a newer date version`;
-      return { verdict: "short_lived", replacement, pattern, move: null, methods: [], note };
+      return { verdict: "short_lived", replacement, pattern, note };
     }
-    if (!open) {
-      const methods = provenMethods(segments, list);
-      return { verdict: "identical", replacement, pattern, move, methods, note: null };
-    }
+    if (!open) return { verdict: "identical", replacement, pattern, note: null };
     // The specs cannot vouch for what the code appends, or for a spelling they do not use.
     const note = options.open
       ? "a base path: what the code appends to it is not proven, check each use"
       : "HubSpot's specs list no operation at exactly this path (a base, or another spelling): check it";
-    return { verdict: "unverified", replacement, pattern, move: null, methods: [], note };
+    return { verdict: "unverified", replacement, pattern, note };
   }
   const reasons = differing.map((row) => {
     const note = row.note ?? "no counterpart";
@@ -191,8 +167,6 @@ export function planMigration(path: string, options: { open?: boolean } = {}): M
     verdict: "changed",
     replacement,
     pattern,
-    move: null,
-    methods: [],
     note: shown ? `${shown}${more}` : "operations under this path move to different places",
   };
 }

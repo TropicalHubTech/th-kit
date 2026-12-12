@@ -1,7 +1,6 @@
-// Finds HubSpot API paths that lose support in one source file, and rewrites the ones proven safe. Works on text: template
-// literals keep their variables, and nothing but the matched path is ever reported (the rest of a line may hold secrets).
-import { directCallMethod, isUntouched, tokenize, type Token } from "./call-site.ts";
-import { moveVersion, planMigration, type MigrationVerdict } from "./migration.ts";
+// Finds HubSpot API paths that lose support in one source file. Works on text: template literals keep their variables, and
+// nothing but the matched path is ever reported (the rest of a line may hold secrets).
+import { planMigration, type MigrationVerdict } from "./migration.ts";
 import { MIGRATION_ROWS } from "./migration-table.ts";
 import { endsWithin, versionEnd, WARN_MONTHS, type VersionEnd } from "./versions.ts";
 
@@ -12,14 +11,12 @@ export interface PathMatch {
   path: string;
   version: string;
   end: VersionEnd;
-  /** `indirect`: proven identical, but written in a place `--fix` does not rewrite. */
-  verdict: MigrationVerdict | "ending" | "indirect";
+  /** `ending`: a date version close to its end. */
+  verdict: MigrationVerdict | "ending";
+  /** The date-based path, with `{}` for variables; null when the specs offer none. */
   replacement: string | null;
-  note: string | null;
-  /** Position of the path in the file and the text that would replace it, for an `identical` path. */
-  start: number;
-  stop: number;
-  rewrite: string | null;
+  /** Why the verdict, and what to look at. */
+  reason: string;
 }
 
 export interface FileScan {
@@ -65,11 +62,9 @@ const LITERAL_HOST = /https?:\/\/([A-Za-z0-9.-]+(?::\d+)?)(?:\/[A-Za-z0-9_.~%-]*
 /** HubSpot's hosts, and the ones that stand in for them locally. */
 const HUBSPOT_HOST =
   /(^|\.)(hubapi|hubspot|hsforms)\.(com|net)(:\d+)?$|^(localhost|127\.0\.0\.1)(:\d+)?$/i;
-/** The only URL `--fix` rewrites starts exactly like this. */
-const REWRITTEN_HOST = "https://api.hubapi.com";
 const IGNORE = "kit-hubspot-ignore";
-/** The only languages `--fix` rewrites: the ones whose calls it can read. */
-const REWRITABLE = /\.[cm]?[jt]sx?$/;
+const SAME =
+  "same request and response for every method in HubSpot's specs; where code appends to this path, check each use";
 const VERSION = /\/(v[1-4]|20\d{2}-(?:0[1-9]|1[0-2]))(?![A-Za-z0-9_-])/g;
 const BEFORE = /(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+$/;
 const PATH_CHARACTER = /[A-Za-z0-9_.~%-]/;
@@ -84,7 +79,7 @@ const SDK = /(?:from\s*|require\(\s*|import\(\s*)["']@hubspot\/api-client["']/;
 interface Segment {
   /** As written in the file, with its `${...}`. */
   raw: string;
-  /** `{}` for a variable; a mix of text and variable is kept as `{mixed}` and never rewritten. */
+  /** `{}` for a variable; a mix of text and variable is kept as `{mixed}`, which no table row accepts. */
   normalized: string;
 }
 
@@ -156,61 +151,14 @@ function onAnotherHost(before: string): boolean {
   return host !== undefined && !HUBSPOT_HOST.test(host);
 }
 
-interface Source {
-  /** Tokens without comments. */
-  code: Token[];
-  fetchUntouched: boolean;
-  axiosUntouched: boolean;
-}
-
-function readSource(text: string): Source {
-  const code = tokenize(text).filter((token) => token.kind !== "comment");
-  return {
-    code,
-    fetchUntouched: isUntouched(code, "fetch"),
-    axiosUntouched: isUntouched(code, "axios"),
-  };
-}
-
-/**
- * Why an identical path written here is left to a person, or null when `--fix` may rewrite it: a JavaScript or TypeScript
- * string starting with HubSpot's host, passed first to `fetch` or `axios`, sending a method the specs prove.
- */
-function keptBecause(
-  source: Source | null,
-  span: { start: number; stop: number },
-  methods: readonly string[],
-): string | null {
-  if (!source) return "only JavaScript and TypeScript are rewritten";
-  const index = source.code.findIndex(
-    (token) => token.kind === "string" && token.start < span.start && span.stop < token.end,
-  );
-  const token = source.code[index];
-  const rest = token?.text.slice(span.stop - token.start, -1) ?? "";
-  const wholeUrl =
-    token?.text.startsWith(REWRITTEN_HOST, 1) &&
-    span.start - token.start - 1 === REWRITTEN_HOST.length &&
-    /^(?:[?#]|$)/.test(rest);
-  if (!wholeUrl)
-    return `only a string that starts with ${REWRITTEN_HOST}/ and ends with the path or its query is rewritten`;
-  const method = directCallMethod(source.code, index);
-  const axios = source.code[index - 4]?.text === "axios";
-  if (method === null)
-    return "it is not the first argument of fetch( or axios.get, post, put, patch or delete, with a method in plain sight";
-  if (!(axios ? source.axiosUntouched : source.fetchUntouched))
-    return `${axios ? "axios" : "fetch"} may be declared or shadowed in this file`;
-  return methods.includes(method) ? null : `${method} is not proven for this path`;
-}
-
 /** Every HubSpot path of `text` that is legacy or on a date version near its end. */
-export function scanText(text: string, file: string, now: number): FileScan {
+export function scanText(text: string, now: number): FileScan {
   const matches: PathMatch[] = [];
   const blindSpots: FileScan["blindSpots"] = [];
   let ignored = 0;
   const lines = text.split("\n");
   const silenced = (line: number) =>
     lines[line - 1]?.includes(IGNORE) || lines[line - 2]?.includes(IGNORE);
-  let source: Source | null | undefined;
   let line = 1;
   let counted = 0;
   const lineOf = (index: number): number => {
@@ -250,37 +198,14 @@ export function scanText(text: string, file: string, now: number): FileScan {
       ignored++;
       continue;
     }
-    const base = { line: number, path, version, end, start, stop };
+    const base = { line: number, path, version, end };
     if (!legacy) {
-      matches.push({
-        ...base,
-        verdict: "ending",
-        replacement: null,
-        note: "move to the current date version",
-        rewrite: null,
-      });
+      const reason = "move to the current date version";
+      matches.push({ ...base, verdict: "ending", replacement: null, reason });
       continue;
     }
-    let verdict: PathMatch["verdict"] = plan.verdict;
-    let { note } = plan;
-    let rewrite: string | null = null;
-    if (verdict === "identical" && plan.move) {
-      source ??= REWRITABLE.test(file) ? readSource(text) : null;
-      const kept = keptBecause(source, { start, stop }, plan.methods);
-      if (kept) {
-        verdict = "indirect";
-        note = `same request and response, but ${kept}: change it by hand`;
-      } else {
-        const moved = moveVersion(
-          all.map((segment) => segment.raw),
-          (raw) => raw === version,
-          plan.move.version,
-          plan.move.position,
-        );
-        rewrite = `${text[start] === "/" ? "/" : ""}${moved.join("/")}${slash ? "/" : ""}`;
-      }
-    }
-    matches.push({ ...base, verdict, replacement: plan.replacement, note, rewrite });
+    const { verdict, replacement, note } = plan;
+    matches.push({ ...base, verdict, replacement, reason: note ?? SAME });
   }
   lines.forEach((content, index) => {
     const spots: string[] = [];
@@ -295,13 +220,4 @@ export function scanText(text: string, file: string, now: number): FileScan {
     for (const spot of spots) blindSpots.push({ line: index + 1, text: spot });
   });
   return { matches, blindSpots, ignored };
-}
-
-/** `text` with every proven rewrite applied. */
-export function applyRewrites(text: string, matches: readonly PathMatch[]): string {
-  let result = text;
-  for (const match of [...matches].sort((a, b) => b.start - a.start))
-    if (match.rewrite !== null)
-      result = `${result.slice(0, match.start)}${match.rewrite}${result.slice(match.stop)}`;
-  return result;
 }

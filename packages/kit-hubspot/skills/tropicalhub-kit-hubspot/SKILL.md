@@ -50,6 +50,15 @@ Use `createFakeHubspot()` and pass it where a `Hubspot` is expected. Script fail
 
 Read `references/api-versions.md` before writing a raw path or migrating old code.
 
+### Fixing from the report
+
+`bunx @tropicalhub/kit-hubspot check --json <dir>` gives `file`, `line`, `path`, `verdict`, `replacement`, `end` and `reason` for each call. It edits nothing.
+
+- `identical`: read the call site first (wrapper, base URL, base path), edit the path where it is written, then run the project's tests. Mocks that match the old path fail, and that is expected.
+- `changed`: follow the difference named in `reason`, compare the two references in HubSpot's documentation, and change code and tests together. Never rename the path alone.
+- `unverified`, `short_lived`, `none`, `ending`: act on `reason`; do not rename on a guess.
+- Never edit a base path without checking each use of it: every path built from it needs its own verdict.
+
 ## Webhooks
 
 `verifyWebhookSignature({ method, url, body, signature, timestamp }, { clientSecret })` with the raw body and the public https URL. Webhooks need a project app: a service key cannot subscribe.
