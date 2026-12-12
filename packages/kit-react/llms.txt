@@ -2,4 +2,4 @@
 
 > React hooks over the kit realtime client.
 
-Version 0.1.3. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.
+Version 0.1.4. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.

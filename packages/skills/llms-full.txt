@@ -1,4 +1,4 @@
-# @tropicalhub/skills 0.1.1
+# @tropicalhub/skills 0.1.2
 
 > th-skills CLI: installs the agent skills that ship inside @tropicalhub/* npm packages into .claude/skills and .agents/skills, keeps them in sync, and validates skills for authors.
 

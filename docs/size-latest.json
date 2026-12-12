@@ -44,6 +44,26 @@
       "gzipBytes": 2022,
       "budgetBytes": 2200
     },
+    "kit-auth": {
+      "gzipBytes": 8682,
+      "budgetBytes": 8750
+    },
+    "kit-auth/postgres": {
+      "gzipBytes": 1760,
+      "budgetBytes": 1850
+    },
+    "kit-auth/http": {
+      "gzipBytes": 3003,
+      "budgetBytes": 3100
+    },
+    "kit-auth/client": {
+      "gzipBytes": 2090,
+      "budgetBytes": 2200
+    },
+    "kit-auth/react": {
+      "gzipBytes": 328,
+      "budgetBytes": 450
+    },
     "kit-workflow": {
       "gzipBytes": 12014,
       "budgetBytes": 12050
@@ -55,6 +75,18 @@
     "kit-workflow/queue": {
       "gzipBytes": 1012,
       "budgetBytes": 1030
+    },
+    "kit-hubspot": {
+      "gzipBytes": 9882,
+      "budgetBytes": 9900
+    },
+    "kit-hubspot/migration": {
+      "gzipBytes": 9555,
+      "budgetBytes": 12000
+    },
+    "kit-hubspot/cli": {
+      "gzipBytes": 13499,
+      "budgetBytes": 13500
     },
     "skills/cli": {
       "gzipBytes": 8595,

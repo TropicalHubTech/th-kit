@@ -2,4 +2,4 @@
 
 > Tool declaration shared by the AI loop and the MCP server: defineTool, registry, runTool, JSON-schema check.
 
-Version 0.1.2. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.
+Version 0.1.3. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.

@@ -1,0 +1,55 @@
+{
+  "name": "@tropicalhub/kit-hubspot",
+  "version": "0.1.0",
+  "description": "Server-side HubSpot CRM client over the date-versioned REST API: one operation contract, typed errors, safe retries, webhook signature v3, an in-memory fake portal, a conformance suite and a `check` command for legacy API paths.",
+  "keywords": [
+    "api-versioning",
+    "bun",
+    "crm",
+    "hubspot",
+    "tropicalhub",
+    "webhooks"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TropicalHubTech/th-kit.git",
+    "directory": "packages/kit-hubspot"
+  },
+  "bin": {
+    "kit-hubspot": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "skills",
+    "AGENTS.md",
+    "llms.txt",
+    "llms-full.txt",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "import": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "bun": "./src/testing.ts",
+      "import": "./dist/testing.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,244 @@
+<div align="center">
+
+# 🔑 @tropicalhub/kit-auth
+
+**Declarative login and sessions for Bun. E-mailed codes, argon2id passwords, revocable sessions and request limits, without giving up your users table.**
+
+[![npm version](https://img.shields.io/npm/v/@tropicalhub/kit-auth?style=flat-square&color=cb3837&logo=npm)](https://www.npmjs.com/package/@tropicalhub/kit-auth)
+[![license: MIT](https://img.shields.io/npm/l/@tropicalhub/kit-auth?style=flat-square&color=blue)](https://www.npmjs.com/package/@tropicalhub/kit-auth)
+[![bun](https://img.shields.io/badge/runtime-bun-f9f1e1?style=flat-square&logo=bun&logoColor=black)](https://bun.sh)
+[![TypeScript](https://img.shields.io/badge/types-included-3178c6?style=flat-square&logo=typescript&logoColor=white)](https://www.npmjs.com/package/@tropicalhub/kit-auth)
+
+</div>
+
+---
+
+## ✨ Why
+
+- 🧩 **Only the mechanics.** Users, roles, registration and invitations stay yours. You declare how to look an account up; the kit does the dangerous parts.
+- 🔒 **The races are decided in the store.** Attempt caps, single use, request quotas and "sign out everywhere" hold when requests arrive together, on one process or several.
+- 🕵️ **No account enumeration.** Same answer and same work for an address with an account and one without.
+- 🚧 **Limits a stranger cannot turn against you.** Per address, network and IPv6 allocation. A browser that signed in before keeps its own room, so a crowd of strangers cannot shut its owner out.
+- 🧪 **Proven by a suite you can run.** `runAuthConformance` checks the rules against memory, Postgres or your own store.
+- 📦 **No dependency.** Bun, `Bun.password` and your database.
+
+## ⚡ Performance
+
+Every signed-in request pays `authenticate`: one session read and your account lookup (the in-memory fake here).
+
+| Measure                                | Value                                                                                                                    |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `authenticate`, memory store, p50      | <!-- bench:auth.memory.authenticate.p50Micros -->1.2 µs                                                                  |
+| `authenticate`, Postgres 17, p50 / p99 | <!-- bench:auth.postgres.authenticate.p50Micros -->103 µs / <!-- bench:auth.postgres.authenticate.p99Micros -->197 µs    |
+| Code request, Postgres 17, p50         | <!-- bench:auth.postgres.requestCode.p50Micros /1000 -->3.4 ms                                                           |
+| Size, core / `/http` (gzip)            | <!-- bench:size.sizes.kit-auth.gzipBytes /1000 -->8.6 KB / <!-- bench:size.sizes.kit-auth/http.gzipBytes /1000 -->3.0 KB |
+| Size, browser `/client` (gzip)         | <!-- bench:size.sizes.kit-auth/client.gzipBytes /1000 -->2.1 KB                                                          |
+
+The times above were measured before the security fixes and not measured again since: a code request now takes a second counter for the daily ceiling, so expect it to cost more. The sizes are current. Run it on your machine with `bun run bench:auth`.
+
+## 📦 Install
+
+```sh
+bun add @tropicalhub/kit-auth
+```
+
+Apply [`sql/auth.sql`](./sql/auth.sql) to your database (it is idempotent) and add an integer `epoch` column, default 0, to your accounts table.
+
+## 🚀 Quick start
+
+```ts
+import { defineAuth } from "@tropicalhub/kit-auth";
+import { createAuthRoutes } from "@tropicalhub/kit-auth/http";
+import { createPostgresAuthStore } from "@tropicalhub/kit-auth/postgres";
+
+const auth = defineAuth({
+  secret: Bun.env.AUTH_SECRET!, // `openssl rand -base64 32`
+  store: createPostgresAuthStore(new Bun.SQL(Bun.env.DATABASE_URL!)),
+  accounts: {
+    findByEmail: (email) => users.byEmail(email), // { id, email, active, epoch } or null
+    findById: (id) => users.byId(id),
+    bumpEpoch: (id) => users.bumpEpoch(id),
+  },
+  methods: {
+    code: true,
+    password: {
+      storage: {
+        findByEmail: (email) => users.passwordHash(email),
+        save: (accountId, hash) => users.savePasswordHash(accountId, hash),
+      },
+    },
+  },
+  // Runs after the answer: queue the message, use codeId as the idempotency key.
+  deliverCode: ({ email, code, codeId, validForMinutes }) =>
+    queue.send("login-code", { email, code, validForMinutes }, codeId),
+});
+
+const http = createAuthRoutes(auth, {
+  origins: ["https://app.example.com"],
+  clientIp: { trustedProxyHops: 1 }, // 0 when Bun is reached directly
+});
+
+Bun.serve({
+  routes: {
+    ...http.routes,
+    "/api/orders": {
+      POST: async (request) => {
+        if (!http.isAllowedOrigin(request)) return new Response(null, { status: 403 });
+        const session = await http.authenticate(request);
+        if (!session) return new Response(null, { status: 401 });
+        return Response.json({ owner: session.account.id });
+      },
+    },
+  },
+  fetch: () => new Response("not found", { status: 404 }),
+});
+```
+
+[`examples/login.ts`](../../examples/login.ts) wires `deliverCode` to `kit-queue` and `kit-mail`, with the code wiped from the job once it is sent.
+
+In the browser:
+
+```tsx
+import { createAuthClient } from "@tropicalhub/kit-auth/client";
+import { AuthProvider, useAuth, useAuthClient } from "@tropicalhub/kit-auth/react";
+
+const client = createAuthClient();
+
+function SignIn() {
+  const auth = useAuthClient();
+  const { state, pending, error } = useAuth();
+  if (state.status === "signed-in") return <p>{state.session.account.email}</p>;
+  if (state.status === "code-sent")
+    return <CodeForm onSubmit={(code) => auth.verifyCode({ email: state.email, code })} />;
+  return (
+    <EmailForm
+      busy={pending !== null}
+      error={error}
+      onSubmit={(email) => auth.requestCode(email)}
+    />
+  );
+}
+
+export const App = () => (
+  <AuthProvider client={client}>
+    <SignIn />
+  </AuthProvider>
+);
+```
+
+## 🧭 Core concepts
+
+### Accounts and the epoch
+
+The kit never stores your users. `AccountRef` is `{ id, email, active, epoch }`: `email` unique and in the form `normalizeEmail` answers (trimmed, Unicode NFC, lower case), `active` false for anyone who may not sign in. An account whose address differs from the typed one in that form is treated as no account, even if your database matches it (accent-insensitive collations do). A session remembers the epoch its sign-in was checked against and counts only while the account still has it. `endAllSessions(accountId)` raises the epoch, so it also refuses a sign-in that was still in flight and voids the codes already sent. Call it when you disable an account, rather than raising the epoch yourself: it takes its turn with password changes (a reset still hashing when it runs writes nothing), and answers `rate_limited` if one holds the account for more than a few seconds.
+
+### Sessions
+
+A random 256-bit token in a `__Host-` cookie; the store has its hash. Seven days without use or thirty days in total end it, and an account holds twenty at once: opening another ends the least recently used. Change them with `sessions: { idleMs, absoluteMs, touchEveryMs, maxPerAccount }`.
+
+### Codes
+
+Eight digits, ten minutes, five tries, one use. Stored as an HMAC under `secret`, redeemed only from the browser that asked, only for its purpose (a sign-in code never resets a password), only while the address still belongs to the account and only if its sessions were not all ended since. Delivery happens after the answer, so timing says nothing about who exists. Change the numbers with `codes: { digits, validForMs, maxAttempts }`.
+
+### Passwords
+
+Optional. `Bun.password` with argon2id, at least 10 characters, plus your own `check`. Unknown address, no password, inactive account and wrong password all answer `invalid_credentials` after one verification. Return `null` from `storage.findByEmail` for accounts that never chose a password. A reset or a change ends every other session, one change at a time per account.
+
+A change needs the current password. A **first** password needs a fresh code (`requestPasswordReset`, then `resetPassword`): `setPassword` answers `code_required`, so a stolen session cannot give itself a way back in.
+
+Hashing is deliberately expensive, so each process runs four at once, lets 64 wait for up to five seconds and refuses the rest with `rate_limited`. A browser that signed in before waits in a queue of its own, served first. Of the other queue, one site (IPv4 address or IPv6 /48) holds at most 4 places, and a password refused for lack of a place takes nothing from the daily budget. A flood from 16 sites or more can still fill it, which delays passwords, never codes. Change it with `methods.password.hashing: { concurrency, maxWaiting, maxPerSite, maxWaitMs }`.
+
+### A second step of your own
+
+Every sign-in of the engine and of the routes opens a session after one proof. An application with a second factor keeps it by writing its sign-in route over the engine:
+
+```ts
+const account = await auth.verifyPassword({ email, password, ip }); // same limits, no session
+await secondFactor.challenge(account); // yours, ten per account in 15 minutes
+// ...once the person passes it:
+const issued = await auth.openSession(account); // refused if the account changed meanwhile
+```
+
+Pass `signInRoutes: false` to `createAuthRoutes`, which leaves out `/auth/code/verify`, `/auth/password` and `/auth/password/reset`, since each skips your step. Write your own with `http.route` (Origin check, client address, body and error answers) and answer `http.signedIn(issued)`. `resetPassword` and `verifyCode` also open a session: end it with `signOut(issued.token)` and never hand the token out, then send the person through your sign-in. `openSession` serves your own proofs too (single sign-on, an accepted invitation).
+
+### Request limits
+
+| Counted per 15 minutes                                 | Code requests | Password tries |
+| ------------------------------------------------------ | ------------- | -------------- |
+| Address from one network                               | 5             | 10             |
+| Network (IPv4 address or IPv6 /64), any address        | 20            | 50             |
+| Site (IPv6 /48), any address                           | 100           | 200            |
+| Address from everybody, from a site that already asked | 15            | 20             |
+| Address from everybody                                 | 50            | 100            |
+
+Refused requests are not counted, so a wait always ends. Override with `limits.codeRequests` and `limits.passwordAttempts`. A successful sign-in stops counting that network's tries against the address, and a password reset all of them; the network and the site keep counting every one, successes included.
+
+**Code mail has a ceiling over an hour**: one address is sent at most 5 codes in 60 minutes, both purposes (`limits.codesPerHour`), so nobody can mail an inbox more than 120 times a day, and what one burst takes is back within the hour. A browser that signed in before has as much again.
+
+**Failed guesses have a budget over a day**, per address. The first try of each code mailed is outside it, so a code just asked for is always compared, whatever strangers did. Every later try takes from 30 wrong codes (across codes, purposes and networks), and every wrong password from 100; one network may spend a third. A later code try the budget refuses answers `invalid_code`, like a spent code: asking for a new one is the way on. Change it with `limits.failedGuesses: { windowMs, codes, passwords }`. Boot adds the first tries the mail ceiling allows to the budget, and refuses more than 1 chance in 1,000 of guessing a code within 30 days: with the defaults that is 9,000 wrong codes against 8 digits, under 1 in 10,000. The count is twice the ceilings, for the reason below. With the default budget, 7 digits allow `codesPerHour` up to 5, 8 up to 68, 9 up to 693 and 10 up to 6,943.
+
+Every sign-in leaves a signed proof in the browser (the `__Host-auth_known` cookie, 180 days, kept past sign-out, holding no address). A request that carries it, or comes from a signed-in session, is measured against twice the ceilings per address, which strangers cannot fill. It skips nothing else: the network limits still apply. It also outlives `endAllSessions`, so whoever once held a session keeps that extra room for 180 days: up to twice the codes, wrong codes and wrong passwords of a stranger, which is why boot counts twice.
+
+**What is left.** Of the 5 codes an hour, the last is kept for a site (IPv4 address or IPv6 /48) that has not asked for that address in the last 24 hours, so against one or two places that keep asking, a new browser still gets a first code. From then on its site has asked too, and competes for the other places: with one address asking every 90 seconds, somebody trying once an hour got only 2 to 6 codes a day, and 6 to 13 with three retries each hour. Two places asking all day plus, every hour, one more that had not asked (about 26 addresses a day) keep a new browser from getting any. A larger crowd can also spend the password budget, which stays spent for up to a day after they stop (`failedGuesses.windowMs`), unless a reset by code or `forgetLimits` ends it sooner. A browser that signed in before is not affected. An operator can call `auth.forgetLimits(email)`, which frees the address until the requests come back.
+
+### The visitor's address
+
+`clientIp: { trustedProxyHops }` is required. With 0 the `x-forwarded-for` header is ignored; with N the entry N places from the right is used. Too high a number lets visitors choose their own address; too low puts everybody in the proxy's limit.
+
+### Routes and errors
+
+`GET /auth/methods`, `GET /auth/session`, and `POST` on `/auth/code`, `/auth/code/verify`, `/auth/password`, `/auth/password/set`, `/auth/password/reset/code`, `/auth/password/reset`, `/auth/sign-out`, `/auth/sign-out-all`. Routes of a method that is off do not exist.
+
+Every `POST` needs an `Origin` from `origins`. Errors answer `{ error: { code, message, field?, retryAfterSeconds? } }`, never a technical message: unexpected failures are `unavailable` and reach your `onError`.
+
+### Without the adapter
+
+`defineAuth` returns plain async functions (`requestCode`, `verifyCode`, `signInWithPassword`, `verifyPassword`, `openSession`, `setPassword`, `requestPasswordReset`, `resetPassword`, `authenticate`, `signOut`, `endAllSessions`, `forgetLimits`) that throw `AuthError`. Use them behind any transport, and keep each issued `knownBrowser.token` in the client to send back as `knownBrowser`.
+
+## 🧪 Testing and fakes
+
+```ts
+import {
+  createFakeDelivery,
+  createFakeHasher,
+  createMemoryAccounts,
+  createMemoryAuthStore,
+} from "@tropicalhub/kit-auth";
+import { createFakeAuthClient } from "@tropicalhub/kit-auth/client";
+import { runAuthConformance } from "@tropicalhub/kit-auth/testing";
+
+const delivery = createFakeDelivery(); // delivery.codeFor("a@example.com")
+const client = createFakeAuthClient(); // client.calls, client.failNext("rate_limited")
+
+runAuthConformance("my store", async () => ({ store: createMyStore() }));
+```
+
+The fakes are for tests only: `defineAuth` takes the fake hasher and the fake delivery only with `allowFakes: true`, and never when `NODE_ENV` is `production`. `createFakeAuthClient({ hasPassword: false })` answers `code_required` as the server does.
+
+## 🧩 Entry points
+
+| Import                           | What is inside                                                |
+| -------------------------------- | ------------------------------------------------------------- |
+| `@tropicalhub/kit-auth`          | `defineAuth`, errors, defaults, memory store and fakes, types |
+| `@tropicalhub/kit-auth/postgres` | `createPostgresAuthStore`                                     |
+| `@tropicalhub/kit-auth/http`     | `createAuthRoutes` for `Bun.serve`                            |
+| `@tropicalhub/kit-auth/client`   | `createAuthClient`, `createFakeAuthClient` (no server code)   |
+| `@tropicalhub/kit-auth/react`    | `AuthProvider`, `useAuth`, `useAuthClient`                    |
+| `@tropicalhub/kit-auth/testing`  | `runAuthConformance` (needs `bun:test`)                       |
+
+## 🤝 Pairs well with
+
+- 📧 [`@tropicalhub/kit-mail`](https://www.npmjs.com/package/@tropicalhub/kit-mail) for the code e-mail, with the code wiped after sending.
+- 🚦 [`@tropicalhub/kit-queue`](https://www.npmjs.com/package/@tropicalhub/kit-queue) so a failed delivery is retried.
+
+## 🤖 For AI agents
+
+This package ships its own agent skill, plus `llms.txt`, `llms-full.txt` and `AGENTS.md`. Install the skills of every `@tropicalhub` package found in your `node_modules`:
+
+```sh
+bunx @tropicalhub/skills install
+```
+
+The skill for this package is `tropicalhub-kit-auth`.
+
+MIT © Tropical Hub

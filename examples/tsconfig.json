@@ -19,6 +19,9 @@
       "path": "../packages/kit-ai"
     },
     {
+      "path": "../packages/kit-auth"
+    },
+    {
       "path": "../packages/kit-mcp"
     },
     {
@@ -38,6 +41,9 @@
     },
     {
       "path": "../packages/kit-workflow"
+    },
+    {
+      "path": "../packages/kit-hubspot"
     }
   ]
 }

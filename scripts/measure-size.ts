@@ -84,6 +84,39 @@ export const budgets: Budget[] = [
     external: ["@tropicalhub/kit-queue"],
   },
   {
+    name: "kit-auth (server)",
+    entry: "packages/kit-auth/dist/index.js",
+    target: "bun",
+    maxGzipBytes: 8_750,
+  },
+  {
+    name: "kit-auth/postgres (server)",
+    entry: "packages/kit-auth/dist/postgres.js",
+    target: "bun",
+    maxGzipBytes: 1_850,
+  },
+  {
+    name: "kit-auth/http (server)",
+    entry: "packages/kit-auth/dist/http.js",
+    target: "bun",
+    maxGzipBytes: 3_100,
+  },
+  {
+    name: "kit-auth/client",
+    entry: "packages/kit-auth/dist/client.js",
+    target: "browser",
+    maxGzipBytes: 2_200,
+    forbidden: ["defineAuth", "node:crypto", "argon2id"],
+  },
+  {
+    name: "kit-auth/react (react external)",
+    entry: "packages/kit-auth/dist/react.js",
+    target: "browser",
+    maxGzipBytes: 450,
+    external: ["react"],
+    forbidden: ["defineAuth", "node:crypto", "argon2id"],
+  },
+  {
     name: "kit-workflow (server)",
     entry: "packages/kit-workflow/dist/index.js",
     target: "bun",
@@ -103,6 +136,26 @@ export const budgets: Budget[] = [
     target: "bun",
     maxGzipBytes: 1_030,
     external: ["@tropicalhub/kit-ai", "@tropicalhub/kit-tools", "@tropicalhub/kit-queue"],
+  },
+  {
+    name: "kit-hubspot (server)",
+    entry: "packages/kit-hubspot/dist/index.js",
+    target: "bun",
+    maxGzipBytes: 9_900,
+    // Loaded only when a raw request carries a legacy path.
+    external: ["*/migration.js"],
+  },
+  {
+    name: "kit-hubspot/migration (lazy table)",
+    entry: "packages/kit-hubspot/dist/migration.js",
+    target: "bun",
+    maxGzipBytes: 12_000,
+  },
+  {
+    name: "kit-hubspot/cli (check command)",
+    entry: "packages/kit-hubspot/dist/cli.js",
+    target: "bun",
+    maxGzipBytes: 13_500,
   },
   {
     name: "skills (th-skills CLI)",
