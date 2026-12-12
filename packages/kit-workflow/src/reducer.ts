@@ -8,6 +8,7 @@ import type {
   WorkflowEvent,
   WorkflowState,
 } from "./types.ts";
+import { isWork } from "./types.ts";
 
 // The state machine. The state of a run is `reduceEvents(workflow, log)` and nothing else: no column, no cache that can drift.
 // `applyEvent` is pure and throws `InvariantError` (or `ApprovalRequiredError`) for any event that would break a rule, so the
@@ -25,6 +26,17 @@ function withoutKeys<T>(record: Record<string, T>, keys: readonly string[]): Rec
   const copy = { ...record };
   for (const key of keys) delete copy[key];
   return copy;
+}
+
+/** Moves a run that goes on to `stage`: past the last declared one it is done. */
+function enter<Input>(
+  workflow: Workflow<Input>,
+  next: WorkflowState<Input>,
+  stage: string,
+): WorkflowState<Input> {
+  next.currentStage = stage;
+  if (workflow.stage(stage).kind === "terminal") next.status = "done";
+  return next;
 }
 
 /** Applies one event to a state (null before the run starts). Pure; never mutates its inputs. */
@@ -161,12 +173,20 @@ export function applyEvent<Input>(
       if (declared.kind === "gate" || declared.kind === "terminal")
         throw new InvariantError(`Stage "${event.stage}" is not completed by an execution output.`);
       requireApproval(event.stage);
-      const { skippedTo } = event;
-      if (skippedTo !== undefined && (declared.kind !== "agent" || declared.skip?.to !== skippedTo))
-        throw new InvariantError(`Stage "${event.stage}" declares no skip to "${skippedTo}".`);
-      const upcoming = skippedTo ?? workflow.next(event.stage);
+      const from = workflow.indexOf(event.stage);
+      const upcoming = event.skippedTo ?? workflow.next(event.stage);
       if (!upcoming) throw new InvariantError("There is no next stage.");
-      next.outputs = { ...state.outputs, [event.stage]: event.output };
+      // The log is followed even after the declared skip changes: any forward jump to a stage that does work replays.
+      const to = workflow.indexOf(upcoming);
+      if (event.skippedTo !== undefined && !(to > from && isWork(workflow.stage(upcoming).kind)))
+        throw new InvariantError(`Stage "${event.stage}" cannot skip to "${upcoming}".`);
+      // What was jumped over no longer stands, so nothing of an earlier pass passes for this one's. An action that ran stays.
+      const jumped = workflow.stages
+        .slice(from + 1, to)
+        .flatMap((stage) => (stage.kind === "action" ? [] : [stage.name]));
+      next.outputs = withoutKeys({ ...state.outputs, [event.stage]: event.output }, jumped);
+      next.approvals = withoutKeys(state.approvals, jumped);
+      next.approved = withoutKeys(state.approved, jumped);
       next.attempts = { ...state.attempts, [event.stage]: 0 };
       next.lastViolations = [];
       next.actionResults = withoutKeys(state.actionResults, [event.stage]);
@@ -175,9 +195,7 @@ export function applyEvent<Input>(
       next.answers = withoutKeys(state.answers, [event.stage]);
       if (declared.kind === "agent")
         next.context = state.context.filter((entry) => entry.seq > state.stageStartSeq);
-      next.currentStage = upcoming;
-      if (workflow.stage(upcoming).kind === "terminal") next.status = "done";
-      return next;
+      return enter(workflow, next, upcoming);
     }
 
     case "gate_opened": {
@@ -262,8 +280,7 @@ export function applyEvent<Input>(
         };
         next.approved =
           approved === undefined ? state.approved : { ...state.approved, [event.gate]: approved };
-        next.currentStage = workflow.next(event.gate) as string;
-        return next;
+        return enter(workflow, next, workflow.next(event.gate) as string);
       }
       const text =
         "goto" in transition && transition.feedback === "comment"

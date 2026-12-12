@@ -53,7 +53,7 @@ await engine.decide("r1", "review", { decision: "approve", decidedBy: "ana" });
 
 ## Skipping ahead
 
-An agent stage may declare one forward jump: `skip: { to, when: (output, state) => boolean }`. When `when` says so as the stage completes, the run continues at `to` (a later agent or check stage) and the stages in between do not run. The declaration refuses a jump over the gate of an action that would still run, or over work a later gate reviews. The jump is written in the log (`stage_completed.skippedTo`): replay follows the log and never asks `when` again, and a log without it runs every stage in order.
+An agent stage may declare one forward jump: `skip: { to, when: (output, state) => boolean }`. When `when` returns `true` as the stage completes, the run continues at `to` (a later agent or check stage) and the stages in between do not run. `when` is synchronous and reads the checked output before `enrich`; a throw or a non-boolean sends the run to a person without another model call. The declaration refuses a gate or action in between that does not depend on a stage in between (a gate without `reviews` included), anything outside that depends on one, and a rework or reopen into the middle (the first jumped stage is fine). Check stages in between do not run. A jump clears outputs and approvals an earlier pass left in the jumped stages; an action that ran stays. The jump is written in the log (`stage_completed.skippedTo`): replay follows the log, even after the declared skip changes, and never asks `when` again; a log without it runs every stage in order.
 
 ## Typed requests and decisions
 
@@ -69,7 +69,7 @@ With `outcomes`, the agent answers `{ outcome: "resolved", output }`, `{ outcome
 
 ## Rules the engine guarantees (the conformance suite proves them)
 
-- **Fixed order.** No model chooses, skips or reorders a stage. The only jumps back are the ones declared in gates (`goto`) and signals (`reopen`, `invalidate`), and only backwards.
+- **Fixed order.** No model chooses or reorders a stage; the one jump forward is a declared `skip`. The only jumps back are the ones declared in gates (`goto`) and signals (`reopen`, `invalidate`), and only backwards.
 - **Action only with approval.** Two layers: the reducer refuses `stage_started`, `action_executed` and `stage_completed` of an action without the approval of the `requires` gate (`ApprovalRequiredError`), and the executor rereads the log and checks again (`engine.executeAction`). The action runs once per approval: the result goes to the log before the stage completes, and resuming reuses it.
 - **Isolated input package.** `build` assembles, `schema` checks (a field outside the list fails the attempt with `input_error`, before calling the model) and the model receives only the result of `parse`.
 - **A gate pauses at no cost** and resuming comes from the log, in any process.
@@ -155,6 +155,7 @@ Errors tell you the fix and carry a stable `code` (`approval_required`, `gate_no
 - `type GateTransition`: What a gate does with a decision.
 - `type InterventionCause`
 - `class InvariantError extends WorkflowError`: An event sequence that would break the state machine (a skipped or reordered stage, a wrong attempt number, ...).
+- `const isWork`: A stage that produces work, so a run can be sent back or forward to it.
 - `function messagePreviewGate<Input`: A gate that previews a text: approve sends it as shown, edit replaces it, request_changes sends the run back with the instruction, reject discards.
 - `interface MessagePreviewRequest`: (a) A text that will go out as shown: the person can edit it and send it.
 - `class NotResumableError extends WorkflowError`

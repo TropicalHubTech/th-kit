@@ -286,8 +286,9 @@ export interface AgentStageSpec<I = any, O = any, Input = any> {
     context: StageContext<Input>,
   ) => Promise<{ output: unknown; action?: { action: string; result: Record<string, unknown> } }>;
   /**
-   * A forward jump declared in advance: when `when` says so as the stage completes, the run continues at `to` and the stages in
-   * between do not run. `to` is a later agent or check stage, and no action left to run may require a gate that was jumped over.
+   * A forward jump declared in advance: when `when` answers `true` as the stage completes, the run continues at `to` (a later
+   * agent or check stage) and the stages in between do not run. `defineWorkflow` refuses a jump over a gate or action that guards
+   * anything not jumped, and a way back into the middle of it. `when` is synchronous and reads the checked output BEFORE `enrich`.
    * The answer is written in the log (`stage_completed.skippedTo`), so replay never asks again.
    */
   skip?: { to: string; when: (output: O, state: WorkflowState<Input>) => boolean };
@@ -413,6 +414,8 @@ export interface Workflow<Input = any> {
 }
 
 export const DONE = "done";
+/** A stage that produces work, so a run can be sent back or forward to it. */
+export const isWork = (kind: string | undefined): boolean => kind === "agent" || kind === "check";
 
 // ---- engine dependencies ----
 

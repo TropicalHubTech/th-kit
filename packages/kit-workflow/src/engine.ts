@@ -544,6 +544,24 @@ export function createWorkflowEngine<Input = unknown>(
         violations,
       });
 
+    // Asked before `enrich`: it reads the output the model gave, and when it fails there is no side effect to lose.
+    let skippedTo: string | undefined;
+    if (spec.skip)
+      try {
+        const jumps: unknown = spec.skip.when(output, current);
+        if (typeof jumps !== "boolean") throw new Error("it must return a boolean");
+        if (jumps) skippedTo = spec.skip.to;
+      } catch (error) {
+        // Another attempt would pay for the model again and fail the same way: a person looks.
+        return failStage(current, {
+          stage,
+          attempt,
+          kind: "action_error",
+          reason: `skip.when failed: ${messageOf(error)}`,
+          forceIntervention: true,
+        });
+      }
+
     const payloads: EventPayload[] = [];
     if (spec.enrich) {
       try {
@@ -559,17 +577,11 @@ export function createWorkflowEngine<Input = unknown>(
         });
       }
     }
-    let skip: typeof spec.skip;
-    try {
-      skip = spec.skip?.when(output, current) ? spec.skip : undefined;
-    } catch (error) {
-      return failStage(current, { stage, attempt, kind: "action_error", reason: messageOf(error) });
-    }
     payloads.push({
       type: "stage_completed",
       stage,
       output,
-      ...(skip ? { skippedTo: skip.to } : {}),
+      ...(skippedTo !== undefined ? { skippedTo } : {}),
     });
     return commit(current, state.runId, payloads);
   }

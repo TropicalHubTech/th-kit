@@ -5,6 +5,7 @@ import {
   applyEvent,
   createWorkflowEngine,
   criticalActionDecisionSpec,
+  criticalActionGate,
   defineWorkflow,
   gateStage,
   InvariantError,
@@ -14,7 +15,7 @@ import {
   VersionChangeNotAllowedError,
   WorkflowDeclarationError,
 } from "./index.ts";
-import { createFakeProvider } from "@tropicalhub/kit-ai";
+import { createFakeProvider, createPricing } from "@tropicalhub/kit-ai";
 import {
   createMemoryEventStore,
   runEventStoreConformance,
@@ -548,7 +549,7 @@ describe("an agent stage can skip forward, by a jump declared in advance and wri
     expect((await later.getView("r1")).state.currentStage).toBe("patch_gate");
   });
 
-  test("a logged jump the workflow does not declare is refused", async () => {
+  test("a logged jump backwards, to an action or to a gate is refused", async () => {
     const { engine, store } = engineFor(true);
     await engine.start({ runId: "r1", input: {} });
     const [started, running, , completed] = await store.load("r1");
@@ -558,6 +559,7 @@ describe("an agent stage can skip forward, by a jump declared in advance and wri
     for (const forged of [
       { ...completed!, seq: 3, skippedTo: "publish" },
       { ...completed!, seq: 3, skippedTo: "reply_gate" },
+      { ...completed!, seq: 3, skippedTo: "triage" },
     ])
       expect(() => applyEvent(flow, state, forged as never)).toThrow(InvariantError);
   });
@@ -609,4 +611,339 @@ describe("an agent stage can skip forward, by a jump declared in advance and wri
       declare("reply", [step("patch"), step("reply"), approveOnly("reply_gate", "patch")]),
     ).toThrow(/review/);
   });
+
+  test("the declaration refuses a jump over a gate or action that guards work which is not skipped", () => {
+    const refused = (...stages: Parameters<typeof defineWorkflow>[0]["stages"]) =>
+      expect(() => defineWorkflow({ key: "w", stages })).toThrow(/requires or reviews/);
+    const end = step("end");
+    // The review of the very output the jump is decided from, or of earlier work.
+    refused(skipping("reply"), approveOnly("triage_gate", "triage"), step("reply"), end);
+    refused(
+      step("draft"),
+      skipping("reply"),
+      approveOnly("draft_gate", "draft"),
+      step("reply"),
+      end,
+    );
+    // A gate that names no work guards the run itself.
+    refused(skipping("reply"), step("patch"), approveOnly("sign_off"), step("reply"), end);
+    refused(
+      skipping("reply"),
+      criticalActionGate({
+        name: "critical",
+        build: () => ({}) as never,
+        onReject: { discard: true },
+        onNotRecommended: { discard: true },
+      }),
+      step("reply"),
+      end,
+    );
+    // An action already approved by a person is not the model's to call off.
+    refused(
+      step("draft"),
+      approveOnly("draft_gate", "draft"),
+      skipping("reply"),
+      publish("draft_gate"),
+      step("reply"),
+      end,
+    );
+  });
+
+  const reworkable = (to: string) =>
+    gateStage({
+      name: "reply_gate",
+      reviews: "reply",
+      decisions: {
+        approve: { to: "continue" },
+        redo: { goto: to, clear: [to, "reply"] },
+      },
+    });
+
+  test("the declaration refuses a way back into the middle of the jumped stages", () => {
+    const stages = (backTo: string) => [
+      skipping("reply"),
+      step("patch"),
+      approveOnly("patch_gate", "patch"),
+      step("verify"),
+      publish("patch_gate"),
+      step("reply"),
+      reworkable(backTo),
+    ];
+    expect(() => defineWorkflow({ key: "w", stages: stages("verify") })).toThrow(/halfway/);
+    expect(() =>
+      defineWorkflow({
+        key: "w",
+        stages: stages("patch"),
+        signals: { again: { payload: passthrough, rules: [{ effects: [{ reopen: "verify" }] }] } },
+      }),
+    ).toThrow(/halfway/);
+    // The first jumped stage, the stage that jumps and the target are all whole entries.
+    for (const to of ["patch", "triage", "reply"])
+      expect(() => defineWorkflow({ key: "w", stages: stages(to) })).not.toThrow();
+    // A gate between the two only runs when the stages before it did, so it may send back among them.
+    expect(() =>
+      defineWorkflow({
+        key: "w",
+        stages: [
+          skipping("reply"),
+          step("patch"),
+          step("verify"),
+          gateStage({
+            name: "verify_gate",
+            reviews: "verify",
+            decisions: { approve: { to: "continue" }, redo: { goto: "verify" } },
+          }),
+          step("reply"),
+        ],
+      }),
+    ).not.toThrow();
+  });
+
+  test("after a jump, a way back into the first jumped stage runs gates and action as declared", async () => {
+    let published = 0;
+    const workflow = defineWorkflow({
+      key: "w",
+      stages: [
+        skipping("reply"),
+        step("patch"),
+        approveOnly("patch_gate", "patch"),
+        actionStage({
+          name: "publish",
+          requires: "patch_gate",
+          perform: async () => ({ action: "publish", result: { n: ++published } }),
+        }),
+        step("reply"),
+        reworkable("patch"),
+        step("end"),
+      ],
+    });
+    const { engine } = engineFor(true, workflow);
+    await engine.start({ runId: "r1", input: {} });
+
+    const atPatch = await engine.decide("r1", "reply_gate", { decision: "redo", decidedBy: "ana" });
+    expect(atPatch.currentStage).toBe("patch_gate");
+    await engine.decide("r1", "patch_gate", { decision: "approve", decidedBy: "ana" });
+    expect(published).toBe(1);
+    const done = await engine.decide("r1", "reply_gate", { decision: "approve", decidedBy: "ana" });
+    expect(done.status).toBe("done");
+    expect(published).toBe(1);
+  });
+
+  const withTriage = (extra: Partial<Parameters<typeof agentStage>[0]>) =>
+    defineWorkflow({
+      key: "w",
+      stages: [
+        agentStage({
+          name: "triage",
+          system: "Work.",
+          input: { schema: (value) => value, build: () => ({}) },
+          output: { schema: passthrough },
+          ...extra,
+        }),
+        step("patch"),
+        step("reply"),
+      ],
+    });
+
+  test("the condition reads the output the model gave, before enrich rewrites it", async () => {
+    const workflow = withTriage({
+      enrich: async (output) => ({ output: { wrapped: output } }),
+      skip: { to: "reply", when: (output) => (output as { isQuick?: boolean }).isQuick === true },
+    });
+    const { engine, store } = engineFor(true, workflow);
+    const state = await engine.start({ runId: "r1", input: {} });
+
+    expect(await stagesOf(store)).toEqual(["triage", "reply"]);
+    expect(state.outputs.triage).toEqual({ wrapped: { isQuick: true } });
+  });
+
+  test("a condition that fails leaves no side effect behind and pays for one call only", async () => {
+    for (const when of [
+      () => {
+        throw new Error("no rules");
+      },
+      // A promise is truthy: taken as an answer it would jump whatever it resolves to.
+      (async () => false) as unknown as () => boolean,
+      // A condition that forgot to answer must not read as "no".
+      (() => undefined) as unknown as () => boolean,
+    ]) {
+      let enriched = 0;
+      const workflow = withTriage({
+        enrich: async (output) => {
+          enriched += 1;
+          return { output, action: { action: "open_pr", result: {} } };
+        },
+        skip: { to: "reply", when },
+      });
+      const { engine, store } = engineFor(true, workflow);
+      const state = await engine.start({ runId: "r1", input: {} });
+
+      expect(state.status).toBe("needs_intervention");
+      expect(state.currentStage).toBe("triage");
+      expect(enriched).toBe(0);
+      expect(state.cost.calls).toBe(1);
+      expect(await stagesOf(store)).toEqual(["triage"]);
+    }
+  });
+
+  test("a recorded jump keeps replaying after the declaration drops or retargets it", async () => {
+    const stages = (skip?: { to: string; when: () => boolean }) => [
+      agentStage({
+        name: "triage",
+        system: "Work.",
+        input: { schema: (value) => value, build: () => ({}) },
+        output: { schema: passthrough },
+        ...(skip ? { skip } : {}),
+      }),
+      step("patch"),
+      step("reply"),
+      approveOnly("reply_gate", "reply"),
+      step("end"),
+    ];
+    const { engine, store } = engineFor(
+      true,
+      defineWorkflow({ key: "w", stages: stages({ to: "reply", when: () => true }) }),
+    );
+    await engine.start({ runId: "r1", input: {} });
+    await engine.decide("r1", "reply_gate", { decision: "approve", decidedBy: "ana" });
+
+    for (const skip of [undefined, { to: "end", when: () => true }]) {
+      const later = createWorkflowEngine({
+        workflow: defineWorkflow({ key: "w", stages: stages(skip) }),
+        store,
+        provider: createFakeProvider({ respond: () => ({}) }),
+      });
+      expect((await later.getView("r1")).state.status).toBe("done");
+      expect((await later.listRuns()).map((run) => run.status)).toEqual(["done"]);
+    }
+  });
+
+  test("a jump clears what an earlier pass left in the jumped stages, and keeps what an action did", async () => {
+    let pass = 0;
+    const workflow = defineWorkflow({
+      key: "w",
+      stages: [
+        agentStage({
+          name: "triage",
+          system: "Work.",
+          input: { schema: (value) => value, build: () => ({}) },
+          output: { schema: passthrough },
+          skip: { to: "reply", when: () => ++pass > 1 },
+        }),
+        step("patch"),
+        approveOnly("patch_gate", "patch"),
+        publish("patch_gate"),
+        step("reply"),
+        gateStage({
+          name: "reply_gate",
+          reviews: "reply",
+          decisions: {
+            approve: { to: "continue" },
+            again: { goto: "triage", clear: ["triage", "reply"] },
+          },
+        }),
+      ],
+    });
+    const { engine } = engineFor(true, workflow);
+    await engine.start({ runId: "r1", input: {} });
+    await engine.decide("r1", "patch_gate", { decision: "approve", decidedBy: "ana" });
+    const state = await engine.decide("r1", "reply_gate", { decision: "again", decidedBy: "ana" });
+
+    expect(state.currentStage).toBe("reply_gate");
+    expect(Object.keys(state.outputs).sort()).toEqual(["publish", "reply", "triage"]);
+    expect(state.approvals).toEqual({});
+    expect(state.approved).toEqual({});
+  });
+
+  test("a run stuck at the target resumes there", async () => {
+    let fails = true;
+    const workflow = defineWorkflow({
+      key: "w",
+      stages: [
+        skipping("reply"),
+        step("patch"),
+        agentStage({
+          name: "reply",
+          system: "Work.",
+          input: { schema: (value) => value, build: () => ({}) },
+          output: { schema: passthrough },
+          checks: () => (fails ? [{ rule: "x", detail: "x" }] : []),
+        }),
+        approveOnly("reply_gate", "reply"),
+      ],
+    });
+    const { engine, store } = engineFor(true, workflow);
+    const stuck = await engine.start({ runId: "r1", input: {} });
+    expect([stuck.status, stuck.currentStage]).toEqual(["needs_intervention", "reply"]);
+    fails = false;
+    const resumed = await engine.resume("r1", { by: "ana" });
+
+    expect(resumed.currentStage).toBe("reply_gate");
+    expect(await stagesOf(store)).not.toContain("patch");
+  });
+
+  test("a stage that asked a question first still jumps once it answers", async () => {
+    let calls = 0;
+    const workflow = withTriage({
+      outcomes: { needsDecision: criticalActionDecisionSpec() },
+      skip: { to: "reply", when: (output) => (output as { isQuick?: boolean }).isQuick === true },
+    });
+    const store = createMemoryEventStore();
+    const engine = createWorkflowEngine({
+      workflow,
+      store,
+      provider: createFakeProvider({
+        respond: () =>
+          calls++ === 0
+            ? {
+                outcome: "needs_decision",
+                request: {
+                  kind: "critical_action",
+                  whatItDoes: "a",
+                  impact: "b",
+                  rationale: "c",
+                  recommendation: { verdict: "approve", reason: "r" },
+                },
+              }
+            : { outcome: "resolved", output: { isQuick: true } },
+      }),
+    });
+    const asked = await engine.start({ runId: "r1", input: {} });
+    expect(asked.status).toBe("waiting_decision");
+    await engine.answer("r1", { decision: "approve", decidedBy: "ana" });
+
+    expect(await stagesOf(store)).toEqual(["triage", "triage", "reply"]);
+  });
+
+  test("a budget pause at the target resumes without going back over the jump", async () => {
+    const store = createMemoryEventStore();
+    const engine = createWorkflowEngine({
+      workflow: withTriage({ model: "paid", skip: { to: "reply", when: () => true } }),
+      store,
+      provider: createFakeProvider({ respond: () => ({}) }),
+      pricing: createPricing(),
+      policy: () => ({ maxStageAttempts: 3, budgets: { runUsdMicros: 1 } }),
+    });
+    const paused = await engine.start({ runId: "r1", input: {} });
+    expect([paused.status, paused.currentStage]).toEqual(["paused_budget", "reply"]);
+    const done = await engine.resume("r1", { by: "ana", extraBudgetUsdMicros: 1_000_000_000 });
+
+    expect(done.status).toBe("done");
+    expect(await stagesOf(store)).toEqual(["triage", "reply"]);
+  });
+});
+
+test("a workflow that ends in a gate is done when the gate approves", async () => {
+  const workflow = defineWorkflow({ key: "w", stages: [agent, gate] });
+  const store = createMemoryEventStore();
+  const engine = createWorkflowEngine({
+    workflow,
+    store,
+    provider: createFakeProvider({ respond: () => ({}) }),
+  });
+  await engine.start({ runId: "r1", input: {} });
+  const state = await engine.decide("r1", "review", { decision: "approve", decidedBy: "ana" });
+
+  expect(state.status).toBe("done");
+  expect((await engine.getView("r1")).state.status).toBe("done");
 });

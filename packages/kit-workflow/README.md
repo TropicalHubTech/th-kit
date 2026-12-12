@@ -17,7 +17,7 @@
 ## ✨ Why
 
 - 🧾 **Declarative.** A workflow is one `defineWorkflow` call with stages in a fixed order: `agent`, `action`, `gate` and `check`. Another workflow is another declaration, and nothing in the kit gets edited.
-- 🔢 **Order is data.** The code decides the next stage. No model picks, skips or reorders one; the only way back is a rework path you declared.
+- 🔢 **Order is data.** The code decides the next stage. No model picks or reorders one, and it can only jump forward where you declared a `skip`; the only way back is a rework path you declared.
 - 🗃️ **State is a replay.** A run is an append-only event log, and its state is always `reduceEvents(workflow, log)`. Restart the process and the run continues exactly where it stopped.
 - 🙋 **Human gates with typed requests.** A gate pauses at no cost, shows the person a typed request (a message preview, a choice between options, a critical action) and records a typed decision.
 - 🧭 **The recommendation rule.** With `requireRecommendation`, a request whose author does not recommend approving never reaches a person: the run takes a declared way out and the reason goes to the log.
@@ -40,7 +40,7 @@ A step starts <!-- bench:workflow.wake.wakeP50Ms -->4.9 ms (p50) after the run i
 | Engine overhead per step, in-memory store: check / mixed agent | <!-- bench:workflow.engine.memory.checksStepMicros -->31.4 µs / <!-- bench:workflow.engine.memory.agentsStepMicros -->44.1 µs                                                                              |
 | Same step on the Postgres store                                | <!-- bench:workflow.engine.postgres.checksStepMs -->2.4 ms (mostly the commits)                                                                                                                            |
 | Memory per run paused at a gate (in-memory store)              | <!-- bench:workflow.memory.bytesPerPausedRun -->1,130 bytes                                                                                                                                                |
-| Size, core / `/postgres` / `/queue` (gzip)                     | <!-- bench:size.sizes.kit-workflow.gzipBytes /1000 -->12.3 KB / <!-- bench:size.sizes.kit-workflow/postgres.gzipBytes /1000 -->1.0 KB / <!-- bench:size.sizes.kit-workflow/queue.gzipBytes /1000 -->1.0 KB |
+| Size, core / `/postgres` / `/queue` (gzip)                     | <!-- bench:size.sizes.kit-workflow.gzipBytes /1000 -->12.6 KB / <!-- bench:size.sizes.kit-workflow/postgres.gzipBytes /1000 -->1.0 KB / <!-- bench:size.sizes.kit-workflow/queue.gzipBytes /1000 -->1.0 KB |
 
 The model is a fake that answers instantly: these are the engine's own costs. A run whose worker is killed resumes about one lease later, because the lease has to expire first. Sibling kit packages are not counted in the sizes.
 
@@ -177,7 +177,7 @@ Stages run in the order you declare them. The engine writes only validated event
 | `gateStage`   | A pause for a person. Its `decisions` map a decision name to `to: "continue"`, `goto` (a rework path, going back only) or `discard`.                              |
 | `actionStage` | The one external write. It `requires` a gate, runs at most once per approval and logs its result before completing.                                               |
 
-An agent stage may declare one forward jump, for work the run turns out not to need: `skip: { to: "reply", when: (output, state) => output.isQuick }`. `to` is a later agent or check stage; the stages in between do not run, and `defineWorkflow` refuses a jump over the gate of an action that would still run, or over work a later gate reviews. The answer is written in the log (`stage_completed.skippedTo`), so replay follows the log and never asks `when` again.
+An agent stage may declare one forward jump, for work the run turns out not to need: `skip: { to: "reply", when: (output, state) => output.isQuick }`. `to` is a later agent or check stage; the stages in between do not run. `when` is synchronous, returns a boolean and reads the checked output of the model before `enrich`; anything else (a promise, a throw) sends the run to a person. `defineWorkflow` refuses whatever the model may not jump over: a gate or action in between must depend on a stage in between (so a gate without `reviews` cannot be there), nothing outside may depend on one, and a rework or reopen may not enter halfway (the first jumped stage is fine). Check stages in between simply do not run: put one that must always run outside. A jump clears outputs and approvals an earlier pass left in the jumped stages (an action that ran stays). The jump is written in the log (`stage_completed.skippedTo`): replay follows it, even after the declaration changes, and never asks `when` again.
 
 The model sees only what the stage's `input.build` returns, validated by `input.schema`. A field outside the schema fails the attempt before the model is called, so a run's other data (other customers, other stages) cannot leak into a prompt.
 
@@ -378,19 +378,19 @@ runWorkflowConformance("my store", async () => ({ store: createMemoryEventStore(
 
 ## 🛡️ What the engine guarantees
 
-| Guarantee             | How it holds                                                                                                                            |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Fixed order           | No model chooses, skips or reorders a stage. The only way back is a declared `goto` (gates) or `reopen` / `invalidate` (signals).       |
-| Action after approval | The reducer refuses an action without its gate's approval (`ApprovalRequiredError`), and the executor rereads the log and checks again. |
-| Action runs once      | Its result is in the log before the stage completes, and a resume reuses it.                                                            |
-| Isolated input        | The model gets only the parsed output of the stage's `input.build`.                                                                     |
-| Free pause            | A gate holds no process, job or timer. Any process resumes from the log.                                                                |
-| Bounded cost          | Integer micro-dollars, checked before every call; an over-limit run stops in `paused_budget`.                                           |
-| Bounded retries       | `maxStageAttempts` and `maxReworkRounds` end in a person, never in a loop.                                                              |
-| Idempotent signals    | The same `name` and `key` count once, with or without a race.                                                                           |
-| Safe ownership        | `expectedOwner` makes a claim race-safe (`OwnerConflictError`).                                                                         |
-| Pinned version        | A run keeps its `version` until an explicit, logged `changeVersion` on a paused run.                                                    |
-| Immutable log         | One statement per append, optimistic concurrency, and database triggers against UPDATE, DELETE and TRUNCATE.                            |
+| Guarantee             | How it holds                                                                                                                                                          |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fixed order           | No model chooses or reorders a stage; the one jump forward is a declared `skip`. The only way back is a declared `goto` (gates) or `reopen` / `invalidate` (signals). |
+| Action after approval | The reducer refuses an action without its gate's approval (`ApprovalRequiredError`), and the executor rereads the log and checks again.                               |
+| Action runs once      | Its result is in the log before the stage completes, and a resume reuses it.                                                                                          |
+| Isolated input        | The model gets only the parsed output of the stage's `input.build`.                                                                                                   |
+| Free pause            | A gate holds no process, job or timer. Any process resumes from the log.                                                                                              |
+| Bounded cost          | Integer micro-dollars, checked before every call; an over-limit run stops in `paused_budget`.                                                                         |
+| Bounded retries       | `maxStageAttempts` and `maxReworkRounds` end in a person, never in a loop.                                                                                            |
+| Idempotent signals    | The same `name` and `key` count once, with or without a race.                                                                                                         |
+| Safe ownership        | `expectedOwner` makes a claim race-safe (`OwnerConflictError`).                                                                                                       |
+| Pinned version        | A run keeps its `version` until an explicit, logged `changeVersion` on a paused run.                                                                                  |
+| Immutable log         | One statement per append, optimistic concurrency, and database triggers against UPDATE, DELETE and TRUNCATE.                                                          |
 
 Errors tell you the fix and carry a stable `code` (`approval_required`, `gate_not_open`, `decision_not_allowed`, `decision_invalid`, `budget_still_exceeded`, `concurrency_conflict`, `owner_conflict`, `unknown_signal`, and more).
 

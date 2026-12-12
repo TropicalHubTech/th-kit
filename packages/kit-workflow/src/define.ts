@@ -2,6 +2,7 @@ import { WorkflowDeclarationError } from "./errors.ts";
 import {
   DEFAULT_POLICY,
   DONE,
+  isWork,
   parseWith,
   type ActionStageSpec,
   type AgentStageSpec,
@@ -82,6 +83,9 @@ export function defineWorkflow<Input = unknown>(
     return found;
   };
 
+  // Where the gates and signals send a run back to, and from which position (-1: from anywhere).
+  const returns: Array<[source: number, target: number]> = [];
+
   stages.forEach((stage, position) => {
     const owner = `stage "${stage.name}"`;
     switch (stage.kind) {
@@ -98,31 +102,11 @@ export function defineWorkflow<Input = unknown>(
         if (stage.skip) {
           const { to, when } = stage.skip;
           const target = at(to, `${owner} skip`);
-          const kind = stages[target]?.kind;
-          if (
-            typeof when !== "function" ||
-            target <= position + 1 ||
-            !/agent|check/.test(kind ?? "")
-          )
+          if (typeof when !== "function" || target <= position + 1 || !isWork(stages[target]?.kind))
             fail(
               `${owner} skips to "${to}"`,
               "A skip needs `when` and jumps forward, over at least one stage, to an agent or check stage.",
             );
-          // Positions strictly between the two are the stages that do not run.
-          for (const later of stages.slice(target)) {
-            const needed =
-              later.kind === "action"
-                ? later.requires
-                : later.kind === "gate"
-                  ? later.reviews
-                  : undefined;
-            const index = needed === undefined ? -1 : at(needed, owner);
-            if (index > position && index < target)
-              fail(
-                `${owner} skips "${needed}", which "${later.name}" requires or reviews`,
-                "A skip never passes over the gate of an action left to run, nor over work a gate reviews.",
-              );
-          }
         }
         if (stage.outcomes?.needsDecision) {
           const asks = stage.outcomes.needsDecision;
@@ -160,17 +144,17 @@ export function defineWorkflow<Input = unknown>(
           transition: Extract<GateTransition, { goto: string }>,
         ): void => {
           const target = at(transition.goto, `${owner} ${label}`);
-          const targetKind = stages[target]?.kind;
-          if (target >= position || (targetKind !== "agent" && targetKind !== "check"))
+          if (target >= position || !isWork(stages[target]?.kind))
             fail(
               `${owner} ${label} goes back to "${transition.goto}"`,
               "A rework goes back to an earlier agent or check stage.",
             );
+          returns.push([position, target]);
           const cleared =
             transition.clear ?? stages.slice(target, position).map((candidate) => candidate.name);
           for (const name of cleared) {
-            const index = at(name, `${owner} ${label} clear`);
-            if (index >= position || stages[index]?.kind === "action")
+            const found = at(name, `${owner} ${label} clear`);
+            if (found >= position || stages[found]?.kind === "action")
               fail(
                 `${owner} ${label} would clear "${name}"`,
                 "A rework cannot clear an action that already ran: go back to a stage after it, or list `clear` explicitly without actions.",
@@ -223,8 +207,9 @@ export function defineWorkflow<Input = unknown>(
     for (const rule of spec.rules)
       for (const effect of rule.effects) {
         if ("reopen" in effect) {
-          const target = stages[at(effect.reopen, `signal "${name}"`)]?.kind;
-          if (target !== "agent" && target !== "check")
+          const target = at(effect.reopen, `signal "${name}"`);
+          returns.push([-1, target]);
+          if (!isWork(stages[target]?.kind))
             fail(
               `signal "${name}" reopens "${effect.reopen}"`,
               "A signal can reopen only an agent or check stage.",
@@ -240,6 +225,31 @@ export function defineWorkflow<Input = unknown>(
           );
       }
   }
+
+  // Judged last, with every way back known. What a skip passes over must leave nothing behind that is still needed.
+  stages.forEach((stage, from) => {
+    if (stage.kind !== "agent" || !stage.skip) return;
+    const to = at(stage.skip.to, "skip");
+    const isJumped = (position: number) => position > from && position < to;
+    const owner = `stage "${stage.name}" skips to "${stage.skip.to}"`;
+    stages.forEach((other, position) => {
+      if (other.kind !== "gate" && other.kind !== "action") return;
+      const needs = other.kind === "gate" ? other.reviews : other.requires;
+      // In between, a gate or action depends on a jumped stage; anywhere else, on none of them.
+      if (isJumped(position) !== (needs !== undefined && isJumped(at(needs, owner))))
+        fail(
+          `${owner}, past what "${other.name}" requires or reviews`,
+          "Gates and actions in between depend on stages in between (a gate needs `reviews`), others on none.",
+        );
+    });
+    // Gates in between only run when the stages before them did, so their ways back are whole.
+    for (const [source, target] of returns)
+      if (!isJumped(source) && isJumped(target) && target > from + 1)
+        fail(
+          `${owner}, yet a rework or reopen enters halfway, at "${stages[target]?.name}"`,
+          "Go back to the first jumped stage, or outside the jump.",
+        );
+  });
 
   const inputSchema = declaration.input;
   return {
