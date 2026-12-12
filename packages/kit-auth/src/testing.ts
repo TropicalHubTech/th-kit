@@ -1318,7 +1318,7 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
             methods: {
               password: {
                 storage: directory.passwords,
-                hashing: { concurrency: 1, maxWaiting: 10, maxPerSite: 2, maxWaitMs: 2_000 },
+                hashing: { concurrency: 1, maxWaiting: 10, maxPerSite: 2, maxWaitMs: 8_000 },
                 hasher: {
                   hash: (password) => fake.hash(password),
                   verify: async (password, hash) => {
@@ -1347,7 +1347,8 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
           held = true;
           const burst = [0, 1, 2].map(inSite);
           await Bun.sleep(100);
-          expect(await inSite(9)).toBe("rate_limited");
+          const atOnce = Promise.race([inSite(9), Bun.sleep(500).then(() => "waiting")]);
+          expect(await atOnce).toBe("rate_limited");
           const elsewhere = tryFrom(newIpv4(), email, password);
           await Bun.sleep(100);
           letGo();
