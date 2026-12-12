@@ -1,0 +1,64 @@
+{
+  "sizes": {
+    "kit-realtime/protocol": {
+      "gzipBytes": 1314,
+      "budgetBytes": 1450
+    },
+    "kit-realtime-client": {
+      "gzipBytes": 2075,
+      "budgetBytes": 2350
+    },
+    "kit-react": {
+      "gzipBytes": 496,
+      "budgetBytes": 700
+    },
+    "kit-tools": {
+      "gzipBytes": 1385,
+      "budgetBytes": 1550
+    },
+    "kit-ai": {
+      "gzipBytes": 8796,
+      "budgetBytes": 9400
+    },
+    "kit-mcp": {
+      "gzipBytes": 3324,
+      "budgetBytes": 3700
+    },
+    "kit-realtime": {
+      "gzipBytes": 4594,
+      "budgetBytes": 5100
+    },
+    "kit-queue": {
+      "gzipBytes": 7705,
+      "budgetBytes": 8300
+    },
+    "kit-queue/postgres": {
+      "gzipBytes": 2577,
+      "budgetBytes": 2800
+    },
+    "kit-mail": {
+      "gzipBytes": 7046,
+      "budgetBytes": 7100
+    },
+    "kit-mail/queue": {
+      "gzipBytes": 2022,
+      "budgetBytes": 2200
+    },
+    "kit-workflow": {
+      "gzipBytes": 12014,
+      "budgetBytes": 12050
+    },
+    "kit-workflow/postgres": {
+      "gzipBytes": 1001,
+      "budgetBytes": 1200
+    },
+    "kit-workflow/queue": {
+      "gzipBytes": 1012,
+      "budgetBytes": 1030
+    },
+    "skills/cli": {
+      "gzipBytes": 8595,
+      "budgetBytes": 8700
+    }
+  }
+}

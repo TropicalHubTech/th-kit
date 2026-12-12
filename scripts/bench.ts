@@ -1,6 +1,15 @@
-// `bun run bench`: measures the hub (fan-out to N sockets, p50/p99, memory per socket, before/after a per-socket loop) and the AI
-// hot paths. Runs serially: server and load generators are separate processes. Writes docs/bench-latest.json and prints tables.
-import { writeFileSync } from "node:fs";
+// `bun run bench`: measures the hub (fan-out to N sockets, p50/p99, memory per socket, before/after a per-socket loop), the AI,
+// tools and mail hot paths and the MCP endpoint. Runs serially (server and load generators are separate processes), each
+// measurement waits for a quiet machine, and the median of BENCH_REPEATS runs counts. Merges the results into
+// docs/bench-latest.json (the sections of `bench:queue`, `bench:workflow` and `bench:compare` are kept) and prints tables.
+import {
+  cleanRun,
+  describeMachine,
+  medianTree,
+  mergeBenchResults,
+  qualityLog,
+  round,
+} from "./bench/lib.ts";
 
 const SOCKETS = Number(Bun.env.BENCH_SOCKETS ?? 2_000);
 const LOADERS = Number(Bun.env.BENCH_LOADERS ?? 4);
@@ -133,7 +142,9 @@ const median = (values: number[]): number =>
   [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
 async function repeated(...args: Parameters<typeof scenario>): Promise<ScenarioResult> {
   const runs: ScenarioResult[] = [];
-  for (let run = 0; run < REPEATS; run++) runs.push(await scenario(...args));
+  for (let run = 0; run < REPEATS; run++) {
+    runs.push(await cleanRun(`hub ${args.join(" ")}`, () => scenario(...args)));
+  }
   const first = runs[0] as ScenarioResult;
   const pick = (key: keyof ScenarioResult): number =>
     median(runs.map((result) => result[key] as number));
@@ -149,7 +160,8 @@ async function repeated(...args: Parameters<typeof scenario>): Promise<ScenarioR
   };
 }
 
-const machine = `${(await Bun.$`grep -m1 "model name" /proc/cpuinfo`.text()).split(":")[1]?.trim()} (${navigator.hardwareConcurrency} threads), Bun ${Bun.version}`;
+const environment = await describeMachine();
+const machine = environment.label;
 console.log(
   `machine: ${machine}; sockets: ${SOCKETS} in ${LOADERS} load processes; median of ${REPEATS} runs`,
 );
@@ -159,11 +171,56 @@ for (const mode of ["naive", "hub"] as const) {
   results.push(await repeated(mode, SOCKETS, LOADERS, 200, 50)); // latency under a steady 50 events/s to many sockets
   results.push(await repeated(mode, SOCKETS, LOADERS, 500, 0)); // throughput: as fast as the server can publish
 }
-const ai = JSON.parse(await Bun.$`bun ${root}scripts/bench/ai.ts`.text());
 
-writeFileSync(
-  `${root}docs/bench-latest.json`,
-  JSON.stringify({ machine, sockets: SOCKETS, repeats: REPEATS, results, ai }, null, 2) + "\n",
-);
+/** Runs a script that prints one JSON object `REPEATS` times and takes the median of every number. */
+async function medianOfRuns<T>(script: string): Promise<T> {
+  const runs: T[] = [];
+  for (let run = 0; run < REPEATS; run++) {
+    runs.push(
+      await cleanRun(script, async () => {
+        return JSON.parse(await Bun.$`bun ${root}scripts/bench/${script}`.text()) as T;
+      }),
+    );
+  }
+  return medianTree(runs);
+}
+// Each part is saved as soon as it is measured, so a part that never gets a quiet machine does not throw the others away.
+const save = (sections: Record<string, unknown>) =>
+  mergeBenchResults({ machine, environment, sockets: SOCKETS, repeats: REPEATS, ...sections });
+const pick = (mode: string, sockets: number, events: number) =>
+  results.find(
+    (row) => row.mode === mode && row.sockets === sockets && row.events === events,
+  ) as ScenarioResult;
+const burst = [pick("naive", SOCKETS, 500), pick("hub", SOCKETS, 500)] as const;
+const steady = [pick("naive", SOCKETS, 200), pick("hub", SOCKETS, 200)] as const;
+const hubSummary = {
+  burstThroughputRatio: round(burst[1].deliveriesPerSecond / burst[0].deliveriesPerSecond, 1),
+  burstCpuPerEventRatio: Math.round(burst[0].ingestMicrosPerEvent / burst[1].ingestMicrosPerEvent),
+  steadyCpuPerEventRatio: Math.round(
+    steady[0].ingestMicrosPerEvent / steady[1].ingestMicrosPerEvent,
+  ),
+  naiveKilobytesPerSocket: round(burst[0].bytesPerSocket / 1000, 1),
+  hubKilobytesPerSocket: round(burst[1].bytesPerSocket / 1000, 1),
+  burstNaiveCpuMsPerEvent: round(burst[0].ingestMicrosPerEvent / 1000, 1),
+  burstHubCpuMicrosPerEvent: round(burst[1].ingestMicrosPerEvent, 1),
+};
+save({ results, hubSummary, hubQuality: [...qualityLog] });
+
+const ai = await medianOfRuns<Record<string, unknown>>("ai.ts");
+save({ ai });
+const tools = await medianOfRuns<Record<string, unknown>>("tools.ts");
+save({ tools });
+const mail = await medianOfRuns<Record<string, unknown>>("mail.ts");
+save({ mail });
+const mcpRun = await cleanRun("mcp", async () => {
+  return JSON.parse(await Bun.$`bun ${root}scripts/bench/mcp.ts`.text()) as Record<string, unknown>;
+});
+const callCpu = (name: string) =>
+  (mcpRun[name] as { serverCpuMicrosPerRequest: number }).serverCpuMicrosPerRequest;
+const mcp = {
+  ...mcpRun,
+  callVersusFloorCpuMicros: round(callCpu("callPublic") - callCpu("floor"), 1),
+};
+save({ mcp, quality: qualityLog });
 console.table(results);
-console.log(JSON.stringify(ai, null, 2));
+console.log(JSON.stringify({ ai, tools, mail, mcp, hubSummary }, null, 2));

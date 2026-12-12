@@ -22,6 +22,21 @@
 - 💥 **Fails at boot, not at the first call.** An incomplete declaration throws with the fix in the message.
 - 🪶 **Tiny and dependency free.** A small JSON-schema checker built for the subset that model gateways enforce.
 
+## ⚡ Performance
+
+Access check, input validation, execution and output validation add <!-- bench:tools.runToolOverheadMicros -->0.32 µs to a tool call.
+
+| What                                            | Measured                                                                  |
+| ----------------------------------------------- | ------------------------------------------------------------------------- |
+| Overhead of `runTool` over calling the function | <!-- bench:tools.runToolOverheadMicros -->0.32 µs                         |
+| Registry lookup plus `runTool`, one thread      | <!-- bench:tools.callsPerSecond /1000000 -->2.29 million calls per second |
+| Validate a typical input                        | <!-- bench:tools.validateInputMicros -->0.078 µs                          |
+| Size (gzip)                                     | <!-- bench:size.sizes.kit-tools.gzipBytes /1000 -->1.4 KB                 |
+
+The tool body does nothing and the schema is small (two properties); a large schema costs more.
+
+AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux; median of 3 runs on a machine checked for foreign load. Reproduce with `bun run bench` in the repository. Method and limitations: [docs/performance.md](https://github.com/TropicalHubTech/th-kit/blob/main/docs/performance.md).
+
 ## 📦 Install
 
 ```bash

@@ -30,6 +30,22 @@
 - 🧪 **Test without a database.** A fake model, an in-memory store and conformance suites for any store you write.
 - 🪶 **No third-party dependencies.** Only Bun and the sibling kit packages.
 
+## ⚡ Performance
+
+A step starts <!-- bench:workflow.wake.wakeP50Ms -->4.9 ms (p50) after the run is created, through Postgres `LISTEN/NOTIFY`, and the reducer rebuilds a 10,000-event run in <!-- bench:workflow.reducer.signals.e10000.ms -->4.9 ms.
+
+| What                                                           | Measured                                                                                                                                                                                                   |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Run created to step started, p50 / p99                         | <!-- bench:workflow.wake.wakeP50Ms -->4.9 ms / <!-- bench:workflow.wake.wakeP99Ms -->8.6 ms                                                                                                                |
+| Engine overhead per step, in-memory store: check / mixed agent | <!-- bench:workflow.engine.memory.checksStepMicros -->31.4 µs / <!-- bench:workflow.engine.memory.agentsStepMicros -->44.1 µs                                                                              |
+| Same step on the Postgres store                                | <!-- bench:workflow.engine.postgres.checksStepMs -->2.4 ms (mostly the commits)                                                                                                                            |
+| Memory per run paused at a gate (in-memory store)              | <!-- bench:workflow.memory.bytesPerPausedRun -->1,130 bytes                                                                                                                                                |
+| Size, core / `/postgres` / `/queue` (gzip)                     | <!-- bench:size.sizes.kit-workflow.gzipBytes /1000 -->12.0 KB / <!-- bench:size.sizes.kit-workflow/postgres.gzipBytes /1000 -->1.0 KB / <!-- bench:size.sizes.kit-workflow/queue.gzipBytes /1000 -->1.0 KB |
+
+The model is a fake that answers instantly: these are the engine's own costs. A run whose worker is killed resumes about one lease later, because the lease has to expire first. Sibling kit packages are not counted in the sizes.
+
+AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux; median of 3 runs on a machine checked for foreign load. Reproduce with `bun run bench:workflow` in the repository. Method and limitations: [docs/performance.md](https://github.com/TropicalHubTech/th-kit/blob/main/docs/performance.md).
+
 ## 📦 Install
 
 ```bash
@@ -375,10 +391,6 @@ runWorkflowConformance("my store", async () => ({ store: createMemoryEventStore(
 | Immutable log         | One statement per append, optimistic concurrency, and database triggers against UPDATE, DELETE and TRUNCATE.                            |
 
 Errors tell you the fix and carry a stable `code` (`approval_required`, `gate_not_open`, `decision_not_allowed`, `decision_invalid`, `budget_still_exceeded`, `concurrency_conflict`, `owner_conflict`, `unknown_signal`, and more).
-
-## 📏 Size
-
-The core is **11.4 KB gzip**, `/postgres` adds **1.0 KB** and `/queue` **0.8 KB** (measured with `bun run size` in the repository, which fails CI past a budget). Sibling kit packages are external to those numbers.
 
 ## 🤝 Pairs well with
 

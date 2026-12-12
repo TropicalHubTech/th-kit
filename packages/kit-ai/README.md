@@ -21,6 +21,21 @@
 - 🧪 **Test without a model.** A scriptable fake provider and a ready-made abuse suite prove the defenses for your own declaration.
 - 🔌 **Provider is swappable.** An OpenAI-dialect gateway over plain `fetch`, no SDK and no built-in model: you choose.
 
+## ⚡ Performance
+
+The tool loop adds <!-- bench:ai.loop.overheadPerStepMicros -->0.84 µs per tool step; a full answer, with defenses, reservation and settlement, costs <!-- bench:ai.loop.fullAnswerMicros -->6.5 µs of your CPU.
+
+| What                               | Measured                                                |
+| ---------------------------------- | ------------------------------------------------------- |
+| Overhead on a plain answer         | <!-- bench:ai.loop.plainAnswerOverheadMicros -->0.48 µs |
+| Overhead per tool step             | <!-- bench:ai.loop.overheadPerStepMicros -->0.84 µs     |
+| Full `answer` call (memory ledger) | <!-- bench:ai.loop.fullAnswerMicros -->6.5 µs           |
+| Size (gzip)                        | <!-- bench:size.sizes.kit-ai.gzipBytes /1000 -->8.8 KB  |
+
+The provider and the ledger are stubs: a model call takes hundreds of milliseconds and a real ledger adds its database round trips.
+
+AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux; median of 3 runs on a machine checked for foreign load. Reproduce with `bun run bench` in the repository. Method and limitations: [docs/performance.md](https://github.com/TropicalHubTech/th-kit/blob/main/docs/performance.md).
+
 ## 📦 Install
 
 ```bash

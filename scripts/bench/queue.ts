@@ -4,6 +4,7 @@ import { $ } from "bun";
 import { writeFileSync } from "node:fs";
 import { enqueueJob, fromBunSql } from "../../packages/kit-queue/src/postgres.ts";
 import { defineJob } from "../../packages/kit-queue/src/index.ts";
+import { cleanRun, describeMachine, mergeBenchResults, qualityLog } from "./lib.ts";
 
 const root = new URL("../..", import.meta.url).pathname;
 const REPEATS = Number(Bun.env.BENCH_REPEATS ?? 3);
@@ -160,8 +161,10 @@ async function main() {
     const p50s: number[] = [];
     const p99s: number[] = [];
     for (let repeat = 0; repeat < REPEATS; repeat++) {
-      rates.push(await throughput(workers));
-      const samples = await latency(workers);
+      const [rate, samples] = await cleanRun(`queue x${workers}`, async () => {
+        return [await throughput(workers), await latency(workers)] as const;
+      });
+      rates.push(rate);
       p50s.push(quantile(samples, 0.5));
       p99s.push(quantile(samples, 0.99));
     }
@@ -178,10 +181,15 @@ async function main() {
     rows.push(row);
   }
   await sql.close();
-  writeFileSync(
-    `${root}docs/bench-queue-latest.json`,
-    `${JSON.stringify({ postgres: version, repeats: REPEATS, rows }, null, 2)}\n`,
-  );
+  if (!Bun.env.BENCH_SMOKE)
+    writeFileSync(
+      `${root}docs/bench-queue-latest.json`,
+      `${JSON.stringify({ postgres: version, repeats: REPEATS, rows }, null, 2)}\n`,
+    );
+  mergeBenchResults({
+    environment: await describeMachine(),
+    queue: { postgres: version, repeats: REPEATS, quality: qualityLog, rows },
+  });
 }
 
 try {
