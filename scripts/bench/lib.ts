@@ -76,6 +76,12 @@ export function mergeBenchResults(sections: Record<string, unknown>, nested: str
   writeFileSync(benchFile, `${JSON.stringify(next, null, 2)}\n`);
 }
 
+/** Ids of the containers this benchmark started: their processes are not somebody else's load. */
+const ownContainers = new Set<string>();
+
+/** Registers a container from what `docker run -d` printed, so the noise detector counts its processes as the benchmark's. */
+export const ownContainer = (runOutput: string): void => void ownContainers.add(runOutput.trim());
+
 export interface TestDatabase {
   url: string;
   name: string;
@@ -88,7 +94,9 @@ export interface TestDatabase {
 /** Starts a disposable `postgres:17-alpine` and waits until it accepts TCP connections. Always call `stop`. */
 export async function startPostgres(extraArgs: string[] = []): Promise<TestDatabase> {
   const name = `th-kit-bench-pg-${process.pid}-${Math.floor(Math.random() * 1e6)}`;
-  await $`docker run -d --rm --name ${name} -e POSTGRES_PASSWORD=bench -p 127.0.0.1::5432 postgres:17-alpine postgres -c max_connections=500 ${extraArgs}`.quiet();
+  ownContainer(
+    await $`docker run -d --rm --name ${name} -e POSTGRES_PASSWORD=bench -p 127.0.0.1::5432 postgres:17-alpine postgres -c max_connections=500 ${extraArgs}`.text(),
+  );
   const stop = async () => void (await $`docker stop ${name}`.quiet().nothrow());
   try {
     for (let attempt = 0; ; attempt++) {
@@ -152,9 +160,20 @@ interface Busy {
   own: boolean;
 }
 
+function isInOwnContainer(pid: number): boolean {
+  try {
+    const group = readFileSync(`/proc/${pid}/cgroup`, "utf8");
+    return [...ownContainers].some((id) => group.includes(id));
+  } catch {
+    return false;
+  }
+}
+
 /** True for this process, everything it spawned, the throwaway containers and the container runtime. */
 function isOwn(pid: number, command: string): boolean {
-  if (/th-kit-bench|^postgres|containerd|dockerd|docker-proxy|^top /.test(command)) return true;
+  if (/th-kit-bench|containerd|dockerd|docker-proxy|^top /.test(command)) return true;
+  // By container, not by program name: another project's Postgres looks exactly like ours.
+  if (isInOwnContainer(pid)) return true;
   for (let current = pid, depth = 0; current > 1 && depth < 12; depth++) {
     if (current === process.pid) return true;
     try {
