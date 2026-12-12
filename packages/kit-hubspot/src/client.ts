@@ -564,10 +564,7 @@ export function createHubspot(options: HubspotOptions): Hubspot {
     const shape = sameShape
       ? "same request and response"
       : "the shape differs: run `bunx @tropicalhub/kit-hubspot check`";
-    const fix =
-      plan.pattern === null
-        ? (plan.note ?? "HubSpot has no date-based replacement")
-        : `use ${plan.pattern} (${shape})`;
+    const fix = plan.pattern === null ? plan.note : `use ${plan.pattern} (${shape})`;
     const reason = request.allowLegacy?.reason.trim();
     if (!reason)
       throw refuse(

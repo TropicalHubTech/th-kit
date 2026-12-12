@@ -264,6 +264,18 @@ describe("legacy paths", () => {
     expect(fake.calls).toEqual([]);
   });
 
+  test("never repeat a caller's segment, refused or allowed, with operations under the path", async () => {
+    const { fake, warnings } = setup();
+    // A path with no replacement and other operations under it.
+    const request = { method: "GET", path: "/webhooks/v3/jane@example.com/subscriptions" } as const;
+    const refused = await failureOf(fake.request(request));
+    await fake
+      .request({ ...request, allowLegacy: { reason: "no replacement yet" } })
+      .catch(() => {});
+    expect(warnings).toHaveLength(1);
+    expect([refused.message, ...warnings].join()).not.toMatch(/jane|%40/);
+  });
+
   test("are refused when the version comes further along the path", async () => {
     const { fake } = setup();
     const error = await failureOf(

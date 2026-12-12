@@ -52,12 +52,12 @@ Read `references/api-versions.md` before writing a raw path or migrating old cod
 
 ### Fixing from the report
 
-`bunx @tropicalhub/kit-hubspot check --json <dir>` gives `file`, `line`, `path`, `verdict`, `replacement`, `end` and `reason` for each call. It edits nothing.
+`bunx @tropicalhub/kit-hubspot check --json <dir>` gives `file`, `line`, `path`, `verdict`, `replacement`, `end`, `reason` and `changedBelow` for each call. It edits nothing.
 
 - `identical`: read the call site first (wrapper, base URL, base path), edit the path where it is written, then run the project's tests. Mocks that match the old path fail, and that is expected.
 - `changed`: follow the difference named in `reason`, compare the two references in HubSpot's documentation, and change code and tests together. Never rename the path alone.
 - `unverified`, `short_lived`, `none`, `ending`: act on `reason`; do not rename on a guess.
-- Never edit a base path without checking each use of it: every path built from it needs its own verdict.
+- Never edit a base path without checking each use of it: every path built from it needs its own verdict. `changedBelow` lists the operations under the path that differ or have no counterpart, whatever the verdict of the path itself.
 
 ## Webhooks
 

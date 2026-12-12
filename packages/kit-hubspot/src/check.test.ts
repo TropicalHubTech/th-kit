@@ -62,6 +62,31 @@ describe("each call carries what is needed to fix it", () => {
     expect(findings.every((finding) => finding.reason.length > 0)).toBe(true);
   });
 
+  test("what is not the same under a path is named, in the reason and in changedBelow", () => {
+    const folder = project({
+      "a.ts": `const BASE = "${CONTACTS}";\nfetch(\`\${BASE}/\${id}/associations/deals\`);`,
+      "b.ts": 'get("/crm/v3/objects/deals/{id}");\nget("/crm/v3/owners");',
+    });
+    const [base, record, owners] = check([folder], { now: NOW }).findings;
+    expect(base?.verdict).toBe("identical");
+    expect(base?.changedBelow).toEqual([
+      "/crm/v3/objects/contacts/{}/associations/{}",
+      "/crm/v3/objects/contacts/{}/associations/{}/{}/{}",
+    ]);
+    for (const below of base!.changedBelow) expect(base!.reason).toContain(below);
+    expect(record?.changedBelow).toEqual([
+      "/crm/v3/objects/deals/{}/associations/{}",
+      "/crm/v3/objects/deals/{}/associations/{}/{}/{}",
+    ]);
+    expect(owners?.changedBelow).toEqual([]);
+  });
+
+  test("a long list under a path is cut in the reason and whole in changedBelow", () => {
+    const [finding] = check([project({ "a.ts": 'const API = "/crm/v3";' })], { now: NOW }).findings;
+    expect(finding!.changedBelow.length).toBeGreaterThan(20);
+    expect(finding!.reason.length).toBeLessThan(600);
+  });
+
   const moved: [string, string][] = [
     ["/crm/v3/owners/${id}/?idProperty=userId", "/crm/owners/2026-09/{}"],
     ["/crm/v3/objects/contacts/batch/upsert", "/crm/objects/2026-09/contacts/batch/upsert"],

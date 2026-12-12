@@ -105,7 +105,7 @@ It changes no file. It reads source and config files (not `node_modules` or buil
 - `none`: no date-based replacement;
 - `ending`: a date version in its last six months.
 
-A spec that is identical is not a promise of identical behavior: run your tests after moving a path. The skill says how an agent works through the report.
+A verdict speaks for that exact path. `changedBelow` (and the reason, shortened) names the operations under it that differ or have no counterpart, for code that appends to it. A spec that is identical is not a promise of identical behavior: run your tests after moving a path. The skill says how an agent works through the report.
 
 **What is not checked** is listed and fails the command: a version held in a variable, a path inside a regular expression, the `@hubspot/api-client` SDK, a symbolic link that leads outside what you gave, a file over 2 MB or that is not UTF-8 text. `kit-hubspot-ignore` silences a line; `--exclude <path or glob>` (repeatable) leaves files and folders out. It reads text, so it cannot see a path assembled at run time, and takes a `${...}` to hold one segment.
 
@@ -157,7 +157,7 @@ runHubspotConformance("my client", async () => ({ hubspot: myClient }));
 | Part (gzip)                                  | Measured                                                              |
 | -------------------------------------------- | --------------------------------------------------------------------- |
 | Client, fake and webhooks                    | <!-- bench:size.sizes.kit-hubspot.gzipBytes /1000 -->9.9 KB           |
-| Migration table, loaded only by legacy paths | <!-- bench:size.sizes.kit-hubspot/migration.gzipBytes /1000 -->9.2 KB |
-| `check` command                              | <!-- bench:size.sizes.kit-hubspot/cli.gzipBytes /1000 -->13.2 KB      |
+| Migration table, loaded only by legacy paths | <!-- bench:size.sizes.kit-hubspot/migration.gzipBytes /1000 -->9.5 KB |
+| `check` command                              | <!-- bench:size.sizes.kit-hubspot/cli.gzipBytes /1000 -->13.5 KB      |
 
 The time of a call is HubSpot's, so there is no latency benchmark.

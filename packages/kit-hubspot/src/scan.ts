@@ -17,6 +17,8 @@ export interface PathMatch {
   replacement: string | null;
   /** Why the verdict, and what to look at. */
   reason: string;
+  /** Operations under the path that are not the same in the date-based version: check them where code appends to it. */
+  changedBelow: string[];
 }
 
 export interface FileScan {
@@ -63,8 +65,6 @@ const LITERAL_HOST = /https?:\/\/([A-Za-z0-9.-]+(?::\d+)?)(?:\/[A-Za-z0-9_.~%-]*
 const HUBSPOT_HOST =
   /(^|\.)(hubapi|hubspot|hsforms)\.(com|net)(:\d+)?$|^(localhost|127\.0\.0\.1)(:\d+)?$/i;
 const IGNORE = "kit-hubspot-ignore";
-const SAME =
-  "same request and response for every method in HubSpot's specs; where code appends to this path, check each use";
 const VERSION = /\/(v[1-4]|20\d{2}-(?:0[1-9]|1[0-2]))(?![A-Za-z0-9_-])/g;
 const BEFORE = /(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+$/;
 const PATH_CHARACTER = /[A-Za-z0-9_.~%-]/;
@@ -201,11 +201,11 @@ export function scanText(text: string, now: number): FileScan {
     const base = { line: number, path, version, end };
     if (!legacy) {
       const reason = "move to the current date version";
-      matches.push({ ...base, verdict: "ending", replacement: null, reason });
+      matches.push({ ...base, verdict: "ending", replacement: null, reason, changedBelow: [] });
       continue;
     }
-    const { verdict, replacement, note } = plan;
-    matches.push({ ...base, verdict, replacement, reason: note ?? SAME });
+    const { verdict, replacement, reason, changedBelow } = plan;
+    matches.push({ ...base, verdict, replacement, reason, changedBelow });
   }
   lines.forEach((content, index) => {
     const spots: string[] = [];

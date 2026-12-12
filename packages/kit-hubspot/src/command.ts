@@ -6,8 +6,8 @@ Lists HubSpot API paths that lose support: file, line, verdict, replacement, end
 It changes no file.
 --json  print the report as JSON
 --exclude <path or glob>  leave a file or folder out; may be repeated (quote a glob)
-A line with kit-hubspot-ignore, or right below one, is left alone.
-Exit code: 0 nothing left to do, 1 findings or something not checked, 2 wrong usage.
+A line with kit-hubspot-ignore, or below one, is left alone.
+Exit code: 0 nothing left, 1 findings or something unchecked, 2 wrong usage.
 `;
 
 export interface CommandIo {
