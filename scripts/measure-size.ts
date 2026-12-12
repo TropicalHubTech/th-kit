@@ -105,6 +105,26 @@ export const budgets: Budget[] = [
     external: ["@tropicalhub/kit-ai", "@tropicalhub/kit-tools", "@tropicalhub/kit-queue"],
   },
   {
+    name: "kit-hubspot (server)",
+    entry: "packages/kit-hubspot/dist/index.js",
+    target: "bun",
+    maxGzipBytes: 9_900,
+    // Loaded only when a raw request carries a legacy path.
+    external: ["*/migration.js"],
+  },
+  {
+    name: "kit-hubspot/migration (lazy table)",
+    entry: "packages/kit-hubspot/dist/migration.js",
+    target: "bun",
+    maxGzipBytes: 12_000,
+  },
+  {
+    name: "kit-hubspot/cli (check command)",
+    entry: "packages/kit-hubspot/dist/cli.js",
+    target: "bun",
+    maxGzipBytes: 16_000,
+  },
+  {
     name: "skills (th-skills CLI)",
     entry: "packages/skills/dist/cli.js",
     target: "bun",

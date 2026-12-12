@@ -5,6 +5,7 @@
 ## Packages
 
 - [@tropicalhub/kit-ai](packages/kit-ai/AGENTS.md) 0.2.3: Declarative AI assistants: provider, gateway, fake, cost ledger, tool-use loop, defineAssistant, abuse suite.
+- [@tropicalhub/kit-hubspot](packages/kit-hubspot/AGENTS.md) 0.0.0: Server-side HubSpot CRM client over the date-versioned REST API: one operation contract, typed errors, safe retries, webhook signature v3, an in-memory fake portal, a conformance suite and a `check` command for legacy API paths.
 - [@tropicalhub/kit-mail](packages/kit-mail/AGENTS.md) 0.3.2: Mail providers (Resend-compatible HTTP, dev SMTP forwarder, in-memory fake), declared templates with a safe email layout, and a queue-backed mailer with suppression, unsubscribe headers and payload scrub.
 - [@tropicalhub/kit-mcp](packages/kit-mcp/AGENTS.md) 0.1.2: MCP server over HTTP (Bun.serve) from the same tool registry the assistants use.
 - [@tropicalhub/kit-queue](packages/kit-queue/AGENTS.md) 0.2.3: Declarative Postgres job queue: defineJob registry, SKIP LOCKED claim, leases, retry with backoff, per-queue pools, recurring jobs, in-memory fake and conformance suite.
