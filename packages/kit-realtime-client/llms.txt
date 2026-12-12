@@ -2,4 +2,4 @@
 
 > Framework-free realtime client: one socket, reconnect with backoff, resume, polling fallback, fakes.
 
-Version 0.1.3. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.
+Version 0.1.4. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.

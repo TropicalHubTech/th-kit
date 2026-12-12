@@ -34,14 +34,14 @@
     },
     "packages/kit-ai": {
       "name": "@tropicalhub/kit-ai",
-      "version": "0.2.3",
+      "version": "0.3.0",
       "dependencies": {
         "@tropicalhub/kit-tools": "workspace:*",
       },
     },
     "packages/kit-auth": {
       "name": "@tropicalhub/kit-auth",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "peerDependencies": {
         "react": "^19",
       },
@@ -51,32 +51,32 @@
     },
     "packages/kit-hubspot": {
       "name": "@tropicalhub/kit-hubspot",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "bin": {
         "kit-hubspot": "./dist/cli.js",
       },
     },
     "packages/kit-mail": {
       "name": "@tropicalhub/kit-mail",
-      "version": "0.3.2",
+      "version": "0.3.3",
       "dependencies": {
         "@tropicalhub/kit-queue": "workspace:*",
       },
     },
     "packages/kit-mcp": {
       "name": "@tropicalhub/kit-mcp",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "dependencies": {
         "@tropicalhub/kit-tools": "workspace:*",
       },
     },
     "packages/kit-queue": {
       "name": "@tropicalhub/kit-queue",
-      "version": "0.2.3",
+      "version": "0.2.4",
     },
     "packages/kit-react": {
       "name": "@tropicalhub/kit-react",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "dependencies": {
         "@tropicalhub/kit-realtime": "workspace:*",
         "@tropicalhub/kit-realtime-client": "workspace:*",
@@ -87,18 +87,18 @@
     },
     "packages/kit-realtime": {
       "name": "@tropicalhub/kit-realtime",
-      "version": "0.2.2",
+      "version": "0.2.3",
     },
     "packages/kit-realtime-client": {
       "name": "@tropicalhub/kit-realtime-client",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "dependencies": {
         "@tropicalhub/kit-realtime": "workspace:*",
       },
     },
     "packages/kit-tools": {
       "name": "@tropicalhub/kit-tools",
-      "version": "0.1.2",
+      "version": "0.1.3",
     },
     "packages/kit-workflow": {
       "name": "@tropicalhub/kit-workflow",
@@ -111,7 +111,7 @@
     },
     "packages/skills": {
       "name": "@tropicalhub/skills",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "bin": {
         "th-skills": "./dist/cli.js",
       },

@@ -1,5 +1,15 @@
 # @tropicalhub/kit-react
 
+## 0.1.4
+
+### Patch Changes
+
+- 4a84d75: The `AGENTS.md` guide shipped in each package, and the `llms.txt` and `llms-full.txt` generated from it, are now written in English, like the rest of the published text.
+- Updated dependencies [4a84d75]
+- Updated dependencies [c7ecb73]
+  - @tropicalhub/kit-realtime@0.2.3
+  - @tropicalhub/kit-realtime-client@0.1.4
+
 ## 0.1.3
 
 ### Patch Changes
