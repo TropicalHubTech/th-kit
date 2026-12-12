@@ -7,7 +7,7 @@
 - **Password hashes.** The default hasher is `Bun.password`, which reads argon2 and bcrypt hashes; check a sample of yours before switching. Peppered or custom formats need `methods.password.hasher`. Markers for "no password yet" must read as `null`.
 - **Sessions and codes.** Old ones are not imported: people sign in once again. Drop the old tables after the switch.
 
-Hashes with a cost different from the default take a different time to verify than the placeholder used for unknown addresses. Rehash them to argon2id on the next successful sign-in, in your `hasher` or storage.
+The placeholder checked for an unknown address is made by the declared hasher. If your stored hashes use a cost other than the default, declare `methods.password.hasher` with that cost, so both take the same time.
 
 ## Behavior to check
 
