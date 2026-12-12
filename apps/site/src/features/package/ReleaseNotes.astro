@@ -1,0 +1,73 @@
+---
+import Box from "../../components/ui/Box.astro";
+import Icon from "../../components/ui/Icon.astro";
+import Link from "../../components/ui/Link.astro";
+import RichText from "../../components/ui/RichText.astro";
+import Text from "../../components/ui/Text.astro";
+import { ui } from "../../content/index.ts";
+import type { ChangelogEntry } from "../../data/types.ts";
+import type { Locale } from "../../i18n/locales.ts";
+import PackageSection from "./PackageSection.astro";
+
+interface Props {
+  locale: Locale;
+  changelog: ChangelogEntry | null;
+}
+
+const { locale, changelog } = Astro.props;
+const strings = ui[locale];
+---
+
+{
+  changelog && (
+    <PackageSection id="changelog" title={strings.package.changelog(changelog.version)} englishLabel={strings.inEnglish}>
+      <Box class="release">
+        <RichText html={changelog.html} flow lang="en" class="release__text" />
+        <Text class="release__more">
+          <Link href={changelog.url} variant="inline" class="release__link">
+            {strings.links.changelog}
+            <Icon name="external" size={16} />
+          </Link>
+        </Text>
+      </Box>
+    </PackageSection>
+  )
+}
+
+<style lang="scss">
+  .release {
+    width: fit-content;
+    max-width: 100%;
+    padding: var(--space-6) var(--space-8);
+    border-left: 3px solid var(--ink-green);
+    background: var(--ground-surface);
+    border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+  }
+
+  .release__text {
+    font-size: var(--text-sm);
+
+    :global(h3) {
+      margin-top: 0;
+      font-size: var(--text-base);
+    }
+  }
+
+  .release__more {
+    margin-top: var(--space-4);
+    font-size: var(--text-sm);
+  }
+
+  .release__link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--ink-brand);
+  }
+
+  @media (max-width: 520px) {
+    .release {
+      padding: var(--space-5);
+    }
+  }
+</style>

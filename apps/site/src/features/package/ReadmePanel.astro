@@ -1,0 +1,77 @@
+---
+import Box from "../../components/ui/Box.astro";
+import Disclosure from "../../components/ui/Disclosure.astro";
+import Icon from "../../components/ui/Icon.astro";
+import Link from "../../components/ui/Link.astro";
+import RichText from "../../components/ui/RichText.astro";
+import Text from "../../components/ui/Text.astro";
+import { ui } from "../../content/index.ts";
+import type { Readme } from "../../data/types.ts";
+import type { Locale } from "../../i18n/locales.ts";
+import PackageSection from "./PackageSection.astro";
+
+interface Props {
+  locale: Locale;
+  readme: Readme;
+}
+
+const { locale, readme } = Astro.props;
+const strings = ui[locale];
+---
+
+<PackageSection id="readme" title={strings.package.readme} englishLabel={strings.inEnglish}>
+  <Disclosure class="readme" summaryClass="readme__summary">
+    <Box as="span" slot="summary" class="readme__open">
+      <Icon name="readme" size={24} />
+      <Text as="span">{strings.package.readmeOpen}</Text>
+    </Box>
+    <Box class="readme__body">
+      <RichText html={readme.html} flow lang="en" />
+      <Text class="readme__source">
+        <Link href={readme.url} variant="inline" class="readme__link">
+          {strings.links.github}
+          <Icon name="external" size={16} />
+        </Link>
+      </Text>
+    </Box>
+  </Disclosure>
+</PackageSection>
+
+<style lang="scss">
+  .readme {
+    border-radius: var(--radius-2xl) var(--radius-sm) var(--radius-2xl) var(--radius-2xl);
+    background: var(--ground-surface);
+    box-shadow: inset 0 0 0 1px var(--rule-strong);
+  }
+
+  .readme :global(.readme__summary) {
+    min-height: 72px;
+    padding: var(--space-4) var(--space-6);
+    font-family: var(--font-display);
+    font-weight: var(--font-weight-bold);
+    border-radius: inherit;
+  }
+
+  .readme__open {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .readme__body {
+    padding: var(--space-2) var(--space-6) var(--space-8);
+    border-top: 1px solid var(--rule);
+  }
+
+  .readme__source {
+    margin-top: var(--space-8);
+    font-size: var(--text-sm);
+  }
+
+  .readme__link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--ink-brand);
+  }
+</style>

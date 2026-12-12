@@ -1,0 +1,9 @@
+---
+
+/** A decorative drawing surface. Content it shows must also exist as text or links elsewhere. */
+type Props = astroHTML.JSX.SVGAttributes & { viewBox: string };
+
+const { class: className, ...attributes } = Astro.props;
+---
+
+<svg class={className} aria-hidden="true" focusable="false" {...attributes}><slot /></svg>

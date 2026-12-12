@@ -1,0 +1,142 @@
+---
+import type { HTMLAttributes } from "astro/types";
+
+/** HTML that comes from the repository (README, changelog, benchmark sentences). `flow` is a full document. */
+type Props = HTMLAttributes<"div"> & {
+  html: string;
+  as?: "div" | "span" | "p";
+  flow?: boolean;
+};
+
+const { html, as: Tag = "div", flow = false, class: className, ...attributes } = Astro.props;
+---
+
+<Tag class:list={["rich-text", flow && "rich-text--flow", className]} set:html={html} {...attributes} />
+
+<style lang="scss">
+  .rich-text {
+    overflow-wrap: anywhere;
+
+    :global(code) {
+      font-family: var(--font-mono);
+      font-size: 0.9em;
+      font-variant-ligatures: none;
+    }
+
+    :global(a) {
+      color: inherit;
+      text-decoration: underline;
+      text-decoration-thickness: 1px;
+      text-underline-offset: 0.22em;
+    }
+  }
+
+  .rich-text--flow {
+    font-size: var(--text-base);
+    line-height: var(--leading-relaxed);
+    color: var(--ink);
+
+    > :global(* + *) {
+      margin-top: var(--space-4);
+    }
+
+    > :global(:not(pre, table)) {
+      max-width: var(--measure);
+    }
+
+    :global(h2),
+    :global(h3),
+    :global(h4) {
+      font-family: var(--font-display);
+      color: var(--ink);
+      line-height: var(--leading-snug);
+      letter-spacing: var(--tracking-snug);
+    }
+
+    :global(h2) {
+      margin-top: var(--space-12);
+      font-size: var(--text-2xl);
+      font-weight: var(--font-weight-bold);
+    }
+
+    :global(h3) {
+      margin-top: var(--space-8);
+      font-size: var(--text-xl);
+      font-weight: var(--font-weight-bold);
+    }
+
+    :global(h4) {
+      margin-top: var(--space-6);
+      font-size: var(--text-lg);
+      font-weight: var(--font-weight-semibold);
+    }
+
+    :global(ul),
+    :global(ol) {
+      padding-left: var(--space-6);
+    }
+
+    :global(li + li) {
+      margin-top: var(--space-1);
+    }
+
+    :global(:not(pre) > code) {
+      padding: 0.1em 0.35em;
+      border-radius: var(--radius-sm);
+      background: var(--ground-sunken);
+    }
+
+    :global(pre) {
+      max-width: 100%;
+      overflow-x: auto;
+      padding: var(--space-5) var(--space-6);
+      border-radius: var(--radius-lg);
+      background: var(--code-ground);
+      color: var(--code-ink);
+      font-size: var(--text-sm);
+      line-height: var(--leading-normal);
+      overflow-wrap: normal;
+    }
+
+    :global(pre code) {
+      font-size: inherit;
+      white-space: pre;
+    }
+
+    :global(table) {
+      display: block;
+      max-width: 100%;
+      overflow-x: auto;
+      border-collapse: collapse;
+      font-size: var(--text-sm);
+    }
+
+    :global(th),
+    :global(td) {
+      padding: var(--space-2) var(--space-3);
+      border-bottom: 1px solid var(--rule-strong);
+      text-align: left;
+      vertical-align: top;
+      overflow-wrap: normal;
+    }
+
+    :global(th) {
+      font-weight: var(--font-weight-semibold);
+    }
+
+    :global(blockquote) {
+      padding-left: var(--space-4);
+      border-left: 3px solid var(--sap);
+      color: var(--ink-soft);
+    }
+
+    :global(hr) {
+      border: 0;
+      border-top: 1px solid var(--rule-strong);
+    }
+
+    :global(img) {
+      display: inline-block;
+    }
+  }
+</style>

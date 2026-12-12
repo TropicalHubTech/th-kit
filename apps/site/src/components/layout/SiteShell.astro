@@ -1,0 +1,57 @@
+---
+import { ui } from "../../content/index.ts";
+import { alternateLinks, type Locale, type Route, routePath } from "../../i18n/locales.ts";
+import Box from "../ui/Box.astro";
+import Document from "../ui/Document.astro";
+import Link from "../ui/Link.astro";
+import SiteFooter from "./SiteFooter.astro";
+import SiteHeader from "./SiteHeader.astro";
+
+interface Props {
+  locale: Locale;
+  route: Route;
+  title: string;
+  description: string;
+}
+
+const { locale, route, title, description } = Astro.props;
+const canonical = Astro.site ? new URL(routePath(locale, route), Astro.site).href : undefined;
+---
+
+<Document
+  lang={locale}
+  title={title}
+  description={description}
+  alternates={alternateLinks(route, Astro.site)}
+  canonical={canonical}
+>
+  <Link href="#content" class="skip-link">{ui[locale].skipToContent}</Link>
+  <SiteHeader locale={locale} route={route} />
+  <Box as="main" id="content" tabindex="-1" class="site-main"><slot /></Box>
+  <SiteFooter locale={locale} route={route} />
+</Document>
+
+<style lang="scss">
+  .skip-link {
+    position: absolute;
+    top: var(--space-3);
+    left: var(--space-3);
+    z-index: 100;
+    padding: var(--space-3) var(--space-5);
+    border-radius: var(--radius-full);
+    background: var(--ground-surface);
+    color: var(--ink);
+    font-family: var(--font-display);
+    font-weight: var(--font-weight-bold);
+    transform: translateY(calc(-100% - var(--space-6)));
+    transition: transform var(--duration-quick) var(--ease-out);
+
+    &:focus-visible {
+      transform: none;
+    }
+  }
+
+  .site-main:focus {
+    outline: none;
+  }
+</style>

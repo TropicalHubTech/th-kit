@@ -1,0 +1,91 @@
+---
+import Box from "../../components/ui/Box.astro";
+import Heading from "../../components/ui/Heading.astro";
+import Link from "../../components/ui/Link.astro";
+import { ui } from "../../content/index.ts";
+import type { Locale } from "../../i18n/locales.ts";
+import type { PageSection } from "./sections.ts";
+
+interface Props {
+  locale: Locale;
+  sections: PageSection[];
+}
+
+const { locale, sections } = Astro.props;
+---
+
+<Box as="nav" class="page-index" aria-labelledby="page-index-title" data-page-index>
+  <Heading level={2} id="page-index-title" class="page-index__title">{ui[locale].package.onThisPage}</Heading>
+  <Box as="ol" class="page-index__list">
+    {
+      sections.map((section) => (
+        <Box as="li">
+          <Link href={`#${section.id}`} class="page-index__link" data-section={section.id}>
+            {section.title}
+          </Link>
+        </Box>
+      ))
+    }
+  </Box>
+</Box>
+
+<style lang="scss">
+  .page-index {
+    position: sticky;
+    top: var(--space-8);
+  }
+
+  .page-index__title {
+    color: var(--ink-soft);
+    font-family: var(--font-accent);
+    font-style: italic;
+    font-size: var(--text-base);
+    font-weight: var(--font-weight-regular);
+  }
+
+  .page-index__list {
+    position: relative;
+    margin-top: var(--space-3);
+    border-left: 1px solid var(--rule-strong);
+  }
+
+  .page-index__link {
+    position: relative;
+    display: block;
+    padding: var(--space-2) 0 var(--space-2) var(--space-4);
+    color: var(--ink-soft);
+    font-size: var(--text-sm);
+    line-height: var(--leading-snug);
+    transition: color var(--duration-quick) var(--ease-out);
+
+    &::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: -1px;
+      width: 3px;
+      border-radius: 2px;
+      background: var(--sap);
+      transform: scaleY(0);
+      transition: transform var(--duration-base) var(--ease-out);
+    }
+
+    &:hover {
+      color: var(--ink);
+    }
+
+    &[aria-current="true"] {
+      color: var(--ink);
+      font-weight: var(--font-weight-semibold);
+
+      &::before {
+        transform: none;
+      }
+    }
+  }
+</style>
+
+<script>
+  import "../../scripts/page-index.ts";
+</script>

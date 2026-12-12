@@ -1,0 +1,48 @@
+/* Tropical Hub — Effects Tokens
+   Shadows, radii, transitions */
+
+:root {
+  /* ─── Border Radius ─────────────────────────────────────── */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-2xl: 32px;
+  --radius-full: 9999px; /* Pill — used on CTAs and tags */
+
+  /* Component-specific */
+  --radius-btn: var(--radius-full); /* Pills for primary CTAs */
+  --radius-btn-secondary: var(--radius-md);
+  --radius-card: var(--radius-lg);
+  --radius-input: var(--radius-md);
+  --radius-badge: var(--radius-full);
+  --radius-avatar: var(--radius-full);
+
+  /* ─── Shadows ────────────────────────────────────────────── */
+  --shadow-xs: 0 1px 3px rgba(17,17,24,0.05);
+  --shadow-sm: 0 2px 8px rgba(17,17,24,0.07);
+  --shadow-md: 0 4px 24px rgba(17,17,24,0.10);
+  --shadow-lg: 0 8px 40px rgba(17,17,24,0.14);
+  --shadow-xl: 0 16px 64px rgba(17,17,24,0.18);
+
+  /* Colored shadows for accent elements */
+  --shadow-green: 0 4px 24px rgba(0,194,122,0.25);
+  --shadow-pink: 0 4px 24px rgba(232,38,92,0.25);
+
+  /* ─── Transitions ───────────────────────────────────────── */
+  --transition-fast: 150ms ease-out; /* @kind other */
+  --transition-base: 250ms ease-out; /* @kind other */
+  --transition-slow: 400ms ease-out; /* @kind other */
+  --transition-spring: 300ms cubic-bezier(0.34, 1.56, 0.64, 1); /* @kind other */
+
+  /* ─── Borders ────────────────────────────────────────────── */
+  --border-width: 1px;
+  --border-base: 1px solid var(--color-border);
+  --border-dark: 1px solid var(--color-border-dark);
+  --border-brand: 1px solid var(--color-brand-green);
+
+  /* ─── Blur / Glass ──────────────────────────────────────── */
+  --blur-sm: blur(8px); /* @kind other */
+  --blur-md: blur(16px); /* @kind other */
+  --blur-lg: blur(32px); /* @kind other */
+}

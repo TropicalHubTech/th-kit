@@ -1,0 +1,119 @@
+---
+import Box from "../../components/ui/Box.astro";
+import Text from "../../components/ui/Text.astro";
+import { ui } from "../../content/index.ts";
+import type { KitPackage } from "../../data/types.ts";
+import { formatKilobytes } from "../../i18n/format.ts";
+import type { Locale } from "../../i18n/locales.ts";
+import SizeMeter from "../measures/SizeMeter.astro";
+import PackageSection from "./PackageSection.astro";
+
+interface Props {
+  locale: Locale;
+  pkg: KitPackage;
+}
+
+const { locale, pkg } = Astro.props;
+const strings = ui[locale];
+// Every import of the package, measured or not, then the bundles that are not imports (a command line tool, a table).
+const entries = [
+  ...pkg.entryPoints.map((entryPoint) => ({
+    name: entryPoint,
+    size: pkg.sizes.find((size) => size.entryPoint === entryPoint),
+    imported: true,
+  })),
+  ...pkg.sizes
+    .filter((size) => size.entryPoint === null || !pkg.entryPoints.includes(size.entryPoint))
+    .map((size) => ({ name: size.entryPoint ?? size.key, size, imported: size.entryPoint !== null })),
+];
+const scale = Math.max(...pkg.sizes.map((size) => size.budgetBytes));
+---
+
+<PackageSection id="sizes" title={strings.package.sizes}>
+  <Text class="sizes__intro">{strings.package.sizesIntro}</Text>
+  <Box as="ul" class="sizes">
+    {
+      entries.map((entry) => (
+        <Box as="li" class:list={["sizes__row", !entry.size && "sizes__row--plain"]}>
+          <Box class="sizes__name">
+            <Text as="span" class="sizes__entry" translate="no">
+              {entry.name}
+            </Text>
+            {!entry.imported && (
+              <Text as="span" class="sizes__kind">
+                {strings.package.notAnImport}
+              </Text>
+            )}
+          </Box>
+          {entry.size && (
+            <>
+              <SizeMeter gzipBytes={entry.size.gzipBytes} budgetBytes={entry.size.budgetBytes} scaleBytes={scale} />
+              <Text as="span" class="sizes__value">
+                {strings.home.sizeOf(
+                  formatKilobytes(entry.size.gzipBytes, locale),
+                  formatKilobytes(entry.size.budgetBytes, locale),
+                )}
+              </Text>
+            </>
+          )}
+        </Box>
+      ))
+    }
+  </Box>
+</PackageSection>
+
+<style lang="scss">
+  .sizes__intro {
+    max-width: 62ch;
+    color: var(--ink-soft);
+  }
+
+  .sizes {
+    margin-top: var(--space-6);
+    border-top: 1px solid var(--ink);
+  }
+
+  .sizes__row {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) minmax(0, 2fr);
+    align-items: center;
+    gap: var(--space-2) var(--space-6);
+    padding-block: var(--space-4);
+    border-bottom: 1px solid var(--rule-strong);
+  }
+
+  .sizes__name {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .sizes__entry {
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+  }
+
+  .sizes__kind {
+    color: var(--ink-soft);
+    font-size: var(--text-xs);
+  }
+
+  .sizes__value {
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 640px) {
+    .sizes__row {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .sizes__row :global(.meter) {
+      grid-column: 1 / -1;
+      grid-row: 2;
+    }
+  }
+</style>

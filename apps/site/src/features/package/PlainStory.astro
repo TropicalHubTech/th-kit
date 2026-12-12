@@ -1,0 +1,99 @@
+---
+import Box from "../../components/ui/Box.astro";
+import Heading from "../../components/ui/Heading.astro";
+import Icon from "../../components/ui/Icon.astro";
+import Text from "../../components/ui/Text.astro";
+import { ui } from "../../content/index.ts";
+import type { PlainLayer } from "../../content/index.ts";
+import type { Locale } from "../../i18n/locales.ts";
+import PackageSection from "./PackageSection.astro";
+
+interface Props {
+  locale: Locale;
+  plain: PlainLayer;
+}
+
+const { locale, plain } = Astro.props;
+const strings = ui[locale].package;
+---
+
+<PackageSection id="summary" title={strings.summary}>
+  <Text class="story__summary">{plain.summary}</Text>
+</PackageSection>
+
+<PackageSection id="scenario" title={strings.scenario}>
+  <Box class="story__pair">
+    <Box as="figure" class="story__scene">
+      <Text class="story__scene-text">{plain.scenario}</Text>
+    </Box>
+    <Box class="story__without">
+      <Heading level={3} class="story__without-title">
+        <Icon name="alert" size={20} />
+        {strings.withoutIt}
+      </Heading>
+      <Text class="story__without-text">{plain.withoutIt}</Text>
+    </Box>
+  </Box>
+</PackageSection>
+
+<style lang="scss">
+  .story__summary {
+    max-width: 60ch;
+    font-size: clamp(1.125rem, 1rem + 0.45vw, 1.375rem);
+    line-height: var(--leading-relaxed);
+  }
+
+  .story__pair {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: var(--space-4);
+    align-items: stretch;
+  }
+
+  .story__scene {
+    position: relative;
+    padding: var(--space-8);
+    border-radius: var(--radius-2xl) var(--radius-sm) var(--radius-2xl) var(--radius-2xl);
+    background: var(--color-brand-green-light);
+    color: var(--ink-green);
+  }
+
+  .story__scene-text {
+    font-family: var(--font-accent);
+    font-style: italic;
+    font-size: var(--text-lg);
+    line-height: var(--leading-relaxed);
+  }
+
+  .story__without {
+    padding: var(--space-8);
+    border-radius: var(--radius-2xl) var(--radius-sm) var(--radius-2xl) var(--radius-2xl);
+    background: var(--sap-wash);
+    color: var(--ink);
+  }
+
+  .story__without-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--ink-brand);
+    font-family: var(--font-display);
+    font-size: var(--text-base);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .story__without-text {
+    margin-top: var(--space-3);
+  }
+
+  @media (max-width: 720px) {
+    .story__pair {
+      grid-template-columns: 1fr;
+    }
+
+    .story__scene,
+    .story__without {
+      padding: var(--space-6);
+    }
+  }
+</style>

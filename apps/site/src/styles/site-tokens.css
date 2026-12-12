@@ -1,0 +1,69 @@
+/* Site layer over the Tropical Hub tokens. Every value here is a brand token or a role built from one.
+   Contrast was measured for each pairing: brand pink (#F0157A) is a fill, a line or large type; small pink text on
+   light grounds uses the dark pink (5.2:1 on paper), and focus on dark grounds uses the light pink (8.9:1 on green). */
+
+:root {
+  /* Grounds */
+  --ground-canopy: var(--color-brand-green);
+  --ground-canopy-deep: var(--color-deck-ground);
+  --ground-paper: var(--color-bg-page);
+  --ground-surface: var(--color-bg-surface);
+  --ground-sunken: var(--color-bg-muted);
+  --ground-night: var(--color-bg-dark);
+
+  /* Ink on light grounds */
+  --ink: var(--color-text-primary);
+  --ink-soft: var(--color-text-secondary);
+  --ink-brand: var(--color-brand-pink-dark);
+  --ink-green: var(--color-brand-green);
+
+  /* Ink on the canopy */
+  --ink-on-canopy: var(--color-text-on-dark);
+  --ink-on-canopy-soft: var(--color-brand-green-light);
+  --ink-on-canopy-quiet: var(--color-dark-300);
+
+  /* The sap: the one colour that moves */
+  --sap: var(--color-brand-pink);
+  --sap-deep: var(--color-brand-pink-dark);
+  --sap-wash: var(--color-brand-pink-light);
+
+  /* Lines */
+  --rule: var(--color-dark-100);
+  --rule-strong: var(--color-dark-200);
+  --rule-on-canopy: var(--color-deck-on-ground-rule);
+
+  /* Focus */
+  --focus-on-light: var(--color-brand-pink-dark);
+  --focus-on-dark: var(--color-brand-pink-light);
+  --focus-width: 3px;
+
+  /* Code, on the deep green: every syntax colour clears 4.5:1 on it */
+  --code-ground: var(--color-deck-ground);
+  --code-ink: var(--color-brand-green-light);
+  --code-keyword: var(--color-accent-lilac);
+  --code-string: var(--color-accent-yellow);
+  --code-function: var(--color-deck-accent-soft);
+  --code-number: var(--color-accent-coral);
+  --code-type: var(--color-accent-teal);
+  --code-comment: var(--color-dark-300);
+  --code-punctuation: var(--color-dark-200);
+
+  /* Layout */
+  --page-max: var(--content-wide);
+  --page-gutter: clamp(var(--space-5), 4vw, var(--space-16));
+  --measure: 66ch;
+  --rail-width: 340px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --duration-quick: 180ms;
+  --duration-base: 320ms;
+  --duration-slow: 700ms;
+  --duration-grow: 1400ms;
+
+  /* Display type */
+  --text-display: clamp(2.75rem, 1.2rem + 6.4vw, 7rem);
+  --text-title: clamp(2.25rem, 1.2rem + 4vw, 5rem);
+  --text-section: clamp(1.75rem, 1.1rem + 2.4vw, 3rem);
+}

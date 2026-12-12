@@ -1,0 +1,46 @@
+---
+import { type IconName, icons } from "./icons.ts";
+
+interface Props {
+  name: IconName;
+  /** Pixel size; the scale is 16, 20 and 24. */
+  size?: 16 | 20 | 24;
+  class?: string;
+  /** An icon that carries meaning on its own gets a label; a decorative one is hidden. */
+  label?: string;
+}
+
+const { name, size = 20, class: className, label } = Astro.props;
+
+const toKebab = (key: string) => key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+const elements = icons[name].map(([tag, attributes]) => ({
+  tag,
+  attributes: Object.fromEntries(
+    Object.entries(attributes)
+      .filter(([key]) => key !== "key")
+      .map(([key, value]) => [toKebab(key), value]),
+  ),
+}));
+---
+
+<svg
+  class:list={["icon", className]}
+  width={size}
+  height={size}
+  viewBox="0 0 24 24"
+  fill="none"
+  role={label ? "img" : undefined}
+  aria-label={label}
+  aria-hidden={label ? undefined : "true"}
+  focusable="false"
+>
+  {
+    elements.map(({ tag: Tag, attributes }) => <Tag {...attributes} />)
+  }
+</svg>
+
+<style lang="scss">
+  .icon {
+    flex: none;
+  }
+</style>

@@ -1,0 +1,128 @@
+---
+import logo from "../../assets/brand/logo-white.png";
+import { ui } from "../../content/index.ts";
+import { loadKit } from "../../data/load-kit.ts";
+import { type Locale, type Route, routePath } from "../../i18n/locales.ts";
+import Box from "../ui/Box.astro";
+import Icon from "../ui/Icon.astro";
+import Image from "../ui/Image.astro";
+import Link from "../ui/Link.astro";
+import Text from "../ui/Text.astro";
+import Canopy from "./Canopy.astro";
+import Container from "./Container.astro";
+import LanguageSwitch from "./LanguageSwitch.astro";
+
+interface Props {
+  locale: Locale;
+  route: Route;
+}
+
+const { locale, route } = Astro.props;
+const strings = ui[locale];
+const { kit, packages } = loadKit();
+---
+
+<Canopy as="footer" depth="deep" class="site-footer">
+  <Container class="site-footer__inner">
+    <Box class="site-footer__brand">
+      <Image src={logo} alt={strings.logoAlt} width={280} class="site-footer__logo" />
+      <Text class="site-footer__made">{strings.footer.madeBy}</Text>
+    </Box>
+    <Box as="nav" class="site-footer__packages" aria-label={strings.packages}>
+      <Box as="ul" class="site-footer__list">
+        {
+          packages.map((pkg) => (
+            <Box as="li">
+              <Link
+                href={routePath(locale, { page: "package", slug: pkg.slug })}
+                variant="inline"
+                class="site-footer__package"
+                translate="no"
+              >
+                {pkg.slug}
+              </Link>
+            </Box>
+          ))
+        }
+      </Box>
+    </Box>
+    <Box class="site-footer__legal">
+      <Text>
+        <Link href={kit.repositoryUrl} variant="inline" class="site-footer__repo">
+          <Icon name="github" size={16} />
+          {strings.links.github}
+        </Link>
+      </Text>
+      <Text>{strings.footer.license(kit.license)}</Text>
+      <Text>{strings.footer.brand}</Text>
+      <LanguageSwitch locale={locale} route={route} class="site-footer__language" />
+    </Box>
+  </Container>
+</Canopy>
+
+<style lang="scss">
+  .site-footer {
+    padding-block: var(--space-20) var(--space-16);
+  }
+
+  .site-footer__inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-12);
+    align-items: start;
+  }
+
+  .site-footer__logo {
+    width: 280px;
+    max-width: 100%;
+    height: auto;
+  }
+
+  .site-footer__made {
+    margin-top: var(--space-5);
+    max-width: 32ch;
+    color: var(--ink-on-canopy-soft);
+    font-family: var(--font-accent);
+    font-style: italic;
+    font-size: var(--text-lg);
+  }
+
+  .site-footer__list {
+    columns: 2;
+    column-gap: var(--space-6);
+  }
+
+  .site-footer__package {
+    display: inline-block;
+    padding-block: var(--space-1);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    text-decoration-color: transparent;
+  }
+
+  .site-footer__legal {
+    display: grid;
+    gap: var(--space-3);
+    justify-items: start;
+    color: var(--ink-on-canopy-soft);
+    font-size: var(--text-sm);
+  }
+
+  .site-footer__repo {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--ink-on-canopy);
+  }
+
+  .site-footer__language {
+    margin-top: var(--space-2);
+  }
+
+  @media (max-width: 900px) {
+    .site-footer__inner {
+      grid-template-columns: 1fr;
+      gap: var(--space-10);
+    }
+  }
+</style>

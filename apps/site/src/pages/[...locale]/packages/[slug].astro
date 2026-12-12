@@ -1,78 +1,103 @@
 ---
+import Container from "../../../components/layout/Container.astro";
+import SiteShell from "../../../components/layout/SiteShell.astro";
+import Box from "../../../components/ui/Box.astro";
 import { ui } from "../../../content/index.ts";
 import { loadKit } from "../../../data/load-kit.ts";
-import type { KitPackage } from "../../../data/types.ts";
-import { formatMeasurement } from "../../../i18n/format.ts";
+import type { KitData, KitPackage } from "../../../data/types.ts";
+import Capabilities from "../../../features/package/Capabilities.astro";
+import Conformance from "../../../features/package/Conformance.astro";
+import Connections from "../../../features/package/Connections.astro";
+import EntrySizes from "../../../features/package/EntrySizes.astro";
+import ExampleCode from "../../../features/package/ExampleCode.astro";
+import Mechanics from "../../../features/package/Mechanics.astro";
+import PackageHero from "../../../features/package/PackageHero.astro";
+import PackagePager from "../../../features/package/PackagePager.astro";
+import PageIndex from "../../../features/package/PageIndex.astro";
+import PerformancePanel from "../../../features/package/PerformancePanel.astro";
+import PlainStory from "../../../features/package/PlainStory.astro";
+import ReadmePanel from "../../../features/package/ReadmePanel.astro";
+import ReleaseNotes from "../../../features/package/ReleaseNotes.astro";
+import { packageSections } from "../../../features/package/sections.ts";
 import { type Locale, localeParam, locales } from "../../../i18n/locales.ts";
-import Placeholder from "../../../layouts/Placeholder.astro";
 
 export function getStaticPaths() {
-  const { packages } = loadKit();
+  const data = loadKit();
   return locales.flatMap((locale) =>
-    packages.map((pkg) => ({
-      params: { locale: localeParam(locale), slug: pkg.slug },
-      props: { locale, pkg },
-    })),
+    data.packages.map((pkg) => ({ params: { locale: localeParam(locale), slug: pkg.slug }, props: { locale, pkg, data } })),
   );
 }
 
 interface Props {
   locale: Locale;
   pkg: KitPackage;
+  data: KitData;
 }
 
-const { locale, pkg } = Astro.props;
-const { content, readme, example, changelog, performance, ...facts } = pkg;
-const { plain, technical, capabilities, avoidWhen } = content[locale];
-const { inEnglish } = ui[locale];
+const { locale, pkg, data } = Astro.props;
+const strings = ui[locale];
+const content = pkg.content[locale];
+const sections = packageSections(pkg, locale, strings);
 ---
 
-<Placeholder locale={locale} route={{ page: "package", slug: pkg.slug }} title={pkg.name}>
-  <h1>{pkg.name} {pkg.version}</h1>
-  <section>
-    <h2>{plain.name}</h2>
-    <p>{plain.tagline}</p>
-    <p>{plain.summary}</p>
-    <p>{plain.scenario}</p>
-    <p>{plain.withoutIt}</p>
-  </section>
-  <p>{technical.howItWorks}</p>
-  <ul>
-    {
-      capabilities.map(
-        (capability) =>
-          capability && (
-            <li>
-              {capability.title}: {capability.description} <small>{capability.technicalNote}</small>
-            </li>
-          ),
-      )
-    }
-  </ul>
-  <ul>{avoidWhen.map((situation) => <li>{situation}</li>)}</ul>
-  <pre>{JSON.stringify(facts, null, 2)}</pre>
-  <h2>{example.codeLanguage} ({inEnglish})</h2>
-  <pre lang={example.contentLanguage}><code>{example.code}</code></pre>
-  {
-    performance && (
-      <section lang={performance.contentLanguage}>
-        <h2 lang={locale}>{ui[locale].performance}</h2>
-        <ul>
-          {performance.rows.map((row) => (
-            <li>
-              <span set:html={row.label} />: <span set:html={row.html} />
-              <span lang={locale}>
-                {row.measurements
-                  .map((measurement) => Object.values(formatMeasurement(measurement, locale)).join(" "))
-                  .join(" | ")}
-              </span>
-            </li>
-          ))}
-        </ul>
-        {performance.notes.map((note) => <p set:html={note} />)}
-      </section>
-    )
+<SiteShell
+  locale={locale}
+  route={{ page: "package", slug: pkg.slug }}
+  title={`${content.plain.name}: ${pkg.name} | ${strings.siteTitle}`}
+  description={content.plain.tagline}
+>
+  <PackageHero locale={locale} pkg={pkg} kit={data.kit} />
+  <Container class="package-body">
+    <Box as="article" class="package-body__article">
+      <PlainStory locale={locale} plain={content.plain} />
+      <Capabilities locale={locale} content={content} />
+      <Mechanics locale={locale} content={content} />
+      <ExampleCode locale={locale} example={pkg.example} />
+      <PerformancePanel locale={locale} performance={pkg.performance} />
+      <EntrySizes locale={locale} pkg={pkg} />
+      <Conformance locale={locale} suites={pkg.conformanceSuites} />
+      <Connections locale={locale} pkg={pkg} packages={data.packages} />
+      <ReleaseNotes locale={locale} changelog={pkg.changelog} />
+      <ReadmePanel locale={locale} readme={pkg.readme} />
+    </Box>
+    <Box as="aside" class="package-body__rail">
+      <PageIndex locale={locale} sections={sections} />
+    </Box>
+  </Container>
+  <PackagePager locale={locale} pkg={pkg} packages={data.packages} />
+</SiteShell>
+
+<style lang="scss">
+  .package-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 220px;
+    gap: var(--space-16);
+    padding-top: var(--space-16);
   }
-  {changelog && <section lang={changelog.contentLanguage} set:html={changelog.html} />}
-  <article lang={readme.contentLanguage} set:html={readme.html} />
-</Placeholder>
+
+  .package-body__article {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-20);
+    min-width: 0;
+  }
+
+  .package-body__rail {
+    padding-top: var(--space-1);
+  }
+
+  @media (max-width: 960px) {
+    .package-body {
+      grid-template-columns: 1fr;
+      padding-top: var(--space-12);
+    }
+
+    .package-body__article {
+      gap: var(--space-16);
+    }
+
+    .package-body__rail {
+      display: none;
+    }
+  }
+</style>

@@ -1,0 +1,49 @@
+---
+import CodeBlock from "../../components/ui/CodeBlock.astro";
+import Icon from "../../components/ui/Icon.astro";
+import Link from "../../components/ui/Link.astro";
+import Text from "../../components/ui/Text.astro";
+import { ui } from "../../content/index.ts";
+import type { CodeExample } from "../../data/types.ts";
+import type { Locale } from "../../i18n/locales.ts";
+import PackageSection from "./PackageSection.astro";
+
+interface Props {
+  locale: Locale;
+  example: CodeExample;
+}
+
+const { locale, example } = Astro.props;
+const strings = ui[locale];
+const caption = new URL(example.sourceUrl).pathname.split("/").slice(-2).join("/").replace(/#.*$/, "");
+---
+
+<PackageSection id="example" title={strings.package.example} englishLabel={strings.inEnglish}>
+  <CodeBlock
+    code={example.code}
+    language={example.codeLanguage}
+    id="example-code"
+    caption={caption}
+    copy={{ label: strings.copy.code, ...strings.copy }}
+  />
+  <Text class="example__source">
+    <Link href={example.sourceUrl} variant="inline" class="example__link">
+      {strings.package.viewSource}
+      <Icon name="external" size={16} />
+    </Link>
+  </Text>
+</PackageSection>
+
+<style lang="scss">
+  .example__source {
+    margin-top: var(--space-3);
+    font-size: var(--text-sm);
+  }
+
+  .example__link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--ink-brand);
+  }
+</style>

@@ -1,0 +1,10 @@
+---
+import type { HTMLAttributes } from "astro/types";
+
+type Props = HTMLAttributes<"h2"> & { level: 1 | 2 | 3 | 4 };
+
+const { level, ...attributes } = Astro.props;
+const Tag = `h${level}` as const;
+---
+
+<Tag {...attributes}><slot /></Tag>

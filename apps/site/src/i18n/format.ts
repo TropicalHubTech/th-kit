@@ -18,3 +18,20 @@ export function formatMeasurement(
   if (unit === "bytes") return { number, unit: divisor === 1000 ? "KB" : units.bytes };
   return { number, unit: divisor === 1_000_000 ? units.millionPerSecond : units.perSecond };
 }
+
+/** A size in kilobytes (1 KB = 1000 bytes, one decimal), the way the READMEs print it. */
+export function formatKilobytes(bytes: number, locale: Locale): string {
+  const number = new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(bytes / 1000);
+  return `${number} KB`;
+}
+
+/** The size that stands for a package: its main entry point, or its first measured bundle. */
+export function mainSize<T extends { entryPoint: string | null; gzipBytes: number }>(
+  sizes: readonly T[],
+  name: string,
+): T | undefined {
+  return sizes.find((size) => size.entryPoint === name) ?? sizes[0];
+}

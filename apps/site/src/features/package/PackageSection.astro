@@ -1,0 +1,53 @@
+---
+import Box from "../../components/ui/Box.astro";
+import Heading from "../../components/ui/Heading.astro";
+import Text from "../../components/ui/Text.astro";
+
+interface Props {
+  id: string;
+  title: string;
+  /** Label for material that exists only in English. */
+  englishLabel?: string | undefined;
+  class?: string;
+}
+
+const { id, title, englishLabel, class: className } = Astro.props;
+---
+
+<Box as="section" id={id} class:list={["package-section", className]} aria-labelledby={`${id}-title`}>
+  <Box class="package-section__head">
+    <Heading level={2} id={`${id}-title`} class="package-section__title">{title}</Heading>
+    {englishLabel && <Text as="span" class="package-section__language">{englishLabel}</Text>}
+  </Box>
+  <slot />
+</Box>
+
+<style lang="scss">
+  .package-section {
+    scroll-margin-top: var(--space-8);
+  }
+
+  .package-section__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-2) var(--space-4);
+    margin-bottom: var(--space-6);
+  }
+
+  .package-section__title {
+    font-family: var(--font-display);
+    font-size: var(--text-2xl);
+    font-weight: var(--font-weight-bold);
+    line-height: var(--leading-snug);
+    letter-spacing: var(--tracking-snug);
+  }
+
+  .package-section__language {
+    padding: 2px var(--space-3);
+    border-radius: var(--radius-full);
+    box-shadow: inset 0 0 0 1px var(--rule-strong);
+    color: var(--ink-soft);
+    font-size: var(--text-xs);
+  }
+</style>

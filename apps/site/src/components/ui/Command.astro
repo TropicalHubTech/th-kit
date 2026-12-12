@@ -1,0 +1,88 @@
+---
+import CopyButton from "./CopyButton.astro";
+
+interface Props {
+  command: string;
+  /** Unique on the page: the copy fallback selects this element. */
+  id: string;
+  copy: { label: string; idle: string; done: string; failed: string };
+  tone?: "light" | "dark";
+  class?: string;
+}
+
+const { command, id, copy, tone = "light", class: className } = Astro.props;
+---
+
+<div class:list={["command", `command--${tone}`, className]}>
+  <span class="command__prompt" aria-hidden="true">$</span>
+  <code class="command__text" id={id} translate="no">{command}</code>
+  <CopyButton
+    text={command}
+    label={copy.label}
+    idle={copy.idle}
+    done={copy.done}
+    failed={copy.failed}
+    selectTarget={id}
+    class="command__copy"
+  />
+</div>
+
+<style lang="scss">
+  .command {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 52px;
+    padding: var(--space-1) var(--space-1) var(--space-1) var(--space-5);
+    border-radius: var(--radius-lg);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    line-height: var(--leading-snug);
+    font-variant-ligatures: none;
+  }
+
+  .command--light {
+    background: var(--ground-surface);
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--rule-strong);
+  }
+
+  .command--dark {
+    background: color-mix(in srgb, var(--ground-canopy-deep) 82%, transparent);
+    color: var(--ink-on-canopy);
+    box-shadow: inset 0 0 0 1px var(--rule-on-canopy);
+  }
+
+  .command__prompt {
+    flex: none;
+    align-self: flex-start;
+    padding-top: var(--space-3);
+    color: var(--ink-brand);
+    font-weight: var(--font-weight-bold);
+    user-select: none;
+  }
+
+  .command--dark .command__prompt {
+    color: var(--sap-wash);
+  }
+
+  .command__text {
+    flex: 1;
+    min-width: 0;
+    padding: var(--space-3) 0;
+    overflow-wrap: anywhere;
+  }
+
+  .command__copy {
+    flex: none;
+    align-self: center;
+  }
+
+  @media (max-width: 420px) {
+    .command {
+      gap: var(--space-2);
+      padding-left: var(--space-4);
+      font-size: var(--text-xs);
+    }
+  }
+</style>

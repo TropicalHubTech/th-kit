@@ -1,0 +1,53 @@
+---
+import type { HTMLAttributes } from "astro/types";
+import Icon from "./Icon.astro";
+
+/** Native details/summary: opens and closes without JavaScript. */
+type Props = HTMLAttributes<"details"> & { summaryClass?: string };
+
+const { class: className, summaryClass, ...attributes } = Astro.props;
+---
+
+<details class:list={["disclosure", className]} {...attributes}>
+  <summary class:list={["disclosure__summary", summaryClass]}>
+    <slot name="summary" />
+    <Icon name="expand" class="disclosure__chevron" />
+  </summary>
+  <slot />
+</details>
+
+<style lang="scss">
+  .disclosure__summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    cursor: pointer;
+    list-style: none;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+  }
+
+  .disclosure__chevron {
+    transition: transform var(--duration-base) var(--ease-out);
+  }
+
+  .disclosure[open] .disclosure__chevron {
+    transform: rotate(180deg);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .disclosure[open] > :global(:not(summary)) {
+      animation: disclosure-open var(--duration-slow) var(--ease-out) both;
+    }
+  }
+
+  @keyframes disclosure-open {
+    from {
+      opacity: 0;
+      transform: translateY(-8px);
+    }
+  }
+</style>

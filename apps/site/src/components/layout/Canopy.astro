@@ -1,0 +1,43 @@
+---
+import Box from "../ui/Box.astro";
+
+/** The brand ground: deep green with the tropical stripe pattern. Children read it as a dark ground. */
+interface Props {
+  as?: "div" | "section" | "header" | "footer";
+  class?: string;
+  id?: string;
+  depth?: "green" | "deep";
+  "aria-labelledby"?: string;
+}
+
+const { class: className, depth = "green", ...attributes } = Astro.props;
+---
+
+<Box class:list={["canopy", `canopy--${depth}`, className]} data-ground="dark" {...attributes}><slot /></Box>
+
+<style lang="scss">
+  .canopy {
+    position: relative;
+    isolation: isolate;
+    color: var(--ink-on-canopy);
+    background-color: var(--ground-canopy);
+    background-image: url("../../assets/brand/pattern-green.png");
+    background-size: 600px 600px;
+  }
+
+  .canopy--deep {
+    background-color: var(--ground-canopy-deep);
+    background-image: none;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background-image: url("../../assets/brand/pattern-green.png");
+      background-size: 600px 600px;
+      opacity: 0.4;
+      pointer-events: none;
+    }
+  }
+</style>

@@ -1,0 +1,57 @@
+/* Tropical Hub — Spacing Tokens
+   4px base unit scale */
+
+:root {
+  /* ─── Base Scale ────────────────────────────────────────── */
+  --space-0: 0px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-14: 56px;
+  --space-16: 64px;
+  --space-20: 80px;
+  --space-24: 96px;
+  --space-28: 112px;
+  --space-32: 128px;
+
+  /* ─── Section Rhythm ────────────────────────────────────── */
+  --section-py: var(--space-20); /* 80px vertical padding per section */
+  --section-py-lg: var(--space-32); /* 128px for hero-scale sections */
+  --section-px: var(--space-6); /* 24px mobile side padding */
+
+  /* ─── Content Width ─────────────────────────────────────── */
+  --content-max-width: 1200px;
+  --content-wide: 1400px;
+  --content-narrow: 800px;
+  --content-xs: 560px;
+
+  /* ─── Component Spacing ─────────────────────────────────── */
+  --card-padding: var(--space-8); /* 32px card inner padding */
+  --card-padding-sm: var(--space-6); /* 24px compact card */
+  --card-gap: var(--space-6); /* 24px between cards */
+  --card-gap-lg: var(--space-8); /* 32px large grid gap */
+
+  --btn-px: var(--space-6); /* 24px button horizontal padding */
+  --btn-py: var(--space-3); /* 12px button vertical padding */
+  --btn-px-lg: var(--space-8); /* 32px large button */
+  --btn-py-lg: var(--space-4); /* 16px large button */
+  --btn-px-sm: var(--space-4); /* 16px small button */
+  --btn-py-sm: var(--space-2); /* 8px small button */
+
+  --input-px: var(--space-4); /* 16px input horizontal padding */
+  --input-py: var(--space-3); /* 12px input vertical padding */
+
+  --nav-height: 72px;
+  --nav-py: var(--space-4);
+
+  /* ─── Grid ──────────────────────────────────────────────── */
+  --grid-cols-2: repeat(2, 1fr); /* @kind other */
+  --grid-cols-3: repeat(3, 1fr); /* @kind other */
+  --grid-cols-4: repeat(4, 1fr); /* @kind other */
+}

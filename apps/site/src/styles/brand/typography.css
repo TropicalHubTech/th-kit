@@ -1,0 +1,99 @@
+/* Tropical Hub — Typography Tokens
+   Confirmed from Canva PDF proposal source fonts:
+   - Montserrat Bold/ExtraBold — display & headings
+   - Open Sans Regular/SemiBold — body copy
+   - Arimo Italic — editorial accent / italic voice
+   All on Google Fonts — no substitution needed. */
+
+:root {
+  /* ─── Font Families ─────────────────────────────────────── */
+  --font-display: var(--font-montserrat), 'Montserrat', system-ui, sans-serif;
+  --font-body: var(--font-open-sans), 'Open Sans', system-ui, sans-serif;
+  --font-accent: var(--font-arimo), 'Arimo', 'Georgia', serif; /* italic voice / editorial */
+  --font-mono: var(--font-jetbrains-mono), 'JetBrains Mono', 'Courier New', monospace;
+
+  /* ─── Font Weights ──────────────────────────────────────── */
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --font-weight-extrabold: 800;
+
+  /* ─── Type Scale ────────────────────────────────────────── */
+  --text-xs: 0.75rem; /*  12px */
+  --text-sm: 0.875rem; /*  14px */
+  --text-base: 1rem; /*  16px */
+  --text-lg: 1.125rem; /*  18px */
+  --text-xl: 1.25rem; /*  20px */
+  --text-2xl: 1.5rem; /*  24px */
+  --text-3xl: 1.875rem; /*  30px */
+  --text-4xl: 2.25rem; /*  36px */
+  --text-5xl: 3rem; /*  48px */
+  --text-6xl: 3.75rem; /*  60px */
+  --text-7xl: 4.5rem; /*  72px */
+  --text-8xl: 6rem; /*  96px */
+
+  /* ─── Line Heights ──────────────────────────────────────── */
+  --leading-tight: 1.15;
+  --leading-snug: 1.3;
+  --leading-normal: 1.5;
+  --leading-relaxed: 1.65;
+  --leading-loose: 1.8;
+
+  /* ─── Letter Spacing ────────────────────────────────────── */
+  --tracking-tight: -0.03em;
+  --tracking-snug: -0.02em;
+  --tracking-normal: 0em;
+  --tracking-wide: 0.04em;
+  --tracking-widest: 0.12em; /* Used for ALL-CAPS labels */
+
+  /* ─── Semantic Roles ────────────────────────────────────── */
+  --font-heading: var(--font-display);
+  --font-label: var(--font-body);
+  --font-caption: var(--font-body);
+  --font-cta: var(--font-display);
+
+  /* Hero / Display headline */
+  --text-hero-size: clamp(2.5rem, 6vw, 5rem);
+  --text-hero-weight: var(--font-weight-extrabold);
+  --text-hero-leading: var(--leading-tight);
+  --text-hero-tracking: var(--tracking-tight);
+
+  /* Section heading */
+  --text-h2-size: clamp(1.75rem, 3.5vw, 3rem);
+  --text-h2-weight: var(--font-weight-bold);
+  --text-h2-leading: var(--leading-snug);
+
+  /* Subsection heading */
+  --text-h3-size: clamp(1.25rem, 2vw, 1.75rem);
+  --text-h3-weight: var(--font-weight-semibold);
+  --text-h3-leading: var(--leading-snug);
+
+  /* Body */
+  --text-body-size: var(--text-lg);
+  --text-body-weight: var(--font-weight-regular);
+  --text-body-leading: var(--leading-relaxed);
+
+  /* Label / CTA caps */
+  --text-label-size: var(--text-sm);
+  --text-label-weight: var(--font-weight-bold);
+  --text-label-tracking: var(--tracking-widest);
+
+  /* Caption */
+  --text-caption-size: var(--text-sm);
+  --text-caption-weight: var(--font-weight-regular);
+
+  /* ─── Proposal Deck Typography ──────────────────────────────
+     Used by the proposal/deck templates (1920×1080 slides).
+     Source Serif 4 for display, Inter for UI and body copy. */
+  --font-deck-display: 'Source Serif 4', Georgia, serif;
+  --font-deck-body: 'Inter', system-ui, sans-serif;
+
+  --text-deck-title-lg: 100px; /* cover headline */
+  --text-deck-title: 74px; /* section headline */
+  --text-deck-subtitle: 28px; /* deck under the headline */
+  --text-deck-lead: 22px; /* card lead copy */
+  --text-deck-body: 18px; /* table cells, list items */
+  --text-deck-kicker: 20px; /* uppercase eyebrow */
+  --text-deck-meta: 16px; /* footer, source notes */
+}

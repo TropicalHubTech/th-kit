@@ -1,0 +1,169 @@
+---
+import logo from "../../assets/brand/logo-white.png";
+import { ui } from "../../content/index.ts";
+import { loadKit } from "../../data/load-kit.ts";
+import { type Locale, type Route, routePath } from "../../i18n/locales.ts";
+import Box from "../ui/Box.astro";
+import Icon from "../ui/Icon.astro";
+import Image from "../ui/Image.astro";
+import Link from "../ui/Link.astro";
+import Text from "../ui/Text.astro";
+import Container from "./Container.astro";
+import LanguageSwitch from "./LanguageSwitch.astro";
+
+interface Props {
+  locale: Locale;
+  route: Route;
+}
+
+const { locale, route } = Astro.props;
+const strings = ui[locale];
+const home = routePath(locale, { page: "home" });
+const { kit } = loadKit();
+---
+
+<Box as="header" class="site-header" data-ground="dark">
+  <Container class="site-header__inner">
+    <Link href={home} class="site-header__brand" aria-label={strings.navigation.home}>
+      <Image src={logo} alt={strings.logoAlt} width={168} priority class="site-header__logo" />
+      <Text as="span" class="site-header__kit" translate="no">{strings.siteTitle}</Text>
+    </Link>
+    <Box as="nav" class="site-header__nav" aria-label={strings.navigation.label}>
+      <Box as="ul" class="site-header__links">
+        <Box as="li"><Link href={`${home}#packages`} class="site-header__link">{strings.navigation.packages}</Link></Box>
+        <Box as="li"><Link href={`${home}#agents`} class="site-header__link">{strings.navigation.agents}</Link></Box>
+        <Box as="li"><Link href={`${home}#measured`} class="site-header__link">{strings.navigation.measured}</Link></Box>
+      </Box>
+    </Box>
+    <Box class="site-header__tools">
+      <Link href={kit.repositoryUrl} class="site-header__icon" aria-label={strings.navigation.repository}>
+        <Icon name="github" size={24} />
+      </Link>
+      <LanguageSwitch locale={locale} route={route} />
+    </Box>
+  </Container>
+</Box>
+
+<style lang="scss">
+  .site-header {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 10;
+    color: var(--ink-on-canopy);
+    view-transition-name: brand;
+  }
+
+  .site-header__inner {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: var(--space-6);
+    min-height: var(--nav-height);
+    padding-block: var(--space-3);
+  }
+
+  .site-header__brand {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .site-header__logo {
+    width: 168px;
+    height: auto;
+  }
+
+  .site-header__kit {
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-full);
+    box-shadow: inset 0 0 0 1px var(--rule-on-canopy);
+    font-family: var(--font-display);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-bold);
+    letter-spacing: var(--tracking-snug);
+  }
+
+  .site-header__links {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-1);
+  }
+
+  .site-header__link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 var(--space-4);
+    border-radius: var(--radius-full);
+    font-family: var(--font-display);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
+    white-space: nowrap;
+    transition: background-color var(--duration-quick) var(--ease-out);
+
+    &:hover {
+      background: color-mix(in srgb, var(--color-text-on-dark) 10%, transparent);
+    }
+  }
+
+  .site-header__tools {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .site-header__icon {
+    display: inline-grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-full);
+    transition: background-color var(--duration-quick) var(--ease-out);
+
+    &:hover {
+      background: color-mix(in srgb, var(--color-text-on-dark) 10%, transparent);
+    }
+  }
+
+  @media (max-width: 900px) {
+    .site-header__inner {
+      grid-template-columns: 1fr auto;
+      row-gap: var(--space-1);
+    }
+
+    .site-header__nav {
+      grid-column: 1 / -1;
+      grid-row: 2;
+      margin-inline: calc(-1 * var(--space-4));
+    }
+
+    .site-header__links {
+      justify-content: flex-start;
+    }
+  }
+
+  @media (max-width: 420px) {
+    .site-header__logo {
+      width: 128px;
+    }
+
+    .site-header__kit {
+      display: none;
+    }
+  }
+
+  @media (max-width: 359px) {
+    .site-header__nav {
+      margin-inline: calc(-1 * var(--space-3));
+    }
+
+    .site-header__links {
+      gap: 0;
+    }
+
+    .site-header__link {
+      padding-inline: var(--space-3);
+      font-size: var(--text-xs);
+    }
+  }
+</style>

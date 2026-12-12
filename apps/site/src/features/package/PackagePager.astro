@@ -1,0 +1,133 @@
+---
+import Container from "../../components/layout/Container.astro";
+import Box from "../../components/ui/Box.astro";
+import Icon from "../../components/ui/Icon.astro";
+import Link from "../../components/ui/Link.astro";
+import Text from "../../components/ui/Text.astro";
+import { ui } from "../../content/index.ts";
+import type { KitPackage } from "../../data/types.ts";
+import { type Locale, routePath } from "../../i18n/locales.ts";
+
+interface Props {
+  locale: Locale;
+  pkg: KitPackage;
+  packages: KitPackage[];
+}
+
+const { locale, pkg, packages } = Astro.props;
+const strings = ui[locale].package;
+const index = packages.findIndex((other) => other.slug === pkg.slug);
+const previous = packages[(index - 1 + packages.length) % packages.length]!;
+const next = packages[(index + 1) % packages.length]!;
+const items = [
+  { pkg: previous, label: strings.previous, direction: "previous" as const },
+  { pkg: next, label: strings.next, direction: "next" as const },
+];
+---
+
+<Container as="nav" class="pager" aria-label={ui[locale].packages}>
+  <Box as="ul" class="pager__list">
+    {
+      items.map((item) => (
+        <Box as="li" class={`pager__item pager__item--${item.direction}`}>
+          <Link
+            href={routePath(locale, { page: "package", slug: item.pkg.slug })}
+            class="pager__link"
+            rel={item.direction === "next" ? "next" : "prev"}
+          >
+            <Text as="span" class="pager__label">
+              {item.direction === "previous" && <Icon name="back" size={16} />}
+              {item.label}
+              {item.direction === "next" && <Icon name="forward" size={16} />}
+            </Text>
+            <Text as="span" class="pager__name">
+              {item.pkg.content[locale].plain.name}
+            </Text>
+            <Text as="span" class="pager__slug" translate="no">
+              {item.pkg.slug}
+            </Text>
+          </Link>
+        </Box>
+      ))
+    }
+  </Box>
+</Container>
+
+<style lang="scss">
+  .pager {
+    padding-block: var(--space-16) var(--space-20);
+  }
+
+  .pager__list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+    border-top: 1px solid var(--ink);
+    padding-top: var(--space-8);
+  }
+
+  .pager__item--next {
+    text-align: right;
+  }
+
+  .pager__link {
+    display: grid;
+    gap: var(--space-1);
+    height: 100%;
+    padding: var(--space-6);
+    border-radius: var(--radius-2xl) var(--radius-sm) var(--radius-2xl) var(--radius-2xl);
+    transition:
+      background-color var(--duration-base) var(--ease-out),
+      box-shadow var(--duration-base) var(--ease-out);
+
+    &:hover {
+      background: var(--ground-surface);
+      box-shadow: var(--shadow-sm);
+    }
+  }
+
+  .pager__item--next .pager__link {
+    justify-items: end;
+  }
+
+  .pager__label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--ink-brand);
+    font-family: var(--font-display);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .pager__name {
+    font-family: var(--font-display);
+    font-size: var(--text-xl);
+    font-weight: var(--font-weight-bold);
+    line-height: var(--leading-snug);
+  }
+
+  .pager__slug {
+    color: var(--ink-soft);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+  }
+
+  @media (max-width: 600px) {
+    .pager__list {
+      grid-template-columns: 1fr;
+    }
+
+    .pager__item--next {
+      text-align: left;
+    }
+
+    .pager__item--next .pager__link {
+      justify-items: start;
+    }
+
+    .pager__link {
+      padding: var(--space-4);
+    }
+  }
+</style>

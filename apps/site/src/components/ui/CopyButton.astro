@@ -1,0 +1,140 @@
+---
+import Icon from "./Icon.astro";
+
+interface Props {
+  /** The exact text that lands on the clipboard. */
+  text: string;
+  /** Accessible name, such as "Copy the command". */
+  label: string;
+  idle: string;
+  done: string;
+  failed: string;
+  /** Element whose text gets selected when the browser refuses the clipboard. */
+  selectTarget: string;
+  /** Show the word next to the icon. */
+  showText?: boolean;
+  class?: string;
+}
+
+const { text, label, idle, done, failed, selectTarget, showText = false, class: className } = Astro.props;
+---
+
+<button
+  type="button"
+  class:list={["copy", showText && "copy--text", className]}
+  data-copy={text}
+  data-copy-target={selectTarget}
+  data-state="idle"
+  data-needs-js
+  aria-label={label}
+>
+  <span class="copy__icons" aria-hidden="true">
+    <Icon name="copy" size={16} class="copy__icon copy__icon--idle" />
+    <Icon name="done" size={16} class="copy__icon copy__icon--done" />
+  </span>
+  {
+    showText && (
+      <span class="copy__words" aria-hidden="true">
+        <span class="copy__word copy__word--idle">{idle}</span>
+        <span class="copy__word copy__word--done">{done}</span>
+      </span>
+    )
+  }
+  <span class="copy__status" role="status" data-copy-status data-done={done} data-failed={failed}></span>
+</button>
+
+<style lang="scss">
+  .copy {
+    position: relative;
+    display: inline-grid;
+    grid-auto-flow: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 var(--space-3);
+    border: 0;
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    font-family: var(--font-display);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
+    transition: background-color var(--duration-quick) var(--ease-out);
+
+    &:hover {
+      background: color-mix(in srgb, currentColor 12%, transparent);
+    }
+  }
+
+  .copy__icons,
+  .copy__words {
+    display: grid;
+  }
+
+  .copy__icon,
+  .copy__word {
+    grid-area: 1 / 1;
+    transition:
+      opacity var(--duration-quick) var(--ease-out),
+      transform var(--duration-base) var(--transition-spring);
+  }
+
+  .copy__words {
+    justify-items: start;
+  }
+
+  .copy__icon--done,
+  .copy__word--done {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+
+  .copy[data-state="done"] {
+    .copy__icon--idle,
+    .copy__word--idle {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+
+    .copy__icon--done,
+    .copy__word--done {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .copy__status {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + var(--space-2));
+    width: max-content;
+    max-width: min(320px, 80vw);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--ground-night);
+    color: var(--color-text-on-dark);
+    font-family: var(--font-body);
+    font-size: var(--text-xs);
+    font-weight: var(--font-weight-regular);
+    line-height: var(--leading-snug);
+    text-align: left;
+    opacity: 0;
+    transform: translateY(4px);
+    pointer-events: none;
+    transition:
+      opacity var(--duration-quick) var(--ease-out),
+      transform var(--duration-quick) var(--ease-out);
+  }
+
+  .copy[data-state="failed"] .copy__status {
+    opacity: 1;
+    transform: none;
+  }
+</style>
+
+<script>
+  import "../../scripts/copy.ts";
+</script>

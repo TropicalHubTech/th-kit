@@ -1,0 +1,67 @@
+---
+import Box from "../../components/ui/Box.astro";
+import Icon from "../../components/ui/Icon.astro";
+import Text from "../../components/ui/Text.astro";
+import { ui } from "../../content/index.ts";
+import type { PackageContent } from "../../content/index.ts";
+import type { Locale } from "../../i18n/locales.ts";
+import PackageSection from "./PackageSection.astro";
+
+interface Props {
+  locale: Locale;
+  content: PackageContent;
+}
+
+const { locale, content } = Astro.props;
+const strings = ui[locale];
+---
+
+<PackageSection id="how-it-works" title={strings.package.howItWorks}>
+  <Text class="mechanics__voice">{strings.home.technicalVoice}</Text>
+  <Text class="mechanics__text">{content.technical.howItWorks}</Text>
+</PackageSection>
+
+{
+  content.avoidWhen.length > 0 && (
+    <PackageSection id="avoid-when" title={strings.package.avoidWhen}>
+      <Box as="ul" class="mechanics__avoid">
+        {content.avoidWhen.map((situation) => (
+          <Box as="li" class="mechanics__avoid-item">
+            <Icon name="avoid" size={20} class="mechanics__avoid-icon" />
+            <Text as="span">{situation}</Text>
+          </Box>
+        ))}
+      </Box>
+    </PackageSection>
+  )
+}
+
+<style lang="scss">
+  .mechanics__voice {
+    color: var(--ink-brand);
+    font-family: var(--font-accent);
+    font-style: italic;
+  }
+
+  .mechanics__text {
+    margin-top: var(--space-2);
+    max-width: 66ch;
+  }
+
+  .mechanics__avoid {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .mechanics__avoid-item {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr);
+    gap: var(--space-3);
+    max-width: 66ch;
+  }
+
+  .mechanics__avoid-icon {
+    margin-top: 3px;
+    color: var(--ink-brand);
+  }
+</style>

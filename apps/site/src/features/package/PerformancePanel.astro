@@ -1,0 +1,179 @@
+---
+import Box from "../../components/ui/Box.astro";
+import Icon from "../../components/ui/Icon.astro";
+import RichText from "../../components/ui/RichText.astro";
+import Text from "../../components/ui/Text.astro";
+import { ui } from "../../content/index.ts";
+import type { Performance, PerformanceRow } from "../../data/types.ts";
+import { formatMeasurement } from "../../i18n/format.ts";
+import type { Locale } from "../../i18n/locales.ts";
+import PackageSection from "./PackageSection.astro";
+
+interface Props {
+  locale: Locale;
+  performance: Performance | null;
+}
+
+const { locale, performance } = Astro.props;
+const strings = ui[locale];
+const rows = performance?.rows ?? [];
+const notes = performance?.notes ?? [];
+
+/** Whether the README sentence says more than the numbers (a qualifier such as "loop: 125,912" or a unit in words). */
+const saysMore = (row: PerformanceRow) =>
+  row.html
+    .replace(/<[^>]+>/g, "")
+    .replace(/µs|ms|KB|bytes|\bs\b/g, "")
+    .replace(/[\d.,/\s]+/g, "") !== "";
+
+/** The headline figure of a row in the reader's number format. A row that pairs values ("p50 / p99") shows them all. */
+function figure(row: PerformanceRow): { number: string; unit: string } | null {
+  if (row.measurements.length === 0) return null;
+  const paired = row.html.includes(" / ");
+  const formatted = (paired ? row.measurements : row.measurements.slice(0, 1)).map((measurement) =>
+    formatMeasurement(measurement, locale),
+  );
+  const sameUnit = formatted.every((item) => item.unit === formatted[0]!.unit);
+  return sameUnit
+    ? { number: formatted.map((item) => item.number).join(" / "), unit: formatted[0]!.unit }
+    : { number: formatted.map((item) => `${item.number} ${item.unit}`).join(" / "), unit: "" };
+}
+---
+
+<PackageSection id="performance" title={strings.performance} englishLabel={rows.length > 0 || notes.length > 0 ? strings.inEnglish : undefined}>
+  {
+    rows.length > 0 && (
+      <>
+        <Text class="performance__intro">{strings.package.performanceIntro}</Text>
+        <Box as="ul" class="performance__rows">
+          {rows.map((row) => {
+            const value = figure(row);
+            return (
+              <Box as="li" class="performance__row">
+                {value ? (
+                  <Text class="performance__figure">
+                    <Text as="span" class="performance__number">
+                      {value.number}
+                    </Text>
+                    {value.unit && (
+                      <Text as="span" class="performance__unit">
+                        {value.unit}
+                      </Text>
+                    )}
+                  </Text>
+                ) : (
+                  <RichText as="p" html={row.html} class="performance__figure performance__figure--words" lang="en" />
+                )}
+                <RichText as="p" html={row.label} class="performance__label" lang="en" />
+                {value && saysMore(row) && <RichText as="p" html={row.html} class="performance__exact" lang="en" />}
+              </Box>
+            );
+          })}
+        </Box>
+      </>
+    )
+  }
+  {rows.length === 0 && <Text class="performance__none">{strings.package.noPerformance}</Text>}
+  {
+    notes.length > 0 && (
+      <Box class="performance__notes" lang="en">
+        <Icon name="alert" size={20} class="performance__notes-icon" />
+        <Box class="performance__notes-text">
+          {notes.map((note) => (
+            <RichText as="p" html={note} />
+          ))}
+        </Box>
+      </Box>
+    )
+  }
+</PackageSection>
+
+<style lang="scss">
+  .performance__intro {
+    max-width: 62ch;
+    color: var(--ink-soft);
+  }
+
+  .performance__rows {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+    gap: var(--space-4);
+    margin-top: var(--space-6);
+  }
+
+  .performance__row {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-6);
+    border-radius: var(--radius-2xl) var(--radius-sm) var(--radius-2xl) var(--radius-2xl);
+    background: var(--ground-surface);
+    box-shadow: inset 0 0 0 1px var(--rule);
+  }
+
+  .performance__figure {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--space-2);
+    color: var(--ink-green);
+    font-family: var(--font-display);
+  }
+
+  .performance__number {
+    font-size: clamp(1.625rem, 1.3rem + 0.8vw, 2rem);
+    font-weight: var(--font-weight-extrabold);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: var(--tracking-snug);
+    line-height: var(--leading-tight);
+  }
+
+  .performance__unit {
+    font-size: var(--text-base);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .performance__figure--words {
+    font-size: var(--text-xl);
+    font-weight: var(--font-weight-bold);
+    line-height: var(--leading-snug);
+  }
+
+  .performance__label {
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--leading-snug);
+  }
+
+  .performance__exact {
+    margin-top: auto;
+    color: var(--ink-soft);
+    font-size: var(--text-xs);
+  }
+
+  .performance__none {
+    max-width: 62ch;
+    color: var(--ink-soft);
+  }
+
+  .performance__notes {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr);
+    gap: var(--space-3);
+    margin-top: var(--space-4);
+    padding: var(--space-5) var(--space-6);
+    border-radius: var(--radius-lg);
+    background: var(--ground-sunken);
+    color: var(--ink-soft);
+    font-size: var(--text-sm);
+  }
+
+  .performance__notes-icon {
+    margin-top: 2px;
+    color: var(--ink-brand);
+  }
+
+  .performance__notes-text {
+    display: grid;
+    gap: var(--space-2);
+  }
+</style>

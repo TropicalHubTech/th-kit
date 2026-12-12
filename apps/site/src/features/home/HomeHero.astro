@@ -1,0 +1,163 @@
+---
+import Canopy from "../../components/layout/Canopy.astro";
+import Container from "../../components/layout/Container.astro";
+import Box from "../../components/ui/Box.astro";
+import Command from "../../components/ui/Command.astro";
+import Heading from "../../components/ui/Heading.astro";
+import Icon from "../../components/ui/Icon.astro";
+import Link from "../../components/ui/Link.astro";
+import Text from "../../components/ui/Text.astro";
+import { ui } from "../../content/index.ts";
+import type { KitData } from "../../data/types.ts";
+import type { Locale } from "../../i18n/locales.ts";
+import KitMap from "../kit-map/KitMap.astro";
+
+interface Props {
+  locale: Locale;
+  data: KitData;
+}
+
+const { locale, data } = Astro.props;
+const { kit, packages } = data;
+const strings = ui[locale];
+const { plain } = kit.content[locale];
+const sentences = plain.tagline.split(/(?<=\.)\s+/);
+---
+
+<Canopy as="section" class="hero" aria-labelledby="hero-title">
+  <Container class="hero__inner">
+    <Heading level={1} id="hero-title" class="hero__title">
+      {
+        sentences.map((sentence, index) => (
+          <Text as="span" class="hero__line" style={{ "--line": index }}>
+            <Text as="span" class="hero__words">
+              {sentence}
+            </Text>
+          </Text>
+        ))
+      }
+    </Heading>
+    <Box class="hero__body">
+      <Text class="hero__summary">{plain.summary}</Text>
+      <Box class="hero__actions">
+        <Link href="#packages" variant="primary" class="hero__cta">
+          {strings.home.exploreCta}
+          <Icon name="forward" size={20} />
+        </Link>
+        <Box class="hero__skills">
+          <Text class="hero__skills-caption">
+            <Icon name="agent" size={20} />
+            {strings.home.skillsCaption}
+          </Text>
+          <Command
+            command={kit.skillsInstallCommand}
+            id="hero-skills-command"
+            tone="dark"
+            copy={{ label: strings.copy.command, ...strings.copy }}
+          />
+        </Box>
+      </Box>
+    </Box>
+    <KitMap locale={locale} packages={packages} />
+  </Container>
+</Canopy>
+
+<style lang="scss">
+  .hero {
+    padding-top: calc(var(--nav-height) + var(--space-14));
+    padding-bottom: var(--space-20);
+    overflow: hidden;
+  }
+
+  .hero__title {
+    display: grid;
+    font-family: var(--font-display);
+    font-size: clamp(2rem, 0.55rem + 5.25vw, 5.25rem);
+    font-weight: var(--font-weight-extrabold);
+    line-height: 1.02;
+    letter-spacing: var(--tracking-tight);
+    text-wrap: balance;
+  }
+
+  .hero__line {
+    display: block;
+    padding-bottom: 0.08em;
+    overflow: clip;
+  }
+
+  .hero__words {
+    display: inline-block;
+  }
+
+  .hero__body {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: var(--space-16);
+    align-items: start;
+    margin-top: var(--space-10);
+    margin-bottom: var(--space-14);
+  }
+
+  .hero__summary {
+    max-width: 62ch;
+    color: var(--ink-on-canopy-soft);
+    font-size: var(--text-lg);
+    line-height: var(--leading-relaxed);
+  }
+
+  .hero__actions {
+    display: grid;
+    gap: var(--space-8);
+    justify-items: start;
+  }
+
+  .hero__skills {
+    display: grid;
+    gap: var(--space-3);
+    width: 100%;
+  }
+
+  .hero__skills-caption {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--ink-on-canopy-soft);
+    font-size: var(--text-sm);
+  }
+
+  @media (max-width: 960px) {
+    .hero {
+      padding-top: calc(var(--nav-height) + var(--space-16));
+    }
+
+    .hero__body {
+      grid-template-columns: 1fr;
+      gap: var(--space-10);
+      margin-bottom: var(--space-16);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .hero__words {
+      animation: line-rise 900ms var(--ease-out) both;
+      animation-delay: calc(80ms + var(--line) * 140ms);
+    }
+
+    .hero__body {
+      animation: body-fade 700ms var(--ease-out) 420ms both;
+    }
+  }
+
+  @keyframes line-rise {
+    from {
+      transform: translateY(105%);
+    }
+  }
+
+  @keyframes body-fade {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+</style>

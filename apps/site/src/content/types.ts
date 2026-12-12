@@ -55,5 +55,112 @@ export interface UiStrings {
   languageName: string;
   /** Label for material that exists only in English (README, code, changelog, benchmark notes). */
   inEnglish: string;
-  units: { bytes: string; perSecond: string; millionPerSecond: string };
+  units: { bytes: string; perSecond: string; millionPerSecond: string; gzip: string };
+  /** Alternative text of the Tropical Hub logo. */
+  logoAlt: string;
+  /** Short phrase for the browser tab and search results of the home page. */
+  homeTitle: string;
+  skipToContent: string;
+  navigation: {
+    label: string;
+    packages: string;
+    agents: string;
+    measured: string;
+    repository: string;
+    /** Invitation, in this language, to read the page in it. The other locale's language link uses it, marked with its lang. */
+    switchLanguage: string;
+    home: string;
+  };
+  copy: {
+    idle: string;
+    done: string;
+    /** Shown when the browser refuses the clipboard; the text is selected instead. */
+    failed: string;
+    command: string;
+    code: string;
+  };
+  home: {
+    exploreCta: string;
+    skillsCaption: string;
+    mapTitle: string;
+    mapIntro: string;
+    /** The three depths of the map: foundations, built on them, built on those. */
+    mapLayers: readonly [string, string, string];
+    mapStandalone: string;
+    aboutTitle: string;
+    plainVoice: string;
+    technicalVoice: string;
+    packagesTitle: (count: number) => string;
+    packagesIntro: string;
+    principlesTitle: string;
+    agentsTitle: string;
+    agentsIntro: string;
+    agentsSkills: string;
+    llms: string;
+    llmsFull: string;
+    measuredTitle: string;
+    measuredIntro: string;
+    sizeOf: (size: string, budget: string) => string;
+  };
+  environment: {
+    title: string;
+    cpu: string;
+    threadsTerm: string;
+    memoryTerm: string;
+    runtimeTerm: string;
+    databaseTerm: string;
+    methodTerm: string;
+    threads: (count: number) => string;
+    ram: (gigabytes: number) => string;
+    repeats: (count: number) => string;
+  };
+  package: {
+    back: string;
+    summary: string;
+    scenario: string;
+    withoutIt: string;
+    capabilities: string;
+    technicalNote: string;
+    howItWorks: string;
+    avoidWhen: string;
+    example: string;
+    viewSource: string;
+    performanceIntro: string;
+    noPerformance: string;
+    sizes: string;
+    sizesIntro: string;
+    /** For a bundle that is not an import (a command line tool or a table loaded on demand). */
+    notAnImport: string;
+    budget: (budget: string) => string;
+    conformance: string;
+    conformanceIntro: string;
+    connections: string;
+    uses: string;
+    usedBy: string;
+    standalone: string;
+    changelog: (version: string) => string;
+    readme: string;
+    readmeOpen: string;
+    spec: string;
+    install: string;
+    version: string;
+    license: string;
+    entryPoints: string;
+    links: string;
+    onThisPage: string;
+    previous: string;
+    next: string;
+  };
+  links: {
+    npm: string;
+    github: string;
+    llms: string;
+    skill: string;
+    changelog: string;
+  };
+  footer: {
+    madeBy: string;
+    license: (license: string) => string;
+    brand: string;
+  };
 }

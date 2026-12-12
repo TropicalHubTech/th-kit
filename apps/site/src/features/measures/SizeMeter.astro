@@ -1,0 +1,95 @@
+---
+import Box from "../../components/ui/Box.astro";
+
+/** A size against its budget. The track is the budget, drawn to a shared scale; the fill is the measured size. */
+interface Props {
+  gzipBytes: number;
+  budgetBytes: number;
+  /** The largest budget in the group, so tracks compare with one another. */
+  scaleBytes: number;
+  tone?: "light" | "dark";
+  class?: string;
+}
+
+const { gzipBytes, budgetBytes, scaleBytes, tone = "light", class: className } = Astro.props;
+const track = Math.min(1, budgetBytes / scaleBytes);
+const fill = Math.min(1, gzipBytes / budgetBytes);
+---
+
+<Box
+  as="span"
+  class:list={["meter", `meter--${tone}`, className]}
+  style={{ "--track": track.toFixed(4), "--fill": fill.toFixed(4) }}
+  aria-hidden="true"
+>
+  <Box as="span" class="meter__track">
+    <Box as="span" class="meter__fill" />
+  </Box>
+</Box>
+
+<style lang="scss">
+  .meter {
+    display: block;
+    width: 100%;
+  }
+
+  .meter__track {
+    position: relative;
+    display: block;
+    width: calc(var(--track) * 100%);
+    height: 10px;
+    border-radius: var(--radius-full) 0 0 var(--radius-full);
+    background: var(--rule-strong);
+
+    // The budget: a pink post at the end of the track.
+    &::after {
+      content: "";
+      position: absolute;
+      top: -5px;
+      right: -1px;
+      width: 2px;
+      height: 20px;
+      border-radius: 1px;
+      background: var(--sap);
+    }
+  }
+
+  .meter__fill {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--ink-green);
+    transform: scaleX(var(--fill));
+    transform-origin: left center;
+  }
+
+  .meter--dark {
+    .meter__track {
+      background: var(--rule-on-canopy);
+    }
+
+    .meter__fill {
+      background: var(--ink-on-canopy-soft);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      .meter__fill {
+        animation: meter-grow linear both;
+        animation-timeline: view();
+        animation-range: entry 10% cover 35%;
+      }
+    }
+  }
+
+  @keyframes meter-grow {
+    from {
+      transform: scaleX(0);
+    }
+
+    to {
+      transform: scaleX(var(--fill));
+    }
+  }
+</style>

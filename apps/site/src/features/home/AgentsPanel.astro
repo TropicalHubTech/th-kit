@@ -1,0 +1,167 @@
+---
+import Canopy from "../../components/layout/Canopy.astro";
+import Container from "../../components/layout/Container.astro";
+import Box from "../../components/ui/Box.astro";
+import Command from "../../components/ui/Command.astro";
+import Heading from "../../components/ui/Heading.astro";
+import Icon from "../../components/ui/Icon.astro";
+import Link from "../../components/ui/Link.astro";
+import Text from "../../components/ui/Text.astro";
+import { ui } from "../../content/index.ts";
+import type { KitFacts } from "../../data/types.ts";
+import type { Locale } from "../../i18n/locales.ts";
+
+interface Props {
+  locale: Locale;
+  kit: KitFacts;
+}
+
+const { locale, kit } = Astro.props;
+const strings = ui[locale];
+const files = [
+  { name: "llms.txt", description: strings.home.llms, href: kit.llmsUrl },
+  { name: "llms-full.txt", description: strings.home.llmsFull, href: kit.llmsFullUrl },
+];
+---
+
+<Canopy as="section" id="agents" class="agents" depth="deep" aria-labelledby="agents-title">
+  <Container class="agents__inner">
+    <Box class="agents__lead">
+      <Heading level={2} id="agents-title" class="agents__title">{strings.home.agentsTitle}</Heading>
+      <Text class="agents__intro">{strings.home.agentsIntro}</Text>
+    </Box>
+    <Box class="agents__tools">
+      <Text class="agents__label">{strings.home.agentsSkills}</Text>
+      <Command
+        command={kit.skillsInstallCommand}
+        id="agents-skills-command"
+        tone="dark"
+        copy={{ label: strings.copy.command, ...strings.copy }}
+      />
+      <Box as="ul" class="agents__files">
+        {
+          files.map((file) => (
+            <Box as="li">
+              <Link href={file.href} class="agents__file">
+                <Text as="span" class="agents__file-name" translate="no">
+                  {file.name}
+                </Text>
+                <Text as="span" class="agents__file-description">
+                  {file.description}
+                </Text>
+                <Icon name="external" size={20} class="agents__file-icon" />
+              </Link>
+            </Box>
+          ))
+        }
+      </Box>
+    </Box>
+  </Container>
+</Canopy>
+
+<style lang="scss">
+  .agents {
+    padding-block: var(--space-24);
+    scroll-margin-top: var(--space-4);
+  }
+
+  .agents__inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-20);
+    align-items: start;
+  }
+
+  .agents__title {
+    font-family: var(--font-display);
+    font-size: var(--text-section);
+    font-weight: var(--font-weight-bold);
+    line-height: var(--leading-tight);
+    letter-spacing: var(--tracking-snug);
+  }
+
+  .agents__intro {
+    margin-top: var(--space-6);
+    max-width: 54ch;
+    color: var(--ink-on-canopy-soft);
+  }
+
+  .agents__tools {
+    display: grid;
+    gap: var(--space-4);
+    padding-top: var(--space-3);
+  }
+
+  .agents__label {
+    color: var(--ink-on-canopy-soft);
+    font-size: var(--text-sm);
+  }
+
+  .agents__files {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+    margin-top: var(--space-4);
+  }
+
+  .agents__file {
+    position: relative;
+    display: grid;
+    gap: var(--space-1);
+    height: 100%;
+    padding: var(--space-5) var(--space-12) var(--space-5) var(--space-5);
+    border-radius: var(--radius-2xl) var(--radius-sm) var(--radius-2xl) var(--radius-2xl);
+    box-shadow: inset 0 0 0 1px var(--rule-on-canopy);
+    transition:
+      box-shadow var(--duration-base) var(--ease-out),
+      background-color var(--duration-base) var(--ease-out);
+
+    &:hover {
+      background: color-mix(in srgb, var(--color-text-on-dark) 6%, transparent);
+      box-shadow: inset 0 0 0 1px var(--ink-on-canopy-soft);
+    }
+  }
+
+  .agents__file-name {
+    font-family: var(--font-mono);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .agents__file-description {
+    color: var(--ink-on-canopy-soft);
+    font-size: var(--text-sm);
+  }
+
+  .agents__file-icon {
+    position: absolute;
+    top: var(--space-5);
+    right: var(--space-5);
+    color: var(--ink-on-canopy-soft);
+    transition: transform var(--duration-base) var(--ease-out);
+  }
+
+  .agents__file:hover .agents__file-icon {
+    transform: translate(2px, -2px);
+  }
+
+  @media (max-width: 960px) {
+    .agents__inner {
+      grid-template-columns: 1fr;
+      gap: var(--space-8);
+    }
+
+    .agents__tools {
+      padding-top: 0;
+    }
+  }
+
+  @media (max-width: 520px) {
+    .agents {
+      padding-block: var(--space-20);
+    }
+
+    .agents__files {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

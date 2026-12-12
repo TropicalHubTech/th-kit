@@ -1,0 +1,97 @@
+/* Tropical Hub — Color Tokens
+   Sourced from visual inspection of logo, hero, and pattern assets. */
+
+:root {
+  /* ─── Core Brand ────────────────────────────────────────── */
+  /* Hot pink/fuchsia — the dominant brand color (hero bg, accent) */
+  --color-brand-pink: #F0157A;
+  --color-brand-pink-dark: #C80F65;
+  --color-brand-pink-light: #FCEEF5;
+
+  /* Deep forest green — patterns, backgrounds, tropical motif */
+  --color-brand-green: #004D30;
+  --color-brand-green-mid: #006040;
+  --color-brand-green-light: #E6F5EF;
+
+  /* Logo mark magenta — the flower icon in the logo */
+  --color-brand-magenta: #BF1E70;
+
+  /* ─── Extended Palette (persona/segment backgrounds) ────── */
+  --color-accent-orange: #FF6B35;
+  --color-accent-orange-bg: #FFF1EB;
+
+  --color-accent-purple: #8B5CF6;
+  --color-accent-purple-bg: #F3EFFE;
+
+  --color-accent-yellow: #FFD166;
+  --color-accent-yellow-bg: #FFFBEB;
+
+  --color-accent-lilac: #C084FC;
+  --color-accent-lilac-bg: #FAF0FF;
+
+  --color-accent-coral: #FF8C5A;
+  --color-accent-teal: #00A896;
+
+  /* ─── Persona Vivid Backgrounds ────────────────────────── */
+  --color-persona-pink: #F01478; /* Hero / primary */
+  --color-persona-orange: #FF6B35;
+  --color-persona-green: #004D30;
+  --color-persona-purple: #8B5CF6;
+  --color-persona-yellow: #F5C31A;
+
+  /* ─── Neutral Scale ─────────────────────────────────────── */
+  --color-dark-950: #0A0A0A;
+  --color-dark-900: #111118;
+  --color-dark-800: #1C1C2A;
+  --color-dark-700: #28283A;
+  --color-dark-600: #3A3A52;
+  --color-dark-500: #5A5A78;
+  --color-dark-400: #8888AA;
+  --color-dark-300: #AEAEC8;
+  --color-dark-200: #D0D0E0;
+  --color-dark-100: #EBEBF2;
+  --color-dark-050: #F6F6FA;
+
+  --color-light-100: #F6F6F1; /* Warm off-white page background */
+  --color-light-200: #EDEDEA;
+
+  /* ─── Semantic Aliases ──────────────────────────────────── */
+  --color-bg-page: var(--color-light-100);
+  --color-bg-dark: var(--color-dark-900);
+  --color-bg-surface: #FFFFFF;
+  --color-bg-surface-dark: var(--color-dark-800);
+  --color-bg-muted: var(--color-light-200);
+
+  --color-text-primary: #1A1A1A;
+  --color-text-secondary: #4A4A5A;
+  --color-text-muted: #7A7A8A;
+  --color-text-on-dark: #FFFFFF;
+  --color-text-on-dark-muted: var(--color-dark-300);
+  --color-text-brand: var(--color-brand-pink);
+
+  --color-border: var(--color-dark-100);
+  --color-border-dark: var(--color-dark-700);
+  --color-border-focus: var(--color-brand-pink);
+
+  --color-cta-primary-bg: var(--color-brand-pink);
+  --color-cta-primary-text: #FFFFFF;
+  --color-cta-dark-bg: var(--color-dark-900);
+  --color-cta-dark-text: #FFFFFF;
+
+  /* ─── Proposal Deck Palette ─────────────────────────────────
+     The commercial-proposal decks run on a deep-green ground
+     with an orange accent — distinct from the pink web brand. */
+  --color-deck-ground: #0D2B23; /* deep green slide ground */
+  --color-deck-paper: #FCFCFA; /* light slide ground */
+  --color-deck-paper-tint: #F8F5EE; /* inset panel on paper */
+  --color-deck-accent: #FF4800; /* orange — kickers, figures */
+  --color-deck-accent-soft: #FFB088; /* orange at half weight */
+  --color-deck-critical: #E6007E; /* magenta — risk, problem */
+  --color-deck-positive: #0D5C3F; /* green — result, gain */
+  --color-deck-ink: #1F1F1F; /* text on paper */
+  --color-deck-ink-muted: #60605F; /* secondary text on paper */
+  --color-deck-rule: #1F1F1F24; /* hairline on paper */
+  --color-deck-on-ground: #FCFCFA;
+  --color-deck-on-ground-muted: rgba(252,252,250,0.7);
+  --color-deck-on-ground-rule: rgba(252,252,250,0.15);
+}

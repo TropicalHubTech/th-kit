@@ -1,0 +1,263 @@
+---
+import Box from "../../components/ui/Box.astro";
+import Heading from "../../components/ui/Heading.astro";
+import Link from "../../components/ui/Link.astro";
+import Text from "../../components/ui/Text.astro";
+import Vector from "../../components/ui/Vector.astro";
+import VectorPath from "../../components/ui/VectorPath.astro";
+import { ui } from "../../content/index.ts";
+import type { KitPackage } from "../../data/types.ts";
+import { type Locale, routePath } from "../../i18n/locales.ts";
+import PackageSection from "./PackageSection.astro";
+
+interface Props {
+  locale: Locale;
+  pkg: KitPackage;
+  packages: KitPackage[];
+}
+
+const { locale, pkg, packages } = Astro.props;
+const strings = ui[locale].package;
+const bySlug = new Map(packages.map((other) => [other.slug, other]));
+const nameOf = (slug: string) => bySlug.get(slug)?.content[locale].plain.name ?? slug;
+const hrefOf = (slug: string) => routePath(locale, { page: "package", slug });
+const standalone = pkg.dependencies.length === 0 && pkg.dependents.length === 0;
+
+// Drawing: what it uses on the left, the package in the middle, what uses it on the right.
+const geometry = { node: 200, gap: 60, row: 60, rowGap: 14 };
+const rows = Math.max(pkg.dependencies.length, pkg.dependents.length, 1);
+const height = rows * geometry.row + (rows - 1) * geometry.rowGap;
+const width = geometry.node * 3 + geometry.gap * 2;
+const centreY = height / 2;
+const columnY = (count: number, index: number) => {
+  const block = count * geometry.row + (count - 1) * geometry.rowGap;
+  return (height - block) / 2 + index * (geometry.row + geometry.rowGap) + geometry.row / 2;
+};
+const side = (slugs: string[], left: boolean) =>
+  slugs.map((slug, index) => {
+    const y = columnY(slugs.length, index);
+    const x1 = left ? geometry.node : geometry.node * 2 + geometry.gap * 2;
+    const x2 = left ? geometry.node + geometry.gap : geometry.node * 2 + geometry.gap;
+    const bend = (x2 - x1) / 2;
+    const path = left
+      ? `M ${x1} ${y} C ${x1 + bend} ${y}, ${x2 - bend} ${centreY}, ${x2} ${centreY}`
+      : `M ${x2} ${centreY} C ${x2 - bend} ${centreY}, ${x1 + bend} ${y}, ${x1} ${y}`;
+    return { slug, y, path };
+  });
+const uses = side(pkg.dependencies, true);
+const usedBy = side(pkg.dependents, false);
+const percent = (value: number, total: number) => `${((value / total) * 100).toFixed(3)}%`;
+---
+
+<PackageSection id="connections" title={strings.connections}>
+  {
+    standalone ? (
+      <Text class="connections__alone">{strings.standalone}</Text>
+    ) : (
+      <>
+        <Box class="connections__wide">
+          <Box class="connections__heads" aria-hidden="true">
+            <Text as="span" class="connections__head">
+              {uses.length > 0 && strings.uses}
+            </Text>
+            <Text as="span" class="connections__head" />
+            <Text as="span" class="connections__head">
+              {usedBy.length > 0 && strings.usedBy}
+            </Text>
+          </Box>
+          <Box class="connections__canvas" style={{ aspectRatio: `${width} / ${height}` }}>
+            <Vector viewBox={`0 0 ${width} ${height}`} class="connections__lines">
+              {[...uses, ...usedBy].map((edge) => (
+                <VectorPath d={edge.path} pathLength="1" class="connections__line" />
+              ))}
+            </Vector>
+            {[
+              ...uses.map((edge) => ({ ...edge, x: 0 })),
+              ...usedBy.map((edge) => ({ ...edge, x: geometry.node * 2 + geometry.gap * 2 })),
+            ].map((node) => (
+              <Link
+                href={hrefOf(node.slug)}
+                class="connections__node"
+                style={{
+                  left: percent(node.x, width),
+                  top: percent(node.y - geometry.row / 2, height),
+                  width: percent(geometry.node, width),
+                  height: percent(geometry.row, height),
+                }}
+                data-package-link
+              >
+                <Text as="span" class="connections__slug" translate="no">
+                  {node.slug}
+                </Text>
+                <Text as="span" class="connections__name" data-package-name>
+                  {nameOf(node.slug)}
+                </Text>
+              </Link>
+            ))}
+            <Box
+              class="connections__node connections__node--self"
+              style={{
+                left: percent(geometry.node + geometry.gap, width),
+                top: percent(centreY - geometry.row / 2, height),
+                width: percent(geometry.node, width),
+                height: percent(geometry.row, height),
+              }}
+              aria-hidden="true"
+            >
+              <Text as="span" class="connections__slug" translate="no">
+                {pkg.slug}
+              </Text>
+            </Box>
+          </Box>
+        </Box>
+        <Box class="connections__narrow">
+          {[
+            { title: strings.uses, slugs: pkg.dependencies },
+            { title: strings.usedBy, slugs: pkg.dependents },
+          ]
+            .filter((group) => group.slugs.length > 0)
+            .map((group) => (
+              <Box class="connections__group">
+                <Heading level={3} class="connections__group-title">
+                  {group.title}
+                </Heading>
+                <Box as="ul" class="connections__chips">
+                  {group.slugs.map((slug) => (
+                    <Box as="li">
+                      <Link href={hrefOf(slug)} class="connections__chip" translate="no">
+                        {slug}
+                      </Link>
+                    </Box>
+                  ))}
+                </Box>
+              </Box>
+            ))}
+        </Box>
+      </>
+    )
+  }
+</PackageSection>
+
+<style lang="scss">
+  .connections__alone {
+    max-width: 62ch;
+    color: var(--ink-soft);
+  }
+
+  .connections__heads {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-10);
+    margin-bottom: var(--space-3);
+  }
+
+  .connections__head {
+    color: var(--ink-soft);
+    font-family: var(--font-accent);
+    font-style: italic;
+  }
+
+  .connections__canvas {
+    position: relative;
+  }
+
+  .connections__lines {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  .connections__line {
+    fill: none;
+    stroke: var(--ink-green);
+    stroke-opacity: 0.45;
+    stroke-width: 1.5;
+  }
+
+  .connections__node {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 0 var(--space-4);
+    border-radius: var(--radius-2xl) var(--radius-sm) var(--radius-2xl) var(--radius-2xl);
+    background: var(--ground-surface);
+    box-shadow: inset 0 0 0 1px var(--rule-strong);
+    transition:
+      box-shadow var(--duration-base) var(--ease-out),
+      transform var(--duration-base) var(--ease-out);
+  }
+
+  a.connections__node:hover,
+  a.connections__node:focus-visible {
+    transform: translateY(-2px);
+    box-shadow:
+      inset 0 0 0 2px var(--sap-deep),
+      var(--shadow-md);
+  }
+
+  .connections__node--self {
+    background: var(--ground-canopy);
+    color: var(--ink-on-canopy);
+    box-shadow: var(--shadow-md);
+  }
+
+  .connections__slug {
+    font-family: var(--font-display);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-bold);
+    line-height: var(--leading-tight);
+  }
+
+  .connections__name {
+    overflow: hidden;
+    color: var(--ink-soft);
+    font-size: var(--text-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .connections__narrow {
+    display: none;
+    gap: var(--space-6);
+  }
+
+  .connections__group-title {
+    color: var(--ink-soft);
+    font-family: var(--font-accent);
+    font-style: italic;
+    font-size: var(--text-base);
+    font-weight: var(--font-weight-regular);
+  }
+
+  .connections__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+  }
+
+  .connections__chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 var(--space-4);
+    border-radius: var(--radius-2xl) var(--radius-sm) var(--radius-2xl) var(--radius-2xl);
+    background: var(--ground-surface);
+    box-shadow: inset 0 0 0 1px var(--rule-strong);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+  }
+
+  @media (max-width: 640px) {
+    .connections__wide {
+      display: none;
+    }
+
+    .connections__narrow {
+      display: grid;
+    }
+  }
+</style>

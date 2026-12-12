@@ -1,0 +1,85 @@
+---
+import Box from "../../components/ui/Box.astro";
+import Heading from "../../components/ui/Heading.astro";
+import Text from "../../components/ui/Text.astro";
+import VisuallyHidden from "../../components/ui/VisuallyHidden.astro";
+import { ui } from "../../content/index.ts";
+import type { PackageContent } from "../../content/index.ts";
+import type { Locale } from "../../i18n/locales.ts";
+import PackageSection from "./PackageSection.astro";
+
+interface Props {
+  locale: Locale;
+  content: PackageContent;
+}
+
+const { locale, content } = Astro.props;
+const strings = ui[locale].package;
+const capabilities = content.capabilities.filter((capability) => capability !== undefined);
+---
+
+<PackageSection id="capabilities" title={strings.capabilities}>
+  <Box as="ul" class="capabilities">
+    {
+      capabilities.map((capability) => (
+        <Box as="li" class="capability">
+          <Heading level={3} class="capability__title">
+            {capability.title}
+          </Heading>
+          <Text class="capability__description">{capability.description}</Text>
+          {capability.technicalNote && (
+            <Text class="capability__note">
+              <VisuallyHidden>{strings.technicalNote}: </VisuallyHidden>
+              {capability.technicalNote}
+            </Text>
+          )}
+        </Box>
+      ))
+    }
+  </Box>
+</PackageSection>
+
+<style lang="scss">
+  .capabilities {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 var(--space-10);
+    border-top: 1px solid var(--ink);
+  }
+
+  .capability {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding-block: var(--space-6);
+    border-bottom: 1px solid var(--rule-strong);
+  }
+
+  .capability__title {
+    font-family: var(--font-display);
+    font-size: var(--text-lg);
+    font-weight: var(--font-weight-bold);
+    line-height: var(--leading-snug);
+  }
+
+  .capability__description {
+    color: var(--ink-soft);
+  }
+
+  .capability__note {
+    margin-top: auto;
+    padding: var(--space-2) 0 0 var(--space-3);
+    border-left: 2px solid var(--ink-green);
+    color: var(--ink-green);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    line-height: var(--leading-normal);
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 720px) {
+    .capabilities {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

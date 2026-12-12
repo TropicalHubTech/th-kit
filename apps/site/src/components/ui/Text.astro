@@ -1,0 +1,11 @@
+---
+import type { HTMLAttributes } from "astro/types";
+
+type TextTag = "p" | "span" | "small" | "strong" | "em" | "abbr" | "data";
+
+type Props = HTMLAttributes<"p"> & { as?: TextTag; value?: string };
+
+const { as: Tag = "p", ...attributes } = Astro.props;
+---
+
+<Tag {...attributes}><slot /></Tag>

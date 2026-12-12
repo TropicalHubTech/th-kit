@@ -1,0 +1,30 @@
+---
+import type { HTMLAttributes } from "astro/types";
+
+/** Structural tags a page may need. Pages and features compose these instead of writing tags. */
+type BoxTag =
+  | "div"
+  | "section"
+  | "article"
+  | "aside"
+  | "header"
+  | "footer"
+  | "nav"
+  | "main"
+  | "ul"
+  | "ol"
+  | "li"
+  | "dl"
+  | "dt"
+  | "dd"
+  | "figure"
+  | "figcaption"
+  | "span"
+  | "blockquote";
+
+type Props = HTMLAttributes<"div"> & { as?: BoxTag };
+
+const { as: Tag = "div", ...attributes } = Astro.props;
+---
+
+<Tag {...attributes}><slot /></Tag>

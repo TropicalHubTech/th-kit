@@ -1,0 +1,130 @@
+@use "./brand/colors.css";
+@use "./brand/spacing.css";
+@use "./brand/effects.css";
+@use "./brand/typography.css";
+@use "./site-tokens.css";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  color-scheme: light;
+  scroll-padding-top: var(--space-6);
+  hanging-punctuation: first last;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--ground-paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--text-base);
+  line-height: var(--leading-relaxed);
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+figure,
+blockquote,
+dl,
+dd {
+  margin: 0;
+}
+
+ul[class],
+ol[class] {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+img {
+  height: auto;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: inherit;
+}
+
+::selection {
+  background: var(--sap);
+  color: var(--color-text-on-dark);
+}
+
+:focus-visible {
+  outline: var(--focus-width) solid var(--focus-on-light);
+  outline-offset: 3px;
+  border-radius: var(--radius-sm);
+}
+
+[data-ground="dark"] :focus-visible {
+  outline-color: var(--focus-on-dark);
+}
+
+/* Interactive pieces that only exist with JavaScript stay out of the page without it. */
+html:not(.js) [data-needs-js] {
+  display: none !important;
+}
+
+/* Cross-document view transitions: the package name travels from the home page into the package header. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: var(--duration-base);
+    animation-timing-function: var(--ease-out);
+  }
+
+  ::view-transition-group(package-name) {
+    animation-duration: 560ms;
+    animation-timing-function: var(--ease-out);
+  }
+
+  ::view-transition-old(package-name),
+  ::view-transition-new(package-name) {
+    height: 100%;
+    object-fit: none;
+    object-position: left center;
+  }
+
+  ::view-transition-group(brand) {
+    animation-duration: 0s;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}

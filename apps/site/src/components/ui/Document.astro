@@ -1,0 +1,45 @@
+---
+import { Font } from "astro:assets";
+import "../../styles/global.scss";
+
+interface Props {
+  lang: string;
+  title: string;
+  description: string;
+  alternates: { hreflang: string; href: string }[];
+  canonical?: string | undefined;
+}
+
+const { lang, title, description, alternates, canonical } = Astro.props;
+const favicon = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/favicon.png`;
+---
+
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script is:inline>
+      document.documentElement.classList.add("js");
+    </script>
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#004D30" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    {canonical && <link rel="canonical" href={canonical} />}
+    {alternates.map(({ hreflang, href }) => <link rel="alternate" hreflang={hreflang} href={href} />)}
+    <link rel="icon" type="image/png" href={favicon} />
+    <Font cssVariable="--font-montserrat" preload />
+    <Font cssVariable="--font-open-sans" preload />
+    <Font cssVariable="--font-arimo" />
+    <Font cssVariable="--font-jetbrains-mono" />
+  </head>
+  <body>
+    <slot />
+    <script>
+      import "../../scripts/transitions.ts";
+    </script>
+  </body>
+</html>

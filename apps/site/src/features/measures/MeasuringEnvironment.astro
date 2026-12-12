@@ -1,0 +1,74 @@
+---
+import Box from "../../components/ui/Box.astro";
+import Heading from "../../components/ui/Heading.astro";
+import { ui } from "../../content/index.ts";
+import type { BenchmarkEnvironment } from "../../data/types.ts";
+import type { Locale } from "../../i18n/locales.ts";
+
+interface Props {
+  locale: Locale;
+  environment: BenchmarkEnvironment;
+  class?: string;
+}
+
+const { locale, environment, class: className } = Astro.props;
+const strings = ui[locale].environment;
+const facts = [
+  { term: strings.cpu, value: environment.cpu },
+  { term: strings.threadsTerm, value: strings.threads(environment.threads) },
+  { term: strings.memoryTerm, value: strings.ram(environment.ramGb) },
+  { term: strings.runtimeTerm, value: environment.bun },
+  { term: strings.databaseTerm, value: environment.postgres },
+  { term: strings.methodTerm, value: strings.repeats(environment.repeats) },
+];
+---
+
+<Box class:list={["environment", className]}>
+  <Heading level={3} class="environment__title">{strings.title}</Heading>
+  <Box as="dl" class="environment__facts">
+    {
+      facts.map((fact) => (
+        <Box class="environment__fact">
+          <Box as="dt" class="environment__term">
+            {fact.term}
+          </Box>
+          <Box as="dd" class="environment__value">
+            {fact.value}
+          </Box>
+        </Box>
+      ))
+    }
+  </Box>
+</Box>
+
+<style lang="scss">
+  .environment__title {
+    font-family: var(--font-display);
+    font-size: var(--text-lg);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .environment__facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    margin-top: var(--space-4);
+    border-top: 1px solid var(--rule-strong);
+  }
+
+  .environment__fact {
+    padding: var(--space-4) var(--space-4) var(--space-4) 0;
+    border-bottom: 1px solid var(--rule-strong);
+  }
+
+  .environment__term {
+    color: var(--ink-soft);
+    font-size: var(--text-xs);
+  }
+
+  .environment__value {
+    margin-top: var(--space-1);
+    font-family: var(--font-display);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
+  }
+</style>

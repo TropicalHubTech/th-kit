@@ -1,0 +1,63 @@
+---
+import Box from "../../components/ui/Box.astro";
+import Icon from "../../components/ui/Icon.astro";
+import InlineCode from "../../components/ui/InlineCode.astro";
+import Text from "../../components/ui/Text.astro";
+import { ui } from "../../content/index.ts";
+import type { Locale } from "../../i18n/locales.ts";
+import PackageSection from "./PackageSection.astro";
+
+interface Props {
+  locale: Locale;
+  suites: string[];
+}
+
+const { locale, suites } = Astro.props;
+const strings = ui[locale].package;
+---
+
+{
+  suites.length > 0 && (
+    <PackageSection id="conformance" title={strings.conformance}>
+      <Text class="conformance__intro">{strings.conformanceIntro}</Text>
+      <Box as="ul" class="conformance__list">
+        {suites.map((suite) => (
+          <Box as="li" class="conformance__suite">
+            <Icon name="conformance" size={20} class="conformance__icon" />
+            <InlineCode>{suite}</InlineCode>
+          </Box>
+        ))}
+      </Box>
+    </PackageSection>
+  )
+}
+
+<style lang="scss">
+  .conformance__intro {
+    max-width: 62ch;
+    color: var(--ink-soft);
+  }
+
+  .conformance__list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    margin-top: var(--space-5);
+  }
+
+  .conformance__suite {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    padding: var(--space-3) var(--space-5);
+    border-radius: var(--radius-2xl) var(--radius-sm) var(--radius-2xl) var(--radius-2xl);
+    background: var(--color-brand-green-light);
+    color: var(--ink-green);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .conformance__icon {
+    flex: none;
+  }
+</style>
