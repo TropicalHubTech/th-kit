@@ -414,8 +414,6 @@ export interface Workflow<Input = any> {
 }
 
 export const DONE = "done";
-/** A stage that produces work, so a run can be sent back or forward to it. */
-export const isWork = (kind: string | undefined): boolean => kind === "agent" || kind === "check";
 
 // ---- engine dependencies ----
 

@@ -8,7 +8,7 @@ import type {
   WorkflowEvent,
   WorkflowState,
 } from "./types.ts";
-import { isWork } from "./types.ts";
+import { isWork } from "./define.ts";
 
 // The state machine. The state of a run is `reduceEvents(workflow, log)` and nothing else: no column, no cache that can drift.
 // `applyEvent` is pure and throws `InvariantError` (or `ApprovalRequiredError`) for any event that would break a rule, so the

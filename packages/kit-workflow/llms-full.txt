@@ -159,7 +159,6 @@ Errors tell you the fix and carry a stable `code` (`approval_required`, `gate_no
 - `type GateTransition`: What a gate does with a decision.
 - `type InterventionCause`
 - `class InvariantError extends WorkflowError`: An event sequence that would break the state machine (a skipped or reordered stage, a wrong attempt number, ...).
-- `const isWork`: A stage that produces work, so a run can be sent back or forward to it.
 - `function messagePreviewGate<Input`: A gate that previews a text: approve sends it as shown, edit replaces it, request_changes sends the run back with the instruction, reject discards.
 - `interface MessagePreviewRequest`: (a) A text that will go out as shown: the person can edit it and send it.
 - `class NotResumableError extends WorkflowError`

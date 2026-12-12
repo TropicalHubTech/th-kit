@@ -2,7 +2,6 @@ import { WorkflowDeclarationError } from "./errors.ts";
 import {
   DEFAULT_POLICY,
   DONE,
-  isWork,
   parseWith,
   type ActionStageSpec,
   type AgentStageSpec,
@@ -31,6 +30,9 @@ export const checkStage = <Input = any>(spec: CheckStageSpec<Input>): StageDecla
   kind: "check",
   ...spec,
 });
+
+/** A stage that produces work, so a run can be sent back or forward to it. Internal: the index does not export it. */
+export const isWork = (kind: string | undefined): boolean => kind === "agent" || kind === "check";
 
 const NAME = /^[a-z][a-z0-9_]{0,59}$/;
 
