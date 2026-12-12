@@ -19,6 +19,7 @@ export function createMemoryAuthStore(): AuthStore {
   let attempts: (AttemptKeys & { at: Date })[] = [];
   const codes = new Map<string, CodeRecord>();
   const sessions = new Map<string, SessionRecord>();
+  const leases = new Map<string, { holder: string; until: Date }>();
 
   return {
     async takeAttempt(attempt, quota) {
@@ -85,6 +86,16 @@ export function createMemoryAuthStore(): AuthStore {
       if (!code || code.usedAt) return false;
       code.usedAt = now;
       return true;
+    },
+
+    async lockAccount({ accountId, holder, now, until }) {
+      const lease = leases.get(accountId);
+      if (lease && lease.until > now) return false;
+      leases.set(accountId, { holder, until });
+      return true;
+    },
+    async unlockAccount(accountId, holder) {
+      if (leases.get(accountId)?.holder === holder) leases.delete(accountId);
     },
 
     async insertSession(record) {

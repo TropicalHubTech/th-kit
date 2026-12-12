@@ -131,6 +131,20 @@ export interface AuthStore {
   /** Spends the code. True for exactly one caller. */
   consumeCode(id: string, now: Date): Promise<boolean>;
 
+  /**
+   * Takes the account's lease until `until`. True when nobody holds it, or the holder's time ran out at `now`. It makes
+   * "check the session, save the password, end the sessions" one step across processes without holding a connection, so the
+   * application's own queries may share the pool.
+   */
+  lockAccount(lock: {
+    accountId: string;
+    holder: string;
+    now: Date;
+    until: Date;
+  }): Promise<boolean>;
+  /** Releases the lease, only when `holder` has it. */
+  unlockAccount(accountId: string, holder: string): Promise<void>;
+
   insertSession(record: SessionRecord): Promise<void>;
   findSession(tokenHash: string): Promise<SessionRecord | null>;
   /** Does nothing to a revoked session. */

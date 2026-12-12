@@ -70,7 +70,10 @@ export interface AuthDeclaration {
     passwordAttempts?: Partial<RequestLimit>;
   };
   /** A delivery or a clean-up failed after the answer. The delivery error never carries the address or the code. */
-  onError?: (error: unknown, context: { during: "delivery" | "purge" | "password-verify" }) => void;
+  onError?: (
+    error: unknown,
+    context: { during: "delivery" | "purge" | "password-verify" | "release" },
+  ) => void;
   /** Only for tests: the clock every expiry and window reads. */
   now?: () => Date;
 }

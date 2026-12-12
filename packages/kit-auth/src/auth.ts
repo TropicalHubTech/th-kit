@@ -22,6 +22,9 @@ import type {
 
 const MINUTE = 60_000;
 const DAY = 86_400_000;
+/** How long one change may hold an account, and how long another waits for it. */
+const LEASE_MS = MINUTE;
+const LEASE_WAIT_MS = 10_000;
 /** How long a browser that signed in stays known for its address. */
 const KNOWN_BROWSER_MS = 180 * DAY;
 /** Longest password read: hashing cost grows with the input, and nothing legitimate is longer. */
@@ -145,7 +148,7 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       decoy = undefined;
     });
 
-  type During = "delivery" | "purge" | "password-verify";
+  type During = "delivery" | "purge" | "password-verify" | "release";
 
   function report(error: unknown, during: During): void {
     try {
@@ -368,11 +371,46 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     return { sessionId: session.id, account, expiresAt: session.absoluteExpiresAt };
   }
 
-  async function endAllSessions(accountId: string): Promise<number> {
+  /**
+   * Runs `work` while nothing else, in any process, is changing this account's password or ending its sessions. `assertHeld`
+   * refuses when so much of the lease has passed that writing would no longer be safe.
+   */
+  async function withAccountLock<T>(
+    accountId: string,
+    work: (assertHeld: () => void) => Promise<T>,
+  ): Promise<T> {
+    const busy = () => new AuthError("rate_limited", { retryAfterSeconds: 5 });
+    const holder = randomUUID();
+    const deadline = performance.now() + LEASE_WAIT_MS;
+    let takenAt: Date;
+    for (let pause = 5; ; pause = Math.min(pause * 2, 200)) {
+      takenAt = now();
+      const until = new Date(takenAt.getTime() + LEASE_MS);
+      if (await store.lockAccount({ accountId, holder, now: takenAt, until })) break;
+      if (performance.now() >= deadline) throw busy();
+      await Bun.sleep(pause * (1 + Math.random()));
+    }
+    try {
+      return await work(() => {
+        if (now().getTime() - takenAt.getTime() >= LEASE_MS / 2) throw busy();
+      });
+    } finally {
+      // A failed release only delays the next change until the lease expires.
+      await store.unlockAccount(accountId, holder).catch((error: unknown) => {
+        report(error, "release");
+      });
+    }
+  }
+
+  /** Only while holding the account's lease. */
+  async function bumpAndRevoke(accountId: string): Promise<number> {
     // The epoch first: it is what refuses the sessions, including one written after the sweep below.
     await accounts.bumpEpoch(accountId);
     return store.revokeSessions(accountId, now());
   }
+
+  const endAllSessions = (accountId: string): Promise<number> =>
+    withAccountLock(accountId, () => bumpAndRevoke(accountId));
 
   async function verifyPassword(input: PasswordSignIn): Promise<AccountRef> {
     requirePassword();
@@ -430,11 +468,11 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     }
   }
 
-  /** Writes the new password, ends every session and opens one for this browser. */
+  /** Writes the new password, ends every session and opens one for this browser. Only while holding the account's lease. */
   async function replacePassword(accountId: string, hash: string): Promise<IssuedSession> {
     // Before the epoch moves: a sign-in that reads the new epoch must also read the new password.
     await requirePassword().storage.save(accountId, hash);
-    await endAllSessions(accountId);
+    await bumpAndRevoke(accountId);
     const account = await accounts.findById(accountId);
     const issued = account?.active ? await writeSession(account) : null;
     if (!issued) throw new AuthError("unauthenticated");
@@ -491,9 +529,13 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
         await store.forgetAttempts(keys);
       }
       const hash = await hasher.hash(next);
-      // Hashing is slow: a session ended meanwhile (sign out everywhere) must not still change the password.
-      if (!(await authenticate(input.sessionToken))) throw new AuthError("unauthenticated");
-      return replacePassword(account.id, hash);
+      return withAccountLock(account.id, async (assertHeld) => {
+        // Checked again here, where nothing can change between the check and the write: a reset or a sign out everywhere
+        // made meanwhile ends the change.
+        if (!(await authenticate(input.sessionToken))) throw new AuthError("unauthenticated");
+        assertHeld();
+        return replacePassword(account.id, hash);
+      });
     },
 
     async requestPasswordReset(input) {
@@ -507,7 +549,11 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       // Before the code: a refused password must not spend it.
       const next = parseNewPassword(input.newPassword, email);
       const account = await redeemCode("password-reset", email, input);
-      const issued = await replacePassword(account.id, await hasher.hash(next));
+      const hash = await hasher.hash(next);
+      const issued = await withAccountLock(account.id, async (assertHeld) => {
+        assertHeld();
+        return replacePassword(account.id, hash);
+      });
       // Whoever owns the address is not locked out by the tries made before.
       await store.forgetAttempts({ action: "password", emailKey: emailKeyOf(email) });
       return issued;

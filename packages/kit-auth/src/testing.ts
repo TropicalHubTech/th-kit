@@ -41,6 +41,8 @@ const METHODS = [
   "touchSession",
   "revokeSession",
   "revokeSessions",
+  "lockAccount",
+  "unlockAccount",
   "purge",
 ] as const satisfies readonly (keyof AuthStore)[];
 
@@ -56,10 +58,17 @@ interface Harness {
   /** Runs once, right after the named step, then is removed: how a test puts something in the middle of a sign-in. */
   after: Partial<
     Record<
-      "insertSession" | "findPassword" | "verifyPassword" | "hashPassword" | "bumpEpoch",
+      | "insertSession"
+      | "findPassword"
+      | "verifyPassword"
+      | "hashPassword"
+      | "bumpEpoch"
+      | "lockAccount",
       () => Promise<void>
     >
   >;
+  /** The same, right before the step: what happens while it is about to be done. */
+  before: Partial<Record<"savePassword" | "bumpEpoch", () => Promise<void>>>;
   advance(ms: number): void;
   now(): Date;
 }
@@ -72,6 +81,13 @@ function harness(store: AuthStore, overrides: Partial<AuthDeclaration> = {}): Ha
   const calls: Harness["calls"] = [];
   const errors: string[] = [];
   const after: Harness["after"] = {};
+  const before: Harness["before"] = {};
+
+  async function ahead(name: keyof Harness["before"]): Promise<void> {
+    const hook = before[name];
+    delete before[name];
+    await hook?.();
+  }
 
   async function step<T>(name: keyof Harness["after"], result: Promise<T>): Promise<T> {
     const value = await result;
@@ -90,7 +106,9 @@ function harness(store: AuthStore, overrides: Partial<AuthDeclaration> = {}): Ha
           store,
           args,
         );
-        return method === "insertSession" ? step("insertSession", result) : result;
+        return method === "insertSession" || method === "lockAccount"
+          ? step(method, result)
+          : result;
       },
     ]),
   ) as unknown as AuthStore;
@@ -101,14 +119,20 @@ function harness(store: AuthStore, overrides: Partial<AuthDeclaration> = {}): Ha
     accounts: {
       findByEmail: directory.accounts.findByEmail,
       findById: directory.accounts.findById,
-      bumpEpoch: (id) => step("bumpEpoch", directory.accounts.bumpEpoch(id)),
+      bumpEpoch: async (id) => {
+        await ahead("bumpEpoch");
+        await step("bumpEpoch", directory.accounts.bumpEpoch(id));
+      },
     },
     methods: {
       code: true,
       password: {
         storage: {
           findByEmail: (email) => step("findPassword", directory.passwords.findByEmail(email)),
-          save: directory.passwords.save,
+          save: async (accountId, hash) => {
+            await ahead("savePassword");
+            await directory.passwords.save(accountId, hash);
+          },
         },
         hasher: {
           hash: (password) => step("hashPassword", hasher.hash(password)),
@@ -131,6 +155,7 @@ function harness(store: AuthStore, overrides: Partial<AuthDeclaration> = {}): Ha
     calls,
     errors,
     after,
+    before,
     advance: (ms) => {
       clock += ms;
     },
@@ -431,6 +456,24 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
           ]);
           for (const record of records)
             expect((await store.findSession(record.tokenHash))?.revokedAt).not.toBeNull();
+        }));
+
+      test("an account lease has one holder at a time, is released only by it and ends on its own", () =>
+        withStore(async (store) => {
+          const accountId = randomUUID();
+          const at = new Date();
+          const until = new Date(at.getTime() + MINUTE);
+          const take = (holder: string, now = at) =>
+            store.lockAccount({ accountId, holder, now, until });
+          const holders = Array.from({ length: 10 }, () => randomUUID());
+          const taken = await Promise.all(holders.map((holder) => take(holder)));
+          expect(count(taken)).toBe(1);
+          const winner = holders[taken.indexOf(true)] as string;
+          await store.unlockAccount(accountId, "somebody-else");
+          expect(await take("second")).toBe(false);
+          await store.unlockAccount(accountId, winner);
+          expect(await take("second")).toBe(true);
+          expect(await take("third", until)).toBe(true);
         }));
 
       test("purging removes what is dead and keeps what is alive", () =>
@@ -925,6 +968,76 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
           };
           await h.auth.resetPassword({ email, ...reset, newPassword: "another long password" });
           expect(outcome).toBe("refused");
+        }));
+
+      // A stolen session and the leaked password, against the owner taking the account back at the same moment.
+      async function thief(h: Harness) {
+        const { email, password, account } = await addWithPassword(h);
+        const stolen = await h.auth.signInWithPassword({ email, password, ip: newIpv4() });
+        const change = () =>
+          h.auth.setPassword({
+            sessionToken: stolen.token,
+            currentPassword: password,
+            newPassword: "the password of the thief",
+            ip: newIpv4(),
+          });
+        const stored = () => h.directory.passwords.findByEmail(email);
+        return { email, password, account, change, stored };
+      }
+
+      test("a password change in flight when the owner resets never outlives the reset", () =>
+        withAuth(async (h) => {
+          const { email, change, stored } = await thief(h);
+          const asked = await askForCode(h, email, { purpose: "password-reset" });
+          let reset: Promise<IssuedSession> | undefined;
+          h.before.savePassword = async () => {
+            reset = h.auth.resetPassword({
+              email,
+              ...asked,
+              newPassword: "the password of the owner",
+            });
+            // Long enough to run whole, were nothing holding it back.
+            await Bun.sleep(50);
+          };
+          const changed = await change().catch(() => null);
+          const owner = await (reset as Promise<IssuedSession>);
+          expect(await stored()).toBe(await h.hasher.hash("the password of the owner"));
+          expect(await h.auth.authenticate(changed?.token)).toBeNull();
+          expect(await h.auth.authenticate(owner.token)).not.toBeNull();
+        }));
+
+      test("a password change in flight when every session is ended leaves no session behind", () =>
+        withAuth(async (h) => {
+          const { account, change } = await thief(h);
+          let ended: Promise<number> | undefined;
+          h.before.savePassword = async () => {
+            ended = h.auth.endAllSessions(account.id);
+            await Bun.sleep(50);
+          };
+          const changed = await change().catch(() => null);
+          await ended;
+          expect(await h.auth.authenticate(changed?.token)).toBeNull();
+        }));
+
+      test("a password change asked while every session is being ended is refused", () =>
+        withAuth(async (h) => {
+          const { account, change, stored, password } = await thief(h);
+          let changed: Promise<IssuedSession | null> | undefined;
+          h.before.bumpEpoch = async () => {
+            changed = change().catch(() => null);
+            await Bun.sleep(50);
+          };
+          await h.auth.endAllSessions(account.id);
+          expect(await changed).toBeNull();
+          expect(await stored()).toBe(await h.hasher.hash(password));
+        }));
+
+      test("a change that stalled past half of its lease writes nothing", () =>
+        withAuth(async (h) => {
+          const { change, stored, password } = await thief(h);
+          h.after.lockAccount = async () => h.advance(40_000);
+          expect((await refusal(change())).code).toBe("rate_limited");
+          expect(await stored()).toBe(await h.hasher.hash(password));
         }));
 
       test("changing a password needs the current one, ends the other sessions and replaces this one", () =>

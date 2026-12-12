@@ -128,6 +128,25 @@ export function createPostgresAuthStore(sql: SQL): AuthStore {
       return rows.length > 0;
     },
 
+    async lockAccount({ accountId, holder, now, until }) {
+      const rows = await readCommitted<Row[]>(
+        sql,
+        (tx) => tx`INSERT INTO kit_auth_locks (account_id, holder, expires_at)
+          VALUES (${accountId}, ${holder}, ${until})
+          ON CONFLICT (account_id) DO UPDATE SET holder = excluded.holder, expires_at = excluded.expires_at
+          WHERE kit_auth_locks.expires_at <= ${now}
+          RETURNING account_id`,
+      );
+      return rows.length > 0;
+    },
+    async unlockAccount(accountId, holder) {
+      await readCommitted(
+        sql,
+        (tx) =>
+          tx`DELETE FROM kit_auth_locks WHERE account_id = ${accountId} AND holder = ${holder}`,
+      );
+    },
+
     async insertSession(record) {
       await sql`INSERT INTO kit_auth_sessions (id, account_id, token_hash, epoch, created_at, last_seen_at, expires_at, absolute_expires_at, revoked_at)
         VALUES (${record.id}, ${record.accountId}, ${record.tokenHash}, ${record.epoch}, ${record.createdAt},
@@ -166,6 +185,7 @@ export function createPostgresAuthStore(sql: SQL): AuthStore {
     async purge(before) {
       await readCommitted(sql, async (tx) => {
         await tx`DELETE FROM kit_auth_attempts WHERE at < ${before.attempts}`;
+        await tx`DELETE FROM kit_auth_locks WHERE expires_at < ${before.dead}`;
         await tx`DELETE FROM kit_auth_codes WHERE expires_at < ${before.dead}`;
         await tx`DELETE FROM kit_auth_sessions WHERE expires_at < ${before.dead} OR revoked_at < ${before.dead}`;
       });

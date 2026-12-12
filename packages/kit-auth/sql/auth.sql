@@ -40,3 +40,10 @@ CREATE TABLE IF NOT EXISTS kit_auth_attempts (
 CREATE INDEX IF NOT EXISTS kit_auth_attempts_email_idx ON kit_auth_attempts (email_key, action, at);
 CREATE INDEX IF NOT EXISTS kit_auth_attempts_site_idx ON kit_auth_attempts (site_key, action, at);
 CREATE INDEX IF NOT EXISTS kit_auth_attempts_at_idx ON kit_auth_attempts (at);
+
+-- One row while a password or the sessions of an account are being changed; an abandoned one expires.
+CREATE TABLE IF NOT EXISTS kit_auth_locks (
+  account_id text PRIMARY KEY,
+  holder text NOT NULL,
+  expires_at timestamptz NOT NULL
+);
