@@ -411,6 +411,28 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
           expect((await store.findSession(stranger.tokenHash))?.revokedAt).toBeNull();
         }));
 
+      test("writes that meet on the same rows finish without an error, and ended sessions stay ended", () =>
+        withStore(async (store) => {
+          const accountId = randomUUID();
+          const records = Array.from({ length: 8 }, () => sessionRecord({ accountId }));
+          for (const record of records) await store.insertSession(record);
+          const keys = attemptKeys();
+          const at = new Date();
+          for (let request = 0; request < 20; request++)
+            await store.takeAttempt({ ...keys, at }, openQuota(new Date(at.getTime() - MINUTE)));
+          const later = new Date(at.getTime() + DAY);
+          const touchAll = () => records.map((record) => store.touchSession(record.id, at, later));
+          await Promise.all([
+            ...touchAll(),
+            store.revokeSessions(accountId, at),
+            ...records.map((record) => store.revokeSession(record.id, at)),
+            ...touchAll(),
+            ...Array.from({ length: 4 }, () => store.forgetAttempts(keys)),
+          ]);
+          for (const record of records)
+            expect((await store.findSession(record.tokenHash))?.revokedAt).not.toBeNull();
+        }));
+
       test("purging removes what is dead and keeps what is alive", () =>
         withStore(async (store) => {
           const now = Date.now();

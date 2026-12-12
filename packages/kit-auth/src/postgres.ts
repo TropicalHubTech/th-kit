@@ -41,14 +41,18 @@ const toSession = (row: Row): SessionRecord => ({
 const lockFor = (tx: SQL, key: string) =>
   tx`SELECT pg_advisory_xact_lock(hashtextextended(${`kit_auth:${key}`}, 0))`;
 
-/** Stated because a stricter database default would take the snapshot before the lock is granted. */
-const ISOLATION = "ISOLATION LEVEL READ COMMITTED";
+/**
+ * Every write that can meet another runs under READ COMMITTED, stated, whatever the database default: under a stricter one two
+ * writers of a row end in a serialization error instead of one finding nothing left to change.
+ */
+const readCommitted = <T>(sql: SQL, work: (tx: SQL) => Promise<T>): Promise<T> =>
+  sql.begin("ISOLATION LEVEL READ COMMITTED", work) as Promise<T>;
 
 /** The auth store on Postgres. Pass a `Bun.SQL` pool; closing it stays with the caller. */
 export function createPostgresAuthStore(sql: SQL): AuthStore {
   return {
     async takeAttempt(attempt, quota) {
-      return sql.begin(ISOLATION, async (tx) => {
+      return readCommitted(sql, async (tx) => {
         // Always the address before the site, so two requests can never wait for each other.
         await lockFor(tx, `email:${attempt.action}:${attempt.emailKey}`);
         await lockFor(tx, `site:${attempt.action}:${attempt.siteKey}`);
@@ -80,13 +84,16 @@ export function createPostgresAuthStore(sql: SQL): AuthStore {
     },
     async forgetAttempts(filter) {
       const network = filter.networkKey ?? null;
-      await sql`DELETE FROM kit_auth_attempts
-        WHERE email_key = ${filter.emailKey} AND action = ${filter.action}
-          AND (${network}::text IS NULL OR network_key = ${network})`;
+      await readCommitted(
+        sql,
+        (tx) => tx`DELETE FROM kit_auth_attempts
+          WHERE email_key = ${filter.emailKey} AND action = ${filter.action}
+            AND (${network}::text IS NULL OR network_key = ${network})`,
+      );
     },
 
     async replaceCode(record) {
-      await sql.begin(ISOLATION, async (tx) => {
+      await readCommitted(sql, async (tx) => {
         await lockFor(tx, `code:${record.purpose}:${record.emailKey}:${record.browserHash}`);
         await tx`UPDATE kit_auth_codes SET used_at = ${record.createdAt}
           WHERE email_key = ${record.emailKey} AND browser_hash = ${record.browserHash}
@@ -104,14 +111,20 @@ export function createPostgresAuthStore(sql: SQL): AuthStore {
       return rows[0] ? toCode(rows[0]) : null;
     },
     async registerCodeAttempt(id, maxAttempts, now) {
-      const rows = (await sql`UPDATE kit_auth_codes SET attempts = attempts + 1
-        WHERE id = ${id} AND used_at IS NULL AND expires_at > ${now} AND attempts < ${maxAttempts}
-        RETURNING id`) as Row[];
+      const rows = await readCommitted<Row[]>(
+        sql,
+        (tx) => tx`UPDATE kit_auth_codes SET attempts = attempts + 1
+          WHERE id = ${id} AND used_at IS NULL AND expires_at > ${now} AND attempts < ${maxAttempts}
+          RETURNING id`,
+      );
       return rows.length > 0;
     },
     async consumeCode(id, now) {
-      const rows = (await sql`UPDATE kit_auth_codes SET used_at = ${now}
-        WHERE id = ${id} AND used_at IS NULL RETURNING id`) as Row[];
+      const rows = await readCommitted<Row[]>(
+        sql,
+        (tx) => tx`UPDATE kit_auth_codes SET used_at = ${now}
+          WHERE id = ${id} AND used_at IS NULL RETURNING id`,
+      );
       return rows.length > 0;
     },
 
@@ -126,22 +139,36 @@ export function createPostgresAuthStore(sql: SQL): AuthStore {
       return rows[0] ? toSession(rows[0]) : null;
     },
     async touchSession(id, lastSeenAt, expiresAt) {
-      await sql`UPDATE kit_auth_sessions SET last_seen_at = ${lastSeenAt}, expires_at = ${expiresAt}
-        WHERE id = ${id} AND revoked_at IS NULL`;
+      await readCommitted(
+        sql,
+        (
+          tx,
+        ) => tx`UPDATE kit_auth_sessions SET last_seen_at = ${lastSeenAt}, expires_at = ${expiresAt}
+          WHERE id = ${id} AND revoked_at IS NULL`,
+      );
     },
     async revokeSession(id, now) {
-      await sql`UPDATE kit_auth_sessions SET revoked_at = ${now} WHERE id = ${id} AND revoked_at IS NULL`;
+      await readCommitted(
+        sql,
+        (tx) =>
+          tx`UPDATE kit_auth_sessions SET revoked_at = ${now} WHERE id = ${id} AND revoked_at IS NULL`,
+      );
     },
     async revokeSessions(accountId, now) {
-      const rows = (await sql`UPDATE kit_auth_sessions SET revoked_at = ${now}
-        WHERE account_id = ${accountId} AND revoked_at IS NULL AND expires_at > ${now} RETURNING id`) as Row[];
+      const rows = await readCommitted<Row[]>(
+        sql,
+        (tx) => tx`UPDATE kit_auth_sessions SET revoked_at = ${now}
+          WHERE account_id = ${accountId} AND revoked_at IS NULL AND expires_at > ${now} RETURNING id`,
+      );
       return rows.length;
     },
 
     async purge(before) {
-      await sql`DELETE FROM kit_auth_attempts WHERE at < ${before.attempts}`;
-      await sql`DELETE FROM kit_auth_codes WHERE expires_at < ${before.dead}`;
-      await sql`DELETE FROM kit_auth_sessions WHERE expires_at < ${before.dead} OR revoked_at < ${before.dead}`;
+      await readCommitted(sql, async (tx) => {
+        await tx`DELETE FROM kit_auth_attempts WHERE at < ${before.attempts}`;
+        await tx`DELETE FROM kit_auth_codes WHERE expires_at < ${before.dead}`;
+        await tx`DELETE FROM kit_auth_sessions WHERE expires_at < ${before.dead} OR revoked_at < ${before.dead}`;
+      });
     },
   };
 }
