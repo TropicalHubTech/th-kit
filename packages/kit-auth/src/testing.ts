@@ -147,7 +147,7 @@ function harness(store: AuthStore, overrides: Partial<AuthDeclaration> = {}): Ha
     now: () => new Date(clock),
     ...overrides,
     // Most tests mail one address many times in a row: only the tests of the mail ceiling set a low one.
-    limits: { codesPerHour: 100, ...overrides.limits },
+    limits: { codesPerHour: 30, ...overrides.limits },
   });
 
   return {
