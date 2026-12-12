@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS kit_auth_codes (
 CREATE INDEX IF NOT EXISTS kit_auth_codes_lookup_idx
   ON kit_auth_codes (email_key, browser_hash, purpose, created_at);
 CREATE INDEX IF NOT EXISTS kit_auth_codes_expires_idx ON kit_auth_codes (expires_at);
+CREATE INDEX IF NOT EXISTS kit_auth_codes_account_idx ON kit_auth_codes (account_id) WHERE used_at IS NULL;
 
 CREATE TABLE IF NOT EXISTS kit_auth_attempts (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

@@ -48,6 +48,8 @@ export interface AuthLimits {
   passwordAttempts: RequestLimit;
   /** Correct `verifyPassword` calls per account in one password window: each may start a second step of yours. */
   secondStepsPerAccount: number;
+  /** Code e-mails one address is sent in 24 hours, both purposes. A browser that signed in before has as much again. */
+  codesPerDay: number;
   failedGuesses: GuessBudget;
 }
 
@@ -92,6 +94,7 @@ export interface AuthDeclaration {
     codeRequests?: Partial<RequestLimit>;
     passwordAttempts?: Partial<RequestLimit>;
     secondStepsPerAccount?: number;
+    codesPerDay?: number;
     failedGuesses?: Partial<GuessBudget>;
   };
   /** Tests only: accept the fake hasher and the fake delivery. Refused whenever `NODE_ENV` is `production`. */
@@ -137,6 +140,7 @@ export const DEFAULT_LIMITS: AuthLimits = {
     maxPerEmail: 100,
   },
   secondStepsPerAccount: 10,
+  codesPerDay: 100,
   failedGuesses: { windowMs: DAY, codes: 30, passwords: 100 },
 };
 
@@ -336,6 +340,12 @@ export function readDeclaration(declaration: AuthDeclaration) {
       declaration.limits?.secondStepsPerAccount ?? DEFAULT_LIMITS.secondStepsPerAccount,
       1,
       10_000,
+    ),
+    codesPerDay: integer(
+      "limits.codesPerDay",
+      declaration.limits?.codesPerDay ?? DEFAULT_LIMITS.codesPerDay,
+      3,
+      100_000,
     ),
     failedGuesses: readGuessBudget(declaration.limits?.failedGuesses),
   };

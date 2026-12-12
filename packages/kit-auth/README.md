@@ -130,7 +130,7 @@ export const App = () => (
 
 ### Accounts and the epoch
 
-The kit never stores your users. `AccountRef` is `{ id, email, active, epoch }`: `email` unique and in the form `normalizeEmail` answers (trimmed, Unicode NFC, lower case), `active` false for anyone who may not sign in. An account whose address differs from the typed one in that form is treated as no account, even if your database matches it (accent-insensitive collations do). A session remembers the epoch its sign-in was checked against and counts only while the account still has it. `endAllSessions(accountId)` raises the epoch, so it also refuses a sign-in that was still in flight and voids the codes already sent. Call it when you disable an account, rather than raising the epoch yourself: it takes its turn with password changes, and answers `rate_limited` if one holds the account for more than a few seconds.
+The kit never stores your users. `AccountRef` is `{ id, email, active, epoch }`: `email` unique and in the form `normalizeEmail` answers (trimmed, Unicode NFC, lower case), `active` false for anyone who may not sign in. An account whose address differs from the typed one in that form is treated as no account, even if your database matches it (accent-insensitive collations do). A session remembers the epoch its sign-in was checked against and counts only while the account still has it. `endAllSessions(accountId)` raises the epoch, so it also refuses a sign-in that was still in flight and voids the codes already sent. Call it when you disable an account, rather than raising the epoch yourself: it takes its turn with password changes (a reset still hashing when it runs writes nothing), and answers `rate_limited` if one holds the account for more than a few seconds.
 
 ### Sessions
 
@@ -173,6 +173,8 @@ Pass `signInRoutes: false` to `createAuthRoutes`, which leaves out `/auth/code/v
 
 Refused requests are not counted, so a wait always ends. Override with `limits.codeRequests` and `limits.passwordAttempts`. A successful sign-in stops counting that network's tries against the address, and a password reset all of them; the network and the site keep counting every one, successes included.
 
+**Code mail has a ceiling over a day**: one address is sent at most 100 codes in 24 hours, both purposes (`limits.codesPerDay`), so nobody can mail an inbox thousands of times a day. A browser that signed in before has as much again.
+
 **Failed guesses also have a budget over a day**, per address: 30 wrong codes (across every code asked, both purposes and every network) and 100 wrong passwords, of which one network may spend a third. Change it with `limits.failedGuesses: { windowMs, codes, passwords }`. Boot refuses a budget that gives more than 1 chance in 1,000 of guessing a code within 30 days; with the defaults it is under 1 in 100,000.
 
 The ceiling per address is what stops somebody from mailing one inbox without end, and on its own it would let many strangers use it up. So every sign-in leaves a signed proof in the browser (the `__Host-auth_known` cookie, 180 days, kept past sign-out, holding no address). A request that carries it, or comes from a signed-in session, is measured against twice the ceiling, which strangers cannot fill. It skips nothing else: the network limits still apply. What is left: a person on a browser that never signed in can be refused while strangers on several networks keep asking for, or guessing at, their address.
@@ -209,7 +211,7 @@ const client = createFakeAuthClient(); // client.calls, client.failNext("rate_li
 runAuthConformance("my store", async () => ({ store: createMyStore() }));
 ```
 
-The fakes are for tests only: `defineAuth` takes the fake hasher and the fake delivery only with `allowFakes: true`, and never when `NODE_ENV` is `production`.
+The fakes are for tests only: `defineAuth` takes the fake hasher and the fake delivery only with `allowFakes: true`, and never when `NODE_ENV` is `production`. `createFakeAuthClient({ hasPassword: false })` answers `code_required` as the server does.
 
 ## 🧩 Entry points
 

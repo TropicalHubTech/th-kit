@@ -92,6 +92,10 @@ export function createMemoryAuthStore(): AuthStore {
       return true;
     },
 
+    async voidCodes(accountId, now) {
+      for (const code of codes.values()) if (code.accountId === accountId) code.usedAt ??= now;
+    },
+
     async lockAccount({ accountId, holder, now, until }) {
       const lease = leases.get(accountId);
       if (lease && lease.until > now) return false;

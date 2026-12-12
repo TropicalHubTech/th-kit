@@ -129,6 +129,14 @@ export function createPostgresAuthStore(sql: SQL): AuthStore {
       return rows.length > 0;
     },
 
+    async voidCodes(accountId, now) {
+      await readCommitted(
+        sql,
+        (tx) => tx`UPDATE kit_auth_codes SET used_at = ${now}
+          WHERE account_id = ${accountId} AND used_at IS NULL`,
+      );
+    },
+
     async lockAccount({ accountId, holder, now, until }) {
       const rows = await readCommitted<Row[]>(
         sql,

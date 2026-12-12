@@ -150,18 +150,20 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     limits.codeRequests.windowMs,
     limits.passwordAttempts.windowMs,
     failedGuesses.windowMs,
+    DAY,
   );
   // One network may spend only a third of an address's budget, so it takes several to shut a new browser out.
-  const guessLimit = (budget: number): RequestLimit => ({
-    windowMs: failedGuesses.windowMs,
+  const budgetLimit = (budget: number, windowMs: number): RequestLimit => ({
+    windowMs,
     maxPerEmailFromNetwork: Math.ceil(budget / 3),
     maxPerNetwork: Number.MAX_SAFE_INTEGER,
     maxPerSite: Number.MAX_SAFE_INTEGER,
     maxPerEmailForRepeats: Math.ceil((budget * 2) / 3),
     maxPerEmail: budget,
   });
-  const codeGuessLimit = guessLimit(failedGuesses.codes);
-  const passwordGuessLimit = guessLimit(failedGuesses.passwords);
+  const codeGuessLimit = budgetLimit(failedGuesses.codes, failedGuesses.windowMs);
+  const passwordGuessLimit = budgetLimit(failedGuesses.passwords, failedGuesses.windowMs);
+  const codeMailLimit = budgetLimit(limits.codesPerDay, DAY);
   let lastPurgeAt = 0;
   let decoy: Promise<string> | undefined;
 
@@ -318,6 +320,7 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       input.ip,
       input,
     );
+    await takeAttempt("code-mail", codeMailLimit, email, input.ip, input);
     purgeSoon();
     const account = await accounts.findByEmail(email);
     const recipient = account?.active && isAddressOf(account, email) ? account : null;
@@ -353,13 +356,18 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     return { browserToken, expiresInMs: codes.validForMs };
   }
 
-  /** Spends the code and answers its account. Every failure is the same refusal. */
-  async function redeemCode(
+  const refusedCode = () => new AuthError("invalid_code", { field: "code" });
+
+  /**
+   * Checks the code and answers its account, with `spend` to use it up: once, and not after every session was ended. Every
+   * failure is the same refusal.
+   */
+  async function checkCode(
     purpose: CodePurpose,
     email: string,
     input: CodeRedemption,
-  ): Promise<AccountRef> {
-    const refused = new AuthError("invalid_code", { field: "code" });
+  ): Promise<{ account: AccountRef; spend: () => Promise<void> }> {
+    const refused = refusedCode();
     const code = typeof input.code === "string" ? input.code.replace(/\s/g, "") : "";
     const browserToken = tokenOrNull(input.browserToken);
     if (!browserToken || !codePattern.test(code)) throw refused;
@@ -373,14 +381,17 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     const guess = await takeAttempt("code-guess", codeGuessLimit, email, input.ip, input);
     if (!(await store.registerCodeAttempt(live.id, codes.maxAttempts, at))) throw refused;
     if (!safeEqualHex(codeHashOf(purpose, live.id, code), live.codeHash)) throw refused;
-    if (live.accountId === null || !(await store.consumeCode(live.id, at))) throw refused;
+    if (live.accountId === null) throw refused;
     const account = await accounts.findById(live.accountId);
     // The code proves control of this address: it opens nothing once the address is no longer the account's.
     if (!account?.active || !isAddressOf(account, email)) throw refused;
     // Asked before a reset or a sign out everywhere: whoever holds that code was meant to be shut out.
     if (account.epoch !== live.accountEpoch) throw refused;
-    await store.forgetAttempts(guess);
-    return account;
+    const spend = async () => {
+      if (!(await store.consumeCode(live.id, now()))) throw refused;
+      await store.forgetAttempts(guess);
+    };
+    return { account, spend };
   }
 
   /**
@@ -476,7 +487,10 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
   }
 
   const endAllSessions = (accountId: string): Promise<number> =>
-    withAccountLock(accountId, () => bumpAndRevoke(accountId));
+    withAccountLock(accountId, async () => {
+      await store.voidCodes(accountId, now());
+      return bumpAndRevoke(accountId);
+    });
 
   /** The password rules of signing in, without opening a session. */
   async function checkCredentials(input: PasswordSignIn): Promise<AccountRef> {
@@ -565,7 +579,8 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
 
     async verifyCode(input) {
       if (!hasCode) throw new AuthError("method_disabled");
-      const account = await redeemCode("sign-in", parseEmail(input.email), input);
+      const { account, spend } = await checkCode("sign-in", parseEmail(input.email), input);
+      await spend();
       const issued = await writeSession(account);
       if (!issued) throw new AuthError("invalid_code", { field: "code" });
       return issued;
@@ -637,9 +652,13 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       const email = parseEmail(input.email);
       // Before the code: a refused password must not spend it.
       const next = parseNewPassword(input.newPassword, email);
-      const account = await redeemCode("password-reset", email, input);
+      const { account, spend } = await checkCode("password-reset", email, input);
       const hash = await hashPassword(next);
       const issued = await withAccountLock(account.id, async (assertHeld) => {
+        // Spent here: ending every session while the new password was being hashed voided the code.
+        await spend();
+        const current = await accounts.findById(account.id);
+        if (!current?.active || !isAddressOf(current, email)) throw refusedCode();
         assertHeld();
         return replacePassword(account.id, hash);
       });

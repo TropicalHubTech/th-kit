@@ -43,6 +43,7 @@ const METHODS = [
   "revokeSessions",
   "lockAccount",
   "unlockAccount",
+  "voidCodes",
   "purge",
 ] as const satisfies readonly (keyof AuthStore)[];
 
@@ -522,6 +523,19 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
           expect(await take("third", until)).toBe(true);
         }));
 
+      test("voiding an account's codes leaves them unspendable and those of others alone", () =>
+        withStore(async (store) => {
+          const accountId = randomUUID();
+          const [mine, theirs] = [
+            codeRecord({ accountId }),
+            codeRecord({ accountId: randomUUID() }),
+          ];
+          for (const record of [mine, theirs]) await store.replaceCode(record);
+          await store.voidCodes(accountId, new Date());
+          expect(await store.consumeCode(mine.id, new Date())).toBe(false);
+          expect(await store.consumeCode(theirs.id, new Date())).toBe(true);
+        }));
+
       test("purging removes what is dead and keeps what is alive", () =>
         withStore(async (store) => {
           const now = Date.now();
@@ -636,7 +650,7 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
       test("an address is the same whatever its case or the way its accents were typed", () =>
         withStore(async (store) => {
           const directory = createMemoryAccounts();
-          const stored = `Andr\u00c9-${randomUUID().slice(0, 8)}@Example.test`;
+          const stored = `Caf\u00c9-${randomUUID().slice(0, 8)}@Example.test`;
           const account = directory.add(stored);
           // Kept as the application wrote it, and found whatever the case.
           directory.update(account.id, { email: stored });
@@ -1122,6 +1136,24 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
           await h.auth.verifyCode({ email, ...own, knownBrowser });
         }));
 
+      // Fifteen-minute windows alone would let strangers mail one inbox thousands of times a day.
+      test("code mail to one address has a ceiling over a day, with room kept for a known browser", () =>
+        withStore(async (store) => {
+          const h = harness(store, { limits: { codesPerDay: 6 } });
+          const first = await signIn(h);
+          const { email } = first;
+          const ask = (knownBrowser: string | null = null) =>
+            h.auth.requestCode({ email, ip: newIpv4(), browserToken: null, knownBrowser });
+          for (let time = 0; time < 5; time++) {
+            await ask();
+            h.advance(20 * MINUTE);
+          }
+          expect((await refusal(ask())).code).toBe("rate_limited");
+          await ask(first.knownBrowser.token);
+          h.advance(25 * 60 * MINUTE);
+          await ask();
+        }));
+
       test("one network cannot spend an address's guess budget, and right codes spend none of it", () =>
         withStore(async (store) => {
           const h = harness(store, { limits: { failedGuesses: { codes: 6 } } });
@@ -1369,6 +1401,30 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
         const stored = () => h.directory.passwords.findByEmail(email);
         return { email, password, account, change, stored };
       }
+
+      test("a reset overtaken by ending every session or disabling the account writes nothing", () =>
+        withAuth(async (h) => {
+          const overtakers = [
+            (id: string) => h.auth.endAllSessions(id),
+            async (id: string) => h.directory.update(id, { active: false }),
+          ];
+          for (const overtake of overtakers) {
+            const { email, password, account } = await addWithPassword(h);
+            const reset = await askForCode(h, email, { purpose: "password-reset" });
+            h.after.hashPassword = async () => {
+              await overtake(account.id);
+            };
+            const change = h.auth.resetPassword({
+              email,
+              ...reset,
+              newPassword: "a password written too late",
+            });
+            expect((await refusal(change)).code).toBe("invalid_code");
+            expect(await h.directory.passwords.findByEmail(email)).toBe(
+              await h.hasher.hash(password),
+            );
+          }
+        }));
 
       test("a password change in flight when the owner resets never outlives the reset", () =>
         withAuth(async (h) => {

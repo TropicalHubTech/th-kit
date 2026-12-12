@@ -81,7 +81,8 @@ export type AttemptAction =
   | "password"
   | "second-step"
   | "code-guess"
-  | "password-guess";
+  | "password-guess"
+  | "code-mail";
 
 /** What a limit counts for one request. All three are keyed hashes. */
 export interface AttemptKeys {
@@ -155,6 +156,8 @@ export interface AuthStore {
   }): Promise<boolean>;
   /** Releases the lease, only when `holder` has it. */
   unlockAccount(accountId: string, holder: string): Promise<void>;
+  /** Marks the account's unused codes as used: whoever is redeeming one can no longer spend it. */
+  voidCodes(accountId: string, now: Date): Promise<void>;
 
   /**
    * Stores the session and, in the same step, revokes the account's least recently used live ones so that no more than
