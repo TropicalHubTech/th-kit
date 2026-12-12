@@ -7,6 +7,7 @@ import {
   type LoopCall,
 } from "@tropicalhub/kit-ai";
 import {
+  ActionNotPerformedError,
   ActionNotRetryableError,
   ApprovalRequiredError,
   BudgetStillExceededError,
@@ -52,7 +53,7 @@ export interface RunView<Input> {
 
 export interface SignalInput {
   name: string;
-  /** Deduplication key: the same `name` and `key` is applied once, however many times it is delivered. */
+  /** Deduplication key: the same `name` and `key` is applied once, however many times it is delivered. See also `signal`. */
   key: string;
   payload: unknown;
 }
@@ -123,7 +124,11 @@ export interface WorkflowEngine<Input = unknown> {
     runId: string,
     input: { to: string | null; by: string; expectedOwner?: string | null },
   ): Promise<WorkflowState<Input>>;
-  /** Records an outside event. The same `name` and `key` twice changes nothing (`duplicate: true`). */
+  /**
+   * Records an outside event. The same `name` and `key` twice changes nothing (`duplicate: true`). So does a copy (same `name`
+   * and parsed payload, any key) of a signal already held in `state.heldRewind`, unless it now asks to go further back or would
+   * attach something new: nothing is written and `heldRewind.seq` stays.
+   */
   signal(
     runId: string,
     signal: SignalInput,
@@ -161,6 +166,42 @@ const isLive = (state: WorkflowState<any>, running: Attempt): boolean =>
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
+
+/** JSON with sorted keys: a store may give an object back with its keys in another order. */
+const canonicalJson = (value: unknown): string | undefined =>
+  JSON.stringify(value, (_key, entry: unknown) =>
+    entry && typeof entry === "object" && !Array.isArray(entry)
+      ? Object.fromEntries(Object.entries(entry).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : entry,
+  );
+
+/**
+ * Whether a delivery copies (same name and payload) a signal already held and would add nothing: no other target, nothing new
+ * to attach. Writing it would only grow the log and make the answer of whoever is deciding stale.
+ */
+function isHeldCopy<Input>(
+  workflow: EngineDeps<Input>["workflow"],
+  state: WorkflowState<Input>,
+  signal: SignalInput,
+  at: string,
+): boolean {
+  if (!state.heldRewind) return false;
+  const content = canonicalJson(signal.payload);
+  const isSame = (other: { name: string; payload: unknown }) =>
+    other.name === signal.name && canonicalJson(other.payload) === content;
+  if (!state.heldRewind.signals.some(isSame)) return false;
+  const after = applyEvent(workflow, state, {
+    type: "signal_received",
+    ...signal,
+    runId: state.runId,
+    seq: state.lastSeq + 1,
+    at,
+  });
+  return (
+    after.heldRewind?.stage === state.heldRewind.stage &&
+    (after.context.length === state.context.length || state.context.some(isSame))
+  );
+}
 
 /** The budget the run has run past before the next call, or null. Limits move up with the budget added on resume. */
 export function findBudgetBreach(
@@ -702,14 +743,15 @@ export function createWorkflowEngine<Input = unknown>(
     const stands = (fresh: WorkflowState<Input>) =>
       fresh.status === "running" && fresh.currentStage === spec.name;
 
-    const failAction = (error: unknown, performed: boolean) => {
-      const forbidsRepeat =
-        error instanceof ActionNotRetryableError || (performed && spec.autoRetry === false);
+    const failAction = (error: unknown, called: boolean) => {
+      const notRetryable = error instanceof ActionNotRetryableError;
+      const forbidsRepeat = notRetryable || (called && spec.autoRetry === false);
+      // A call that threw may still have reached the other side, unless it says nothing did.
+      const mayHaveRun = notRetryable || (called && !(error instanceof ActionNotPerformedError));
       return failStage(state, running, {
         kind: "action_error",
         reason: messageOf(error),
-        // A call that threw may still have reached the other side.
-        ...(performed || forbidsRepeat ? { outcomeUnknown: true } : {}),
+        ...(mayHaveRun ? { outcomeUnknown: true } : {}),
         ...(forbidsRepeat ? { forceIntervention: true, cause: "not_retryable" as const } : {}),
       });
     };
@@ -1112,7 +1154,10 @@ export function createWorkflowEngine<Input = unknown>(
       return withLock(runId, async () => {
         for (let attempt = 1; ; attempt++) {
           const state = await load(runId);
-          if (state.signalKeys[`${signal.name}:${signal.key}`] !== undefined)
+          if (
+            state.signalKeys[`${signal.name}:${signal.key}`] !== undefined ||
+            isHeldCopy(workflow, state, { ...signal, payload }, now().toISOString())
+          )
             return { state, duplicate: true };
           let recorded: WorkflowState<Input>;
           try {

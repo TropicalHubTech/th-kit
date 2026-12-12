@@ -51,7 +51,7 @@ export type InterventionCause =
   | "rework_limit"
   /** A signal asked to go back while the action might have run: a person checks and resumes. */
   | "signal_held"
-  /** The action may have run and must not be repeated on its own: a person checks and resumes. */
+  /** The action must not be repeated on its own (it may have run, or says `autoRetry: false`): a person checks and resumes. */
   | "not_retryable"
   | "precheck_failed"
   | "request_failed"
@@ -254,11 +254,11 @@ export interface WorkflowState<Input = unknown> {
    */
   actionInFlight: { stage: string; uncertain: boolean; unresolved: boolean } | null;
   /**
-   * The stage a signal asked to go back to while the action might have run, and the seq of the latest signal held. It applies on
-   * its own only if `perform` was never called, is dropped when a result is logged, and otherwise waits for the choice a person
-   * makes on `resume`.
+   * The stage a signal asked to go back to while the action might have run, the seq of the latest signal held and every signal
+   * held. It applies on its own only if nothing can have run, is dropped when a result is logged, and otherwise waits for the
+   * choice a person makes on `resume`.
    */
-  heldRewind: { stage: string; seq: number } | null;
+  heldRewind: { stage: string; seq: number; signals: readonly SignalContext[] } | null;
   /** Seq of the latest `stage_completed` of each action stage: a later run of it is a new execution with a new key. */
   actionCompletedSeq: Record<string, number>;
   /** Deduplication keys of every signal seen, by `name:key`. */
@@ -357,14 +357,17 @@ export interface ActionStageSpec<Input = any> {
   precheck?: (context: ActionContext<Input>) => Violation[] | Promise<Violation[]>;
   /**
    * The one external write. Its result is logged before the stage completes and a logged result is never performed again. A crash
-   * or a lost worker between the write and the log calls it again (at least once): pass `context.idempotencyKey` on.
+   * or a lost worker between the write and the log calls it again (at least once): pass `context.idempotencyKey` on. A thrown
+   * error means the outcome is unknown; `ActionNotPerformedError` states that nothing happened in this attempt, and
+   * `ActionNotRetryableError` that only a person may run it again.
    */
   perform(
     context: ActionContext<Input>,
   ): Promise<{ action: string; result: Record<string, unknown> }>;
   /**
-   * `false`: the engine never calls `perform` again on its own. Any failure of it, and an attempt that never reported (dead
-   * process, lost lease, log that could not be written), goes to a person; only `resume` runs it again. Default true.
+   * `false`: the engine never calls `perform` again on its own. Any failure of it (`ActionNotPerformedError` included), and an
+   * attempt that never reported (dead process, lost lease, log that could not be written), goes to a person; only `resume` runs
+   * it again. Default true.
    */
   autoRetry?: boolean;
 }

@@ -473,7 +473,11 @@ function applySignal<Input>(
   let result = next;
   for (const effect of rule.effects)
     result = applyEffect(workflow, result, effect, event, ownsState);
-  return result;
+  if (result.heldRewind?.seq !== event.seq) return result;
+  // This signal asked for the held rewind: the engine recognizes copies of it by name and payload.
+  const { name, key, payload, seq } = event;
+  const signals = [...result.heldRewind.signals, { name, key, payload, seq }];
+  return { ...result, heldRewind: { ...result.heldRewind, signals } };
 }
 
 function applyEffect<Input>(
@@ -513,7 +517,8 @@ function goBack<Input>(
     return rewind(workflow, state, target, current);
   const held = state.heldRewind === null ? target : workflow.indexOf(state.heldRewind.stage);
   const stage = workflow.stages[Math.min(held, target)]?.name as string;
-  return { ...state, heldRewind: { stage, seq: state.lastSeq } };
+  const signals = state.heldRewind?.signals ?? [];
+  return { ...state, heldRewind: { stage, seq: state.lastSeq, signals } };
 }
 
 /** Only an attempt that never called `perform`, with no older one unaccounted for, proves the action did not run. */

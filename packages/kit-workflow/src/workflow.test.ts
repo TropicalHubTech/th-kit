@@ -588,4 +588,44 @@ describe("what a signal and a rework may and may not repeat", () => {
     expect(state.status).toBe("done");
     expect(sent).toBe(1);
   });
+
+  test("a copy of a held signal that now asks to go further back is written, not dropped as a repeat", async () => {
+    const workflow = defineWorkflow({
+      key: "deeper",
+      stages: [
+        agentOf("draft"),
+        agentOf("polish"),
+        review("ok", { approve: { to: "continue" } }),
+        actionStage({
+          name: "send",
+          requires: "ok",
+          perform: async (): Promise<{ action: string; result: Record<string, unknown> }> => {
+            await other.signal("r", { name: "undo", key: "1", payload: {} });
+            throw new Error("the send got no answer");
+          },
+          autoRetry: false,
+        }),
+      ],
+      signals: {
+        undo: {
+          payload: (value) => value,
+          rules: [
+            { when: { statuses: ["running"] }, effects: [{ reopen: "polish" }] },
+            { effects: [{ reopen: "draft" }] },
+          ],
+        },
+      },
+    });
+    const store = createMemoryEventStore();
+    const provider = createFakeProvider();
+    const engine = createWorkflowEngine({ workflow, store, provider });
+    // A second process: the first one holds its own lock while the action runs.
+    const other = createWorkflowEngine({ workflow, store, provider, autoAdvance: false });
+    await engine.start({ runId: "r", input: {} });
+    const paused = await engine.decide("r", "ok", approveBy);
+    expect(paused.heldRewind?.stage).toBe("polish");
+    const { state, duplicate } = await engine.signal("r", { name: "undo", key: "2", payload: {} });
+    expect(duplicate).toBe(false);
+    expect(state.heldRewind?.stage).toBe("draft");
+  });
 });

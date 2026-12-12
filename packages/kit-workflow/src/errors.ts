@@ -154,6 +154,17 @@ export class ActionNotRetryableError extends WorkflowError {
   }
 }
 
+/**
+ * Thrown by `perform` to state that this attempt certainly left nothing outside (the request never left, or the other side
+ * refused it). The attempt does not count as possibly executed, so a signal back applies without asking anyone. It says nothing
+ * about other attempts, and it changes no retry rule. A plain error means the outcome is unknown.
+ */
+export class ActionNotPerformedError extends WorkflowError {
+  constructor(message: string) {
+    super("action_not_performed", message);
+  }
+}
+
 /** A signal is waiting on an action that might have run: `resume` must say what to do with the one the person saw. */
 export class HeldSignalError extends WorkflowError {
   constructor(runId: string, detail: string) {
