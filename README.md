@@ -6,18 +6,17 @@ Every base was born in production and joins the kit only after it proves a secon
 
 ## Packages
 
-| Package | What it delivers | gzip |
-| --- | --- | --- |
-| [`@tropicalhub/kit-tools`](./packages/kit-tools) | `defineTool`, a registry and `runTool`: a tool declared once, with input and output validation and access control | 1.4 KB |
-| [`@tropicalhub/kit-ai`](./packages/kit-ai) | provider (HTTP gateway and fake), cost ledger (memory and Postgres), tool loop, abuse defenses, `defineAssistant`, abuse suite | 8.6 KB |
-| [`@tropicalhub/kit-mcp`](./packages/kit-mcp) | MCP server on `Bun.serve` built from the same tools: `initialize`, `tools/list`, `tools/call`, authentication, limits | 3.2 KB |
-| [`@tropicalhub/kit-realtime`](./packages/kit-realtime) | declared channels, per-kind authorization, a hub for `Bun.serve` fed by an outbox (LISTEN/NOTIFY), lossless resume, limits | 4.5 KB |
-| [`@tropicalhub/kit-realtime-client`](./packages/kit-realtime-client) | browser and Bun client: reconnect with backoff, resume, polling fallback, per-channel typing | 2.0 KB |
-| [`@tropicalhub/kit-queue`](./packages/kit-queue) | Postgres job queue: `defineJob`, `SKIP LOCKED` claim in one statement, lease with heartbeat, backoff with jitter, a pool per queue, recurring jobs (cron or interval) without duplicates across instances, in-memory driver, conformance suite | 7.7 KB (core) + 2.9 KB (`/postgres`) |
-| [`@tropicalhub/kit-mail`](./packages/kit-mail) | providers (Resend over HTTP, HubSpot transactional e-mail, development SMTP, fake), `defineMailTemplate`, responsive layout with a text twin, suppression, unsubscribe and queue delivery that wipes the payload | 6.9 KB (core) + 2.0 KB (`/queue`) |
-| [`@tropicalhub/kit-workflow`](./packages/kit-workflow) | declarative agentic workflows: `agent`, `action`, `gate` and `check` stages in a fixed order, state rebuilt by a reducer over an append-only log (memory and Postgres), human gates with typed requests and decisions (message preview, choice, critical action with a mandatory recommendation), agent outcomes (`resolved`, `needs_decision`, `blocked_external`), budgets, bounded retries ending in a person, idempotent external signals, run owner, version pinning (`changeVersion`), queue execution, conformance suites | 13.2 KB (core) + 1.0 KB (`/postgres`) + 1.0 KB (`/queue`) |
-| [`@tropicalhub/kit-react`](./packages/kit-react) | `RealtimeProvider`, `useChannel`, `useRealtimeStatus` | 0.5 KB |
-
+| Package                                                              | What it delivers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | gzip                                                      |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| [`@tropicalhub/kit-tools`](./packages/kit-tools)                     | `defineTool`, a registry and `runTool`: a tool declared once, with input and output validation and access control                                                                                                                                                                                                                                                                                                                                                                                                                | 1.4 KB                                                    |
+| [`@tropicalhub/kit-ai`](./packages/kit-ai)                           | provider (HTTP gateway and fake), cost ledger (memory and Postgres), tool loop, abuse defenses, `defineAssistant`, abuse suite                                                                                                                                                                                                                                                                                                                                                                                                   | 8.6 KB                                                    |
+| [`@tropicalhub/kit-mcp`](./packages/kit-mcp)                         | MCP server on `Bun.serve` built from the same tools: `initialize`, `tools/list`, `tools/call`, authentication, limits                                                                                                                                                                                                                                                                                                                                                                                                            | 3.2 KB                                                    |
+| [`@tropicalhub/kit-realtime`](./packages/kit-realtime)               | declared channels, per-kind authorization, a hub for `Bun.serve` fed by an outbox (LISTEN/NOTIFY), lossless resume, limits                                                                                                                                                                                                                                                                                                                                                                                                       | 4.5 KB                                                    |
+| [`@tropicalhub/kit-realtime-client`](./packages/kit-realtime-client) | browser and Bun client: reconnect with backoff, resume, polling fallback, per-channel typing                                                                                                                                                                                                                                                                                                                                                                                                                                     | 2.0 KB                                                    |
+| [`@tropicalhub/kit-queue`](./packages/kit-queue)                     | Postgres job queue: `defineJob`, `SKIP LOCKED` claim in one statement, lease with heartbeat, backoff with jitter, a pool per queue, recurring jobs (cron or interval) without duplicates across instances, in-memory driver, conformance suite                                                                                                                                                                                                                                                                                   | 7.7 KB (core) + 2.9 KB (`/postgres`)                      |
+| [`@tropicalhub/kit-mail`](./packages/kit-mail)                       | providers (Resend over HTTP, HubSpot transactional e-mail, development SMTP, fake), `defineMailTemplate`, responsive layout with a text twin, suppression, unsubscribe and queue delivery that wipes the payload                                                                                                                                                                                                                                                                                                                 | 6.9 KB (core) + 2.0 KB (`/queue`)                         |
+| [`@tropicalhub/kit-workflow`](./packages/kit-workflow)               | declarative agentic workflows: `agent`, `action`, `gate` and `check` stages in a fixed order, state rebuilt by a reducer over an append-only log (memory and Postgres), human gates with typed requests and decisions (message preview, choice, critical action with a mandatory recommendation), agent outcomes (`resolved`, `needs_decision`, `blocked_external`), budgets, bounded retries ending in a person, idempotent external signals, run owner, version pinning (`changeVersion`), queue execution, conformance suites | 13.2 KB (core) + 1.0 KB (`/postgres`) + 1.0 KB (`/queue`) |
+| [`@tropicalhub/kit-react`](./packages/kit-react)                     | `RealtimeProvider`, `useChannel`, `useRealtimeStatus`                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | 0.5 KB                                                    |
 
 ## Declare an assistant
 
@@ -34,7 +33,13 @@ export const stockHelper = defineAssistant<{ reply: string }>({
   tools: [{ tool: checkStock }],
   output: { schema: replySchema, validate: parseReply, forbidLinks: true },
   limits: { maxSteps: 3, maxOutputTokens: 200, temperature: 0.2, historyLimit: 6 },
-  defaults: { enabled: true, monthlyCeilingUsdMicros: 5_000_000, scopeCeilingUsdMicros: 500_000, subjectHourlyLimit: 20, subjectDailyLimit: 100 },
+  defaults: {
+    enabled: true,
+    monthlyCeilingUsdMicros: 5_000_000,
+    scopeCeilingUsdMicros: 500_000,
+    subjectHourlyLimit: 20,
+    subjectDailyLimit: 100,
+  },
 });
 ```
 
@@ -47,7 +52,10 @@ import { createChannelRegistry, defineChannel } from "@tropicalhub/kit-realtime"
 import { defineChannelFormat } from "@tropicalhub/kit-realtime/protocol";
 
 export const orderFormat = defineChannelFormat<{ "order.shipped": { carrier: string } }>({
-  kind: "order", prefix: "order:", key: "token", events: ["order.shipped"],
+  kind: "order",
+  prefix: "order:",
+  key: "token",
+  events: ["order.shipped"],
 });
 
 export const channels = createChannelRegistry([
@@ -66,20 +74,44 @@ import { createResendProvider, defineMailTemplate, mailLayout } from "@tropicalh
 import { createMailer } from "@tropicalhub/kit-mail/queue";
 
 export const chargeCard = defineJob({
-  kind: "card.charge", queue: "external", schema: parseCharge, // attempts: 1 (default): never repeated on its own
+  kind: "card.charge",
+  queue: "external",
+  schema: parseCharge, // attempts: 1 (default): never repeated on its own
   handler: async ({ payload, signal }) => gateway.charge(payload, { signal }),
 });
 const receipt = defineMailTemplate({
-  key: "receipt", subject: "Your receipt", requiredProps: ["link"],
-  render: ({ link }) => mailLayout({ title: "Receipt", lang: "en", blocks: [{ type: "button", label: "View receipt", url: link }] }),
+  key: "receipt",
+  subject: "Your receipt",
+  requiredProps: ["link"],
+  render: ({ link }) =>
+    mailLayout({
+      title: "Receipt",
+      lang: "en",
+      blocks: [{ type: "button", label: "View receipt", url: link }],
+    }),
 });
-const mailer = createMailer({ provider: createResendProvider({ apiKey }), from: "Shop <no-reply@example.com>", templates: [receipt] });
+const mailer = createMailer({
+  provider: createResendProvider({ apiKey }),
+  from: "Shop <no-reply@example.com>",
+  templates: [receipt],
+});
 
-await sql.begin(async (tx) => { /* your change */ await enqueueJob(fromBunSql(tx), chargeCard, { orderId }); });
+await sql.begin(async (tx) => {
+  /* your change */ await enqueueJob(fromBunSql(tx), chargeCard, { orderId });
+});
 await createWorker({
-  driver: createPostgresDriver({ url }), jobs: [chargeCard, mailer.job],
+  driver: createPostgresDriver({ url }),
+  jobs: [chargeCard, mailer.job],
   queues: { default: 4, external: 2, mail: 4 }, // one loop and one pool per queue
-  recurring: [defineRecurring({ name: "nightly", job: cleanup, cron: "0 3 * * *", timeZone: "America/Sao_Paulo", payload: {} })],
+  recurring: [
+    defineRecurring({
+      name: "nightly",
+      job: cleanup,
+      cron: "0 3 * * *",
+      timeZone: "America/Sao_Paulo",
+      payload: {},
+    }),
+  ],
 }).start();
 ```
 
@@ -90,13 +122,34 @@ The job is born in the transaction of the change; the worker claims in batches w
 ## Declare a workflow with a human gate
 
 ```ts
-import { actionStage, agentStage, createWorkflowEngine, defineWorkflow, gateStage } from "@tropicalhub/kit-workflow";
+import {
+  actionStage,
+  agentStage,
+  createWorkflowEngine,
+  defineWorkflow,
+  gateStage,
+} from "@tropicalhub/kit-workflow";
 
-const noteFlow = defineWorkflow({ key: "note_flow", stages: [
-  agentStage({ name: "draft", system: "Write a note.", input: { schema: parseInput, build }, output: { schema: parseNote } }),
-  gateStage({ name: "review", reviews: "draft", decisions: { approve: { to: "continue" }, request_changes: { goto: "draft", feedback: "instruction" } } }),
-  actionStage({ name: "send", requires: "review", perform: sendNote }),
-] });
+const noteFlow = defineWorkflow({
+  key: "note_flow",
+  stages: [
+    agentStage({
+      name: "draft",
+      system: "Write a note.",
+      input: { schema: parseInput, build },
+      output: { schema: parseNote },
+    }),
+    gateStage({
+      name: "review",
+      reviews: "draft",
+      decisions: {
+        approve: { to: "continue" },
+        request_changes: { goto: "draft", feedback: "instruction" },
+      },
+    }),
+    actionStage({ name: "send", requires: "review", perform: sendNote }),
+  ],
+});
 ```
 
 The model sees only the input package the stage builds; the gate pauses at no cost; the action runs only after the approval (the reducer and the executor each check it on their own); state is always `reduceEvents(log)`. Gates take typed requests and decisions (`messagePreviewGate`, `choiceGate`, `criticalActionGate`), and a run has signals, an owner and a pinned version. Tests: `runWorkflowConformance` and `runEventStoreConformance`. Details in the [`kit-workflow` README](./packages/kit-workflow/README.md).
@@ -108,7 +161,8 @@ import { createToolRegistry } from "@tropicalhub/kit-tools";
 import { serveMcp } from "@tropicalhub/kit-mcp";
 
 serveMcp({
-  name: "stock-server", version: "0.1.0",
+  name: "stock-server",
+  version: "0.1.0",
   registry: createToolRegistry([checkStock, myOrders]), // the same objects as the assistant
   authenticate: (request) => sessionOf(request), // { principal } or null
 });
@@ -150,17 +204,21 @@ Every package except the installer ships an agent skill (`tropicalhub-kit-tools`
 bunx @tropicalhub/skills install
 ```
 
-## Performance
+## ⚡ Performance
 
-Hub against the naive loop (2000 real sockets, median of 3 runs, Ryzen 5 4500, Bun 1.4.5):
+Plain Bun, measured, with the numbers checked against the benchmark output in CI.
 
-| | Per-socket loop | Hub |
-| --- | --- | --- |
-| Deliveries per second (burst) | 101,870 | 1,366,715 |
-| Server CPU per event | 19.6 ms | 35.6 µs |
-| Memory per socket | 4.4 KB | 7.3 KB |
+| What                                                  | Measured                                                                                                                                                                                       |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Realtime hub, deliveries per second to 2,000 sockets  | <!-- bench:results[mode=hub,sockets=2000,events=500].deliveriesPerSecond -->1,641,944 (per-socket loop: <!-- bench:results[mode=naive,sockets=2000,events=500].deliveriesPerSecond -->125,912) |
+| Queue on Postgres 17, jobs per second with 16 workers | <!-- bench:queue.rows[workers=16].jobsPerSecond -->7,213                                                                                                                                       |
+| Workflow, run created to step started, p50            | <!-- bench:workflow.wake.wakeP50Ms -->4.9 ms                                                                                                                                                   |
+| AI tool loop, overhead per tool step                  | <!-- bench:ai.loop.overheadPerStepMicros -->0.84 µs                                                                                                                                            |
+| MCP `tools/call`, requests per second on one process  | <!-- bench:mcp.callPublic.requestsPerSecond -->42,025                                                                                                                                          |
 
-AI loop overhead: 0.6 µs per reply and 1.1 µs per tool step. Queue (Postgres 17, 20 thousand jobs): 1.4 thousand jobs per second with 1 worker process, 4.1 thousand with 4 and 5.6 thousand with 16; enqueue-to-start latency p50 3 ms and p99 9 ms (`bun run bench:queue`). Method, every number and the size budgets (which break CI) in `docs/performance.md`.
+Each package README has its own table and limits. Sizes have budgets that break CI.
+
+AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux; median of 3 runs on a machine checked for foreign load. Reproduce with `bun run bench` in the repository. Method and limitations: [docs/performance.md](docs/performance.md).
 
 ## Versioning and maintenance
 

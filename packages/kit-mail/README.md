@@ -23,6 +23,21 @@
 - 🧪 **Interchangeable drivers.** Resend-compatible HTTP, HubSpot transactional email, a dev SMTP forwarder, and an in-memory fake for tests. Moving from one to another is one line.
 - 🌍 **No product copy.** Templates, brand and language belong to you.
 
+## ⚡ Performance
+
+A typical transactional mail renders to HTML and its plain-text twin in <!-- bench:mail.renderMicros -->7.6 µs.
+
+| What                                                   | Measured                                                                                                                  |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| Render (layout with 8 blocks, HTML and text)           | <!-- bench:mail.renderMicros -->7.6 µs, <!-- bench:mail.rendersPerSecond -->132,071 per second                            |
+| `mailer.enqueue` (validation and job, in-memory queue) | <!-- bench:mail.enqueueMicros -->4.6 µs                                                                                   |
+| `mailer.deliver` with the fake provider                | <!-- bench:mail.deliverMicros -->11.3 µs                                                                                  |
+| Size, core / `/queue` (gzip)                           | <!-- bench:size.sizes.kit-mail.gzipBytes /1000 -->7.0 KB / <!-- bench:size.sizes.kit-mail/queue.gzipBytes /1000 -->2.0 KB |
+
+No network and no database: the Postgres insert of a real enqueue and the provider's call cost far more than the kit does.
+
+AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux; median of 3 runs on a machine checked for foreign load. Reproduce with `bun run bench` in the repository. Method and limitations: [docs/performance.md](https://github.com/TropicalHubTech/th-kit/blob/main/docs/performance.md).
+
 ## 📦 Install
 
 ```bash

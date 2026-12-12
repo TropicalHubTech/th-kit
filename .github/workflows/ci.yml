@@ -41,4 +41,5 @@ jobs:
       - run: bun run docs:check
       - run: bun test packages examples
       - run: bun run size
+      - run: bun run check:bench
       - run: bun run verify:package

@@ -8,6 +8,7 @@ Tropical Hub kit in plain Bun: declarative building blocks (queue, realtime, AI 
 - Core with no framework and no dependencies; thin adapters per platform; a mandatory fake for every provider; performance backed by numbers (package size, latency) on every hot path.
 - Improvement loop: a bug, gap or improvement found by a consumer of the kit is fixed here, with a test that fails first, green gates and one grouped PR with a version entry. Merge without squash.
 - A pending issue found is fixed in the same turn, without asking.
+- Numbers in READMEs and `docs/performance.md` carry a `<!-- bench:path -->` marker naming their source in `docs/bench-latest.json` or `docs/size-latest.json`; `bun run check:bench` fails on drift. After changing a hot path, rerun the matching benchmark (`bench`, `bench:queue`, `bench:workflow`) on a quiet machine.
 - All published text (README, AGENTS.md, docs, skills, changesets, error messages) is written in English.
 
 ---
@@ -1330,7 +1331,7 @@ Anyone who consumes the kit and finds a bug, a type gap, a bottleneck or an impr
 
 1. Reproduce it with a failing test in this repository.
 2. Fix it in a worktree, with `bun run verify` green (types, lint, format, genericity, agent docs, tests with Postgres, size).
-3. Touched a hot path (hub, loop, ledger, client)? Run `bun run bench` and paste before and after into the description.
+3. Touched a hot path (hub, loop, ledger, client, queue, workflow, MCP, mail)? Run the matching benchmark (`bun run bench`, `bench:queue` or `bench:workflow`), paste before and after into the description and commit the new `docs/bench-latest.json` with the numbers it changes in the READMEs and `docs/performance.md` (`bun run check:bench` fails until they match).
 4. One PR per round, with a version entry (`bunx changeset`). Merge without squash.
 5. The consuming project points to the fixed version (`bun link` while working, the published version afterwards) and runs its own suite against it.
 6. Breaking a public contract requires a migration note and updating every known consumer in the same cycle.
@@ -1339,15 +1340,15 @@ Anyone who consumes the kit and finds a bug, a type gap, a bottleneck or an impr
 
 No scheduled automation that opens PRs has been created. When it is turned on, the routine is a weekly cloud agent (`schedule`) that runs this checklist in a clean worktree and opens **one** grouped PR if it finds anything:
 
-| Step                | Command or criterion                                           | Action on failure                                                                               |
-| ------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Gates               | `bun install --frozen-lockfile && bun run verify`              | fix the cause; a flaky test is investigated, never retried or skipped                           |
-| Size                | `bun run size`                                                 | budget exceeded: find the cause; raise the budget only with a justification in the PR           |
-| Performance         | `bun run bench`; compare with `docs/bench-latest.json`         | more than 20% worse in p99, events per second, memory per socket or loop step cost: investigate |
-| Dependencies        | `bun outdated`                                                 | update patch and minor with green gates; a major becomes a note                                 |
-| Loose types         | search for new `any` and `as` in `packages/*/src`              | replace with a real type or justify in a short comment                                          |
-| Agent documentation | `bun run docs:check`                                           | `bun run docs:agents`                                                                           |
-| Consumers           | run the suites of the projects that use the kit against `main` | breakage: open the PR with the migration note                                                   |
+| Step                | Command or criterion                                                                    | Action on failure                                                                               |
+| ------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Gates               | `bun install --frozen-lockfile && bun run verify`                                       | fix the cause; a flaky test is investigated, never retried or skipped                           |
+| Size                | `bun run size`                                                                          | budget exceeded: find the cause; raise the budget only with a justification in the PR           |
+| Performance         | `bun run bench`, `bench:queue`, `bench:workflow`; compare with `docs/bench-latest.json` | more than 20% worse in p99, events per second, memory per socket or loop step cost: investigate |
+| Dependencies        | `bun outdated`                                                                          | update patch and minor with green gates; a major becomes a note                                 |
+| Loose types         | search for new `any` and `as` in `packages/*/src`                                       | replace with a real type or justify in a short comment                                          |
+| Agent documentation | `bun run docs:check`                                                                    | `bun run docs:agents`                                                                           |
+| Consumers           | run the suites of the projects that use the kit against `main`                          | breakage: open the PR with the migration note                                                   |
 
 Routine rules: it never changes a public contract without a migration note, never publishes a version on its own, never merges, and never runs without green gates.
 
@@ -1357,28 +1358,34 @@ Routine rules: it never changes a public contract without a migration note, neve
 
 # Performance
 
-Every number below comes from `bun run bench` (measurement) and `bun run size` (size). The raw values are in `docs/bench-latest.json`. The size budget breaks CI when exceeded; the benchmark is manual and compared on every change to a hot path (see `docs/improvement-loop.md`).
+Every number below comes from `bun run bench`, `bun run bench:queue`, `bun run bench:workflow` (measurement) and `bun run size` (size). The raw values are in `docs/bench-latest.json` and `docs/size-latest.json`. The size budget breaks CI when exceeded; the benchmarks are manual and compared on every change to a hot path (see `docs/improvement-loop.md`).
 
-Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 runs.
+## How the numbers stay honest
+
+- A number written here or in a README is preceded by a marker such as `<!-- bench:mcp.floor.requestsPerSecond -->`, which names its path in the JSON. `bun run check:bench` (part of `verify` and of CI) fails when a marked number differs from the JSON by more than rounding or 1%. CI never runs a benchmark: shared machines are too noisy.
+- Every run waits for a quiet machine: 1-minute load average below 2.5 and processes outside the benchmark using at most one core together and half a core each. They are sampled while the run executes, and a run that gets disturbed is discarded and repeated. A part that stays disturbed publishes nothing. Each accepted run records its date, load and the CPU used by others in the JSON.
+- `check:bench` proves that the text matches the JSON, not that the JSON was measured on the current code: rerun the matching benchmark after changing a hot path.
+
+Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 runs. It is a desktop computer: expect other absolute numbers on a server.
 
 ## Size (gzip, minified, tree-shaken)
 
-| Package                          | Size    | Budget  | Note                                                                                                                        |
-| -------------------------------- | ------- | ------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `kit-realtime/protocol` (client) | 1314 B  | 1450 B  | no server code (checked)                                                                                                    |
-| `kit-realtime-client`            | 2075 B  | 2350 B  | no server code (checked)                                                                                                    |
-| `kit-react`                      | 496 B   | 700 B   | with `react` external                                                                                                       |
-| `kit-tools`                      | 1385 B  | 1550 B  |                                                                                                                             |
-| `kit-ai`                         | 8577 B  | 9400 B  | provider, cost ledger, loop, defenses                                                                                       |
-| `kit-mcp`                        | 3304 B  | 3700 B  |                                                                                                                             |
-| `kit-realtime` (server)          | 4594 B  | 5100 B  | hub, channels, outbox                                                                                                       |
-| `kit-queue` (server)             | 7893 B  | 8300 B  | definition, worker, recurring jobs, memory                                                                                  |
-| `kit-queue/postgres` (server)    | 2978 B  | 3000 B  | Postgres repository and driver                                                                                              |
-| `kit-mail` (server)              | 5700 B  | 6200 B  | providers, templates, layout, suppression                                                                                   |
-| `kit-mail/queue` (server)        | 1996 B  | 2200 B  | `Mailer` on top of the queue (attachments and per-recipient context: +211 B; budget raised from 2000 to 2200)               |
-| `kit-workflow` (server)          | 13484 B | 13550 B | engine, reducer, declaration, signals, typed requests, agent outputs, in-memory storage (kit-ai and kit-tools are external) |
-| `kit-workflow/postgres` (server) | 1000 B  | 1200 B  | Postgres storage                                                                                                            |
-| `kit-workflow/queue` (server)    | 1021 B  | 1030 B  | one job per step on top of the queue                                                                                        |
+| Package                          | Size                                                             | Budget                                                             | Note                                                                                                                        |
+| -------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `kit-realtime/protocol` (client) | <!-- bench:size.sizes.kit-realtime/protocol.gzipBytes -->1,314 B | <!-- bench:size.sizes.kit-realtime/protocol.budgetBytes -->1,450 B | no server code (checked)                                                                                                    |
+| `kit-realtime-client`            | <!-- bench:size.sizes.kit-realtime-client.gzipBytes -->2,075 B   | <!-- bench:size.sizes.kit-realtime-client.budgetBytes -->2,350 B   | no server code (checked)                                                                                                    |
+| `kit-react`                      | <!-- bench:size.sizes.kit-react.gzipBytes -->496 B               | <!-- bench:size.sizes.kit-react.budgetBytes -->700 B               | with `react` external                                                                                                       |
+| `kit-tools`                      | <!-- bench:size.sizes.kit-tools.gzipBytes -->1,385 B             | <!-- bench:size.sizes.kit-tools.budgetBytes -->1,550 B             |                                                                                                                             |
+| `kit-ai`                         | <!-- bench:size.sizes.kit-ai.gzipBytes -->8,796 B                | <!-- bench:size.sizes.kit-ai.budgetBytes -->9,400 B                | provider, cost ledger, loop, defenses                                                                                       |
+| `kit-mcp`                        | <!-- bench:size.sizes.kit-mcp.gzipBytes -->3,324 B               | <!-- bench:size.sizes.kit-mcp.budgetBytes -->3,700 B               |                                                                                                                             |
+| `kit-realtime` (server)          | <!-- bench:size.sizes.kit-realtime.gzipBytes -->4,594 B          | <!-- bench:size.sizes.kit-realtime.budgetBytes -->5,100 B          | hub, channels, outbox                                                                                                       |
+| `kit-queue` (server)             | <!-- bench:size.sizes.kit-queue.gzipBytes -->7,893 B             | <!-- bench:size.sizes.kit-queue.budgetBytes -->8,300 B             | definition, worker, recurring jobs, memory                                                                                  |
+| `kit-queue/postgres` (server)    | <!-- bench:size.sizes.kit-queue/postgres.gzipBytes -->2,978 B    | <!-- bench:size.sizes.kit-queue/postgres.budgetBytes -->3,000 B    | Postgres repository and driver                                                                                              |
+| `kit-mail` (server)              | <!-- bench:size.sizes.kit-mail.gzipBytes -->7,046 B              | <!-- bench:size.sizes.kit-mail.budgetBytes -->7,100 B              | providers, templates, layout, suppression                                                                                   |
+| `kit-mail/queue` (server)        | <!-- bench:size.sizes.kit-mail/queue.gzipBytes -->2,022 B        | <!-- bench:size.sizes.kit-mail/queue.budgetBytes -->2,200 B        | `Mailer` on top of the queue                                                                                                |
+| `kit-workflow` (server)          | <!-- bench:size.sizes.kit-workflow.gzipBytes -->13,518 B         | <!-- bench:size.sizes.kit-workflow.budgetBytes -->13,550 B         | engine, reducer, declaration, signals, typed requests, agent outputs, in-memory storage (kit-ai and kit-tools are external) |
+| `kit-workflow/postgres` (server) | <!-- bench:size.sizes.kit-workflow/postgres.gzipBytes -->1,001 B | <!-- bench:size.sizes.kit-workflow/postgres.budgetBytes -->1,200 B | Postgres storage                                                                                                            |
+| `kit-workflow/queue` (server)    | <!-- bench:size.sizes.kit-workflow/queue.gzipBytes -->1,012 B    | <!-- bench:size.sizes.kit-workflow/queue.budgetBytes -->1,030 B    | one job per step on top of the queue                                                                                        |
 
 Method: `scripts/measure-size.ts` bundles each package's `dist/` with `Bun.build` (minify, `browser` or `bun` target) and compresses it with gzip. Browser packages also fail if the bundle contains server-only identifiers.
 
@@ -1389,19 +1396,19 @@ Scenario: 2000 real WebSocket sockets, opened by 4 load-generator processes, sub
 - **naive**: a loop over the sockets, with `JSON.stringify` and `send` per socket (the common approach).
 - **hub**: the frame is serialized once and published with `server.publish` (Bun's native pub/sub), with a resume ring per channel.
 
-| Mode  | Sockets | Events      | Deliveries/s | Server cost per event | p50     | p99     | Memory per socket |
-| ----- | ------- | ----------- | ------------ | --------------------- | ------- | ------- | ----------------- |
-| naive | 2000    | 500 (burst) | 113,590      | 17,584 µs             | 9.6 ms  | 22.1 ms | 4.4 KB            |
-| hub   | 2000    | 500 (burst) | 1,519,460    | 26.2 µs               | 13.3 ms | 27.6 ms | 7.3 KB            |
-| naive | 2000    | 200 at 50/s | 52,208       | 18,196 µs             | 9.1 ms  | 21.8 ms | 4.4 KB            |
-| hub   | 2000    | 200 at 50/s | 55,574       | 113.7 µs              | 8.6 ms  | 20.4 ms | 7.5 KB            |
+| Mode  | Sockets | Events      | Deliveries/s                                                                          | Server cost per event                                                                      | p50                                                                    | p99                                                                     | Memory per socket                                                                     |
+| ----- | ------- | ----------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| naive | 2000    | 500 (burst) | <!-- bench:results[mode=naive,sockets=2000,events=500].deliveriesPerSecond -->125,912 | <!-- bench:results[mode=naive,sockets=2000,events=500].ingestMicrosPerEvent -->15,862.2 µs | <!-- bench:results[mode=naive,sockets=2000,events=500].p50Ms -->8.0 ms | <!-- bench:results[mode=naive,sockets=2000,events=500].p99Ms -->17.2 ms | <!-- bench:results[mode=naive,sockets=2000,events=500].bytesPerSocket /1000 -->4.6 KB |
+| hub   | 2000    | 500 (burst) | <!-- bench:results[mode=hub,sockets=2000,events=500].deliveriesPerSecond -->1,641,944 | <!-- bench:results[mode=hub,sockets=2000,events=500].ingestMicrosPerEvent -->24.9 µs       | <!-- bench:results[mode=hub,sockets=2000,events=500].p50Ms -->12.3 ms  | <!-- bench:results[mode=hub,sockets=2000,events=500].p99Ms -->25.9 ms   | <!-- bench:results[mode=hub,sockets=2000,events=500].bytesPerSocket /1000 -->7.0 KB   |
+| naive | 2000    | 200 at 50/s | <!-- bench:results[mode=naive,sockets=2000,events=200].deliveriesPerSecond -->53,818  | <!-- bench:results[mode=naive,sockets=2000,events=200].ingestMicrosPerEvent -->17,074.2 µs | <!-- bench:results[mode=naive,sockets=2000,events=200].p50Ms -->8.7 ms | <!-- bench:results[mode=naive,sockets=2000,events=200].p99Ms -->20.0 ms | <!-- bench:results[mode=naive,sockets=2000,events=200].bytesPerSocket /1000 -->4.4 KB |
+| hub   | 2000    | 200 at 50/s | <!-- bench:results[mode=hub,sockets=2000,events=200].deliveriesPerSecond -->58,366    | <!-- bench:results[mode=hub,sockets=2000,events=200].ingestMicrosPerEvent -->112.0 µs      | <!-- bench:results[mode=hub,sockets=2000,events=200].p50Ms -->7.5 ms   | <!-- bench:results[mode=hub,sockets=2000,events=200].p99Ms -->18.5 ms   | <!-- bench:results[mode=hub,sockets=2000,events=200].bytesPerSocket /1000 -->7.1 KB   |
 
 Honest reading:
 
-- **Throughput and server cost:** the hub delivers 13.4 times more per second in a burst and spends about 550 times less server CPU per event (35.6 µs versus 19.6 ms). At 50 events per second both approaches reach the same throughput (the limit is the generator's rate), but the naive server spends about 140 times more CPU to do it, and that is the cost that grows with the number of sockets.
-- **p50 and p99 latency:** they stay between single-digit and tens of milliseconds, limited by the 4 load generators on the same machine (they compete for the same threads). In a burst the hub has a higher p99 because it delivers 13 times more messages in the same interval; the latency number does not measure the server, it measures the generators' read queue. We do not use latency to sell the hub; we sell server CPU and throughput.
-- **Memory per socket:** the hub costs more (about 7.3 KB versus 4.4 KB) because each socket keeps a native subscription to the channel and to the heartbeat topic. That is the price of delivering with a single publish, and it is documented, not hidden. With 100 thousand sockets that would be about 730 MB versus 440 MB.
-- The 20-socket rows exist to show that the hub does not make the small case worse (p99 of 1.3 ms versus 2.0 ms); memory per socket in those rows is dominated by the fixed cost of the process and is not comparable.
+- **Throughput and server cost:** in a burst the hub delivers <!-- bench:hubSummary.burstThroughputRatio -->13 times more per second and spends <!-- bench:hubSummary.burstCpuPerEventRatio -->637 times less server CPU per event. At 50 events per second both approaches reach the same throughput (the limit is the generator's rate), but the loop spends <!-- bench:hubSummary.steadyCpuPerEventRatio -->152 times more CPU to do it, and that cost grows with the number of sockets.
+- **p50 and p99 latency:** they are limited by the 4 load generators on the same machine, which compete for the same threads. In a burst the hub has a higher p99 because it delivers far more messages in the same interval; the latency number measures the generators' read queue, not the server. We do not use latency to sell the hub.
+- **Memory per socket:** the hub costs more (<!-- bench:hubSummary.hubKilobytesPerSocket -->7.0 KB against <!-- bench:hubSummary.naiveKilobytesPerSocket -->4.6 KB) because each socket keeps a native subscription to the channel and to the heartbeat topic. With 100 thousand sockets that difference is a few hundred megabytes.
+- The 20-socket runs exist to show that the hub does not make the small case worse; memory per socket there is dominated by the fixed cost of the process and is not comparable.
 
 Method: `scripts/bench.ts` starts `scripts/bench/hub-server.ts` in `naive` or `hub` mode, opens the sockets with `scripts/bench/hub-load.ts` in 4 processes, fires the events through the `/burst` endpoint and collects `/stats`. Each scenario runs 3 times and the median counts. Latency is measured in the generator: receive time minus the `sentAt` the server stamped on the frame (same machine, same clock).
 
@@ -1409,43 +1416,30 @@ Method: `scripts/bench.ts` starts `scripts/bench/hub-server.ts` in `naive` or `h
 
 A fake provider and an in-memory cost ledger with constant time; it measures only what the kit adds.
 
-| Operation                                                                   | Cost                                                  |
-| --------------------------------------------------------------------------- | ----------------------------------------------------- |
-| Validate tool input (`isValid`, no allocation)                              | 0.09 µs                                               |
-| Validate and explain the error (`checkSchema`)                              | 0.36 µs                                               |
-| Estimate cost (integer arithmetic)                                          | 0.004 µs (the direct, text-based version cost 1.6 µs) |
-| Loop overhead on a simple answer                                            | 0.61 µs                                               |
-| Overhead per tool step                                                      | 1.09 µs                                               |
-| Full `runTool` (access, input, execution, output)                           | 0.41 µs                                               |
-| Full answer (`answer`: defenses, reservation, loop, settlement, validation) | 7.0 µs                                                |
+| Operation                                                                   | Cost                                                    |
+| --------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Validate tool input (`isValid`, no allocation)                              | <!-- bench:ai.schemaCheck.isValidMicros -->0.08 µs      |
+| Validate and explain the error (`checkSchema`)                              | <!-- bench:ai.schemaCheck.explainingMicros -->0.28 µs   |
+| Estimate cost (integer arithmetic)                                          | <!-- bench:ai.costEstimate.arithmeticMicros -->0.004 µs |
+| The same estimate the direct, text-based way                                | <!-- bench:ai.costEstimate.straightPortMicros -->1.2 µs |
+| Loop overhead on a simple answer                                            | <!-- bench:ai.loop.plainAnswerOverheadMicros -->0.48 µs |
+| Overhead per tool step                                                      | <!-- bench:ai.loop.overheadPerStepMicros -->0.84 µs     |
+| Full `runTool` (access, input, execution, output)                           | <!-- bench:ai.loop.runToolMicros -->0.36 µs             |
+| Full answer (`answer`: defenses, reservation, loop, settlement, validation) | <!-- bench:ai.loop.fullAnswerMicros -->6.5 µs           |
 
-For comparison, a model call takes hundreds of milliseconds: the kit's overhead is less than 0.001% of it. The budget exists so the kit never becomes the bottleneck and to catch regressions.
+Honest reading: a model call takes hundreds of milliseconds, so this overhead is a few thousandths of one percent of it. The provider and the ledger are stubs that answer in constant time; a real ledger adds its database round trips. The budget exists to catch regressions.
 
 Method: `scripts/bench/ai.ts` warms up the JIT, repeats each operation many times with `performance.now()` and reports the average per call.
 
-## Round 0.2.0 (fix for the 18 adoption gaps)
-
-Before and after on the same computer, with unrelated background load (containers from another project running, load average around 4). Queue (`bench:queue`): 1 worker 1,357 to 1,650 jobs/s, 4 workers 4,148 to 4,468, 16 workers 5,564 to 5,140 (run-to-run variation, with Postgres sharing the 12 cores; p99 equal or lower). Hub (`bench`): a burst on 2000 sockets 1,366,715 to 1,519,460 deliveries/s, p99 31.4 to 27.6 ms; 50 events/s no difference; 20 sockets lower p99. AI (full `answer`, constant time): 6.3 to 6.7 µs on the previous base versus 6.8 to 7.5 µs after (3 runs on each side, same load), an increase of about 8%, below the routine's 20% limit, coming from `lockVersion` and the generic history type on the assembly path; the 7.0 µs row above is the measurement from this round.
-
-## How to reproduce
-
-```
-bun install
-bunx tsc -b && bun run size
-bun run bench
-```
-
-The size numbers are deterministic; the benchmark numbers vary by a few percent between runs, which is why the median of 3 counts.
-
 ## Queue: throughput and latency from enqueue to start
 
-`bun run bench:queue` (`scripts/bench/queue.ts`), median of 3 runs, same machine as the other measurements, Postgres 17.11 in a disposable container (`postgres:17-alpine`, default configuration except `max_connections=500`, local disk, `synchronous_commit` on). The container is removed at the end and only runs while the computer is idle. Raw values in `docs/bench-queue-latest.json`.
+`bun run bench:queue` (`scripts/bench/queue.ts`), median of 3 runs, same machine as the other measurements, Postgres 17.12 in a disposable container (`postgres:17-alpine`, default configuration except `max_connections=500`, local disk, `synchronous_commit` on). The container is removed at the end. Raw values in `docs/bench-latest.json` (`queue`) and `docs/bench-queue-latest.json`.
 
-| Worker processes | Slots per worker | Jobs per second (claim and complete) | p50 latency | p99 latency |
-| ---------------- | ---------------- | ------------------------------------ | ----------- | ----------- |
-| 1                | 8                | 1,650                                | 3 ms        | 6 ms        |
-| 4                | 8                | 4,468                                | 3 ms        | 5 ms        |
-| 16               | 8                | 5,140                                | 3 ms        | 9 ms        |
+| Worker processes | Slots per worker | Jobs per second (claim and complete)                     | p50 latency                                     | p99 latency                                     |
+| ---------------- | ---------------- | -------------------------------------------------------- | ----------------------------------------------- | ----------------------------------------------- |
+| 1                | 8                | <!-- bench:queue.rows[workers=1].jobsPerSecond -->1,710  | <!-- bench:queue.rows[workers=1].p50Ms -->2 ms  | <!-- bench:queue.rows[workers=1].p99Ms -->3 ms  |
+| 4                | 8                | <!-- bench:queue.rows[workers=4].jobsPerSecond -->4,854  | <!-- bench:queue.rows[workers=4].p50Ms -->3 ms  | <!-- bench:queue.rows[workers=4].p99Ms -->4 ms  |
+| 16               | 8                | <!-- bench:queue.rows[workers=16].jobsPerSecond -->7,213 | <!-- bench:queue.rows[workers=16].p50Ms -->3 ms | <!-- bench:queue.rows[workers=16].p99Ms -->5 ms |
 
 Method:
 
@@ -1455,10 +1449,103 @@ Method:
 
 Honest reading:
 
-- Throughput grows almost linearly from 1 to 4 processes (3.1 times) and flattens at 16 (4.1 times): the bottleneck becomes Postgres itself and the machine's 12 cores, which also host the container and the 16 processes. The ceiling is one Postgres instance on one machine; for more, the path is more database cores, not more workers.
+- Throughput does not grow linearly with processes: the bottleneck becomes Postgres itself and the machine's 12 threads, which also host the container and the workers. The ceiling is one Postgres instance on one machine; for more, the path is more database cores, not more workers.
 - The dominant cost per job is the completion command (one database round trip per job). Batching completions into one command is the next known optimization; it is recorded here and will only land with a measurement that justifies it.
-- The 3 ms p50 latency is the `NOTIFY` plus an `UPDATE ... RETURNING` on the same machine; on a real network the round trip adds to it. The p99 of 9 to 10 ms comes from the load generator, the database and the workers sharing the same cores.
-- No comparison with another vendor's queue: the point here is to have the number, the method and a budget against regressions, and to prove that claiming never takes more than one database round trip.
+- The p50 latency is the `NOTIFY` plus an `UPDATE ... RETURNING` on the same machine; on a real network the round trip adds to it. The p99 includes the load generator, the database and the workers sharing the same cores.
+
+## Workflow: event store, replay, engine and queue
+
+`bun run bench:workflow` (`scripts/bench/workflow.ts`), Postgres 17.12 in a disposable container with its default configuration.
+
+| Append pattern                                                          | In memory, events/s                                                    | Postgres, events/s                                                     |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| One writer, one event per append                                        | <!-- bench:workflow.append.memory.sequentialEventsPerSecond -->159,937 | <!-- bench:workflow.append.postgres.sequentialEventsPerSecond -->966   |
+| One writer, 10 events per append                                        | <!-- bench:workflow.append.memory.batch10EventsPerSecond -->247,260    | <!-- bench:workflow.append.postgres.batch10EventsPerSecond -->8,514    |
+| 16 writers, each on its own run                                         | <!-- bench:workflow.append.memory.parallel16EventsPerSecond -->167,314 | <!-- bench:workflow.append.postgres.parallel16EventsPerSecond -->9,846 |
+| 16 writers on one run (optimistic concurrency, losers reload and retry) | <!-- bench:workflow.append.memory.contended16EventsPerSecond -->370    | <!-- bench:workflow.append.postgres.contended16EventsPerSecond -->282  |
+
+| Events in the run | Owner changes only                                      | Signals attached to the state                             |
+| ----------------- | ------------------------------------------------------- | --------------------------------------------------------- |
+| 100               | <!-- bench:workflow.reducer.owner.e100.ms -->0.012 ms   | <!-- bench:workflow.reducer.signals.e100.ms -->0.020 ms   |
+| 1,000             | <!-- bench:workflow.reducer.owner.e1000.ms -->0.105 ms  | <!-- bench:workflow.reducer.signals.e1000.ms -->0.353 ms  |
+| 10,000            | <!-- bench:workflow.reducer.owner.e10000.ms -->0.721 ms | <!-- bench:workflow.reducer.signals.e10000.ms -->4.940 ms |
+
+| 10-stage run, fake provider                         | Per step                                                      | Per run                                                       |
+| --------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------- |
+| Check stages, in-memory store                       | <!-- bench:workflow.engine.memory.checksStepMicros -->31.4 µs | <!-- bench:workflow.engine.memory.checksRunMicros -->314.2 µs |
+| Agent and check stages alternating, in-memory store | <!-- bench:workflow.engine.memory.agentsStepMicros -->44.1 µs | <!-- bench:workflow.engine.memory.agentsRunMicros -->440.8 µs |
+| Check stages, Postgres store                        | <!-- bench:workflow.engine.postgres.checksStepMs -->2.44 ms   | <!-- bench:workflow.engine.postgres.checksRunMs -->24.4 ms    |
+| Agent and check stages alternating, Postgres store  | <!-- bench:workflow.engine.postgres.agentsStepMs -->2.91 ms   | <!-- bench:workflow.engine.postgres.agentsRunMs -->29.1 ms    |
+
+| Through the `/queue` adapter on Postgres                                                                 | p50                                                    | p99                                                    |
+| -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------ |
+| Run created to first step started (8 slots, <!-- bench:workflow.wake.runsPerSecondArriving -->40 runs/s) | <!-- bench:workflow.wake.wakeP50Ms -->4.9 ms           | <!-- bench:workflow.wake.wakeP99Ms -->8.6 ms           |
+| Whole 10-step run, one job per step                                                                      | <!-- bench:workflow.wake.tenStepRunP50Ms -->67.0 ms    | <!-- bench:workflow.wake.tenStepRunP99Ms -->80.1 ms    |
+| Answer to an agent's question, to the next step started                                                  | <!-- bench:workflow.answer.answerToStepP50Ms -->4.2 ms | <!-- bench:workflow.answer.answerToStepP99Ms -->6.0 ms |
+
+| Recovery and races                                                                                                                                                                                                                                                            | Measured                                                                                    |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Worker killed mid-step, run finished by another (lease <!-- bench:workflow.resume.leaseMs -->2,000 ms, heartbeat <!-- bench:workflow.resume.heartbeatMs -->500 ms, sweep <!-- bench:workflow.resume.sweepMs -->500 ms), p50 / max of <!-- bench:workflow.resume.samples -->15 | <!-- bench:workflow.resume.p50Ms -->2,062 ms / <!-- bench:workflow.resume.maxMs -->2,102 ms |
+| Two simultaneous decisions on one gate, in memory                                                                                                                                                                                                                             | <!-- bench:workflow.gate.memory.decisionsPerSecond -->25,236 decisions/s, exactly one wins  |
+| Two simultaneous decisions on one gate, Postgres                                                                                                                                                                                                                              | <!-- bench:workflow.gate.postgres.decisionsPerSecond -->3,071 decisions/s, exactly one wins |
+| Two simultaneous answers to one question, <!-- bench:workflow.answer.questions -->200 questions                                                                                                                                                                               | exactly one wins, the other gets `decision_already_answered`                                |
+| Memory per run paused at a gate, in-memory store (<!-- bench:workflow.memory.eventsPerRun -->4 events)                                                                                                                                                                        | <!-- bench:workflow.memory.bytesPerPausedRun -->1,130 bytes                                 |
+
+Method: the model is a fake that answers instantly, checks return nothing and actions do nothing, so only the engine, reducer, store and queue are measured. The two engines of a race have separate in-process locks and share the store, as two servers would; the benchmark fails if both win or both lose. The wake-up worker polls only every 60 s, so a step that starts is woken by `NOTIFY`. The resume test kills a worker process with `SIGKILL` while it holds a step and times until a second process, which starts claiming at that moment, has finished the run. The memory figure is the JavaScript heap growth over 20,000 paused runs after forced collection.
+
+Honest reading:
+
+- The Postgres step costs milliseconds because every step commits twice to disk; the engine's own work is the microseconds of the in-memory rows. A step that calls a model costs the model's time.
+- Contention on a single run is the slow case on purpose: each loser reloads the whole log and tries again. Real runs have a handful of writers (a step, a signal, a person), not 16 in a loop.
+- A dead worker is noticed when its lease expires, so recovery takes about one lease. The default queue lease is 60 s; the <!-- bench:workflow.resume.leaseMs -->2,000 ms used here is a test setting, not a recommendation.
+- The engine reloads the log at each step, so the cost of a step grows with the length of the run.
+
+## Tools
+
+`bun run bench` (`scripts/bench/tools.ts`), one thread.
+
+| Operation                                                 | Cost                                                                                                 |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Validate a typical input                                  | <!-- bench:tools.validateInputMicros -->0.078 µs                                                     |
+| Reject a bad input, without and with the list of problems | <!-- bench:tools.rejectInputMicros -->0.033 µs / <!-- bench:tools.explainRejectionMicros -->0.334 µs |
+| `runTool` minus the function it calls                     | <!-- bench:tools.runToolOverheadMicros -->0.319 µs                                                   |
+| Registry lookup plus `runTool`                            | <!-- bench:tools.lookupAndRunMicros -->0.437 µs                                                      |
+
+Honest reading: the tool does nothing and the schema has two properties; validation grows with the size of the schema and of the input.
+
+## Mail
+
+`bun run bench` (`scripts/bench/mail.ts`), one thread. A typical transactional mail: 8 layout blocks, <!-- bench:mail.htmlBytes -->2,985 bytes of HTML and <!-- bench:mail.textBytes -->293 of text.
+
+| Operation                               | Cost                                      |
+| --------------------------------------- | ----------------------------------------- |
+| Render subject, HTML and text           | <!-- bench:mail.renderMicros -->7.57 µs   |
+| `mailer.enqueue` on the in-memory queue | <!-- bench:mail.enqueueMicros -->4.63 µs  |
+| `mailer.deliver` with the fake provider | <!-- bench:mail.deliverMicros -->11.32 µs |
+
+Honest reading: nothing leaves the process. A real enqueue adds a Postgres insert and a real send adds the provider's request, both far larger than these figures.
+
+## MCP over `Bun.serve`
+
+`bun run bench` (`scripts/bench/mcp.ts`): one server process, <!-- bench:mcp.loadProcesses -->2 load processes with <!-- bench:mcp.connectionsPerProcess -->32 connections each, <!-- bench:mcp.secondsPerRun -->5 s per run after a 1 s warm-up, 20 tools declared.
+
+| Request                              | Requests/s                                                   | p50                                              | p99                                              | Server CPU per request                                                |
+| ------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------ | ------------------------------------------------ | --------------------------------------------------------------------- |
+| Hand-written minimal handler (floor) | <!-- bench:mcp.floor.requestsPerSecond -->58,342             | <!-- bench:mcp.floor.p50Ms -->1.0 ms             | <!-- bench:mcp.floor.p99Ms -->2.4 ms             | <!-- bench:mcp.floor.serverCpuMicrosPerRequest -->20.9 µs             |
+| `tools/call`, anonymous              | <!-- bench:mcp.callPublic.requestsPerSecond -->42,025        | <!-- bench:mcp.callPublic.p50Ms -->1.4 ms        | <!-- bench:mcp.callPublic.p99Ms -->3.1 ms        | <!-- bench:mcp.callPublic.serverCpuMicrosPerRequest -->29.5 µs        |
+| `tools/call`, authenticated          | <!-- bench:mcp.callAuthenticated.requestsPerSecond -->41,859 | <!-- bench:mcp.callAuthenticated.p50Ms -->1.4 ms | <!-- bench:mcp.callAuthenticated.p99Ms -->3.0 ms | <!-- bench:mcp.callAuthenticated.serverCpuMicrosPerRequest -->29.5 µs |
+| `tools/list`, public tools           | <!-- bench:mcp.listPublic.requestsPerSecond -->37,469        | <!-- bench:mcp.listPublic.p50Ms -->1.5 ms        | <!-- bench:mcp.listPublic.p99Ms -->3.1 ms        | <!-- bench:mcp.listPublic.serverCpuMicrosPerRequest -->33.2 µs        |
+| `tools/list`, all tools              | <!-- bench:mcp.listAuthenticated.requestsPerSecond -->33,672 | <!-- bench:mcp.listAuthenticated.p50Ms -->1.7 ms | <!-- bench:mcp.listAuthenticated.p99Ms -->3.7 ms | <!-- bench:mcp.listAuthenticated.serverCpuMicrosPerRequest -->37.4 µs |
+
+Honest reading: loopback without TLS, so a deployment spends more on the network than here. The floor only reads the body, parses it and answers a constant; the difference to it is what the protocol, the checks and the tool registry cost. The load processes share the machine with the server, so the requests per second are those of this setup, not the ceiling of the server alone.
+
+## Queue comparison (harness only, no published numbers yet)
+
+`bun run bench:compare` (`scripts/bench/compare.ts`) runs kit-queue, graphile-worker and pg-boss against the same throwaway Postgres on the same machine: the same number of worker processes and slots, a pool of slots plus 4 connections per process, a no-op job, two attempts, `LISTEN/NOTIFY` wake-up with a 1 s polling backstop, a fresh database per run, and the tools taking turns inside each repeat. It measures throughput, enqueue-to-start latency, CPU and enqueue rate. The other tools are pinned and installed only in `benchmarks/compare`, never as a dependency of the kit.
+
+No result is published: the run on this machine never found a quiet enough window, and a comparison measured next to other work is not fair to any of the three. Numbers will appear here when a clean run exists.
+
+Read any future result with the semantics in mind, because the tools do not do the same work per job: kit-queue renews a lease for running jobs and keeps finished rows until a retention purge, graphile-worker deletes a job when it succeeds, and pg-boss keeps completed rows, settles a fetched batch with one command and offers features (schedules, pub/sub, queue policies) that the kit does not.
 
 ---
 

@@ -1,6 +1,7 @@
 // `bun run size`: bundles each entry point (minified, tree-shaken) and checks its gzip size against a budget. Run after `tsc -b`
 // (the budgets measure the built package, `dist/`). Browser-facing packages get tight budgets and a check that no server code
 // rides along; server packages get looser ones that still catch accidental bloat.
+import { writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 
 interface Budget {
@@ -111,7 +112,14 @@ export const budgets: Budget[] = [
   },
 ];
 
+/** `packages/kit-workflow/dist/postgres.js` -> `kit-workflow/postgres`; `.../dist/index.js` -> `kit-workflow`. */
+export const sizeKey = (entry: string): string => {
+  const [, name, file] = /^packages\/([^/]+)\/dist\/(.+)\.js$/.exec(entry) ?? [];
+  return file === "index" ? (name as string) : `${name}/${file}`;
+};
+
 if (import.meta.main) {
+  const sizes: Record<string, { gzipBytes: number; budgetBytes: number }> = {};
   const rows: string[] = [];
   let failed = false;
   for (const budget of budgets) {
@@ -131,10 +139,16 @@ if (import.meta.main) {
     const leaked = (budget.forbidden ?? []).filter((word) => text.includes(word));
     const ok = size <= budget.maxGzipBytes && leaked.length === 0;
     failed ||= !ok;
+    sizes[sizeKey(budget.entry)] = { gzipBytes: size, budgetBytes: budget.maxGzipBytes };
     rows.push(
       `${ok ? "ok  " : "FAIL"} ${budget.name.padEnd(38)} ${String(size).padStart(6)} B gzip (budget ${budget.maxGzipBytes})${leaked.length ? `  server code leaked: ${leaked.join(", ")}` : ""}`,
     );
   }
   console.log(rows.join("\n"));
+  // Read by `bun run check:bench`, so the sizes written in the READMEs can never drift from the build.
+  writeFileSync(
+    new URL("../docs/size-latest.json", import.meta.url),
+    `${JSON.stringify({ sizes }, null, 2)}\n`,
+  );
   process.exit(failed ? 1 : 0);
 }
