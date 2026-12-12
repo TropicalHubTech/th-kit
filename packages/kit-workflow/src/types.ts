@@ -95,6 +95,8 @@ export type EventPayload =
       costUsdMicros: number;
       /** True when the provider reported no usage and the cost is the estimate. */
       isEstimated?: boolean;
+      /** The money was spent by an attempt the run had already moved away from: it counts, and moves nothing. */
+      isLate?: boolean;
     }
   | {
       type: "stage_failed";
@@ -105,7 +107,16 @@ export type EventPayload =
       violations: Violation[];
     }
   | { type: "stage_completed"; stage: string; output: unknown }
-  | { type: "action_executed"; stage: string; action: string; result: Record<string, unknown> }
+  | {
+      type: "action_executed";
+      stage: string;
+      action: string;
+      result: Record<string, unknown>;
+      /** The key `perform` received (action stages only). */
+      idempotencyKey?: string;
+      /** The effect happened after the run had moved on or paused: it is on record, and the stage does not advance by it. */
+      isLate?: boolean;
+    }
   /** The gate opened and waits; `request` is what the person is asked (typed by the gate's request schema). */
   | { type: "gate_opened"; gate: string; request?: unknown }
   | { type: "gate_decided"; gate: string; decision: Decision }
@@ -209,6 +220,8 @@ export interface WorkflowState<Input = unknown> {
   } | null;
   /** The request each open gate shows (cleared when it is decided). */
   requests: Record<string, unknown>;
+  /** The gate waiting for a decision, while `waiting_gate`. `seq` identifies this opening: decide it by that. */
+  pendingGate: { gate: string; seq: number } | null;
   /** The question an agent stage waits an answer for, while `waiting_decision`. `seq` identifies the question (its log position): answer it by that. */
   pendingDecision: { stage: string; request: unknown; seq: number } | null;
   /** The answer a `needs_decision` got, for the stage that re-runs with it (cleared when the stage completes). */
@@ -221,6 +234,12 @@ export interface WorkflowState<Input = unknown> {
   context: SignalContext[];
   /** Seq of the latest `stage_started`: an agent stage consumes only the signals that came before it. */
   stageStartSeq: number;
+  /** Seq of the latest `stage_started` of each stage that ever started (kept through reworks). */
+  startedStages: Record<string, number>;
+  /** The action stage whose `perform` may be under way: started, with no result and no failure yet. No signal goes back over it. */
+  actionInFlight: string | null;
+  /** Seq of the latest `stage_completed` of each action stage: a later run of it is a new execution with a new key. */
+  actionCompletedSeq: Record<string, number>;
   /** Deduplication keys of every signal seen, by `name:key`. */
   signalKeys: Record<string, number>;
   lastSeq: number;
@@ -300,15 +319,27 @@ export interface AgentStageSpec<I = any, O = any, Input = any> {
   temperature?: number;
 }
 
+/** What an action stage gets on top of the stage context. */
+export interface ActionContext<Input = any> extends StageContext<Input> {
+  /**
+   * The same for every attempt of this execution, in any process, after a crash or a resume; new after a new approval of the gate,
+   * or when a rework runs a completed action again. Hand it to the external system so a repeated call does nothing twice.
+   */
+  idempotencyKey: string;
+}
+
 export interface ActionStageSpec<Input = any> {
   name: string;
   /** The gate whose approval must be in the log before this stage may start, run or complete. */
   requires: string;
   /** Deterministic pre-check; a violation sends the run to a person at once (retrying cannot fix it). */
-  precheck?: (context: StageContext<Input>) => Violation[] | Promise<Violation[]>;
-  /** The one external write. Called at most once per approval: its result is logged before the stage completes. */
+  precheck?: (context: ActionContext<Input>) => Violation[] | Promise<Violation[]>;
+  /**
+   * The one external write. Its result is logged before the stage completes and a logged result is never performed again. A crash
+   * or a lost worker between the write and the log calls it again (at least once): pass `context.idempotencyKey` on.
+   */
   perform(
-    context: StageContext<Input>,
+    context: ActionContext<Input>,
   ): Promise<{ action: string; result: Record<string, unknown> }>;
 }
 

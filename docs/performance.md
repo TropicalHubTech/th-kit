@@ -15,13 +15,13 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 | `kit-ai`                         | 8577 B  | 9400 B  | provider, cost ledger, loop, defenses                                                                                       |
 | `kit-mcp`                        | 3304 B  | 3700 B  |                                                                                                                             |
 | `kit-realtime` (server)          | 4594 B  | 5100 B  | hub, channels, outbox                                                                                                       |
-| `kit-queue` (server)             | 7705 B  | 8300 B  | definition, worker, recurring jobs, memory                                                                                  |
-| `kit-queue/postgres` (server)    | 2577 B  | 2800 B  | Postgres repository and driver                                                                                              |
+| `kit-queue` (server)             | 7893 B  | 8300 B  | definition, worker, recurring jobs, memory                                                                                  |
+| `kit-queue/postgres` (server)    | 2963 B  | 3000 B  | Postgres repository and driver                                                                                              |
 | `kit-mail` (server)              | 5700 B  | 6200 B  | providers, templates, layout, suppression                                                                                   |
 | `kit-mail/queue` (server)        | 1996 B  | 2200 B  | `Mailer` on top of the queue (attachments and per-recipient context: +211 B; budget raised from 2000 to 2200)               |
-| `kit-workflow` (server)          | 11061 B | 11400 B | engine, reducer, declaration, signals, typed requests, agent outputs, in-memory storage (kit-ai and kit-tools are external) |
+| `kit-workflow` (server)          | 12708 B | 12750 B | engine, reducer, declaration, signals, typed requests, agent outputs, in-memory storage (kit-ai and kit-tools are external) |
 | `kit-workflow/postgres` (server) | 1000 B  | 1200 B  | Postgres storage                                                                                                            |
-| `kit-workflow/queue` (server)    | 847 B   | 1000 B  | one job per step on top of the queue                                                                                        |
+| `kit-workflow/queue` (server)    | 1021 B  | 1030 B  | one job per step on top of the queue                                                                                        |
 
 Method: `scripts/measure-size.ts` bundles each package's `dist/` with `Bun.build` (minify, `browser` or `bun` target) and compresses it with gzip. Browser packages also fail if the bundle contains server-only identifiers.
 

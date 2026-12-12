@@ -25,7 +25,7 @@ import {
   UnknownSignalError,
   WorkflowDeclarationError,
 } from "./errors.ts";
-import { reduceEvents } from "./reducer.ts";
+import { actionIdempotencyKey, applyEvent, reduceEvents } from "./reducer.ts";
 import { appendValidated } from "./store.ts";
 import {
   parseWith,
@@ -65,8 +65,18 @@ export interface WorkflowEngine<Input = unknown> {
   advance(runId: string): Promise<WorkflowState<Input>>;
   /** Runs exactly one transition (open a gate, one attempt of one stage). The unit of work of a queue job. */
   step(runId: string): Promise<WorkflowState<Input>>;
-  /** A human decision at the open gate. Validated, appended, then the run continues. */
-  decide(runId: string, gate: string, decision: Decision): Promise<WorkflowState<Input>>;
+  /**
+   * A human decision at the open gate. Validated, appended, then the run continues. Pass `requestSeq` (`state.pendingGate.seq`, the
+   * opening the person saw): if the gate was reopened since, with other content, it throws `GateNotOpenError` and writes nothing.
+   * Always pass it from a UI or an API. Writes by others that leave the same question open (an owner, an attached signal) are
+   * absorbed; after a version change it throws `ConcurrencyError`, so the person looks again.
+   */
+  decide(
+    runId: string,
+    gate: string,
+    decision: Decision,
+    options?: { requestSeq?: number },
+  ): Promise<WorkflowState<Input>>;
   /**
    * Answers the question of an agent stage that ended `needs_decision`; the stage runs again with the answer in `state.answers`.
    * Pass `requestSeq` (`state.pendingDecision.seq`) to name the question: the first answer wins, a repeat throws
@@ -120,9 +130,22 @@ export interface WorkflowEngine<Input = unknown> {
 const MAX_STEPS = 200;
 const DEFAULT_MAX_OUTPUT_TOKENS = 4096;
 const DEFAULT_TOOL_STEPS = 4;
-const SIGNAL_ATTEMPTS = 3;
-const OWNER_ATTEMPTS = 3;
-const ANSWER_ATTEMPTS = 3;
+/** A write that must still happen is retried on conflict. Each conflict means someone else wrote, so this only stops a broken store. */
+const CONFLICT_ATTEMPTS = 50;
+
+/** One run of a stage, as this executor started it. */
+interface Attempt {
+  stage: string;
+  attempt: number;
+  startSeq: number;
+}
+
+/** False once the run paused, moved away, reopened the stage or started a newer attempt of it: the outcome no longer counts. */
+const isLive = (state: WorkflowState<any>, running: Attempt): boolean =>
+  state.status === "running" &&
+  state.currentStage === running.stage &&
+  state.stageStartSeq === running.startSeq &&
+  state.attempts[running.stage] === running.attempt;
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -283,11 +306,44 @@ export function createWorkflowEngine<Input = unknown>(
     attempt: number,
   ): StageContext<Input> => ({ state, stage, attempt, context: state.context });
 
+  /** Appends before anything happened in the world: null means the log moved, so the step must be looked at again. */
+  async function commitBeforeEffect(
+    state: WorkflowState<Input>,
+    payloads: EventPayload[],
+  ): Promise<WorkflowState<Input> | null> {
+    try {
+      return await commit(state, state.runId, payloads);
+    } catch (error) {
+      if (error instanceof ConcurrencyError) return null;
+      throw error;
+    }
+  }
+
+  /**
+   * Appends what followed something that already happened (a model call, an external effect). Another writer never makes it
+   * lost: on a conflict the log is read again and `next` says what still holds on the newer state.
+   */
+  async function record(
+    state: WorkflowState<Input>,
+    next: (fresh: WorkflowState<Input>) => EventPayload[],
+  ): Promise<WorkflowState<Input>> {
+    let fresh = state;
+    for (let attempt = 1; ; attempt++) {
+      const payloads = next(fresh);
+      if (payloads.length === 0) return fresh;
+      try {
+        return await commit(fresh, fresh.runId, payloads);
+      } catch (error) {
+        if (!(error instanceof ConcurrencyError) || attempt >= CONFLICT_ATTEMPTS) throw error;
+        fresh = await load(fresh.runId);
+      }
+    }
+  }
+
   function failStage(
     state: WorkflowState<Input>,
+    running: Attempt,
     failure: {
-      stage: string;
-      attempt: number;
       kind: FailureKind;
       reason: string;
       violations?: Violation[];
@@ -295,40 +351,44 @@ export function createWorkflowEngine<Input = unknown>(
       cause?: InterventionCause;
     },
   ): Promise<WorkflowState<Input>> {
-    const payloads: EventPayload[] = [
-      {
-        type: "stage_failed",
-        stage: failure.stage,
-        attempt: failure.attempt,
-        kind: failure.kind,
-        reason: failure.reason,
-        violations: failure.violations ?? [],
-      },
-    ];
-    if (failure.attempt >= policyOf(state).maxStageAttempts || failure.forceIntervention)
-      payloads.push({
-        type: "intervention_requested",
-        stage: failure.stage,
-        reason: `Stage "${failure.stage}" failed: ${failure.reason}`,
-        cause:
-          failure.cause ?? (failure.forceIntervention ? "precheck_failed" : "retries_exhausted"),
-      });
-    return commit(state, state.runId, payloads);
+    return record(state, (fresh) => {
+      if (!isLive(fresh, running)) return [];
+      const payloads: EventPayload[] = [
+        {
+          type: "stage_failed",
+          stage: running.stage,
+          attempt: running.attempt,
+          kind: failure.kind,
+          reason: failure.reason,
+          violations: failure.violations ?? [],
+        },
+      ];
+      if (running.attempt >= policyOf(fresh).maxStageAttempts || failure.forceIntervention)
+        payloads.push({
+          type: "intervention_requested",
+          stage: running.stage,
+          reason: `Stage "${running.stage}" failed: ${failure.reason}`,
+          cause:
+            failure.cause ?? (failure.forceIntervention ? "precheck_failed" : "retries_exhausted"),
+        });
+      return payloads;
+    });
   }
 
-  function begin(
+  async function begin(
     state: WorkflowState<Input>,
     stage: string,
-  ): Promise<{ state: WorkflowState<Input>; attempt: number }> {
+  ): Promise<{ state: WorkflowState<Input>; running: Attempt } | null> {
     const attempt = (state.attempts[stage] ?? 0) + 1;
-    return commit(state, state.runId, [
+    const started = await commitBeforeEffect(state, [
       {
         type: "stage_started",
         stage,
         attempt,
         ...(state.version !== undefined ? { version: state.version } : {}),
       },
-    ]).then((started) => ({ state: started, attempt }));
+    ]);
+    return started && { state: started, running: { stage, attempt, startSeq: started.lastSeq } };
   }
 
   async function ensureLedger(): Promise<void> {
@@ -340,23 +400,23 @@ export function createWorkflowEngine<Input = unknown>(
   async function runAgent(
     state: WorkflowState<Input>,
     spec: Extract<StageDeclaration, { kind: "agent" }>,
-  ): Promise<WorkflowState<Input>> {
+  ): Promise<WorkflowState<Input> | null> {
     const stage = spec.name;
     const breach = findBudgetBreach(state, policyOf(state), stage);
-    if (breach) return commit(state, state.runId, [{ type: "budget_exceeded", stage, ...breach }]);
+    if (breach) return commitBeforeEffect(state, [{ type: "budget_exceeded", stage, ...breach }]);
 
     const started = await begin(state, stage);
+    if (!started) return null;
     let current = started.state;
-    const { attempt } = started;
+    const { running } = started;
+    const { attempt } = running;
     const stageContext = context(current, stage, attempt);
 
     let input: unknown;
     try {
       input = parseWith(spec.input.schema, await spec.input.build(stageContext));
     } catch (error) {
-      return failStage(current, {
-        stage,
-        attempt,
+      return failStage(current, running, {
         kind: "input_error",
         reason: `Could not build the stage input: ${messageOf(error)}`,
       });
@@ -411,25 +471,27 @@ export function createWorkflowEngine<Input = unknown>(
       });
       if (!reserved.ok) {
         if (reserved.reason === "duplicate")
-          return failStage(current, {
-            stage,
-            attempt,
+          return failStage(current, running, {
             kind: "model_error",
             reason:
               "A call with this reference was already reserved in the cost ledger and may have been charged. Check the ledger, then resume.",
             forceIntervention: true,
             cause: "duplicate_call",
           });
-        return commit(current, state.runId, [
-          {
-            type: "budget_exceeded",
-            stage,
-            scope: "ledger",
-            limitUsdMicros: 0,
-            spentUsdMicros: current.cost.totalUsdMicros,
-            reason: `The cost ledger refused the call (${reserved.reason}).`,
-          },
-        ]);
+        return record(current, (fresh) =>
+          isLive(fresh, running)
+            ? [
+                {
+                  type: "budget_exceeded",
+                  stage,
+                  scope: "ledger",
+                  limitUsdMicros: 0,
+                  spentUsdMicros: fresh.cost.totalUsdMicros,
+                  reason: `The cost ledger refused the call (${reserved.reason}).`,
+                },
+              ]
+            : [],
+        );
       }
       usageId = reserved.usageId;
     }
@@ -445,17 +507,9 @@ export function createWorkflowEngine<Input = unknown>(
       pricing,
       onCall: (call) => calls.push(call),
     });
-    if (usageId !== undefined)
-      await deps.ledger?.settle(usageId, {
-        outcome: result.ok ? "ok" : "failed",
-        inputTokens: result.inputTokens,
-        outputTokens: result.outputTokens,
-        costUsdMicros: result.costMicros,
-      });
-    if (calls.length > 0)
-      current = await commit(
-        current,
-        state.runId,
+    try {
+      // The money is spent: these reach the log even if the run has moved on meanwhile.
+      current = await record(current, (fresh) =>
         calls.map((call) => ({
           type: "model_called" as const,
           stage,
@@ -465,12 +519,22 @@ export function createWorkflowEngine<Input = unknown>(
           outputTokens: call.outputTokens,
           costUsdMicros: call.costMicros,
           ...(call.isEstimated ? { isEstimated: true } : {}),
+          ...(isLive(fresh, running) ? {} : { isLate: true }),
         })),
       );
+    } finally {
+      if (usageId !== undefined)
+        await deps.ledger?.settle(usageId, {
+          outcome: result.ok ? "ok" : "failed",
+          inputTokens: result.inputTokens,
+          outputTokens: result.outputTokens,
+          costUsdMicros: result.costMicros,
+        });
+    }
+    // Superseded (a signal reopened the stage, someone paused the run): nothing built from this answer is used.
+    if (!isLive(current, running)) return current;
     if (!result.ok)
-      return failStage(current, {
-        stage,
-        attempt,
+      return failStage(current, running, {
         kind: "model_error",
         reason:
           result.reason === "provider"
@@ -484,15 +548,19 @@ export function createWorkflowEngine<Input = unknown>(
       if (spec.outcomes) {
         const outcome = parseOutcome(spec, parsed);
         if (outcome.kind === "blocked")
-          return commit(current, state.runId, [
-            {
-              type: "intervention_requested",
-              stage,
-              reason: outcome.blocked.question,
-              cause: "blocked_external",
-              blocked: outcome.blocked,
-            },
-          ]);
+          return record(current, (fresh) =>
+            isLive(fresh, running)
+              ? [
+                  {
+                    type: "intervention_requested",
+                    stage,
+                    reason: outcome.blocked.question,
+                    cause: "blocked_external",
+                    blocked: outcome.blocked,
+                  },
+                ]
+              : [],
+          );
         if (outcome.kind === "needs_decision") {
           const asks = spec.outcomes.needsDecision as NonNullable<
             NonNullable<typeof spec.outcomes>["needsDecision"]
@@ -501,9 +569,7 @@ export function createWorkflowEngine<Input = unknown>(
             outcome.request as { recommendation?: { verdict?: string; reason?: string } }
           ).recommendation;
           if (asks.requireRecommendation && verdict?.verdict !== "approve")
-            return failStage(current, {
-              stage,
-              attempt,
+            return failStage(current, running, {
               kind: "check_failed",
               reason: "The stage asked for a decision it does not recommend.",
               violations: [
@@ -513,19 +579,16 @@ export function createWorkflowEngine<Input = unknown>(
                 },
               ],
             });
-          return commit(current, state.runId, [
-            { type: "decision_requested", stage, attempt, request: outcome.request },
-          ]);
+          return record(current, (fresh) =>
+            isLive(fresh, running)
+              ? [{ type: "decision_requested", stage, attempt, request: outcome.request }]
+              : [],
+          );
         }
         output = outcome.output;
       } else output = parseWith(spec.output.schema, parsed);
     } catch (error) {
-      return failStage(current, {
-        stage,
-        attempt,
-        kind: "invalid_output",
-        reason: messageOf(error),
-      });
+      return failStage(current, running, { kind: "invalid_output", reason: messageOf(error) });
     }
 
     const checkContext = context(current, stage, attempt);
@@ -533,69 +596,61 @@ export function createWorkflowEngine<Input = unknown>(
     try {
       violations = (await spec.checks?.(output, checkContext)) ?? [];
     } catch (error) {
-      return failStage(current, { stage, attempt, kind: "action_error", reason: messageOf(error) });
+      return failStage(current, running, { kind: "action_error", reason: messageOf(error) });
     }
     if (violations.length > 0)
-      return failStage(current, {
-        stage,
-        attempt,
+      return failStage(current, running, {
         kind: "check_failed",
         reason: `The output failed the checks: ${violations.map((entry) => entry.rule).join(", ")}.`,
         violations,
       });
 
-    const payloads: EventPayload[] = [];
+    let effect: Extract<EventPayload, { type: "action_executed" }> | undefined;
     if (spec.enrich) {
       try {
         const enriched = await spec.enrich(output, checkContext);
         output = enriched.output;
-        if (enriched.action) payloads.push({ type: "action_executed", stage, ...enriched.action });
+        if (enriched.action) effect = { type: "action_executed", stage, ...enriched.action };
       } catch (error) {
-        return failStage(current, {
-          stage,
-          attempt,
-          kind: "action_error",
-          reason: messageOf(error),
-        });
+        return failStage(current, running, { kind: "action_error", reason: messageOf(error) });
       }
     }
-    payloads.push({ type: "stage_completed", stage, output });
-    return commit(current, state.runId, payloads);
+    return record(current, (fresh) => {
+      if (!isLive(fresh, running)) return effect ? [{ ...effect, isLate: true }] : [];
+      return [...(effect ? [effect] : []), { type: "stage_completed", stage, output }];
+    });
   }
 
   async function runCheck(
     state: WorkflowState<Input>,
     spec: Extract<StageDeclaration, { kind: "check" }>,
-  ): Promise<WorkflowState<Input>> {
-    const { state: current, attempt } = await begin(state, spec.name);
+  ): Promise<WorkflowState<Input> | null> {
+    const started = await begin(state, spec.name);
+    if (!started) return null;
+    const { state: current, running } = started;
     let violations: Violation[];
     try {
-      violations = await spec.check(context(current, spec.name, attempt));
+      violations = await spec.check(context(current, spec.name, running.attempt));
     } catch (error) {
-      return failStage(current, {
-        stage: spec.name,
-        attempt,
-        kind: "action_error",
-        reason: messageOf(error),
-      });
+      return failStage(current, running, { kind: "action_error", reason: messageOf(error) });
     }
     if (violations.length > 0)
-      return failStage(current, {
-        stage: spec.name,
-        attempt,
+      return failStage(current, running, {
         kind: "check_failed",
         reason: `The check failed: ${violations.map((entry) => entry.rule).join(", ")}.`,
         violations,
       });
-    return commit(current, state.runId, [
-      { type: "stage_completed", stage: spec.name, output: { passed: true } },
-    ]);
+    return record(current, (fresh) =>
+      isLive(fresh, running)
+        ? [{ type: "stage_completed", stage: spec.name, output: { passed: true } }]
+        : [],
+    );
   }
 
   async function runAction(
     initial: WorkflowState<Input>,
     spec: Extract<StageDeclaration, { kind: "action" }>,
-  ): Promise<WorkflowState<Input>> {
+  ): Promise<WorkflowState<Input> | null> {
     // Second layer: the approval is read from the log state, not trusted from the caller.
     if (!initial.approvals[spec.requires])
       throw new ApprovalRequiredError(spec.name, spec.requires);
@@ -603,65 +658,66 @@ export function createWorkflowEngine<Input = unknown>(
       throw new InvariantError(
         `Stage "${spec.name}" cannot run now (current stage: "${initial.currentStage}", status: ${initial.status}).`,
       );
-    const { state, attempt } = await begin(initial, spec.name);
-    const stageContext = context(state, spec.name, attempt);
-
-    let violations: Violation[];
-    try {
-      violations = (await spec.precheck?.(stageContext)) ?? [];
-    } catch (error) {
-      return failStage(state, {
-        stage: spec.name,
-        attempt,
-        kind: "action_error",
-        reason: messageOf(error),
-      });
-    }
-    if (violations.length > 0)
-      return failStage(state, {
-        stage: spec.name,
-        attempt,
-        kind: "check_failed",
-        reason: `The action cannot run: ${violations.map((entry) => entry.detail).join(" ")}`,
-        violations,
-        forceIntervention: true,
-      });
+    const started = await begin(initial, spec.name);
+    if (!started) return null;
+    const { state, running } = started;
+    const stands = (fresh: WorkflowState<Input>) =>
+      fresh.status === "running" && fresh.currentStage === spec.name;
 
     let current = state;
-    let result = state.actionResults[spec.name];
-    try {
-      if (!result) {
-        // The external write happens once; its result is logged before the stage completes, so a restart reuses it.
-        const performed = await spec.perform(stageContext);
-        result = performed.result;
-        current = await commit(current, state.runId, [
-          { type: "action_executed", stage: spec.name, action: performed.action, result },
-        ]);
+    // A logged result is the proof the effect happened: it is neither prechecked nor performed again.
+    if (!state.actionResults[spec.name]) {
+      const idempotencyKey = actionIdempotencyKey(state, spec.name, spec.requires) as string;
+      const actionContext = { ...context(state, spec.name, running.attempt), idempotencyKey };
+      let violations: Violation[];
+      try {
+        violations = (await spec.precheck?.(actionContext)) ?? [];
+      } catch (error) {
+        return failStage(state, running, { kind: "action_error", reason: messageOf(error) });
       }
-    } catch (error) {
-      return failStage(state, {
-        stage: spec.name,
-        attempt,
-        kind: "action_error",
-        reason: messageOf(error),
-      });
+      if (violations.length > 0)
+        return failStage(state, running, {
+          kind: "check_failed",
+          reason: `The action cannot run: ${violations.map((entry) => entry.detail).join(" ")}`,
+          violations,
+          forceIntervention: true,
+        });
+      let performed: Awaited<ReturnType<typeof spec.perform>>;
+      try {
+        performed = await spec.perform(actionContext);
+      } catch (error) {
+        return failStage(state, running, { kind: "action_error", reason: messageOf(error) });
+      }
+      // The effect happened: it goes to the log whatever else was written meanwhile.
+      current = await record(state, (fresh) => [
+        {
+          type: "action_executed",
+          stage: spec.name,
+          action: performed.action,
+          result: performed.result,
+          idempotencyKey,
+          ...(stands(fresh) ? {} : { isLate: true }),
+        },
+      ]);
     }
-    return commit(current, state.runId, [
-      { type: "stage_completed", stage: spec.name, output: result },
-    ]);
+    return record(current, (fresh) => {
+      const result = fresh.actionResults[spec.name];
+      return result && stands(fresh)
+        ? [{ type: "stage_completed", stage: spec.name, output: result }]
+        : [];
+    });
   }
 
   async function openGate(
     state: WorkflowState<Input>,
     spec: Extract<StageDeclaration, { kind: "gate" }>,
-  ): Promise<WorkflowState<Input>> {
-    if (!spec.request)
-      return commit(state, state.runId, [{ type: "gate_opened", gate: spec.name }]);
+  ): Promise<WorkflowState<Input> | null> {
+    if (!spec.request) return commitBeforeEffect(state, [{ type: "gate_opened", gate: spec.name }]);
     let request: unknown;
     try {
       request = parseWith(spec.request.schema, await spec.request.build({ state }));
     } catch (error) {
-      return commit(state, state.runId, [
+      return commitBeforeEffect(state, [
         {
           type: "intervention_requested",
           stage: spec.name,
@@ -673,7 +729,7 @@ export function createWorkflowEngine<Input = unknown>(
     const recommendation = (request as { recommendation?: { verdict?: string; reason?: string } })
       .recommendation;
     if (spec.requireRecommendation && recommendation?.verdict !== "approve")
-      return commit(state, state.runId, [
+      return commitBeforeEffect(state, [
         {
           type: "gate_bypassed",
           gate: spec.name,
@@ -681,12 +737,10 @@ export function createWorkflowEngine<Input = unknown>(
           reason: recommendation?.reason ?? "The request does not recommend approving.",
         },
       ]);
-    return commit(state, state.runId, [{ type: "gate_opened", gate: spec.name, request }]);
+    return commitBeforeEffect(state, [{ type: "gate_opened", gate: spec.name, request }]);
   }
 
-  async function stepUnlocked(runId: string): Promise<WorkflowState<Input>> {
-    const state = await load(runId);
-    if (state.status !== "running") return state;
+  function runStage(state: WorkflowState<Input>): Promise<WorkflowState<Input> | null> {
     const spec = workflow.stage(state.currentStage);
     switch (spec.kind) {
       case "gate":
@@ -698,7 +752,17 @@ export function createWorkflowEngine<Input = unknown>(
       case "action":
         return runAction(state, spec);
       case "terminal":
-        return state;
+        return Promise.resolve(state);
+    }
+  }
+
+  async function stepUnlocked(runId: string): Promise<WorkflowState<Input>> {
+    for (let attempt = 1; ; attempt++) {
+      const state = await load(runId);
+      if (state.status !== "running") return state;
+      const next = await runStage(state);
+      if (next) return next;
+      if (attempt >= CONFLICT_ATTEMPTS) throw new ConcurrencyError(runId);
     }
   }
 
@@ -743,79 +807,111 @@ export function createWorkflowEngine<Input = unknown>(
     advance: (runId) => withLock(runId, () => advanceUnlocked(runId)),
     step: (runId) => withLock(runId, () => stepUnlocked(runId)),
 
-    decide: (runId, gate, rawDecision) =>
+    decide: (runId, gate, rawDecision, options = {}) =>
       withLock(runId, async () => {
-        let decision = rawDecision;
-        const state = await load(runId);
-        const spec = workflow.stage(state.currentStage);
-        if (state.currentStage !== gate || state.status !== "waiting_gate" || spec.kind !== "gate")
-          throw new GateNotOpenError(gate, state.currentStage);
-        const transition = spec.decisions[decision.decision];
-        if (!transition) throw new DecisionNotAllowedError(gate, decision.decision);
-        if (spec.decision) {
-          try {
-            decision = spec.decision(decision, state.requests[gate]);
-          } catch (error) {
-            throw new DecisionInvalidError(messageOf(error));
+        let { requestSeq } = options;
+        for (let attempt = 1; ; attempt++) {
+          let decision = rawDecision;
+          const state = await load(runId);
+          const spec = workflow.stage(state.currentStage);
+          if (
+            state.currentStage !== gate ||
+            state.status !== "waiting_gate" ||
+            spec.kind !== "gate" ||
+            (requestSeq !== undefined && state.pendingGate?.seq !== requestSeq)
+          )
+            throw new GateNotOpenError(gate, state.currentStage);
+          // A retry answers the same question, never a gate that was left and opened again.
+          requestSeq ??= state.pendingGate?.seq;
+          const transition = spec.decisions[decision.decision];
+          if (!transition) throw new DecisionNotAllowedError(gate, decision.decision);
+          if (spec.decision) {
+            try {
+              decision = spec.decision(decision, state.requests[gate]);
+            } catch (error) {
+              throw new DecisionInvalidError(messageOf(error));
+            }
           }
+          if (typeof decision.decidedBy !== "string" || decision.decidedBy.trim() === "")
+            throw new DecisionInvalidError("Say who is deciding: decidedBy is required.");
+          if ("goto" in transition && transition.feedback) {
+            const text =
+              transition.feedback === "comment" ? decision.comment : decision.instruction;
+            if (typeof text !== "string" || text.trim() === "")
+              throw new DecisionInvalidError(
+                `The decision "${decision.decision}" needs its ${transition.feedback}: the run goes back to "${transition.goto}" with it.`,
+              );
+          }
+          if (decision.decision === "edit") {
+            if (decision.editedOutput === undefined)
+              throw new DecisionInvalidError("An edit needs editedOutput: the replacement output.");
+            const violations = (await spec.validate?.(decision.editedOutput, { state })) ?? [];
+            if (violations.length > 0)
+              throw new DecisionInvalidError(
+                "The edited output breaks the gate's rules.",
+                violations,
+              );
+          }
+          const payloads: EventPayload[] = [{ type: "gate_decided", gate, decision }];
+          if ("goto" in transition) {
+            // The rework limit goes in the same write: no other writer can see the run going on past it.
+            const decided = applyEvent(workflow, state, {
+              type: "gate_decided",
+              gate,
+              decision,
+              runId,
+              seq: state.lastSeq + 1,
+              at: now().toISOString(),
+            });
+            const limit = policyOf(decided).maxReworkRounds?.[gate];
+            if (limit !== undefined && (decided.rounds[gate] ?? 0) > limit)
+              payloads.push({
+                type: "intervention_requested",
+                stage: transition.goto,
+                reason: `Gate "${gate}" sent the run back more than ${limit} time(s).`,
+                cause: "rework_limit",
+              });
+          }
+          let current: WorkflowState<Input>;
+          try {
+            current = await commit(state, runId, payloads);
+          } catch (error) {
+            if (!(error instanceof ConcurrencyError) || attempt >= CONFLICT_ATTEMPTS) throw error;
+            // The rules changed under the person deciding: they look again.
+            if ((await load(runId)).version !== state.version) throw error;
+            continue;
+          }
+          return continueUnlocked(runId, current);
         }
-        if (typeof decision.decidedBy !== "string" || decision.decidedBy.trim() === "")
-          throw new DecisionInvalidError("Say who is deciding: decidedBy is required.");
-        if ("goto" in transition && transition.feedback) {
-          const text = transition.feedback === "comment" ? decision.comment : decision.instruction;
-          if (typeof text !== "string" || text.trim() === "")
-            throw new DecisionInvalidError(
-              `The decision "${decision.decision}" needs its ${transition.feedback}: the run goes back to "${transition.goto}" with it.`,
-            );
-        }
-        if (decision.decision === "edit") {
-          if (decision.editedOutput === undefined)
-            throw new DecisionInvalidError("An edit needs editedOutput: the replacement output.");
-          const violations = (await spec.validate?.(decision.editedOutput, { state })) ?? [];
-          if (violations.length > 0)
-            throw new DecisionInvalidError(
-              "The edited output breaks the gate's rules.",
-              violations,
-            );
-        }
-        let current = await commit(state, runId, [{ type: "gate_decided", gate, decision }]);
-        const limit = policyOf(current).maxReworkRounds?.[gate];
-        if ("goto" in transition && limit !== undefined && (current.rounds[gate] ?? 0) > limit)
-          current = await commit(current, runId, [
-            {
-              type: "intervention_requested",
-              stage: transition.goto,
-              reason: `Gate "${gate}" sent the run back more than ${limit} time(s).`,
-              cause: "rework_limit",
-            },
-          ]);
-        return continueUnlocked(runId, current);
       }),
 
     answer: (runId, raw, options = {}) =>
       withLock(runId, async () => {
+        let { requestSeq } = options;
         for (let attempt = 1; ; attempt++) {
           const state = await load(runId);
           const pending = state.pendingDecision;
           const spec = pending ? workflow.stage(pending.stage) : undefined;
-          const { requestSeq } = options;
-          if (requestSeq !== undefined && pending?.seq !== requestSeq) {
+          const asking = requestSeq;
+          if (asking !== undefined && pending?.seq !== asking) {
             const events = await store.load(runId);
             const asked = events.find(
-              (event) => event.seq === requestSeq && event.type === "decision_requested",
+              (event) => event.seq === asking && event.type === "decision_requested",
             );
             const answered = events.find(
               (event) =>
                 event.type === "decision_answered" &&
-                event.seq > requestSeq &&
+                event.seq > asking &&
                 event.stage === (asked as { stage?: string } | undefined)?.stage,
             );
             if (answered?.type === "decision_answered")
-              throw new DecisionAlreadyAnsweredError(requestSeq, answered.decision.decidedBy);
-            throw new DecisionNotOpenError(state.status, requestSeq);
+              throw new DecisionAlreadyAnsweredError(asking, answered.decision.decidedBy);
+            throw new DecisionNotOpenError(state.status, asking);
           }
           if (state.status !== "waiting_decision" || !pending || spec?.kind !== "agent")
             throw new DecisionNotOpenError(state.status);
+          // A retry answers the question first read, never the one that came after it.
+          requestSeq ??= pending.seq;
           let decision: Decision;
           try {
             decision = spec.outcomes?.needsDecision?.decision(raw, pending.request) ?? raw;
@@ -831,7 +927,7 @@ export function createWorkflowEngine<Input = unknown>(
             ]);
           } catch (error) {
             // Another writer got in between (the other answer, probably): look at the log again and classify.
-            if (!(error instanceof ConcurrencyError) || attempt >= ANSWER_ATTEMPTS) throw error;
+            if (!(error instanceof ConcurrencyError) || attempt >= CONFLICT_ATTEMPTS) throw error;
             continue;
           }
           return continueUnlocked(runId, answered);
@@ -840,31 +936,39 @@ export function createWorkflowEngine<Input = unknown>(
 
     resume: (runId, input) =>
       withLock(runId, async () => {
-        const state = await load(runId);
-        if (state.status === "running") return continueUnlocked(runId, state);
-        if (state.status !== "paused_budget" && state.status !== "needs_intervention")
-          throw new NotResumableError(state.status);
-        if (state.status === "paused_budget" && state.pause?.scope !== "ledger") {
-          const raised = {
-            ...state,
-            budgetBonusUsdMicros: state.budgetBonusUsdMicros + (input.extraBudgetUsdMicros ?? 0),
-          };
-          if (
-            workflow.stage(state.currentStage).kind === "agent" &&
-            findBudgetBreach(raised, policyOf(state), state.currentStage)
-          )
-            throw new BudgetStillExceededError();
+        for (let attempt = 1; ; attempt++) {
+          const state = await load(runId);
+          if (state.status === "running") return continueUnlocked(runId, state);
+          if (state.status !== "paused_budget" && state.status !== "needs_intervention")
+            throw new NotResumableError(state.status);
+          if (state.status === "paused_budget" && state.pause?.scope !== "ledger") {
+            const raised = {
+              ...state,
+              budgetBonusUsdMicros: state.budgetBonusUsdMicros + (input.extraBudgetUsdMicros ?? 0),
+            };
+            if (
+              workflow.stage(state.currentStage).kind === "agent" &&
+              findBudgetBreach(raised, policyOf(state), state.currentStage)
+            )
+              throw new BudgetStillExceededError();
+          }
+          let resumed: WorkflowState<Input>;
+          try {
+            resumed = await commit(state, runId, [
+              {
+                type: "resumed",
+                by: input.by,
+                ...(input.extraBudgetUsdMicros !== undefined
+                  ? { extraBudgetUsdMicros: input.extraBudgetUsdMicros }
+                  : {}),
+              },
+            ]);
+          } catch (error) {
+            if (!(error instanceof ConcurrencyError) || attempt >= CONFLICT_ATTEMPTS) throw error;
+            continue;
+          }
+          return continueUnlocked(runId, resumed);
         }
-        const resumed = await commit(state, runId, [
-          {
-            type: "resumed",
-            by: input.by,
-            ...(input.extraBudgetUsdMicros !== undefined
-              ? { extraBudgetUsdMicros: input.extraBudgetUsdMicros }
-              : {}),
-          },
-        ]);
-        return continueUnlocked(runId, resumed);
       }),
 
     changeVersion: (runId, change) =>
@@ -905,7 +1009,7 @@ export function createWorkflowEngine<Input = unknown>(
             ]);
           } catch (error) {
             // Another writer got in between: read the owner again and check the expectation again.
-            if (!(error instanceof ConcurrencyError) || attempt >= OWNER_ATTEMPTS) throw error;
+            if (!(error instanceof ConcurrencyError) || attempt >= CONFLICT_ATTEMPTS) throw error;
           }
         }
       }),
@@ -924,25 +1028,32 @@ export function createWorkflowEngine<Input = unknown>(
           const state = await load(runId);
           if (state.signalKeys[`${signal.name}:${signal.key}`] !== undefined)
             return { state, duplicate: true };
+          let recorded: WorkflowState<Input>;
           try {
-            const recorded = await commit(state, runId, [
+            recorded = await commit(state, runId, [
               { type: "signal_received", name: signal.name, key: signal.key, payload },
             ]);
-            return { state: await continueUnlocked(runId, recorded), duplicate: false };
           } catch (error) {
             // Another writer got in between (a repeated delivery, or a step): look again.
-            if (!(error instanceof ConcurrencyError) || attempt >= SIGNAL_ATTEMPTS) throw error;
+            if (!(error instanceof ConcurrencyError) || attempt >= CONFLICT_ATTEMPTS) throw error;
+            continue;
           }
+          return { state: await continueUnlocked(runId, recorded), duplicate: false };
         }
       });
     },
 
     executeAction: (runId, stage) =>
       withLock(runId, async () => {
-        const state = await load(runId);
-        const spec = workflow.stage(stage);
-        if (spec.kind !== "action") throw new InvariantError(`Stage "${stage}" is not an action.`);
-        return runAction(state, spec);
+        for (let attempt = 1; ; attempt++) {
+          const state = await load(runId);
+          const spec = workflow.stage(stage);
+          if (spec.kind !== "action")
+            throw new InvariantError(`Stage "${stage}" is not an action.`);
+          const next = await runAction(state, spec);
+          if (next) return next;
+          if (attempt >= CONFLICT_ATTEMPTS) throw new ConcurrencyError(runId);
+        }
       }),
 
     async getView(runId) {

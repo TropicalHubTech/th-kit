@@ -108,8 +108,8 @@ const noteFlow = defineWorkflow<Request>({
     actionStage({
       name: "send",
       requires: "review",
-      perform: async ({ state }) => {
-        const { text } = state.approved.review as { text: string };
+      perform: async ({ state, idempotencyKey }) => {
+        const { text } = state.approved.review as { text: string }; // send idempotencyKey along with it
         console.log("sending:", text);
         return { action: "send_note", result: { delivered: true } };
       },
@@ -159,7 +159,7 @@ Stages run in the order you declare them. The engine writes only validated event
 | `agentStage`  | One model step with a typed input package, a typed output, optional `checks`, `enrich` and `tools`. A failed attempt feeds the next one (`state.lastViolations`). |
 | `checkStage`  | A deterministic check with no model. A violation counts as an attempt of the stage.                                                                               |
 | `gateStage`   | A pause for a person. Its `decisions` map a decision name to `to: "continue"`, `goto` (a rework path, going back only) or `discard`.                              |
-| `actionStage` | The one external write. It `requires` a gate, runs at most once per approval and logs its result before completing.                                               |
+| `actionStage` | The one external write. It `requires` a gate and logs its result before completing. At least once: `perform` gets a stable `idempotencyKey`.                      |
 
 The model sees only what the stage's `input.build` returns, validated by `input.schema`. A field outside the schema fails the attempt before the model is called, so a run's other data (other customers, other stages) cannot leak into a prompt.
 
@@ -288,7 +288,7 @@ const { state, duplicate } = await engine.signal("r1", {
 | `{ reopen: "stage" }`    | Goes back to an earlier agent or check stage, clears the outputs from there and revokes the gates in between.    |
 | `{ invalidate: "gate" }` | Revokes that gate's approval; the run returns to the gate and needs a fresh decision.                            |
 
-A signal never advances the run, never skips a stage and never undoes an action that already ran (it stays in the log). After `done` or `discarded` it is only recorded.
+A signal never advances the run, never skips a stage and never goes back over an action that ran or is running (it stays in the log). After `done` or `discarded` it is only recorded. A `reopen` during a model call keeps that call's cost and drops its answer.
 
 ## 👤 Owner and pinned versions
 
@@ -341,7 +341,11 @@ await workflows.decide("r1", "review", { decision: "approve", decidedBy: "editor
 await workflows.deliverSignal("r1", { name: "customer_replied", key: "mail-123", payload: {} });
 ```
 
-Step jobs default to `attempts: 1`, because a step may pay for a model call and a repeat would be paid twice. A run whose job died comes back with `workflows.resume`.
+Step jobs default to `attempts: 1`, because a step may pay for a model call and a repeat would be paid twice. A run whose job died comes back with `workflows.resume`. Only one step of a run executes at a time, across every worker: `resume`, signals and a reconciliation kick (`workflows.kick(runId, { fresh: true })`) never start a second one.
+
+## 🔁 Concurrent writers and delivery
+
+People and webhooks write to a run while its steps execute. Nothing that already happened is lost to that: model calls and external effects are written again after a conflict, marked `isLate` when the run had moved on. An external effect is **at least once** (a crash can happen between the write and the log), so `perform` receives `context.idempotencyKey`, the same for every attempt of one approved execution. Decide gates with `engine.decide(runId, gate, decision, { requestSeq: state.pendingGate.seq })` so a stale screen never approves a reopened gate.
 
 ## 🧪 Testing
 
@@ -364,7 +368,8 @@ runWorkflowConformance("my store", async () => ({ store: createMemoryEventStore(
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | Fixed order           | No model chooses, skips or reorders a stage. The only way back is a declared `goto` (gates) or `reopen` / `invalidate` (signals).       |
 | Action after approval | The reducer refuses an action without its gate's approval (`ApprovalRequiredError`), and the executor rereads the log and checks again. |
-| Action runs once      | Its result is in the log before the stage completes, and a resume reuses it.                                                            |
+| Action is not redone  | A logged result is reused; a concurrent writer never drops it. Retries after a crash carry the same idempotency key.                    |
+| One executor per run  | On the queue, a run's steps are serialized across every worker.                                                                         |
 | Isolated input        | The model gets only the parsed output of the stage's `input.build`.                                                                     |
 | Free pause            | A gate holds no process, job or timer. Any process resumes from the log.                                                                |
 | Bounded cost          | Integer micro-dollars, checked before every call; an over-limit run stops in `paused_budget`.                                           |
@@ -378,7 +383,7 @@ Errors tell you the fix and carry a stable `code` (`approval_required`, `gate_no
 
 ## 📏 Size
 
-The core is **11.4 KB gzip**, `/postgres` adds **1.0 KB** and `/queue` **0.8 KB** (measured with `bun run size` in the repository, which fails CI past a budget). Sibling kit packages are external to those numbers.
+The core is **12.4 KB gzip**, `/postgres` adds **1.0 KB** and `/queue` **1.0 KB** (measured with `bun run size` in the repository, which fails CI past a budget). Sibling kit packages are external to those numbers.
 
 ## 🤝 Pairs well with
 

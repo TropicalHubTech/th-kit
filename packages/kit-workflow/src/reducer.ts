@@ -60,12 +60,16 @@ export function applyEvent<Input>(
       cost: emptyCost(),
       intervention: null,
       requests: {},
+      pendingGate: null,
       pendingDecision: null,
       answers: {},
       history: {},
       pause: null,
       context: [],
       stageStartSeq: 0,
+      startedStages: {},
+      actionInFlight: null,
+      actionCompletedSeq: {},
       signalKeys: {},
       lastSeq: 1,
     };
@@ -94,12 +98,21 @@ export function applyEvent<Input>(
     if (declared.kind === "action" && !state.approvals[declared.requires])
       throw new ApprovalRequiredError(stage, declared.requires);
   };
+  /** A late record states something that already happened: it only needs a stage that did start. */
+  const requireStarted = (stage: string): void => {
+    if (state.startedStages[stage] === undefined)
+      throw new InvariantError(
+        `Event ${event.type} is late for stage "${stage}", which never started.`,
+      );
+  };
 
   switch (event.type) {
     case "stage_started": {
       requireRunning();
       requireCurrent(event.stage);
       const kind = workflow.stage(event.stage).kind;
+      next.startedStages = { ...state.startedStages, [event.stage]: event.seq };
+      next.actionInFlight = kind === "action" ? event.stage : null;
       if (kind === "gate" || kind === "terminal")
         throw new InvariantError(`Stage "${event.stage}" is not executable.`);
       requireApproval(event.stage);
@@ -112,8 +125,11 @@ export function applyEvent<Input>(
     }
 
     case "model_called": {
-      requireRunning();
-      requireCurrent(event.stage);
+      if (event.isLate) requireStarted(event.stage);
+      else {
+        requireRunning();
+        requireCurrent(event.stage);
+      }
       next.cost = {
         totalUsdMicros: state.cost.totalUsdMicros + event.costUsdMicros,
         calls: state.cost.calls + 1,
@@ -130,6 +146,7 @@ export function applyEvent<Input>(
     case "stage_failed":
       requireRunning();
       requireCurrent(event.stage);
+      next.actionInFlight = null;
       next.lastViolations = event.violations;
       next.history = {
         ...state.history,
@@ -145,12 +162,31 @@ export function applyEvent<Input>(
       };
       return next;
 
-    case "action_executed":
-      requireRunning();
-      requireCurrent(event.stage);
-      requireApproval(event.stage);
-      next.actionResults = { ...state.actionResults, [event.stage]: event.result };
+    case "action_executed": {
+      if (event.isLate) requireStarted(event.stage);
+      else {
+        requireRunning();
+        requireCurrent(event.stage);
+        requireApproval(event.stage);
+      }
+      if (state.actionInFlight === event.stage) next.actionInFlight = null;
+      const declared = workflow.stage(event.stage);
+      // A result stands for the stage only under the execution it was performed for (a late one may belong to a revoked approval),
+      // and the first one wins: whatever else happened is in the log.
+      const standing =
+        declared.kind === "action"
+          ? event.idempotencyKey === undefined
+            ? !event.isLate
+            : event.idempotencyKey === actionIdempotencyKey(state, event.stage, declared.requires)
+          : !event.isLate;
+      if (
+        standing &&
+        state.actionResults[event.stage] === undefined &&
+        (!event.isLate || state.outputs[event.stage] === undefined)
+      )
+        next.actionResults = { ...state.actionResults, [event.stage]: event.result };
       return next;
+    }
 
     case "stage_completed": {
       requireRunning();
@@ -170,6 +206,9 @@ export function applyEvent<Input>(
       next.answers = withoutKeys(state.answers, [event.stage]);
       if (declared.kind === "agent")
         next.context = state.context.filter((entry) => entry.seq > state.stageStartSeq);
+      next.actionInFlight = null;
+      if (declared.kind === "action")
+        next.actionCompletedSeq = { ...state.actionCompletedSeq, [event.stage]: event.seq };
       next.currentStage = upcoming;
       if (workflow.stage(upcoming).kind === "terminal") next.status = "done";
       return next;
@@ -181,6 +220,7 @@ export function applyEvent<Input>(
       if (workflow.stage(event.gate).kind !== "gate")
         throw new InvariantError(`Stage "${event.gate}" is not a gate.`);
       next.status = "waiting_gate";
+      next.pendingGate = { gate: event.gate, seq: event.seq };
       if (event.request !== undefined)
         next.requests = { ...state.requests, [event.gate]: event.request };
       return next;
@@ -237,6 +277,7 @@ export function applyEvent<Input>(
       if (!transition)
         throw new InvariantError(`Decision "${kind}" is not declared for gate "${event.gate}".`);
       next.requests = withoutKeys(state.requests, [event.gate]);
+      next.pendingGate = null;
       if ("to" in transition) {
         let approved: unknown;
         if (kind === "edit") {
@@ -423,7 +464,24 @@ function applyEffect<Input>(
   return canRewind(workflow, state, gate, current) ? rewind(workflow, state, gate, current) : state;
 }
 
-/** False when an action that already ran lies in the range: its effect cannot be undone, so the run is not sent back over it. */
+/**
+ * The key of the current execution of an action, or undefined without an approval. Stable across attempts and processes; a new
+ * approval, or a new run of an action that had completed, gives another one.
+ */
+export function actionIdempotencyKey(
+  state: WorkflowState<any>,
+  stage: string,
+  requires: string,
+): string | undefined {
+  const approval = state.approvals[requires];
+  if (!approval) return undefined;
+  const execution = Math.max(approval.seq, state.actionCompletedSeq[stage] ?? 0);
+  return `${state.workflow}:${state.runId}:${stage}:${execution}`;
+}
+
+/**
+ * False when an action in the range ran or may be running: its effect cannot be undone, so the run is not sent back over it.
+ */
 function canRewind<Input>(
   workflow: Workflow<Input>,
   state: WorkflowState<Input>,
@@ -432,7 +490,13 @@ function canRewind<Input>(
 ): boolean {
   return !workflow.stages
     .slice(from, to + 1)
-    .some((stage) => stage.kind === "action" && state.outputs[stage.name] !== undefined);
+    .some(
+      (stage) =>
+        stage.kind === "action" &&
+        (state.outputs[stage.name] !== undefined ||
+          state.actionResults[stage.name] !== undefined ||
+          state.actionInFlight === stage.name),
+    );
 }
 
 function rewind<Input>(
@@ -462,6 +526,7 @@ function rewind<Input>(
       state.status === "waiting_gate" || state.status === "waiting_decision"
         ? "running"
         : state.status,
+    pendingGate: null,
     pendingDecision: state.status === "waiting_decision" ? null : state.pendingDecision,
   };
 }
