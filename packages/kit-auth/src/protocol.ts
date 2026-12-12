@@ -8,6 +8,7 @@ export type AuthErrorCode =
   | "invalid_code"
   | "invalid_credentials"
   | "weak_password"
+  | "code_required"
   | "rate_limited"
   | "unauthenticated"
   | "origin_not_allowed"
@@ -24,6 +25,10 @@ export const AUTH_ERRORS: Record<AuthErrorCode, { status: number; message: strin
   invalid_code: { status: 401, message: "That code is wrong or expired. Ask for a new one." },
   invalid_credentials: { status: 401, message: "E-mail or password not accepted." },
   weak_password: { status: 400, message: "Choose a longer, harder to guess password." },
+  code_required: {
+    status: 403,
+    message: "Confirm with a code first: ask for a password reset code to set your password.",
+  },
   rate_limited: { status: 429, message: "Too many tries. Wait a few minutes and try again." },
   unauthenticated: { status: 401, message: "Sign in to continue." },
   origin_not_allowed: {

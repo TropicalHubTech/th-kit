@@ -91,7 +91,6 @@ export interface PasswordSignIn {
 
 export interface PasswordChange {
   sessionToken: string;
-  /** Required when the account already has a password. */
   currentPassword?: string;
   newPassword: string;
   ip: string;
@@ -115,7 +114,10 @@ export interface Auth {
    * when that proof started: `unauthenticated` if it was disabled or signed out everywhere since.
    */
   openSession(account: AccountRef): Promise<IssuedSession>;
-  /** Sets or changes the password of the signed-in person. Ends every other session and answers a fresh one. */
+  /**
+   * Changes the password of the signed-in person, who proves the current one. Ends every other session and answers a fresh
+   * one. An account without a password gets `code_required`: its first one is set with a reset code.
+   */
   setPassword(input: PasswordChange): Promise<IssuedSession>;
   requestPasswordReset(input: CodeRequest): Promise<CodeRequested>;
   /** Sets a new password with a reset code. Ends every other session and signs this browser in. */
@@ -515,19 +517,15 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       if (!session) throw new AuthError("unauthenticated");
       const { account } = session;
       const next = parseNewPassword(input.newPassword, account.email);
-      if ((await storage.findByEmail(account.email)) !== null) {
-        const keys = await takeAttempt(
-          "password",
-          limits.passwordAttempts,
-          account.email,
-          input.ip,
-          { isSignedIn: true },
-        );
-        const current = typeof input.currentPassword === "string" ? input.currentPassword : "";
-        if (!(await checkPassword(account.email, current, true)))
-          throw new AuthError("invalid_credentials", { field: "currentPassword" });
-        await store.forgetAttempts(keys);
-      }
+      // A first password is a new way in: a session alone (which may be stolen) cannot create it.
+      if ((await storage.findByEmail(account.email)) === null) throw new AuthError("code_required");
+      const keys = await takeAttempt("password", limits.passwordAttempts, account.email, input.ip, {
+        isSignedIn: true,
+      });
+      const current = typeof input.currentPassword === "string" ? input.currentPassword : "";
+      if (!(await checkPassword(account.email, current, true)))
+        throw new AuthError("invalid_credentials", { field: "currentPassword" });
+      await store.forgetAttempts(keys);
       const hash = await hasher.hash(next);
       return withAccountLock(account.id, async (assertHeld) => {
         // Checked again here, where nothing can change between the check and the write: a reset or a sign out everywhere

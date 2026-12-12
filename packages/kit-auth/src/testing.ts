@@ -1040,6 +1040,25 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
           expect(await stored()).toBe(await h.hasher.hash(password));
         }));
 
+      test("a session alone cannot give an account its first password; the code from the e-mail can", () =>
+        withAuth(async (h) => {
+          const { email, token } = await signIn(h);
+          const elsewhere = await signIn(h, email);
+          const newPassword = "the first password of all";
+          const fromSession = h.auth.setPassword({
+            sessionToken: token,
+            newPassword,
+            ip: newIpv4(),
+          });
+          expect((await refusal(fromSession)).code).toBe("code_required");
+          expect(await h.directory.passwords.findByEmail(email)).toBeNull();
+          expect(await h.auth.authenticate(elsewhere.token)).not.toBeNull();
+
+          const reset = await askForCode(h, email, { purpose: "password-reset" });
+          await h.auth.resetPassword({ email, ...reset, newPassword });
+          await h.auth.signInWithPassword({ email, password: newPassword, ip: newIpv4() });
+        }));
+
       test("changing a password needs the current one, ends the other sessions and replaces this one", () =>
         withAuth(async (h) => {
           const { email, password } = await addWithPassword(h);

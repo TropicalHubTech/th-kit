@@ -243,11 +243,26 @@ describe("auth routes", () => {
     expect(status()).toBe("code-sent");
     await client.verifyCode({ email: EMAIL, code: app.delivery.codeFor(EMAIL) });
     expect(status()).toBe("signed-in");
-    await client.setPassword({ newPassword: "a long first password" });
+    // A first password needs a fresh code: the session alone is refused, the code from the e-mail sets it.
+    expect(await client.setPassword({ newPassword: "a long first password" })).toMatchObject({
+      ok: false,
+      error: { code: "code_required" },
+    });
+    await client.requestPasswordReset(EMAIL);
+    await app.auth.settled();
+    await client.resetPassword({
+      email: EMAIL,
+      code: app.delivery.codeFor(EMAIL, "password-reset"),
+      newPassword: "a long first password",
+    });
     expect(status()).toBe("signed-in");
+    await client.setPassword({
+      currentPassword: "a long first password",
+      newPassword: "a long changed password",
+    });
     await client.signOutEverywhere();
     expect(status()).toBe("signed-out");
-    await client.signInWithPassword({ email: EMAIL, password: "a long first password" });
+    await client.signInWithPassword({ email: EMAIL, password: "a long changed password" });
     expect(status()).toBe("signed-in");
     await client.signOut();
     await client.requestPasswordReset(EMAIL);
