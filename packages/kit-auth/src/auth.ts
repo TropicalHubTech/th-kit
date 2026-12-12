@@ -279,19 +279,18 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
 
   /**
    * Takes one of the `max` places an address has for `action` in the window, or refuses. The place is its own network and
-   * site, so only the address is counted; `release` gives it back when it should not have counted.
+   * site, so only the address is counted.
    */
   async function takePlace(
     action: AttemptAction,
     bucket: string,
     max: number,
     windowMs: number,
-  ): Promise<{ release: () => Promise<void> }> {
+  ): Promise<void> {
     const at = now();
     const key = randomUUID();
-    const keys: AttemptKeys = { action, emailKey: bucket, networkKey: key, siteKey: key };
     const isAccepted = await store.takeAttempt(
-      { ...keys, at },
+      { action, emailKey: bucket, networkKey: key, siteKey: key, at },
       {
         since: new Date(at.getTime() - windowMs),
         maxPerEmailFromNetwork: max,
@@ -303,7 +302,6 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     );
     if (!isAccepted)
       throw new AuthError("rate_limited", { retryAfterSeconds: Math.ceil(windowMs / 1000) });
-    return { release: () => store.forgetAttempts(keys) };
   }
 
   /** The person's own browser (or session) is counted apart, so strangers cannot use its room up. */

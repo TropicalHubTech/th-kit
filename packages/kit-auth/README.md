@@ -130,19 +130,23 @@ export const App = () => (
 
 ### Accounts and the epoch
 
-The kit never stores your users. `AccountRef` is `{ id, email, active, epoch }`: `email` lowercase and unique, `active` false for anyone who may not sign in. A session remembers the epoch its sign-in was checked against and counts only while the account still has it. `endAllSessions(accountId)` raises the epoch, so it also refuses a sign-in that was still in flight. Call it when you disable an account.
+The kit never stores your users. `AccountRef` is `{ id, email, active, epoch }`: `email` unique and in the form `normalizeEmail` answers (trimmed, Unicode NFC, lower case), `active` false for anyone who may not sign in. An account whose address differs from the typed one in that form is treated as no account, even if your database matches it (accent-insensitive collations do). A session remembers the epoch its sign-in was checked against and counts only while the account still has it. `endAllSessions(accountId)` raises the epoch, so it also refuses a sign-in that was still in flight and voids the codes already sent. Call it when you disable an account, rather than raising the epoch yourself: it takes its turn with password changes, and answers `rate_limited` if one holds the account for more than a few seconds.
 
 ### Sessions
 
-A random 256-bit token in a `__Host-` cookie; the store has its hash. Seven days without use or thirty days in total end it. Change both with `sessions: { idleMs, absoluteMs, touchEveryMs }`.
+A random 256-bit token in a `__Host-` cookie; the store has its hash. Seven days without use or thirty days in total end it, and an account holds twenty at once: opening another ends the least recently used. Change them with `sessions: { idleMs, absoluteMs, touchEveryMs, maxPerAccount }`.
 
 ### Codes
 
-Eight digits, ten minutes, five tries, one use. Stored as an HMAC under `secret`, redeemed only from the browser that asked, only for its purpose (a sign-in code never resets a password) and only while the address still belongs to the account. Delivery happens after the answer, so timing says nothing about who exists. Change the numbers with `codes: { digits, validForMs, maxAttempts }`.
+Eight digits, ten minutes, five tries, one use. Stored as an HMAC under `secret`, redeemed only from the browser that asked, only for its purpose (a sign-in code never resets a password), only while the address still belongs to the account and only if its sessions were not all ended since. Delivery happens after the answer, so timing says nothing about who exists. Change the numbers with `codes: { digits, validForMs, maxAttempts }`.
 
 ### Passwords
 
-Optional. `Bun.password` with argon2id, at least 10 characters, plus your own `check`. Unknown address, no password, inactive account and wrong password all answer `invalid_credentials` after one verification. Return `null` from `storage.findByEmail` for accounts that never chose a password. A reset or a change ends every other session.
+Optional. `Bun.password` with argon2id, at least 10 characters, plus your own `check`. Unknown address, no password, inactive account and wrong password all answer `invalid_credentials` after one verification. Return `null` from `storage.findByEmail` for accounts that never chose a password. A reset or a change ends every other session, one change at a time per account.
+
+A change needs the current password. A **first** password needs a fresh code (`requestPasswordReset`, then `resetPassword`): `setPassword` answers `code_required`, so a stolen session cannot give itself a way back in.
+
+Hashing is deliberately expensive, so each process runs four at once, lets 64 wait for up to five seconds and refuses the rest with `rate_limited`. A browser that signed in before waits in a queue of its own, served first. Change it with `methods.password.hashing: { concurrency, maxWaiting, maxWaitMs }`.
 
 ### A second step of your own
 
@@ -150,12 +154,12 @@ Every sign-in of the engine and of the routes opens a session after one proof. A
 
 ```ts
 const account = await auth.verifyPassword({ email, password, ip }); // same limits, no session
-await secondFactor.challenge(account); // yours
+await secondFactor.challenge(account); // yours, ten per account in 15 minutes
 // ...once the person passes it:
 const issued = await auth.openSession(account); // refused if the account changed meanwhile
 ```
 
-Do not mount the sign-in and reset routes of `createAuthRoutes` for those accounts, since they skip your step. `resetPassword` and `verifyCode` also open a session: end it with `signOut(issued.token)` and never hand the token out, then send the person through your sign-in. `openSession` serves your own proofs too (single sign-on, an accepted invitation).
+Pass `signInRoutes: false` to `createAuthRoutes`, which leaves out `/auth/code/verify`, `/auth/password` and `/auth/password/reset`, since each skips your step. Write your own with `http.route` (Origin check, client address, body and error answers) and answer `http.signedIn(issued)`. `resetPassword` and `verifyCode` also open a session: end it with `signOut(issued.token)` and never hand the token out, then send the person through your sign-in. `openSession` serves your own proofs too (single sign-on, an accepted invitation).
 
 ### Request limits
 
@@ -167,9 +171,11 @@ Do not mount the sign-in and reset routes of `createAuthRoutes` for those accoun
 | Address from everybody, from a site that already asked | 15            | 20             |
 | Address from everybody                                 | 50            | 100            |
 
-Refused requests are not counted, so a wait always ends. Override with `limits.codeRequests` and `limits.passwordAttempts`. A successful sign-in forgets the tries of that network; a password reset forgets all of them.
+Refused requests are not counted, so a wait always ends. Override with `limits.codeRequests` and `limits.passwordAttempts`. A successful sign-in stops counting that network's tries against the address, and a password reset all of them; the network and the site keep counting every one, successes included.
 
-The ceiling per address is what stops somebody from mailing one inbox without end, and on its own it would let many strangers use it up. So every sign-in leaves a signed proof in the browser (the `__Host-auth_known` cookie, 180 days, kept past sign-out, holding no address). A request that carries it, or comes from a signed-in session, is measured against twice the ceiling, which strangers cannot fill. It skips nothing else: the network limits still apply. What is left: a person on a browser that never signed in can be refused while a wide crowd of networks keeps asking for their address.
+**Failed guesses also have a budget over a day**, per address: 30 wrong codes (across every code asked, both purposes and every network) and 100 wrong passwords, of which one network may spend a third. Change it with `limits.failedGuesses: { windowMs, codes, passwords }`. Boot refuses a budget that gives more than 1 chance in 1,000 of guessing a code within 30 days; with the defaults it is under 1 in 100,000.
+
+The ceiling per address is what stops somebody from mailing one inbox without end, and on its own it would let many strangers use it up. So every sign-in leaves a signed proof in the browser (the `__Host-auth_known` cookie, 180 days, kept past sign-out, holding no address). A request that carries it, or comes from a signed-in session, is measured against twice the ceiling, which strangers cannot fill. It skips nothing else: the network limits still apply. What is left: a person on a browser that never signed in can be refused while strangers on several networks keep asking for, or guessing at, their address.
 
 ### The visitor's address
 
@@ -203,7 +209,7 @@ const client = createFakeAuthClient(); // client.calls, client.failNext("rate_li
 runAuthConformance("my store", async () => ({ store: createMyStore() }));
 ```
 
-The fakes are for tests only.
+The fakes are for tests only: `defineAuth` takes the fake hasher and the fake delivery only with `allowFakes: true`, and never when `NODE_ENV` is `production`.
 
 ## 🧩 Entry points
 

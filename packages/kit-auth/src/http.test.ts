@@ -217,6 +217,36 @@ describe("auth routes", () => {
     expect((await onlyPassword.post("/code", { email: EMAIL })).status).toBe(404);
   });
 
+  test("the redeeming routes hand a signed-in browser its proof, past the budget strangers spent", async () => {
+    const app = serve({}, { limits: { failedGuesses: { codes: 3 } } });
+    const known = cookiesOf((await signIn(app)).verified)
+      .find((cookie) => cookie.startsWith("__Host-auth_known="))
+      ?.split(";")[0] as string;
+    for (let time = 0; time < 3; time++) {
+      const ip = `203.0.113.${time + 1}`;
+      const request = { email: EMAIL, ip, browserToken: null };
+      const { browserToken } = await app.auth.requestCode(request);
+      await app.auth.settled();
+      const code = app.delivery.codeFor(EMAIL) === "00000000" ? "11111111" : "00000000";
+      await app.auth.verifyCode({ email: EMAIL, code, browserToken, ip }).catch(() => {});
+    }
+    const redeem = async (ask: string, redeemAt: string, extra: object, cookie: string) => {
+      const asked = await app.post(ask, { email: EMAIL }, { cookie });
+      await app.auth.settled();
+      return app.post(
+        redeemAt,
+        { email: EMAIL, code: app.delivery.codeFor(EMAIL), ...extra },
+        { cookie: `${pairOf(asked)}; ${cookie}` },
+      );
+    };
+    const newPassword = { newPassword: "a long first password" };
+    expect((await redeem("/code", "/code/verify", {}, "")).status).toBe(429);
+    expect((await redeem("/code", "/code/verify", {}, known)).status).toBe(200);
+    expect(
+      (await redeem("/password/reset/code", "/password/reset", newPassword, known)).status,
+    ).toBe(200);
+  });
+
   test("with signInRoutes off, a session takes the application's own route and second step", async () => {
     const app = serve({ signInRoutes: false }, {}, (http, auth) => ({
       "/auth/two-step": http.route(async (visit) => {

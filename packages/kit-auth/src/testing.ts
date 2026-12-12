@@ -649,7 +649,18 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
           });
           const typed = stored.normalize("NFD").toUpperCase();
           const asked = await askForCode(h, stored.toLowerCase());
-          await h.auth.verifyCode({ email: typed, ...asked });
+          const { knownBrowser } = await h.auth.verifyCode({ email: typed, ...asked });
+          // The proof is for the address in its one form, however the directory wrote it.
+          for (let time = 0; time < 120; time++)
+            await h.auth
+              .requestCode({ email: typed, ip: newIpv4(), browserToken: null })
+              .catch(() => {});
+          await h.auth.requestCode({
+            email: typed,
+            ip: newIpv4(),
+            browserToken: null,
+            knownBrowser: knownBrowser.token,
+          });
         }));
 
       test("every refused code reads the same for an address with an account and one without", () =>
