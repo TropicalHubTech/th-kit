@@ -204,7 +204,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 
 ---
 
-# @tropicalhub/kit-auth 0.1.0
+# @tropicalhub/kit-auth 0.1.1
 
 # @tropicalhub/kit-auth
 
