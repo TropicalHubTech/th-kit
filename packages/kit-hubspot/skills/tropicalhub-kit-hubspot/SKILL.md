@@ -20,12 +20,14 @@ Use this skill whenever server code talks to HubSpot through `@tropicalhub/kit-h
 // Idempotent write: a unique property and upsert, never "search then create".
 await hubspot.upsert("deals", { idProperty: "record_key", id: key, properties });
 
-// A write with no verdict: read before repeating.
+// A write with no verdict: settle it through a unique property, never through search, which lags behind writes.
+const deal = { record_key: key, dealname: name };
 try {
-  await hubspot.create("notes", { properties, associations });
+  await hubspot.create("deals", { properties: deal });
 } catch (error) {
   if (!isHubspotError(error, "unknown_outcome")) throw error;
-  // Search for the record by a value only this write has, then decide.
+  // Updates the record when the create happened, creates it when it did not.
+  await hubspot.upsert("deals", { idProperty: "record_key", id: key, properties: deal });
 }
 
 // Many ids: one call, not a loop of get.

@@ -26,19 +26,20 @@ export type WebhookVerification =
 
 export const WEBHOOK_TOLERANCE_MS = 5 * 60 * 1000;
 
+/** Uppercase only, as in HubSpot's reference code. */
 const DECODED: Record<string, string> = {
-  "%3a": ":",
-  "%2f": "/",
-  "%3f": "?",
+  "%3A": ":",
+  "%2F": "/",
+  "%3F": "?",
   "%40": "@",
   "%21": "!",
   "%24": "$",
   "%27": "'",
   "%28": "(",
   "%29": ")",
-  "%2a": "*",
-  "%2c": ",",
-  "%3b": ";",
+  "%2A": "*",
+  "%2C": ",",
+  "%3B": ";",
 };
 
 /** HubSpot signs the URL without fragment and with these characters decoded in the query string. */
@@ -48,7 +49,7 @@ function signedUri(url: string): string {
   if (start === -1) return withoutFragment;
   const query = withoutFragment
     .slice(start + 1)
-    .replace(/%[0-9a-f]{2}/gi, (code) => DECODED[code.toLowerCase()] ?? code);
+    .replace(/%[0-9A-F]{2}/g, (code) => DECODED[code] ?? code);
   return `${withoutFragment.slice(0, start + 1)}${query}`;
 }
 

@@ -108,10 +108,12 @@ function noteOf(verdicts: Verdict[]): string | null {
   const notes: string[] = [];
   for (const verdict of verdicts) {
     if (verdict.status === "missing") notes.push(`${verdict.method} has no counterpart`);
-    if (verdict.status === "changed")
-      notes.push(
-        `${verdict.method} ${[...new Set(verdict.differs.map(part))].join(" and ")} differs`,
-      );
+    if (verdict.status === "changed") {
+      const parts = [...new Set(verdict.differs.map(part))];
+      // "parameters" is plural on its own.
+      const verb = parts.length > 1 || parts[0] === "parameters" ? "differ" : "differs";
+      notes.push(`${verdict.method} ${parts.join(" and ")} ${verb}`);
+    }
   }
   return notes.length === 0 ? null : notes.join("; ");
 }

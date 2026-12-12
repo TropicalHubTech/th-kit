@@ -1,11 +1,12 @@
-import { check, formatReport } from "./check.ts";
+import { check, formatReport, isClean } from "./check.ts";
 
 const USAGE = `Usage: kit-hubspot check [--fix] [--json] <file or directory>...
 
 Lists HubSpot API paths that lose support, with their end date and replacement.
 --fix   rewrite the paths proven to keep the same request and response
 --json  print the report as JSON
-Exit code: 0 nothing left to do, 1 findings, 2 wrong usage.
+A line with kit-hubspot-ignore, or right below one, is left alone.
+Exit code: 0 nothing left to do, 1 findings or something not checked, 2 wrong usage.
 `;
 
 export interface CommandIo {
@@ -37,5 +38,5 @@ export function runCommand(argv: readonly string[], io: CommandIo, now?: number)
   io.out(
     flags.includes("--json") ? `${JSON.stringify(report, null, 2)}\n` : formatReport(report, fix),
   );
-  return report.findings.some((finding) => !finding.fixed) ? 1 : 0;
+  return isClean(report) ? 0 : 1;
 }

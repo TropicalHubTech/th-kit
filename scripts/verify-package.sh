@@ -61,7 +61,7 @@ cli="$work/consumer/node_modules/@tropicalhub/skills/dist/cli.js"
 # date: the packed command warns about date versions near their end.
 hubspot_cli="$work/consumer/node_modules/@tropicalhub/kit-hubspot/dist/cli.js"
 mkdir -p "$work/legacy"
-printf 'fetch("/crm/v3/objects/contacts");\n' > "$work/legacy/client.js"
+printf 'fetch("https://api.hubapi.com/crm/v3/objects/contacts");\n' > "$work/legacy/client.js"
 if node "$hubspot_cli" check "$work/legacy" >/dev/null; then echo "kit-hubspot check missed a legacy path"; exit 1; fi
 node "$hubspot_cli" check --fix "$work/legacy" >/dev/null
 if grep -q '/crm/v3/' "$work/legacy/client.js"; then echo "kit-hubspot check --fix left a legacy path"; exit 1; fi

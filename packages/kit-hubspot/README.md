@@ -46,11 +46,11 @@ This client calls the REST API and not HubSpot's CLIs: a personal access key is 
 | `associations.list / create / remove`          | `{type}/{id}/associations/...`                | `list` yes; the writes only after a 429       |
 | `request({ method, path, query, body })`       | any date-based path                           | `GET`, or `read: true`; else only after a 429 |
 
-Refused before anything is sent: a legacy path (below), a search HubSpot would reject (more than 5 filter groups, 6 filters in a group or 18 in total, `limit` above 200, `after` from 10000, a body over 3000 characters), an empty or dot id, a path that names another host, a non-finite number or invalid date as a property.
+Refused before anything is sent: a legacy path (below), a search HubSpot would reject (more than 5 filter groups, 6 filters in a group or 18 in total, `limit` above 200, `after` from 10000, a body over 3000 characters), an empty or dot id, a path that names another host, a non-finite number or invalid date as a property, a body that is not JSON, a token with spaces or unprintable characters. `associations.list` stops with an error after 1,000 pages.
 
 ## Errors
 
-One class, `HubspotError`, with `kind`, `status`, `category`, `policyName`, `correlationId`, `retryable`, `retryAfterMs` and `details` (property names and missing scopes). HubSpot's message and your request are never copied into it: both can hold personal data.
+One class, `HubspotError`, with `kind`, `status`, `category`, `policyName`, `correlationId`, `retryable`, `retryAfterMs` and `details` (property names and missing scopes). HubSpot's message and your request are never copied into it, and its `cause` keeps only the name and code of what failed: URLs and bodies can hold personal data.
 
 | `kind`            | When                                                                | `retryable` |
 | ----------------- | ------------------------------------------------------------------- | ----------- |
@@ -93,9 +93,20 @@ bunx @tropicalhub/kit-hubspot check --fix src  # rewrite the proven ones, list t
 bunx @tropicalhub/kit-hubspot check --json src
 ```
 
-It reads source and config files (not `node_modules` or build output) and prints only the path found, never the line around it. `--fix` rewrites a path only when **every** HTTP method it can reach has the same parameters, request body and success response in the date-based version, following HubSpot's public OpenAPI specs ([`migration-proof.json`](https://github.com/TropicalHubTech/th-kit/blob/main/packages/kit-hubspot/migration-proof.json) keeps the evidence per path). A base that the code appends to (an exported constant, a trailing slash, a concatenation, a constant or property extended in the file) is never rewritten, because what gets appended cannot be proven. A path is also left when the date version on offer ends no later than the legacy one (today the `lists` API, only on `2026-03`). All the rest is listed for you: changed shapes, bases, paths without a replacement, and paths that have no specification (v1 and v2 among them).
+It reads source and config files (not `node_modules` or build output) and prints only the path found, never the line around it.
 
-It reads text. A `${...}` is taken to hold one segment, and a base that a function returns or that another file extends without an export is not recognized. It cannot see a path assembled at run time. It says so where it can tell (a version held in a variable, a path inside a regular expression, the `@hubspot/api-client` SDK). A spec that is identical is not a promise of identical behavior: run your tests after `--fix`.
+**What is reported.** A path whose host is HubSpot's; or one in a file whose code (not a comment) or whose name mentions HubSpot; or one HubSpot's specs know under `crm`, `crm-object-schemas` or `conversations`. A path on another host, or with another segment before it (`/api/crm/...`), is not HubSpot's. Put `kit-hubspot-ignore` in a comment on the line, or above it, to silence a false positive; the count of silenced lines is printed.
+
+**What `--fix` rewrites.** Only when all of this holds; everything else is listed with its replacement, for you:
+
+1. every HTTP method of the path keeps its parameters, request body and success response in the date-based version, following HubSpot's public OpenAPI specs ([`migration-proof.json`](https://github.com/TropicalHubTech/th-kit/blob/main/packages/kit-hubspot/migration-proof.json) keeps the evidence), and that version ends later than the legacy one (today the `lists` API does not: it is only on `2026-03`);
+2. the file is JavaScript or TypeScript;
+3. the path is a whole string (a HubSpot host or a base URL variable may precede it, a query may follow) passed straight to a request call: `fetch`, `axios`, `get`, `post`, `request`, `call` and the like, alone or on a client, or a function whose name says `fetch`, `request` or `hubspot`; or the `url` or `path` of the object passed to one;
+4. the file shows that it talks to HubSpot: the host in the string, an import or a name. A comment does not count.
+
+So constants, concatenations, fallbacks, values a function returns, comments, routes, mocks and every other language are left to you.
+
+**What is not checked** is listed and makes the command fail: a version held in a variable, a path inside a regular expression, the `@hubspot/api-client` SDK, a symbolic link that leads outside what you gave, a file over 2 MB or not UTF-8 (rewriting it would damage it). It reads text, so it cannot see a path assembled at run time, and takes a `${...}` to hold one segment. A spec that is identical is not a promise of identical behavior: run your tests after `--fix`.
 
 ## Webhooks
 
@@ -114,7 +125,9 @@ const result = verifyWebhookSignature(
 );
 ```
 
-[Signature v3](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/request-validation): HMAC-SHA256 with the app's client secret, 5 minute tolerance, constant time comparison. A service key cannot subscribe to webhooks: they need a project app (existing legacy private apps also work, and HubSpot ends support for legacy apps in September 2027).
+[Signature v3](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/request-validation): HMAC-SHA256 with the app's client secret, 5 minute tolerance, constant time comparison.
+
+**Deduplicate what you process.** A valid request can be replayed inside the 5 minutes, and HubSpot may send a notification more than once and retries failures for 24 hours. HubSpot says `eventId` alone is [not guaranteed to be unique](https://developers.hubspot.com/docs/api-reference/latest/webhooks/guide): key on it together with `subscriptionId`, `objectId` and `occurredAt`. A service key cannot subscribe to webhooks: they need a project app (existing legacy private apps also work, and HubSpot ends support for legacy apps in September 2027).
 
 ## Testing with the fake
 
@@ -142,8 +155,8 @@ runHubspotConformance("my client", async () => ({ hubspot: myClient }));
 
 | Part (gzip)                                  | Measured                                                              |
 | -------------------------------------------- | --------------------------------------------------------------------- |
-| Client, fake and webhooks                    | <!-- bench:size.sizes.kit-hubspot.gzipBytes /1000 -->9.6 KB           |
+| Client, fake and webhooks                    | <!-- bench:size.sizes.kit-hubspot.gzipBytes /1000 -->9.9 KB           |
 | Migration table, loaded only by legacy paths | <!-- bench:size.sizes.kit-hubspot/migration.gzipBytes /1000 -->9.2 KB |
-| `check` command                              | <!-- bench:size.sizes.kit-hubspot/cli.gzipBytes /1000 -->12.8 KB      |
+| `check` command                              | <!-- bench:size.sizes.kit-hubspot/cli.gzipBytes /1000 -->15.4 KB      |
 
 The time of a call is HubSpot's, so there is no latency benchmark.

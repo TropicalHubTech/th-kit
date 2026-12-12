@@ -1,7 +1,7 @@
 // `kit-hubspot check`: scans directories for HubSpot paths that lose support. Scanning never writes; `fix` rewrites only the
 // paths proven to keep the same request and response.
-import { lstatSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, extname, join, relative } from "node:path";
+import { readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { basename, extname, join, relative, sep } from "node:path";
 import { applyRewrites, scanText, type PathMatch } from "./scan.ts";
 
 const SKIPPED_DIRECTORIES = new Set([
@@ -55,8 +55,10 @@ export interface CheckReport {
   findings: Finding[];
   blindSpots: { file: string; line: number; text: string }[];
   filesScanned: number;
-  /** Files too large to be source code, not read. */
-  skipped: string[];
+  /** What was not read, and why. */
+  skipped: { file: string; reason: string }[];
+  /** Matches silenced by `kit-hubspot-ignore`. */
+  ignored: number;
 }
 
 export interface CheckOptions {
@@ -64,43 +66,101 @@ export interface CheckOptions {
   now?: number;
 }
 
-function* filesUnder(path: string): Generator<string> {
-  const stat = lstatSync(path);
-  if (stat.isFile()) yield path;
-  if (!stat.isDirectory()) return;
-  for (const entry of readdirSync(path, { withFileTypes: true }).sort((a, b) =>
+const scannable = (name: string): boolean =>
+  (EXTENSIONS.has(extname(name)) || name === ".env.example") && !LOCKFILES.has(name);
+
+interface Walk {
+  /** Real paths of the roots: a link that stays inside them leads nowhere new. */
+  roots: string[];
+  skipped: CheckReport["skipped"];
+}
+
+function isInside(target: string, roots: readonly string[]): boolean {
+  return roots.some((root) => {
+    if (target === root) return true;
+    if (!target.startsWith(`${root}${sep}`)) return false;
+    return !relative(root, target)
+      .split(sep)
+      .some((part) => SKIPPED_DIRECTORIES.has(part));
+  });
+}
+
+/** A link inside the tree is not followed (it can loop): it is reported when it leads to code that is not scanned anyway. */
+function checkLink(path: string, walk: Walk): void {
+  let target: string;
+  let directory: boolean;
+  try {
+    target = realpathSync(path);
+    directory = statSync(target).isDirectory();
+  } catch {
+    return; // Dangling: there is nothing to read.
+  }
+  const name = basename(path);
+  if (directory ? SKIPPED_DIRECTORIES.has(name) : !scannable(name)) return;
+  if (!isInside(target, walk.roots))
+    walk.skipped.push({
+      file: path,
+      reason: "a symbolic link that leads outside what was scanned",
+    });
+}
+
+function* filesIn(directory: string, walk: Walk): Generator<string> {
+  for (const entry of readdirSync(directory, { withFileTypes: true }).sort((a, b) =>
     a.name.localeCompare(b.name),
   )) {
-    const child = join(path, entry.name);
-    if (entry.isDirectory()) {
-      if (!SKIPPED_DIRECTORIES.has(entry.name)) yield* filesUnder(child);
-    } else if (
-      entry.isFile() &&
-      (EXTENSIONS.has(extname(entry.name)) || basename(entry.name) === ".env.example") &&
-      !LOCKFILES.has(entry.name)
-    )
-      yield child;
+    const child = join(directory, entry.name);
+    if (entry.isSymbolicLink()) checkLink(child, walk);
+    else if (entry.isDirectory()) {
+      if (!SKIPPED_DIRECTORIES.has(entry.name)) yield* filesIn(child, walk);
+    } else if (entry.isFile() && scannable(entry.name)) yield child;
+  }
+}
+
+/** The text of a file, or why it was not read. A file that is not UTF-8 would be damaged by writing it back. */
+function readSource(file: string): { text: string } | { reason: string } {
+  try {
+    if (statSync(file).size > MAX_BYTES) return { reason: "larger than 2 MB" };
+    const bytes = readFileSync(file);
+    try {
+      // `ignoreBOM` keeps a byte order mark in the text, so writing it back keeps it too.
+      return { text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes) };
+    } catch {
+      return { reason: "not valid UTF-8" };
+    }
+  } catch {
+    return { reason: "cannot be read" };
   }
 }
 
 /** Scans files and directories. Throws when one does not exist. */
 export function check(paths: readonly string[], options: CheckOptions = {}): CheckReport {
   const now = options.now ?? Date.now();
-  const report: CheckReport = { findings: [], blindSpots: [], filesScanned: 0, skipped: [] };
-  for (const root of paths)
-    for (const file of filesUnder(root)) {
-      if (lstatSync(file).size > MAX_BYTES) {
-        report.skipped.push(file);
+  const report: CheckReport = {
+    findings: [],
+    blindSpots: [],
+    filesScanned: 0,
+    skipped: [],
+    ignored: 0,
+  };
+  const walk: Walk = { roots: paths.map((path) => realpathSync(path)), skipped: report.skipped };
+  for (const root of paths) {
+    // A root given by name is followed when it is a link.
+    const files = statSync(root).isDirectory() ? [...filesIn(root, walk)] : [root];
+    if (files.length === 0) report.skipped.push({ file: root, reason: "no source file in it" });
+    for (const file of files) {
+      const source = readSource(file);
+      if ("reason" in source) {
+        report.skipped.push({ file, reason: source.reason });
         continue;
       }
-      const text = readFileSync(file, "utf8");
       report.filesScanned++;
       // Relative to the scanned root: a parent folder called "hubspot" must not make every file count.
       const inside = relative(root, file) || basename(file);
-      const { matches, blindSpots } = scanText(text, inside, now);
+      const { matches, blindSpots, ignored } = scanText(source.text, inside, now);
+      report.ignored += ignored;
       if (options.fix) {
-        const rewritten = applyRewrites(text, matches);
-        if (rewritten !== text) writeFileSync(file, rewritten);
+        const rewritten = applyRewrites(source.text, matches);
+        if (rewritten !== source.text) writeFileSync(file, rewritten);
       }
       const test = TEST_PATH.test(inside);
       for (const { start: _start, stop: _stop, rewrite, ...match } of matches)
@@ -112,12 +172,23 @@ export function check(paths: readonly string[], options: CheckOptions = {}): Che
         });
       for (const spot of blindSpots) report.blindSpots.push({ file, ...spot });
     }
+  }
   return report;
+}
+
+/** True when nothing is left to fix, to do by hand or to look at. */
+export function isClean(report: CheckReport): boolean {
+  return (
+    report.findings.every((finding) => finding.fixed) &&
+    report.blindSpots.length === 0 &&
+    report.skipped.length === 0
+  );
 }
 
 const LABELS = {
   identical: "auto",
   changed: "manual",
+  indirect: "manual",
   short_lived: "manual",
   unverified: "manual",
   ending: "manual",
@@ -136,7 +207,7 @@ export function formatReport(report: CheckReport, fix: boolean): string {
   }
   for (const spot of report.blindSpots)
     lines.push(`${spot.file}:${spot.line}  not checked: ${spot.text}`);
-  for (const file of report.skipped) lines.push(`${file}  not checked: larger than 2 MB`);
+  for (const { file, reason } of report.skipped) lines.push(`${file}  not checked: ${reason}`);
   const count = (test: (finding: Finding) => boolean) => report.findings.filter(test).length;
   const files = new Set(report.findings.map((finding) => finding.file)).size;
   const fixed = count((finding) => finding.fixed);
@@ -151,5 +222,6 @@ export function formatReport(report: CheckReport, fix: boolean): string {
     );
     lines.push("Unsupported calls may still work, without fixes or stability guarantees.");
   }
+  if (report.ignored > 0) lines.push(`${report.ignored} silenced by kit-hubspot-ignore`);
   return `${lines.join("\n")}\n`;
 }

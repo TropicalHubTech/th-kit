@@ -485,7 +485,7 @@ export const MIGRATION_ROWS: readonly MigrationRow[] = [
   [
     "/cms/v3/source-code/{}/validate/{}",
     "/cms/source-code/2026-09/{}/validate/{}",
-    "POST parameters differs",
+    "POST parameters differ",
   ],
   [
     "/cms/v3/url-redirects/{}",
@@ -495,7 +495,7 @@ export const MIGRATION_ROWS: readonly MigrationRow[] = [
   [
     "/communication-preferences/v3/definitions",
     "/communication-preferences/2026-09/definitions",
-    "GET parameters and response differs",
+    "GET parameters and response differ",
   ],
   ["/communication-preferences/v3/status/email/{}", null, "GET has no counterpart"],
   ["/communication-preferences/v3/subscribe", null, "POST has no counterpart"],
@@ -628,7 +628,7 @@ export const MIGRATION_ROWS: readonly MigrationRow[] = [
   [
     "/crm-object-schemas/v3/schemas",
     "/crm-object-schemas/2026-09/schemas",
-    "GET response differs; POST request body and response differs",
+    "GET response differs; POST request body and response differ",
   ],
   [
     "/crm-object-schemas/v3/schemas/batch/read",
@@ -638,7 +638,7 @@ export const MIGRATION_ROWS: readonly MigrationRow[] = [
   [
     "/crm-object-schemas/v3/schemas/{}",
     "/crm-object-schemas/2026-09/schemas/{}",
-    "GET response differs; PATCH request body and response differs",
+    "GET response differs; PATCH request body and response differ",
   ],
   [
     "/crm-object-schemas/v3/schemas/{}/associations",
@@ -704,7 +704,7 @@ export const MIGRATION_ROWS: readonly MigrationRow[] = [
   [
     "/crm/objects/v3/{}/{}/associations/{}",
     "/crm/objects/2026-09/{}/{}/associations/{}",
-    "GET parameters and response differs",
+    "GET parameters and response differ",
   ],
   [
     "/crm/objects/v3/{}/{}/associations/{}/{}/{}",
@@ -714,17 +714,17 @@ export const MIGRATION_ROWS: readonly MigrationRow[] = [
   [
     "/crm/v3/associations/{}/{}/batch/archive",
     "/crm/associations/2026-09/{}/{}/batch/archive",
-    "POST request body and response differs",
+    "POST request body and response differ",
   ],
   [
     "/crm/v3/associations/{}/{}/batch/create",
     "/crm/associations/2026-09/{}/{}/batch/create",
-    "POST request body and response differs",
+    "POST request body and response differ",
   ],
   [
     "/crm/v3/associations/{}/{}/batch/read",
     "/crm/associations/2026-09/{}/{}/batch/read",
-    "POST request body and response differs",
+    "POST request body and response differ",
   ],
   ["/crm/v3/associations/{}/{}/types", null, "GET has no counterpart"],
   ["/crm/v3/exports/export/async", "/crm/exports/2026-09/export/async", null],
@@ -1107,7 +1107,7 @@ export const MIGRATION_ROWS: readonly MigrationRow[] = [
   [
     "/crm/v3/objects/partner_clients/{}/associations/{}",
     "/crm/objects/2026-09/partner_clients/{}/associations/{}",
-    "GET parameters and response differs",
+    "GET parameters and response differ",
   ],
   [
     "/crm/v3/objects/partner_clients/{}/associations/{}/{}/{}",
@@ -1130,7 +1130,7 @@ export const MIGRATION_ROWS: readonly MigrationRow[] = [
   [
     "/crm/v3/objects/partner_services/{}/associations/{}",
     "/crm/objects/2026-09/partner_services/{}/associations/{}",
-    "GET parameters and response differs",
+    "GET parameters and response differ",
   ],
   [
     "/crm/v3/objects/partner_services/{}/associations/{}/{}/{}",
@@ -1251,7 +1251,7 @@ export const MIGRATION_ROWS: readonly MigrationRow[] = [
   [
     "/crm/v3/objects/{}/{}/associations/{}",
     "/crm/objects/2026-09/{}/{}/associations/{}",
-    "GET parameters and response differs",
+    "GET parameters and response differ",
   ],
   [
     "/crm/v3/objects/{}/{}/associations/{}/{}/{}",
@@ -1268,7 +1268,7 @@ export const MIGRATION_ROWS: readonly MigrationRow[] = [
   [
     "/crm/v3/pipelines/{}/{}",
     "/crm/pipelines/2026-09/{}/{}",
-    "DELETE parameters differs; GET response differs; PATCH parameters and response differs; PUT parameters and response differs",
+    "DELETE parameters differ; GET response differs; PATCH parameters and response differ; PUT parameters and response differ",
   ],
   ["/crm/v3/pipelines/{}/{}/audit", "/crm/pipelines/2026-09/{}/{}/audit", null],
   [
@@ -1279,12 +1279,12 @@ export const MIGRATION_ROWS: readonly MigrationRow[] = [
   [
     "/crm/v3/pipelines/{}/{}/stages/{}",
     "/crm/pipelines/2026-09/{}/{}/stages/{}",
-    "DELETE parameters differs; GET response differs; PATCH response differs; PUT response differs",
+    "DELETE parameters differ; GET response differs; PATCH response differs; PUT response differs",
   ],
   [
     "/crm/v3/pipelines/{}/{}/stages/{}/audit",
     "/crm/pipelines/2026-09/{}/{}/stages/{}/audit",
-    "GET parameters differs",
+    "GET parameters differ",
   ],
   ["/crm/v3/properties/{}", "/crm/properties/2026-09/{}", "POST request body differs"],
   ["/crm/v3/properties/{}/batch/archive", "/crm/properties/2026-09/{}/batch/archive", null],
@@ -1383,7 +1383,7 @@ export const MIGRATION_ROWS: readonly MigrationRow[] = [
   [
     "/files/v3/files/import-from-url/async",
     "/files/2026-09/files/import-from-url/async",
-    "POST request body and response differs",
+    "POST request body and response differ",
   ],
   [
     "/files/v3/files/import-from-url/async/tasks/{}/status",
@@ -1395,7 +1395,7 @@ export const MIGRATION_ROWS: readonly MigrationRow[] = [
   [
     "/files/v3/files/{}",
     "/files/2026-09/files/{}",
-    "GET response differs; PATCH request body and response differs; PUT response differs",
+    "GET response differs; PATCH request body and response differ; PUT response differs",
   ],
   ["/files/v3/files/{}/download", "/files/2026-09/files/{}/download", null],
   ["/files/v3/files/{}/gdpr-delete", "/files/2026-09/files/{}/gdpr-delete", null],
@@ -1407,14 +1407,14 @@ export const MIGRATION_ROWS: readonly MigrationRow[] = [
   [
     "/files/v3/folders/{}",
     "/files/2026-09/folders/{}",
-    "DELETE parameters differs; GET parameters differs",
+    "DELETE parameters differ; GET parameters differ",
   ],
   ["/forecast-settings/v3/forecast-types", null, "GET has no counterpart"],
   ["/forecast-settings/v3/forecast-types/{}", null, "GET has no counterpart"],
   [
     "/integrators/timeline/v3/events",
     "/integrators/timeline/2026-09/events",
-    "POST request body and response differs",
+    "POST request body and response differ",
   ],
   ["/integrators/timeline/v3/events/batch/create", null, "POST has no counterpart"],
   ["/integrators/timeline/v3/events/{}/{}", null, "GET has no counterpart"],
@@ -1756,7 +1756,7 @@ export const MIGRATION_ROWS: readonly MigrationRow[] = [
   ],
   ["/oauth/v1/access-tokens/{}", null, "GET has no counterpart"],
   ["/oauth/v1/refresh-tokens/{}", null, "DELETE has no counterpart; GET has no counterpart"],
-  ["/oauth/v1/token", "/oauth/2026-09/token", "POST parameters and request body differs"],
+  ["/oauth/v1/token", "/oauth/2026-09/token", "POST parameters and request body differ"],
   ["/oauth/v3/ema/trusted-issuer", null, "PUT has no counterpart"],
   ["/oauth/v3/token", "/oauth/2026-09/token", null],
   ["/oauth/v3/token/introspect", "/oauth/2026-09/token/introspect", null],
