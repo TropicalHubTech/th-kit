@@ -105,6 +105,13 @@ export interface Auth {
   /** Trades a sign-in code for a session, only from the browser that asked. */
   verifyCode(input: CodeRedemption): Promise<IssuedSession>;
   signInWithPassword(input: PasswordSignIn): Promise<IssuedSession>;
+  /** The password rules of signing in with no session: for an application that has a second step of its own. */
+  verifyPassword(input: PasswordSignIn): Promise<AccountRef>;
+  /**
+   * Opens a session after your own proof (second step, single sign-on, accepted invitation). Pass the account as it was read
+   * when that proof started: `unauthenticated` if it was disabled or signed out everywhere since.
+   */
+  openSession(account: AccountRef): Promise<IssuedSession>;
   /** Sets or changes the password of the signed-in person. Ends every other session and answers a fresh one. */
   setPassword(input: PasswordChange): Promise<IssuedSession>;
   requestPasswordReset(input: CodeRequest): Promise<CodeRequested>;
@@ -311,7 +318,7 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
    * Opens a session for the account as `checked`, the read that showed the sign-in was allowed. Null, with no session left, when
    * the account was disabled or signed out everywhere since. The token leaves only after that second read.
    */
-  async function openSession(checked: AccountRef): Promise<IssuedSession | null> {
+  async function writeSession(checked: AccountRef): Promise<IssuedSession | null> {
     const at = now();
     const token = generateToken();
     const absoluteExpiresAt = new Date(at.getTime() + sessions.absoluteMs);
@@ -367,6 +374,20 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     return store.revokeSessions(accountId, now());
   }
 
+  async function verifyPassword(input: PasswordSignIn): Promise<AccountRef> {
+    requirePassword();
+    const email = parseEmail(input.email);
+    const keys = await takeAttempt("password", limits.passwordAttempts, email, input.ip, input);
+    purgeSoon();
+    // The account (and its epoch) is read before the password: see `replacePassword`.
+    const account = await accounts.findByEmail(email);
+    const given = typeof input.password === "string" ? input.password : "";
+    const matches = await checkPassword(email, given, account?.active === true);
+    if (!account || !matches) throw new AuthError("invalid_credentials");
+    await store.forgetAttempts(keys);
+    return account;
+  }
+
   function requirePassword() {
     if (!password) throw new AuthError("method_disabled");
     return password;
@@ -415,7 +436,7 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     await requirePassword().storage.save(accountId, hash);
     await endAllSessions(accountId);
     const account = await accounts.findById(accountId);
-    const issued = account?.active ? await openSession(account) : null;
+    const issued = account?.active ? await writeSession(account) : null;
     if (!issued) throw new AuthError("unauthenticated");
     return issued;
   }
@@ -431,24 +452,22 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     async verifyCode(input) {
       if (!hasCode) throw new AuthError("method_disabled");
       const account = await redeemCode("sign-in", parseEmail(input.email), input);
-      const issued = await openSession(account);
+      const issued = await writeSession(account);
       if (!issued) throw new AuthError("invalid_code", { field: "code" });
       return issued;
     },
 
     async signInWithPassword(input) {
-      requirePassword();
-      const email = parseEmail(input.email);
-      const keys = await takeAttempt("password", limits.passwordAttempts, email, input.ip, input);
-      purgeSoon();
-      // The account (and its epoch) is read before the password: see `replacePassword`.
-      const account = await accounts.findByEmail(email);
-      const given = typeof input.password === "string" ? input.password : "";
-      const matches = await checkPassword(email, given, account?.active === true);
-      if (!account || !matches) throw new AuthError("invalid_credentials");
-      await store.forgetAttempts(keys);
-      const issued = await openSession(account);
+      const issued = await writeSession(await verifyPassword(input));
       if (!issued) throw new AuthError("invalid_credentials");
+      return issued;
+    },
+
+    verifyPassword,
+
+    async openSession(account) {
+      const issued = await writeSession(account);
+      if (!issued) throw new AuthError("unauthenticated");
       return issued;
     },
 

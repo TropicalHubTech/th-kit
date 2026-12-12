@@ -25,6 +25,7 @@ Login is a declaration: `defineAuth({ secret, store, accounts, methods, deliverC
 
 ## Pitfalls
 
+- The routes of `createAuthRoutes` sign in after one proof. With a second factor, write sign-in and reset yourself with `verifyPassword`, your step and `openSession`.
 - Sending the e-mail inline in `deliverCode` still runs after the answer, but a failure is then lost: queue it.
 - Do not answer "no account with this address" anywhere, including registration screens next to the login.
 - The default hasher reads what `Bun.password` reads (argon2 and bcrypt). Scrypt, peppered or custom hashes need `methods.password.hasher`.

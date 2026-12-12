@@ -42,6 +42,10 @@ A wrong declaration throws `AuthDeclarationError` at boot, and the message says 
 - **Limits.** Counted per address and network, per network (IPv4 address or IPv6 /64), per IPv6 /48, and per address from everybody. Refused requests are not counted. Past the repeats ceiling a site that had not asked is still served. Every sign-in leaves a signed proof in the browser (`knownBrowser`, 180 days): with it, or with a session, a request is measured against twice the address ceiling, which strangers cannot fill, so they cannot shut the owner out of a browser that signed in before. A browser that never did can still be refused while a wide crowd keeps asking. Password limits never block the code or the reset path.
 - **Routes.** `__Host-` cookies (session, asking browser, known browser) with `HttpOnly`, `Secure`, `SameSite=Lax`; every POST requires an allowed `Origin`; 16 KB bodies; `no-store`; an unexpected failure answers `unavailable` and reaches `onError` only.
 
+## A second step of your own
+
+The sign-ins of the engine and of the routes open a session after one proof. With a second factor, write the sign-in and reset routes yourself: `verifyPassword(input)` (same limits and answers, no session), your step, then `openSession(account)` with the account `verifyPassword` returned, which is refused if it was disabled or signed out everywhere meanwhile. After `resetPassword` or `verifyCode`, call `signOut(issued.token)` and never hand that token out. `openSession` also serves single sign-on and accepted invitations.
+
 ## Routes (mounted under `/auth`)
 
 | Route                                  | Body                                | Answer                                         |

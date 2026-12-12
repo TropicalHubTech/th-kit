@@ -14,7 +14,8 @@ Hashes with a cost different from the default take a different time to verify th
 - Old clients that send a bearer token: the routes speak cookies. A native app keeps cookies and sends an `Origin` listed in `origins`.
 - Lockout of an account after wrong passwords is replaced by request limits. An account is never locked: a browser that signed in before keeps its own room. A browser that never did can be refused for as long as a wide crowd of networks keeps asking for that address, so keep alerting on `rate_limited`.
 - "Forgot password" by link becomes a code typed on the same browser that asked.
-- Registration and invitations stay yours. After you verify the person your way, let them sign in with a code, or let them set a password through the reset path.
+- Registration and invitations stay yours. After you verify the person your way, call `openSession(account)` in your own route, or send them to sign in with a code.
+- A second factor stays yours: `verifyPassword`, your step, `openSession`. Do not mount the kit's sign-in and reset routes for it, or the step is skipped.
 
 ## Behind a proxy
 

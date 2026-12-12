@@ -849,6 +849,25 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
           });
         }));
 
+      test("a second step of the application's own gets no session before it, and none if the account changed meanwhile", () =>
+        withAuth(async (h) => {
+          const { email, password, account } = await addWithPassword(h);
+          const check = (given: string) =>
+            h.auth.verifyPassword({ email, password: given, ip: newIpv4() });
+          expect((await refusal(check("a wrong password"))).code).toBe("invalid_credentials");
+          const checked = await check(password);
+          expect(h.calls.map((call) => call.method)).not.toContain("insertSession");
+          const issued = await h.auth.openSession(checked);
+          expect((await h.auth.authenticate(issued.token))?.account.id).toBe(account.id);
+
+          const beforeSignOut = await check(password);
+          await h.auth.endAllSessions(account.id);
+          expect((await refusal(h.auth.openSession(beforeSignOut))).code).toBe("unauthenticated");
+          const beforeDisable = await check(password);
+          h.directory.update(account.id, { active: false });
+          expect((await refusal(h.auth.openSession(beforeDisable))).code).toBe("unauthenticated");
+        }));
+
       test("resetting ends the other sessions, signs this browser in and retires the old password", () =>
         withAuth(async (h) => {
           const { email, password } = await addWithPassword(h);

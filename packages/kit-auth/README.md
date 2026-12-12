@@ -144,6 +144,19 @@ Eight digits, ten minutes, five tries, one use. Stored as an HMAC under `secret`
 
 Optional. `Bun.password` with argon2id, at least 10 characters, plus your own `check`. Unknown address, no password, inactive account and wrong password all answer `invalid_credentials` after one verification. Return `null` from `storage.findByEmail` for accounts that never chose a password. A reset or a change ends every other session.
 
+### A second step of your own
+
+Every sign-in of the engine and of the routes opens a session after one proof. An application with a second factor keeps it by writing its sign-in route over the engine:
+
+```ts
+const account = await auth.verifyPassword({ email, password, ip }); // same limits, no session
+await secondFactor.challenge(account); // yours
+// ...once the person passes it:
+const issued = await auth.openSession(account); // refused if the account changed meanwhile
+```
+
+Do not mount the sign-in and reset routes of `createAuthRoutes` for those accounts, since they skip your step. `resetPassword` and `verifyCode` also open a session: end it with `signOut(issued.token)` and never hand the token out, then send the person through your sign-in. `openSession` serves your own proofs too (single sign-on, an accepted invitation).
+
 ### Request limits
 
 | Counted per 15 minutes                                 | Code requests | Password tries |
@@ -170,7 +183,7 @@ Every `POST` needs an `Origin` from `origins`. Errors answer `{ error: { code, m
 
 ### Without the adapter
 
-`defineAuth` returns plain async functions (`requestCode`, `verifyCode`, `signInWithPassword`, `setPassword`, `requestPasswordReset`, `resetPassword`, `authenticate`, `signOut`, `endAllSessions`) that throw `AuthError`. Use them behind any transport, and keep each issued `knownBrowser.token` in the client to send back as `knownBrowser`.
+`defineAuth` returns plain async functions (`requestCode`, `verifyCode`, `signInWithPassword`, `verifyPassword`, `openSession`, `setPassword`, `requestPasswordReset`, `resetPassword`, `authenticate`, `signOut`, `endAllSessions`) that throw `AuthError`. Use them behind any transport, and keep each issued `knownBrowser.token` in the client to send back as `knownBrowser`.
 
 ## 🧪 Testing and fakes
 
