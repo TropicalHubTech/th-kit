@@ -1337,18 +1337,33 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
               () => "in",
               (error: { code: string }) => error.code,
             );
+          const inSite = (network: number) => tryFrom(`2001:db8:7:${network}::1`);
+          const letGo = () => {
+            held = false;
+            for (const done of release.splice(0)) done();
+          };
+
+          // One /48: one hashing, two waiting, its other networks turned away at once. Another site still waits its turn.
           held = true;
-          const burst = Array.from({ length: 3 }, (_, index) => tryFrom(`2001:db8:7:${index}::1`));
+          const burst = [0, 1, 2].map(inSite);
           await Bun.sleep(100);
-          // Same /48, other networks: its two places are taken. The owner of the address is turned away too.
-          for (let time = 0; time < 12; time++)
-            expect(await tryFrom(`2001:db8:7:9${time}::1`, email, password)).toBe("rate_limited");
+          expect(await inSite(9)).toBe("rate_limited");
           const elsewhere = tryFrom(newIpv4(), email, password);
           await Bun.sleep(100);
-          held = false;
-          for (const done of release) done();
+          letGo();
           expect(await elsewhere).toBe("in");
           await Promise.all(burst);
+
+          // Its places came back. Once others fill the queue, whoever is turned away from the address is charged nothing.
+          held = true;
+          const crowd = [0, 1, 2].map(inSite);
+          await Bun.sleep(100);
+          crowd.push(...Array.from({ length: 8 }, () => tryFrom(newIpv4())));
+          await Bun.sleep(100);
+          for (let time = 0; time < 12; time++)
+            expect(await tryFrom(newIpv4(), email)).toBe("rate_limited");
+          letGo();
+          expect(await Promise.all(crowd)).toEqual(Array(11).fill("invalid_credentials"));
           expect(await tryFrom(newIpv4(), email, password)).toBe("in");
         }));
 
