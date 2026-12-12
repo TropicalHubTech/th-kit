@@ -61,7 +61,12 @@ async function setUp(store: AuthStore) {
     browserToken: null,
   });
   await auth.settled();
-  const { token } = await auth.verifyCode({ email, code: delivery.codeFor(email), browserToken });
+  const { token } = await auth.verifyCode({
+    email,
+    code: delivery.codeFor(email),
+    browserToken,
+    ip: "198.51.100.1",
+  });
   return { auth, token };
 }
 

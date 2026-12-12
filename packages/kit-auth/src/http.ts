@@ -268,13 +268,15 @@ export function createAuthRoutes(auth: Auth, options: AuthRoutesOptions): AuthRo
     );
     mount(
       AUTH_PATHS.verifyCode,
-      post(async (request) => {
+      post(async (request, ip) => {
         const body = await readBody(request);
         return signedIn(
           await auth.verifyCode({
             email: body.email as string,
             code: body.code as string,
             browserToken: readCookie(request, browserCookie),
+            ip,
+            knownBrowser: readCookie(request, knownCookie),
           }),
         );
       }),
@@ -318,7 +320,7 @@ export function createAuthRoutes(auth: Auth, options: AuthRoutesOptions): AuthRo
     );
     mount(
       AUTH_PATHS.resetPassword,
-      post(async (request) => {
+      post(async (request, ip) => {
         const body = await readBody(request);
         return signedIn(
           await auth.resetPassword({
@@ -326,6 +328,8 @@ export function createAuthRoutes(auth: Auth, options: AuthRoutesOptions): AuthRo
             code: body.code as string,
             newPassword: body.newPassword as string,
             browserToken: readCookie(request, browserCookie),
+            ip,
+            knownBrowser: readCookie(request, knownCookie),
           }),
         );
       }),

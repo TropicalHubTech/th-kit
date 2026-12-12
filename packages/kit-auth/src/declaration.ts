@@ -13,6 +13,7 @@ import type {
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
+const HOUR = 3_600_000;
 const DAY = 24 * 60 * MINUTE;
 
 export interface CodePolicy {
@@ -46,6 +47,20 @@ export interface AuthLimits {
   passwordAttempts: RequestLimit;
   /** Correct `verifyPassword` calls per account in one password window: each may start a second step of yours. */
   secondStepsPerAccount: number;
+  failedGuesses: GuessBudget;
+}
+
+/**
+ * Wrong codes and wrong passwords one address takes over a long window, across every code asked and every network. A browser
+ * that signed in before has as much again for itself.
+ */
+export interface GuessBudget {
+  /** Default 24 hours. */
+  windowMs: number;
+  /** Default 30. Boot refuses a budget whose chance of being guessed within 30 days passes 1 in 1,000. */
+  codes: number;
+  /** Default 100. */
+  passwords: number;
 }
 
 export interface PasswordMethod {
@@ -76,6 +91,7 @@ export interface AuthDeclaration {
     codeRequests?: Partial<RequestLimit>;
     passwordAttempts?: Partial<RequestLimit>;
     secondStepsPerAccount?: number;
+    failedGuesses?: Partial<GuessBudget>;
   };
   /** A delivery or a clean-up failed after the answer. The delivery error never carries the address or the code. */
   onError?: (
@@ -118,7 +134,11 @@ export const DEFAULT_LIMITS: AuthLimits = {
     maxPerEmail: 100,
   },
   secondStepsPerAccount: 10,
+  failedGuesses: { windowMs: DAY, codes: 30, passwords: 100 },
 };
+
+/** The highest chance, over 30 days, that someone spending the whole budget guesses one account's code. */
+const MAX_CODE_GUESS_CHANCE = 0.001;
 
 export const DEFAULT_MIN_PASSWORD_LENGTH = 10;
 
@@ -142,6 +162,23 @@ function assertMethodsOf(where: string, value: unknown, methods: readonly string
   for (const method of methods)
     if (typeof (value as Record<string, unknown> | undefined)?.[method] !== "function")
       fail(`${where}.${method} must be a function.`);
+}
+
+function readGuessBudget(given: Partial<GuessBudget> | undefined): GuessBudget {
+  assertKeys("limits.failedGuesses", given ?? {}, Object.keys(DEFAULT_LIMITS.failedGuesses));
+  const budget = { ...DEFAULT_LIMITS.failedGuesses, ...given };
+  integer("limits.failedGuesses.windowMs", budget.windowMs, HOUR, 30 * DAY);
+  integer("limits.failedGuesses.codes", budget.codes, 3, 10_000);
+  integer("limits.failedGuesses.passwords", budget.passwords, 3, 100_000);
+  return budget;
+}
+
+function checkGuessChance(digits: number, budget: GuessBudget): void {
+  const guesses = budget.codes * Math.ceil((30 * DAY) / budget.windowMs);
+  if (guesses / 10 ** digits > MAX_CODE_GUESS_CHANCE)
+    fail(
+      `${guesses} wrong codes in 30 days against ${digits} digits is more than 1 chance in 1,000 of guessing one; raise codes.digits or lower limits.failedGuesses.codes (or lengthen its windowMs).`,
+    );
 }
 
 function integer(where: string, value: number, minimum: number, maximum: number): number {
@@ -260,7 +297,9 @@ export function readDeclaration(declaration: AuthDeclaration) {
       1,
       10_000,
     ),
+    failedGuesses: readGuessBudget(declaration.limits?.failedGuesses),
   };
+  checkGuessChance(codes.digits, limits.failedGuesses);
 
   const hashing = { ...DEFAULT_HASHING_POLICY, ...password?.hashing };
   integer("methods.password.hashing.concurrency", hashing.concurrency, 1, 64);

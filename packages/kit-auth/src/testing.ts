@@ -174,9 +174,10 @@ async function askForCode(
     purpose?: "sign-in" | "password-reset";
   } = {},
 ) {
+  const ip = from.ip ?? newIpv4();
   const input = {
     email,
-    ip: from.ip ?? newIpv4(),
+    ip,
     browserToken: from.browserToken ?? null,
     knownBrowser: from.knownBrowser ?? null,
   };
@@ -185,7 +186,7 @@ async function askForCode(
       ? await auth.requestPasswordReset(input)
       : await auth.requestCode(input);
   await auth.settled();
-  return { browserToken, code: delivery.codeFor(email, from.purpose ?? "sign-in") };
+  return { browserToken, ip, code: delivery.codeFor(email, from.purpose ?? "sign-in") };
 }
 
 /** An account that exists, and a session opened the real way. */
@@ -607,6 +608,7 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
                 email: known,
                 code: wrongFor(mine.code),
                 browserToken: mine.browserToken,
+                ip: newIpv4(),
               }),
             );
             const asUnknown = await refusal(
@@ -614,6 +616,7 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
                 email: unknown,
                 code: wrongFor(mine.code),
                 browserToken: theirs.browserToken,
+                ip: newIpv4(),
               }),
             );
             expect(asUnknown).toEqual(asKnown);
@@ -639,7 +642,12 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
           const email = newEmail();
           h.directory.add(email);
           const asked = await askForCode(h, email);
-          const wrong = { email, code: wrongFor(asked.code), browserToken: asked.browserToken };
+          const wrong = {
+            email,
+            code: wrongFor(asked.code),
+            browserToken: asked.browserToken,
+            ip: newIpv4(),
+          };
           const results = await Promise.allSettled(
             Array.from({ length: 5 }, () => h.auth.verifyCode(wrong)),
           );
@@ -667,7 +675,11 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
           for (let attempt = 0; attempt < 6; attempt++)
             for (const browserToken of [theirs.browserToken, null])
               expect(
-                (await refusal(h.auth.verifyCode({ email, code: mine.code, browserToken }))).code,
+                (
+                  await refusal(
+                    h.auth.verifyCode({ email, code: mine.code, browserToken, ip: newIpv4() }),
+                  )
+                ).code,
               ).toBe("invalid_code");
           await h.auth.verifyCode({ email, ...mine });
         }));
@@ -931,6 +943,116 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
         }));
 
       // A cap on hashing must not let a flood from strangers keep the owner of an account out.
+      /** One wrong guess from a new network, at a code this browser asked for. */
+      async function wrongGuess(
+        h: Harness,
+        email: string,
+        asked: { browserToken: string; code: string },
+        from: { ip?: string; purpose?: "sign-in" | "password-reset" } = {},
+      ) {
+        const input = {
+          email,
+          browserToken: asked.browserToken,
+          code: wrongFor(asked.code),
+          ip: from.ip ?? newIpv4(),
+        };
+        const attempt =
+          from.purpose === "password-reset"
+            ? h.auth.resetPassword({ ...input, newPassword: "a long guessed password" })
+            : h.auth.verifyCode(input);
+        return (await refusal(attempt)).code;
+      }
+
+      // Without a budget over time, each new code would give a stranger a new set of tries.
+      test("failed code guesses share one budget across codes, purposes and networks", () =>
+        withStore(async (store) => {
+          const h = harness(store, { limits: { failedGuesses: { codes: 6 } } });
+          const { email } = await addWithPassword(h);
+          const unknown = newEmail();
+          for (const address of [email, unknown]) {
+            for (const purpose of ["sign-in", "password-reset"] as const) {
+              const asked =
+                address === unknown
+                  ? { code: "00000000", ...(await requestUnknown(h, address, purpose)) }
+                  : await askForCode(h, address, { purpose });
+              for (let time = 0; time < 3; time++) {
+                expect(await wrongGuess(h, address, asked, { purpose })).toBe("invalid_code");
+                // Long enough for the purge to run between guesses: it must keep what the budget still counts.
+                h.advance(MINUTE);
+              }
+              h.advance(30 * MINUTE);
+            }
+          }
+          const asked = await askForCode(h, email);
+          expect((await refusal(h.auth.verifyCode({ email, ...asked }))).code).toBe("rate_limited");
+          h.advance(25 * 60 * MINUTE);
+          const later = await askForCode(h, email);
+          await h.auth.verifyCode({ email, ...later });
+        }));
+
+      async function requestUnknown(
+        h: Harness,
+        email: string,
+        purpose: "sign-in" | "password-reset",
+      ) {
+        const input = { email, ip: newIpv4(), browserToken: null };
+        const { browserToken } =
+          purpose === "sign-in"
+            ? await h.auth.requestCode(input)
+            : await h.auth.requestPasswordReset(input);
+        return { browserToken };
+      }
+
+      test("strangers who spend the guess budget do not keep out a browser that signed in before", () =>
+        withStore(async (store) => {
+          const h = harness(store, { limits: { failedGuesses: { codes: 6 } } });
+          const first = await signIn(h);
+          const { email } = first;
+          for (let round = 0; round < 2; round++) {
+            const asked = await askForCode(h, email);
+            for (let time = 0; time < 3; time++) await wrongGuess(h, email, asked);
+          }
+          const fresh = await askForCode(h, email);
+          expect((await refusal(h.auth.verifyCode({ email, ...fresh }))).code).toBe("rate_limited");
+          const knownBrowser = first.knownBrowser.token;
+          const own = await askForCode(h, email, { knownBrowser });
+          await h.auth.verifyCode({ email, ...own, knownBrowser });
+        }));
+
+      test("one network cannot spend an address's guess budget, and right codes spend none of it", () =>
+        withStore(async (store) => {
+          const h = harness(store, { limits: { failedGuesses: { codes: 6 } } });
+          const email = newEmail();
+          h.directory.add(email);
+          for (let time = 0; time < 8; time++) {
+            await signIn(h, email);
+            h.advance(20 * MINUTE);
+          }
+          const ip = newIpv4();
+          const asked = await askForCode(h, email);
+          const outcomes: string[] = [];
+          for (let time = 0; time < 3; time++)
+            outcomes.push(await wrongGuess(h, email, asked, { ip }));
+          expect(outcomes).toEqual(["invalid_code", "invalid_code", "rate_limited"]);
+          await signIn(h, email);
+        }));
+
+      test("wrong passwords have a budget over a day, which a reset by code opens again", () =>
+        withStore(async (store) => {
+          const h = harness(store, { limits: { failedGuesses: { passwords: 6 } } });
+          const { email, password } = await addWithPassword(h);
+          const enter = (given: string) =>
+            h.auth.signInWithPassword({ email, password: given, ip: newIpv4() });
+          for (let time = 0; time < 6; time++) {
+            expect((await refusal(enter("a wrong password"))).code).toBe("invalid_credentials");
+            h.advance(20 * MINUTE);
+          }
+          expect((await refusal(enter(password))).code).toBe("rate_limited");
+          const reset = await askForCode(h, email, { purpose: "password-reset" });
+          await h.auth.resetPassword({ email, ...reset, newPassword: "another long password" });
+          await enter("another long password");
+        }));
+
       test("a browser that signed in before goes ahead of a full hashing queue", () =>
         withStore(async (store) => {
           const fake = createFakeHasher();

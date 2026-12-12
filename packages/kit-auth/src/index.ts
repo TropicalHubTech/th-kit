@@ -21,6 +21,7 @@ export {
   type AuthDeclaration,
   type AuthLimits,
   type CodePolicy,
+  type GuessBudget,
   type PasswordMethod,
   type RequestLimit,
   type SessionPolicy,

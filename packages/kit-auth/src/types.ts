@@ -73,7 +73,13 @@ export interface CodeRecord {
   usedAt: Date | null;
 }
 
-export type AttemptAction = "sign-in-code" | "password-reset-code" | "password" | "second-step";
+export type AttemptAction =
+  | "sign-in-code"
+  | "password-reset-code"
+  | "password"
+  | "second-step"
+  | "code-guess"
+  | "password-guess";
 
 /** What a limit counts for one request. All three are keyed hashes. */
 export interface AttemptKeys {

@@ -80,6 +80,9 @@ export interface CodeRedemption {
   email: string;
   code: string;
   browserToken: string | null;
+  ip: string;
+  /** The `knownBrowser.token` of an earlier sign-in here: strangers' wrong codes do not use up its room. */
+  knownBrowser?: string | null | undefined;
 }
 
 export interface PasswordSignIn {
@@ -142,7 +145,23 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
   const hashPassword = (plain: string): Promise<string> => inGate(() => hasher.hash(plain), true);
   const codePattern = new RegExp(`^\\d{${codes.digits}}$`);
   const pending = new Set<Promise<void>>();
-  const longestWindowMs = Math.max(limits.codeRequests.windowMs, limits.passwordAttempts.windowMs);
+  const { failedGuesses } = limits;
+  const longestWindowMs = Math.max(
+    limits.codeRequests.windowMs,
+    limits.passwordAttempts.windowMs,
+    failedGuesses.windowMs,
+  );
+  // One network may spend only a third of an address's budget, so it takes several to shut a new browser out.
+  const guessLimit = (budget: number): RequestLimit => ({
+    windowMs: failedGuesses.windowMs,
+    maxPerEmailFromNetwork: Math.ceil(budget / 3),
+    maxPerNetwork: Number.MAX_SAFE_INTEGER,
+    maxPerSite: Number.MAX_SAFE_INTEGER,
+    maxPerEmailForRepeats: Math.ceil((budget * 2) / 3),
+    maxPerEmail: budget,
+  });
+  const codeGuessLimit = guessLimit(failedGuesses.codes);
+  const passwordGuessLimit = guessLimit(failedGuesses.passwords);
   let lastPurgeAt = 0;
   let decoy: Promise<string> | undefined;
 
@@ -347,12 +366,15 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       at,
     );
     if (!live) throw refused;
+    // Taken before the code is compared and given back when it was right, so only wrong codes use the budget up.
+    const guess = await takeAttempt("code-guess", codeGuessLimit, email, input.ip, input);
     if (!(await store.registerCodeAttempt(live.id, codes.maxAttempts, at))) throw refused;
     if (!safeEqualHex(codeHashOf(purpose, live.id, code), live.codeHash)) throw refused;
     if (live.accountId === null || !(await store.consumeCode(live.id, at))) throw refused;
     const account = await accounts.findById(live.accountId);
     // The code proves control of this address: it opens nothing once the address is no longer the account's.
     if (!account?.active || account.email !== email) throw refused;
+    await store.forgetAttempts(guess);
     return account;
   }
 
@@ -461,9 +483,11 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     const account = await accounts.findByEmail(email);
     const given = typeof input.password === "string" ? input.password : "";
     const isOwner = isKnownBrowser(input.knownBrowser, emailKeyOf(email));
+    const guess = await takeAttempt("password-guess", passwordGuessLimit, email, input.ip, input);
     const matches = await checkPassword(email, given, account?.active === true, isOwner);
     if (!account || !matches) throw new AuthError("invalid_credentials");
     await store.forgetAttempts(keys);
+    await store.forgetAttempts(guess);
     return account;
   }
 
@@ -578,10 +602,18 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       const keys = await takeAttempt("password", limits.passwordAttempts, account.email, input.ip, {
         isSignedIn: true,
       });
+      const guess = await takeAttempt(
+        "password-guess",
+        passwordGuessLimit,
+        account.email,
+        input.ip,
+        { isSignedIn: true },
+      );
       const current = typeof input.currentPassword === "string" ? input.currentPassword : "";
       if (!(await checkPassword(account.email, current, true, true)))
         throw new AuthError("invalid_credentials", { field: "currentPassword" });
       await store.forgetAttempts(keys);
+      await store.forgetAttempts(guess);
       const hash = await hashPassword(next);
       return withAccountLock(account.id, async (assertHeld) => {
         // Checked again here, where nothing can change between the check and the write: a reset or a sign out everywhere
@@ -610,6 +642,8 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       });
       // Whoever owns the address is not locked out by the tries made before.
       await store.forgetAttempts({ action: "password", emailKey: emailKeyOf(email) });
+      // Guesses at the old password say nothing about the new one.
+      await store.forgetAttempts({ action: "password-guess", emailKey: emailKeyOf(email) });
       return issued;
     },
 

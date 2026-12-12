@@ -29,7 +29,7 @@ export const AUTH_ERRORS: Record<AuthErrorCode, { status: number; message: strin
     status: 403,
     message: "Confirm with a code first: ask for a password reset code to set your password.",
   },
-  rate_limited: { status: 429, message: "Too many tries. Wait a few minutes and try again." },
+  rate_limited: { status: 429, message: "Too many tries. Wait a while and try again." },
   unauthenticated: { status: 401, message: "Sign in to continue." },
   origin_not_allowed: {
     status: 403,
