@@ -48,14 +48,18 @@ export interface AuthLimits {
   passwordAttempts: RequestLimit;
   /** Correct `verifyPassword` calls per account in one password window: each may start a second step of yours. */
   secondStepsPerAccount: number;
-  /** Code e-mails one address is sent in 24 hours, both purposes. A browser that signed in before has as much again. */
-  codesPerDay: number;
+  /**
+   * Code e-mails one address is sent in an hour, both purposes. A browser that signed in before has as much again. Each
+   * code brings one try of its own, so boot counts this in the chance of guessing one.
+   */
+  codesPerHour: number;
   failedGuesses: GuessBudget;
 }
 
 /**
- * Wrong codes and wrong passwords one address takes over a long window, across every code asked and every network. A browser
- * that signed in before has as much again for itself.
+ * Wrong codes and wrong passwords one address takes over a long window, across every code asked and every network. The
+ * first try of each mailed code is not counted here; `limits.codesPerHour` is what bounds those. A browser that signed
+ * in before has as much again for itself.
  */
 export interface GuessBudget {
   /** Default 24 hours. */
@@ -74,7 +78,7 @@ export interface PasswordMethod {
   check?: (password: string, context: { email: string }) => boolean;
   /** Default: `Bun.password` with argon2id. */
   hasher?: PasswordHasher;
-  /** Password hashing running at once in this process (default 4, 64 waiting, 5 seconds). */
+  /** Password hashing running at once in this process (default 4, 64 waiting of which 4 per site, 5 seconds). */
   hashing?: Partial<GatePolicy>;
 }
 
@@ -94,7 +98,7 @@ export interface AuthDeclaration {
     codeRequests?: Partial<RequestLimit>;
     passwordAttempts?: Partial<RequestLimit>;
     secondStepsPerAccount?: number;
-    codesPerDay?: number;
+    codesPerHour?: number;
     failedGuesses?: Partial<GuessBudget>;
   };
   /** Tests only: accept the fake hasher and the fake delivery. Refused whenever `NODE_ENV` is `production`. */
@@ -140,11 +144,11 @@ export const DEFAULT_LIMITS: AuthLimits = {
     maxPerEmail: 100,
   },
   secondStepsPerAccount: 10,
-  codesPerDay: 100,
+  codesPerHour: 5,
   failedGuesses: { windowMs: DAY, codes: 30, passwords: 100 },
 };
 
-/** The highest chance, over 30 days, that someone spending the whole budget guesses one account's code. */
+/** The highest chance, over 30 days, that someone trying as much as is allowed guesses one account's code. */
 const MAX_CODE_GUESS_CHANCE = 0.001;
 
 export const DEFAULT_MIN_PASSWORD_LENGTH = 10;
@@ -152,6 +156,7 @@ export const DEFAULT_MIN_PASSWORD_LENGTH = 10;
 export const DEFAULT_HASHING_POLICY: GatePolicy = {
   concurrency: 4,
   maxWaiting: 64,
+  maxPerSite: 4,
   maxWaitMs: 5 * SECOND,
 };
 
@@ -180,11 +185,13 @@ function readGuessBudget(given: Partial<GuessBudget> | undefined): GuessBudget {
   return budget;
 }
 
-function checkGuessChance(digits: number, budget: GuessBudget): void {
-  const guesses = budget.codes * Math.ceil((30 * DAY) / budget.windowMs);
-  if (guesses / 10 ** digits > MAX_CODE_GUESS_CHANCE)
+function checkGuessChance(digits: number, budget: GuessBudget, codesPerHour: number): void {
+  const budgeted = budget.codes * Math.ceil((30 * DAY) / budget.windowMs);
+  // A code's first try is outside the budget, so every code that may be mailed adds one.
+  const firstTries = codesPerHour * 24 * 30;
+  if ((budgeted + firstTries) / 10 ** digits > MAX_CODE_GUESS_CHANCE)
     fail(
-      `${guesses} wrong codes in 30 days against ${digits} digits is more than 1 chance in 1,000 of guessing one; raise codes.digits or lower limits.failedGuesses.codes (or lengthen its windowMs).`,
+      `${budgeted + firstTries} wrong codes in 30 days (${firstTries} first tries of mailed codes, ${budgeted} from the budget) against ${digits} digits is more than 1 chance in 1,000 of guessing one; raise codes.digits, or lower limits.codesPerHour or limits.failedGuesses.codes.`,
     );
 }
 
@@ -341,19 +348,20 @@ export function readDeclaration(declaration: AuthDeclaration) {
       1,
       10_000,
     ),
-    codesPerDay: integer(
-      "limits.codesPerDay",
-      declaration.limits?.codesPerDay ?? DEFAULT_LIMITS.codesPerDay,
-      3,
+    codesPerHour: integer(
+      "limits.codesPerHour",
+      declaration.limits?.codesPerHour ?? DEFAULT_LIMITS.codesPerHour,
+      1,
       100_000,
     ),
     failedGuesses: readGuessBudget(declaration.limits?.failedGuesses),
   };
-  checkGuessChance(codes.digits, limits.failedGuesses);
+  checkGuessChance(codes.digits, limits.failedGuesses, limits.codesPerHour);
 
   const hashing = { ...DEFAULT_HASHING_POLICY, ...password?.hashing };
   integer("methods.password.hashing.concurrency", hashing.concurrency, 1, 64);
   integer("methods.password.hashing.maxWaiting", hashing.maxWaiting, 0, 10_000);
+  integer("methods.password.hashing.maxPerSite", hashing.maxPerSite, 1, 10_000);
   integer("methods.password.hashing.maxWaitMs", hashing.maxWaitMs, 1, MINUTE);
 
   return {

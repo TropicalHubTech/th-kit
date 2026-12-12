@@ -81,9 +81,9 @@ export function createMemoryAuthStore(): AuthStore {
     async registerCodeAttempt(id, maxAttempts, now) {
       const code = codes.get(id);
       if (!code || code.usedAt || code.expiresAt <= now || code.attempts >= maxAttempts)
-        return false;
+        return null;
       code.attempts += 1;
-      return true;
+      return code.attempts;
     },
     async consumeCode(id, now) {
       const code = codes.get(id);

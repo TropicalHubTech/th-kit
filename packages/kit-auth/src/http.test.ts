@@ -228,19 +228,24 @@ describe("auth routes", () => {
       const { browserToken } = await app.auth.requestCode(request);
       await app.auth.settled();
       const code = app.delivery.codeFor(EMAIL) === "00000000" ? "11111111" : "00000000";
-      await app.auth.verifyCode({ email: EMAIL, code, browserToken, ip }).catch(() => {});
+      for (let attempt = 0; attempt < 2; attempt++)
+        await app.auth.verifyCode({ email: EMAIL, code, browserToken, ip }).catch(() => {});
     }
+    // A mistyped first try, then the right code: the second try is the one the budget judges.
     const redeem = async (ask: string, redeemAt: string, extra: object, cookie: string) => {
       const asked = await app.post(ask, { email: EMAIL }, { cookie });
       await app.auth.settled();
+      const mistyped = app.delivery.codeFor(EMAIL) === "00000000" ? "11111111" : "00000000";
+      const headers = { cookie: `${pairOf(asked)}; ${cookie}` };
+      await app.post(redeemAt, { email: EMAIL, code: mistyped, ...extra }, headers);
       return app.post(
         redeemAt,
         { email: EMAIL, code: app.delivery.codeFor(EMAIL), ...extra },
-        { cookie: `${pairOf(asked)}; ${cookie}` },
+        headers,
       );
     };
     const newPassword = { newPassword: "a long first password" };
-    expect((await redeem("/code", "/code/verify", {}, "")).status).toBe(429);
+    expect((await redeem("/code", "/code/verify", {}, "")).status).toBe(401);
     expect((await redeem("/code", "/code/verify", {}, known)).status).toBe(200);
     expect(
       (await redeem("/password/reset/code", "/password/reset", newPassword, known)).status,

@@ -138,8 +138,11 @@ export interface AuthStore {
     query: Pick<CodeRecord, "purpose" | "emailKey" | "browserHash">,
     now: Date,
   ): Promise<CodeRecord | null>;
-  /** Counts one try against a live code. False when the code is not live or already used up its tries. */
-  registerCodeAttempt(id: string, maxAttempts: number, now: Date): Promise<boolean>;
+  /**
+   * Counts one try against a live code and answers its number, from 1, so that only one caller is the first. Null when the
+   * code is not live or already used up its tries.
+   */
+  registerCodeAttempt(id: string, maxAttempts: number, now: Date): Promise<number | null>;
   /** Spends the code. True for exactly one caller. */
   consumeCode(id: string, now: Date): Promise<boolean>;
 

@@ -116,9 +116,9 @@ export function createPostgresAuthStore(sql: SQL): AuthStore {
         sql,
         (tx) => tx`UPDATE kit_auth_codes SET attempts = attempts + 1
           WHERE id = ${id} AND used_at IS NULL AND expires_at > ${now} AND attempts < ${maxAttempts}
-          RETURNING id`,
+          RETURNING attempts`,
       );
-      return rows.length > 0;
+      return rows[0] ? Number(rows[0].attempts) : null;
     },
     async consumeCode(id, now) {
       const rows = await readCommitted<Row[]>(

@@ -32,15 +32,10 @@ describe("declaration", () => {
       [{ sessions: { idleMs: 60_000_000, absoluteMs: 60_000 } }, "sessions.absoluteMs"],
       [{ limits: { codeRequests: { maxPerEmailFromNetwork: 50 } } }, "lock an address out"],
       [{ limits: { ipv6NetworkPrefix: 128 } }, "limits.ipv6NetworkPrefix"],
-      // 3,000 wrong guesses a month against a million codes is a takeover waiting to happen.
-      [
-        { codes: { digits: 6 }, limits: { failedGuesses: { codes: 100 } } },
-        "raise codes.digits or lower limits.failedGuesses.codes",
-      ],
-      [
-        { codes: { digits: 6 }, limits: { failedGuesses: { codes: 10, windowMs: 3_600_000 } } },
-        "raise codes.digits or lower limits.failedGuesses.codes",
-      ],
+      // Every code mailed brings one try of its own: the mail ceiling is part of the odds, with the budget.
+      [{ codes: { digits: 6 } }, "raise codes.digits"],
+      [{ codes: { digits: 7 }, limits: { codesPerHour: 20 } }, "lower limits.codesPerHour"],
+      [{ codes: { digits: 7 }, limits: { failedGuesses: { codes: 300 } } }, "raise codes.digits"],
       // Seconds written where milliseconds are expected would all but remove the limit.
       [{ limits: { codeRequests: { windowMs: 900 } } }, "limits.codeRequests.windowMs"],
       // A typo must not silently leave a default in place.
@@ -56,7 +51,7 @@ describe("declaration", () => {
     ];
     for (const [overrides, fix] of refused)
       expect(() => defineAuth(declaration(overrides))).toThrow(fix);
-    expect(() => defineAuth(declaration({ codes: { digits: 6 } }))).not.toThrow();
+    expect(() => defineAuth(declaration({ codes: { digits: 7 } }))).not.toThrow();
   });
 
   test("a filler secret is refused, and random ones from the usual commands are not", () => {
