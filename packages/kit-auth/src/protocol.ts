@@ -39,7 +39,6 @@ export const AUTH_ERRORS: Record<AuthErrorCode, { status: number; message: strin
   unavailable: { status: 500, message: "Something went wrong on our side. Try again shortly." },
 };
 
-/** What a one-time code unlocks. A code of one purpose is never accepted for the other. */
 /**
  * The one form an address takes here: trimmed, Unicode NFC, lower case. An account is only the one asked for when its
  * address has this exact form, so a directory that also ignores accents (or anything else) never answers for a variant.
@@ -48,6 +47,7 @@ export const AUTH_ERRORS: Record<AuthErrorCode, { status: number; message: strin
 export const normalizeEmail = (email: string): string =>
   email.trim().normalize("NFC").toLowerCase();
 
+/** What a one-time code unlocks. A code of one purpose is never accepted for the other. */
 export type CodePurpose = "sign-in" | "password-reset";
 
 export interface AccountView {
