@@ -334,6 +334,7 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       emailKey,
       browserHash: hashToken(browserToken),
       accountId: recipient?.id ?? null,
+      accountEpoch: recipient?.epoch ?? null,
       codeHash: codeHashOf(purpose, codeId, code),
       attempts: 0,
       createdAt: at,
@@ -378,6 +379,8 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     const account = await accounts.findById(live.accountId);
     // The code proves control of this address: it opens nothing once the address is no longer the account's.
     if (!account?.active || !isAddressOf(account, email)) throw refused;
+    // Asked before a reset or a sign out everywhere: whoever holds that code was meant to be shut out.
+    if (account.epoch !== live.accountEpoch) throw refused;
     await store.forgetAttempts(guess);
     return account;
   }

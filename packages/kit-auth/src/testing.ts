@@ -240,6 +240,7 @@ function codeRecord(overrides: Partial<CodeRecord> = {}): CodeRecord {
     emailKey: newKey(),
     browserHash: newKey(),
     accountId: null,
+    accountEpoch: null,
     codeHash: "00",
     attempts: 0,
     createdAt,
@@ -681,6 +682,31 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
             expect(asUnknown).toEqual(asKnown);
             expect(asKnown.code).toBe("invalid_code");
           }
+        }));
+
+      // A code already in a mailbox must not outlive taking the account back.
+      test("a code asked before the password was reset or every session was ended opens nothing", () =>
+        withAuth(async (h) => {
+          const { email, password, account } = await addWithPassword(h);
+          const takeBack = [
+            () => h.auth.endAllSessions(account.id),
+            async () => {
+              const reset = await askForCode(h, email, { purpose: "password-reset" });
+              await h.auth.resetPassword({ email, ...reset, newPassword: `${password} again` });
+            },
+          ];
+          for (const act of takeBack) {
+            const signInCode = await askForCode(h, email);
+            const resetCode = await askForCode(h, email, { purpose: "password-reset" });
+            // The reset below asks for a code of its own, from another browser.
+            await act();
+            const enter = h.auth.verifyCode({ email, ...signInCode });
+            expect((await refusal(enter)).code).toBe("invalid_code");
+            const newPassword = "the password of whoever held the code";
+            const change = h.auth.resetPassword({ email, ...resetCode, newPassword });
+            expect((await refusal(change)).code).toBe("invalid_code");
+          }
+          await h.auth.verifyCode({ email, ...(await askForCode(h, email)) });
         }));
 
       test("a code works once and is dead after it expires, even with the right digits", () =>

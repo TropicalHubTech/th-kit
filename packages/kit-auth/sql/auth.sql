@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS kit_auth_codes (
   email_key text NOT NULL,
   browser_hash text NOT NULL,
   account_id text,
+  account_epoch integer,
   code_hash text NOT NULL,
   attempts integer NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL,

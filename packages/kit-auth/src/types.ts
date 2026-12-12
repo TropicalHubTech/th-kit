@@ -65,6 +65,8 @@ export interface CodeRecord {
   browserHash: string;
   /** Null when no active account has the address: the row exists so both cases do the same work. */
   accountId: string | null;
+  /** The account's epoch when the code was asked: ending its sessions since then voids the code. */
+  accountEpoch: number | null;
   /** Keyed hash of the code (never the code). */
   codeHash: string;
   attempts: number;

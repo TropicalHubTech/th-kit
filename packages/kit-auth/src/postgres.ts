@@ -15,6 +15,7 @@ const toCode = (row: Row): CodeRecord => ({
   emailKey: row.email_key as string,
   browserHash: row.browser_hash as string,
   accountId: (row.account_id as string | null) ?? null,
+  accountEpoch: row.account_epoch === null ? null : Number(row.account_epoch),
   codeHash: row.code_hash as string,
   attempts: Number(row.attempts),
   createdAt: date(row.created_at),
@@ -98,8 +99,8 @@ export function createPostgresAuthStore(sql: SQL): AuthStore {
         await tx`UPDATE kit_auth_codes SET used_at = ${record.createdAt}
           WHERE email_key = ${record.emailKey} AND browser_hash = ${record.browserHash}
             AND purpose = ${record.purpose} AND used_at IS NULL`;
-        await tx`INSERT INTO kit_auth_codes (id, purpose, email_key, browser_hash, account_id, code_hash, attempts, created_at, expires_at, used_at)
-          VALUES (${record.id}, ${record.purpose}, ${record.emailKey}, ${record.browserHash}, ${record.accountId},
+        await tx`INSERT INTO kit_auth_codes (id, purpose, email_key, browser_hash, account_id, account_epoch, code_hash, attempts, created_at, expires_at, used_at)
+          VALUES (${record.id}, ${record.purpose}, ${record.emailKey}, ${record.browserHash}, ${record.accountId}, ${record.accountEpoch},
             ${record.codeHash}, ${record.attempts}, ${record.createdAt}, ${record.expiresAt}, ${record.usedAt})`;
       });
     },
