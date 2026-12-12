@@ -106,7 +106,7 @@ export function createWorkflowQueue(options: WorkflowQueueOptions): WorkflowQueu
   ): Promise<EnqueueResult | null> => {
     const { state } = await engine.getView(runId);
     if (state.status !== "running") return null;
-    // One step of a run executes at a time across every worker; one waiting job covers every change made before it starts.
+    // While a job holds its lease no other step of the run starts; one waiting job covers every change made before it starts.
     return enqueue(
       store,
       stepJob,

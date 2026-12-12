@@ -69,6 +69,7 @@ export function applyEvent<Input>(
       stageStartSeq: 0,
       startedStages: {},
       actionInFlight: null,
+      heldRewind: null,
       actionCompletedSeq: {},
       signalKeys: {},
       lastSeq: 1,
@@ -112,7 +113,10 @@ export function applyEvent<Input>(
       requireCurrent(event.stage);
       const kind = workflow.stage(event.stage).kind;
       next.startedStages = { ...state.startedStages, [event.stage]: event.seq };
-      next.actionInFlight = kind === "action" ? event.stage : null;
+      next.actionInFlight =
+        kind === "action"
+          ? { stage: event.stage, overlapped: state.actionInFlight?.stage === event.stage }
+          : null;
       if (kind === "gate" || kind === "terminal")
         throw new InvariantError(`Stage "${event.stage}" is not executable.`);
       requireApproval(event.stage);
@@ -146,7 +150,7 @@ export function applyEvent<Input>(
     case "stage_failed":
       requireRunning();
       requireCurrent(event.stage);
-      next.actionInFlight = null;
+      if (!state.actionInFlight?.overlapped) next.actionInFlight = null;
       next.lastViolations = event.violations;
       next.history = {
         ...state.history,
@@ -160,7 +164,7 @@ export function applyEvent<Input>(
           },
         ],
       };
-      return next;
+      return appliesHeldRewind(state, event.stage) ? applyHeldRewind(workflow, next) : next;
 
     case "action_executed": {
       if (event.isLate) requireStarted(event.stage);
@@ -169,7 +173,6 @@ export function applyEvent<Input>(
         requireCurrent(event.stage);
         requireApproval(event.stage);
       }
-      if (state.actionInFlight === event.stage) next.actionInFlight = null;
       const declared = workflow.stage(event.stage);
       // A result stands for the stage only under the execution it was performed for (a late one may belong to a revoked approval),
       // and the first one wins: whatever else happened is in the log.
@@ -183,8 +186,14 @@ export function applyEvent<Input>(
         standing &&
         state.actionResults[event.stage] === undefined &&
         (!event.isLate || state.outputs[event.stage] === undefined)
-      )
+      ) {
         next.actionResults = { ...state.actionResults, [event.stage]: event.result };
+        // It ran: a signal that wanted it undone stays in the log only.
+        if (state.actionInFlight?.stage === event.stage) {
+          next.actionInFlight = null;
+          next.heldRewind = null;
+        }
+      }
       return next;
     }
 
@@ -207,6 +216,8 @@ export function applyEvent<Input>(
       if (declared.kind === "agent")
         next.context = state.context.filter((entry) => entry.seq > state.stageStartSeq);
       next.actionInFlight = null;
+      next.heldRewind = null;
+      next.heldRewind = null;
       if (declared.kind === "action")
         next.actionCompletedSeq = { ...state.actionCompletedSeq, [event.stage]: event.seq };
       next.currentStage = upcoming;
@@ -336,6 +347,8 @@ export function applyEvent<Input>(
       next.status = "running";
       next.intervention = null;
       next.pause = null;
+      // A person decided to go on: the signal no longer stops the retry.
+      next.heldRewind = null;
       next.budgetBonusUsdMicros = state.budgetBonusUsdMicros + (event.extraBudgetUsdMicros ?? 0);
       next.attempts = { ...state.attempts, [state.currentStage]: 0 };
       return next;
@@ -353,6 +366,8 @@ export function applyEvent<Input>(
           `The run is on version "${state.version ?? "none"}", not "${event.from ?? "none"}". Read its state again before changing the version.`,
         );
       next.version = event.to;
+      // What the person was looking at changed: a decision naming the old opening is refused.
+      if (state.pendingGate) next.pendingGate = { ...state.pendingGate, seq: event.seq };
       next.input = { ...(state.input as object), ...event.inputPatch } as Input;
       return next;
     }
@@ -455,13 +470,43 @@ function applyEffect<Input>(
   const current = workflow.indexOf(state.currentStage);
   if ("reopen" in effect) {
     const target = workflow.indexOf(effect.reopen);
-    return target <= current && canRewind(workflow, state, target, current)
-      ? rewind(workflow, state, target, current)
-      : state;
+    return target <= current ? goBack(workflow, state, target) : state;
   }
   const gate = workflow.indexOf(effect.invalidate);
   if (gate > current || !state.approvals[effect.invalidate]) return state;
-  return canRewind(workflow, state, gate, current) ? rewind(workflow, state, gate, current) : state;
+  return goBack(workflow, state, gate);
+}
+
+/** Goes back to `target`, unless an action on the way ran; while the current one might be running, only remembers where to. */
+function goBack<Input>(
+  workflow: Workflow<Input>,
+  state: WorkflowState<Input>,
+  target: number,
+): WorkflowState<Input> {
+  const current = workflow.indexOf(state.currentStage);
+  if (!canRewind(workflow, state, target, current)) return state;
+  if (state.actionInFlight?.stage !== state.currentStage)
+    return rewind(workflow, state, target, current);
+  const held = state.heldRewind === null ? target : workflow.indexOf(state.heldRewind);
+  return { ...state, heldRewind: workflow.stages[Math.min(held, target)]?.name as string };
+}
+
+/** A failure of the only attempt there was proves the action did not run: what a signal asked for applies now. */
+export function appliesHeldRewind(state: WorkflowState<any>, stage: string): boolean {
+  return (
+    state.heldRewind !== null &&
+    !state.actionInFlight?.overlapped &&
+    state.actionResults[stage] === undefined
+  );
+}
+
+function applyHeldRewind<Input>(
+  workflow: Workflow<Input>,
+  state: WorkflowState<Input>,
+): WorkflowState<Input> {
+  const target = workflow.indexOf(state.heldRewind as string);
+  const current = workflow.indexOf(state.currentStage);
+  return { ...rewind(workflow, state, target, current), heldRewind: null };
 }
 
 /**
@@ -479,9 +524,7 @@ export function actionIdempotencyKey(
   return `${state.workflow}:${state.runId}:${stage}:${execution}`;
 }
 
-/**
- * False when an action in the range ran or may be running: its effect cannot be undone, so the run is not sent back over it.
- */
+/** False when an action in the range ran: its effect cannot be undone, so the run is not sent back over it. */
 function canRewind<Input>(
   workflow: Workflow<Input>,
   state: WorkflowState<Input>,
@@ -493,9 +536,7 @@ function canRewind<Input>(
     .some(
       (stage) =>
         stage.kind === "action" &&
-        (state.outputs[stage.name] !== undefined ||
-          state.actionResults[stage.name] !== undefined ||
-          state.actionInFlight === stage.name),
+        (state.outputs[stage.name] !== undefined || state.actionResults[stage.name] !== undefined),
     );
 }
 

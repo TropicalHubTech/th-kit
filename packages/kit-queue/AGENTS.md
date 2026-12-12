@@ -65,7 +65,7 @@ const worker = createWorker({
 await worker.start(); // SIGTERM: await worker.stop() (drains, then releases what is left)
 ```
 
-Migration: `sql/queue.sql` (idempotent; run it again after upgrading: 0.3 adds the `concurrency_key` column, its indexes and the dedupe function). A registry with a duplicate `kind`, a drained queue with no job, `heartbeatMs` greater than half the lease, an invalid cron or an unknown time zone all fail at startup with a message telling you the fix.
+Migration: `sql/queue.sql` (idempotent; run it again after upgrading: 0.3 adds the `concurrency_key` column, its indexes and the dedupe function; replace every worker before any producer enqueues with a key, because a 0.2 worker cannot claim past a keyed collision). A registry with a duplicate `kind`, a drained queue with no job, `heartbeatMs` greater than half the lease, an invalid cron or an unknown time zone all fail at startup with a message telling you the fix.
 
 ## One at a time per key
 

@@ -25,7 +25,7 @@ import {
   UnknownSignalError,
   WorkflowDeclarationError,
 } from "./errors.ts";
-import { actionIdempotencyKey, applyEvent, reduceEvents } from "./reducer.ts";
+import { actionIdempotencyKey, appliesHeldRewind, applyEvent, reduceEvents } from "./reducer.ts";
 import { appendValidated } from "./store.ts";
 import {
   parseWith,
@@ -69,7 +69,7 @@ export interface WorkflowEngine<Input = unknown> {
    * A human decision at the open gate. Validated, appended, then the run continues. Pass `requestSeq` (`state.pendingGate.seq`, the
    * opening the person saw): if the gate was reopened since, with other content, it throws `GateNotOpenError` and writes nothing.
    * Always pass it from a UI or an API. Writes by others that leave the same question open (an owner, an attached signal) are
-   * absorbed; after a version change it throws `ConcurrencyError`, so the person looks again.
+   * absorbed; a version change counts as a new opening, so the person looks again.
    */
   decide(
     runId: string,
@@ -88,7 +88,10 @@ export interface WorkflowEngine<Input = unknown> {
     decision: Decision,
     options?: { requestSeq?: number },
   ): Promise<WorkflowState<Input>>;
-  /** Continues a paused, stuck or interrupted run. State comes only from the log. */
+  /**
+   * Continues a paused, stuck or interrupted run. State comes only from the log. After `signal_held` the action runs with the same
+   * idempotency key and the held signal no longer rewinds: check the external system first.
+   */
   resume(
     runId: string,
     input: { by: string; extraBudgetUsdMicros?: number },
@@ -363,13 +366,21 @@ export function createWorkflowEngine<Input = unknown>(
           violations: failure.violations ?? [],
         },
       ];
-      if (running.attempt >= policyOf(fresh).maxStageAttempts || failure.forceIntervention)
+      const goesBack = appliesHeldRewind(fresh, running.stage);
+      const exhausted = running.attempt >= policyOf(fresh).maxStageAttempts;
+      if (!goesBack && (exhausted || failure.forceIntervention))
         payloads.push({
           type: "intervention_requested",
           stage: running.stage,
           reason: `Stage "${running.stage}" failed: ${failure.reason}`,
           cause:
-            failure.cause ?? (failure.forceIntervention ? "precheck_failed" : "retries_exhausted"),
+            failure.cause ??
+            // Whoever resumes must know that a signal is waiting on this action.
+            (fresh.heldRewind !== null
+              ? "signal_held"
+              : failure.forceIntervention
+                ? "precheck_failed"
+                : "retries_exhausted"),
         });
       return payloads;
     });
@@ -658,6 +669,16 @@ export function createWorkflowEngine<Input = unknown>(
       throw new InvariantError(
         `Stage "${spec.name}" cannot run now (current stage: "${initial.currentStage}", status: ${initial.status}).`,
       );
+    // A signal asked to go back while an earlier attempt's outcome was unknown: performing again is a person's call.
+    if (initial.heldRewind && !initial.actionResults[spec.name])
+      return commitBeforeEffect(initial, [
+        {
+          type: "intervention_requested",
+          stage: spec.name,
+          reason: `A signal asked to go back while "${spec.name}" might have run. Check the external system, then resume to run it with the same idempotency key.`,
+          cause: "signal_held",
+        },
+      ]);
     const started = await begin(initial, spec.name);
     if (!started) return null;
     const { state, running } = started;
@@ -877,8 +898,6 @@ export function createWorkflowEngine<Input = unknown>(
             current = await commit(state, runId, payloads);
           } catch (error) {
             if (!(error instanceof ConcurrencyError) || attempt >= CONFLICT_ATTEMPTS) throw error;
-            // The rules changed under the person deciding: they look again.
-            if ((await load(runId)).version !== state.version) throw error;
             continue;
           }
           return continueUnlocked(runId, current);

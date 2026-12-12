@@ -160,7 +160,7 @@ await enqueue(
 
 A payload that does not pass the schema never reaches the table.
 
-**One at a time.** Jobs that share a `concurrencyKey` never run together, whatever the number of workers: the others wait. Add `dedupe: "queued"` when the handler reads the latest state (one waiting job covers every change made before it starts), or `dedupe: "active"` to add nothing while one waits or runs. A dead worker's job holds its key until the lease sweep. Keep few jobs waiting per key: a claim walks past the blocked ones. Upgrading from 0.2: run `sql/queue.sql` again (it adds the column and indexes) before the new code claims.
+**One at a time.** Jobs that share a `concurrencyKey` never run together, whatever the number of workers: the others wait. Add `dedupe: "queued"` when the handler reads the latest state (one waiting job covers every change made before it starts), or `dedupe: "active"` to add nothing while one waits or runs. A dead worker's job holds its key until the lease sweep. Keep few jobs waiting per key: a claim walks past the blocked ones. Upgrading from 0.2: run `sql/queue.sql` again (it adds the column and indexes), then replace every worker, and only then enqueue with a `concurrencyKey`: a 0.2 worker cannot claim anything while two jobs of one key collide.
 
 **Transactional enqueue.** The job exists exactly when your change committed:
 

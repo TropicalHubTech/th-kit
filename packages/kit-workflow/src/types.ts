@@ -49,6 +49,8 @@ export type InterventionCause =
   | "retries_exhausted"
   | "blocked_external"
   | "rework_limit"
+  /** A signal asked to go back while the action might have run: a person checks and resumes. */
+  | "signal_held"
   | "precheck_failed"
   | "request_failed"
   | "duplicate_call";
@@ -236,8 +238,16 @@ export interface WorkflowState<Input = unknown> {
   stageStartSeq: number;
   /** Seq of the latest `stage_started` of each stage that ever started (kept through reworks). */
   startedStages: Record<string, number>;
-  /** The action stage whose `perform` may be under way: started, with no result and no failure yet. No signal goes back over it. */
-  actionInFlight: string | null;
+  /**
+   * The action stage whose `perform` may be under way: started, with no result and no failure yet. `overlapped` when an attempt
+   * started before the earlier one reported: then no failure clears it. No signal goes back over it.
+   */
+  actionInFlight: { stage: string; overlapped: boolean } | null;
+  /**
+   * The stage a signal asked to go back to while the action might have been running. It applies when the attempt fails, is dropped
+   * when the result is logged, and otherwise stops the retry for a person.
+   */
+  heldRewind: string | null;
   /** Seq of the latest `stage_completed` of each action stage: a later run of it is a new execution with a new key. */
   actionCompletedSeq: Record<string, number>;
   /** Deduplication keys of every signal seen, by `name:key`. */

@@ -149,7 +149,9 @@ export function createPostgresStore(db: SqlRunner, options: PostgresStoreOptions
           return rows.map(toRecord).sort((a, b) => Number(a.id) - Number(b.id));
         } catch (error) {
           // A job of the same key was claimed in between (the unique index refused the whole statement): pick again.
-          if ((error as { errno?: unknown }).errno !== "23505") throw error;
+          // Bun.sql keeps the SQLSTATE in `errno`, other clients in `code`.
+          const { errno, code } = error as { errno?: unknown; code?: unknown };
+          if (errno !== "23505" && code !== "23505") throw error;
           if (attempt >= CLAIM_ATTEMPTS) return [];
         }
       }

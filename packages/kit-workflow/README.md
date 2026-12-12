@@ -288,7 +288,7 @@ const { state, duplicate } = await engine.signal("r1", {
 | `{ reopen: "stage" }`    | Goes back to an earlier agent or check stage, clears the outputs from there and revokes the gates in between.    |
 | `{ invalidate: "gate" }` | Revokes that gate's approval; the run returns to the gate and needs a fresh decision.                            |
 
-A signal never advances the run, never skips a stage and never goes back over an action that ran or is running (it stays in the log). After `done` or `discarded` it is only recorded. A `reopen` during a model call keeps that call's cost and drops its answer.
+A signal never advances the run, never skips a stage and never goes back over an action that ran (it stays in the log). While an action is running, a `reopen` or `invalidate` is held: it applies if the attempt fails, before any retry, and is dropped if the result is logged. If an earlier attempt never reported (dead worker, lost lease), the run stops in `needs_intervention` with cause `signal_held` for a person to check the external system; `resume` runs the action with the same idempotency key. After `done` or `discarded` a signal is only recorded. A `reopen` during a model call keeps that call's cost and drops its answer.
 
 ## 👤 Owner and pinned versions
 
@@ -341,7 +341,9 @@ await workflows.decide("r1", "review", { decision: "approve", decidedBy: "editor
 await workflows.deliverSignal("r1", { name: "customer_replied", key: "mail-123", payload: {} });
 ```
 
-Step jobs default to `attempts: 1`, because a step may pay for a model call and a repeat would be paid twice. A run whose job died comes back with `workflows.resume`. Only one step of a run executes at a time, across every worker: `resume`, signals and a reconciliation kick (`workflows.kick(runId, { fresh: true })`) never start a second one.
+Step jobs default to `attempts: 1`, because a step may pay for a model call and a repeat would be paid twice. A run whose job died comes back with `workflows.resume`. While a step's job holds its lease, no other step of that run starts on any worker: `resume`, signals and a reconciliation kick (`workflows.kick(runId, { fresh: true })`) wait or add nothing. A job that outlives `timeoutMs` or loses its lease may overlap with the next one, so keep `timeoutMs` above the longest step and rely on the idempotency key.
+
+**Upgrading.** Apply kit-queue's `sql/queue.sql`, then replace every worker, then the processes that enqueue: a 0.2 worker cannot claim anything while two jobs of one key collide. Do not run two engine versions over the same log, and do not roll back once a late record (`isLate`) was written: older reducers refuse it.
 
 ## 🔁 Concurrent writers and delivery
 
@@ -383,7 +385,7 @@ Errors tell you the fix and carry a stable `code` (`approval_required`, `gate_no
 
 ## 📏 Size
 
-The core is **12.4 KB gzip**, `/postgres` adds **1.0 KB** and `/queue` **1.0 KB** (measured with `bun run size` in the repository, which fails CI past a budget). Sibling kit packages are external to those numbers.
+The core is **12.7 KB gzip**, `/postgres` adds **1.0 KB** and `/queue` **1.0 KB** (measured with `bun run size` in the repository, which fails CI past a budget). Sibling kit packages are external to those numbers.
 
 ## 🤝 Pairs well with
 
