@@ -18,7 +18,7 @@ const HOUR = 3_600_000;
 const DAY = 24 * 60 * MINUTE;
 
 export interface CodePolicy {
-  /** Digits of a code (6 to 12, default 8). */
+  /** Digits of a code (7 to 12, default 8). */
   digits: number;
   /** Default 10 minutes. */
   validForMs: number;
@@ -189,9 +189,11 @@ function checkGuessChance(digits: number, budget: GuessBudget, codesPerHour: num
   const budgeted = budget.codes * Math.ceil((30 * DAY) / budget.windowMs);
   // A code's first try is outside the budget, so every code that may be mailed adds one.
   const firstTries = codesPerHour * 24 * 30;
-  if ((budgeted + firstTries) / 10 ** digits > MAX_CODE_GUESS_CHANCE)
+  // Doubled: a known browser has as much again of both, and its proof outlives sign-out and `endAllSessions`.
+  const guesses = 2 * (budgeted + firstTries);
+  if (guesses / 10 ** digits > MAX_CODE_GUESS_CHANCE)
     fail(
-      `${budgeted + firstTries} wrong codes in 30 days (${firstTries} first tries of mailed codes, ${budgeted} from the budget) against ${digits} digits is more than 1 chance in 1,000 of guessing one; raise codes.digits, or lower limits.codesPerHour or limits.failedGuesses.codes.`,
+      `${guesses} wrong codes in 30 days (${firstTries} first tries of mailed codes and ${budgeted} from the budget, both twice for a former session holder whose browser proof lives on) against ${digits} digits is more than 1 chance in 1,000 of guessing one; raise codes.digits, or lower limits.codesPerHour or limits.failedGuesses.codes.`,
     );
 }
 
@@ -313,7 +315,7 @@ export function readDeclaration(declaration: AuthDeclaration) {
 
   assertKeys("codes", declaration.codes ?? {}, Object.keys(DEFAULT_CODE_POLICY));
   const codes = { ...DEFAULT_CODE_POLICY, ...declaration.codes };
-  integer("codes.digits", codes.digits, 6, 12);
+  integer("codes.digits", codes.digits, 7, 12);
   integer("codes.maxAttempts", codes.maxAttempts, 1, 10);
   integer("codes.validForMs", codes.validForMs, MINUTE, 60 * MINUTE);
 
