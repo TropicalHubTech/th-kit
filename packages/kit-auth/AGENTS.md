@@ -125,7 +125,7 @@ The fakes never go to a deployed environment: `defineAuth` takes the fake hasher
 - `function clientAddress(input:`: The visitor's address.
 - `interface CodeDelivery`: One code to hand to the person.
 - `interface CodePolicy`
-- `type CodePurpose`: What a one-time code unlocks.
+- `type CodePurpose`
 - `interface CodeRecord`
 - `interface CodeRedemption`
 - `interface CodeRequest`
@@ -135,6 +135,7 @@ The fakes never go to a deployed environment: `defineAuth` takes the fake hasher
 - `function createMemoryAccounts(): MemoryAccounts`: A fake account directory and password storage, for tests and local development.
 - `function createMemoryAuthStore(): AuthStore`
 - `const DEFAULT_CODE_POLICY: CodePolicy`
+- `const DEFAULT_HASHING_POLICY: GatePolicy`
 - `const DEFAULT_LIMITS: AuthLimits`
 - `const DEFAULT_MIN_PASSWORD_LENGTH`
 - `const DEFAULT_SESSION_POLICY: SessionPolicy`
@@ -142,11 +143,14 @@ The fakes never go to a deployed environment: `defineAuth` takes the fake hasher
 - `interface ErrorView`
 - `interface FakeDelivery`
 - `interface FakeHasher extends PasswordHasher`
+- `interface GatePolicy`
+- `interface GuessBudget`: Wrong codes and wrong passwords one address takes over a long window, across every code asked and every network.
 - `interface IssuedSession`
 - `const isWithinQuota`: Whether one more request fits: the one decision every store shares.
 - `interface KnownBrowser`: Signed proof that a browser signed in to an address.
 - `interface MemoryAccounts`
 - `interface MethodsView`
+- `const normalizeEmail`: The one form an address takes here: trimmed, Unicode NFC, lower case.
 - `interface PasswordChange`
 - `interface PasswordHasher`
 - `interface PasswordMethod`
@@ -169,6 +173,7 @@ The fakes never go to a deployed environment: `defineAuth` takes the fake hasher
 - `interface AuthRoutesOptions`
 - `function createAuthRoutes(auth: Auth, options: AuthRoutesOptions): AuthRoutes`
 - `interface PeerSource`: What a handler needs from the Bun server: the address of the connection.
+- `interface Visit`: What `route` hands to your own handler.
 
 ### `@tropicalhub/kit-auth/client`
 

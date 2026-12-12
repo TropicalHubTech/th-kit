@@ -33,40 +33,40 @@ A wrong declaration throws `AuthDeclarationError` at boot, and the message says 
 
 ### What the application provides
 
-- `AccountRef` is `{ id, email, active, epoch }`. `email` is lowercase and unique; `findByEmail` receives it trimmed and lowercased. `epoch` is an integer column that starts at 0; `bumpEpoch` raises it by one and is committed when it resolves.
+- `AccountRef` is `{ id, email, active, epoch }`. `email` is unique and stored as `normalizeEmail` answers it (trimmed, Unicode NFC, lower case); `findByEmail` receives that form, and an account whose address differs from it is treated as no account. `epoch` is an integer column that starts at 0; `bumpEpoch` raises it by one and is committed when it resolves.
 - `PasswordStorage.findByEmail` returns the stored hash or `null`. Return `null` for every "no usable password" marker (an invited account that never chose one), or the person can never set the first one.
 - `deliverCode` runs after the answer. Queue the message there, use `codeId` as the idempotency key and never log the code.
-- Call `auth.endAllSessions(accountId)` when you disable an account, so that enabling it again does not revive old sessions.
+- Call `auth.endAllSessions(accountId)` when you disable an account, so that enabling it again does not revive old sessions. Do not raise the epoch yourself for that: `endAllSessions` voids the pending codes, takes its turn with password changes (and answers `rate_limited` when one holds the account for over ten seconds).
 
 ## Rules the kit enforces
 
-- **Sessions.** A random 256-bit token, stored only as a hash. Sliding expiry (7 days) capped by an absolute one (30 days). `signOut` ends one. `endAllSessions` raises the account epoch first: a session counts only while the epoch its sign-in was checked against holds, so a sign-in still in flight cannot survive it.
-- **Codes.** 8 digits, 10 minutes, 5 tries, one use, stored as an HMAC under `secret`. Attempt cap and single use are atomic in the store. Redeemed only from the browser that asked, only for its purpose, only while the address is still the account's. Asking is the same work and the same answer with or without an account.
-- **Passwords.** `Bun.password` with argon2id. Unknown address, no password, inactive account and wrong password answer the same after one verification. A reset or a change saves the new hash, ends every other session and opens one for this browser. A change needs the current password.
-- **Limits.** Counted per address and network, per network (IPv4 address or IPv6 /64), per IPv6 /48, and per address from everybody. Refused requests are not counted. Past the repeats ceiling a site that had not asked is still served. Every sign-in leaves a signed proof in the browser (`knownBrowser`, 180 days): with it, or with a session, a request is measured against twice the address ceiling, which strangers cannot fill, so they cannot shut the owner out of a browser that signed in before. A browser that never did can still be refused while a wide crowd keeps asking. Password limits never block the code or the reset path.
+- **Sessions.** A random 256-bit token, stored only as a hash. Sliding expiry (7 days) capped by an absolute one (30 days). Twenty live per account; opening another ends the least recently used. `signOut` ends one. `endAllSessions` raises the account epoch first: a session counts only while the epoch its sign-in was checked against holds, so a sign-in still in flight cannot survive it.
+- **Codes.** 8 digits, 10 minutes, 5 tries, one use, stored as an HMAC under `secret`. Attempt cap and single use are atomic in the store. Redeemed only from the browser that asked, only for its purpose, only while the address is still the account's, and not after its sessions were all ended or its password reset. Asking is the same work and the same answer with or without an account.
+- **Passwords.** `Bun.password` with argon2id. Unknown address, no password, inactive account and wrong password answer the same after one verification. A reset or a change saves the new hash, ends every other session and opens one for this browser, one at a time per account. A change needs the current password; a first password needs a reset code (`code_required`). Hashing runs four at once per process with a bounded queue, known browsers first.
+- **Limits.** Counted per address and network, per network (IPv4 address or IPv6 /64), per IPv6 /48, and per address from everybody. Refused requests are not counted. Past the repeats ceiling a site that had not asked is still served. Every sign-in leaves a signed proof in the browser (`knownBrowser`, 180 days): with it, or with a session, a request is measured against twice the address ceiling, which strangers cannot fill, so they cannot shut the owner out of a browser that signed in before. A browser that never did can still be refused while a wide crowd keeps asking. Password limits never block the code or the reset path. A success stops counting against the address only. One address is mailed at most 100 codes a day (`limits.codesPerDay`, twice that for a known browser). Failed guesses also have a budget per address over 24 hours (30 codes, 100 passwords, one network a third of it), and boot refuses a code budget with more than 1 chance in 1,000 of a hit in 30 days.
 - **Routes.** `__Host-` cookies (session, asking browser, known browser) with `HttpOnly`, `Secure`, `SameSite=Lax`; every POST requires an allowed `Origin`; 16 KB bodies; `no-store`; an unexpected failure answers `unavailable` and reaches `onError` only.
 
 ## A second step of your own
 
-The sign-ins of the engine and of the routes open a session after one proof. With a second factor, write the sign-in and reset routes yourself: `verifyPassword(input)` (same limits and answers, no session), your step, then `openSession(account)` with the account `verifyPassword` returned, which is refused if it was disabled or signed out everywhere meanwhile. After `resetPassword` or `verifyCode`, call `signOut(issued.token)` and never hand that token out. `openSession` also serves single sign-on and accepted invitations.
+The sign-ins of the engine and of the routes open a session after one proof. With a second factor, pass `signInRoutes: false` and write those routes with `http.route(handler)` and `http.signedIn(issued)`: `verifyPassword(input)` (same limits and answers, no session), your step, then `openSession(account)` with the account `verifyPassword` returned, which is refused if it was disabled or signed out everywhere meanwhile. After `resetPassword` or `verifyCode`, call `signOut(issued.token)` and never hand that token out. `openSession` also serves single sign-on and accepted invitations.
 
 ## Routes (mounted under `/auth`)
 
-| Route                                  | Body                                | Answer                                         |
-| -------------------------------------- | ----------------------------------- | ---------------------------------------------- |
-| `GET /methods`                         |                                     | `{ code, password }`                           |
-| `GET /session`                         |                                     | `{ account: { id, email }, expiresAt }` or 401 |
-| `POST /code`                           | `{ email }`                         | `{ expiresInSeconds }` + browser cookie        |
-| `POST /code/verify`                    | `{ email, code }`                   | session + cookie                               |
-| `POST /password`                       | `{ email, password }`               | session + cookie                               |
-| `POST /password/set`                   | `{ currentPassword?, newPassword }` | session + cookie                               |
-| `POST /password/reset/code`            | `{ email }`                         | `{ expiresInSeconds }` + browser cookie        |
-| `POST /password/reset`                 | `{ email, code, newPassword }`      | session + cookie                               |
-| `POST /sign-out`, `POST /sign-out-all` | `{}`                                | `{ ok: true }`                                 |
+| Route                                  | Body                               | Answer                                         |
+| -------------------------------------- | ---------------------------------- | ---------------------------------------------- |
+| `GET /methods`                         |                                    | `{ code, password }`                           |
+| `GET /session`                         |                                    | `{ account: { id, email }, expiresAt }` or 401 |
+| `POST /code`                           | `{ email }`                        | `{ expiresInSeconds }` + browser cookie        |
+| `POST /code/verify`                    | `{ email, code }`                  | session + cookie                               |
+| `POST /password`                       | `{ email, password }`              | session + cookie                               |
+| `POST /password/set`                   | `{ currentPassword, newPassword }` | session + cookie, or 403 `code_required`       |
+| `POST /password/reset/code`            | `{ email }`                        | `{ expiresInSeconds }` + browser cookie        |
+| `POST /password/reset`                 | `{ email, code, newPassword }`     | session + cookie                               |
+| `POST /sign-out`, `POST /sign-out-all` | `{}`                               | `{ ok: true }`                                 |
 
-Every answer that signs in also sets the known-browser cookie. Without the adapter, keep `IssuedSession.knownBrowser.token` in the client and pass it as `knownBrowser` to `requestCode`, `requestPasswordReset` and `signInWithPassword`.
+Every answer that signs in also sets the known-browser cookie. Without the adapter, pass the client's `ip` to every call that takes one (`verifyCode` and `resetPassword` included), keep `IssuedSession.knownBrowser.token` in the client and pass it as `knownBrowser` to `requestCode`, `verifyCode`, `requestPasswordReset`, `resetPassword` and `signInWithPassword`.
 
-Routes of a method that is off are not mounted. Errors are `{ error: { code, message, field?, retryAfterSeconds? } }` with the codes of `AUTH_ERRORS`: `invalid_request`, `invalid_email`, `invalid_code`, `invalid_credentials`, `weak_password`, `rate_limited`, `unauthenticated`, `origin_not_allowed`, `method_disabled`, `unavailable`. Show your own wording per code; the built-in English messages are safe defaults.
+Routes of a method that is off are not mounted. Errors are `{ error: { code, message, field?, retryAfterSeconds? } }` with the codes of `AUTH_ERRORS`: `invalid_request`, `invalid_email`, `invalid_code`, `invalid_credentials`, `weak_password`, `code_required`, `rate_limited`, `unauthenticated`, `origin_not_allowed`, `method_disabled`, `unavailable`. Show your own wording per code; the built-in English messages are safe defaults.
 
 Your own routes use the same session and the same Origin rule:
 
@@ -100,7 +100,7 @@ import { runAuthConformance } from "@tropicalhub/kit-auth/testing";
 runAuthConformance("my store", async () => ({ store: createMyStore() }));
 ```
 
-The fakes never go to a deployed environment. A store of your own is only done when the whole suite passes against it.
+The fakes never go to a deployed environment: `defineAuth` takes the fake hasher and delivery only with `allowFakes: true`, and never when `NODE_ENV` is `production`. A store of your own is only done when the whole suite passes against it.
 
 ## Exports reference
 
@@ -129,7 +129,7 @@ The fakes never go to a deployed environment. A store of your own is only done w
 - `function clientAddress(input:`: The visitor's address.
 - `interface CodeDelivery`: One code to hand to the person.
 - `interface CodePolicy`
-- `type CodePurpose`: What a one-time code unlocks.
+- `type CodePurpose`
 - `interface CodeRecord`
 - `interface CodeRedemption`
 - `interface CodeRequest`
@@ -139,6 +139,7 @@ The fakes never go to a deployed environment. A store of your own is only done w
 - `function createMemoryAccounts(): MemoryAccounts`: A fake account directory and password storage, for tests and local development.
 - `function createMemoryAuthStore(): AuthStore`
 - `const DEFAULT_CODE_POLICY: CodePolicy`
+- `const DEFAULT_HASHING_POLICY: GatePolicy`
 - `const DEFAULT_LIMITS: AuthLimits`
 - `const DEFAULT_MIN_PASSWORD_LENGTH`
 - `const DEFAULT_SESSION_POLICY: SessionPolicy`
@@ -146,11 +147,14 @@ The fakes never go to a deployed environment. A store of your own is only done w
 - `interface ErrorView`
 - `interface FakeDelivery`
 - `interface FakeHasher extends PasswordHasher`
+- `interface GatePolicy`
+- `interface GuessBudget`: Wrong codes and wrong passwords one address takes over a long window, across every code asked and every network.
 - `interface IssuedSession`
 - `const isWithinQuota`: Whether one more request fits: the one decision every store shares.
 - `interface KnownBrowser`: Signed proof that a browser signed in to an address.
 - `interface MemoryAccounts`
 - `interface MethodsView`
+- `const normalizeEmail`: The one form an address takes here: trimmed, Unicode NFC, lower case.
 - `interface PasswordChange`
 - `interface PasswordHasher`
 - `interface PasswordMethod`
@@ -173,6 +177,7 @@ The fakes never go to a deployed environment. A store of your own is only done w
 - `interface AuthRoutesOptions`
 - `function createAuthRoutes(auth: Auth, options: AuthRoutesOptions): AuthRoutes`
 - `interface PeerSource`: What a handler needs from the Bun server: the address of the connection.
+- `interface Visit`: What `route` hands to your own handler.
 
 ### `@tropicalhub/kit-auth/client`
 
