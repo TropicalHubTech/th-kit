@@ -28,10 +28,10 @@ Every signed-in request pays `authenticate`: one session read and your account l
 
 | Measure                                | Value                                                                                                                    |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `authenticate`, memory store, p50      | <!-- bench:auth.memory.authenticate.p50Micros -->0 µs                                                                    |
-| `authenticate`, Postgres 17, p50 / p99 | <!-- bench:auth.postgres.authenticate.p50Micros -->0 µs / <!-- bench:auth.postgres.authenticate.p99Micros -->0 µs        |
-| Code request, Postgres 17, p50         | <!-- bench:auth.postgres.requestCode.p50Micros /1000 -->0 ms                                                             |
-| Size, core / `/http` (gzip)            | <!-- bench:size.sizes.kit-auth.gzipBytes /1000 -->6.1 KB / <!-- bench:size.sizes.kit-auth/http.gzipBytes /1000 -->2.9 KB |
+| `authenticate`, memory store, p50      | <!-- bench:auth.memory.authenticate.p50Micros -->1.2 µs                                                                  |
+| `authenticate`, Postgres 17, p50 / p99 | <!-- bench:auth.postgres.authenticate.p50Micros -->103 µs / <!-- bench:auth.postgres.authenticate.p99Micros -->197 µs    |
+| Code request, Postgres 17, p50         | <!-- bench:auth.postgres.requestCode.p50Micros /1000 -->3.4 ms                                                           |
+| Size, core / `/http` (gzip)            | <!-- bench:size.sizes.kit-auth.gzipBytes /1000 -->6.3 KB / <!-- bench:size.sizes.kit-auth/http.gzipBytes /1000 -->2.9 KB |
 | Size, browser `/client` (gzip)         | <!-- bench:size.sizes.kit-auth/client.gzipBytes /1000 -->2.0 KB                                                          |
 
 Run it on your machine with `bun run bench:auth`.
