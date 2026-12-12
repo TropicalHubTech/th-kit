@@ -38,6 +38,7 @@ function serve(
     accounts: directory.accounts,
     methods: { code: true, password: { storage: directory.passwords, hasher } },
     deliverCode: delivery.deliver,
+    allowFakes: true,
     ...declaration,
   });
   const errors: unknown[] = [];

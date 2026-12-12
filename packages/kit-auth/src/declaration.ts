@@ -1,5 +1,6 @@
 // The declaration of `defineAuth`, checked at boot: every refusal says what to change.
 import { AuthDeclarationError } from "./errors.ts";
+import { isFake } from "./fakes.ts";
 import type { GatePolicy } from "./gate.ts";
 import { SITE_PREFIX } from "./network.ts";
 import type {
@@ -93,6 +94,8 @@ export interface AuthDeclaration {
     secondStepsPerAccount?: number;
     failedGuesses?: Partial<GuessBudget>;
   };
+  /** Tests only: accept the fake hasher and the fake delivery. Refused whenever `NODE_ENV` is `production`. */
+  allowFakes?: boolean;
   /** A delivery or a clean-up failed after the answer. The delivery error never carries the address or the code. */
   onError?: (
     error: unknown,
@@ -181,6 +184,37 @@ function checkGuessChance(digits: number, budget: GuessBudget): void {
     );
 }
 
+/**
+ * Catches filler (one character, a short word repeated), not a clever guess: the estimate is only what the characters used
+ * suggest, set below the lowest that 32 random hexadecimal characters or digits reach.
+ */
+function isFiller(secret: string): boolean {
+  const counts = new Map<string, number>();
+  for (const character of secret) counts.set(character, (counts.get(character) ?? 0) + 1);
+  let bits = 0;
+  for (const count of counts.values()) bits -= count * Math.log2(count / secret.length);
+  for (let period = 1; period <= secret.length / 2; period++)
+    if (secret.slice(period) === secret.slice(0, -period)) return true;
+  return bits < 70;
+}
+
+function refuseFakes(declaration: AuthDeclaration): void {
+  const { deliverCode, methods, allowFakes } = declaration;
+  const found = [
+    isFake(deliverCode) ? "deliverCode" : null,
+    typeof methods.password === "object" && isFake(methods.password.hasher)
+      ? "methods.password.hasher"
+      : null,
+  ].find((where) => where !== null);
+  if (!found) return;
+  if (Bun.env.NODE_ENV === "production")
+    fail(`${found} is a test fake, refused when NODE_ENV is production. Use the real one.`);
+  if (allowFakes !== true)
+    fail(
+      `${found} is a test fake. In a test, set allowFakes: true; anywhere else, use the real one.`,
+    );
+}
+
 function integer(where: string, value: number, minimum: number, maximum: number): number {
   if (!Number.isInteger(value) || value < minimum || value > maximum)
     fail(`${where} must be an integer from ${minimum} to ${maximum}, got ${value}.`);
@@ -219,10 +253,15 @@ export function readDeclaration(declaration: AuthDeclaration) {
     "limits",
     "onError",
     "now",
+    "allowFakes",
   ]);
   if (typeof declaration.secret !== "string" || declaration.secret.length < 32)
     fail(
       "secret must be at least 32 random characters (for example `openssl rand -base64 32`), kept out of the repository.",
+    );
+  if (isFiller(declaration.secret))
+    fail(
+      "secret looks like filler (one character or a short word repeated). Use random bytes, for example `openssl rand -hex 32`.",
     );
   if (!declaration.store)
     fail(
@@ -231,6 +270,7 @@ export function readDeclaration(declaration: AuthDeclaration) {
   assertMethodsOf("accounts", declaration.accounts, ["findByEmail", "findById", "bumpEpoch"]);
   const methods = declaration.methods ?? {};
   assertKeys("methods", methods, ["code", "password"]);
+  refuseFakes(declaration);
   if (methods.code !== undefined && typeof methods.code !== "boolean")
     fail("methods.code is true or false. Put digits, validity and tries in the `codes` key.");
   if (!methods.code && !methods.password)

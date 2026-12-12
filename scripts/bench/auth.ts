@@ -46,7 +46,8 @@ async function setUp(store: AuthStore) {
   const directory = createMemoryAccounts();
   const delivery = createFakeDelivery();
   const auth = defineAuth({
-    secret: "benchmark-secret-benchmark-secret",
+    secret: "Hn5tV8qLc2WxR9pK4mZd7FjB3sYg6AeQ",
+    allowFakes: true,
     store,
     accounts: directory.accounts,
     methods: { code: true },

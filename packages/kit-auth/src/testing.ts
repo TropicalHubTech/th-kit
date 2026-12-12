@@ -141,6 +141,7 @@ function harness(store: AuthStore, overrides: Partial<AuthDeclaration> = {}): Ha
       },
     },
     deliverCode: delivery.deliver,
+    allowFakes: true,
     onError: (error) => errors.push(String((error as Error).message)),
     now: () => new Date(clock),
     ...overrides,

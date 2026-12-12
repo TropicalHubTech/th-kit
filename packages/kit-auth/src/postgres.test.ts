@@ -84,6 +84,7 @@ test.skipIf(!url)(
           },
         },
         deliverCode: createFakeDelivery().deliver,
+        allowFakes: true,
       });
       const sessions = await Promise.all(
         emails.map((email, index) =>

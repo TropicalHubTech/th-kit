@@ -189,7 +189,7 @@ describe("sign-in wired to the queue and the mailer", () => {
     const email = "buyer@example.com";
     directory.add(email);
     const auth = createShopAuth({
-      secret: "example-secret-example-secret-example",
+      secret: "Qm7rT2wXc9LpZ4vN8bKd3HfJ6sYg1AeU",
       store: createMemoryAuthStore(),
       accounts: directory.accounts,
       passwords: directory.passwords,

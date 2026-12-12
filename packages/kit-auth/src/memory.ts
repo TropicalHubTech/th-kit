@@ -14,6 +14,7 @@ import type {
   PasswordStorage,
   SessionRecord,
 } from "./types.ts";
+import { FAKE } from "./fakes.ts";
 
 export function createMemoryAuthStore(): AuthStore {
   let attempts: (AttemptKeys & { at: Date; isForgiven: boolean })[] = [];
@@ -221,9 +222,12 @@ export function createFakeDelivery(): FakeDelivery {
   const sent: CodeDelivery[] = [];
   return {
     sent,
-    async deliver(delivery) {
-      sent.push(delivery);
-    },
+    deliver: Object.assign(
+      async (delivery: CodeDelivery) => {
+        sent.push(delivery);
+      },
+      { [FAKE]: true },
+    ),
     codeFor(email, purpose) {
       const found = sent.findLast(
         (item) => item.email === email && (!purpose || item.purpose === purpose),
@@ -243,7 +247,7 @@ export interface FakeHasher extends PasswordHasher {
 export function createFakeHasher(): FakeHasher {
   const digest = (password: string) =>
     `$fake$${createHash("sha256").update(password).digest("hex")}`;
-  return {
+  const hasher: FakeHasher = {
     verifications: 0,
     async hash(password) {
       return digest(password);
@@ -254,4 +258,5 @@ export function createFakeHasher(): FakeHasher {
       return hash === digest(password);
     },
   };
+  return Object.assign(hasher, { [FAKE]: true });
 }
