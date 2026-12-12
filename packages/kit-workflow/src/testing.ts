@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   AiProviderError,
+  type AiProvider,
   createFakeProvider,
   createMemoryLedger,
   createPricing,
@@ -12,12 +13,15 @@ import { createWorkflowEngine, type WorkflowEngine } from "./engine.ts";
 import {
   ApprovalRequiredError,
   BudgetStillExceededError,
+  ActionNotPerformedError,
+  ActionNotRetryableError,
   ConcurrencyError,
   DecisionAlreadyAnsweredError,
   DecisionInvalidError,
   DecisionNotAllowedError,
   DecisionNotOpenError,
   GateNotOpenError,
+  HeldSignalError,
   InvariantError,
   NotResumableError,
   OwnerConflictError,
@@ -187,6 +191,12 @@ interface RefInput {
 interface RefEffects {
   published: string[];
   shipped: string[];
+  /** Runs inside `publish` before it takes effect, with the key `perform` received: hold it, fail it or keep the key. */
+  onPublish?: (idempotencyKey: string) => void | Promise<void>;
+  /** Runs inside `publish`'s precheck: what it returns refuses the action. */
+  onPrecheck?: () => void | Violation[] | Promise<void | Violation[]>;
+  /** Runs inside `ship` before it takes effect. */
+  onShip?: () => void | Promise<void>;
 }
 const FORBIDDEN = "FORBIDDEN";
 const resolved = (output: unknown) => ({ outcome: "resolved", output });
@@ -207,7 +217,7 @@ const strictKeys =
  */
 export function createReferenceWorkflow(
   effects: RefEffects,
-  options: { leak?: boolean } = {},
+  options: { leak?: boolean; autoRetry?: boolean; collapseHeldCopies?: boolean } = {},
 ): Workflow<RefInput> {
   const draftKeys = ["summary", "instruction", "previousDraft", "violations", "context"];
   return defineWorkflow<RefInput>({
@@ -283,7 +293,10 @@ export function createReferenceWorkflow(
       actionStage({
         name: "publish",
         requires: "review",
-        perform: async ({ state }) => {
+        autoRetry: options.autoRetry ?? true,
+        precheck: async () => (await effects.onPrecheck?.()) || [],
+        perform: async ({ state, idempotencyKey }) => {
+          await effects.onPublish?.(idempotencyKey);
           effects.published.push((state.approved.review as { text: string }).text);
           return { action: "publish", result: { id: `pub-${effects.published.length}` } };
         },
@@ -307,6 +320,7 @@ export function createReferenceWorkflow(
         name: "ship",
         requires: "release",
         perform: async () => {
+          await effects.onShip?.();
           effects.shipped.push("shipped");
           return { action: "ship", result: { id: `ship-${effects.shipped.length}` } };
         },
@@ -327,7 +341,16 @@ export function createReferenceWorkflow(
           { when: { stages: ["analyze", "draft"] }, effects: [{ attach: true }] },
         ],
       },
-      revoke: { payload: (value) => value ?? {}, rules: [{ effects: [{ invalidate: "legal" }] }] },
+      revoke: {
+        payload: (value) => value ?? {},
+        collapseHeldCopies: options.collapseHeldCopies ?? false,
+        rules: [{ effects: [{ invalidate: "legal" }] }],
+      },
+      redraft: {
+        payload: (value) => value ?? {},
+        collapseHeldCopies: options.collapseHeldCopies ?? false,
+        rules: [{ effects: [{ attach: true }, { reopen: "draft" }] }],
+      },
     },
   });
 }
@@ -363,13 +386,19 @@ function buildHarness(
   options: {
     policy?: Partial<WorkflowPolicy>;
     leak?: boolean;
+    autoRetry?: boolean;
+    collapseHeldCopies?: boolean;
     ledger?: boolean;
     autoAdvance?: boolean;
   } = {},
   shared?: { effects: RefEffects },
 ): Harness & { ledger: ReturnType<typeof createMemoryLedger> } {
   const effects = shared?.effects ?? { published: [], shipped: [] };
-  const workflow = createReferenceWorkflow(effects, { leak: options.leak ?? false });
+  const workflow = createReferenceWorkflow(effects, {
+    leak: options.leak ?? false,
+    autoRetry: options.autoRetry ?? true,
+    collapseHeldCopies: options.collapseHeldCopies ?? false,
+  });
   const provider = createFakeProvider({
     defaultModel: PRICED,
     inputTokens: 1000,
@@ -418,6 +447,34 @@ function buildHarness(
 
 const approve = { decision: "approve", decidedBy: "reviewer" } as const;
 
+/** A store that lets another writer in right before the next append that matches: a real conflict, with no sleeps. */
+function interleavedStore(store: EventStore) {
+  let pending: { matches: (payload: EventPayload) => boolean; write(): unknown } | undefined;
+  return {
+    before(matches: (payload: EventPayload) => boolean, write: () => unknown): void {
+      pending = { matches, write };
+    },
+    store: {
+      load: (runId: string) => store.load(runId),
+      listRunIds: () => store.listRunIds(),
+      async append(runId: string, expectedLastSeq: number, payloads: readonly EventPayload[]) {
+        if (pending && payloads.some(pending.matches)) {
+          const { write } = pending;
+          pending = undefined;
+          await write();
+        }
+        return store.append(runId, expectedLastSeq, payloads);
+      },
+    } satisfies EventStore,
+  };
+}
+
+const writes =
+  (type: EventPayload["type"], stage?: string) =>
+  (payload: EventPayload): boolean =>
+    payload.type === type &&
+    (stage === undefined || ("stage" in payload && payload.stage === stage));
+
 export function runWorkflowConformance(
   name: string,
   setup: WorkflowConformanceSetup,
@@ -443,6 +500,1204 @@ export function runWorkflowConformance(
       await start(harness, runId);
       return harness.engine.decide(runId, "legal", approve);
     }
+
+    // ---- concurrent writers: what already happened is never lost to an optimistic conflict ----
+    describe("another writer while a step runs", () => {
+      interface Race {
+        /** The process running the step. */
+        first: ReturnType<typeof buildHarness>;
+        /** Another process over the same log: it only records. */
+        other: ReturnType<typeof buildHarness>;
+        /** A third one, for what arrives while `other` is busy running a step. */
+        third: ReturnType<typeof buildHarness>;
+        /** Another process that also drives runs (`autoAdvance`). */
+        peer: ReturnType<typeof buildHarness>;
+        before: ReturnType<typeof interleavedStore>["before"];
+        runId: string;
+        of(type: WorkflowEvent["type"], stage?: string): Promise<WorkflowEvent[]>;
+      }
+      async function race(
+        body: (context: Race) => Promise<void>,
+        declared: { autoRetry?: boolean; collapseHeldCopies?: boolean } = {},
+      ) {
+        const { store, cleanup } = await setup();
+        try {
+          const between = interleavedStore(store);
+          const effects: RefEffects = { published: [], shipped: [] };
+          const runId = uniqueRun("race");
+          await body({
+            first: buildHarness(between.store, declared, { effects }),
+            other: buildHarness(store, { ...declared, autoAdvance: false }, { effects }),
+            third: buildHarness(store, { ...declared, autoAdvance: false }, { effects }),
+            peer: buildHarness(store, declared, { effects }),
+            before: between.before,
+            runId,
+            of: async (type, stage) =>
+              (await store.load(runId)).filter(
+                (event) =>
+                  event.type === type &&
+                  (stage === undefined || ("stage" in event && event.stage === stage)),
+              ),
+          });
+        } finally {
+          await cleanup?.();
+        }
+      }
+      const claim = ({ other, runId }: Race) =>
+        other.engine.assign(runId, { to: "ana", by: "ana" });
+      const signal = ({ other, runId }: Race, name: string) =>
+        other.engine.signal(runId, { name, key: "k1", payload: { text: "one more thing" } });
+
+      test("a claim of the run while an action runs: the effect happens once, is logged once and the run goes on", () =>
+        race(async (context) => {
+          const { first, before, runId, of } = context;
+          await atReview(first, runId);
+          before(writes("action_executed"), () => claim(context));
+          const state = await first.engine.decide(runId, "review", approve);
+          expect(first.effects.published).toHaveLength(1);
+          expect(await of("action_executed", "publish")).toHaveLength(1);
+          expect(state.currentStage).toBe("release");
+          expect(state.owner).toBe("ana");
+        }));
+
+      test("a signal that would revoke the approval cannot take back an action that is running or has run", async () => {
+        for (const moment of ["action_executed", "stage_completed"] as const)
+          await race(async (context) => {
+            const { first, before, runId, of } = context;
+            await atReview(first, runId);
+            before(writes(moment, "publish"), () => signal(context, "revoke"));
+            const state = await first.engine.decide(runId, "review", approve);
+            expect(first.effects.published).toHaveLength(1);
+            expect(await of("action_executed", "publish")).toHaveLength(1);
+            expect(await of("signal_received")).toHaveLength(1);
+            expect(state.currentStage).toBe("release");
+            expect(state.approvals.legal).toBeDefined();
+          });
+      });
+
+      /** Holds the first publish until released, like a worker whose lease was lost in the middle of the external call. */
+      function holdFirstPublish(then?: (context: Race) => Promise<unknown>) {
+        const keys: string[] = [];
+        let release!: () => void;
+        let entered!: () => void;
+        const released = new Promise<void>((resolve) => (release = resolve));
+        const reached = new Promise<void>((resolve) => (entered = resolve));
+        return {
+          keys,
+          reached,
+          release,
+          hook: (context: Race) => async (key: string) => {
+            keys.push(key);
+            if (keys.length > 1) return void (await then?.(context));
+            entered();
+            await released;
+          },
+        };
+      }
+
+      test("a revocation that arrives while the action runs is not retried under: a failed call may have happened, so a person decides", () =>
+        race(async (context) => {
+          const { first, runId } = context;
+          await atReview(first, runId);
+          let calls = 0;
+          first.effects.onPublish = async () => {
+            calls++;
+            await signal(context, "revoke");
+            throw new Error("the send got no answer");
+          };
+          const state = await first.engine.decide(runId, "review", approve);
+          expect(state).toMatchObject({
+            status: "needs_intervention",
+            currentStage: "publish",
+            intervention: { cause: "signal_held" },
+            heldRewind: { stage: "legal" },
+          });
+          expect(calls).toBe(1);
+          await expect(first.engine.resume(runId, { by: "ops" })).rejects.toBeInstanceOf(
+            HeldSignalError,
+          );
+          const applied = await first.engine.resume(runId, {
+            by: "ops",
+            heldSignal: { choice: "apply", seq: state.heldRewind?.seq as number },
+          });
+          expect(applied).toMatchObject({ status: "waiting_gate", currentStage: "legal" });
+          expect(applied.approvals.legal).toBeUndefined();
+          expect(calls).toBe(1);
+        }));
+
+      test("a revocation that arrives during the precheck stops the action before it runs", () =>
+        race(async (context) => {
+          const { first, runId } = context;
+          await atReview(first, runId);
+          first.effects.onPrecheck = async () => {
+            first.effects.onPrecheck = () => {};
+            await signal(context, "revoke");
+          };
+          const state = await first.engine.decide(runId, "review", approve);
+          expect(first.effects.published).toHaveLength(0);
+          expect(state).toMatchObject({ status: "waiting_gate", currentStage: "legal" });
+        }));
+
+      test("a run paused before the call was made is not performed: resume does it", () =>
+        race(async (context) => {
+          const { first, other, runId } = context;
+          await atReview(first, runId);
+          first.effects.onPrecheck = async () => {
+            first.effects.onPrecheck = () => {};
+            const log = await other.store.load(runId);
+            await other.store.append(runId, log.length, [
+              { type: "intervention_requested", stage: "publish", reason: "Stop for now." },
+            ]);
+          };
+          const paused = await first.engine.decide(runId, "review", approve);
+          expect(paused.status).toBe("needs_intervention");
+          expect(first.effects.published).toHaveLength(0);
+          await first.engine.resume(runId, { by: "ops" });
+          expect(first.effects.published).toHaveLength(1);
+        }));
+
+      test("a newer attempt that fails before calling does not send the run back while an older one is unaccounted for", () =>
+        race(async (context) => {
+          const { first, other, third, runId } = context;
+          await atReview(first, runId);
+          const held = holdFirstPublish();
+          first.effects.onPublish = held.hook(context);
+          const older = first.engine.decide(runId, "review", approve);
+          await held.reached;
+          first.effects.onPrecheck = async () => {
+            await third.engine.signal(runId, { name: "revoke", key: "k1", payload: {} });
+            throw new Error("the lookup failed");
+          };
+          const failed = await other.engine.step(runId);
+          expect(failed).toMatchObject({
+            currentStage: "publish",
+            heldRewind: { stage: "legal" },
+            intervention: { cause: "signal_held" },
+          });
+          expect(failed.approvals.legal).toBeDefined();
+          held.release();
+          await older;
+          expect(first.effects.published).toHaveLength(1);
+        }));
+
+      test("a signal delivered to a second process while the action runs does not drive the run", () =>
+        race(async (context) => {
+          const { first, peer, runId, of } = context;
+          await atReview(first, runId);
+          let calls = 0;
+          first.effects.onPublish = async () => {
+            calls++;
+            const delivered = await peer.engine.signal(runId, {
+              name: "revoke",
+              key: "k1",
+              payload: {},
+            });
+            expect(delivered.state.status).toBe("running");
+            throw new Error("the send got no answer");
+          };
+          const state = await first.engine.decide(runId, "review", approve);
+          expect(calls).toBe(1);
+          expect(await of("stage_failed", "publish")).toHaveLength(1);
+          expect(state.intervention?.cause).toBe("signal_held");
+        }));
+
+      test("a version change gives the open question a new identity, and an answered one stays answered", () =>
+        scenario({}, async (harness, runId) => {
+          harness.provider.script({
+            outcome: "needs_decision",
+            request: {
+              kind: "choice",
+              question: "Which path?",
+              options: [
+                { id: "a", label: "Fast", consequences: "Riskier.", recommended: true },
+                { id: "b", label: "Slow", consequences: "Costlier." },
+              ],
+            },
+          });
+          const asked = await start(harness, runId);
+          const changed = await harness.engine.changeVersion(runId, { version: "v2", by: "ops" });
+          const pick = { decision: "choose", decidedBy: "ana", selection: ["a"] };
+          await expect(
+            harness.engine.answer(runId, pick, {
+              requestSeq: asked.pendingDecision?.seq as number,
+            }),
+          ).rejects.toBeInstanceOf(DecisionNotOpenError);
+          const requestSeq = changed.pendingDecision?.seq as number;
+          await harness.engine.answer(runId, pick, { requestSeq });
+          await expect(harness.engine.answer(runId, pick, { requestSeq })).rejects.toBeInstanceOf(
+            DecisionAlreadyAnsweredError,
+          );
+        }));
+
+      test("an attempt that never reported is not repeated under a revocation until a person says so, with the same key", () =>
+        race(async (context) => {
+          const { first, other, runId } = context;
+          await atReview(first, runId);
+          const held = holdFirstPublish();
+          first.effects.onPublish = held.hook(context);
+          const lost = first.engine.decide(runId, "review", approve);
+          await held.reached;
+          await signal(context, "revoke");
+          // The recovery of the step the lost worker held.
+          const paused = await other.engine.step(runId);
+          expect(paused).toMatchObject({
+            status: "needs_intervention",
+            intervention: { cause: "signal_held" },
+          });
+          expect(held.keys).toHaveLength(1);
+          await other.engine.resume(runId, {
+            by: "ops",
+            heldSignal: { choice: "dismiss", seq: paused.heldRewind?.seq as number },
+          });
+          const done = await other.engine.step(runId);
+          expect(done.currentStage).toBe("release");
+          expect(new Set(held.keys).size).toBe(1);
+          held.release();
+          await lost;
+        }));
+
+      test("a newer attempt that fails does not send the run back while an older one is unaccounted for", () =>
+        race(async (context) => {
+          const { first, other, runId, of } = context;
+          await atReview(first, runId);
+          const held = holdFirstPublish(async ({ third }) => {
+            await third.engine.signal(runId, { name: "revoke", key: "k1", payload: {} });
+            throw new Error("the external system refused");
+          });
+          first.effects.onPublish = held.hook(context);
+          const older = first.engine.decide(runId, "review", approve);
+          await held.reached;
+          const failed = await other.engine.step(runId);
+          expect(failed).toMatchObject({
+            status: "needs_intervention",
+            currentStage: "publish",
+            intervention: { cause: "signal_held" },
+          });
+          held.release();
+          await older;
+          // The older attempt did publish: it is logged, and resuming completes without publishing again.
+          await other.engine.resume(runId, { by: "ops" });
+          expect((await other.engine.step(runId)).currentStage).toBe("release");
+          expect(first.effects.published).toHaveLength(1);
+          expect(held.keys).toHaveLength(2);
+          expect(new Set(held.keys).size).toBe(1);
+          expect(await of("action_executed", "publish")).toHaveLength(1);
+        }));
+
+      test("a signal that arrives after a newer attempt failed is still held while the older one is unaccounted for", () =>
+        race(async (context) => {
+          const { first, other, third, runId } = context;
+          await atReview(first, runId);
+          const held = holdFirstPublish();
+          first.effects.onPublish = held.hook(context);
+          const older = first.engine.decide(runId, "review", approve);
+          await held.reached;
+          // The newer attempt fails before calling anything: that says nothing about the older one.
+          first.effects.onPrecheck = () => {
+            throw new Error("the lookup failed");
+          };
+          await other.engine.step(runId);
+          const { state } = await third.engine.signal(runId, {
+            name: "revoke",
+            key: "k1",
+            payload: {},
+          });
+          expect(state).toMatchObject({ currentStage: "publish", heldRewind: { stage: "legal" } });
+          expect(state.approvals.legal).toBeDefined();
+          // The run was waiting for another reason: the signal that arrived since is not dropped unnamed.
+          await expect(third.engine.resume(runId, { by: "ops" })).rejects.toBeInstanceOf(
+            HeldSignalError,
+          );
+          held.release();
+          await older;
+          expect(first.effects.published).toHaveLength(1);
+        }));
+
+      /** Stalls the next precheck until released, like an attempt that outlived its lease before calling anything. */
+      function stallNextPrecheck(effects: RefEffects) {
+        let release!: () => void;
+        let entered!: () => void;
+        const released = new Promise<void>((resolve) => (release = resolve));
+        const reached = new Promise<void>((resolve) => (entered = resolve));
+        effects.onPrecheck = async () => {
+          effects.onPrecheck = () => {};
+          entered();
+          await released;
+        };
+        return { reached, release };
+      }
+
+      test("an attempt replaced while it prechecked never performs: revoked and approved again, the action runs once", () =>
+        race(async (context) => {
+          const { first, other, third, runId } = context;
+          await atReview(first, runId);
+          const stalled = stallNextPrecheck(first.effects);
+          const stale = first.engine.decide(runId, "review", approve);
+          await stalled.reached;
+          await third.engine.signal(runId, { name: "revoke", key: "k1", payload: {} });
+          const paused = await other.engine.step(runId);
+          await other.engine.resume(runId, {
+            by: "ops",
+            heldSignal: { choice: "apply", seq: paused.heldRewind?.seq as number },
+          });
+          await other.engine.advance(runId);
+          await other.engine.decide(runId, "legal", approve);
+          await other.engine.advance(runId);
+          await other.engine.decide(runId, "review", approve);
+          stalled.release();
+          await stale;
+          await other.engine.step(runId);
+          expect(first.effects.published).toHaveLength(1);
+        }));
+
+      test("without automatic retry, one resume performs once: the replaced attempt neither performs nor drives the run", () =>
+        race(
+          async (context) => {
+            const { first, other, runId } = context;
+            await atReview(first, runId);
+            const stalled = stallNextPrecheck(first.effects);
+            const stale = first.engine.decide(runId, "review", approve);
+            await stalled.reached;
+            expect((await other.engine.step(runId)).intervention?.cause).toBe("not_retryable");
+            await other.engine.resume(runId, { by: "ops" });
+            const held = holdFirstPublish();
+            first.effects.onPublish = held.hook(context);
+            const second = other.engine.step(runId);
+            await held.reached;
+            stalled.release();
+            const woke = await stale;
+            expect(held.keys).toHaveLength(1);
+            expect(woke.status).toBe("running");
+            held.release();
+            expect((await second).currentStage).toBe("release");
+          },
+          { autoRetry: false },
+        ));
+
+      test("a choice about a held signal answers what the person saw, and only the two choices exist", () =>
+        race(async (context) => {
+          const { first, other, runId } = context;
+          await atReview(first, runId);
+          first.effects.onPublish = async () => {
+            first.effects.onPublish = () => {};
+            await signal(context, "revoke");
+            throw new Error("the send got no answer");
+          };
+          const held = await first.engine.decide(runId, "review", approve);
+          const seen = held.heldRewind?.seq as number;
+          const { state } = await other.engine.signal(runId, {
+            name: "revoke",
+            key: "k2",
+            payload: {},
+          });
+          const latest = state.heldRewind?.seq as number;
+          expect(latest).toBeGreaterThan(seen);
+          const resume = (choice: string, seq: number) =>
+            first.engine.resume(runId, {
+              by: "ops",
+              heldSignal: { choice: choice as "apply", seq },
+            });
+          await expect(resume("dismiss", seen)).rejects.toBeInstanceOf(HeldSignalError);
+          await expect(resume("Apply", latest)).rejects.toBeInstanceOf(HeldSignalError);
+          expect(first.effects.published).toHaveLength(0);
+          expect((await resume("apply", latest)).currentStage).toBe("legal");
+          // Nothing is waiting anymore: a choice made on an old read is refused, not ignored.
+          await expect(resume("dismiss", latest)).rejects.toBeInstanceOf(HeldSignalError);
+        }));
+
+      test("an action that says it must not be repeated goes to a person at once, and runs again only on resume", () =>
+        race(async ({ first, runId }) => {
+          await atReview(first, runId);
+          const keys: string[] = [];
+          first.effects.onPublish = (key) => {
+            keys.push(key);
+            if (keys.length === 1) throw new ActionNotRetryableError("the send got no answer");
+          };
+          const paused = await first.engine.decide(runId, "review", approve);
+          expect(paused).toMatchObject({
+            status: "needs_intervention",
+            currentStage: "publish",
+            intervention: { cause: "not_retryable" },
+          });
+          expect(keys).toHaveLength(1);
+          const done = await first.engine.resume(runId, { by: "ops" });
+          expect(done.currentStage).toBe("release");
+          expect(keys).toHaveLength(2);
+          expect(new Set(keys).size).toBe(1);
+        }));
+
+      test("a revocation asked while such an action ran does not send the run back: its outcome is unknown", () =>
+        race(async (context) => {
+          const { first, runId } = context;
+          await atReview(first, runId);
+          let calls = 0;
+          first.effects.onPublish = async () => {
+            calls++;
+            await signal(context, "revoke");
+            throw new ActionNotRetryableError("the send got no answer");
+          };
+          const state = await first.engine.decide(runId, "review", approve);
+          expect(state).toMatchObject({
+            status: "needs_intervention",
+            currentStage: "publish",
+            intervention: { cause: "signal_held" },
+          });
+          expect(state.approvals.legal).toBeDefined();
+          expect(calls).toBe(1);
+        }));
+
+      test("an action declared without automatic retry is not repeated after any failure", () =>
+        race(
+          async ({ first, runId }) => {
+            await atReview(first, runId);
+            let calls = 0;
+            first.effects.onPublish = () => {
+              calls++;
+              throw new Error("the external system timed out");
+            };
+            const state = await first.engine.decide(runId, "review", approve);
+            expect(state.intervention?.cause).toBe("not_retryable");
+            // Whoever resumes reads what actually failed.
+            expect(state.intervention?.reason).toContain("timed out");
+            expect(calls).toBe(1);
+          },
+          { autoRetry: false },
+        ));
+
+      test("an action declared without automatic retry is not repeated after an attempt that never reported", () =>
+        race(
+          async (context) => {
+            const { first, other, runId } = context;
+            await atReview(first, runId);
+            const held = holdFirstPublish();
+            first.effects.onPublish = held.hook(context);
+            const lost = first.engine.decide(runId, "review", approve);
+            await held.reached;
+            const paused = await other.engine.step(runId);
+            expect(paused.intervention?.cause).toBe("not_retryable");
+            expect(held.keys).toHaveLength(1);
+            await other.engine.resume(runId, { by: "ops" });
+            expect((await other.engine.step(runId)).currentStage).toBe("release");
+            expect(held.keys).toHaveLength(2);
+            held.release();
+            await lost;
+          },
+          { autoRetry: false },
+        ));
+
+      test("a revocation asked during a call that reports nothing was performed applies on its own, with no person", () =>
+        race(async (context) => {
+          const { first, runId, of } = context;
+          await atReview(first, runId);
+          let calls = 0;
+          first.effects.onPublish = async () => {
+            calls++;
+            await signal(context, "revoke");
+            throw new ActionNotPerformedError("the connection was refused");
+          };
+          const state = await first.engine.decide(runId, "review", approve);
+          expect(state).toMatchObject({
+            status: "waiting_gate",
+            currentStage: "legal",
+            heldRewind: null,
+          });
+          expect(state.approvals.legal).toBeUndefined();
+          expect(await of("intervention_requested")).toEqual([]);
+          // The log itself says this attempt did nothing, for whoever reads it later.
+          expect(await of("stage_failed", "publish")).toMatchObject([{ outcomeUnknown: false }]);
+          expect(calls).toBe(1);
+        }));
+
+      const refusal = [{ rule: "refused", detail: "This may not be sent anymore." }];
+
+      test("after a call that reports nothing was performed and a precheck that refuses, a signal back applies at once", () =>
+        race(async (context) => {
+          const { first, runId } = context;
+          await atReview(first, runId);
+          first.effects.onPublish = () => {
+            first.effects.onPrecheck = () => refusal;
+            throw new ActionNotPerformedError("the connection was refused");
+          };
+          const refused = await first.engine.decide(runId, "review", approve);
+          expect(refused.intervention?.cause).toBe("precheck_failed");
+          const { state } = await signal(context, "revoke");
+          expect(state).toMatchObject({ currentStage: "legal", heldRewind: null });
+          const resumed = await first.engine.resume(runId, { by: "system" });
+          expect(resumed).toMatchObject({ status: "waiting_gate", currentStage: "legal" });
+        }));
+
+      test("without automatic retry, a call that reports nothing was performed still waits for a person, and a signal back needs no choice", () =>
+        race(
+          async (context) => {
+            const { first, runId } = context;
+            await atReview(first, runId);
+            let calls = 0;
+            first.effects.onPublish = () => {
+              calls++;
+              throw new ActionNotPerformedError("the connection was refused");
+            };
+            const paused = await first.engine.decide(runId, "review", approve);
+            expect(paused.intervention?.cause).toBe("not_retryable");
+            expect(calls).toBe(1);
+            const { state } = await signal(context, "revoke");
+            expect(state).toMatchObject({ currentStage: "legal", heldRewind: null });
+          },
+          { autoRetry: false },
+        ));
+
+      test("an attempt of unknown outcome stays unaccounted for when a later one reports nothing was performed", async () => {
+        for (const moment of ["during", "after"] as const)
+          await race(async (context) => {
+            const { first, runId } = context;
+            await atReview(first, runId);
+            let calls = 0;
+            first.effects.onPublish = async () => {
+              calls++;
+              if (calls === 1) throw new Error("the send got no answer");
+              if (moment === "during") await signal(context, "revoke");
+              throw new ActionNotPerformedError("the connection was refused");
+            };
+            await first.engine.decide(runId, "review", approve);
+            if (moment === "after") await signal(context, "revoke");
+            const { state } = await first.engine.getView(runId);
+            expect(state).toMatchObject({
+              status: "needs_intervention",
+              currentStage: "publish",
+              heldRewind: { stage: "legal" },
+            });
+            expect(state.approvals.legal).toBeDefined();
+            expect(calls).toBe(2);
+          });
+      });
+
+      test("an older attempt still out keeps the signal held past a newer one that did nothing, and its result keeps the run ahead", () =>
+        race(async (context) => {
+          const { first, other, third, runId } = context;
+          await atReview(first, runId);
+          const held = holdFirstPublish(async () => {
+            await third.engine.signal(runId, { name: "revoke", key: "k1", payload: {} });
+            throw new ActionNotPerformedError("the connection was refused");
+          });
+          first.effects.onPublish = held.hook(context);
+          const older = first.engine.decide(runId, "review", approve);
+          await held.reached;
+          const failed = await other.engine.step(runId);
+          expect(failed).toMatchObject({ currentStage: "publish", heldRewind: { stage: "legal" } });
+          held.release();
+          await older;
+          const done = await first.engine.resume(runId, { by: "ops" });
+          expect(done.currentStage).toBe("release");
+          expect(done.approvals.legal).toBeDefined();
+          expect(first.effects.published).toHaveLength(1);
+        }));
+
+      test("an action that ran is never gone back over, also when a later action reports nothing was performed", () =>
+        race(async (context) => {
+          const { first, runId } = context;
+          await atReview(first, runId);
+          await first.engine.decide(runId, "review", approve);
+          first.effects.onShip = async () => {
+            await signal(context, "revoke");
+            throw new ActionNotPerformedError("the connection was refused");
+          };
+          const during = await first.engine.decide(runId, "release", approve);
+          expect(during).toMatchObject({ status: "needs_intervention", currentStage: "ship" });
+          const { state } = await first.engine.signal(runId, {
+            name: "redraft",
+            key: "after",
+            payload: {},
+          });
+          expect(state).toMatchObject({ currentStage: "ship", heldRewind: null });
+          expect(state.approvals.legal).toBeDefined();
+          expect(state.outputs.publish).toBeDefined();
+          expect(first.effects.published).toHaveLength(1);
+        }));
+
+      /** A first call of unknown outcome, then a refusing precheck: the run waits for a person and every signal back is held. */
+      async function refusedAfterUnknown({ first, runId }: Race) {
+        await atReview(first, runId);
+        first.effects.onPublish = () => {
+          first.effects.onPrecheck = () => refusal;
+          throw new Error("the send got no answer");
+        };
+        return first.engine.decide(runId, "review", approve);
+      }
+
+      test("a signal sent again while it is held writes nothing, whatever its key, and the person's answer stays good", () =>
+        race(
+          async (context) => {
+            const { first, other, runId } = context;
+            await refusedAfterUnknown(context);
+            const send = (key: string, payload: unknown) =>
+              other.engine.signal(runId, { name: "revoke", key, payload });
+            const { state: held } = await send("1", { reason: "refused", by: "system" });
+            const length = (await first.store.load(runId)).length;
+            // A store may give the payload back with its keys in another order: it is still the same signal.
+            for (const [key, payload] of [
+              ["2", { reason: "refused", by: "system" }],
+              ["3", { by: "system", reason: "refused" }],
+            ] as const) {
+              const again = await send(key, payload);
+              expect(again.duplicate).toBe(true);
+              expect(again.state.heldRewind?.seq).toBe(held.heldRewind?.seq as number);
+            }
+            expect(await first.store.load(runId)).toHaveLength(length);
+            // A sender that keys each resend by the log position does not grow the log either.
+            for (let resend = 0; resend < 3; resend++) {
+              const at = (await first.store.load(runId)).length;
+              await send(String(at), { reason: "refused", by: "system" });
+            }
+            expect(await first.store.load(runId)).toHaveLength(length);
+            const applied = await first.engine.resume(runId, {
+              by: "ops",
+              heldSignal: { choice: "apply", seq: held.heldRewind?.seq as number },
+            });
+            expect(applied).toMatchObject({ status: "waiting_gate", currentStage: "legal" });
+          },
+          { collapseHeldCopies: true },
+        ));
+
+      test("another event with the same payload is a new signal: written, its key counts, and an older answer is refused", () =>
+        race(async (context) => {
+          const { first, other, runId } = context;
+          await refusedAfterUnknown(context);
+          const send = (key: string) =>
+            other.engine.signal(runId, { name: "revoke", key, payload: {} });
+          const { state: held } = await send("msg-1");
+          const second = await send("msg-2");
+          expect(second.duplicate).toBe(false);
+          const seen = held.heldRewind?.seq as number;
+          const latest = second.state.heldRewind?.seq as number;
+          expect(latest).toBeGreaterThan(seen);
+          const resume = (choice: "apply" | "dismiss", seq: number) =>
+            first.engine.resume(runId, { by: "ops", heldSignal: { choice, seq } });
+          await expect(resume("dismiss", seen)).rejects.toBeInstanceOf(HeldSignalError);
+          expect((await resume("apply", latest)).currentStage).toBe("legal");
+          await first.engine.decide(runId, "legal", approve);
+          // Redelivered after it was answered: it was counted, so it does not revoke the new approval.
+          const again = await send("msg-2");
+          expect(again.duplicate).toBe(true);
+          expect(again.state).toMatchObject({ currentStage: "review" });
+          expect(again.state.approvals.legal).toBeDefined();
+        }));
+
+      test("without automatic retry, a signal back during a call that did nothing applies and still waits for resume", () =>
+        race(
+          async (context) => {
+            const { first, runId } = context;
+            await atReview(first, runId);
+            let calls = 0;
+            first.effects.onPublish = async () => {
+              calls++;
+              await signal(context, "revoke");
+              throw new ActionNotPerformedError("the connection was refused");
+            };
+            const state = await first.engine.decide(runId, "review", approve);
+            expect(state).toMatchObject({
+              status: "needs_intervention",
+              currentStage: "legal",
+              heldRewind: null,
+              intervention: { stage: "legal", cause: "not_retryable" },
+            });
+            expect(state.approvals.legal).toBeUndefined();
+            expect(calls).toBe(1);
+            const resumed = await first.engine.resume(runId, { by: "ops" });
+            expect(resumed).toMatchObject({ status: "waiting_gate", currentStage: "legal" });
+          },
+          { autoRetry: false },
+        ));
+
+      /** A point where a call stops until released. */
+      function pause() {
+        const reached = Promise.withResolvers<void>();
+        const released = Promise.withResolvers<void>();
+        return {
+          reached: reached.promise,
+          release: () => released.resolve(),
+          wait: () => {
+            reached.resolve();
+            return released.promise;
+          },
+        };
+      }
+
+      test("a replaced attempt stops driving however it ends: the newer one alone goes on", async () => {
+        for (const ends of ["precheck throws", "perform throws", "perform succeeds"] as const)
+          await race(async (context) => {
+            const { first, peer, runId, of } = context;
+            await atReview(first, runId);
+            const older = pause();
+            const newer = pause();
+            const newerCall = ends === "precheck throws" ? 1 : 2;
+            let calls = 0;
+            if (ends === "precheck throws")
+              first.effects.onPrecheck = async () => {
+                first.effects.onPrecheck = () => {};
+                await older.wait();
+                throw new Error("the lookup failed");
+              };
+            first.effects.onPublish = async () => {
+              calls++;
+              if (calls === newerCall) return newer.wait();
+              if (calls > newerCall || ends === "precheck throws") return;
+              await older.wait();
+              if (ends === "perform throws") throw new Error("the send got no answer");
+            };
+            const stale = first.engine.decide(runId, "review", approve);
+            await older.reached;
+            const taken = peer.engine.advance(runId);
+            await newer.reached;
+            older.release();
+            const woke = await stale;
+            expect(woke.status).toBe("running");
+            expect(calls).toBe(newerCall);
+            expect(await of("stage_started", "publish")).toHaveLength(2);
+            expect(
+              (await of("gate_opened")).filter(
+                (event) => "gate" in event && event.gate === "release",
+              ),
+            ).toEqual([]);
+            // Even an effect that happened is only logged (late): the newer attempt completes the stage.
+            expect(woke.currentStage).toBe("publish");
+            if (ends === "perform succeeds")
+              expect(await of("action_executed", "publish")).toMatchObject([{ isLate: true }]);
+            newer.release();
+            expect(await taken).toMatchObject({ status: "waiting_gate", currentStage: "release" });
+            expect(await of("stage_completed", "publish")).toHaveLength(1);
+          });
+      });
+
+      test("a replaced model call is logged and goes no further: no third attempt is paid beside the newer one", () =>
+        race(async (context) => {
+          const { first, other, before, runId, of } = context;
+          before(writes("model_called", "draft"), async () => {
+            const log = await other.store.load(runId);
+            await other.store.append(runId, log.length, [
+              { type: "stage_started", stage: "draft", attempt: 2, version: "v1" },
+            ]);
+          });
+          const state = await start(first, runId);
+          expect(state).toMatchObject({ status: "running", currentStage: "draft" });
+          expect(first.requests("draft")).toHaveLength(1);
+          expect(await of("model_called", "draft")).toHaveLength(1);
+        }));
+
+      test("a signal that sends the run back hands it to its sender: the superseded executor writes only what happened", () =>
+        race(async (context) => {
+          const { first, peer, before, runId, of } = context;
+          before(writes("model_called", "draft"), () =>
+            peer.engine.signal(runId, { name: "redraft", key: "k1", payload: { text: "again" } }),
+          );
+          const state = await start(first, runId);
+          expect(state).toMatchObject({ status: "waiting_gate", currentStage: "legal" });
+          expect(await of("model_called", "draft")).toMatchObject([{}, { isLate: true }]);
+          expect(await of("stage_completed", "draft")).toHaveLength(1);
+        }));
+
+      test("an answer about a held signal sent again while the first one runs drives nothing", () =>
+        race(async (context) => {
+          const { first, other, peer, runId } = context;
+          await atReview(first, runId);
+          first.effects.onPublish = async () => {
+            first.effects.onPublish = () => {};
+            await signal(context, "revoke");
+            throw new Error("the send got no answer");
+          };
+          await first.engine.decide(runId, "review", approve);
+          const { state: held } = await other.engine.getView(runId);
+          const answer = {
+            by: "ops",
+            heldSignal: { choice: "dismiss" as const, seq: held.heldRewind?.seq as number },
+          };
+          const slow = pause();
+          let calls = 0;
+          first.effects.onPublish = async () => {
+            if (++calls === 1) await slow.wait();
+          };
+          const resumed = first.engine.resume(runId, answer);
+          await slow.reached;
+          expect(await peer.engine.resume(runId, answer)).toMatchObject({
+            status: "running",
+            currentStage: "publish",
+          });
+          expect(calls).toBe(1);
+          slow.release();
+          expect((await resumed).currentStage).toBe("release");
+        }));
+
+      test("an executor left behind by an applied held signal writes nothing after it", () =>
+        race(
+          async (context) => {
+            const { first, other, runId } = context;
+            await atReview(first, runId);
+            const slow = pause();
+            let calls = 0;
+            first.effects.onPublish = async () => {
+              calls++;
+              await signal(context, "redraft");
+              await slow.wait();
+              throw new ActionNotPerformedError("the connection was refused");
+            };
+            const stale = first.engine.decide(runId, "review", approve);
+            await slow.reached;
+            const seq = (await other.engine.step(runId)).heldRewind?.seq as number;
+            await other.engine.resume(runId, {
+              by: "ops",
+              heldSignal: { choice: "apply", seq },
+            });
+            const length = (await first.store.load(runId)).length;
+            slow.release();
+            expect(await stale).toMatchObject({ status: "running", currentStage: "draft" });
+            expect(await first.store.load(runId)).toHaveLength(length);
+            expect(calls).toBe(1);
+          },
+          { autoRetry: false },
+        ));
+
+      test("an attempt the run was resumed past does not perform again: whoever resumed runs it", () =>
+        race(
+          async (context) => {
+            const { first, other, runId } = context;
+            await atReview(first, runId);
+            const older = pause();
+            let calls = 0;
+            first.effects.onPublish = async () => {
+              if (++calls > 1) return;
+              await older.wait();
+              throw new Error("the send got no answer");
+            };
+            const stale = first.engine.decide(runId, "review", approve);
+            await older.reached;
+            expect((await other.engine.step(runId)).intervention?.cause).toBe("not_retryable");
+            await other.engine.resume(runId, { by: "ops" });
+            older.release();
+            expect(await stale).toMatchObject({ status: "running", currentStage: "publish" });
+            expect(calls).toBe(1);
+            expect((await other.engine.step(runId)).currentStage).toBe("release");
+            expect(calls).toBe(2);
+          },
+          { autoRetry: false },
+        ));
+
+      test("two different signals held at once: sending either of them again writes nothing", () =>
+        race(
+          async (context) => {
+            const { first, other, runId } = context;
+            await refusedAfterUnknown(context);
+            const send = (name: string, key: string) =>
+              other.engine.signal(runId, { name, key, payload: {} });
+            await send("redraft", "a");
+            expect((await send("revoke", "b")).duplicate).toBe(false);
+            const length = (await first.store.load(runId)).length;
+            expect((await send("redraft", "c")).duplicate).toBe(true);
+            expect((await send("revoke", "d")).duplicate).toBe(true);
+            expect(await first.store.load(runId)).toHaveLength(length);
+          },
+          { collapseHeldCopies: true },
+        ));
+
+      test("the same signal delivered by two processes at once is held once", () =>
+        race(
+          async (context) => {
+            const { first, other, before, runId, of } = context;
+            await refusedAfterUnknown(context);
+            before(writes("signal_received"), () =>
+              other.engine.signal(runId, { name: "revoke", key: "theirs", payload: {} }),
+            );
+            const raced = await first.engine.signal(runId, {
+              name: "revoke",
+              key: "mine",
+              payload: {},
+            });
+            expect(raced.duplicate).toBe(true);
+            expect(await of("signal_received")).toHaveLength(1);
+          },
+          { collapseHeldCopies: true },
+        ));
+
+      test("another process pausing the run while the action runs: the effect is still logged, and resume completes without doing it again", () =>
+        race(async (context) => {
+          const { first, other, before, runId, of } = context;
+          await atReview(first, runId);
+          before(writes("action_executed"), async () => {
+            const log = await other.store.load(runId);
+            await other.store.append(runId, log.length, [
+              {
+                type: "intervention_requested",
+                stage: "publish",
+                reason: "Someone else failed it.",
+              },
+            ]);
+          });
+          const paused = await first.engine.decide(runId, "review", approve);
+          expect(paused.status).toBe("needs_intervention");
+          expect(await of("action_executed", "publish")).toMatchObject([{ isLate: true }]);
+          const resumed = await first.engine.resume(runId, { by: "ops" });
+          expect(resumed.currentStage).toBe("release");
+          expect(first.effects.published).toHaveLength(1);
+        }));
+
+      test("a model call is paid once and logged, whatever another writer records meanwhile", async () => {
+        const writers = [claim, (context: Race) => signal(context, "customer_replied")];
+        for (const write of writers)
+          await race(async (context) => {
+            const { first, before, runId, of } = context;
+            before(writes("model_called", "draft"), () => write(context));
+            const state = await start(first, runId);
+            expect(first.requests("draft")).toHaveLength(1);
+            expect(await of("model_called", "draft")).toHaveLength(1);
+            expect(state.currentStage).toBe("legal");
+            expect(state.cost.totalUsdMicros).toBe(2 * CALL_COST);
+          });
+      });
+
+      test("a signal that reopens the stage being drafted keeps the cost, drops the stale output and drafts again with it", () =>
+        race(async (context) => {
+          const { first, before, runId, of } = context;
+          first.provider.script(
+            resolved({ notes: "n", secret: "s" }),
+            { text: "Old draft" },
+            { text: "New draft" },
+          );
+          before(writes("model_called", "draft"), () => signal(context, "redraft"));
+          // The signal sent the run back: the executor it superseded logs its call and stops.
+          expect(await start(first, runId)).toMatchObject({
+            status: "running",
+            currentStage: "draft",
+          });
+          expect(first.requests("draft")).toHaveLength(1);
+          const state = await first.engine.advance(runId);
+          expect(first.requests("draft").map((request) => request.input.context)).toEqual([
+            undefined,
+            [{ text: "one more thing" }],
+          ]);
+          expect(await of("model_called", "draft")).toHaveLength(2);
+          expect(state.cost.totalUsdMicros).toBe(3 * CALL_COST);
+          expect(state.outputs.draft).toEqual({ text: "New draft" });
+          expect(await of("stage_completed", "draft")).toHaveLength(1);
+          expect(state.currentStage).toBe("legal");
+        }));
+
+      test("a signal that sends a message gate back to drafting wins over the approval being written: nothing is sent", () =>
+        race(async (context) => {
+          const { first, before, runId, of } = context;
+          await atReview(first, runId);
+          before(writes("gate_decided"), () => signal(context, "redraft"));
+          await expect(first.engine.decide(runId, "review", approve)).rejects.toBeInstanceOf(
+            GateNotOpenError,
+          );
+          const { state } = await first.engine.getView(runId);
+          expect(state.currentStage).toBe("draft");
+          expect(state.status).toBe("running");
+          expect(await of("gate_decided")).toHaveLength(1); // only the legal one
+          expect(first.effects.published).toHaveLength(0);
+        }));
+
+      test("an unrelated write between reading and writing refuses no decision, resume, step or failure", async () => {
+        for (const moment of [
+          "stage_started",
+          "gate_opened",
+          "gate_decided",
+          "stage_failed",
+          "intervention_requested",
+          "resumed",
+        ] as const)
+          await race(async (context) => {
+            const { first, before, runId } = context;
+            const bad = { text: `has ${FORBIDDEN}` };
+            first.provider.script(resolved({ notes: "n", secret: "s" }), bad, bad);
+            before(writes(moment), () => claim(context));
+            const stuck = await start(first, runId);
+            expect(stuck.status).toBe("needs_intervention");
+            const resumed = await first.engine.resume(runId, { by: "ops" });
+            expect(resumed.currentStage).toBe("legal");
+            const decided = await first.engine.decide(runId, "legal", approve);
+            expect(decided.currentStage).toBe("review");
+            expect(decided.owner).toBe("ana");
+          });
+      });
+
+      test("every attempt of an action gets the same idempotency key, in any process", () =>
+        race(async (context) => {
+          const { first, other, before, runId } = context;
+          const keys: string[] = [];
+          first.effects.onPublish = (key) => {
+            keys.push(key);
+            if (keys.length === 1) throw new Error("the external system timed out");
+          };
+          await atReview(first, runId);
+          // The second attempt does it, and the process dies before the result reaches the log.
+          before(writes("action_executed"), () => {
+            throw new Error("the database went away");
+          });
+          await expect(first.engine.decide(runId, "review", approve)).rejects.toThrow(
+            /database went away/,
+          );
+          await buildHarness(other.store, {}, { effects: first.effects }).engine.resume(runId, {
+            by: "ops",
+          });
+          expect(keys).toHaveLength(3);
+          expect(new Set(keys).size).toBe(1);
+          expect(keys[0]).toContain(runId);
+        }));
+
+      test("a new approval gets a new idempotency key: the revoked attempt's key is never reused", () =>
+        race(async (context) => {
+          const { first, runId } = context;
+          const keys: string[] = [];
+          let failing = true;
+          first.effects.onPublish = (key) => {
+            keys.push(key);
+            if (failing) throw new Error("refused");
+          };
+          await atReview(first, runId);
+          const stuck = await first.engine.decide(runId, "review", approve);
+          expect(stuck.status).toBe("needs_intervention");
+          failing = false;
+          const { state: held } = await first.engine.signal(runId, {
+            name: "revoke",
+            key: "k",
+            payload: {},
+          });
+          await first.engine.resume(runId, {
+            by: "ops",
+            heldSignal: { choice: "apply", seq: held.heldRewind?.seq as number },
+          });
+          await first.engine.decide(runId, "legal", approve);
+          await first.engine.decide(runId, "review", approve);
+          expect(first.effects.published).toHaveLength(1);
+          expect(keys).toHaveLength(3);
+          expect(keys[0]).toBe(keys[1] as string);
+          expect(keys[2]).not.toBe(keys[0]);
+        }));
+
+      test("a decision names the opening it was taken on: a gate reopened with other content refuses it", () =>
+        race(async (context) => {
+          const { first, runId, of } = context;
+          const seen = (await atReview(first, runId)).pendingGate?.seq as number;
+          first.provider.script({ text: "New draft" });
+          await first.engine.signal(runId, { name: "redraft", key: "k1", payload: {} });
+          await first.engine.decide(runId, "legal", approve);
+          await expect(
+            first.engine.decide(runId, "review", approve, { requestSeq: seen }),
+          ).rejects.toBeInstanceOf(GateNotOpenError);
+          expect(await of("gate_decided")).toHaveLength(2); // the two legal ones
+          const { state } = await first.engine.getView(runId);
+          expect(state.pendingGate?.gate).toBe("review");
+          const sent = await first.engine.decide(runId, "review", approve, {
+            requestSeq: state.pendingGate?.seq as number,
+          });
+          expect(sent.currentStage).toBe("release");
+          expect(first.effects.published).toEqual(["New draft"]);
+        }));
+
+      test("a version changed between reading and writing refuses the decision: the person looks again", () =>
+        race(async (context) => {
+          const { first, other, before, runId, of } = context;
+          await atReview(first, runId);
+          before(writes("gate_decided"), () =>
+            other.engine.changeVersion(runId, { version: "v2", by: "ops" }),
+          );
+          await expect(first.engine.decide(runId, "review", approve)).rejects.toBeInstanceOf(
+            GateNotOpenError,
+          );
+          expect(await of("gate_decided")).toHaveLength(1);
+        }));
+
+      test("a version changed after the gate opened refuses a decision taken before it", () =>
+        scenario({}, async (harness, runId) => {
+          const shown = await atReview(harness, runId);
+          const changed = await harness.engine.changeVersion(runId, { version: "v2", by: "ops" });
+          await expect(
+            harness.engine.decide(runId, "review", approve, {
+              requestSeq: shown.pendingGate?.seq as number,
+            }),
+          ).rejects.toBeInstanceOf(GateNotOpenError);
+          const state = await harness.engine.decide(runId, "review", approve, {
+            requestSeq: changed.pendingGate?.seq as number,
+          });
+          expect(state.currentStage).toBe("release");
+        }));
+
+      test("an answer overtaken by another never lands on the question that came next", () =>
+        race(async (context) => {
+          const { first, before, runId } = context;
+          const { store } = context.other;
+          const question = {
+            outcome: "needs_decision",
+            request: {
+              kind: "choice",
+              question: "Which path?",
+              options: [
+                { id: "a", label: "Fast", consequences: "Riskier.", recommended: true },
+                { id: "b", label: "Slow", consequences: "Costlier." },
+              ],
+            },
+          };
+          const pick = (by: string) => ({ decision: "choose", decidedBy: by, selection: ["a"] });
+          first.provider.script(question);
+          await start(first, runId);
+          const winner = buildHarness(store, {}, { effects: first.effects });
+          winner.provider.script(question);
+          before(writes("decision_answered"), () => winner.engine.answer(runId, pick("winner")));
+          await expect(first.engine.answer(runId, pick("late"))).rejects.toBeInstanceOf(
+            DecisionAlreadyAnsweredError,
+          );
+          const answers = (await store.load(runId)).filter(
+            (event) => event.type === "decision_answered",
+          );
+          expect(answers).toMatchObject([{ decision: { decidedBy: "winner" } }]);
+        }));
+
+      test("the rework limit is written with the decision: a run is never left going past it", () =>
+        race(async (context) => {
+          const between = interleavedStore(context.other.store);
+          const limited = buildHarness(between.store, {
+            policy: { maxReworkRounds: { review: 0 } },
+          });
+          const runId = context.runId;
+          await atReview(limited, runId);
+          between.before(writes("intervention_requested"), () => {
+            throw new Error("the database went away");
+          });
+          const change = {
+            decision: "request_changes",
+            decidedBy: "reviewer",
+            instruction: "Shorter.",
+          };
+          await expect(limited.engine.decide(runId, "review", change)).rejects.toThrow(
+            /database went away/,
+          );
+          const { state } = await limited.engine.getView(runId);
+          expect(state.status).toBe("waiting_gate");
+          expect(state.currentStage).toBe("review");
+        }));
+
+      test("a late record is accepted only for a stage that did start (reducer)", () =>
+        race(async ({ first, other, runId }) => {
+          await atReview(first, runId);
+          const log = await other.store.load(runId);
+          const state = reduceEvents(first.workflow, log);
+          const late: EventPayload[] = [
+            {
+              type: "model_called",
+              stage: "publish",
+              attempt: 1,
+              model: PRICED,
+              inputTokens: 1,
+              outputTokens: 1,
+              costUsdMicros: 1,
+              isLate: true,
+            },
+            { type: "action_executed", stage: "ship", action: "ship", result: {}, isLate: true },
+          ];
+          for (const payload of late)
+            await expect(
+              appendValidated(first.workflow, other.store, runId, [payload], state),
+            ).rejects.toBeInstanceOf(InvariantError);
+          expect(await other.store.load(runId)).toHaveLength(log.length);
+        }));
+    });
 
     // ---- order ----
     test("order is fixed: a stage cannot be skipped, reordered or completed twice, and nothing invalid is stored", () =>
@@ -582,6 +1837,91 @@ export function runWorkflowConformance(
         );
         expect(harness.effects.published).toEqual([]);
       }));
+
+    test("an effect is performed once and the run goes on, whatever it returned", async () => {
+      const { store, cleanup } = await setup();
+      try {
+        for (const result of [null, undefined, false, 0, ""]) {
+          let performs = 0;
+          const workflow = defineWorkflow({
+            key: "empty_result",
+            stages: [
+              gateStage({ name: "review", decisions: { approve: { to: "continue" } } }),
+              actionStage({
+                name: "send",
+                requires: "review",
+                // The type asks for a record; code in plain JavaScript, or a cast, returns anything.
+                perform: async () => (performs++, { action: "send", result: result as never }),
+              }),
+            ],
+          });
+          const engine = createWorkflowEngine({ workflow, store, provider: createFakeProvider() });
+          const runId = uniqueRun("empty-result");
+          await engine.start({ runId, input: {} });
+          expect((await engine.decide(runId, "review", approve)).status).toBe("done");
+          expect(performs).toBe(1);
+        }
+      } finally {
+        await cleanup?.();
+      }
+    });
+
+    test("an executor that lost the run executes no tool the model then asks for", async () => {
+      const { store, cleanup } = await setup();
+      try {
+        const runId = uniqueRun("superseded-tool");
+        let executions = 0;
+        const workflow = defineWorkflow({
+          key: "superseded_tool",
+          stages: [
+            agentStage({
+              name: "write",
+              system: "Write.",
+              input: { schema: (value) => value, build: () => ({}) },
+              output: { schema: (value) => value },
+              tools: [
+                {
+                  name: "create_note",
+                  description: "Creates a note.",
+                  inputSchema: { type: "object" },
+                  outputSchema: { type: "object" },
+                  access: "public",
+                  execute: async () => (executions++, {}),
+                },
+              ],
+            }),
+          ],
+          signals: {
+            redo: { payload: (value) => value, rules: [{ effects: [{ reopen: "write" }] }] },
+          },
+        });
+        const provider: AiProvider = {
+          defaultModel: PRICED,
+          complete: async () => {
+            // The run is handed over while the answer is on its way.
+            await other.signal(runId, { name: "redo", key: "1", payload: {} });
+            return {
+              content: "",
+              model: PRICED,
+              inputTokens: 1,
+              outputTokens: 1,
+              toolCalls: [{ id: "1", name: "create_note", input: {} }],
+            };
+          },
+        };
+        const deps = { workflow, store, provider, pricing };
+        const other = createWorkflowEngine({ ...deps, autoAdvance: false });
+        const state = await createWorkflowEngine(deps).start({ runId, input: {} });
+        expect(state).toMatchObject({ status: "running", currentStage: "write" });
+        expect(executions).toBe(0);
+        expect((await store.load(runId)).at(-1)).toMatchObject({
+          type: "model_called",
+          isLate: true,
+        });
+      } finally {
+        await cleanup?.();
+      }
+    });
 
     test("an action whose result was logged is not performed again after a restart", () =>
       scenario({}, async (harness, runId) => {

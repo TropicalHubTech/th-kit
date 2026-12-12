@@ -34,6 +34,7 @@ export interface JobInspection extends JobRecord {
   lockedBy: string | null;
   lastError: string | null;
   idempotencyKey: string | null;
+  concurrencyKey: string | null;
 }
 
 export interface NewJob {
@@ -46,7 +47,16 @@ export interface NewJob {
   maxAttempts: number;
   /** Same key on the same queue never enqueues twice. */
   idempotencyKey?: string | undefined;
+  /** At most one job of a queue with this key is running at a time; the others wait their turn. */
+  concurrencyKey?: string | undefined;
+  /**
+   * With a `concurrencyKey`: add nothing while a job of the key waits (`queued`), or waits or runs (`active`). The existing job's
+   * id is returned with `created: false`.
+   */
+  dedupe?: Dedupe | undefined;
 }
+
+export type Dedupe = "queued" | "active";
 
 export interface EnqueueResult {
   id: string;
@@ -66,7 +76,10 @@ export interface RecoveredJob {
  */
 export interface QueueStore {
   enqueue(job: NewJob): Promise<EnqueueResult>;
-  /** Takes up to `limit` runnable jobs of one queue in one round trip. SKIP LOCKED: concurrent claimers never share a row. */
+  /**
+   * Takes up to `limit` runnable jobs of one queue in one round trip. SKIP LOCKED: concurrent claimers never share a row. A job
+   * whose `concurrencyKey` has a running job is left waiting, and at most one job of each key is taken.
+   */
   claim(input: {
     queue: string;
     workerId: string;

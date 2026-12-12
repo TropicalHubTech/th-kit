@@ -40,7 +40,7 @@ A step starts <!-- bench:workflow.wake.wakeP50Ms -->4.9 ms (p50) after the run i
 | Engine overhead per step, in-memory store: check / mixed agent | <!-- bench:workflow.engine.memory.checksStepMicros -->31.4 µs / <!-- bench:workflow.engine.memory.agentsStepMicros -->44.1 µs                                                                              |
 | Same step on the Postgres store                                | <!-- bench:workflow.engine.postgres.checksStepMs -->2.4 ms (mostly the commits)                                                                                                                            |
 | Memory per run paused at a gate (in-memory store)              | <!-- bench:workflow.memory.bytesPerPausedRun -->1,130 bytes                                                                                                                                                |
-| Size, core / `/postgres` / `/queue` (gzip)                     | <!-- bench:size.sizes.kit-workflow.gzipBytes /1000 -->12.0 KB / <!-- bench:size.sizes.kit-workflow/postgres.gzipBytes /1000 -->1.0 KB / <!-- bench:size.sizes.kit-workflow/queue.gzipBytes /1000 -->1.0 KB |
+| Size, core / `/postgres` / `/queue` (gzip)                     | <!-- bench:size.sizes.kit-workflow.gzipBytes /1000 -->14.4 KB / <!-- bench:size.sizes.kit-workflow/postgres.gzipBytes /1000 -->1.0 KB / <!-- bench:size.sizes.kit-workflow/queue.gzipBytes /1000 -->1.0 KB |
 
 The model is a fake that answers instantly: these are the engine's own costs. A run whose worker is killed resumes about one lease later, because the lease has to expire first. Sibling kit packages are not counted in the sizes.
 
@@ -124,8 +124,8 @@ const noteFlow = defineWorkflow<Request>({
     actionStage({
       name: "send",
       requires: "review",
-      perform: async ({ state }) => {
-        const { text } = state.approved.review as { text: string };
+      perform: async ({ state, idempotencyKey }) => {
+        const { text } = state.approved.review as { text: string }; // send idempotencyKey along with it
         console.log("sending:", text);
         return { action: "send_note", result: { delivered: true } };
       },
@@ -175,7 +175,7 @@ Stages run in the order you declare them. The engine writes only validated event
 | `agentStage`  | One model step with a typed input package, a typed output, optional `checks`, `enrich` and `tools`. A failed attempt feeds the next one (`state.lastViolations`). |
 | `checkStage`  | A deterministic check with no model. A violation counts as an attempt of the stage.                                                                               |
 | `gateStage`   | A pause for a person. Its `decisions` map a decision name to `to: "continue"`, `goto` (a rework path, going back only) or `discard`.                              |
-| `actionStage` | The one external write. It `requires` a gate, runs at most once per approval and logs its result before completing.                                               |
+| `actionStage` | The one external write. It `requires` a gate and logs its result before completing. At least once: `perform` gets a stable `idempotencyKey`.                      |
 
 The model sees only what the stage's `input.build` returns, validated by `input.schema`. A field outside the schema fails the attempt before the model is called, so a run's other data (other customers, other stages) cannot leak into a prompt.
 
@@ -275,9 +275,44 @@ defineWorkflow({
 - **Retries are bounded.** A model failure, invalid output, refused input or failed check is one attempt of the same stage. When `maxStageAttempts` runs out the run lands in `needs_intervention` with `intervention.cause` and `intervention.history` (the attempts already made). `maxReworkRounds` limits how often a gate may send the run back.
 - Resolve a stuck run with `engine.resume(runId, { by })`; its state comes only from the log.
 
+### Actions that must not repeat
+
+By default a failed action is retried up to `maxStageAttempts`. When a repeat could reach someone twice, say so:
+
+```ts
+actionStage({
+  name: "send",
+  requires: "review",
+  autoRetry: false, // every failure, and any attempt that never reported, goes to a person
+  perform: async ({ state, idempotencyKey }) => sendNote(state, idempotencyKey),
+});
+```
+
+For a single call, throw `new ActionNotRetryableError("the send got no answer")` from `perform`. Either way the run stops in `needs_intervention` (`intervention.cause: "not_retryable"`) and only `engine.resume` runs the action again, with the same `idempotencyKey`. If the effect did happen, have `perform` find it by that key and return its result.
+
+### What an error from `perform` says
+
+A thrown error leaves the outcome unknown, unless its type says otherwise:
+
+| `perform` throws          | May this attempt have run? | Automatic retry                                        | A signal asking to go back                                             |
+| ------------------------- | -------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------- |
+| any other error           | yes, outcome unknown       | up to `maxStageAttempts`; none with `autoRetry: false` | held: a person decides                                                 |
+| `ActionNotPerformedError` | no, certainly not          | the same as any other error                            | applies on its own, unless an earlier attempt is still unaccounted for |
+| `ActionNotRetryableError` | yes                        | none: a person at once                                 | held: a person decides                                                 |
+
+```ts
+perform: async ({ state, idempotencyKey }) => {
+  const reply = await sendNote(state, idempotencyKey); // a lost answer throws: outcome unknown
+  if (reply.rejected) throw new ActionNotPerformedError(`refused: ${reply.reason}`);
+  return { action: "send", result: { id: reply.id } };
+},
+```
+
+Throw `ActionNotPerformedError` only when nothing can have left: the request was never sent, or the other side answered that it did nothing. A timeout or a dropped connection after sending is not that. It speaks for its own attempt: one of unknown outcome before it keeps the signal held. It changes no retry rule: with `autoRetry: false` a signal that arrived during the call takes the run back and the run still waits in `needs_intervention` until `resume`. It changes nothing when `precheck` throws it, since `perform` was not called. In the log, a `stage_failed` of an action says `outcomeUnknown: false` when the attempt certainly did nothing and `true` when it may have.
+
 ## 📨 External signals
 
-A signal is something that happened outside the run (a customer reply, a webhook). It is logged once per `name` and `key`, so a repeated delivery changes nothing. What it does comes from the declaration, never from the sender:
+A signal is something that happened outside the run (a customer reply, a webhook). It is logged once per `name` and `key`, so a repeated delivery changes nothing and every new `key` is a new event. What it does comes from the declaration, never from the sender:
 
 ```ts
 const flow = defineWorkflow({
@@ -304,7 +339,19 @@ const { state, duplicate } = await engine.signal("r1", {
 | `{ reopen: "stage" }`    | Goes back to an earlier agent or check stage, clears the outputs from there and revokes the gates in between.    |
 | `{ invalidate: "gate" }` | Revokes that gate's approval; the run returns to the gate and needs a fresh decision.                            |
 
-A signal never advances the run, never skips a stage and never undoes an action that already ran (it stays in the log). After `done` or `discarded` it is only recorded.
+A signal never advances the run, never skips a stage and never goes back over an action that ran (it stays in the log). While an action may have run without a logged result, a `reopen` or `invalidate` is held: it applies on its own only if no attempt can have run (`perform` was never called, or threw `ActionNotPerformedError`), and is dropped if the result is logged. Otherwise the run stops in `needs_intervention` (cause `signal_held`) and a person decides: `engine.resume(runId, { by, heldSignal: { choice: "apply", seq: state.heldRewind.seq } })` goes back (the action did not run), `choice: "dismiss"` runs it with the same idempotency key. An answer about a signal that is no longer the latest one held is refused (`HeldSignalError`). `state.heldRewind.signals` lists what is waiting. The same answer by the same person, repeated while the run is running, returns the state, writes nothing and drives nothing, so a double click starts no second call and a `resume` whose step was never enqueued can simply be called again. After `done` or `discarded` a signal is only recorded. A `reopen` during a model call keeps that call's cost and drops its answer.
+
+Some signals are not events: your own code restates something it read (a refusal, a status) and may send it again under a new `key`. Declare those with `collapseHeldCopies: true`:
+
+```ts
+send_refused: {
+  payload: parseRefusal,
+  collapseHeldCopies: true,
+  rules: [{ effects: [{ invalidate: "review" }] }],
+},
+```
+
+While one with the same parsed payload is held, another writes nothing and returns `duplicate: true`, so a loop that resends it neither grows the log nor makes a person's answer stale; one that now asks to go further back, or would attach something new, is written. The key of a collapsed delivery is not remembered, so never set it for outside events: a second reply with the same text would vanish.
 
 ## 👤 Owner and pinned versions
 
@@ -357,7 +404,21 @@ await workflows.decide("r1", "review", { decision: "approve", decidedBy: "editor
 await workflows.deliverSignal("r1", { name: "customer_replied", key: "mail-123", payload: {} });
 ```
 
-Step jobs default to `attempts: 1`, because a step may pay for a model call and a repeat would be paid twice. A run whose job died comes back with `workflows.resume`.
+Step jobs default to `attempts: 1`, because a step may pay for a model call and a repeat would be paid twice. A run whose job died comes back with `workflows.resume`. While a step's job holds its lease, no other step of that run starts on any worker: `resume`, signals and a reconciliation kick (`workflows.kick(runId, { fresh: true })`) wait or add nothing. A job that outlives `timeoutMs` or loses its lease may overlap with the next one, so keep `timeoutMs` above the longest step and rely on the idempotency key.
+
+**Upgrading.** Stop every process that writes the log or enqueues steps (an API that records decisions included), apply kit-queue's `sql/queue.sql`, then start all of them on the new version. No rolling update, and no rollback once the new version has written: older reducers refuse or misread its events. A log written by the previous release replays to the same state.
+
+## 🔁 Concurrent writers and delivery
+
+People and webhooks write to a run while its steps execute. Nothing that already happened is lost to that: model calls and external effects are written again after a conflict, marked `isLate` when somebody else had taken the run. An external effect is **at least once** (a crash can happen between the write and the log), so `perform` receives `context.idempotencyKey`, the same for every attempt of one approved execution. Decide gates with `engine.decide(runId, gate, decision, { requestSeq: state.pendingGate.seq })` so a stale screen never approves a reopened gate.
+
+### One driver per run
+
+Every event that hands a run to somebody else (a new attempt, a decision, an answer, a resume, a pause, a way back) moves `state.driveSeq`. An executor whose own write is no longer that one logs only what already happened (model calls, effects, as `isLate`) and stops. It reads the log right before each model call, tool, `enrich` and `perform`, and starts none once the hand-over is there. A hand-over written between that read and the call is not seen: that one call goes out, is logged, and nothing follows it.
+
+- **Across processes, only the queue drives.** With `autoAdvance: false` and the queue adapter, `decide`, `answer`, `resume` and `deliverSignal` record and enqueue, one job per run. Calling `engine.signal` yourself under a queue records only: follow it with `queue.kick(runId)`. `advance`, `step` and `executeAction` run in the calling process, outside the queue: keep them for recovery and tooling.
+- **`autoAdvance` (the default) is for a single process.** The caller drives from its own write. A signal drives only when it sent the run back; any other one records and returns. Recover an interrupted run with `advance`, or `resume` without `heldSignal`.
+- **Engines that share a log without a queue are not coordinated.** A signal that sends a run back hands it to its sender, so a sender built with `autoAdvance: false` leaves it `running` until somebody calls `advance`. Taking over (`advance`, `step`, `executeAction`, or `resume` of a `running` run) may run beside the call a live executor already has in flight: nothing tells a live one from a dead one.
 
 ## 🧪 Testing
 
@@ -380,12 +441,13 @@ runWorkflowConformance("my store", async () => ({ store: createMemoryEventStore(
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | Fixed order           | No model chooses, skips or reorders a stage. The only way back is a declared `goto` (gates) or `reopen` / `invalidate` (signals).       |
 | Action after approval | The reducer refuses an action without its gate's approval (`ApprovalRequiredError`), and the executor rereads the log and checks again. |
-| Action runs once      | Its result is in the log before the stage completes, and a resume reuses it.                                                            |
+| Action is not redone  | A logged result is reused; a concurrent writer never drops it. Retries after a crash carry the same idempotency key.                    |
+| One driver per run    | On the queue, one job per run at a time; a superseded executor (`state.driveSeq` moved) starts no call and writes only what happened.   |
 | Isolated input        | The model gets only the parsed output of the stage's `input.build`.                                                                     |
 | Free pause            | A gate holds no process, job or timer. Any process resumes from the log.                                                                |
 | Bounded cost          | Integer micro-dollars, checked before every call; an over-limit run stops in `paused_budget`.                                           |
 | Bounded retries       | `maxStageAttempts` and `maxReworkRounds` end in a person, never in a loop.                                                              |
-| Idempotent signals    | The same `name` and `key` count once, with or without a race.                                                                           |
+| Idempotent signals    | The same `name` and `key` count once, with or without a race; every new key is written (unless `collapseHeldCopies`).                   |
 | Safe ownership        | `expectedOwner` makes a claim race-safe (`OwnerConflictError`).                                                                         |
 | Pinned version        | A run keeps its `version` until an explicit, logged `changeVersion` on a paused run.                                                    |
 | Immutable log         | One statement per append, optimistic concurrency, and database triggers against UPDATE, DELETE and TRUNCATE.                            |

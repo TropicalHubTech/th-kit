@@ -30,6 +30,7 @@ export { systemClock } from "./types.ts";
 export type {
   BackoffPolicy,
   Clock,
+  Dedupe,
   EnqueueResult,
   JobContext,
   JobDefinition,

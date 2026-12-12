@@ -13,6 +13,7 @@ import {
   parseCron,
   QueueDeclarationError,
 } from "./index.ts";
+import { createPostgresStore } from "./postgres.ts";
 import { runQueueConformance } from "./testing.ts";
 
 runQueueConformance("memory", async (clock) => {
@@ -62,6 +63,13 @@ describe("declarations fail loud at boot", () => {
     ).toThrow(/half of leaseMs/);
     expect(() => createWorker({ driver, jobs: [job], queues: { default: 0 } })).toThrow(
       /concurrency/,
+    );
+  });
+
+  test("dedupe without a concurrency key is refused: there is nothing to compare by", async () => {
+    const job = defineJob({ kind: "x.dedupe", schema: (value) => value, handler: async () => {} });
+    await expect(enqueue(createMemoryQueue().store, job, {}, { dedupe: "queued" })).rejects.toThrow(
+      /concurrencyKey/,
     );
   });
 
@@ -119,6 +127,28 @@ describe("declarations fail loud at boot", () => {
     await worker.processAvailable();
     expect(await driver.store.inspect(id)).toMatchObject({ status: "failed", attempts: 1 });
     expect((await driver.store.inspect(id))?.lastError).toContain("invalid_payload");
+  });
+});
+
+describe("postgres claim on any client", () => {
+  test("a claim refused by the unique index is picked again, whatever the client calls the SQLSTATE", async () => {
+    for (const field of ["errno", "code"]) {
+      let calls = 0;
+      const client = {
+        async query() {
+          if (calls++ === 0) throw Object.assign(new Error("duplicate key"), { [field]: "23505" });
+          return [];
+        },
+      } as unknown as Parameters<typeof createPostgresStore>[0];
+      const claimed = await createPostgresStore(client).claim({
+        queue: "default",
+        workerId: "w",
+        kinds: ["a.job"],
+        limit: 1,
+      });
+      expect(claimed).toEqual([]);
+      expect(calls).toBe(2);
+    }
   });
 });
 

@@ -49,6 +49,10 @@ export type InterventionCause =
   | "retries_exhausted"
   | "blocked_external"
   | "rework_limit"
+  /** A signal asked to go back while the action might have run: a person checks and resumes. */
+  | "signal_held"
+  /** The action must not be repeated on its own (it may have run, or says `autoRetry: false`): a person checks and resumes. */
+  | "not_retryable"
   | "precheck_failed"
   | "request_failed"
   | "duplicate_call";
@@ -95,9 +99,16 @@ export type EventPayload =
       costUsdMicros: number;
       /** True when the provider reported no usage and the cost is the estimate. */
       isEstimated?: boolean;
+      /** The money was spent by an attempt the run had already moved away from: it counts, and moves nothing. */
+      isLate?: boolean;
     }
   | {
       type: "stage_failed";
+      /**
+       * Action stages only. True: the effect may have happened, so no held signal rewinds on its own. False: this attempt
+       * certainly did nothing (`perform` was not called, or threw `ActionNotPerformedError`).
+       */
+      outcomeUnknown?: boolean;
       stage: string;
       attempt: number;
       kind: FailureKind;
@@ -105,7 +116,16 @@ export type EventPayload =
       violations: Violation[];
     }
   | { type: "stage_completed"; stage: string; output: unknown }
-  | { type: "action_executed"; stage: string; action: string; result: Record<string, unknown> }
+  | {
+      type: "action_executed";
+      stage: string;
+      action: string;
+      result: Record<string, unknown>;
+      /** The key `perform` received (action stages only). */
+      idempotencyKey?: string;
+      /** The effect happened after the run had moved on or paused: it is on record, and the stage does not advance by it. */
+      isLate?: boolean;
+    }
   /** The gate opened and waits; `request` is what the person is asked (typed by the gate's request schema). */
   | { type: "gate_opened"; gate: string; request?: unknown }
   | { type: "gate_decided"; gate: string; decision: Decision }
@@ -130,7 +150,13 @@ export type EventPayload =
       /** Set when the stage ended `blocked_external`: what only someone outside can answer. */
       blocked?: BlockedExternal;
     }
-  | { type: "resumed"; by: string; extraBudgetUsdMicros?: number }
+  | {
+      type: "resumed";
+      by: string;
+      extraBudgetUsdMicros?: number;
+      /** What to do with `heldRewind`: `apply` goes back (the action did not run), `dismiss` keeps going. */
+      heldSignal?: "apply" | "dismiss";
+    }
   /**
    * The run moved to another version (of the rules it was started under) while paused. `inputPatch` is shallow-merged into the
    * run's input, so what the stages read from now on is what the new version brings; `from` must be the version it was on.
@@ -141,6 +167,8 @@ export type EventPayload =
       to: string;
       by: string;
       inputPatch?: Record<string, unknown>;
+      /** An open question gets a new identity, so its answer is asked again. Absent in logs of earlier releases. */
+      renewsQuestion?: boolean;
     }
   /**
    * The run changed hands: `from` is the owner before (null when it had none), `to` the owner now (null releases it), `by` who asked.
@@ -148,7 +176,17 @@ export type EventPayload =
    */
   | { type: "owner_changed"; from: string | null; to: string | null; by: string }
   /** An outside event (a reply, a webhook). `key` makes delivery idempotent; what it does is declared in the workflow. */
-  | { type: "signal_received"; name: string; key: string; payload: unknown };
+  | {
+      type: "signal_received";
+      name: string;
+      key: string;
+      payload: unknown;
+      /**
+       * Never sends the run back over an action that may have run: held while it might be running, dropped once it has a result.
+       * Absent in logs of earlier releases, whose signals replay as they applied then: at once.
+       */
+      isGuarded?: boolean;
+    };
 
 export type WorkflowEvent = EventEnvelope & EventPayload;
 export type EventType = EventPayload["type"];
@@ -209,6 +247,8 @@ export interface WorkflowState<Input = unknown> {
   } | null;
   /** The request each open gate shows (cleared when it is decided). */
   requests: Record<string, unknown>;
+  /** The gate waiting for a decision, while `waiting_gate`. `seq` identifies this opening: decide it by that. */
+  pendingGate: { gate: string; seq: number } | null;
   /** The question an agent stage waits an answer for, while `waiting_decision`. `seq` identifies the question (its log position): answer it by that. */
   pendingDecision: { stage: string; request: unknown; seq: number } | null;
   /** The answer a `needs_decision` got, for the stage that re-runs with it (cleared when the stage completes). */
@@ -221,8 +261,29 @@ export interface WorkflowState<Input = unknown> {
   context: SignalContext[];
   /** Seq of the latest `stage_started`: an agent stage consumes only the signals that came before it. */
   stageStartSeq: number;
+  /** Seq of the latest `stage_started` of each stage that ever started (kept through reworks). */
+  startedStages: Record<string, number>;
+  /**
+   * The action stage that started and has no logged result. `uncertain` once an attempt may have run without one (it threw, or a
+   * newer one started before it reported); `unresolved` while the latest attempt has neither a definitive report nor a person.
+   */
+  actionInFlight: { stage: string; uncertain: boolean; unresolved: boolean } | null;
+  /**
+   * The stage a signal asked to go back to while the action might have run, the seq of the latest signal held and every signal
+   * held. It applies on its own only if nothing can have run, is dropped when a result is logged, and otherwise waits for the
+   * choice a person makes on `resume`.
+   */
+  heldRewind: { stage: string; seq: number; signals: readonly SignalContext[] } | null;
+  /** Seq of the latest `stage_completed` of each action stage: a later run of it is a new execution with a new key. */
+  actionCompletedSeq: Record<string, number>;
   /** Deduplication keys of every signal seen, by `name:key`. */
   signalKeys: Record<string, number>;
+  /**
+   * The drive epoch: `seq` of the latest event that handed the run to somebody else (a stage start, a resume, a decision, a
+   * pause, a way back). Whoever drives holds the epoch of its own last write; once it differs it records only what already
+   * happened (`isLate`) and stops.
+   */
+  driveSeq: number;
   lastSeq: number;
 }
 
@@ -300,16 +361,36 @@ export interface AgentStageSpec<I = any, O = any, Input = any> {
   temperature?: number;
 }
 
+/** What an action stage gets on top of the stage context. */
+export interface ActionContext<Input = any> extends StageContext<Input> {
+  /**
+   * The same for every attempt of this execution, in any process, after a crash or a resume; new after a new approval of the gate,
+   * or when a rework runs a completed action again. Hand it to the external system so a repeated call does nothing twice.
+   */
+  idempotencyKey: string;
+}
+
 export interface ActionStageSpec<Input = any> {
   name: string;
   /** The gate whose approval must be in the log before this stage may start, run or complete. */
   requires: string;
   /** Deterministic pre-check; a violation sends the run to a person at once (retrying cannot fix it). */
-  precheck?: (context: StageContext<Input>) => Violation[] | Promise<Violation[]>;
-  /** The one external write. Called at most once per approval: its result is logged before the stage completes. */
+  precheck?: (context: ActionContext<Input>) => Violation[] | Promise<Violation[]>;
+  /**
+   * The one external write. Its result is logged before the stage completes and a logged result is never performed again. A crash
+   * or a lost worker between the write and the log calls it again (at least once): pass `context.idempotencyKey` on. A thrown
+   * error means the outcome is unknown; `ActionNotPerformedError` states that nothing happened in this attempt, and
+   * `ActionNotRetryableError` that only a person may run it again.
+   */
   perform(
-    context: StageContext<Input>,
+    context: ActionContext<Input>,
   ): Promise<{ action: string; result: Record<string, unknown> }>;
+  /**
+   * `false`: the engine never calls `perform` again on its own. Any failure of it (`ActionNotPerformedError` included), and an
+   * attempt that never reported (dead process, lost lease, log that could not be written), goes to a person; only `resume` runs
+   * it again. Default true.
+   */
+  autoRetry?: boolean;
 }
 
 /** What a gate does with a decision. */
@@ -378,6 +459,12 @@ export interface SignalRule {
 export interface SignalSpec<P = unknown> {
   payload: Schema<P>;
   rules: readonly SignalRule[];
+  /**
+   * For a signal that restates something your code read (a refusal, a status) and may be sent again under a new key: while one
+   * with the same parsed payload is held in `state.heldRewind`, another writes nothing (`duplicate: true`) and its key is not
+   * remembered. Leave it off for outside events: by default every new key is a new event.
+   */
+  collapseHeldCopies?: boolean;
 }
 
 export interface WorkflowDeclaration<Input = any> {

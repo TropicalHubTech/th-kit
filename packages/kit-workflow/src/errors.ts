@@ -144,6 +144,34 @@ export class RunAlreadyExistsError extends WorkflowError {
   }
 }
 
+/**
+ * Thrown by `perform` (or `precheck`) when running the action again on its own could repeat the effect, such as a send whose answer
+ * never came: the run goes to a person at once, and only `resume` runs it again.
+ */
+export class ActionNotRetryableError extends WorkflowError {
+  constructor(message: string) {
+    super("action_not_retryable", message);
+  }
+}
+
+/**
+ * Thrown by `perform` to state that this attempt certainly left nothing outside (the request never left, or the other side
+ * refused it). The attempt does not count as possibly executed, so a signal back applies without asking anyone. It says nothing
+ * about other attempts, and it changes no retry rule. A plain error means the outcome is unknown.
+ */
+export class ActionNotPerformedError extends WorkflowError {
+  constructor(message: string) {
+    super("action_not_performed", message);
+  }
+}
+
+/** A signal is waiting on an action that might have run: `resume` must say what to do with the one the person saw. */
+export class HeldSignalError extends WorkflowError {
+  constructor(runId: string, detail: string) {
+    super("held_signal_pending", `Run "${runId}": ${detail}`);
+  }
+}
+
 /** Another writer appended first (or the caller's `expectedLastSeq` is wrong). Nothing was written; reload and try again. */
 export class ConcurrencyError extends WorkflowError {
   constructor(runId: string) {

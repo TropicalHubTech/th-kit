@@ -9,7 +9,7 @@ import {
   type EnqueueResult,
 } from "@tropicalhub/kit-queue";
 import { DecisionAlreadyAnsweredError, WorkflowDeclarationError } from "./errors.ts";
-import type { SignalInput, WorkflowEngine } from "./engine.ts";
+import type { ResumeInput, SignalInput, WorkflowEngine } from "./engine.ts";
 import type { Decision, WorkflowState } from "./types.ts";
 
 export interface WorkflowQueueOptions {
@@ -34,7 +34,13 @@ export interface WorkflowQueue {
   signalJob: JobDefinition<SignalPayload, void>;
   /** Records the start and enqueues the first step. */
   start(input: { runId: string; input: unknown; version?: string }): Promise<WorkflowState>;
-  decide(runId: string, gate: string, decision: Decision): Promise<WorkflowState>;
+  /** Like `engine.decide` (pass `requestSeq`: `state.pendingGate.seq`), then enqueues the next step. */
+  decide(
+    runId: string,
+    gate: string,
+    decision: Decision,
+    options?: { requestSeq?: number },
+  ): Promise<WorkflowState>;
   /**
    * Answers the question an agent stage asked (`state.pendingDecision`, named by its `seq`): validated against the typed request,
    * recorded with who answered, then the next step is enqueued. The first answer wins: a repeat throws
@@ -42,13 +48,18 @@ export interface WorkflowQueue {
    * open `DecisionNotOpenError`.
    */
   answer(runId: string, requestSeq: number, decision: Decision): Promise<WorkflowState>;
-  resume(
-    runId: string,
-    input: { by: string; extraBudgetUsdMicros?: number },
-  ): Promise<WorkflowState>;
+  /**
+   * On a paused run: records `resumed` and enqueues the step. On a running one: the recovery kick (`kick` with `fresh`), also
+   * for the same `heldSignal` answer repeated after the enqueue failed.
+   */
+  resume(runId: string, input: ResumeInput): Promise<WorkflowState>;
   /** Enqueues the delivery of a signal. Repeats of the same `name` and `key` enqueue nothing new (idempotent). */
   deliverSignal(runId: string, signal: SignalInput): Promise<EnqueueResult>;
-  /** Enqueues the next step of a running run. Idempotent per log position unless `fresh` (a step job that died leaves the position unchanged). */
+  /**
+   * Enqueues the next step of a running run (null otherwise). Nothing is added while a step of the run is already waiting
+   * (`created: false`). `fresh` is the recovery kick, for reconciliation and "resume" of a run that looks stuck: nothing is added
+   * while a step waits or runs either.
+   */
   kick(runId: string, options?: { fresh?: boolean }): Promise<EnqueueResult | null>;
 }
 
@@ -95,8 +106,16 @@ export function createWorkflowQueue(options: WorkflowQueueOptions): WorkflowQueu
   ): Promise<EnqueueResult | null> => {
     const { state } = await engine.getView(runId);
     if (state.status !== "running") return null;
-    const position = kickOptions.fresh ? `${state.lastSeq}:${crypto.randomUUID()}` : state.lastSeq;
-    return enqueue(store, stepJob, { runId }, { idempotencyKey: `step:${runId}:${position}` });
+    // While a job holds its lease no other step of the run starts; one waiting job covers every change made before it starts.
+    return enqueue(
+      store,
+      stepJob,
+      { runId },
+      {
+        concurrencyKey: `${stepJob.kind}:${runId}`,
+        dedupe: kickOptions.fresh ? "active" : "queued",
+      },
+    );
   };
 
   const stepJob: JobDefinition<StepPayload, void> = defineJob({
@@ -135,7 +154,8 @@ export function createWorkflowQueue(options: WorkflowQueueOptions): WorkflowQueu
     stepJob,
     signalJob,
     start: async (input) => then(await engine.start(input)),
-    decide: async (runId, gate, decision) => then(await engine.decide(runId, gate, decision)),
+    decide: async (runId, gate, decision, decideOptions) =>
+      then(await engine.decide(runId, gate, decision, decideOptions)),
     answer: async (runId, requestSeq, decision) => {
       try {
         return await then(await engine.answer(runId, decision, { requestSeq }));
@@ -145,8 +165,11 @@ export function createWorkflowQueue(options: WorkflowQueueOptions): WorkflowQueu
       }
     },
     resume: async (runId, input) => {
+      const { lastSeq } = (await engine.getView(runId)).state;
       const state = await engine.resume(runId, input);
-      await kick(runId, { fresh: true });
+      // Nothing written: the run was already running, so this is the recovery kick. A resume that wrote queues its step even if
+      // the job that paused the run is still finishing.
+      await kick(runId, { fresh: state.lastSeq === lastSeq });
       return state;
     },
     deliverSignal: (runId, signal) =>

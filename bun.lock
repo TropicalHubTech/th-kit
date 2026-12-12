@@ -58,7 +58,7 @@
     },
     "packages/kit-mail": {
       "name": "@tropicalhub/kit-mail",
-      "version": "0.3.3",
+      "version": "0.3.4",
       "dependencies": {
         "@tropicalhub/kit-queue": "workspace:*",
       },
@@ -72,7 +72,7 @@
     },
     "packages/kit-queue": {
       "name": "@tropicalhub/kit-queue",
-      "version": "0.2.4",
+      "version": "0.3.0",
     },
     "packages/kit-react": {
       "name": "@tropicalhub/kit-react",
@@ -102,7 +102,7 @@
     },
     "packages/kit-workflow": {
       "name": "@tropicalhub/kit-workflow",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "dependencies": {
         "@tropicalhub/kit-ai": "workspace:*",
         "@tropicalhub/kit-queue": "workspace:*",

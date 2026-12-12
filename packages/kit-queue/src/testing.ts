@@ -164,6 +164,106 @@ export function runQueueConformance(
       });
     });
 
+    test("concurrency key: one job of a key runs at a time, the others wait their turn", () =>
+      scenario(async ({ store }) => {
+        const keyed = (concurrencyKey?: string) =>
+          enqueue(store, noop, {}, concurrencyKey ? { concurrencyKey } : {});
+        const first = await keyed("a");
+        const second = await keyed("a");
+        const other = await keyed("b");
+        const free = await keyed();
+        const claim = async () =>
+          (
+            await store.claim({
+              queue: noop.queue,
+              workerId: "w",
+              kinds: [noop.kind],
+              limit: 10,
+            })
+          ).map((job) => job.id);
+        expect(await claim()).toEqual([first.id, other.id, free.id]);
+        expect(await claim()).toEqual([]);
+        await store.complete(first.id, "w", { clearPayload: false });
+        expect(await claim()).toEqual([second.id]);
+      }));
+
+    test("concurrency key: workers claiming at once never run two jobs of the same key together", () =>
+      scenario(async ({ driver, store }) => {
+        const running = new Map<number, number>();
+        let overlaps = 0;
+        let done = 0;
+        const exclusive = defineJob({
+          kind: "conformance.exclusive",
+          schema: parsePayload,
+          handler: async ({ payload }) => {
+            const key = payload.n ?? 0;
+            const now = (running.get(key) ?? 0) + 1;
+            running.set(key, now);
+            if (now > 1) overlaps++;
+            await Bun.sleep(2);
+            running.set(key, now - 1);
+            done++;
+          },
+        });
+        for (let index = 0; index < 40; index++)
+          await enqueue(store, exclusive, { n: index % 3 }, { concurrencyKey: `k${index % 3}` });
+        const workers = [0, 1, 2, 3].map((n) =>
+          createWorker({
+            driver: driver(),
+            jobs: [exclusive],
+            queues: { default: 4 },
+            workerId: `w${n}`,
+            timing: FAST,
+          }),
+        );
+        await Promise.all(workers.map((worker) => worker.start()));
+        try {
+          await waitUntil(() => done === 40, 20_000);
+        } finally {
+          await Promise.all(workers.map((worker) => worker.stop()));
+        }
+        expect(overlaps).toBe(0);
+      }));
+
+    test("concurrency key: the job of a dead worker holds its key only until the lease sweep", () =>
+      scenario(async ({ clock, store }) => {
+        const once = defineJob({
+          kind: "conformance.once",
+          schema: parsePayload,
+          handler: async () => {},
+        });
+        await enqueue(store, once, {}, { concurrencyKey: "a" });
+        const waiting = await enqueue(store, once, {}, { concurrencyKey: "a" });
+        const claim = (workerId: string) =>
+          store.claim({ queue: once.queue, workerId, kinds: [once.kind], limit: 10 });
+        expect(await claim("dead")).toHaveLength(1);
+        expect(await claim("alive")).toEqual([]);
+        clock.advance(120_000);
+        await store.recoverStale(60_000);
+        expect((await claim("alive")).map((job) => job.id)).toEqual([waiting.id]);
+      }));
+
+    test("dedupe: nothing is added while a job of the key waits (queued) or waits or runs (active)", () =>
+      scenario(async ({ store }) => {
+        const add = (dedupe: "queued" | "active") =>
+          enqueue(store, noop, {}, { concurrencyKey: "a", dedupe });
+        const together = await Promise.all(Array.from({ length: 8 }, () => add("queued")));
+        expect(together.filter((result) => result.created)).toHaveLength(1);
+        expect(new Set(together.map((result) => result.id)).size).toBe(1);
+        const [job] = await store.claim({
+          queue: noop.queue,
+          workerId: "w",
+          kinds: [noop.kind],
+          limit: 1,
+        });
+        expect(await add("active")).toEqual({ id: job?.id as string, created: false });
+        const next = await add("queued");
+        expect(next.created).toBe(true);
+        expect(await add("active")).toMatchObject({ created: false });
+        await store.complete(job?.id as string, "w", { clearPayload: false });
+        expect(await add("active")).toEqual({ id: next.id, created: false });
+      }));
+
     test("order: priority first, then run_at; a future job waits for the clock", async () => {
       await scenario(async ({ clock, store }) => {
         const later = await put(

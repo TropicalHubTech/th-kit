@@ -33,7 +33,7 @@ Up to <!-- bench:queue.rows[workers=16].jobsPerSecond -->7,213 jobs per second c
 | Jobs per second, 1 / 4 / 16 worker processes (8 slots each) | <!-- bench:queue.rows[workers=1].jobsPerSecond -->1,710 / <!-- bench:queue.rows[workers=4].jobsPerSecond -->4,854 / <!-- bench:queue.rows[workers=16].jobsPerSecond -->7,213 |
 | Enqueue to start, p50 / p99 (4 workers, 200 jobs/s)         | <!-- bench:queue.rows[workers=4].p50Ms -->3 ms / <!-- bench:queue.rows[workers=4].p99Ms -->4 ms                                                                              |
 | Database round trips to claim a batch                       | one command (proven by a test)                                                                                                                                               |
-| Size, core / Postgres (gzip)                                | <!-- bench:size.sizes.kit-queue.gzipBytes /1000 -->7.7 KB / <!-- bench:size.sizes.kit-queue/postgres.gzipBytes /1000 -->2.6 KB                                               |
+| Size, core / Postgres (gzip)                                | <!-- bench:size.sizes.kit-queue.gzipBytes /1000 -->7.9 KB / <!-- bench:size.sizes.kit-queue/postgres.gzipBytes /1000 -->3.0 KB                                               |
 
 Empty handler, database on the same machine: a real network adds its round trip, and completion still costs one command per job.
 
@@ -166,6 +166,7 @@ await enqueue(
   { orderId: "A-1001" },
   {
     idempotencyKey: "receipt:A-1001", // same key on the same queue never enqueues twice
+    concurrencyKey: "order:A-1001", // at most one job of this key runs at a time, across every worker
     runAt: new Date(Date.now() + 60_000), // not before this time
     priority: 0, // lower runs first
   },
@@ -173,6 +174,8 @@ await enqueue(
 ```
 
 A payload that does not pass the schema never reaches the table.
+
+**One at a time.** Jobs that share a `concurrencyKey` never run together, whatever the number of workers: the others wait. Add `dedupe: "queued"` when the handler reads the latest state (one waiting job covers every change made before it starts), or `dedupe: "active"` to add nothing while one waits or runs. A dead worker's job holds its key until the lease sweep. Keep few jobs waiting per key: a claim walks past the blocked ones. Upgrading from 0.2: run `sql/queue.sql` again (it adds the column and indexes), then replace every worker, and only then enqueue with a `concurrencyKey`: a 0.2 worker cannot claim anything while two jobs of one key collide.
 
 **Transactional enqueue.** The job exists exactly when your change committed:
 

@@ -29,12 +29,12 @@
       "budgetBytes": 5100
     },
     "kit-queue": {
-      "gzipBytes": 7705,
+      "gzipBytes": 7893,
       "budgetBytes": 8300
     },
     "kit-queue/postgres": {
-      "gzipBytes": 2577,
-      "budgetBytes": 2800
+      "gzipBytes": 2978,
+      "budgetBytes": 3000
     },
     "kit-mail": {
       "gzipBytes": 7046,
@@ -65,15 +65,15 @@
       "budgetBytes": 450
     },
     "kit-workflow": {
-      "gzipBytes": 12014,
-      "budgetBytes": 12050
+      "gzipBytes": 14392,
+      "budgetBytes": 14400
     },
     "kit-workflow/postgres": {
       "gzipBytes": 1001,
       "budgetBytes": 1200
     },
     "kit-workflow/queue": {
-      "gzipBytes": 1012,
+      "gzipBytes": 1022,
       "budgetBytes": 1030
     },
     "kit-hubspot": {

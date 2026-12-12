@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  ActionNotPerformedError,
   actionStage,
   agentStage,
   applyEvent,
@@ -446,5 +447,228 @@ describe("the owner of a run", () => {
     expect(() =>
       applyEvent(engine.workflow, state, ownerEvent(events.length + 1, "someone", "bia")),
     ).toThrow(InvariantError);
+  });
+});
+
+describe("what a signal and a rework may and may not repeat", () => {
+  const passthrough = { schema: (value: unknown) => value };
+  const agentOf = (name: string) =>
+    agentStage({
+      name,
+      system: "Write.",
+      input: {
+        schema: (value) => value,
+        build: ({ context }) => ({ replies: context.map((entry) => entry.payload) }),
+      },
+      output: passthrough,
+    });
+  const review = (name: string, decisions: Parameters<typeof gateStage>[0]["decisions"]) =>
+    gateStage({ name, decisions });
+  const approveBy = { decision: "approve", decidedBy: "ana" } as const;
+
+  test("a signal reopening the draft while a later stage runs discards that stage's result and keeps its cost", async () => {
+    const store = createMemoryEventStore();
+    const workflow = defineWorkflow({
+      key: "redraft",
+      stages: [
+        agentOf("draft"),
+        agentOf("polish"),
+        review("send", { approve: { to: "continue" } }),
+      ],
+      signals: {
+        replied: {
+          payload: (value) => value,
+          rules: [{ effects: [{ attach: true }, { reopen: "draft" }] }],
+        },
+      },
+    });
+    let during: (() => Promise<unknown>) | undefined;
+    const provider = createFakeProvider({ respond: () => ({ text: "ok" }) });
+    const complete = provider.complete.bind(provider);
+    const engineOn = (source: typeof provider) =>
+      createWorkflowEngine({ workflow, store, provider: source, autoAdvance: false });
+    const other = engineOn(provider);
+    const engine = engineOn({
+      ...provider,
+      complete: async (request, options) => {
+        const run = request.schemaName === "polish" ? during : undefined;
+        if (run) {
+          during = undefined;
+          await run();
+        }
+        return complete(request, options);
+      },
+    });
+    await engine.start({ runId: "r", input: {} });
+    await engine.step("r");
+    during = () => other.signal("r", { name: "replied", key: "1", payload: "wait" });
+    const state = await engine.step("r");
+    expect(state.currentStage).toBe("draft");
+    expect(state.outputs).toEqual({});
+    expect(state.cost.calls).toBe(2);
+    const done = await engine.advance("r");
+    expect(done.status).toBe("waiting_gate");
+    expect(provider.calls.map((call) => call.schemaName)).toEqual([
+      "draft",
+      "polish",
+      "draft",
+      "polish",
+    ]);
+  });
+
+  test("a completed action that a rework runs again gets a new idempotency key", async () => {
+    const keys: string[] = [];
+    const workflow = defineWorkflow({
+      key: "rework",
+      stages: [
+        review("ok", { approve: { to: "continue" } }),
+        agentOf("draft"),
+        actionStage({
+          name: "send",
+          requires: "ok",
+          perform: async ({ idempotencyKey }) => {
+            keys.push(idempotencyKey);
+            return { action: "send", result: { id: "same" } };
+          },
+        }),
+        review("close", {
+          approve: { to: "continue" },
+          again: { goto: "draft", clear: ["draft"] },
+        }),
+      ],
+    });
+    const engine = createWorkflowEngine({
+      workflow,
+      store: createMemoryEventStore(),
+      provider: createFakeProvider(),
+    });
+    await engine.start({ runId: "r", input: {} });
+    await engine.decide("r", "ok", approveBy);
+    const state = await engine.decide("r", "close", { decision: "again", decidedBy: "ana" });
+    expect(state.currentStage).toBe("close");
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).not.toBe(keys[0]);
+  });
+
+  test("an action whose result is logged is not prechecked again, so its own effect cannot block it", async () => {
+    let sent = 0;
+    const store = createMemoryEventStore();
+    const workflow = defineWorkflow({
+      key: "precheck",
+      stages: [
+        review("ok", { approve: { to: "continue" } }),
+        actionStage({
+          name: "send",
+          requires: "ok",
+          precheck: () => (sent > 0 ? [{ rule: "already_sent", detail: "Already sent." }] : []),
+          perform: async () => {
+            sent++;
+            return { action: "send", result: {} };
+          },
+        }),
+      ],
+    });
+    let failCompletion = true;
+    const engine = createWorkflowEngine({
+      workflow,
+      store: {
+        load: store.load,
+        listRunIds: store.listRunIds,
+        append: async (runId, last, payloads) => {
+          if (failCompletion && payloads[0]?.type === "stage_completed") {
+            failCompletion = false;
+            throw new Error("the database went away");
+          }
+          return store.append(runId, last, payloads);
+        },
+      },
+    });
+    await engine.start({ runId: "r", input: {} });
+    await expect(engine.decide("r", "ok", approveBy)).rejects.toThrow(/database went away/);
+    const state = await engine.resume("r", { by: "ops" });
+    expect(state.status).toBe("done");
+    expect(sent).toBe(1);
+  });
+
+  test("a copy of a held signal is written when it now asks to go further back or brings something to attach", async () => {
+    const later = [
+      { effects: [{ reopen: "draft" }], target: "draft", attached: 0 },
+      { effects: [{ attach: true }, { reopen: "polish" }], target: "polish", attached: 1 },
+    ] as const;
+    for (const { effects, target, attached } of later) {
+      const workflow = defineWorkflow({
+        key: "deeper",
+        stages: [
+          agentOf("draft"),
+          agentOf("polish"),
+          review("ok", { approve: { to: "continue" } }),
+          actionStage({
+            name: "send",
+            requires: "ok",
+            perform: async (): Promise<{ action: string; result: Record<string, unknown> }> => {
+              await other.signal("r", { name: "undo", key: "1", payload: {} });
+              throw new Error("the send got no answer");
+            },
+            autoRetry: false,
+          }),
+        ],
+        signals: {
+          undo: {
+            payload: (value) => value,
+            collapseHeldCopies: true,
+            rules: [
+              { when: { statuses: ["running"] }, effects: [{ reopen: "polish" }] },
+              { effects },
+            ],
+          },
+        },
+      });
+      const store = createMemoryEventStore();
+      const provider = createFakeProvider();
+      const engine = createWorkflowEngine({ workflow, store, provider });
+      // A second process: the first one holds its own lock while the action runs.
+      const other = createWorkflowEngine({ workflow, store, provider, autoAdvance: false });
+      await engine.start({ runId: "r", input: {} });
+      const paused = await engine.decide("r", "ok", approveBy);
+      expect(paused.heldRewind?.stage).toBe("polish");
+      const copy = await engine.signal("r", { name: "undo", key: "2", payload: {} });
+      expect(copy.duplicate).toBe(false);
+      expect(copy.state.heldRewind?.stage).toBe(target);
+      expect(copy.state.context).toHaveLength(attached);
+    }
+  });
+
+  test("without automatic retry, a reopen held during a call that did nothing never performs again by itself", async () => {
+    let performs = 0;
+    const workflow = defineWorkflow({
+      key: "refused",
+      stages: [
+        review("ok", { approve: { to: "continue" } }),
+        agentOf("polish"),
+        actionStage({
+          name: "send",
+          requires: "ok",
+          autoRetry: false,
+          perform: async (): Promise<{ action: string; result: Record<string, unknown> }> => {
+            if (++performs > 1) return { action: "send", result: {} };
+            await other.signal("r", { name: "undo", key: "1", payload: {} });
+            throw new ActionNotPerformedError("refused");
+          },
+        }),
+      ],
+      signals: {
+        undo: { payload: (value) => value, rules: [{ effects: [{ reopen: "polish" }] }] },
+      },
+    });
+    const store = createMemoryEventStore();
+    const provider = createFakeProvider({ respond: () => ({ content: "{}" }) });
+    const engine = createWorkflowEngine({ workflow, store, provider });
+    const other = createWorkflowEngine({ workflow, store, provider, autoAdvance: false });
+    await engine.start({ runId: "r", input: {} });
+    const paused = await engine.decide("r", "ok", approveBy);
+    expect(paused).toMatchObject({ status: "needs_intervention", currentStage: "polish" });
+    expect(performs).toBe(1);
+    expect((await engine.resume("r", { by: "ops" })).status).toBe("done");
+    expect(performs).toBe(2);
   });
 });

@@ -1,26 +1,46 @@
 import { describe, expect, test } from "bun:test";
 import { createFakeProvider } from "@tropicalhub/kit-ai";
-import { createMemoryQueue, createWorker } from "@tropicalhub/kit-queue";
+import { createFakeClock, createMemoryQueue, createWorker } from "@tropicalhub/kit-queue";
 import {
   createWorkflowEngine,
   createMemoryEventStore,
   DecisionAlreadyAnsweredError,
   DecisionInvalidError,
   DecisionNotOpenError,
+  HeldSignalError,
   WorkflowDeclarationError,
 } from "./index.ts";
 import { createWorkflowQueue } from "./queue.ts";
 import { createReferenceWorkflow } from "./testing.ts";
 
 interface Shared {
-  effects: { published: string[]; shipped: string[] };
+  effects: {
+    published: string[];
+    shipped: string[];
+    onPublish?: (idempotencyKey: string) => void | Promise<void>;
+  };
   store: ReturnType<typeof createMemoryEventStore>;
+  autoRetry?: boolean;
   driver: ReturnType<typeof createMemoryQueue>;
+}
+
+/** Holds the first `publish` until `release()`: a step that is in flight for as long as the test wants. */
+function holdPublish(effects: Shared["effects"]) {
+  const entered = Promise.withResolvers<void>();
+  const held = Promise.withResolvers<void>();
+  let calls = 0;
+  effects.onPublish = async () => {
+    calls++;
+    if (calls > 1) return;
+    entered.resolve();
+    await held.promise;
+  };
+  return { entered: entered.promise, release: () => held.resolve(), calls: () => calls };
 }
 
 function build(attempts?: number, shared?: Shared) {
   const effects = shared?.effects ?? { published: [] as string[], shipped: [] as string[] };
-  const workflow = createReferenceWorkflow(effects);
+  const workflow = createReferenceWorkflow(effects, { autoRetry: shared?.autoRetry ?? true });
   const store = shared?.store ?? createMemoryEventStore();
   const provider = createFakeProvider({
     respond: (request) =>
@@ -94,6 +114,241 @@ describe("workflow on kit-queue: one job per step", () => {
     await queue.resume("r3", { by: "ops" });
     await drain();
     expect((await engine.getView("r3")).state.currentStage).toBe("legal");
+    await worker.stop();
+  });
+
+  describe("one executor per run, across processes", () => {
+    /** Two processes (engine and worker each) over one log and one queue, with the `publish` step queued. */
+    async function beforePublish(runId: string) {
+      const first = build();
+      const second = build(undefined, first);
+      await first.queue.start({ runId, input: { topic: "t" } });
+      await first.drain();
+      await first.queue.decide(runId, "legal", { decision: "approve", decidedBy: "r" });
+      await first.drain();
+      await first.queue.decide(runId, "review", { decision: "approve", decidedBy: "r" });
+      const published = async () =>
+        (await first.engine.getView(runId)).events.filter(
+          (event) => event.type === "action_executed" && event.stage === "publish",
+        ).length;
+      const stop = () => Promise.all([first.worker.stop(), second.worker.stop()]);
+      return { first, second, published, stop };
+    }
+
+    test("resume clicked while the step is in flight queues nothing and runs nothing twice", async () => {
+      const { first, second, published, stop } = await beforePublish("p1");
+      const hold = holdPublish(first.effects);
+      const running = first.worker.processAvailable();
+      await hold.entered;
+      expect((await second.queue.kick("p1", { fresh: true }))?.created).toBe(false);
+      await second.queue.resume("p1", { by: "ana" });
+      await second.queue.resume("p1", { by: "bia" });
+      expect(await second.worker.processAvailable()).toBe(0);
+      hold.release();
+      await running;
+      await first.drain();
+      expect(hold.calls()).toBe(1);
+      expect(await published()).toBe(1);
+      expect((await first.engine.getView("p1")).state.currentStage).toBe("release");
+      await stop();
+    });
+
+    test("a signal delivered while a step is in flight waits for it instead of running it again", async () => {
+      const { first, second, published, stop } = await beforePublish("p2");
+      const hold = holdPublish(first.effects);
+      const running = first.worker.processAvailable();
+      await hold.entered;
+      await second.queue.deliverSignal("p2", {
+        name: "customer_replied",
+        key: "m1",
+        payload: { text: "hi" },
+      });
+      expect(await second.worker.processAvailable()).toBe(1); // the delivery, not the step
+      hold.release();
+      await running;
+      await first.drain();
+      expect(hold.calls()).toBe(1);
+      expect(await published()).toBe(1);
+      expect((await first.engine.getView("p2")).state.currentStage).toBe("release");
+      await stop();
+    });
+
+    test("recovery adds no step while one already waits, and two of them on an orphaned run add one", async () => {
+      const { first, stop } = await beforePublish("p3");
+      expect((await first.queue.kick("p3", { fresh: true }))?.created).toBe(false);
+      await first.drain();
+      // Orphaned: the decision reached the log and the caller died before enqueueing.
+      await first.engine.decide("p3", "release", { decision: "approve", decidedBy: "r" });
+      expect((await first.queue.kick("p3", { fresh: true }))?.created).toBe(true);
+      expect((await first.queue.kick("p3", { fresh: true }))?.created).toBe(false);
+      await first.drain();
+      expect((await first.engine.getView("p3")).state.status).toBe("done");
+      await stop();
+    });
+
+    test("the step that follows a decision is queued even while the job that opened the gate is still finishing", async () => {
+      const { first, stop } = await beforePublish("p4");
+      // A job of this run that is running in the queue (claimed, not completed).
+      const [job] = await first.driver.store.claim({
+        queue: "workflow",
+        workerId: "slow",
+        kinds: [first.queue.stepJob.kind],
+        limit: 1,
+      });
+      expect(job).toBeDefined();
+      expect((await first.queue.kick("p4"))?.created).toBe(true);
+      expect((await first.queue.kick("p4"))?.created).toBe(false);
+      expect(await first.worker.processAvailable()).toBe(0); // it waits for the running one
+      await first.driver.store.complete(job?.id as string, "slow", { clearPayload: false });
+      await first.drain();
+      expect((await first.engine.getView("p4")).state.currentStage).toBe("release");
+      await stop();
+    });
+  });
+
+  test("resuming a paused run queues its step even while the job that paused it is still finishing", async () => {
+    const { engine, queue, driver, drain, worker, provider } = build();
+    const fail = () => {
+      throw new Error("crash");
+    };
+    provider.script(fail, fail);
+    await queue.start({ runId: "p5", input: { topic: "t" } });
+    await drain();
+    expect((await engine.getView("p5")).state.status).toBe("needs_intervention");
+    // The job that paused the run has not completed yet.
+    await driver.store.enqueue({
+      queue: "workflow",
+      kind: queue.stepJob.kind,
+      payload: { runId: "p5" },
+      maxAttempts: 1,
+      concurrencyKey: `${queue.stepJob.kind}:p5`,
+    });
+    const [finishing] = await driver.store.claim({
+      queue: "workflow",
+      workerId: "slow",
+      kinds: [queue.stepJob.kind],
+      limit: 1,
+    });
+    await queue.resume("p5", { by: "ops" });
+    await driver.store.complete(finishing?.id as string, "slow", { clearPayload: false });
+    await drain();
+    expect((await engine.getView("p5")).state.currentStage).toBe("legal");
+    await worker.stop();
+  });
+
+  test("a resume that read the run as running and wrote after its step paused it still queues a step", async () => {
+    const { engine, store, driver, drain, worker } = build();
+    // The step in flight pauses the run between the queue reading it and the engine writing the resume.
+    const queue = createWorkflowQueue({
+      engine: {
+        ...engine,
+        resume: async (runId, input) => {
+          const log = await store.load(runId);
+          await store.append(runId, log.length, [
+            { type: "intervention_requested", stage: "analyze", reason: "The step failed." },
+          ]);
+          return engine.resume(runId, input);
+        },
+      },
+      store: driver.store,
+    });
+    await queue.start({ runId: "p9", input: { topic: "t" } });
+    const [finishing] = await driver.store.claim({
+      queue: "workflow",
+      workerId: "slow",
+      kinds: [queue.stepJob.kind],
+      limit: 1,
+    });
+    await queue.resume("p9", { by: "ops" });
+    await driver.store.complete(finishing?.id as string, "slow", { clearPayload: false });
+    await drain();
+    expect((await engine.getView("p9")).state.currentStage).toBe("legal");
+    await worker.stop();
+  });
+
+  test("an action without automatic retry is not repeated by the job retry after its result could not be written", async () => {
+    const clock = createFakeClock();
+    const inner = createMemoryEventStore();
+    let outages = 1;
+    const store = {
+      ...inner,
+      async append(...args: Parameters<typeof inner.append>) {
+        if (outages > 0 && args[2].some((payload) => payload.type === "action_executed")) {
+          outages--;
+          throw new Error("the log is unavailable");
+        }
+        return inner.append(...args);
+      },
+    };
+    const effects = { published: [] as string[], shipped: [] as string[] };
+    const driver = createMemoryQueue({ clock });
+    const { engine, queue, worker, drain } = build(3, {
+      effects,
+      store,
+      driver,
+      autoRetry: false,
+    });
+    await queue.start({ runId: "p6", input: { topic: "t" } });
+    await drain();
+    await queue.decide("p6", "legal", { decision: "approve", decidedBy: "r" });
+    await drain();
+    await queue.decide("p6", "review", { decision: "approve", decidedBy: "r" });
+    await drain();
+    clock.advance(10 * 60_000); // past the backoff of the failed job
+    await drain();
+    expect(effects.published).toHaveLength(1);
+    expect((await engine.getView("p6")).state.intervention?.cause).toBe("not_retryable");
+    await worker.stop();
+  });
+
+  test("a resume with a held signal whose step was never enqueued is healed by the same call again", async () => {
+    const effects: Shared["effects"] = {
+      published: [],
+      shipped: [],
+      onPublish: () => {
+        throw new Error("the send got no answer");
+      },
+    };
+    const driver = createMemoryQueue();
+    const enqueueJob = driver.store.enqueue.bind(driver.store);
+    let outages = 0;
+    driver.store.enqueue = async (job) => {
+      if (outages-- > 0) throw new Error("the queue is unavailable");
+      return enqueueJob(job);
+    };
+    const { engine, queue, worker, drain } = build(undefined, {
+      effects,
+      store: createMemoryEventStore(),
+      driver,
+      autoRetry: false,
+    });
+    const by = { decision: "approve", decidedBy: "r" };
+    await queue.start({ runId: "p7", input: { topic: "t" } });
+    await drain();
+    await queue.decide("p7", "legal", by);
+    await drain();
+    await queue.decide("p7", "review", by);
+    await drain();
+    const { state } = await engine.signal("p7", { name: "revoke", key: "1", payload: {} });
+    const seq = state.heldRewind?.seq as number;
+    effects.onPublish = () => {};
+    const dismiss = { by: "ops", heldSignal: { choice: "dismiss" as const, seq } };
+    outages = 1;
+    await expect(queue.resume("p7", dismiss)).rejects.toThrow("the queue is unavailable");
+    // Only the same answer by the same person is a repeat.
+    await expect(queue.resume("p7", { ...dismiss, by: "bia" })).rejects.toBeInstanceOf(
+      HeldSignalError,
+    );
+    await expect(
+      queue.resume("p7", { by: "ops", heldSignal: { choice: "apply", seq } }),
+    ).rejects.toBeInstanceOf(HeldSignalError);
+    await expect(
+      queue.resume("p7", { by: "ops", heldSignal: { choice: "dismiss", seq: seq - 1 } }),
+    ).rejects.toBeInstanceOf(HeldSignalError);
+    await queue.resume("p7", dismiss);
+    await drain();
+    expect((await engine.getView("p7")).state.currentStage).toBe("release");
+    expect(effects.published).toHaveLength(1);
     await worker.stop();
   });
 

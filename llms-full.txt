@@ -520,7 +520,7 @@ Another object type or operation is another call on the same client; an endpoint
 
 ---
 
-# @tropicalhub/kit-mail 0.3.3
+# @tropicalhub/kit-mail 0.3.4
 
 # @tropicalhub/kit-mail
 
@@ -736,7 +736,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-mcp/` (`SKILL.md` w
 
 ---
 
-# @tropicalhub/kit-queue 0.2.4
+# @tropicalhub/kit-queue 0.3.0
 
 # @tropicalhub/kit-queue
 
@@ -771,7 +771,7 @@ await enqueue(
   store,
   sendReceipt,
   { orderId },
-  { idempotencyKey: `receipt:${orderId}`, runAt, priority },
+  { idempotencyKey: `receipt:${orderId}`, runAt, priority, concurrencyKey: `order:${orderId}` },
 );
 // inside the transaction of the change: the job exists exactly when it committed
 await sql.begin(async (tx) => {
@@ -805,7 +805,11 @@ const worker = createWorker({
 await worker.start(); // SIGTERM: await worker.stop() (drains, then releases what is left)
 ```
 
-Migration: `sql/queue.sql` (idempotent; same shape as the `jobs` table in production, no migration where it already exists). A registry with a duplicate `kind`, a drained queue with no job, `heartbeatMs` greater than half the lease, an invalid cron or an unknown time zone all fail at startup with a message telling you the fix.
+Migration: `sql/queue.sql` (idempotent; run it again after upgrading: 0.3 adds the `concurrency_key` column, its indexes and the dedupe function; replace every worker before any producer enqueues with a key, because a 0.2 worker cannot claim past a keyed collision). A registry with a duplicate `kind`, a drained queue with no job, `heartbeatMs` greater than half the lease, an invalid cron or an unknown time zone all fail at startup with a message telling you the fix.
+
+## One at a time per key
+
+`concurrencyKey` on a job: at most one job of a queue with that key is running, across every worker and process; the others stay queued. `claim` skips busy keys and takes only the first waiting job of each; a partial unique index refuses the rare claim that raced it (the store claims again). `dedupe: "queued"` adds nothing while a job of the key waits, `dedupe: "active"` also while one runs; both return the existing id with `created: false` (on Postgres through `enqueue_job_deduped`, exact under concurrent callers). `dedupe` without `concurrencyKey` is a `QueueDeclarationError`. A dead worker's job holds its key until the lease sweep. A claim walks past blocked jobs, so keep few waiting per key.
 
 ## Recurring jobs
 
@@ -817,7 +821,7 @@ Fixed log keys (`LOG_KEYS`): `job_succeeded`, `job_retry_scheduled`, `job_dead`,
 
 ## Testing
 
-`createMemoryQueue({ clock })` is the fake driver with the same semantics; `createFakeClock()` moves time by hand. `worker.processAvailable()` runs everything that is ready without timers. `runQueueConformance(name, setup)` (`@tropicalhub/kit-queue/testing`) proves on a new driver: claim exclusivity under concurrency, no double execution, idempotency, ordering, claiming an expired lease, the heartbeat, backoff with a fake clock, a single attempt, retention, timeout, isolation between queues and shutdown.
+`createMemoryQueue({ clock })` is the fake driver with the same semantics; `createFakeClock()` moves time by hand. `worker.processAvailable()` runs everything that is ready without timers. `runQueueConformance(name, setup)` (`@tropicalhub/kit-queue/testing`) proves on a new driver: claim exclusivity under concurrency, no double execution, idempotency, ordering, claiming an expired lease, one running job per concurrency key, dedupe, the heartbeat, backoff with a fake clock, a single attempt, retention, timeout, isolation between queues and shutdown.
 
 ## For AI agents
 
@@ -843,6 +847,7 @@ Another job is another `defineJob`; another queue is just a new name in `queues`
 - `function createRecurringScheduler(options:`: Every process schedules the same entries.
 - `function createWorker(options: WorkerOptions): Worker`: Builds a worker.
 - `interface CronSchedule`
+- `type Dedupe`
 - `const DEFAULT_BACKOFF: BackoffPolicy`
 - `const DEFAULT_QUEUE`
 - `const DEFAULT_TIMEOUT_MS`
@@ -1256,7 +1261,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-tools/` (`SKILL.md`
 
 ---
 
-# @tropicalhub/kit-workflow 0.0.0
+# @tropicalhub/kit-workflow 0.1.0
 
 # @tropicalhub/kit-workflow
 
@@ -1291,7 +1296,7 @@ const flow = defineWorkflow<Request>({
     actionStage({
       name: "send",
       requires: "review",
-      perform: async (ctx) => ({ action: "send", result: {} }),
+      perform: async ({ idempotencyKey }) => ({ action: "send", result: {} }), // hand the key to the external system
     }),
   ],
   signals: {
@@ -1326,14 +1331,21 @@ With `outcomes`, the agent answers `{ outcome: "resolved", output }`, `{ outcome
 ## Rules the engine guarantees (the conformance suite proves them)
 
 - **Fixed order.** No model chooses, skips or reorders a stage. The only jumps back are the ones declared in gates (`goto`) and signals (`reopen`, `invalidate`), and only backwards.
-- **Action only with approval.** Two layers: the reducer refuses `stage_started`, `action_executed` and `stage_completed` of an action without the approval of the `requires` gate (`ApprovalRequiredError`), and the executor rereads the log and checks again (`engine.executeAction`). The action runs once per approval: the result goes to the log before the stage completes, and resuming reuses it.
+- **Action only with approval.** Two layers: the reducer refuses `stage_started`, `action_executed` and `stage_completed` of an action without the approval of the `requires` gate (`ApprovalRequiredError`), and the executor rereads the log and checks again (`engine.executeAction`). The result goes to the log before the stage completes, and a logged result is never prechecked or performed again.
+- **What happened is never lost to a concurrent writer.** A model call and an external effect are facts: on a `ConcurrencyError` the engine rereads and writes them again. If somebody else took the run meanwhile they are written with `isLate: true` (cost counts; a late result is kept unless one is already on record) and advance nothing.
+- **One driver per run.** `state.driveSeq` is the `seq` of the last event that handed the run over: `stage_started`, `gate_opened`, `gate_decided`, `gate_bypassed`, `decision_requested`, `decision_answered`, `budget_exceeded`, `intervention_requested`, `resumed` and every way back (a signal's `reopen` / `invalidate`, a held one that applies). A completion, a fact, an attached or held signal and an owner change do not move it. An executor holds the value of its own last write: once it differs, it writes no outcome (completion, failure, question, intervention) and stops. It reads the log right before each model call, tool, `enrich` and `perform` and starts none once the hand-over is there; one written between that read and the call is not seen, so that call goes out, is logged and is followed by nothing. An effect it had already started is logged late, and whoever drives completes the stage from that result without performing again.
+- **Who drives.** With a queue only the queue does: `decide`, `answer`, `resume` and `deliverSignal` write and enqueue, never run the run. `autoAdvance` is for a single process: the caller drives from its own write; `signal` drives only when it sent the run back; a repeated `resume` with the same `heldSignal` returns the state without driving. `advance`, `step`, `executeAction` and `resume` without `heldSignal` on a `running` run take the drive over (recovery): engines sharing a log without a queue can overlap the call a live executor has in flight.
+- **At least once, with a stable key.** A crash, a lost lease or a timed-out job between the external write and the log calls `perform` again. `context.idempotencyKey` (in `precheck` and `perform`) is the same for every attempt and process of one execution, and changes on a new approval or when a rework runs a completed action again. Pass it to the external system, or look the effect up by it in `precheck` or `perform`.
+- **What a thrown error says.** Any error from `perform` leaves the outcome unknown. `new ActionNotPerformedError(message)` states that this attempt certainly left nothing outside (never sent, or refused by the other side): the attempt does not count as possibly executed, so a held or later `reopen` / `invalidate` applies on its own, with no `heldSignal`. It changes no retry rule (with `autoRetry: false` it still goes to a person: a signal held during the call takes the run back and the run waits in `needs_intervention`, cause `not_retryable`), speaks only for its own attempt (an earlier one of unknown outcome keeps the signal held) and changes nothing when thrown by `precheck`. Never throw it for a timeout or a connection lost after sending. A `stage_failed` of an action carries `outcomeUnknown`: `false` when the attempt certainly did nothing, `true` when it may have (code that reads the log to judge whether something left must treat a missing value as may have).
+- **Actions that must not repeat.** `perform` (or `precheck`) throws `new ActionNotRetryableError(message)` when running again on its own could repeat the effect (a send whose answer never came): no other attempt, the run goes to `needs_intervention` with cause `not_retryable`, and no held signal rewinds it. `actionStage({ ..., autoRetry: false })` does the same for every failure of `perform` and for an attempt that never reported (dead process, lost lease, log that could not be written, job retried by the queue). Only `engine.resume` runs it again, with the same `idempotencyKey`: to record an effect that did happen without repeating it, look it up by that key in `perform` and return its result. The error alone cannot cover a process that dies before reporting; declare `autoRetry: false` for that.
 - **Isolated input package.** `build` assembles, `schema` checks (a field outside the list fails the attempt with `input_error`, before calling the model) and the model receives only the result of `parse`.
 - **A gate pauses at no cost** and resuming comes from the log, in any process.
 - **Money in integer micro-dollars** (like kit-ai). Price from the `createPricing` table of kit-ai; each call becomes a `model_called` with model, tokens and cost. Budget: checks the spend in the log before each call (`spend >= limit + extra`) and pauses in `paused_budget`; `resume` requires enough extra. `ledger` (optional) is a second lock: each call reserves and settles in the `CostLedger`; a refusal pauses with `scope: "ledger"`.
 - **Bounded retry:** a model failure, invalid output, refused input or failed check is one attempt of the same stage; once exhausted (`maxStageAttempts`) comes `intervention_requested`. `maxReworkRounds` limits a gate's loops back.
-- **Signals:** `engine.signal(runId, { name, key, payload })` writes `signal_received`. The same `name` and `key` count once (a repeated webhook), with or without a race. The effect comes from the declaration: `attach` (the context enters `context.context` of the next agent stage and is consumed when it finishes), `reopen` (goes back to an agent or check stage, clears outputs and revokes the gates of the span), `invalidate` (revokes the gate's approval and returns to it). A signal never advances, never skips a stage and never undoes an action already executed (in that case it only stays in the log). After `done` or `discarded` the signal is only recorded.
+- **Signals:** `engine.signal(runId, { name, key, payload })` writes `signal_received`. The same `name` and `key` count once (a repeated webhook), with or without a race, and every new `key` is a new event. The effect comes from the declaration: `attach` (the context enters `context.context` of the next agent stage and is consumed when it finishes), `reopen` (goes back to an agent or check stage, clears outputs and revokes the gates of the span), `invalidate` (revokes the gate's approval and returns to it). A signal never advances, never skips a stage and never goes back over an action that ran (the signal stays in the log, and `attach` still applies). While an action may have run without a logged result (in flight, a `perform` that threw, an attempt that never reported) a `reopen` or `invalidate` is held in `state.heldRewind`, and `signal` does not drive the run. It applies on its own only when no attempt can have run: `perform` was never called (the engine rereads the log right before the call) or it threw `ActionNotPerformedError`; it is dropped when a result is logged. Only for a signal declared with `collapseHeldCopies: true` (something your own code restates and may resend under a new key, such as a refusal): a delivery with the same `name` and parsed payload as one already in `state.heldRewind.signals` writes nothing, whatever its `key`, and returns `duplicate: true` with `heldRewind.seq` unchanged, unless it now asks to go further back or would attach something new; its key is not remembered, so never set the flag for outside events. Otherwise nothing is retried: the run goes to `needs_intervention` with cause `signal_held`, and `engine.resume` requires `heldSignal: { choice, seq: state.heldRewind.seq }`: `"apply"` (a person checked that the action did not run: go back) or `"dismiss"` (run it, same idempotency key). `resume` throws `HeldSignalError` (`held_signal_pending`) without it, for any other `choice`, and when `seq` is not the latest held signal (another one arrived, or nothing is waiting anymore). The same answer by the same `by`, repeated while the run is running, is accepted, writes nothing and drives nothing (`queue.resume` then enqueues the step the first call could not). After `done` or `discarded` the signal is only recorded. A `reopen` while a model call is in flight keeps the cost of that call and drops its answer; the stage runs again with the attached context.
+- **Gate decisions name their question.** `engine.decide(runId, gate, decision, { requestSeq: state.pendingGate.seq })` refuses (`GateNotOpenError`, nothing written) a gate that was left and opened again, or whose run changed version since it opened (an open question also gets a new `pendingDecision.seq`; the stored request is not rebuilt), so a stale screen cannot approve content nobody saw. A decision overtaken by an unrelated write is retried.
 - **Run version:** the `version` given to `start` stays on the run. `engine.changeVersion(runId, { version, by, inputPatch })` writes `version_changed` (old version, new version, who asked) and shallow-merges `inputPatch` into the input, validated by the workflow's `input` before writing. Only valid while the run is paused (`waiting_gate`, `waiting_decision`, `paused_budget`, `needs_intervention`); with a step possibly in progress (`running`) or finished, `VersionChangeNotAllowedError`. It never executes a step.
-- **Run owner:** `state.owner` (`string | null`, `null` at the start) only changes through the `owner_changed` event (`from`, `to`, `by`), accepted in any status and stage (including `done` and `discarded`) and which never touches stage, status or approvals. `engine.assign(runId, { to, by, expectedOwner? })` writes the event: `to: null` releases the owner; a `to` equal to the current owner writes nothing; an `expectedOwner` different from the current owner throws `OwnerConflictError` (`owner_conflict`, with `currentOwner`) without writing (claiming is `expectedOwner: null`, and only one of two simultaneous claims wins). It retries up to 3 times on `ConcurrencyError`, rereading the owner. It never executes or enqueues a step.
+- **Run owner:** `state.owner` (`string | null`, `null` at the start) only changes through the `owner_changed` event (`from`, `to`, `by`), accepted in any status and stage (including `done` and `discarded`) and which never touches stage, status or approvals. `engine.assign(runId, { to, by, expectedOwner? })` writes the event: `to: null` releases the owner; a `to` equal to the current owner writes nothing; an `expectedOwner` different from the current owner throws `OwnerConflictError` (`owner_conflict`, with `currentOwner`) without writing (claiming is `expectedOwner: null`, and only one of two simultaneous claims wins). It retries on `ConcurrencyError`, rereading the owner. It never executes or enqueues a step.
 - **Observation:** `engine.subscribe(listener)` receives each event right after it is written (to publish on a realtime channel); a listener that throws never brings the run down.
 
 ## Storage
@@ -1342,7 +1354,9 @@ With `outcomes`, the agent answers `{ outcome: "resolved", output }`, `{ outcome
 
 ## In the background (`@tropicalhub/kit-workflow/queue`)
 
-Create the engine with `autoAdvance: false` and use `createWorkflowQueue({ engine, store })`: one job per step (`workflow.<key>.step`); `start`, `decide`, `answer`, `resume` and `deliverSignal` write the event and enqueue the next step; a paused run does not occupy a job. `attempts: 1` by default (a step may pay for a model call); a run whose job died comes back with `queue.resume`. `queue.answer(runId, requestSeq, decision)` answers an agent's question (`state.pendingDecision.seq`) through the same rules as `engine.answer`, then enqueues the next step: a consumer that only enqueues needs nothing else. A repeated answer is refused with `DecisionAlreadyAnsweredError` but still enqueues the step if the first caller died between writing and enqueueing (the step job is idempotent per log position), and any worker, with its own engine over the same log, can run it.
+Create the engine with `autoAdvance: false` and use `createWorkflowQueue({ engine, store })`: one job per step (`workflow.<key>.step`); `start`, `decide`, `answer`, `resume` and `deliverSignal` write the event and enqueue the next step; a paused run does not occupy a job. After a direct `engine.signal` under a queue, call `queue.kick(runId)`: it records and drives nothing. `attempts: 1` by default (a step may pay for a model call); a run whose job died comes back with `queue.resume`.
+
+**One step of a run at a time, while its job holds its lease.** Step jobs carry a kit-queue `concurrencyKey` per run: a signal or a resume that arrives while a step runs queues at most one more, which waits. `queue.kick(runId)` adds nothing while a step is already waiting; `queue.kick(runId, { fresh: true })` is the recovery kick for reconciliation (and what `resume` does on a `running` run): it adds nothing while a step waits or runs, so a job that waits long in the queue never gets a twin. A dead worker holds the run until the lease sweep; with `attempts > 1` the sweep requeues the step, with `attempts: 1` the job dies and the next recovery kick enqueues another. The protection follows the job's lease: set `timeoutMs` above the longest step (a step that outlives it keeps running while the key is free). Direct `engine.advance`, `step` and `executeAction` calls bypass the queue: they take the drive over, so the job's executor stops, but a call it already has in flight can overlap; keep them for recovery and tooling. The queue table needs the current `sql/queue.sql` of kit-queue. `queue.answer(runId, requestSeq, decision)` answers an agent's question (`state.pendingDecision.seq`) through the same rules as `engine.answer`, then enqueues the next step: a consumer that only enqueues needs nothing else. A repeated answer is refused with `DecisionAlreadyAnsweredError` but still enqueues the step if the first caller died between writing and enqueueing, and any worker, with its own engine over the same log, can run it. `queue.decide` takes the same `requestSeq` as `engine.decide`.
 
 ## Testing
 
@@ -1365,6 +1379,10 @@ Errors tell you the fix and carry a stable `code` (`approval_required`, `gate_no
 
 ### `@tropicalhub/kit-workflow`
 
+- `interface ActionContext<Input`: What an action stage gets on top of the stage context.
+- `function actionIdempotencyKey(`: The key of the current execution of an action, or undefined without an approval.
+- `class ActionNotPerformedError extends WorkflowError`: Thrown by `perform` to state that this attempt certainly left nothing outside (the request never left, or the other side refused it).
+- `class ActionNotRetryableError extends WorkflowError`: Thrown by `perform` (or `precheck`) when running the action again on its own could repeat the effect, such as a send whose answer never came: the run goes to a person at once, and only `resume` runs it again.
 - `const actionStage`
 - `interface ActionStageSpec<Input`
 - `const agentStage`
@@ -1409,6 +1427,7 @@ Errors tell you the fix and carry a stable `code` (`approval_required`, `gate_no
 - `interface GateSpec<Input`
 - `const gateStage`
 - `type GateTransition`: What a gate does with a decision.
+- `class HeldSignalError extends WorkflowError`: A signal is waiting on an action that might have run: `resume` must say what to do with the one the person saw.
 - `type InterventionCause`
 - `class InvariantError extends WorkflowError`: An event sequence that would break the state machine (a skipped or reordered stage, a wrong attempt number, ...).
 - `function messagePreviewGate<Input`: A gate that previews a text: approve sends it as shown, edit replaces it, request_changes sends the run back with the instruction, reject discards.
@@ -1425,6 +1444,7 @@ Errors tell you the fix and carry a stable `code` (`approval_required`, `gate_no
 - `const parseWith`
 - `interface Recommendation`: What the author of a request advises.
 - `function reduceEvents<Input>(`
+- `interface ResumeInput`
 - `class RunAlreadyExistsError extends WorkflowError`
 - `class RunNotFoundError extends WorkflowError`
 - `type RunStatus`
@@ -1679,13 +1699,13 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 | `kit-ai`                         | <!-- bench:size.sizes.kit-ai.gzipBytes -->8,796 B                | <!-- bench:size.sizes.kit-ai.budgetBytes -->9,400 B                | provider, cost ledger, loop, defenses                                                                                       |
 | `kit-mcp`                        | <!-- bench:size.sizes.kit-mcp.gzipBytes -->3,324 B               | <!-- bench:size.sizes.kit-mcp.budgetBytes -->3,700 B               |                                                                                                                             |
 | `kit-realtime` (server)          | <!-- bench:size.sizes.kit-realtime.gzipBytes -->4,594 B          | <!-- bench:size.sizes.kit-realtime.budgetBytes -->5,100 B          | hub, channels, outbox                                                                                                       |
-| `kit-queue` (server)             | <!-- bench:size.sizes.kit-queue.gzipBytes -->7,705 B             | <!-- bench:size.sizes.kit-queue.budgetBytes -->8,300 B             | definition, worker, recurring jobs, memory                                                                                  |
-| `kit-queue/postgres` (server)    | <!-- bench:size.sizes.kit-queue/postgres.gzipBytes -->2,577 B    | <!-- bench:size.sizes.kit-queue/postgres.budgetBytes -->2,800 B    | Postgres repository and driver                                                                                              |
+| `kit-queue` (server)             | <!-- bench:size.sizes.kit-queue.gzipBytes -->7,893 B             | <!-- bench:size.sizes.kit-queue.budgetBytes -->8,300 B             | definition, worker, recurring jobs, memory                                                                                  |
+| `kit-queue/postgres` (server)    | <!-- bench:size.sizes.kit-queue/postgres.gzipBytes -->2,978 B    | <!-- bench:size.sizes.kit-queue/postgres.budgetBytes -->3,000 B    | Postgres repository and driver                                                                                              |
 | `kit-mail` (server)              | <!-- bench:size.sizes.kit-mail.gzipBytes -->7,046 B              | <!-- bench:size.sizes.kit-mail.budgetBytes -->7,100 B              | providers, templates, layout, suppression                                                                                   |
 | `kit-mail/queue` (server)        | <!-- bench:size.sizes.kit-mail/queue.gzipBytes -->2,022 B        | <!-- bench:size.sizes.kit-mail/queue.budgetBytes -->2,200 B        | `Mailer` on top of the queue                                                                                                |
-| `kit-workflow` (server)          | <!-- bench:size.sizes.kit-workflow.gzipBytes -->12,014 B         | <!-- bench:size.sizes.kit-workflow.budgetBytes -->12,050 B         | engine, reducer, declaration, signals, typed requests, agent outputs, in-memory storage (kit-ai and kit-tools are external) |
+| `kit-workflow` (server)          | <!-- bench:size.sizes.kit-workflow.gzipBytes -->14,392 B         | <!-- bench:size.sizes.kit-workflow.budgetBytes -->14,400 B         | engine, reducer, declaration, signals, typed requests, agent outputs, in-memory storage (kit-ai and kit-tools are external) |
 | `kit-workflow/postgres` (server) | <!-- bench:size.sizes.kit-workflow/postgres.gzipBytes -->1,001 B | <!-- bench:size.sizes.kit-workflow/postgres.budgetBytes -->1,200 B | Postgres storage                                                                                                            |
-| `kit-workflow/queue` (server)    | <!-- bench:size.sizes.kit-workflow/queue.gzipBytes -->1,012 B    | <!-- bench:size.sizes.kit-workflow/queue.budgetBytes -->1,030 B    | one job per step on top of the queue                                                                                        |
+| `kit-workflow/queue` (server)    | <!-- bench:size.sizes.kit-workflow/queue.gzipBytes -->1,021 B    | <!-- bench:size.sizes.kit-workflow/queue.budgetBytes -->1,030 B    | one job per step on top of the queue                                                                                        |
 | `kit-auth` (server)              | <!-- bench:size.sizes.kit-auth.gzipBytes -->8,642 B              | <!-- bench:size.sizes.kit-auth.budgetBytes -->8,750 B              | declaration, codes, passwords, sessions, limits, memory store                                                               |
 | `kit-auth/postgres` (server)     | <!-- bench:size.sizes.kit-auth/postgres.gzipBytes -->1,760 B     | <!-- bench:size.sizes.kit-auth/postgres.budgetBytes -->1,850 B     | Postgres store                                                                                                              |
 | `kit-auth/http` (server)         | <!-- bench:size.sizes.kit-auth/http.gzipBytes -->3,003 B         | <!-- bench:size.sizes.kit-auth/http.budgetBytes -->3,100 B         | `Bun.serve` routes and cookies                                                                                              |

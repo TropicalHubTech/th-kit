@@ -13,6 +13,22 @@ import type {
 // `applyEvent` is pure and throws `InvariantError` (or `ApprovalRequiredError`) for any event that would break a rule, so the
 // order of stages and the approvals do not depend on the runner being right.
 
+/**
+ * The events that hand the drive of a run to somebody else: a new attempt, a person's act, a pause. A way back does it too
+ * (see `rewind`); a fact (a model call, an effect), a completion, a signal that changes no position and the owner do not.
+ */
+const PASSES_DRIVE: ReadonlySet<WorkflowEvent["type"]> = new Set([
+  "stage_started",
+  "gate_opened",
+  "gate_decided",
+  "gate_bypassed",
+  "decision_requested",
+  "decision_answered",
+  "budget_exceeded",
+  "intervention_requested",
+  "resumed",
+]);
+
 const emptyCost = (): CostSummary => ({
   totalUsdMicros: 0,
   calls: 0,
@@ -27,7 +43,7 @@ function withoutKeys<T>(record: Record<string, T>, keys: readonly string[]): Rec
   return copy;
 }
 
-/** Applies one event to a state (null before the run starts). Pure; never mutates its inputs. */
+/** Applies one event to a state (null before the run starts). Pure, except for the collections grown in place under `ownsState`. */
 export function applyEvent<Input>(
   workflow: Workflow<Input>,
   previous: WorkflowState<Input> | null,
@@ -62,13 +78,19 @@ export function applyEvent<Input>(
       cost: emptyCost(),
       intervention: null,
       requests: {},
+      pendingGate: null,
       pendingDecision: null,
       answers: {},
       history: {},
       pause: null,
       context: [],
       stageStartSeq: 0,
+      startedStages: {},
+      actionInFlight: null,
+      heldRewind: null,
+      actionCompletedSeq: {},
       signalKeys: {},
+      driveSeq: 1,
       lastSeq: 1,
     };
   }
@@ -77,7 +99,11 @@ export function applyEvent<Input>(
   const state = previous;
   if (event.seq !== state.lastSeq + 1)
     throw new InvariantError(`Invalid sequence: expected ${state.lastSeq + 1}, got ${event.seq}.`);
-  const next: WorkflowState<Input> = { ...state, lastSeq: event.seq };
+  const next: WorkflowState<Input> = {
+    ...state,
+    lastSeq: event.seq,
+    driveSeq: PASSES_DRIVE.has(event.type) ? event.seq : state.driveSeq,
+  };
 
   const requireRunning = (): void => {
     if (state.status !== "running")
@@ -96,12 +122,28 @@ export function applyEvent<Input>(
     if (declared.kind === "action" && !state.approvals[declared.requires])
       throw new ApprovalRequiredError(stage, declared.requires);
   };
+  /** A late record states something that already happened: it only needs a stage that did start. */
+  const requireStarted = (stage: string): void => {
+    if (state.startedStages[stage] === undefined)
+      throw new InvariantError(
+        `Event ${event.type} is late for stage "${stage}", which never started.`,
+      );
+  };
 
   switch (event.type) {
     case "stage_started": {
       requireRunning();
       requireCurrent(event.stage);
       const kind = workflow.stage(event.stage).kind;
+      next.startedStages = { ...state.startedStages, [event.stage]: event.seq };
+      next.actionInFlight =
+        kind === "action"
+          ? {
+              stage: event.stage,
+              uncertain: state.actionInFlight?.stage === event.stage,
+              unresolved: true,
+            }
+          : null;
       if (kind === "gate" || kind === "terminal")
         throw new InvariantError(`Stage "${event.stage}" is not executable.`);
       requireApproval(event.stage);
@@ -114,8 +156,11 @@ export function applyEvent<Input>(
     }
 
     case "model_called": {
-      requireRunning();
-      requireCurrent(event.stage);
+      if (event.isLate) requireStarted(event.stage);
+      else {
+        requireRunning();
+        requireCurrent(event.stage);
+      }
       next.cost = {
         totalUsdMicros: state.cost.totalUsdMicros + event.costUsdMicros,
         calls: state.cost.calls + 1,
@@ -132,6 +177,7 @@ export function applyEvent<Input>(
     case "stage_failed":
       requireRunning();
       requireCurrent(event.stage);
+      next.actionInFlight = afterFailure(state, event.outcomeUnknown === true);
       next.lastViolations = event.violations;
       next.history = {
         ...state.history,
@@ -145,14 +191,36 @@ export function applyEvent<Input>(
           },
         ],
       };
-      return next;
+      return !event.outcomeUnknown && appliesHeldRewind(state, event.stage)
+        ? applyHeldRewind(workflow, next)
+        : next;
 
-    case "action_executed":
-      requireRunning();
-      requireCurrent(event.stage);
-      requireApproval(event.stage);
-      next.actionResults = { ...state.actionResults, [event.stage]: event.result };
+    case "action_executed": {
+      if (event.isLate) requireStarted(event.stage);
+      else {
+        requireRunning();
+        requireCurrent(event.stage);
+        requireApproval(event.stage);
+      }
+      const declared = workflow.stage(event.stage);
+      // A result stands for the stage only under the execution it was performed for (a late one may belong to a revoked approval),
+      // and a late one never replaces what is recorded: whatever else happened is in the log.
+      const standing =
+        declared.kind === "action"
+          ? event.idempotencyKey === undefined
+            ? !event.isLate
+            : event.idempotencyKey === actionIdempotencyKey(state, event.stage, declared.requires)
+          : !event.isLate;
+      if (standing && !(event.isLate && hasRun(state, event.stage))) {
+        next.actionResults = { ...state.actionResults, [event.stage]: event.result };
+        // It ran: a signal that wanted it undone stays in the log only.
+        if (state.actionInFlight?.stage === event.stage) {
+          next.actionInFlight = null;
+          next.heldRewind = null;
+        }
+      }
       return next;
+    }
 
     case "stage_completed": {
       requireRunning();
@@ -172,6 +240,10 @@ export function applyEvent<Input>(
       next.answers = withoutKeys(state.answers, [event.stage]);
       if (declared.kind === "agent")
         next.context = state.context.filter((entry) => entry.seq > state.stageStartSeq);
+      next.actionInFlight = null;
+      next.heldRewind = null;
+      if (declared.kind === "action")
+        next.actionCompletedSeq = { ...state.actionCompletedSeq, [event.stage]: event.seq };
       next.currentStage = upcoming;
       if (workflow.stage(upcoming).kind === "terminal") next.status = "done";
       return next;
@@ -183,6 +255,7 @@ export function applyEvent<Input>(
       if (workflow.stage(event.gate).kind !== "gate")
         throw new InvariantError(`Stage "${event.gate}" is not a gate.`);
       next.status = "waiting_gate";
+      next.pendingGate = { gate: event.gate, seq: event.seq };
       if (event.request !== undefined)
         next.requests = { ...state.requests, [event.gate]: event.request };
       return next;
@@ -239,6 +312,7 @@ export function applyEvent<Input>(
       if (!transition)
         throw new InvariantError(`Decision "${kind}" is not declared for gate "${event.gate}".`);
       next.requests = withoutKeys(state.requests, [event.gate]);
+      next.pendingGate = null;
       if ("to" in transition) {
         let approved: unknown;
         if (kind === "edit") {
@@ -299,6 +373,19 @@ export function applyEvent<Input>(
       next.pause = null;
       next.budgetBonusUsdMicros = state.budgetBonusUsdMicros + (event.extraBudgetUsdMicros ?? 0);
       next.attempts = { ...state.attempts, [state.currentStage]: 0 };
+      if (state.actionInFlight)
+        next.actionInFlight = { ...state.actionInFlight, unresolved: false };
+      if (state.heldRewind !== null) {
+        if (event.heldSignal !== "apply" && event.heldSignal !== "dismiss")
+          throw new InvariantError("A signal is waiting: say whether `heldSignal` applies or not.");
+        next.heldRewind = null;
+        if (event.heldSignal === "apply")
+          return applyHeldRewind(workflow, {
+            ...next,
+            actionInFlight: null,
+            heldRewind: state.heldRewind,
+          });
+      }
       return next;
 
     case "version_changed": {
@@ -314,6 +401,10 @@ export function applyEvent<Input>(
           `The run is on version "${state.version ?? "none"}", not "${event.from ?? "none"}". Read its state again before changing the version.`,
         );
       next.version = event.to;
+      // What the person was looking at changed: a decision naming the old opening is refused.
+      if (state.pendingGate) next.pendingGate = { ...state.pendingGate, seq: event.seq };
+      if (event.renewsQuestion && state.pendingDecision)
+        next.pendingDecision = { ...state.pendingDecision, seq: event.seq };
       next.input = { ...(state.input as object), ...event.inputPatch } as Input;
       return next;
     }
@@ -399,7 +490,11 @@ function applySignal<Input>(
   let result = next;
   for (const effect of rule.effects)
     result = applyEffect(workflow, result, effect, event, ownsState);
-  return result;
+  if (result.heldRewind?.seq !== event.seq) return result;
+  // This signal asked for the held rewind: the engine recognizes copies of it by name and payload.
+  const { name, key, payload, seq } = event;
+  const signals = [...result.heldRewind.signals, { name, key, payload, seq }];
+  return { ...result, heldRewind: { ...result.heldRewind, signals } };
 }
 
 function applyEffect<Input>(
@@ -420,25 +515,92 @@ function applyEffect<Input>(
   const current = workflow.indexOf(state.currentStage);
   if ("reopen" in effect) {
     const target = workflow.indexOf(effect.reopen);
-    return target <= current && canRewind(workflow, state, target, current)
-      ? rewind(workflow, state, target, current)
-      : state;
+    return target <= current ? goBack(workflow, state, target, event.isGuarded) : state;
   }
   const gate = workflow.indexOf(effect.invalidate);
   if (gate > current || !state.approvals[effect.invalidate]) return state;
-  return canRewind(workflow, state, gate, current) ? rewind(workflow, state, gate, current) : state;
+  return goBack(workflow, state, gate, event.isGuarded);
 }
 
-/** False when an action that already ran lies in the range: its effect cannot be undone, so the run is not sent back over it. */
+/** Goes back to `target`, unless an action on the way ran; while the current one might be running, only remembers where to. */
+function goBack<Input>(
+  workflow: Workflow<Input>,
+  state: WorkflowState<Input>,
+  target: number,
+  isGuarded: boolean | undefined,
+): WorkflowState<Input> {
+  const current = workflow.indexOf(state.currentStage);
+  if (!canRewind(workflow, state, target, current, isGuarded)) return state;
+  if (!isGuarded || state.actionInFlight?.stage !== state.currentStage)
+    return rewind(workflow, state, target, current);
+  const held = state.heldRewind === null ? target : workflow.indexOf(state.heldRewind.stage);
+  const stage = workflow.stages[Math.min(held, target)]?.name as string;
+  const signals = state.heldRewind?.signals ?? [];
+  return { ...state, heldRewind: { stage, seq: state.lastSeq, signals } };
+}
+
+/** Only an attempt that never called `perform`, with no older one unaccounted for, proves the action did not run. */
+function afterFailure(
+  state: WorkflowState<any>,
+  unknown: boolean,
+): WorkflowState["actionInFlight"] {
+  const flight = state.actionInFlight;
+  if (!flight || (!unknown && !flight.uncertain)) return null;
+  return { stage: flight.stage, uncertain: true, unresolved: unknown };
+}
+
+/** Whether a failure that never called `perform` lets what a signal asked for apply now. */
+export function appliesHeldRewind(state: WorkflowState<any>, stage: string): boolean {
+  return (
+    state.heldRewind !== null &&
+    !state.actionInFlight?.uncertain &&
+    !Object.hasOwn(state.actionResults, stage)
+  );
+}
+
+function applyHeldRewind<Input>(
+  workflow: Workflow<Input>,
+  state: WorkflowState<Input>,
+): WorkflowState<Input> {
+  const target = workflow.indexOf(state.heldRewind?.stage as string);
+  const current = workflow.indexOf(state.currentStage);
+  return { ...rewind(workflow, state, target, current), heldRewind: null };
+}
+
+/**
+ * The key of the current execution of an action, or undefined without an approval. Stable across attempts and processes; a new
+ * approval, or a new run of an action that had completed, gives another one.
+ */
+export function actionIdempotencyKey(
+  state: WorkflowState<any>,
+  stage: string,
+  requires: string,
+): string | undefined {
+  const approval = state.approvals[requires];
+  if (!approval) return undefined;
+  const execution = Math.max(approval.seq, state.actionCompletedSeq[stage] ?? 0);
+  return `${state.workflow}:${state.runId}:${stage}:${execution}`;
+}
+
+/** A completion or a result on record, by presence: an action may return `null` or nothing. */
+const hasRun = <Input>(state: WorkflowState<Input>, stage: string): boolean =>
+  Object.hasOwn(state.outputs, stage) || Object.hasOwn(state.actionResults, stage);
+
+/** False when an action in the range ran: its effect cannot be undone, so the run is not sent back over it. */
 function canRewind<Input>(
   workflow: Workflow<Input>,
   state: WorkflowState<Input>,
   from: number,
   to: number,
+  isGuarded: boolean | undefined,
 ): boolean {
+  // An earlier release looked at the output alone, and at its value: kept, so that its logs replay as written.
   return !workflow.stages
     .slice(from, to + 1)
-    .some((stage) => stage.kind === "action" && state.outputs[stage.name] !== undefined);
+    .some(
+      ({ kind, name }) =>
+        kind === "action" && (isGuarded ? hasRun(state, name) : state.outputs[name] !== undefined),
+    );
 }
 
 function rewind<Input>(
@@ -468,7 +630,10 @@ function rewind<Input>(
       state.status === "waiting_gate" || state.status === "waiting_decision"
         ? "running"
         : state.status,
+    pendingGate: null,
     pendingDecision: state.status === "waiting_decision" ? null : state.pendingDecision,
+    // Whoever was running what was left behind stops: `lastSeq` is the event that sent the run back.
+    driveSeq: state.lastSeq,
   };
 }
 

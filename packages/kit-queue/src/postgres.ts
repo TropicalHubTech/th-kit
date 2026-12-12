@@ -37,6 +37,8 @@ export const fromBunSql = (sql: SQL): PostgresClient => ({
   close: () => sql.close(),
 });
 
+const CLAIM_ATTEMPTS = 3;
+
 const iso = (value: unknown): Date => new Date(value as string);
 
 function parsePayload(value: unknown): unknown {
@@ -75,21 +77,32 @@ export function createPostgresStore(db: SqlRunner, options: PostgresStoreOptions
   return {
     async enqueue(job: NewJob): Promise<EnqueueResult> {
       const key = job.idempotencyKey ?? null;
+      const values = [
+        job.queue,
+        job.kind,
+        JSON.stringify(job.payload ?? {}),
+        job.priority ?? 0,
+        job.runAt?.toISOString() ?? null,
+        now(),
+        job.maxAttempts,
+        key,
+        job.concurrencyKey ?? null,
+      ];
+      if (job.dedupe) {
+        const [result] = await db.query<{ id: string; created: boolean }>(
+          `SELECT job_id::text AS id, is_new AS created FROM enqueue_job_deduped(
+             $1, $2, ($3::text)::jsonb, $4::int, COALESCE($5::timestamptz, ${NOW(6)}), $7::int, $8, $9, $10::boolean)`,
+          [...values, job.dedupe === "active"],
+        );
+        if (!result?.id) throw new Error("enqueue_job_deduped returned no job");
+        return { id: result.id, created: result.created };
+      }
       const [inserted] = await db.query<{ id: string }>(
-        `INSERT INTO jobs (queue, kind, payload, priority, run_at, max_attempts, idempotency_key)
-         VALUES ($1, $2, ($3::text)::jsonb, $4, COALESCE($5::timestamptz, ${NOW(6)}), $7, $8)
+        `INSERT INTO jobs (queue, kind, payload, priority, run_at, max_attempts, idempotency_key, concurrency_key)
+         VALUES ($1, $2, ($3::text)::jsonb, $4, COALESCE($5::timestamptz, ${NOW(6)}), $7, $8, $9)
          ON CONFLICT (queue, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
          RETURNING id::text AS id`,
-        [
-          job.queue,
-          job.kind,
-          JSON.stringify(job.payload ?? {}),
-          job.priority ?? 0,
-          job.runAt?.toISOString() ?? null,
-          now(),
-          job.maxAttempts,
-          key,
-        ],
+        values,
       );
       if (inserted) return { id: inserted.id, created: true };
       const [existing] = await db.query<{ id: string }>(
@@ -106,19 +119,42 @@ export function createPostgresStore(db: SqlRunner, options: PostgresStoreOptions
     async claim({ queue, workerId, kinds, limit }) {
       if (kinds.length === 0 || limit <= 0) return [];
       // One round trip: pick (SKIP LOCKED) and mark running in a single statement. MATERIALIZED makes the planner lock exactly `limit` rows.
-      const rows = await db.query<Record<string, unknown>>(
-        `WITH picked AS MATERIALIZED (
-           SELECT id FROM jobs
+      // A keyed job is claimable only when no job of its key runs and it is the first one waiting, so one statement takes at most one
+      // per key and a second claimer, which still sees that first one queued, takes none.
+      const statement = `WITH picked AS MATERIALIZED (
+           SELECT id FROM jobs q
             WHERE queue = $1 AND status = 'queued' AND run_at <= ${NOW(5)} AND kind = ANY(${textList(3)})
+              AND (concurrency_key IS NULL OR (
+                NOT EXISTS (SELECT 1 FROM jobs r
+                             WHERE r.queue = q.queue AND r.concurrency_key = q.concurrency_key AND r.status = 'running')
+                AND NOT EXISTS (SELECT 1 FROM jobs e
+                             WHERE e.queue = q.queue AND e.concurrency_key = q.concurrency_key AND e.status = 'queued'
+                               AND e.run_at <= ${NOW(5)} AND e.kind = ANY(${textList(3)})
+                               AND (e.priority, e.run_at, e.id) < (q.priority, q.run_at, q.id))))
             ORDER BY priority, run_at, id
             FOR UPDATE SKIP LOCKED
             LIMIT $4::int)
          UPDATE jobs SET status = 'running', locked_at = ${NOW(5)}, locked_by = $2, attempts = attempts + 1, updated_at = ${NOW(5)}
           WHERE id IN (SELECT id FROM picked)
-         RETURNING ${RECORD_COLUMNS}`,
-        [queue, workerId, JSON.stringify(kinds), limit, now()],
-      );
-      return rows.map(toRecord).sort((a, b) => Number(a.id) - Number(b.id));
+         RETURNING ${RECORD_COLUMNS}`;
+      for (let attempt = 1; ; attempt++) {
+        try {
+          const rows = await db.query<Record<string, unknown>>(statement, [
+            queue,
+            workerId,
+            JSON.stringify(kinds),
+            limit,
+            now(),
+          ]);
+          return rows.map(toRecord).sort((a, b) => Number(a.id) - Number(b.id));
+        } catch (error) {
+          // A job of the same key was claimed in between (the unique index refused the whole statement): pick again.
+          // Bun.sql keeps the SQLSTATE in `errno`, other clients in `code`.
+          const { errno, code } = error as { errno?: unknown; code?: unknown };
+          if (errno !== "23505" && code !== "23505") throw error;
+          if (attempt >= CLAIM_ATTEMPTS) return [];
+        }
+      }
     },
 
     async renewLeases(ids, workerId) {
@@ -233,7 +269,8 @@ export function createPostgresStore(db: SqlRunner, options: PostgresStoreOptions
 
     async inspect(id) {
       const [row] = await db.query<Record<string, unknown>>(
-        `SELECT ${RECORD_COLUMNS}, status, run_at, finished_at, locked_by, last_error, idempotency_key FROM jobs WHERE id = $1::bigint`,
+        `SELECT ${RECORD_COLUMNS}, status, run_at, finished_at, locked_by, last_error, idempotency_key, concurrency_key
+           FROM jobs WHERE id = $1::bigint`,
         [id],
       );
       if (!row) return null;
@@ -245,6 +282,7 @@ export function createPostgresStore(db: SqlRunner, options: PostgresStoreOptions
         lockedBy: (row.locked_by as string | null) ?? null,
         lastError: (row.last_error as string | null) ?? null,
         idempotencyKey: (row.idempotency_key as string | null) ?? null,
+        concurrencyKey: (row.concurrency_key as string | null) ?? null,
       } satisfies JobInspection;
     },
   };

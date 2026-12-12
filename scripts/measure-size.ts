@@ -68,7 +68,7 @@ export const budgets: Budget[] = [
     name: "kit-queue/postgres (server)",
     entry: "packages/kit-queue/dist/postgres.js",
     target: "bun",
-    maxGzipBytes: 2_800,
+    maxGzipBytes: 3_000, // +400 B: the concurrency key in the claim and the deduped enqueue (2.6 KB before, 3.0 KB now)
   },
   {
     name: "kit-mail (server)",
@@ -120,7 +120,7 @@ export const budgets: Budget[] = [
     name: "kit-workflow (server)",
     entry: "packages/kit-workflow/dist/index.js",
     target: "bun",
-    maxGzipBytes: 12_050, // +34 B: linear replay (the reducer appends in place to the states it owns)
+    maxGzipBytes: 14_400, // +2.3 KB: writes surviving concurrent writers, idempotency keys, held rewinds and their answers, non-retryable and not-performed actions, repeated answers and one driver per run (12.0 to 14.3 KB)
     external: ["@tropicalhub/kit-ai", "@tropicalhub/kit-tools"],
   },
   {
