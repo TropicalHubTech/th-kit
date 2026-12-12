@@ -1,4 +1,4 @@
-# @tropicalhub/kit-queue 0.2.3
+# @tropicalhub/kit-queue 0.2.4
 
 > Declarative Postgres job queue: defineJob registry, SKIP LOCKED claim, leases, retry with backoff, per-queue pools, recurring jobs, in-memory fake and conformance suite.
 

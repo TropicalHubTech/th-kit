@@ -1,5 +1,16 @@
 # @tropicalhub/kit-mcp
 
+## 0.1.3
+
+### Patch Changes
+
+- 4a84d75: The `AGENTS.md` guide shipped in each package, and the `llms.txt` and `llms-full.txt` generated from it, are now written in English, like the rest of the published text.
+- 7483de2: A request with a `Content-Length` is now read in one call instead of chunk by chunk, which removes most of the server CPU the kit spent per request. The size cap is unchanged: a declared length over the limit is refused before reading, a body longer than it declared is refused after, and a body without a length is still capped while it streams.
+- c7ecb73: README: a Performance section with measured numbers (throughput, latency or per-call overhead, and gzip size), the machine, the command to reproduce and the limits of each number.
+- Updated dependencies [4a84d75]
+- Updated dependencies [c7ecb73]
+  - @tropicalhub/kit-tools@0.1.3
+
 ## 0.1.2
 
 ### Patch Changes

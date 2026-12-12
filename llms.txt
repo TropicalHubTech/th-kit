@@ -1,19 +1,21 @@
 # th-kit
 
-> Declarative building blocks from Tropical Hub in plain Bun: a Postgres-backed job queue, mail with declared templates, AI with tools and MCP, realtime over WebSocket, and a client SDK for web and mobile. Packages `@tropicalhub/*`. Fixed rules: a feature is a declaration; core with no framework and no dependencies; a mandatory fake per provider; external services only in the worker; a declaration error tells you the fix.
+> Declarative building blocks from Tropical Hub in plain Bun: a Postgres-backed job queue, mail with declared templates, AI with tools and MCP, realtime over WebSocket, login and sessions, and a client SDK for web and mobile. Packages `@tropicalhub/*`. Fixed rules: a feature is a declaration; core with no framework and no dependencies; a mandatory fake per provider; external services only in the worker; a declaration error tells you the fix.
 
 ## Packages
 
-- [@tropicalhub/kit-ai](packages/kit-ai/AGENTS.md) 0.2.3: Declarative AI assistants: provider, gateway, fake, cost ledger, tool-use loop, defineAssistant, abuse suite.
-- [@tropicalhub/kit-mail](packages/kit-mail/AGENTS.md) 0.3.2: Mail providers (Resend-compatible HTTP, dev SMTP forwarder, in-memory fake), declared templates with a safe email layout, and a queue-backed mailer with suppression, unsubscribe headers and payload scrub.
-- [@tropicalhub/kit-mcp](packages/kit-mcp/AGENTS.md) 0.1.2: MCP server over HTTP (Bun.serve) from the same tool registry the assistants use.
-- [@tropicalhub/kit-queue](packages/kit-queue/AGENTS.md) 0.2.3: Declarative Postgres job queue: defineJob registry, SKIP LOCKED claim, leases, retry with backoff, per-queue pools, recurring jobs, in-memory fake and conformance suite.
-- [@tropicalhub/kit-react](packages/kit-react/AGENTS.md) 0.1.3: React hooks over the kit realtime client.
-- [@tropicalhub/kit-realtime](packages/kit-realtime/AGENTS.md) 0.2.2: Declarative realtime channels over WebSocket: protocol, channel registry with authorization, hub for Bun.serve fed by an outbox.
-- [@tropicalhub/kit-realtime-client](packages/kit-realtime-client/AGENTS.md) 0.1.3: Framework-free realtime client: one socket, reconnect with backoff, resume, polling fallback, fakes.
-- [@tropicalhub/kit-tools](packages/kit-tools/AGENTS.md) 0.1.2: Tool declaration shared by the AI loop and the MCP server: defineTool, registry, runTool, JSON-schema check.
+- [@tropicalhub/kit-ai](packages/kit-ai/AGENTS.md) 0.3.0: Declarative AI assistants: provider, gateway, fake, cost ledger, tool-use loop, defineAssistant, abuse suite.
+- [@tropicalhub/kit-auth](packages/kit-auth/AGENTS.md) 0.1.0: Declarative login and sessions: e-mailed one-time codes, argon2id passwords, revocable sessions, request limits, Bun.serve routes, browser client and React hooks, memory and Postgres stores, conformance suite.
+- [@tropicalhub/kit-hubspot](packages/kit-hubspot/AGENTS.md) 0.1.0: Server-side HubSpot CRM client over the date-versioned REST API: one operation contract, typed errors, safe retries, webhook signature v3, an in-memory fake portal, a conformance suite and a `check` command for legacy API paths.
+- [@tropicalhub/kit-mail](packages/kit-mail/AGENTS.md) 0.3.3: Mail providers (Resend-compatible HTTP, dev SMTP forwarder, in-memory fake), declared templates with a safe email layout, and a queue-backed mailer with suppression, unsubscribe headers and payload scrub.
+- [@tropicalhub/kit-mcp](packages/kit-mcp/AGENTS.md) 0.1.3: MCP server over HTTP (Bun.serve) from the same tool registry the assistants use.
+- [@tropicalhub/kit-queue](packages/kit-queue/AGENTS.md) 0.2.4: Declarative Postgres job queue: defineJob registry, SKIP LOCKED claim, leases, retry with backoff, per-queue pools, recurring jobs, in-memory fake and conformance suite.
+- [@tropicalhub/kit-react](packages/kit-react/AGENTS.md) 0.1.4: React hooks over the kit realtime client.
+- [@tropicalhub/kit-realtime](packages/kit-realtime/AGENTS.md) 0.2.3: Declarative realtime channels over WebSocket: protocol, channel registry with authorization, hub for Bun.serve fed by an outbox.
+- [@tropicalhub/kit-realtime-client](packages/kit-realtime-client/AGENTS.md) 0.1.4: Framework-free realtime client: one socket, reconnect with backoff, resume, polling fallback, fakes.
+- [@tropicalhub/kit-tools](packages/kit-tools/AGENTS.md) 0.1.3: Tool declaration shared by the AI loop and the MCP server: defineTool, registry, runTool, JSON-schema check.
 - [@tropicalhub/kit-workflow](packages/kit-workflow/AGENTS.md) 0.0.0: Declarative agentic workflows: ordered agent, action, gate and check stages, state rebuilt from an append-only event log, human gates, budgets, bounded retries, external signals, event store (memory and Postgres), conformance suites.
-- [@tropicalhub/skills](packages/skills/AGENTS.md) 0.1.1: th-skills CLI: installs the agent skills that ship inside @tropicalhub/* npm packages into .claude/skills and .agents/skills, keeps them in sync, and validates skills for authors.
+- [@tropicalhub/skills](packages/skills/AGENTS.md) 0.1.2: th-skills CLI: installs the agent skills that ship inside @tropicalhub/* npm packages into .claude/skills and .agents/skills, keeps them in sync, and validates skills for authors.
 
 ## Documentation
 

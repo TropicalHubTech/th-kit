@@ -1,4 +1,4 @@
-# @tropicalhub/kit-mail 0.3.2
+# @tropicalhub/kit-mail 0.3.3
 
 > Mail providers (Resend-compatible HTTP, dev SMTP forwarder, in-memory fake), declared templates with a safe email layout, and a queue-backed mailer with suppression, unsubscribe headers and payload scrub.
 

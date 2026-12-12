@@ -8,8 +8,10 @@ import {
   runToolLoop,
 } from "@tropicalhub/kit-ai";
 import { runAbuseSuite } from "@tropicalhub/kit-ai/testing";
+import { createMemoryAccounts, createMemoryAuthStore } from "@tropicalhub/kit-auth";
 import { createMcpTestClient } from "@tropicalhub/kit-mcp/testing";
 import { runChannelAuthorizationMatrix } from "@tropicalhub/kit-realtime/testing";
+import { createFakeHubspot } from "@tropicalhub/kit-hubspot";
 import { createFakeMailProvider } from "@tropicalhub/kit-mail";
 import { createFakeClock, createMemoryQueue, enqueue } from "@tropicalhub/kit-queue";
 import { runTool } from "@tropicalhub/kit-tools";
@@ -20,8 +22,10 @@ import {
   createReceiptMailer,
 } from "./receipt-mail.ts";
 import { channels, ORDER_TOKEN } from "./order-channel.ts";
+import { syncContact } from "./crm-sync.ts";
 import { registry, startMcp } from "./mcp-server.ts";
 import { createNoteEngine, sent } from "./approval-flow.ts";
+import { createCodeMailer, createShopAuth } from "./login.ts";
 import { checkStock, myOrders } from "./stock-tool.ts";
 import { stockHelper } from "./stock-assistant.ts";
 
@@ -174,5 +178,47 @@ describe("an approval workflow", () => {
     });
     expect(done.status).toBe("done");
     expect(sent).toEqual(["A short note."]);
+  });
+});
+
+describe("sign-in wired to the queue and the mailer", () => {
+  test("the code travels as a job, is mailed, is wiped from the queue and signs the person in", async () => {
+    const queue = createMemoryQueue({ clock: createFakeClock() });
+    const provider = createFakeMailProvider();
+    const mailer = createCodeMailer(provider);
+    const worker = buildWorker(queue, mailer);
+    const directory = createMemoryAccounts();
+    const email = "buyer@example.com";
+    directory.add(email);
+    const auth = createShopAuth({
+      secret: "Qm7rT2wXc9LpZ4vN8bKd3HfJ6sYg1AeU",
+      store: createMemoryAuthStore(),
+      accounts: directory.accounts,
+      passwords: directory.passwords,
+      mailer,
+      queue: queue.store,
+    });
+    const { browserToken } = await auth.requestCode({
+      email,
+      ip: "198.51.100.1",
+      browserToken: null,
+    });
+    await auth.settled();
+    await worker.processAvailable();
+    const code = /\b\d{8}\b/.exec(provider.sent[0]?.text ?? "")?.[0] ?? "";
+    const issued = await auth.verifyCode({ email, code, browserToken, ip: "198.51.100.1" });
+    expect((await auth.authenticate(issued.token))?.account.email).toBe(email);
+    await worker.stop();
+  });
+});
+
+describe("a contact kept in the CRM", () => {
+  test("is created once, and an answer lost on the way does not duplicate it", async () => {
+    const hubspot = createFakeHubspot({ env: {}, now: () => Date.parse("2026-10-01T00:00:00Z") });
+    const profile = { key: "a-42", firstName: "Ada" };
+    hubspot.failNext({ network: true, applied: true });
+    expect(await syncContact(hubspot, profile)).toBe("retry");
+    expect(await syncContact(hubspot, profile)).toBe("updated");
+    expect((await hubspot.search("contacts")).total).toBe(1);
   });
 });
