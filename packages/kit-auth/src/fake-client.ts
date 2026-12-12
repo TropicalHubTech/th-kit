@@ -15,12 +15,15 @@ export interface FakeAuthOptions {
   /** The code the fake accepts (default `12345678`). */
   code?: string;
   initialState?: AuthState;
+  /** `false` for an account that never chose a password: `setPassword` answers `code_required`, as the server does. */
+  hasPassword?: boolean;
 }
 
 export function createFakeAuthClient(options: FakeAuthOptions = {}): FakeAuthClient {
   const code = options.code ?? "12345678";
   const calls: FakeAuthClient["calls"] = [];
   let email = options.signedInAs ?? null;
+  let hasPassword = options.hasPassword ?? true;
   let failure: { code: AuthErrorCode; field?: AuthField } | null = null;
 
   const refuse = (refusal: { code: AuthErrorCode; field?: AuthField }): Response => {
@@ -67,12 +70,17 @@ export function createFakeAuthClient(options: FakeAuthOptions = {}): FakeAuthCli
         case AUTH_PATHS.resetPassword:
           if (body.code !== code) return refuse({ code: "invalid_code", field: "code" });
           email = body.email;
+          hasPassword ||= path === AUTH_PATHS.resetPassword;
           return Response.json(session());
         case AUTH_PATHS.signInWithPassword:
           email = body.email;
           return Response.json(session());
         case AUTH_PATHS.setPassword:
-          return email ? Response.json(session()) : refuse({ code: "unauthenticated" });
+          if (!email) return refuse({ code: "unauthenticated" });
+          if (!hasPassword) return refuse({ code: "code_required" });
+          if (!body.currentPassword)
+            return refuse({ code: "invalid_credentials", field: "currentPassword" });
+          return Response.json(session());
         default:
           email = null;
           return Response.json({ ok: true });

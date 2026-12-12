@@ -65,6 +65,8 @@ export interface CodeRecord {
   browserHash: string;
   /** Null when no active account has the address: the row exists so both cases do the same work. */
   accountId: string | null;
+  /** The account's epoch when the code was asked: ending its sessions since then voids the code. */
+  accountEpoch: number | null;
   /** Keyed hash of the code (never the code). */
   codeHash: string;
   attempts: number;
@@ -73,7 +75,14 @@ export interface CodeRecord {
   usedAt: Date | null;
 }
 
-export type AttemptAction = "sign-in-code" | "password-reset-code" | "password";
+export type AttemptAction =
+  | "sign-in-code"
+  | "password-reset-code"
+  | "password"
+  | "second-step"
+  | "code-guess"
+  | "password-guess"
+  | "code-mail";
 
 /** What a limit counts for one request. All three are keyed hashes. */
 export interface AttemptKeys {
@@ -112,7 +121,10 @@ export interface AuthStore {
    * false. Requests arriving together, from any process, cannot exceed a quota.
    */
   takeAttempt(attempt: AttemptKeys & { at: Date }, quota: AttemptQuota): Promise<boolean>;
-  /** Forgets the requests of an address: from one network, or from all of them. */
+  /**
+   * Stops counting the earlier requests against the address: those from one network, or from all. Their network and site keep
+   * counting them, so a success never gives anyone more room to try.
+   */
   forgetAttempts(filter: {
     action: AttemptAction;
     emailKey: string;
@@ -131,7 +143,27 @@ export interface AuthStore {
   /** Spends the code. True for exactly one caller. */
   consumeCode(id: string, now: Date): Promise<boolean>;
 
-  insertSession(record: SessionRecord): Promise<void>;
+  /**
+   * Takes the account's lease until `until`. True when nobody holds it, or the holder's time ran out at `now`. It makes
+   * "check the session, save the password, end the sessions" one step across processes without holding a connection, so the
+   * application's own queries may share the pool.
+   */
+  lockAccount(lock: {
+    accountId: string;
+    holder: string;
+    now: Date;
+    until: Date;
+  }): Promise<boolean>;
+  /** Releases the lease, only when `holder` has it. */
+  unlockAccount(accountId: string, holder: string): Promise<void>;
+  /** Marks the account's unused codes as used: whoever is redeeming one can no longer spend it. */
+  voidCodes(accountId: string, now: Date): Promise<void>;
+
+  /**
+   * Stores the session and, in the same step, revokes the account's least recently used live ones so that no more than
+   * `maxLive` remain. The new one is always kept.
+   */
+  insertSession(record: SessionRecord, maxLive: number): Promise<void>;
   findSession(tokenHash: string): Promise<SessionRecord | null>;
   /** Does nothing to a revoked session. */
   touchSession(id: string, lastSeenAt: Date, expiresAt: Date): Promise<void>;

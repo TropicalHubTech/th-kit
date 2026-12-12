@@ -28,10 +28,10 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 | `kit-workflow` (server)          | <!-- bench:size.sizes.kit-workflow.gzipBytes -->12,014 B         | <!-- bench:size.sizes.kit-workflow.budgetBytes -->12,050 B         | engine, reducer, declaration, signals, typed requests, agent outputs, in-memory storage (kit-ai and kit-tools are external) |
 | `kit-workflow/postgres` (server) | <!-- bench:size.sizes.kit-workflow/postgres.gzipBytes -->1,001 B | <!-- bench:size.sizes.kit-workflow/postgres.budgetBytes -->1,200 B | Postgres storage                                                                                                            |
 | `kit-workflow/queue` (server)    | <!-- bench:size.sizes.kit-workflow/queue.gzipBytes -->1,012 B    | <!-- bench:size.sizes.kit-workflow/queue.budgetBytes -->1,030 B    | one job per step on top of the queue                                                                                        |
-| `kit-auth` (server)              | <!-- bench:size.sizes.kit-auth.gzipBytes -->6,307 B              | <!-- bench:size.sizes.kit-auth.budgetBytes -->6,600 B              | declaration, codes, passwords, sessions, limits, memory store                                                               |
-| `kit-auth/postgres` (server)     | <!-- bench:size.sizes.kit-auth/postgres.gzipBytes -->1,429 B     | <!-- bench:size.sizes.kit-auth/postgres.budgetBytes -->1,550 B     | Postgres store                                                                                                              |
-| `kit-auth/http` (server)         | <!-- bench:size.sizes.kit-auth/http.gzipBytes -->2,902 B         | <!-- bench:size.sizes.kit-auth/http.budgetBytes -->3,100 B         | `Bun.serve` routes and cookies                                                                                              |
-| `kit-auth/client` (client)       | <!-- bench:size.sizes.kit-auth/client.gzipBytes -->1,994 B       | <!-- bench:size.sizes.kit-auth/client.budgetBytes -->2,200 B       | no server code (checked), with the fake client                                                                              |
+| `kit-auth` (server)              | <!-- bench:size.sizes.kit-auth.gzipBytes -->8,259 B              | <!-- bench:size.sizes.kit-auth.budgetBytes -->8,500 B              | declaration, codes, passwords, sessions, limits, memory store                                                               |
+| `kit-auth/postgres` (server)     | <!-- bench:size.sizes.kit-auth/postgres.gzipBytes -->1,705 B     | <!-- bench:size.sizes.kit-auth/postgres.budgetBytes -->1,850 B     | Postgres store                                                                                                              |
+| `kit-auth/http` (server)         | <!-- bench:size.sizes.kit-auth/http.gzipBytes -->3,003 B         | <!-- bench:size.sizes.kit-auth/http.budgetBytes -->3,100 B         | `Bun.serve` routes and cookies                                                                                              |
+| `kit-auth/client` (client)       | <!-- bench:size.sizes.kit-auth/client.gzipBytes -->2,090 B       | <!-- bench:size.sizes.kit-auth/client.budgetBytes -->2,200 B       | no server code (checked), with the fake client                                                                              |
 | `kit-auth/react`                 | <!-- bench:size.sizes.kit-auth/react.gzipBytes -->328 B          | <!-- bench:size.sizes.kit-auth/react.budgetBytes -->450 B          | with `react` external                                                                                                       |
 
 Method: `scripts/measure-size.ts` bundles each package's `dist/` with `Bun.build` (minify, `browser` or `bun` target) and compresses it with gzip. Browser packages also fail if the bundle contains server-only identifiers.
@@ -174,7 +174,7 @@ Honest reading: nothing leaves the process. A real enqueue adds a Postgres inser
 
 ## Auth
 
-`bun run bench:auth` (`scripts/bench/auth.ts`), one request at a time. The account directory is the in-memory fake, so your own account query is not included.
+`bun run bench:auth` (`scripts/bench/auth.ts`), one request at a time. The account directory is the in-memory fake, so your own account query is not included. **Measured before the security fixes** and not measured again since.
 
 | Operation                    | p50                                                            | p99                                                            | Per second, one at a time                                |
 | ---------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------- |
@@ -182,7 +182,7 @@ Honest reading: nothing leaves the process. A real enqueue adds a Postgres inser
 | `authenticate`, Postgres 17  | <!-- bench:auth.postgres.authenticate.p50Micros -->103 µs      | <!-- bench:auth.postgres.authenticate.p99Micros -->197 µs      | <!-- bench:auth.postgres.authenticate.perSecond -->9,195 |
 | Code request, Postgres 17    | <!-- bench:auth.postgres.requestCode.p50Micros /1000 -->3.4 ms | <!-- bench:auth.postgres.requestCode.p99Micros /1000 -->4.4 ms | <!-- bench:auth.postgres.requestCode.perSecond -->290    |
 
-Honest reading: a code request is two committed transactions (the request count under its locks, then the code), so its time is disk commits, not the kit. It is rare next to `authenticate`. Password sign-in is not measured here: argon2id dominates it on purpose.
+Honest reading: a code request was two committed transactions when measured (the request count under its locks, then the code) and is three now, with the count of the daily ceiling, so its time is disk commits, not the kit. It is rare next to `authenticate`. Password sign-in is not measured here: argon2id dominates it on purpose.
 
 ## MCP over `Bun.serve`
 

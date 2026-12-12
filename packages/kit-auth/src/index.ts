@@ -14,17 +14,20 @@ export {
 } from "./auth.ts";
 export {
   DEFAULT_CODE_POLICY,
+  DEFAULT_HASHING_POLICY,
   DEFAULT_LIMITS,
   DEFAULT_MIN_PASSWORD_LENGTH,
   DEFAULT_SESSION_POLICY,
   type AuthDeclaration,
   type AuthLimits,
   type CodePolicy,
+  type GuessBudget,
   type PasswordMethod,
   type RequestLimit,
   type SessionPolicy,
 } from "./declaration.ts";
 export { AuthDeclarationError, AuthError } from "./errors.ts";
+export type { GatePolicy } from "./gate.ts";
 export { isWithinQuota, type AttemptCounts } from "./limits.ts";
 export {
   createFakeDelivery,
@@ -46,6 +49,7 @@ export {
   type MethodsView,
   type SessionView,
 } from "./protocol.ts";
+export { normalizeEmail } from "./protocol.ts";
 export type {
   AccountDirectory,
   AccountRef,

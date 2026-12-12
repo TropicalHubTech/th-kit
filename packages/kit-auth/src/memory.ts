@@ -14,18 +14,22 @@ import type {
   PasswordStorage,
   SessionRecord,
 } from "./types.ts";
+import { FAKE } from "./fakes.ts";
 
 export function createMemoryAuthStore(): AuthStore {
-  let attempts: (AttemptKeys & { at: Date })[] = [];
+  let attempts: (AttemptKeys & { at: Date; isForgiven: boolean })[] = [];
   const codes = new Map<string, CodeRecord>();
   const sessions = new Map<string, SessionRecord>();
+  const leases = new Map<string, { holder: string; until: Date }>();
 
   return {
     async takeAttempt(attempt, quota) {
       const recent = attempts.filter(
         (item) => item.action === attempt.action && item.at >= quota.since,
       );
-      const byEmail = recent.filter((item) => item.emailKey === attempt.emailKey);
+      const byEmail = recent.filter(
+        (item) => !item.isForgiven && item.emailKey === attempt.emailKey,
+      );
       const isAccepted = isWithinQuota(
         {
           byEmail: byEmail.length,
@@ -37,16 +41,17 @@ export function createMemoryAuthStore(): AuthStore {
         },
         quota,
       );
-      if (isAccepted) attempts.push({ ...attempt });
+      if (isAccepted) attempts.push({ ...attempt, isForgiven: false });
       return isAccepted;
     },
     async forgetAttempts(filter) {
-      attempts = attempts.filter(
-        (item) =>
-          item.action !== filter.action ||
-          item.emailKey !== filter.emailKey ||
-          (filter.networkKey !== undefined && item.networkKey !== filter.networkKey),
-      );
+      for (const item of attempts)
+        if (
+          item.action === filter.action &&
+          item.emailKey === filter.emailKey &&
+          (filter.networkKey === undefined || item.networkKey === filter.networkKey)
+        )
+          item.isForgiven = true;
     },
 
     async replaceCode(record) {
@@ -87,8 +92,32 @@ export function createMemoryAuthStore(): AuthStore {
       return true;
     },
 
-    async insertSession(record) {
+    async voidCodes(accountId, now) {
+      for (const code of codes.values()) if (code.accountId === accountId) code.usedAt ??= now;
+    },
+
+    async lockAccount({ accountId, holder, now, until }) {
+      const lease = leases.get(accountId);
+      if (lease && lease.until > now) return false;
+      leases.set(accountId, { holder, until });
+      return true;
+    },
+    async unlockAccount(accountId, holder) {
+      if (leases.get(accountId)?.holder === holder) leases.delete(accountId);
+    },
+
+    async insertSession(record, maxLive) {
       sessions.set(record.id, { ...record });
+      const others = [...sessions.values()]
+        .filter(
+          (session) =>
+            session.accountId === record.accountId &&
+            session.id !== record.id &&
+            !session.revokedAt &&
+            session.expiresAt > record.createdAt,
+        )
+        .sort((a, b) => b.lastSeenAt.getTime() - a.lastSeenAt.getTime());
+      for (const extra of others.slice(maxLive - 1)) extra.revokedAt = record.createdAt;
     },
     async findSession(tokenHash) {
       for (const session of sessions.values())
@@ -197,9 +226,12 @@ export function createFakeDelivery(): FakeDelivery {
   const sent: CodeDelivery[] = [];
   return {
     sent,
-    async deliver(delivery) {
-      sent.push(delivery);
-    },
+    deliver: Object.assign(
+      async (delivery: CodeDelivery) => {
+        sent.push(delivery);
+      },
+      { [FAKE]: true },
+    ),
     codeFor(email, purpose) {
       const found = sent.findLast(
         (item) => item.email === email && (!purpose || item.purpose === purpose),
@@ -219,7 +251,7 @@ export interface FakeHasher extends PasswordHasher {
 export function createFakeHasher(): FakeHasher {
   const digest = (password: string) =>
     `$fake$${createHash("sha256").update(password).digest("hex")}`;
-  return {
+  const hasher: FakeHasher = {
     verifications: 0,
     async hash(password) {
       return digest(password);
@@ -230,4 +262,5 @@ export function createFakeHasher(): FakeHasher {
       return hash === digest(password);
     },
   };
+  return Object.assign(hasher, { [FAKE]: true });
 }

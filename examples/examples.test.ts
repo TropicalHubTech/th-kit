@@ -191,7 +191,7 @@ describe("sign-in wired to the queue and the mailer", () => {
     const email = "buyer@example.com";
     directory.add(email);
     const auth = createShopAuth({
-      secret: "example-secret-example-secret-example",
+      secret: "Qm7rT2wXc9LpZ4vN8bKd3HfJ6sYg1AeU",
       store: createMemoryAuthStore(),
       accounts: directory.accounts,
       passwords: directory.passwords,
@@ -206,7 +206,7 @@ describe("sign-in wired to the queue and the mailer", () => {
     await auth.settled();
     await worker.processAvailable();
     const code = /\b\d{8}\b/.exec(provider.sent[0]?.text ?? "")?.[0] ?? "";
-    const issued = await auth.verifyCode({ email, code, browserToken });
+    const issued = await auth.verifyCode({ email, code, browserToken, ip: "198.51.100.1" });
     expect((await auth.authenticate(issued.token))?.account.email).toBe(email);
     await worker.stop();
   });

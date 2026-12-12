@@ -25,7 +25,10 @@ Login is a declaration: `defineAuth({ secret, store, accounts, methods, deliverC
 
 ## Pitfalls
 
-- The routes of `createAuthRoutes` sign in after one proof. With a second factor, write sign-in and reset yourself with `verifyPassword`, your step and `openSession`.
+- The routes of `createAuthRoutes` sign in after one proof. With a second factor, pass `signInRoutes: false` and write sign-in and reset with `http.route`, `verifyPassword`, your step, `openSession` and `http.signedIn`.
+- `setPassword` cannot create a first password: on `code_required`, call `requestPasswordReset` and `resetPassword`.
+- Store addresses as `normalizeEmail` answers them, or nobody with another form can sign in.
+- Tests that use the fakes declare `allowFakes: true`. `createFakeAuthClient({ hasPassword: false })` shows the `code_required` screen.
 - Sending the e-mail inline in `deliverCode` still runs after the answer, but a failure is then lost: queue it.
 - Do not answer "no account with this address" anywhere, including registration screens next to the login.
 - The default hasher reads what `Bun.password` reads (argon2 and bcrypt). Scrypt, peppered or custom hashes need `methods.password.hasher`.

@@ -10,8 +10,9 @@ import {
 } from "./crypto.ts";
 import { type AuthDeclaration, type RequestLimit, readDeclaration } from "./declaration.ts";
 import { AuthError } from "./errors.ts";
+import { createGate } from "./gate.ts";
 import { networkKeys } from "./network.ts";
-import type { CodePurpose, MethodsView } from "./protocol.ts";
+import { type CodePurpose, type MethodsView, normalizeEmail } from "./protocol.ts";
 import type {
   AccountRef,
   AttemptAction,
@@ -22,6 +23,9 @@ import type {
 
 const MINUTE = 60_000;
 const DAY = 86_400_000;
+/** How long one change may hold an account, and how long another waits for it. */
+const LEASE_MS = MINUTE;
+const LEASE_WAIT_MS = 10_000;
 /** How long a browser that signed in stays known for its address. */
 const KNOWN_BROWSER_MS = 180 * DAY;
 /** Longest password read: hashing cost grows with the input, and nothing legitimate is longer. */
@@ -76,6 +80,9 @@ export interface CodeRedemption {
   email: string;
   code: string;
   browserToken: string | null;
+  ip: string;
+  /** The `knownBrowser.token` of an earlier sign-in here: strangers' wrong codes do not use up its room. */
+  knownBrowser?: string | null | undefined;
 }
 
 export interface PasswordSignIn {
@@ -88,7 +95,6 @@ export interface PasswordSignIn {
 
 export interface PasswordChange {
   sessionToken: string;
-  /** Required when the account already has a password. */
   currentPassword?: string;
   newPassword: string;
   ip: string;
@@ -112,7 +118,10 @@ export interface Auth {
    * when that proof started: `unauthenticated` if it was disabled or signed out everywhere since.
    */
   openSession(account: AccountRef): Promise<IssuedSession>;
-  /** Sets or changes the password of the signed-in person. Ends every other session and answers a fresh one. */
+  /**
+   * Changes the password of the signed-in person, who proves the current one. Ends every other session and answers a fresh
+   * one. An account without a password gets `code_required`: its first one is set with a reset code.
+   */
   setPassword(input: PasswordChange): Promise<IssuedSession>;
   requestPasswordReset(input: CodeRequest): Promise<CodeRequested>;
   /** Sets a new password with a reset code. Ends every other session and signs this browser in. */
@@ -128,24 +137,45 @@ export interface Auth {
 
 /** Declares how people sign in. Validates the declaration now: a wrong one fails at boot with the fix in the message. */
 export function defineAuth(declaration: AuthDeclaration): Auth {
-  const { codes, sessions, limits, hasCode, password } = readDeclaration(declaration);
+  const { codes, sessions, limits, hashing, hasCode, password } = readDeclaration(declaration);
   const { secret, store, accounts, deliverCode } = declaration;
   const now = declaration.now ?? (() => new Date());
   const hasher = password?.hasher ?? argon2idHasher;
+  const inGate = createGate(hashing);
+  const hashPassword = (plain: string): Promise<string> => inGate(() => hasher.hash(plain), true);
   const codePattern = new RegExp(`^\\d{${codes.digits}}$`);
   const pending = new Set<Promise<void>>();
-  const longestWindowMs = Math.max(limits.codeRequests.windowMs, limits.passwordAttempts.windowMs);
+  const { failedGuesses } = limits;
+  const longestWindowMs = Math.max(
+    limits.codeRequests.windowMs,
+    limits.passwordAttempts.windowMs,
+    failedGuesses.windowMs,
+    DAY,
+  );
+  // One network may spend only a third of an address's budget, so it takes several to shut a new browser out.
+  const budgetLimit = (budget: number, windowMs: number): RequestLimit => ({
+    windowMs,
+    maxPerEmailFromNetwork: Math.ceil(budget / 3),
+    maxPerNetwork: Number.MAX_SAFE_INTEGER,
+    maxPerSite: Number.MAX_SAFE_INTEGER,
+    maxPerEmailForRepeats: Math.ceil((budget * 2) / 3),
+    maxPerEmail: budget,
+  });
+  const codeGuessLimit = budgetLimit(failedGuesses.codes, failedGuesses.windowMs);
+  const passwordGuessLimit = budgetLimit(failedGuesses.passwords, failedGuesses.windowMs);
+  const codeMailLimit = budgetLimit(limits.codesPerDay, DAY);
   let lastPurgeAt = 0;
   let decoy: Promise<string> | undefined;
 
   /** A hash nobody's password matches, so that checking an unknown account costs what checking a real one does. */
-  const decoyHash = (): Promise<string> => (decoy ??= hasher.hash(generateToken()));
-  if (password)
-    void decoyHash().catch(() => {
+  const decoyHash = (): Promise<string> =>
+    (decoy ??= hashPassword(generateToken()).catch((error: unknown) => {
       decoy = undefined;
-    });
+      throw error;
+    }));
+  if (password) void decoyHash().catch(() => {});
 
-  type During = "delivery" | "purge" | "password-verify";
+  type During = "delivery" | "purge" | "password-verify" | "release";
 
   function report(error: unknown, during: During): void {
     try {
@@ -181,8 +211,12 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     );
   }
 
+  /** A directory may match more loosely than this package does: a variant it matched is not that account. */
+  const isAddressOf = (account: AccountRef, email: string): boolean =>
+    normalizeEmail(account.email) === email;
+
   function parseEmail(value: unknown): string {
-    const email = typeof value === "string" ? value.trim().toLowerCase() : "";
+    const email = typeof value === "string" ? normalizeEmail(value) : "";
     if (email.length > 254 || !EMAIL_PATTERN.test(email))
       throw new AuthError("invalid_email", { field: "email" });
     return email;
@@ -245,6 +279,37 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     return keys;
   }
 
+  /**
+   * Takes one of the `max` places an address has for `action` in the window, or refuses. The place is its own network and
+   * site, so only the address is counted.
+   */
+  async function takePlace(
+    action: AttemptAction,
+    bucket: string,
+    max: number,
+    windowMs: number,
+  ): Promise<void> {
+    const at = now();
+    const key = randomUUID();
+    const isAccepted = await store.takeAttempt(
+      { action, emailKey: bucket, networkKey: key, siteKey: key, at },
+      {
+        since: new Date(at.getTime() - windowMs),
+        maxPerEmailFromNetwork: max,
+        maxPerNetwork: max,
+        maxPerSite: max,
+        maxPerEmailForRepeats: max,
+        maxPerEmail: max,
+      },
+    );
+    if (!isAccepted)
+      throw new AuthError("rate_limited", { retryAfterSeconds: Math.ceil(windowMs / 1000) });
+  }
+
+  /** The person's own browser (or session) is counted apart, so strangers cannot use its room up. */
+  const bucketOf = (email: string, isOwner: boolean): string =>
+    isOwner ? keyedHash(secret, "own-bucket", email) : emailKeyOf(email);
+
   async function sendCode(purpose: CodePurpose, input: CodeRequest): Promise<CodeRequested> {
     const email = parseEmail(input.email);
     const browserToken = tokenOrNull(input.browserToken) ?? generateToken();
@@ -255,9 +320,10 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       input.ip,
       input,
     );
+    await takeAttempt("code-mail", codeMailLimit, email, input.ip, input);
     purgeSoon();
     const account = await accounts.findByEmail(email);
-    const recipient = account?.active ? account : null;
+    const recipient = account?.active && isAddressOf(account, email) ? account : null;
     const at = now();
     const code = generateCode(codes.digits);
     const codeId = randomUUID();
@@ -269,6 +335,7 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       emailKey,
       browserHash: hashToken(browserToken),
       accountId: recipient?.id ?? null,
+      accountEpoch: recipient?.epoch ?? null,
       codeHash: codeHashOf(purpose, codeId, code),
       attempts: 0,
       createdAt: at,
@@ -289,13 +356,18 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     return { browserToken, expiresInMs: codes.validForMs };
   }
 
-  /** Spends the code and answers its account. Every failure is the same refusal. */
-  async function redeemCode(
+  const refusedCode = () => new AuthError("invalid_code", { field: "code" });
+
+  /**
+   * Checks the code and answers its account, with `spend` to use it up: once, and not after every session was ended. Every
+   * failure is the same refusal.
+   */
+  async function checkCode(
     purpose: CodePurpose,
     email: string,
     input: CodeRedemption,
-  ): Promise<AccountRef> {
-    const refused = new AuthError("invalid_code", { field: "code" });
+  ): Promise<{ account: AccountRef; spend: () => Promise<void> }> {
+    const refused = refusedCode();
     const code = typeof input.code === "string" ? input.code.replace(/\s/g, "") : "";
     const browserToken = tokenOrNull(input.browserToken);
     if (!browserToken || !codePattern.test(code)) throw refused;
@@ -305,13 +377,21 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       at,
     );
     if (!live) throw refused;
+    // Taken before the code is compared and given back when it was right, so only wrong codes use the budget up.
+    const guess = await takeAttempt("code-guess", codeGuessLimit, email, input.ip, input);
     if (!(await store.registerCodeAttempt(live.id, codes.maxAttempts, at))) throw refused;
     if (!safeEqualHex(codeHashOf(purpose, live.id, code), live.codeHash)) throw refused;
-    if (live.accountId === null || !(await store.consumeCode(live.id, at))) throw refused;
+    if (live.accountId === null) throw refused;
     const account = await accounts.findById(live.accountId);
     // The code proves control of this address: it opens nothing once the address is no longer the account's.
-    if (!account?.active || account.email !== email) throw refused;
-    return account;
+    if (!account?.active || !isAddressOf(account, email)) throw refused;
+    // Asked before a reset or a sign out everywhere: whoever holds that code was meant to be shut out.
+    if (account.epoch !== live.accountEpoch) throw refused;
+    const spend = async () => {
+      if (!(await store.consumeCode(live.id, now()))) throw refused;
+      await store.forgetAttempts(guess);
+    };
+    return { account, spend };
   }
 
   /**
@@ -333,7 +413,7 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       absoluteExpiresAt,
       revokedAt: null,
     };
-    await store.insertSession(record);
+    await store.insertSession(record, sessions.maxPerAccount);
     const discard = () => store.revokeSession(record.id, now());
     const current = await accounts.findById(checked.id).catch(async (error: unknown) => {
       await discard();
@@ -348,7 +428,7 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       sessionId: record.id,
       expiresAt: absoluteExpiresAt,
       account: current,
-      knownBrowser: issueKnownBrowser(current.email),
+      knownBrowser: issueKnownBrowser(normalizeEmail(current.email)),
     };
   }
 
@@ -368,13 +448,52 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     return { sessionId: session.id, account, expiresAt: session.absoluteExpiresAt };
   }
 
-  async function endAllSessions(accountId: string): Promise<number> {
+  /**
+   * Runs `work` while nothing else, in any process, is changing this account's password or ending its sessions. `assertHeld`
+   * refuses when so much of the lease has passed that writing would no longer be safe.
+   */
+  async function withAccountLock<T>(
+    accountId: string,
+    work: (assertHeld: () => void) => Promise<T>,
+  ): Promise<T> {
+    const busy = () => new AuthError("rate_limited", { retryAfterSeconds: 5 });
+    const holder = randomUUID();
+    const deadline = performance.now() + LEASE_WAIT_MS;
+    let takenAt: Date;
+    for (let pause = 5; ; pause = Math.min(pause * 2, 200)) {
+      takenAt = now();
+      const until = new Date(takenAt.getTime() + LEASE_MS);
+      if (await store.lockAccount({ accountId, holder, now: takenAt, until })) break;
+      if (performance.now() >= deadline) throw busy();
+      await Bun.sleep(pause * (1 + Math.random()));
+    }
+    try {
+      return await work(() => {
+        if (now().getTime() - takenAt.getTime() >= LEASE_MS / 2) throw busy();
+      });
+    } finally {
+      // A failed release only delays the next change until the lease expires.
+      await store.unlockAccount(accountId, holder).catch((error: unknown) => {
+        report(error, "release");
+      });
+    }
+  }
+
+  /** Only while holding the account's lease. */
+  async function bumpAndRevoke(accountId: string): Promise<number> {
     // The epoch first: it is what refuses the sessions, including one written after the sweep below.
     await accounts.bumpEpoch(accountId);
     return store.revokeSessions(accountId, now());
   }
 
-  async function verifyPassword(input: PasswordSignIn): Promise<AccountRef> {
+  const endAllSessions = (accountId: string): Promise<number> =>
+    withAccountLock(accountId, async () => {
+      await store.voidCodes(accountId, now());
+      return bumpAndRevoke(accountId);
+    });
+
+  /** The password rules of signing in, without opening a session. */
+  async function checkCredentials(input: PasswordSignIn): Promise<AccountRef> {
     requirePassword();
     const email = parseEmail(input.email);
     const keys = await takeAttempt("password", limits.passwordAttempts, email, input.ip, input);
@@ -382,9 +501,13 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     // The account (and its epoch) is read before the password: see `replacePassword`.
     const account = await accounts.findByEmail(email);
     const given = typeof input.password === "string" ? input.password : "";
-    const matches = await checkPassword(email, given, account?.active === true);
+    const isOwner = isKnownBrowser(input.knownBrowser, emailKeyOf(email));
+    const guess = await takeAttempt("password-guess", passwordGuessLimit, email, input.ip, input);
+    const isEligible = account?.active === true && isAddressOf(account, email);
+    const matches = await checkPassword(email, given, isEligible, isOwner);
     if (!account || !matches) throw new AuthError("invalid_credentials");
     await store.forgetAttempts(keys);
+    await store.forgetAttempts(guess);
     return account;
   }
 
@@ -410,31 +533,36 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     email: string,
     given: string,
     isEligible: boolean,
+    isOwner: boolean,
   ): Promise<boolean> {
     const stored = await requirePassword().storage.findByEmail(email);
     const isReadable = given.length > 0 && given.length <= MAX_PASSWORD_LENGTH;
     const candidate = isReadable ? given : "-";
     const usable = isEligible && isReadable ? stored : null;
-    try {
-      const matches = await hasher.verify(candidate, usable ?? (await decoyHash()));
-      return usable !== null && matches;
-    } catch (error) {
-      // A stored value that is not a hash (a marker, another format) must not answer differently from a wrong password.
-      // The hasher's own words may quote the stored value: only its kind is reported.
-      report(
-        new Error(`a stored password hash could not be read (${(error as Error).name})`),
-        "password-verify",
-      );
-      await hasher.verify(candidate, await decoyHash());
-      return false;
-    }
+    // Ready before taking a place: making it takes one too.
+    const fallback = await decoyHash();
+    return inGate(async () => {
+      try {
+        const matches = await hasher.verify(candidate, usable ?? fallback);
+        return usable !== null && matches;
+      } catch (error) {
+        // A stored value that is not a hash (a marker, another format) must not answer differently from a wrong password.
+        // The hasher's own words may quote the stored value: only its kind is reported.
+        report(
+          new Error(`a stored password hash could not be read (${(error as Error).name})`),
+          "password-verify",
+        );
+        await hasher.verify(candidate, fallback);
+        return false;
+      }
+    }, isOwner);
   }
 
-  /** Writes the new password, ends every session and opens one for this browser. */
+  /** Writes the new password, ends every session and opens one for this browser. Only while holding the account's lease. */
   async function replacePassword(accountId: string, hash: string): Promise<IssuedSession> {
     // Before the epoch moves: a sign-in that reads the new epoch must also read the new password.
     await requirePassword().storage.save(accountId, hash);
-    await endAllSessions(accountId);
+    await bumpAndRevoke(accountId);
     const account = await accounts.findById(accountId);
     const issued = account?.active ? await writeSession(account) : null;
     if (!issued) throw new AuthError("unauthenticated");
@@ -451,19 +579,32 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
 
     async verifyCode(input) {
       if (!hasCode) throw new AuthError("method_disabled");
-      const account = await redeemCode("sign-in", parseEmail(input.email), input);
+      const { account, spend } = await checkCode("sign-in", parseEmail(input.email), input);
+      await spend();
       const issued = await writeSession(account);
       if (!issued) throw new AuthError("invalid_code", { field: "code" });
       return issued;
     },
 
     async signInWithPassword(input) {
-      const issued = await writeSession(await verifyPassword(input));
+      const issued = await writeSession(await checkCredentials(input));
       if (!issued) throw new AuthError("invalid_credentials");
       return issued;
     },
 
-    verifyPassword,
+    async verifyPassword(input) {
+      const account = await checkCredentials(input);
+      const email = parseEmail(input.email);
+      const isOwner = isKnownBrowser(input.knownBrowser, emailKeyOf(email));
+      // Counted only once the password was right: strangers cannot use these up.
+      await takePlace(
+        "second-step",
+        bucketOf(email, isOwner),
+        limits.secondStepsPerAccount,
+        limits.passwordAttempts.windowMs,
+      );
+      return account;
+    },
 
     async openSession(account) {
       const issued = await writeSession(account);
@@ -476,24 +617,29 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       const session = await authenticate(input.sessionToken);
       if (!session) throw new AuthError("unauthenticated");
       const { account } = session;
-      const next = parseNewPassword(input.newPassword, account.email);
-      if ((await storage.findByEmail(account.email)) !== null) {
-        const keys = await takeAttempt(
-          "password",
-          limits.passwordAttempts,
-          account.email,
-          input.ip,
-          { isSignedIn: true },
-        );
-        const current = typeof input.currentPassword === "string" ? input.currentPassword : "";
-        if (!(await checkPassword(account.email, current, true)))
-          throw new AuthError("invalid_credentials", { field: "currentPassword" });
-        await store.forgetAttempts(keys);
-      }
-      const hash = await hasher.hash(next);
-      // Hashing is slow: a session ended meanwhile (sign out everywhere) must not still change the password.
-      if (!(await authenticate(input.sessionToken))) throw new AuthError("unauthenticated");
-      return replacePassword(account.id, hash);
+      const email = normalizeEmail(account.email);
+      const next = parseNewPassword(input.newPassword, email);
+      // A first password is a new way in: a session alone (which may be stolen) cannot create it.
+      if ((await storage.findByEmail(email)) === null) throw new AuthError("code_required");
+      const keys = await takeAttempt("password", limits.passwordAttempts, email, input.ip, {
+        isSignedIn: true,
+      });
+      const guess = await takeAttempt("password-guess", passwordGuessLimit, email, input.ip, {
+        isSignedIn: true,
+      });
+      const current = typeof input.currentPassword === "string" ? input.currentPassword : "";
+      if (!(await checkPassword(email, current, true, true)))
+        throw new AuthError("invalid_credentials", { field: "currentPassword" });
+      await store.forgetAttempts(keys);
+      await store.forgetAttempts(guess);
+      const hash = await hashPassword(next);
+      return withAccountLock(account.id, async (assertHeld) => {
+        // Checked again here, where nothing can change between the check and the write: a reset or a sign out everywhere
+        // made meanwhile ends the change.
+        if (!(await authenticate(input.sessionToken))) throw new AuthError("unauthenticated");
+        assertHeld();
+        return replacePassword(account.id, hash);
+      });
     },
 
     async requestPasswordReset(input) {
@@ -506,10 +652,20 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       const email = parseEmail(input.email);
       // Before the code: a refused password must not spend it.
       const next = parseNewPassword(input.newPassword, email);
-      const account = await redeemCode("password-reset", email, input);
-      const issued = await replacePassword(account.id, await hasher.hash(next));
+      const { account, spend } = await checkCode("password-reset", email, input);
+      const hash = await hashPassword(next);
+      const issued = await withAccountLock(account.id, async (assertHeld) => {
+        // Spent here: ending every session while the new password was being hashed voided the code.
+        await spend();
+        const current = await accounts.findById(account.id);
+        if (!current?.active || !isAddressOf(current, email)) throw refusedCode();
+        assertHeld();
+        return replacePassword(account.id, hash);
+      });
       // Whoever owns the address is not locked out by the tries made before.
       await store.forgetAttempts({ action: "password", emailKey: emailKeyOf(email) });
+      // Guesses at the old password say nothing about the new one.
+      await store.forgetAttempts({ action: "password-guess", emailKey: emailKeyOf(email) });
       return issued;
     },
 

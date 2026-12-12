@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS kit_auth_codes (
   email_key text NOT NULL,
   browser_hash text NOT NULL,
   account_id text,
+  account_epoch integer,
   code_hash text NOT NULL,
   attempts integer NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL,
@@ -28,6 +29,7 @@ CREATE TABLE IF NOT EXISTS kit_auth_codes (
 CREATE INDEX IF NOT EXISTS kit_auth_codes_lookup_idx
   ON kit_auth_codes (email_key, browser_hash, purpose, created_at);
 CREATE INDEX IF NOT EXISTS kit_auth_codes_expires_idx ON kit_auth_codes (expires_at);
+CREATE INDEX IF NOT EXISTS kit_auth_codes_account_idx ON kit_auth_codes (account_id) WHERE used_at IS NULL;
 
 CREATE TABLE IF NOT EXISTS kit_auth_attempts (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -35,8 +37,16 @@ CREATE TABLE IF NOT EXISTS kit_auth_attempts (
   email_key text NOT NULL,
   network_key text NOT NULL,
   site_key text NOT NULL,
-  at timestamptz NOT NULL
+  at timestamptz NOT NULL,
+  forgiven boolean NOT NULL DEFAULT false
 );
 CREATE INDEX IF NOT EXISTS kit_auth_attempts_email_idx ON kit_auth_attempts (email_key, action, at);
 CREATE INDEX IF NOT EXISTS kit_auth_attempts_site_idx ON kit_auth_attempts (site_key, action, at);
 CREATE INDEX IF NOT EXISTS kit_auth_attempts_at_idx ON kit_auth_attempts (at);
+
+-- One row while a password or the sessions of an account are being changed; an abandoned one expires.
+CREATE TABLE IF NOT EXISTS kit_auth_locks (
+  account_id text PRIMARY KEY,
+  holder text NOT NULL,
+  expires_at timestamptz NOT NULL
+);

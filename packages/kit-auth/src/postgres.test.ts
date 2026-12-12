@@ -1,4 +1,6 @@
-import { afterAll, beforeAll } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { defineAuth } from "./auth.ts";
+import { createFakeDelivery, createFakeHasher } from "./memory.ts";
 import { createPostgresAuthStore } from "./postgres.ts";
 import { runAuthConformance } from "./testing.ts";
 
@@ -40,4 +42,77 @@ runAuthConformance(
   "postgres, repeatable read by default",
   async () => ({ store: createPostgresAuthStore(strict as InstanceType<typeof Bun.SQL>) }),
   !url,
+);
+
+// The application's account queries share the pool with the store: holding a connection while they run would exhaust it.
+test.skipIf(!url)(
+  "many password changes at once on a small shared pool all settle",
+  async () => {
+    const pool = new Bun.SQL(url as string, { max: 2 });
+    try {
+      await pool.unsafe(`CREATE TABLE IF NOT EXISTS shared_pool_accounts
+      (id text PRIMARY KEY, email text UNIQUE, epoch integer NOT NULL DEFAULT 0, password text)`);
+      const emails = Array.from({ length: 6 }, () => `u-${crypto.randomUUID()}@example.test`);
+      const hasher = createFakeHasher();
+      for (const email of emails)
+        await pool`INSERT INTO shared_pool_accounts VALUES (${email}, ${email}, 0, ${await hasher.hash("the first password")})`;
+      const read = async (email: string) => {
+        const [row] = await pool`SELECT * FROM shared_pool_accounts WHERE email = ${email}`;
+        return row ? { id: row.id, email: row.email, active: true, epoch: row.epoch } : null;
+      };
+      const auth = defineAuth({
+        secret: "Zk3vP9qL1xW8sN4tB7yD2mH6jR0cF5aU",
+        store: createPostgresAuthStore(pool),
+        accounts: {
+          findByEmail: read,
+          findById: read,
+          bumpEpoch: async (id) => {
+            await pool`UPDATE shared_pool_accounts SET epoch = epoch + 1 WHERE id = ${id}`;
+          },
+        },
+        methods: {
+          password: {
+            storage: {
+              findByEmail: async (email) =>
+                (await pool`SELECT password FROM shared_pool_accounts WHERE email = ${email}`)[0]
+                  ?.password ?? null,
+              save: async (id, hash) => {
+                await pool`UPDATE shared_pool_accounts SET password = ${hash} WHERE id = ${id}`;
+              },
+            },
+            hasher,
+          },
+        },
+        deliverCode: createFakeDelivery().deliver,
+        allowFakes: true,
+      });
+      const sessions = await Promise.all(
+        emails.map((email, index) =>
+          auth.signInWithPassword({
+            email,
+            password: "the first password",
+            ip: `198.51.100.${index}`,
+          }),
+        ),
+      );
+      const changes = sessions.flatMap((session, index) =>
+        Array.from({ length: 4 }, (_, turn) =>
+          auth.setPassword({
+            sessionToken: session.token,
+            currentPassword: "the first password",
+            newPassword: `another password ${turn}`,
+            ip: `203.0.${turn}.${index}`,
+          }),
+        ),
+      );
+      const results = await Promise.allSettled(changes);
+      // One change per account wins; the others find their session gone or the password already changed.
+      expect(
+        results.filter((result) => result.status === "fulfilled").length,
+      ).toBeGreaterThanOrEqual(emails.length);
+    } finally {
+      await pool.close();
+    }
+  },
+  20_000,
 );

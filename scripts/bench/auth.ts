@@ -46,7 +46,8 @@ async function setUp(store: AuthStore) {
   const directory = createMemoryAccounts();
   const delivery = createFakeDelivery();
   const auth = defineAuth({
-    secret: "benchmark-secret-benchmark-secret",
+    secret: "Hn5tV8qLc2WxR9pK4mZd7FjB3sYg6AeQ",
+    allowFakes: true,
     store,
     accounts: directory.accounts,
     methods: { code: true },
@@ -61,7 +62,12 @@ async function setUp(store: AuthStore) {
     browserToken: null,
   });
   await auth.settled();
-  const { token } = await auth.verifyCode({ email, code: delivery.codeFor(email), browserToken });
+  const { token } = await auth.verifyCode({
+    email,
+    code: delivery.codeFor(email),
+    browserToken,
+    ip: "198.51.100.1",
+  });
   return { auth, token };
 }
 

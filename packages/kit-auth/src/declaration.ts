@@ -1,5 +1,7 @@
 // The declaration of `defineAuth`, checked at boot: every refusal says what to change.
 import { AuthDeclarationError } from "./errors.ts";
+import { isFake } from "./fakes.ts";
+import type { GatePolicy } from "./gate.ts";
 import { SITE_PREFIX } from "./network.ts";
 import type {
   AccountDirectory,
@@ -12,6 +14,7 @@ import type {
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
+const HOUR = 3_600_000;
 const DAY = 24 * 60 * MINUTE;
 
 export interface CodePolicy {
@@ -30,6 +33,8 @@ export interface SessionPolicy {
   absoluteMs: number;
   /** How often a busy session writes its last-seen time. Default 5 minutes. */
   touchEveryMs: number;
+  /** Live sessions one account holds; opening another ends the least recently used. Default 20. */
+  maxPerAccount: number;
 }
 
 export type RequestLimit = Omit<AttemptQuota, "since"> & { windowMs: number };
@@ -41,6 +46,24 @@ export interface AuthLimits {
   codeRequests: RequestLimit;
   /** Password checks: sign-in and the current password of a change. */
   passwordAttempts: RequestLimit;
+  /** Correct `verifyPassword` calls per account in one password window: each may start a second step of yours. */
+  secondStepsPerAccount: number;
+  /** Code e-mails one address is sent in 24 hours, both purposes. A browser that signed in before has as much again. */
+  codesPerDay: number;
+  failedGuesses: GuessBudget;
+}
+
+/**
+ * Wrong codes and wrong passwords one address takes over a long window, across every code asked and every network. A browser
+ * that signed in before has as much again for itself.
+ */
+export interface GuessBudget {
+  /** Default 24 hours. */
+  windowMs: number;
+  /** Default 30. Boot refuses a budget whose chance of being guessed within 30 days passes 1 in 1,000. */
+  codes: number;
+  /** Default 100. */
+  passwords: number;
 }
 
 export interface PasswordMethod {
@@ -51,6 +74,8 @@ export interface PasswordMethod {
   check?: (password: string, context: { email: string }) => boolean;
   /** Default: `Bun.password` with argon2id. */
   hasher?: PasswordHasher;
+  /** Password hashing running at once in this process (default 4, 64 waiting, 5 seconds). */
+  hashing?: Partial<GatePolicy>;
 }
 
 export interface AuthDeclaration {
@@ -68,9 +93,17 @@ export interface AuthDeclaration {
     ipv6NetworkPrefix?: number;
     codeRequests?: Partial<RequestLimit>;
     passwordAttempts?: Partial<RequestLimit>;
+    secondStepsPerAccount?: number;
+    codesPerDay?: number;
+    failedGuesses?: Partial<GuessBudget>;
   };
+  /** Tests only: accept the fake hasher and the fake delivery. Refused whenever `NODE_ENV` is `production`. */
+  allowFakes?: boolean;
   /** A delivery or a clean-up failed after the answer. The delivery error never carries the address or the code. */
-  onError?: (error: unknown, context: { during: "delivery" | "purge" | "password-verify" }) => void;
+  onError?: (
+    error: unknown,
+    context: { during: "delivery" | "purge" | "password-verify" | "release" },
+  ) => void;
   /** Only for tests: the clock every expiry and window reads. */
   now?: () => Date;
 }
@@ -85,6 +118,7 @@ export const DEFAULT_SESSION_POLICY: SessionPolicy = {
   idleMs: 7 * DAY,
   absoluteMs: 30 * DAY,
   touchEveryMs: 5 * MINUTE,
+  maxPerAccount: 20,
 };
 
 export const DEFAULT_LIMITS: AuthLimits = {
@@ -105,9 +139,21 @@ export const DEFAULT_LIMITS: AuthLimits = {
     maxPerEmailForRepeats: 20,
     maxPerEmail: 100,
   },
+  secondStepsPerAccount: 10,
+  codesPerDay: 100,
+  failedGuesses: { windowMs: DAY, codes: 30, passwords: 100 },
 };
 
+/** The highest chance, over 30 days, that someone spending the whole budget guesses one account's code. */
+const MAX_CODE_GUESS_CHANCE = 0.001;
+
 export const DEFAULT_MIN_PASSWORD_LENGTH = 10;
+
+export const DEFAULT_HASHING_POLICY: GatePolicy = {
+  concurrency: 4,
+  maxWaiting: 64,
+  maxWaitMs: 5 * SECOND,
+};
 
 function fail(message: string): never {
   throw new AuthDeclarationError(`defineAuth: ${message}`);
@@ -123,6 +169,54 @@ function assertMethodsOf(where: string, value: unknown, methods: readonly string
   for (const method of methods)
     if (typeof (value as Record<string, unknown> | undefined)?.[method] !== "function")
       fail(`${where}.${method} must be a function.`);
+}
+
+function readGuessBudget(given: Partial<GuessBudget> | undefined): GuessBudget {
+  assertKeys("limits.failedGuesses", given ?? {}, Object.keys(DEFAULT_LIMITS.failedGuesses));
+  const budget = { ...DEFAULT_LIMITS.failedGuesses, ...given };
+  integer("limits.failedGuesses.windowMs", budget.windowMs, HOUR, 30 * DAY);
+  integer("limits.failedGuesses.codes", budget.codes, 3, 10_000);
+  integer("limits.failedGuesses.passwords", budget.passwords, 3, 100_000);
+  return budget;
+}
+
+function checkGuessChance(digits: number, budget: GuessBudget): void {
+  const guesses = budget.codes * Math.ceil((30 * DAY) / budget.windowMs);
+  if (guesses / 10 ** digits > MAX_CODE_GUESS_CHANCE)
+    fail(
+      `${guesses} wrong codes in 30 days against ${digits} digits is more than 1 chance in 1,000 of guessing one; raise codes.digits or lower limits.failedGuesses.codes (or lengthen its windowMs).`,
+    );
+}
+
+/**
+ * Catches filler (one character, a short word repeated), not a clever guess: the estimate is only what the characters used
+ * suggest, set below the lowest that 32 random hexadecimal characters or digits reach.
+ */
+function isFiller(secret: string): boolean {
+  const counts = new Map<string, number>();
+  for (const character of secret) counts.set(character, (counts.get(character) ?? 0) + 1);
+  let bits = 0;
+  for (const count of counts.values()) bits -= count * Math.log2(count / secret.length);
+  for (let period = 1; period <= secret.length / 2; period++)
+    if (secret.slice(period) === secret.slice(0, -period)) return true;
+  return bits < 70;
+}
+
+function refuseFakes(declaration: AuthDeclaration): void {
+  const { deliverCode, methods, allowFakes } = declaration;
+  const found = [
+    isFake(deliverCode) ? "deliverCode" : null,
+    typeof methods.password === "object" && isFake(methods.password.hasher)
+      ? "methods.password.hasher"
+      : null,
+  ].find((where) => where !== null);
+  if (!found) return;
+  if (Bun.env.NODE_ENV === "production")
+    fail(`${found} is a test fake, refused when NODE_ENV is production. Use the real one.`);
+  if (allowFakes !== true)
+    fail(
+      `${found} is a test fake. In a test, set allowFakes: true; anywhere else, use the real one.`,
+    );
 }
 
 function integer(where: string, value: number, minimum: number, maximum: number): number {
@@ -163,10 +257,15 @@ export function readDeclaration(declaration: AuthDeclaration) {
     "limits",
     "onError",
     "now",
+    "allowFakes",
   ]);
   if (typeof declaration.secret !== "string" || declaration.secret.length < 32)
     fail(
       "secret must be at least 32 random characters (for example `openssl rand -base64 32`), kept out of the repository.",
+    );
+  if (isFiller(declaration.secret))
+    fail(
+      "secret looks like filler (one character or a short word repeated). Use random bytes, for example `openssl rand -hex 32`.",
     );
   if (!declaration.store)
     fail(
@@ -175,6 +274,7 @@ export function readDeclaration(declaration: AuthDeclaration) {
   assertMethodsOf("accounts", declaration.accounts, ["findByEmail", "findById", "bumpEpoch"]);
   const methods = declaration.methods ?? {};
   assertKeys("methods", methods, ["code", "password"]);
+  refuseFakes(declaration);
   if (methods.code !== undefined && typeof methods.code !== "boolean")
     fail("methods.code is true or false. Put digits, validity and tries in the `codes` key.");
   if (!methods.code && !methods.password)
@@ -183,7 +283,18 @@ export function readDeclaration(declaration: AuthDeclaration) {
     );
   const password = methods.password;
   if (password) {
-    assertKeys("methods.password", password, ["storage", "minLength", "check", "hasher"]);
+    assertKeys("methods.password", password, [
+      "storage",
+      "minLength",
+      "check",
+      "hasher",
+      "hashing",
+    ]);
+    assertKeys(
+      "methods.password.hashing",
+      password.hashing ?? {},
+      Object.keys(DEFAULT_HASHING_POLICY),
+    );
     assertMethodsOf("methods.password.storage", password.storage, ["findByEmail", "save"]);
     if (password.hasher)
       assertMethodsOf("methods.password.hasher", password.hasher, ["hash", "verify"]);
@@ -204,6 +315,7 @@ export function readDeclaration(declaration: AuthDeclaration) {
   integer("sessions.idleMs", sessions.idleMs, MINUTE, 365 * DAY);
   integer("sessions.absoluteMs", sessions.absoluteMs, sessions.idleMs, 365 * DAY);
   integer("sessions.touchEveryMs", sessions.touchEveryMs, 0, Math.floor(sessions.idleMs / 2));
+  integer("sessions.maxPerAccount", sessions.maxPerAccount, 1, 1_000);
 
   assertKeys("limits", declaration.limits ?? {}, Object.keys(DEFAULT_LIMITS));
   const limits: AuthLimits = {
@@ -223,12 +335,32 @@ export function readDeclaration(declaration: AuthDeclaration) {
       DEFAULT_LIMITS.passwordAttempts,
       declaration.limits?.passwordAttempts,
     ),
+    secondStepsPerAccount: integer(
+      "limits.secondStepsPerAccount",
+      declaration.limits?.secondStepsPerAccount ?? DEFAULT_LIMITS.secondStepsPerAccount,
+      1,
+      10_000,
+    ),
+    codesPerDay: integer(
+      "limits.codesPerDay",
+      declaration.limits?.codesPerDay ?? DEFAULT_LIMITS.codesPerDay,
+      3,
+      100_000,
+    ),
+    failedGuesses: readGuessBudget(declaration.limits?.failedGuesses),
   };
+  checkGuessChance(codes.digits, limits.failedGuesses);
+
+  const hashing = { ...DEFAULT_HASHING_POLICY, ...password?.hashing };
+  integer("methods.password.hashing.concurrency", hashing.concurrency, 1, 64);
+  integer("methods.password.hashing.maxWaiting", hashing.maxWaiting, 0, 10_000);
+  integer("methods.password.hashing.maxWaitMs", hashing.maxWaitMs, 1, MINUTE);
 
   return {
     codes,
     sessions,
     limits,
+    hashing,
     hasCode: methods.code === true,
     password: password
       ? {

@@ -72,6 +72,7 @@ export interface AuthClient {
   requestCode(email: string): Promise<AuthResult>;
   verifyCode(input: { email: string; code: string }): Promise<AuthResult>;
   signInWithPassword(input: { email: string; password: string }): Promise<AuthResult>;
+  /** `code_required`: the account has no password yet, so go through `requestPasswordReset` and `resetPassword`. */
   setPassword(input: { currentPassword?: string; newPassword: string }): Promise<AuthResult>;
   requestPasswordReset(email: string): Promise<AuthResult>;
   resetPassword(input: { email: string; code: string; newPassword: string }): Promise<AuthResult>;

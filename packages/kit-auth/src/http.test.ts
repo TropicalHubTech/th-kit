@@ -2,7 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { createAuthClient, type FetchLike } from "./auth-client.ts";
 import { defineAuth } from "./auth.ts";
 import type { AuthDeclaration } from "./declaration.ts";
-import { type AuthRoutesOptions, createAuthRoutes } from "./http.ts";
+import { AuthError } from "./errors.ts";
+import { type AuthRoutes, type AuthRoutesOptions, createAuthRoutes } from "./http.ts";
 import {
   createFakeDelivery,
   createFakeHasher,
@@ -22,6 +23,10 @@ afterEach(async () => {
 function serve(
   options: Partial<AuthRoutesOptions> = {},
   declaration: Partial<AuthDeclaration> = {},
+  ownRoutes: (
+    http: AuthRoutes,
+    auth: ReturnType<typeof defineAuth>,
+  ) => AuthRoutes["routes"] = () => ({}),
 ) {
   const directory = createMemoryAccounts();
   const account = directory.add(EMAIL);
@@ -33,6 +38,7 @@ function serve(
     accounts: directory.accounts,
     methods: { code: true, password: { storage: directory.passwords, hasher } },
     deliverCode: delivery.deliver,
+    allowFakes: true,
     ...declaration,
   });
   const errors: unknown[] = [];
@@ -45,7 +51,7 @@ function serve(
   const server = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
-    routes: http.routes,
+    routes: { ...http.routes, ...ownRoutes(http, auth) },
     fetch: () => new Response("not found", { status: 404 }),
   });
   servers.push(server);
@@ -211,6 +217,68 @@ describe("auth routes", () => {
     expect((await onlyPassword.post("/code", { email: EMAIL })).status).toBe(404);
   });
 
+  test("the redeeming routes hand a signed-in browser its proof, past the budget strangers spent", async () => {
+    const app = serve({}, { limits: { failedGuesses: { codes: 3 } } });
+    const known = cookiesOf((await signIn(app)).verified)
+      .find((cookie) => cookie.startsWith("__Host-auth_known="))
+      ?.split(";")[0] as string;
+    for (let time = 0; time < 3; time++) {
+      const ip = `203.0.113.${time + 1}`;
+      const request = { email: EMAIL, ip, browserToken: null };
+      const { browserToken } = await app.auth.requestCode(request);
+      await app.auth.settled();
+      const code = app.delivery.codeFor(EMAIL) === "00000000" ? "11111111" : "00000000";
+      await app.auth.verifyCode({ email: EMAIL, code, browserToken, ip }).catch(() => {});
+    }
+    const redeem = async (ask: string, redeemAt: string, extra: object, cookie: string) => {
+      const asked = await app.post(ask, { email: EMAIL }, { cookie });
+      await app.auth.settled();
+      return app.post(
+        redeemAt,
+        { email: EMAIL, code: app.delivery.codeFor(EMAIL), ...extra },
+        { cookie: `${pairOf(asked)}; ${cookie}` },
+      );
+    };
+    const newPassword = { newPassword: "a long first password" };
+    expect((await redeem("/code", "/code/verify", {}, "")).status).toBe(429);
+    expect((await redeem("/code", "/code/verify", {}, known)).status).toBe(200);
+    expect(
+      (await redeem("/password/reset/code", "/password/reset", newPassword, known)).status,
+    ).toBe(200);
+  });
+
+  test("with signInRoutes off, a session takes the application's own route and second step", async () => {
+    const app = serve({ signInRoutes: false }, {}, (http, auth) => ({
+      "/auth/two-step": http.route(async (visit) => {
+        const body = await visit.readBody();
+        const account = await auth.verifyPassword({
+          email: body.email as string,
+          password: body.password as string,
+          ip: visit.ip,
+          knownBrowser: visit.knownBrowser,
+        });
+        if (body.secondStep !== "passed") throw new AuthError("invalid_code");
+        return http.signedIn(await auth.openSession(account));
+      }),
+    }));
+    const password = "a long first password";
+    await app.directory.passwords.save(app.account.id, await createFakeHasher().hash(password));
+    // None of the routes that would skip the second step is there.
+    for (const path of ["/code/verify", "/password", "/password/reset"])
+      expect((await app.post(path, {})).status).toBe(404);
+    expect((await app.post("/password/reset/code", { email: EMAIL })).status).toBe(200);
+
+    const credentials = { email: EMAIL, password, secondStep: "passed" };
+    const skipped = await app.post("/two-step", { ...credentials, secondStep: "no" });
+    expect(skipped.status).toBe(401);
+    expect(cookiesOf(skipped)).toEqual([]);
+    const elsewhere = { origin: "https://evil.example.test" };
+    expect((await app.post("/two-step", credentials, elsewhere)).status).toBe(403);
+    const entered = await app.post("/two-step", credentials);
+    const session = await fetch(app.url("/session"), { headers: { cookie: pairOf(entered) } });
+    expect(session.status).toBe(200);
+  });
+
   test("the browser client and the routes speak the same protocol, from code to signed out", async () => {
     const app = serve();
     const jar = new Map<string, string>();
@@ -243,11 +311,26 @@ describe("auth routes", () => {
     expect(status()).toBe("code-sent");
     await client.verifyCode({ email: EMAIL, code: app.delivery.codeFor(EMAIL) });
     expect(status()).toBe("signed-in");
-    await client.setPassword({ newPassword: "a long first password" });
+    // A first password needs a fresh code: the session alone is refused, the code from the e-mail sets it.
+    expect(await client.setPassword({ newPassword: "a long first password" })).toMatchObject({
+      ok: false,
+      error: { code: "code_required" },
+    });
+    await client.requestPasswordReset(EMAIL);
+    await app.auth.settled();
+    await client.resetPassword({
+      email: EMAIL,
+      code: app.delivery.codeFor(EMAIL, "password-reset"),
+      newPassword: "a long first password",
+    });
     expect(status()).toBe("signed-in");
+    await client.setPassword({
+      currentPassword: "a long first password",
+      newPassword: "a long changed password",
+    });
     await client.signOutEverywhere();
     expect(status()).toBe("signed-out");
-    await client.signInWithPassword({ email: EMAIL, password: "a long first password" });
+    await client.signInWithPassword({ email: EMAIL, password: "a long changed password" });
     expect(status()).toBe("signed-in");
     await client.signOut();
     await client.requestPasswordReset(EMAIL);
