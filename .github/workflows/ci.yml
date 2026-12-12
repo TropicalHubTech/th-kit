@@ -39,7 +39,9 @@ jobs:
       - run: bun run format:check
       - run: bun run check:generic
       - run: bun run docs:check
-      - run: bun test packages examples
+      - run: bun test packages examples apps
       - run: bun run size
       - run: bun run check:bench
+      - run: bun run site:check
+      - run: bun run site:build
       - run: bun run verify:package

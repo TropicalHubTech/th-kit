@@ -1,0 +1,78 @@
+---
+import { ui } from "../../../content/index.ts";
+import { loadKit } from "../../../data/load-kit.ts";
+import type { KitPackage } from "../../../data/types.ts";
+import { formatMeasurement } from "../../../i18n/format.ts";
+import { type Locale, localeParam, locales } from "../../../i18n/locales.ts";
+import Placeholder from "../../../layouts/Placeholder.astro";
+
+export function getStaticPaths() {
+  const { packages } = loadKit();
+  return locales.flatMap((locale) =>
+    packages.map((pkg) => ({
+      params: { locale: localeParam(locale), slug: pkg.slug },
+      props: { locale, pkg },
+    })),
+  );
+}
+
+interface Props {
+  locale: Locale;
+  pkg: KitPackage;
+}
+
+const { locale, pkg } = Astro.props;
+const { content, readme, example, changelog, performance, ...facts } = pkg;
+const { plain, technical, capabilities, avoidWhen } = content[locale];
+const { inEnglish } = ui[locale];
+---
+
+<Placeholder locale={locale} route={{ page: "package", slug: pkg.slug }} title={pkg.name}>
+  <h1>{pkg.name} {pkg.version}</h1>
+  <section>
+    <h2>{plain.name}</h2>
+    <p>{plain.tagline}</p>
+    <p>{plain.summary}</p>
+    <p>{plain.scenario}</p>
+    <p>{plain.withoutIt}</p>
+  </section>
+  <p>{technical.howItWorks}</p>
+  <ul>
+    {
+      capabilities.map(
+        (capability) =>
+          capability && (
+            <li>
+              {capability.title}: {capability.description} <small>{capability.technicalNote}</small>
+            </li>
+          ),
+      )
+    }
+  </ul>
+  <ul>{avoidWhen.map((situation) => <li>{situation}</li>)}</ul>
+  <pre>{JSON.stringify(facts, null, 2)}</pre>
+  <h2>{example.codeLanguage} ({inEnglish})</h2>
+  <pre lang={example.contentLanguage}><code>{example.code}</code></pre>
+  {
+    performance && (
+      <section lang={performance.contentLanguage}>
+        <h2 lang={locale}>{ui[locale].performance}</h2>
+        <ul>
+          {performance.rows.map((row) => (
+            <li>
+              <span set:html={row.label} />: <span set:html={row.html} />
+              <span lang={locale}>
+                {row.measurements
+                  .map((measurement) => Object.values(formatMeasurement(measurement, locale)).join(" "))
+                  .join(" | ")}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {performance.notes.map((note) => <p set:html={note} />)}
+      </section>
+    )
+  }
+  {changelog && <section lang={changelog.contentLanguage} set:html={changelog.html} />}
+  <article lang={readme.contentLanguage} set:html={readme.html} />
+</Placeholder>

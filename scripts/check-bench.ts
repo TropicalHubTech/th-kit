@@ -18,7 +18,7 @@ import { join } from "node:path";
 export const RELATIVE_TOLERANCE = 0.01;
 const root = new URL("..", import.meta.url).pathname;
 
-const MARKER = /<!--\s*bench:([^\s>]+?)(?:\s+\/([\d.]+))?\s*-->\s*([\d][\d,]*(?:\.\d+)?)/g;
+export const MARKER = /<!--\s*bench:([^\s>]+?)(?:\s+\/([\d.]+))?\s*-->\s*([\d][\d,]*(?:\.\d+)?)/g;
 
 /** Packages whose README must carry a Performance section with at least one marker. */
 const REQUIRED_MARKERS = [

@@ -1,0 +1,41 @@
+---
+import { ui } from "../../content/index.ts";
+import { loadKit } from "../../data/load-kit.ts";
+import { type Locale, localeParam, locales, routePath } from "../../i18n/locales.ts";
+import Placeholder from "../../layouts/Placeholder.astro";
+
+export function getStaticPaths() {
+  const data = loadKit();
+  return locales.map((locale) => ({ params: { locale: localeParam(locale) }, props: { locale, data } }));
+}
+
+interface Props {
+  locale: Locale;
+  data: ReturnType<typeof loadKit>;
+}
+
+const { locale, data } = Astro.props;
+const { kit, packages } = data;
+const { plain, technical, principles } = kit.content[locale];
+---
+
+<Placeholder locale={locale} route={{ page: "home" }} title={ui[locale].siteTitle}>
+  <h1>{plain.tagline}</h1>
+  <p>{plain.summary}</p>
+  <p>{technical.summary}</p>
+  <ul>
+    {principles.map((principle) => <li>{principle.title}: {principle.description}</li>)}
+  </ul>
+  <h2>{ui[locale].packages}</h2>
+  <ul>
+    {
+      packages.map((pkg) => (
+        <li>
+          <a href={routePath(locale, { page: "package", slug: pkg.slug })}>{pkg.name}</a>
+          {pkg.version}: {pkg.content[locale].plain.name}. {pkg.content[locale].plain.tagline}
+        </li>
+      ))
+    }
+  </ul>
+  <pre>{JSON.stringify({ ...kit, content: undefined }, null, 2)}</pre>
+</Placeholder>

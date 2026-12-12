@@ -5,3 +5,4 @@ coverage
 .claude/
 bench-results.tmp
 .npmrc
+.astro/

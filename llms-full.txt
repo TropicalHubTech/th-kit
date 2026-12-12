@@ -10,6 +10,7 @@ Tropical Hub kit in plain Bun: declarative building blocks (queue, realtime, AI 
 - A pending issue found is fixed in the same turn, without asking.
 - Numbers in READMEs and `docs/performance.md` carry a `<!-- bench:path -->` marker naming their source in `docs/bench-latest.json` or `docs/size-latest.json`; `bun run check:bench` fails on drift. After changing a hot path, rerun the matching benchmark (`bench`, `bench:queue`, `bench:workflow`) on a quiet machine.
 - All published text (README, AGENTS.md, docs, skills, changesets, error messages) is written in English.
+- One exception: the website in `apps/site` is bilingual, Brazilian Portuguese first and English second. Its Portuguese texts live in `apps/site/src/content/pt-br/`; code and comments there stay in English.
 
 ---
 

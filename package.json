@@ -8,16 +8,19 @@
   "engines": {
     "bun": ">=1.4.5"
   },
-  "workspaces": ["packages/*", "examples"],
+  "workspaces": ["packages/*", "apps/*", "examples"],
   "scripts": {
     "build": "tsc -b",
-    "typecheck": "tsc -b && tsc -p tsconfig.check.json",
-    "test": "bun test packages examples",
-    "test:pg": "bun scripts/with-postgres.ts bun test packages examples",
-    "lint": "oxlint packages examples scripts benchmarks --deny-warnings",
-    "format": "bun fmt packages examples scripts benchmarks docs",
-    "format:check": "bun fmt --check packages examples scripts benchmarks docs",
+    "typecheck": "tsc -b && tsc -p tsconfig.check.json && bun run site:check",
+    "test": "bun test packages examples apps",
+    "test:pg": "bun scripts/with-postgres.ts bun test packages examples apps",
+    "lint": "oxlint packages apps examples scripts benchmarks --deny-warnings",
+    "format": "bun fmt packages apps examples scripts benchmarks docs",
+    "format:check": "bun fmt --check packages apps examples scripts benchmarks docs",
     "size": "bun scripts/measure-size.ts",
+    "site:dev": "bun run --filter @tropicalhub/site dev",
+    "site:check": "bun run --filter @tropicalhub/site check",
+    "site:build": "bun run --filter @tropicalhub/site build",
     "bench": "bun scripts/bench.ts",
     "bench:queue": "bun scripts/bench/queue.ts",
     "bench:workflow": "bun scripts/bench/workflow.ts",
@@ -31,7 +34,7 @@
     "changeset": "changeset",
     "release": "bun scripts/publish.ts",
     "version-packages": "changeset version && bun scripts/sync-versions.ts && bun run docs:agents",
-    "verify": "bun run typecheck && bun run lint && bun run format:check && bun run check:generic && bun run docs:check && bun run test:pg && bun run size && bun run check:bench"
+    "verify": "bun run typecheck && bun run lint && bun run format:check && bun run check:generic && bun run docs:check && bun run test:pg && bun run size && bun run check:bench && bun run site:build"
   },
   "devDependencies": {
     "@changesets/cli": "^2.29.0",
