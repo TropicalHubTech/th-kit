@@ -23,6 +23,11 @@ export interface AuthRoutesOptions {
   clientIp: { trustedProxyHops: number };
   /** Mount point (default `/auth`). */
   basePath?: string;
+  /**
+   * `false` when signing in takes a second step of yours: `/code/verify`, `/password` and `/password/reset` each open a
+   * session after one proof, so they are not mounted. Write your own with `route` and `signedIn`.
+   */
+  signInRoutes?: boolean;
   /** Start of the cookie names (default `auth`): use it when two applications share a host. */
   cookiePrefix?: string;
   /** An unexpected failure (the caller only got `unavailable`). Log it or send it to your error tracker. */
@@ -36,6 +41,18 @@ export interface PeerSource {
 
 export type AuthHandler = (request: Request, server: PeerSource) => Promise<Response>;
 
+/** What `route` hands to your own handler. */
+export interface Visit {
+  request: Request;
+  /** The visitor's address, found the way the declared proxies say. */
+  ip: string;
+  /** The JSON body, refused when it is not a small object. */
+  readBody(): Promise<Record<string, unknown>>;
+  /** Pass both on to the engine: the browser that asked for a code, and the one that signed in before. */
+  browserToken: string | null;
+  knownBrowser: string | null;
+}
+
 export interface AuthRoutes {
   /** Give to `Bun.serve({ routes })`, next to your own. */
   routes: Record<string, { GET: AuthHandler } | { POST: AuthHandler }>;
@@ -43,6 +60,10 @@ export interface AuthRoutes {
   authenticate(request: Request): Promise<AuthSession | null>;
   /** Whether a state-changing request came from your application. Refuse it when not. */
   isAllowedOrigin(request: Request): boolean;
+  /** A state-changing route of your own, with the Origin check and the error answers of these. */
+  route(handler: (visit: Visit) => Promise<Response>): { POST: AuthHandler };
+  /** The answer that signs the browser in: the session view and its cookies. */
+  signedIn(issued: IssuedSession): Response;
 }
 
 function readOrigins(origins: readonly string[]): { allowed: Set<string>; isSecure: boolean } {
@@ -226,6 +247,7 @@ export function createAuthRoutes(auth: Auth, options: AuthRoutesOptions): AuthRo
       ]);
     });
 
+  const hasSignInRoutes = options.signInRoutes !== false;
   const routes: AuthRoutes["routes"] = {};
   const mount = (path: string, route: AuthRoutes["routes"][string]) => {
     routes[`${basePath}${path}`] = route;
@@ -266,38 +288,42 @@ export function createAuthRoutes(auth: Auth, options: AuthRoutesOptions): AuthRo
       AUTH_PATHS.requestCode,
       codeRequest((input) => auth.requestCode(input)),
     );
-    mount(
-      AUTH_PATHS.verifyCode,
-      post(async (request, ip) => {
-        const body = await readBody(request);
-        return signedIn(
-          await auth.verifyCode({
-            email: body.email as string,
-            code: body.code as string,
-            browserToken: readCookie(request, browserCookie),
-            ip,
-            knownBrowser: readCookie(request, knownCookie),
-          }),
-        );
-      }),
-    );
+    if (hasSignInRoutes) {
+      mount(
+        AUTH_PATHS.verifyCode,
+        post(async (request, ip) => {
+          const body = await readBody(request);
+          return signedIn(
+            await auth.verifyCode({
+              email: body.email as string,
+              code: body.code as string,
+              browserToken: readCookie(request, browserCookie),
+              ip,
+              knownBrowser: readCookie(request, knownCookie),
+            }),
+          );
+        }),
+      );
+    }
   }
 
   if (auth.methods.password) {
-    mount(
-      AUTH_PATHS.signInWithPassword,
-      post(async (request, ip) => {
-        const body = await readBody(request);
-        return signedIn(
-          await auth.signInWithPassword({
-            email: body.email as string,
-            password: body.password as string,
-            ip,
-            knownBrowser: readCookie(request, knownCookie),
-          }),
-        );
-      }),
-    );
+    if (hasSignInRoutes) {
+      mount(
+        AUTH_PATHS.signInWithPassword,
+        post(async (request, ip) => {
+          const body = await readBody(request);
+          return signedIn(
+            await auth.signInWithPassword({
+              email: body.email as string,
+              password: body.password as string,
+              ip,
+              knownBrowser: readCookie(request, knownCookie),
+            }),
+          );
+        }),
+      );
+    }
     mount(
       AUTH_PATHS.setPassword,
       post(async (request, ip) => {
@@ -318,27 +344,40 @@ export function createAuthRoutes(auth: Auth, options: AuthRoutesOptions): AuthRo
       AUTH_PATHS.requestPasswordReset,
       codeRequest((input) => auth.requestPasswordReset(input)),
     );
-    mount(
-      AUTH_PATHS.resetPassword,
-      post(async (request, ip) => {
-        const body = await readBody(request);
-        return signedIn(
-          await auth.resetPassword({
-            email: body.email as string,
-            code: body.code as string,
-            newPassword: body.newPassword as string,
-            browserToken: readCookie(request, browserCookie),
-            ip,
-            knownBrowser: readCookie(request, knownCookie),
-          }),
-        );
-      }),
-    );
+    if (hasSignInRoutes) {
+      mount(
+        AUTH_PATHS.resetPassword,
+        post(async (request, ip) => {
+          const body = await readBody(request);
+          return signedIn(
+            await auth.resetPassword({
+              email: body.email as string,
+              code: body.code as string,
+              newPassword: body.newPassword as string,
+              browserToken: readCookie(request, browserCookie),
+              ip,
+              knownBrowser: readCookie(request, knownCookie),
+            }),
+          );
+        }),
+      );
+    }
   }
 
   return {
     routes,
     isAllowedOrigin,
+    signedIn,
+    route: (handler) =>
+      post((request, ip) =>
+        handler({
+          request,
+          ip,
+          readBody: () => readBody(request),
+          browserToken: readCookie(request, browserCookie),
+          knownBrowser: readCookie(request, knownCookie),
+        }),
+      ),
     authenticate: (request) => auth.authenticate(tokenOf(request)),
   };
 }

@@ -2,7 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { createAuthClient, type FetchLike } from "./auth-client.ts";
 import { defineAuth } from "./auth.ts";
 import type { AuthDeclaration } from "./declaration.ts";
-import { type AuthRoutesOptions, createAuthRoutes } from "./http.ts";
+import { AuthError } from "./errors.ts";
+import { type AuthRoutes, type AuthRoutesOptions, createAuthRoutes } from "./http.ts";
 import {
   createFakeDelivery,
   createFakeHasher,
@@ -22,6 +23,10 @@ afterEach(async () => {
 function serve(
   options: Partial<AuthRoutesOptions> = {},
   declaration: Partial<AuthDeclaration> = {},
+  ownRoutes: (
+    http: AuthRoutes,
+    auth: ReturnType<typeof defineAuth>,
+  ) => AuthRoutes["routes"] = () => ({}),
 ) {
   const directory = createMemoryAccounts();
   const account = directory.add(EMAIL);
@@ -45,7 +50,7 @@ function serve(
   const server = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
-    routes: http.routes,
+    routes: { ...http.routes, ...ownRoutes(http, auth) },
     fetch: () => new Response("not found", { status: 404 }),
   });
   servers.push(server);
@@ -209,6 +214,38 @@ describe("auth routes", () => {
       },
     );
     expect((await onlyPassword.post("/code", { email: EMAIL })).status).toBe(404);
+  });
+
+  test("with signInRoutes off, a session takes the application's own route and second step", async () => {
+    const app = serve({ signInRoutes: false }, {}, (http, auth) => ({
+      "/auth/two-step": http.route(async (visit) => {
+        const body = await visit.readBody();
+        const account = await auth.verifyPassword({
+          email: body.email as string,
+          password: body.password as string,
+          ip: visit.ip,
+          knownBrowser: visit.knownBrowser,
+        });
+        if (body.secondStep !== "passed") throw new AuthError("invalid_code");
+        return http.signedIn(await auth.openSession(account));
+      }),
+    }));
+    const password = "a long first password";
+    await app.directory.passwords.save(app.account.id, await createFakeHasher().hash(password));
+    // None of the routes that would skip the second step is there.
+    for (const path of ["/code/verify", "/password", "/password/reset"])
+      expect((await app.post(path, {})).status).toBe(404);
+    expect((await app.post("/password/reset/code", { email: EMAIL })).status).toBe(200);
+
+    const credentials = { email: EMAIL, password, secondStep: "passed" };
+    const skipped = await app.post("/two-step", { ...credentials, secondStep: "no" });
+    expect(skipped.status).toBe(401);
+    expect(cookiesOf(skipped)).toEqual([]);
+    const elsewhere = { origin: "https://evil.example.test" };
+    expect((await app.post("/two-step", credentials, elsewhere)).status).toBe(403);
+    const entered = await app.post("/two-step", credentials);
+    const session = await fetch(app.url("/session"), { headers: { cookie: pairOf(entered) } });
+    expect(session.status).toBe(200);
   });
 
   test("the browser client and the routes speak the same protocol, from code to signed out", async () => {
