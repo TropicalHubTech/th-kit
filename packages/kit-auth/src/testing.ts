@@ -1145,8 +1145,11 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
           });
           const first = await signIn(h);
           const { email } = first;
-          const ask = (knownBrowser: string | null = null) =>
-            h.auth.requestCode({ email, ip: newIpv4(), browserToken: null, knownBrowser });
+          const ask = async (knownBrowser: string | null = null) => {
+            await h.auth.requestCode({ email, ip: newIpv4(), browserToken: null, knownBrowser });
+            // The purge runs behind the answer: let it, as it would between two real requests.
+            await h.auth.settled();
+          };
           for (let time = 0; time < 5; time++) {
             await ask();
             h.advance(20 * MINUTE);
