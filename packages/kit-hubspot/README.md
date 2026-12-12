@@ -95,18 +95,19 @@ bunx @tropicalhub/kit-hubspot check --json src
 
 It reads source and config files (not `node_modules` or build output) and prints only the path found, never the line around it.
 
-**What is reported.** A path whose host is HubSpot's; or one in a file whose code (not a comment) or whose name mentions HubSpot; or one HubSpot's specs know under `crm`, `crm-object-schemas` or `conversations`. A path on another host, or with another segment before it (`/api/crm/...`), is not HubSpot's. Put `kit-hubspot-ignore` in a comment on the line, or above it, to silence a false positive; the count of silenced lines is printed.
+**What is reported.** Every legacy path under a root HubSpot uses, whatever precedes it: a variable host or base, a relative path, a route of your own. Only two things silence one: a literal URL on another company's host (`https://www.googleapis.com/calendar/v3/...`), and `kit-hubspot-ignore` on the line or the line above (silenced lines are counted). Expect some false positives, and silence them that way.
 
 **What `--fix` rewrites.** Only when all of this holds; everything else is listed with its replacement, for you:
 
-1. every HTTP method of the path keeps its parameters, request body and success response in the date-based version, following HubSpot's public OpenAPI specs ([`migration-proof.json`](https://github.com/TropicalHubTech/th-kit/blob/main/packages/kit-hubspot/migration-proof.json) keeps the evidence), and that version ends later than the legacy one (today the `lists` API does not: it is only on `2026-03`);
-2. the file is JavaScript or TypeScript;
-3. the path is a whole string (a HubSpot host or a base URL variable may precede it, a query may follow) passed straight to a request call: `fetch`, `axios`, `get`, `post`, `request`, `call` and the like, alone or on a client, or a function whose name says `fetch`, `request` or `hubspot`; or the `url` or `path` of the object passed to one;
-4. the file shows that it talks to HubSpot: the host in the string, an import or a name. A comment does not count.
+1. the file is JavaScript or TypeScript;
+2. the string or template literal itself starts with `https://api.hubapi.com/` and holds nothing after the path but a query;
+3. it is the first argument, directly, of `fetch(` or `axios.get|post|put|patch|delete(`, with nothing concatenated to it;
+4. `fetch` or `axios` is not declared or shadowed anywhere in that file (`import axios from "axios"` is fine);
+5. HubSpot's public OpenAPI specs prove that path keeps its parameters, request body and success response in the date-based version, for the method of that call ([`migration-proof.json`](https://github.com/TropicalHubTech/th-kit/blob/main/packages/kit-hubspot/migration-proof.json) keeps the evidence), and that version ends later than the legacy one (today the `lists` API does not: it is only on `2026-03`). A `fetch` whose options are not a literal object says nothing about its method, so it is left to you.
 
-So constants, concatenations, fallbacks, values a function returns, comments, routes, mocks and every other language are left to you.
+Most codebases call HubSpot through a client of their own, so expect most lines to be manual.
 
-**What is not checked** is listed and makes the command fail: a version held in a variable, a path inside a regular expression, the `@hubspot/api-client` SDK, a symbolic link that leads outside what you gave, a file over 2 MB or not UTF-8 (rewriting it would damage it). It reads text, so it cannot see a path assembled at run time, and takes a `${...}` to hold one segment. A spec that is identical is not a promise of identical behavior: run your tests after `--fix`.
+**What is not checked** is listed and fails the command: a version held in a variable, a path inside a regular expression, the `@hubspot/api-client` SDK, a symbolic link that leads outside what you gave, a file over 2 MB or not UTF-8 (rewriting it would damage it). `kit-hubspot-ignore` silences a line; `--exclude <path or glob>` (repeatable) leaves files and folders out. It reads text, so it cannot see a path assembled at run time, and takes a `${...}` to hold one segment. A spec that is identical is not a promise of identical behavior: run your tests after `--fix`.
 
 ## Webhooks
 
@@ -156,7 +157,7 @@ runHubspotConformance("my client", async () => ({ hubspot: myClient }));
 | Part (gzip)                                  | Measured                                                              |
 | -------------------------------------------- | --------------------------------------------------------------------- |
 | Client, fake and webhooks                    | <!-- bench:size.sizes.kit-hubspot.gzipBytes /1000 -->9.9 KB           |
-| Migration table, loaded only by legacy paths | <!-- bench:size.sizes.kit-hubspot/migration.gzipBytes /1000 -->9.2 KB |
-| `check` command                              | <!-- bench:size.sizes.kit-hubspot/cli.gzipBytes /1000 -->15.4 KB      |
+| Migration table, loaded only by legacy paths | <!-- bench:size.sizes.kit-hubspot/migration.gzipBytes /1000 -->9.7 KB |
+| `check` command                              | <!-- bench:size.sizes.kit-hubspot/cli.gzipBytes /1000 -->16.0 KB      |
 
 The time of a call is HubSpot's, so there is no latency benchmark.

@@ -1,6 +1,6 @@
 // Finds HubSpot API paths that lose support in one source file, and rewrites the ones proven safe. Works on text: template
 // literals keep their variables, and nothing but the matched path is ever reported (the rest of a line may hold secrets).
-import { isRequestArgument, tokenize, type Token } from "./call-site.ts";
+import { directCallMethod, isUntouched, tokenize, type Token } from "./call-site.ts";
 import { moveVersion, planMigration, type MigrationVerdict } from "./migration.ts";
 import { MIGRATION_ROWS } from "./migration-table.ts";
 import { endsWithin, versionEnd, WARN_MONTHS, type VersionEnd } from "./versions.ts";
@@ -53,9 +53,6 @@ const EXTRA_ROOTS = [
   "properties",
   "submissions",
 ];
-/** Roots no other API is likely to use: a path the specs know under one is reported even without other evidence. */
-const DISTINCTIVE = new Set(["crm", "crm-object-schemas", "conversations"]);
-
 let roots: Set<string> | undefined;
 const knownRoots = (): Set<string> =>
   (roots ??= new Set([
@@ -63,14 +60,13 @@ const knownRoots = (): Set<string> =>
     ...MIGRATION_ROWS.map(([legacy]) => legacy.split("/")[1] as string),
   ]));
 
-const MENTIONS_HUBSPOT = /hubspot|hubapi|hsforms/i;
-/** A literal host right before the path, and the hosts whose paths are HubSpot's (or a local stand-in). */
-const HOST = /\/\/([^/\s"'`]*)$/;
+/** A URL written out, host and all, at the end of what precedes a path. A variable anywhere in it means no match. */
+const LITERAL_HOST = /https?:\/\/([A-Za-z0-9.-]+(?::\d+)?)(?:\/[A-Za-z0-9_.~%-]*)*$/;
+/** HubSpot's hosts, and the ones that stand in for them locally. */
 const HUBSPOT_HOST =
   /(^|\.)(hubapi|hubspot|hsforms)\.(com|net)(:\d+)?$|^(localhost|127\.0\.0\.1)(:\d+)?$/i;
-/** A variable that holds a base URL; any other may hold a path segment. */
-const BASE_VARIABLE =
-  /^\$\{\s*(?:[\w$]+\.)*[\w$]*(hubspot|hubapi|base|url|host|origin)[\w$]*\s*\}$/i;
+/** The only URL `--fix` rewrites starts exactly like this. */
+const REWRITTEN_HOST = "https://api.hubapi.com";
 const IGNORE = "kit-hubspot-ignore";
 /** The only languages `--fix` rewrites: the ones whose calls it can read. */
 const REWRITABLE = /\.[cm]?[jt]sx?$/;
@@ -154,70 +150,56 @@ function readSegments(
   return { segments, stop: position, slash };
 }
 
-/** The path characters that end `before`. */
-const pathTail = (before: string): string => /[A-Za-z0-9_.~%/-]*$/.exec(before)?.[0] ?? "";
-
-/** What precedes the root of a path inside its literal: nothing, a host, a variable or another segment. */
-function prefixOf(before: string): "none" | "hubspot-host" | "other-host" | "base" | "segment" {
-  const host = HOST.exec(before)?.[1];
-  if (host !== undefined) return HUBSPOT_HOST.test(host) ? "hubspot-host" : "other-host";
-  const variable = /\$\{[^{}]*\}$/.exec(before)?.[0];
-  if (variable) return BASE_VARIABLE.test(variable) ? "base" : "segment";
-  return /[A-Za-z0-9_.~%}-]$/.test(before) ? "segment" : "none";
+/** The only thing besides an ignore comment that says a path is not HubSpot's: a literal host of someone else. */
+function onAnotherHost(before: string): boolean {
+  const host = LITERAL_HOST.exec(before)?.[1];
+  return host !== undefined && !HUBSPOT_HOST.test(host);
 }
 
 interface Source {
-  /** Tokens without comments, and the comments. Empty for a language `--fix` does not rewrite. */
+  /** Tokens without comments. */
   code: Token[];
-  comments: Token[];
-  rewritable: boolean;
-  /** Something besides a comment says this file talks to HubSpot. */
-  mentions: boolean;
+  fetchUntouched: boolean;
+  axiosUntouched: boolean;
 }
 
-function readSource(text: string, file: string): Source {
-  const rewritable = REWRITABLE.test(file);
-  const tokens = rewritable ? tokenize(text) : [];
-  const code = tokens.filter((token) => token.kind !== "comment");
+function readSource(text: string): Source {
+  const code = tokenize(text).filter((token) => token.kind !== "comment");
   return {
-    rewritable,
     code,
-    comments: tokens.filter((token) => token.kind === "comment"),
-    mentions:
-      MENTIONS_HUBSPOT.test(file) ||
-      (rewritable
-        ? code.some((token) => MENTIONS_HUBSPOT.test(token.text))
-        : MENTIONS_HUBSPOT.test(text)),
+    fetchUntouched: isUntouched(code, "fetch"),
+    axiosUntouched: isUntouched(code, "axios"),
   };
 }
 
-const containing = (tokens: readonly Token[], position: number): number =>
-  tokens.findIndex((token) => token.start <= position && position < token.end);
-
-/** Why an identical path written here is left to a person, or null when `--fix` may rewrite it. */
+/**
+ * Why an identical path written here is left to a person, or null when `--fix` may rewrite it: a JavaScript or TypeScript
+ * string starting with HubSpot's host, passed first to `fetch` or `axios`, sending a method the specs prove.
+ */
 function keptBecause(
-  source: Source,
+  source: Source | null,
   span: { start: number; stop: number },
-  prefix: ReturnType<typeof prefixOf>,
+  methods: readonly string[],
 ): string | null {
-  if (!source.rewritable) return "only JavaScript and TypeScript are rewritten";
-  if (containing(source.comments, span.start) !== -1) return "it is in a comment";
-  if (prefix === "segment") return "something else precedes it in the path";
-  if (prefix !== "hubspot-host" && !source.mentions)
-    return "nothing in this file says it calls HubSpot";
-  const index = containing(source.code, span.start);
+  if (!source) return "only JavaScript and TypeScript are rewritten";
+  const index = source.code.findIndex(
+    (token) => token.kind === "string" && token.start < span.start && span.stop < token.end,
+  );
   const token = source.code[index];
-  if (!token || token.kind !== "string" || span.stop > token.end - 1)
-    return "it is not a complete string";
-  const lead = token.text.slice(1, span.start - token.start);
-  const rest = token.text.slice(span.stop - token.start, -1);
-  const host = HOST.exec(lead)?.[1];
-  const wholeLead =
-    lead === "" || BASE_VARIABLE.test(lead) || (!!host && lead.endsWith(`//${host}`));
-  if (!wholeLead || (rest !== "" && !/^[?#]/.test(rest))) return "it is only part of a string";
-  return isRequestArgument(source.code, index)
-    ? null
-    : "it is not passed straight to a request call";
+  const rest = token?.text.slice(span.stop - token.start, -1) ?? "";
+  const wholeUrl =
+    token?.text.startsWith(REWRITTEN_HOST, 1) &&
+    span.start - token.start - 1 === REWRITTEN_HOST.length &&
+    /^(?:[?#]|$)/.test(rest);
+  if (!wholeUrl)
+    return `only a string that starts with ${REWRITTEN_HOST}/ and ends with the path or its query is rewritten`;
+  const method = directCallMethod(source.code, index);
+  const axios = source.code[index - 4]?.text === "axios";
+  if (method === null)
+    return "it is not the first argument of fetch( or axios.get, post, put, patch or delete, with a method in plain sight";
+  if (!(axios ? source.axiosUntouched : source.fetchUntouched))
+    return `${axios ? "axios" : "fetch"} may be declared or shadowed in this file`;
+  return methods.includes(method) ? null : `${method} is not proven for this path`;
 }
 
 /** Every HubSpot path of `text` that is legacy or on a date version near its end. */
@@ -228,7 +210,7 @@ export function scanText(text: string, file: string, now: number): FileScan {
   const lines = text.split("\n");
   const silenced = (line: number) =>
     lines[line - 1]?.includes(IGNORE) || lines[line - 2]?.includes(IGNORE);
-  let source: Source | undefined;
+  let source: Source | null | undefined;
   let line = 1;
   let counted = 0;
   const lineOf = (index: number): number => {
@@ -248,13 +230,7 @@ export function scanText(text: string, file: string, now: number): FileScan {
     // `cdn.files` or `my-crm` is another word, not the root of a path.
     if (/[A-Za-z0-9_.-]/.test(text[start - 1] ?? "")) continue;
     if (text[start - 1] === "/") start--;
-    const lead = text.slice(Math.max(0, start - 120), start);
-    const leadKind = prefixOf(lead);
-    // Another vendor's host, or a route of this app (`/api/crm/...`) that only looks like HubSpot's.
-    if (leadKind === "other-host") continue;
-    // Only the segments themselves count: a comment or a name next to the string says nothing about them.
-    if (leadKind === "segment" && !lead.endsWith("}") && !MENTIONS_HUBSPOT.test(pathTail(lead)))
-      continue;
+    if (onAnotherHost(text.slice(Math.max(0, start - 200), start))) continue;
     const end = versionEnd(version);
     const legacy = version.startsWith("v");
     if (!end || (!legacy && !endsWithin(end, WARN_MONTHS, now))) continue;
@@ -269,12 +245,6 @@ export function scanText(text: string, file: string, now: number): FileScan {
     const after = text.slice(stop, stop + 40);
     const appended = /^["'`]\s*(\+|\.concat\()/.test(after) || (slash && /^["'`]/.test(after));
     const plan = planMigration(path, { open: appended });
-    source ??= readSource(text, file);
-    if (leadKind !== "hubspot-host" && !source.mentions) {
-      // With nothing else to go by: a root of HubSpot's own, on a date version or on a path its specs know.
-      if (!DISTINCTIVE.has(prefix[0] as string) || (legacy && plan.verdict === "unverified"))
-        continue;
-    }
     const number = lineOf(at);
     if (silenced(number)) {
       ignored++;
@@ -295,7 +265,8 @@ export function scanText(text: string, file: string, now: number): FileScan {
     let { note } = plan;
     let rewrite: string | null = null;
     if (verdict === "identical" && plan.move) {
-      const kept = keptBecause(source, { start, stop }, leadKind);
+      source ??= REWRITABLE.test(file) ? readSource(text) : null;
+      const kept = keptBecause(source, { start, stop }, plan.methods);
       if (kept) {
         verdict = "indirect";
         note = `same request and response, but ${kept}: change it by hand`;
@@ -314,11 +285,8 @@ export function scanText(text: string, file: string, now: number): FileScan {
   lines.forEach((content, index) => {
     const spots: string[] = [];
     const runtime = RUNTIME_VERSION.exec(content) ?? JOINED_PATH.exec(content);
-    if (runtime) {
-      source ??= readSource(text, file);
-      if (source.mentions || DISTINCTIVE.has((runtime[1] as string).toLowerCase()))
-        spots.push("an API path or version built at runtime");
-    }
+    if (runtime && !onAnotherHost(content.slice(0, runtime.index)))
+      spots.push("an API path or version built at runtime");
     if (IN_REGEX.test(content))
       spots.push("a legacy path inside a regular expression: update it by hand");
     if (SDK.test(content))

@@ -22,9 +22,9 @@ function project(files: Record<string, string>): string {
   return folder;
 }
 
-/** Runs `fix` over one source and returns it afterwards with what was reported. The default name is HubSpot evidence. */
-function fixLine(line: string, name = "hubspot/a.ts") {
-  const folder = project({ [name]: `${line}\n` });
+/** Runs `fix` over one source and returns it afterwards with what was reported. */
+function fixLine(source: string, name = "a.ts") {
+  const folder = project({ [name]: `${source}\n` });
   const { findings } = check([folder], { fix: true, now: NOW });
   return {
     after: readFileSync(join(folder, name), "utf8").trimEnd(),
@@ -32,27 +32,28 @@ function fixLine(line: string, name = "hubspot/a.ts") {
   };
 }
 
-describe("--fix rewrites only proven paths", () => {
+const API = "https://api.hubapi.com";
+const OWNERS = `${API}/crm/v3/owners`;
+const CONTACTS = `${API}/crm/v3/objects/contacts`;
+
+describe("--fix rewrites a literal HubSpot URL passed straight to fetch or axios", () => {
   const rewritten: [string, string][] = [
+    [`fetch("${OWNERS}");`, `fetch("${API}/crm/owners/2026-09");`],
     [
-      "get(`/crm/v3/objects/deals/${encodeURIComponent(String(id))}?${params}`);",
-      "get(`/crm/objects/2026-09/deals/${encodeURIComponent(String(id))}?${params}`);",
+      `await fetch(\n  \`${API}/crm/v3/objects/deals/\${id}\`,\n  { method: "PATCH", headers, body },\n);`,
+      `await fetch(\n  \`${API}/crm/objects/2026-09/deals/\${id}\`,\n  { method: "PATCH", headers, body },\n);`,
     ],
     [
-      'post("https://api.hubapi.com/crm/v3/objects/contacts/batch/upsert", body);',
-      'post("https://api.hubapi.com/crm/objects/2026-09/contacts/batch/upsert", body);',
+      `fetch('${CONTACTS}/batch/upsert', { "method": "post", body: JSON.stringify({ inputs }) });`,
+      `fetch('${API}/crm/objects/2026-09/contacts/batch/upsert', { "method": "post", body: JSON.stringify({ inputs }) });`,
     ],
     [
-      "get(`/crm/v3/owners/${id}/?idProperty=userId`);",
-      "get(`/crm/owners/2026-09/${id}/?idProperty=userId`);",
+      `axios.get(\`${OWNERS}/\${id}?idProperty=userId\`, { headers });`,
+      `axios.get(\`${API}/crm/owners/2026-09/\${id}?idProperty=userId\`, { headers });`,
     ],
     [
-      "put(`/crm/v4/objects/${from}/${a}/associations/default/${to}/${b}`);",
-      "put(`/crm/objects/2026-09/${from}/${a}/associations/default/${to}/${b}`);",
-    ],
-    [
-      "post(`/crm/v3/objects/${type}/batch/read`);",
-      "post(`/crm/objects/2026-09/${type}/batch/read`);",
+      `import axios from "axios";\nawait axios.post("${API}/crm/v3/objects/notes", body);`,
+      `import axios from "axios";\nawait axios.post("${API}/crm/objects/2026-09/notes", body);`,
     ],
   ];
   for (const [before, after] of rewritten)
@@ -60,86 +61,49 @@ describe("--fix rewrites only proven paths", () => {
       expect(fixLine(before)).toEqual({ after, findings: [["identical", true]] });
     });
 
-  const left: [string, string, MigrationVerdict | "indirect"][] = [
-    [
-      "v3 associations have another shape",
-      "get(`/crm/v3/objects/deals/${id}/associations/contacts`);",
-      "changed",
-    ],
-    ["a base constant may be extended", "const OBJECTS = '/crm/v3/objects';", "changed"],
-    [
-      "a record constant used as a base",
-      "const DEALS = '/crm/v3/objects/deals'; get(`${DEALS}/${id}/associations/x`);",
-      "indirect",
-    ],
-    [
-      "a property used as a base",
-      "const api = { deals: '/crm/v3/objects/deals' }; get(`${api.deals}/${id}/associations/x`);",
-      "indirect",
-    ],
-    [
-      "a base is left even when everything known under it is identical",
-      "const CONVERSATIONS = '/conversations/v3/conversations';",
-      "unverified",
-    ],
-    ["a trailing slash before concatenation", "get('/crm/v3/owners/' + id);", "unverified"],
-    ["concatenation may add anything", "get('/crm/v3/objects/deals/' + id + tail);", "changed"],
-    ["one method of the path differs", "get('/crm/v3/properties/line_items');", "changed"],
-    [
-      "the date version on offer ends no later than the legacy one",
-      "get('/crm/v3/lists/folders');",
-      "short_lived",
-    ],
-    ["pipelines changed", "get('/crm/v3/pipelines/deals');", "changed"],
-    ["no date-based version exists", "hubspot.post('/marketing/v3/forms');", "none"],
-    ["no specification", "get('https://api.hubapi.com/email/public/v1/events');", "unverified"],
-    ["a suffix glued to a segment", "get(`/crm/v3/objects/deals${suffix}`);", "unverified"],
-  ];
-  for (const [why, line, verdict] of left)
-    test(why, () => {
-      expect(fixLine(line)).toEqual({ after: line, findings: [[verdict, false]] });
-    });
-});
-
-describe("--fix rewrites only a complete string handed to a request call", () => {
-  const contacts = "https://api.hubapi.com/crm/v3/objects/contacts";
-  const extended = "\nfetch(`${BASE}/${id}/associations/deals`);";
+  const extended = `\nfetch(\`\${BASE}/\${id}/associations/deals\`);`;
   const left: [why: string, source: string, name?: string][] = [
-    ["a constant on its own line", `export const BASE =\n  "${contacts}";`],
-    ["a wrapped constant extended later", `const BASE =\n  "${contacts}";${extended}`],
-    ["a named export", `const BASE = "${contacts}";\nexport { BASE };`],
-    ["a fallback", `const BASE = process.env.URL ?? "${contacts}";${extended}`],
-    ["a ternary", `fetch(flag ? "${contacts}" : other);`],
-    ["a concatenation", `fetch("${contacts}" + suffix);`],
-    ["a value a function returns", "const path = (id) => `/crm/v3/objects/contacts/${id}`;"],
-    ["a URL object that can be extended", `const url = new URL("${contacts}");`],
-    ["a list joined later", `const parts = ["${contacts}", id];`],
-    ["a comment", `// fetch("${contacts}")`],
-    ["a block comment", `/*\n fetch("${contacts}")\n */`],
-    ["a route of a server", 'app.get("/crm/v3/objects/contacts", listContacts);'],
     [
-      "a route of a router named like a client",
-      'const api = Router();\napi.get("/crm/v3/objects/contacts", listContacts);',
+      "a wrapper that extends its argument",
+      `const fetchDeals = (base: string, id: string) => fetch(\`\${base}/\${id}/associations/deals\`);\nfetchDeals("${CONTACTS}", "1");`,
     ],
     [
-      "a route of a framework instance",
-      'const http = new Hono();\nhttp.get("/crm/v3/objects/contacts", listContacts);',
+      "a local get",
+      `const get = (base: string) => fetch(base + "/1/associations/deals");\nget("${CONTACTS}");`,
     ],
-    ["a mock with a handler", `http.get("${contacts}", () => reply);`],
-    ["a lookup that is no request", `routes.get("${contacts}");`],
-    ["an expectation", `expect(url).toBe("${contacts}");`],
-    [
-      "Python, f-string over a base",
-      `BASE = "${contacts}"\nrequests.get(f"{BASE}/{cid}/associations/deals")`,
-      "hubspot.py",
-    ],
-    [
-      "shell, a variable base",
-      `BASE=${contacts}\ncurl "$BASE/$ID/associations/deals"`,
-      "hubspot.sh",
-    ],
-    ["shell, a variable and more path", `curl "${contacts}/$ID/associations/deals"`, "hubspot.sh"],
-    ["a settings file", `HUBSPOT_URL=${contacts}`, ".env.example"],
+    ["a factory", `const contacts = createHubspotResource("${CONTACTS}");`],
+    ["a pager", `paginate("${CONTACTS}", (row) => row.id);`],
+    ["a logger named like a request", `logHubspotRoute("${CONTACTS}");`],
+    ["a route decorator", `class C {\n  @Get("${CONTACTS}")\n  list() {}\n}`],
+    ["a route with a named handler", `api.get("${CONTACTS}", listHubspotContacts);`],
+    ["a client of the app", `const { data } = await api.get("${CONTACTS}");`],
+    ["a method called fetch", `this.fetch("${OWNERS}");`],
+    ["a generic axios call", `axios.request("${OWNERS}");`],
+    ["fetch declared here", `const fetch = traced(globalThis.fetch);\nfetch("${OWNERS}");`],
+    ["fetch as a parameter", `const run = (fetch: Fetcher) => fetch("${OWNERS}");`],
+    ["fetch imported", `import { fetch } from "./http.ts";\nfetch("${OWNERS}");`],
+    ["fetch taken from an object", `const { fetch } = deps;\nfetch("${OWNERS}");`],
+    ["axios made here", `const axios = createClient();\naxios.get("${OWNERS}");`],
+    ["axios from elsewhere", `import axios from "./client.ts";\naxios.get("${OWNERS}");`],
+    ["a concatenation", `fetch("${CONTACTS}" + suffix);`],
+    ["a concat call", `fetch("${CONTACTS}/".concat(id));`],
+    ["a ternary", `fetch(flag ? "${CONTACTS}" : other);`],
+    ["options from elsewhere", `fetch("${OWNERS}", options);`],
+    ["options spread", `fetch("${OWNERS}", { ...defaults });`],
+    ["a method from a variable", `fetch("${OWNERS}", { method });`],
+    ["a method the path does not have", `fetch("${OWNERS}", { method: "DELETE" });`],
+    ["options changed on the way", `fetch("${OWNERS}", { method: "GET" } && retrying);`],
+    ["a constant", `export const BASE =\n  "${CONTACTS}";`],
+    ["a constant extended later", `const BASE = "${CONTACTS}";${extended}`],
+    ["a path without a host", 'fetch("/crm/v3/owners");'],
+    ["a variable host", "fetch(`https://${HOST}/crm/v3/owners`);"],
+    ["a base variable", "fetch(`${BASE_URL}/crm/v3/owners`);"],
+    ["a local stand-in", 'fetch("http://localhost:3000/crm/v3/owners");'],
+    ["a comment", `// fetch("${OWNERS}")`],
+    ["a block comment", `/*\n fetch("${OWNERS}")\n */`],
+    ["Python", `requests.get("${OWNERS}")`, "a.py"],
+    ["shell", `curl "${OWNERS}"`, "a.sh"],
+    ["a settings file", `HUBSPOT_URL=${OWNERS}`, ".env.example"],
   ];
   for (const [why, source, name] of left)
     test(why, () => {
@@ -149,78 +113,78 @@ describe("--fix rewrites only a complete string handed to a request call", () =>
       expect(result.findings.every(([, fixed]) => fixed === false)).toBe(true);
     });
 
-  const calls: [why: string, source: string][] = [
-    ["a later argument", "await request(token, 'post', '/crm/v3/objects/tasks', { properties });"],
-    ["a typed call", 'await call<{ results?: Owner[] }>("owners read", "/crm/v3/owners", {});'],
-    ["a wrapped argument", "await client.post(\n  '/crm/v3/objects/notes',\n  body,\n);"],
-    ["a request object", 'await hubspotRequest({ method: "GET", url: "/crm/v3/owners" });'],
+  const verdicts: [why: string, path: string, verdict: MigrationVerdict][] = [
     [
-      "a client on an object",
-      "await deps.hubspot.patch(`/crm/v3/objects/deals/${id}`, { properties });",
+      "v3 associations have another shape",
+      "/crm/v3/objects/deals/1/associations/contacts",
+      "changed",
     ],
-    ["a callback around the call", "await retrying(() => get('/crm/v3/owners'));"],
+    ["one method of the path differs", "/crm/v3/properties/line_items", "changed"],
+    ["the date version ends no later than the legacy one", "/crm/v3/lists/folders", "short_lived"],
+    ["no date-based version exists", "/marketing/v3/forms", "none"],
+    ["no specification", "/email/public/v1/events", "unverified"],
+    ["a trailing slash", "/crm/v3/owners/", "unverified"],
   ];
-  for (const [why, source] of calls)
+  for (const [why, path, verdict] of verdicts)
     test(why, () => {
-      const result = fixLine(source);
-      expect(result.after).toContain("2026-09");
-      expect(result.findings).toEqual([["identical", true]]);
+      const source = `fetch("${API}${path}");`;
+      expect(fixLine(source)).toEqual({ after: source, findings: [[verdict, false]] });
     });
+
+  test("a suffix glued to a segment", () => {
+    const source = `fetch(\`${API}/crm/v3/objects/deals\${suffix}\`);`;
+    expect(fixLine(source)).toEqual({ after: source, findings: [["unverified", false]] });
+  });
 });
 
-describe("what counts as HubSpot", () => {
-  test("an app's own route is neither rewritten nor reported", () => {
-    const line = 'app.get("/api/crm/v3/objects/contacts", listOurContacts);';
-    expect(fixLine(line, "routes.ts")).toEqual({ after: line, findings: [] });
-  });
+describe("what is HubSpot's", () => {
+  const reported: [name: string, source: string][] = [
+    ["a.ts", "fetch(`https://${HUBSPOT_HOST}/crm/v3/objects/contacts`);"],
+    ["a.ts", "fetch(`https://${host}/contacts/v1/lists/all`, { headers });"],
+    ["a.py", 'requests.get(f"https://{HUBSPOT_DOMAIN}/crm/v3/objects/contacts")'],
+    ["a.go", 'u := fmt.Sprintf("%s/crm/v3/objects/contacts", base)'],
+    ["a.py", 'requests.get("%s/crm/v3/objects/contacts" % BASE)'],
+    ["a.sh", 'curl "$BASE_URL/crm/v3/objects/contacts"'],
+    ["a.php", '$url = "$this->baseUrl/crm/v3/objects/contacts";'],
+    ["b.php", '$client->get("$baseUrl/crm/v3/objects/contacts");'],
+    ["a.ts", 'client.get("/contacts/v1/lists/all");'],
+    ["a.ts", 'http.get("/crm-associations/v1/associations/1/HUBSPOT_DEFINED/3");'],
+    ["a.ts", 'post("/oauth/v1/token");'],
+    ["a.ts", 'app.get("/api/crm/v3/objects/contacts", listOurContacts);'],
+    ["a.ts", 'fetch("https://api.hubapi.com" + "/crm/v3/owners");'],
+  ];
+  for (const [name, source] of reported)
+    test(`is listed for a person: ${source}`, () => {
+      const result = fixLine(source, name);
+      expect(result.after).toBe(source);
+      expect(result.findings).toHaveLength(1);
+      expect(result.findings[0]![1]).toBe(false);
+    });
 
-  test("a comment naming HubSpot nearby does not make a route of the app count", () => {
-    const line = '// syncs to hubspot\napp.post("/api/crm/v3/objects/contacts", save);';
-    expect(fixLine(line, "routes.ts")).toEqual({ after: line, findings: [] });
-    const proxied = 'fetch("/hubspot-proxy/crm/v3/objects/contacts");';
-    expect(fixLine(proxied, "routes.ts").findings).toHaveLength(1);
-  });
-
-  test("another segment before the root is never rewritten, even in HubSpot code", () => {
-    const line = 'hubspot.get("/api/crm/v3/objects/contacts");';
-    expect(fixLine(line).after).toBe(line);
-    const variable = "hubspot.get(`${prefix}/crm/v3/objects/contacts`);";
-    expect(fixLine(variable).after).toBe(variable);
-  });
-
-  test("a call with no sign of HubSpot is listed for a person, not rewritten", () => {
-    const line = 'get("/crm/v3/objects/contacts");';
-    const result = fixLine(line, "gateway.ts");
-    expect(result.after).toBe(line);
-    expect(result.findings).toEqual([["indirect", false]]);
-  });
-
-  test("other vendors' versioned paths are not reported", () => {
+  test("a literal host that is not HubSpot's silences the path", () => {
     const folder = project({
-      "google.ts": [
-        "// sync HubSpot meetings into Google Calendar",
-        "fetch(`${GOOGLE}/calendar/v3/calendars/${id}/events`);",
-        "fetch(`${GA}/analytics/v3/data/ga`);",
-        'fetch(GMAIL + "/email/v1/send");',
-        "fetch(`${PIPEDRIVE}/deals/v1/x`);",
+      "a.ts": [
+        'fetch("https://www.googleapis.com/calendar/v3/calendars/primary/events");',
+        "fetch(`https://gmail.googleapis.com/gmail/email/v1/send`);",
+        'fetch("https://api.pipedrive.com/deals/v1/x");',
+        'fetch("https://www.zohoapis.com/crm/v2/Leads");',
+        'get("https://api.other-vendor.com/settings/v3/users"); // hubspot',
+        'get("https://example.com/shop/api/crm/v3/objects");',
       ].join("\n"),
-      "zoho.ts": "export const leads = () => fetch(`${ZOHO}/crm/v2/Leads`);",
     });
     expect(check([folder], { now: NOW }).findings).toEqual([]);
   });
 
   test("kit-hubspot-ignore silences the line below it, and is counted", () => {
     const folder = project({
-      "hubspot.ts": '// kit-hubspot-ignore: replayed traffic\nget("/crm/v3/objects/contacts");',
+      "a.ts": '// kit-hubspot-ignore: replayed traffic\nget("/crm/v3/objects/contacts");',
     });
     const report = check([folder], { now: NOW });
     expect([report.findings.length, report.ignored]).toEqual([0, 1]);
   });
 
   test("a version further along the path is found", () => {
-    const folder = project({
-      "hubspot.ts": 'get("/crm/extensions/calling/v3/connection-statuses");',
-    });
+    const folder = project({ "a.ts": 'get("/crm/extensions/calling/v3/connection-statuses");' });
     expect(check([folder], { now: NOW }).findings.map((finding) => finding.path)).toEqual([
       "/crm/extensions/calling/v3/connection-statuses",
     ]);
@@ -280,6 +244,19 @@ describe("files", () => {
     expect(report.blindSpots.map((spot) => spot.line)).toEqual([1, 2, 3]);
   });
 
+  test("--exclude leaves files and folders out, by path or glob", () => {
+    const folder = project({
+      "src/a.ts": "export {};",
+      "src/big.json": `"${"x".repeat(2 * 1024 * 1024)}"`,
+      "src/legacy/b.ts": 'fetch("/crm/v3/owners");',
+      "public/app.min.js": 'fetch("/crm/v3/owners");',
+    });
+    expect(runCommand(["check", folder], io, NOW)).toBe(1);
+    const excluded = ["--exclude", join(folder, "src/big.json"), "--exclude", "src/legacy"];
+    expect(runCommand(["check", ...excluded, "--exclude", "**/*.min.js", folder], io, NOW)).toBe(0);
+    expect(runCommand(["check", "--exclude"], io, NOW)).toBe(2);
+  });
+
   test("whatever is left unchecked fails the command", () => {
     const runtime = project({ "hubspot.ts": "get(`/crm/${API_VERSION}/objects`);" });
     const large = project({ "a.ts": `// ${"x".repeat(2 * 1024 * 1024)}` });
@@ -295,27 +272,10 @@ describe("what is reported", () => {
       "a.ts": [
         'import { z } from "zod/v4/core";',
         'app.get("/api/v1/profile");',
-        'post("/oauth/v1/token");',
         'get("https://cdn.example.com/files/v3/thing");',
       ].join("\n"),
     });
     expect(check([folder], { now: NOW }).findings).toEqual([]);
-  });
-
-  test("a path on another host is left alone even beside HubSpot code", () => {
-    const line = 'get("https://api.other-vendor.com/settings/v3/users"); // hubspot';
-    expect(fixLine(line)).toEqual({ after: line, findings: [] });
-  });
-
-  test("an ambiguous root counts once the code, not a comment, mentions HubSpot", () => {
-    const comment = project({ "a.ts": '// hubspot\npost("/oauth/v1/token");' });
-    expect(check([comment], { now: NOW }).findings).toEqual([]);
-    const folder = project({
-      "a.ts": 'import { post } from "./hubspot.ts";\npost("/oauth/v1/token");',
-    });
-    expect(check([folder], { now: NOW }).findings.map((f) => [f.path, f.line])).toEqual([
-      ["/oauth/v1/token", 2],
-    ]);
   });
 
   test("scanning writes nothing and prints no query string or surrounding code", () => {
@@ -364,7 +324,7 @@ describe("what is reported", () => {
 
   test("the exit code is 0 only when nothing is left to do", () => {
     const io = { out: () => {}, error: () => {} };
-    const clean = project({ "hubspot.ts": 'get("/crm/v3/objects/contacts");' });
+    const clean = project({ "a.ts": `fetch("${CONTACTS}");` });
     expect(runCommand(["check", "--fix", clean], io, NOW)).toBe(0);
     expect(runCommand(["check", clean], io, NOW)).toBe(0);
     const manual = project({ "a.ts": 'get("/crm/v3/pipelines/deals");' });
