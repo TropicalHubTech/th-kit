@@ -24,9 +24,8 @@ export function createMemoryAuthStore(): AuthStore {
 
   return {
     async takeAttempt(attempt, quota) {
-      const recent = attempts.filter(
-        (item) => item.action === attempt.action && item.at >= quota.since,
-      );
+      const ofAction = attempts.filter((item) => item.action === attempt.action);
+      const recent = ofAction.filter((item) => item.at >= quota.since);
       const byEmail = recent.filter(
         (item) => !item.isForgiven && item.emailKey === attempt.emailKey,
       );
@@ -35,7 +34,13 @@ export function createMemoryAuthStore(): AuthStore {
           byEmail: byEmail.length,
           byEmailFromNetwork: byEmail.filter((item) => item.networkKey === attempt.networkKey)
             .length,
-          byEmailFromSite: byEmail.filter((item) => item.siteKey === attempt.siteKey).length,
+          byEmailFromSite: ofAction.filter(
+            (item) =>
+              item.at >= quota.repeatSince &&
+              !item.isForgiven &&
+              item.emailKey === attempt.emailKey &&
+              item.siteKey === attempt.siteKey,
+          ).length,
           byNetwork: recent.filter((item) => item.networkKey === attempt.networkKey).length,
           bySite: recent.filter((item) => item.siteKey === attempt.siteKey).length,
         },

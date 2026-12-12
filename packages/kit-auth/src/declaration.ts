@@ -37,7 +37,7 @@ export interface SessionPolicy {
   maxPerAccount: number;
 }
 
-export type RequestLimit = Omit<AttemptQuota, "since"> & { windowMs: number };
+export type RequestLimit = Omit<AttemptQuota, "since" | "repeatSince"> & { windowMs: number };
 
 export interface AuthLimits {
   /** IPv6 prefix that counts as one network (48 to 64, default 64). */

@@ -95,6 +95,8 @@ export interface AttemptKeys {
 /** What bounds a new request, counting the accepted ones made since `since`. */
 export interface AttemptQuota {
   since: Date;
+  /** A site counts as having asked for the address when it has an accepted request for it since then. */
+  repeatSince: Date;
   /** For one address from one network. */
   maxPerEmailFromNetwork: number;
   /** From one network, whatever the address. */

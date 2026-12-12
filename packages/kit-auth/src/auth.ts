@@ -167,6 +167,8 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     limits.codeRequests.windowMs,
     limits.passwordAttempts.windowMs,
     failedGuesses.windowMs,
+    // Which sites asked for an address's mail is remembered for a day.
+    DAY,
   );
   // One network may spend only a third of an address's budget, so it takes several to shut a new browser out.
   const budgetLimit = (budget: number, windowMs: number): RequestLimit => ({
@@ -273,6 +275,8 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     email: string,
     ip: string,
     proof: { knownBrowser?: string | null | undefined; isSignedIn?: boolean },
+    // How long a site counts as having asked for this address.
+    repeatWindowMs = limit.windowMs,
   ): Promise<AttemptKeys> {
     const at = now();
     const { network, site } = networkKeys(ip, limits.ipv6NetworkPrefix);
@@ -292,6 +296,7 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
         ...quota,
         ...(isOwner ? { maxPerEmail: ownCeiling, maxPerEmailForRepeats: ownCeiling } : {}),
         since: new Date(at.getTime() - windowMs),
+        repeatSince: new Date(at.getTime() - repeatWindowMs),
       },
     );
     if (!isAccepted)
@@ -315,6 +320,7 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       { action, emailKey: bucket, networkKey: key, siteKey: key, at },
       {
         since: new Date(at.getTime() - windowMs),
+        repeatSince: new Date(at.getTime() - windowMs),
         maxPerEmailFromNetwork: max,
         maxPerNetwork: max,
         maxPerSite: max,
@@ -340,7 +346,8 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       input.ip,
       input,
     );
-    await takeAttempt("code-mail", codeMailLimit, email, input.ip, input);
+    // A site that asked that day gets only its share, or two of them would be new again every hour.
+    await takeAttempt("code-mail", codeMailLimit, email, input.ip, input, DAY);
     purgeSoon();
     const account = await accounts.findByEmail(email);
     const recipient = account?.active && isAddressOf(account, email) ? account : null;

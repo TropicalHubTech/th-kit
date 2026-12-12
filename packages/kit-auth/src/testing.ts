@@ -219,6 +219,7 @@ const refusal = async (work: Promise<unknown>) => {
 };
 
 const openQuota = (since: Date, overrides: Partial<AttemptQuota> = {}): AttemptQuota => ({
+  repeatSince: since,
   since,
   maxPerEmailFromNetwork: 1_000,
   maxPerNetwork: 1_000,
@@ -1193,6 +1194,50 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
           await ask(first.knownBrowser.token);
           h.advance(61 * MINUTE);
           await ask();
+        }));
+
+      // Counted by the hour alone, two places asking without pause would be new again every hour.
+      test("a site that asked that day keeps only its share of the mail, hour after hour", () =>
+        withStore(async (store) => {
+          const h = harness(store, {
+            limits: { codesPerHour: 5, failedGuesses: { windowMs: 60 * MINUTE } },
+          });
+          const email = newEmail();
+          h.directory.add(email);
+          const strangers = [newIpv4(), newIpv4()];
+          const flood = async () => {
+            for (const ip of strangers)
+              for (let time = 0; time < 5; time++) {
+                await h.auth.requestCode({ email, ip, browserToken: null }).catch(() => {});
+                await h.auth.settled();
+              }
+          };
+          await flood();
+          expect((await refusal(askForCode(h, email))).code).toBe("rate_limited");
+          for (let hour = 0; hour < 3; hour++) {
+            h.advance(61 * MINUTE);
+            await flood();
+            await askForCode(h, email);
+          }
+        }));
+
+      test("a guess budget longer than a day is kept that long", () =>
+        withStore(async (store) => {
+          const h = harness(store, {
+            limits: { failedGuesses: { codes: 3, windowMs: 48 * 60 * MINUTE } },
+          });
+          const email = newEmail();
+          h.directory.add(email);
+          for (let round = 0; round < 3; round++) {
+            const asked = await askForCode(h, email);
+            await wrongGuess(h, email, asked);
+            await wrongGuess(h, email, asked);
+          }
+          h.advance(30 * 60 * MINUTE);
+          const asked = await askForCode(h, email);
+          await h.auth.settled();
+          await wrongGuess(h, email, asked);
+          expect((await refusal(h.auth.verifyCode({ email, ...asked }))).code).toBe("invalid_code");
         }));
 
       test("an operator can clear what strangers asked and guessed against one address", () =>

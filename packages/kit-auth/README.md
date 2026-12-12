@@ -179,7 +179,7 @@ Refused requests are not counted, so a wait always ends. Override with `limits.c
 
 Every sign-in leaves a signed proof in the browser (the `__Host-auth_known` cookie, 180 days, kept past sign-out, holding no address). A request that carries it, or comes from a signed-in session, is measured against twice the ceilings per address, which strangers cannot fill. It skips nothing else: the network limits still apply.
 
-**What is left.** Somebody who knows an address can keep a browser that never signed in from getting a new code, for as long as they keep asking: with the defaults, 5 requests an hour from two networks in different sites are enough (one network alone is not). A larger crowd can also keep the password budget spent, which closes both ways in for that browser until they stop. A browser that signed in before is not affected. An operator can call `auth.forgetLimits(email)`, which frees the address until the requests come back.
+**What is left.** Of the 5 codes an hour, the last is kept for a site (IPv4 address or IPv6 /48) that has not asked for that address in the last 24 hours. So one or two places that keep asking still leave a new browser about one code an hour. Keeping it out entirely takes two places asking all day plus, every hour, one more that had not asked: about 26 addresses a day with the defaults. A larger crowd can also keep the password budget spent, which closes both ways in for that browser until they stop. A browser that signed in before is not affected. An operator can call `auth.forgetLimits(email)`, which frees the address until the requests come back. With 6-digit codes, boot accepts only `codesPerHour: 1` and `failedGuesses.codes` of 9 or less.
 
 ### The visitor's address
 

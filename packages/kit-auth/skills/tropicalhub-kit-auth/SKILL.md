@@ -27,7 +27,7 @@ Login is a declaration: `defineAuth({ secret, store, accounts, methods, deliverC
 
 ## Pitfalls
 
-- A browser that never signed in can be kept from getting a code by somebody who keeps asking for the address (5 an hour from two sites are enough), and a larger crowd can also keep the password budget spent. No setting removes this: it is the price of not mailing an inbox without end.
+- A browser that never signed in can be kept from getting a code by somebody who asks for the address all day from two places plus a new one every hour (about 26 addresses a day), and a larger crowd can also keep the password budget spent. No setting removes this: it is the price of not mailing an inbox without end.
 - The routes of `createAuthRoutes` sign in after one proof. With a second factor, pass `signInRoutes: false` and write sign-in and reset with `http.route`, `verifyPassword`, your step, `openSession` and `http.signedIn`.
 - `setPassword` cannot create a first password: on `code_required`, call `requestPasswordReset` and `resetPassword`.
 - Store addresses as `normalizeEmail` answers them, or nobody with another form can sign in.
