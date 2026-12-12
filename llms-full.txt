@@ -1261,7 +1261,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-tools/` (`SKILL.md`
 
 ---
 
-# @tropicalhub/kit-workflow 0.1.0
+# @tropicalhub/kit-workflow 0.2.0
 
 # @tropicalhub/kit-workflow
 
