@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS jobs (
   locked_at timestamptz,
   locked_by text,
   idempotency_key text,
+  concurrency_key text,
   last_error text,
   finished_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -21,6 +22,8 @@ CREATE TABLE IF NOT EXISTS jobs (
   CONSTRAINT jobs_lock_consistent CHECK ((status = 'running') = (locked_at IS NOT NULL)),
   CONSTRAINT jobs_finished_consistent CHECK ((status IN ('succeeded', 'failed')) = (finished_at IS NOT NULL))
 );
+-- Tables created before 0.3 gain the column.
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS concurrency_key text;
 -- The claim index: only runnable rows, in claim order.
 CREATE INDEX IF NOT EXISTS jobs_claim_idx ON jobs (queue, priority, run_at, id) WHERE status = 'queued';
 CREATE INDEX IF NOT EXISTS jobs_stale_idx ON jobs (locked_at) WHERE status = 'running';
@@ -28,6 +31,36 @@ CREATE INDEX IF NOT EXISTS jobs_finished_idx ON jobs (finished_at) WHERE finishe
 CREATE INDEX IF NOT EXISTS jobs_kind_idx ON jobs (kind, created_at DESC);
 -- Same key on the same queue never enqueues twice (double click, webhook retry, recurring tick); cleaned with retention.
 CREATE UNIQUE INDEX IF NOT EXISTS jobs_idempotency_key_key ON jobs (queue, idempotency_key) WHERE idempotency_key IS NOT NULL;
+-- One running job per concurrency key: the claim query already skips busy keys, and this refuses the rare claim that raced it.
+CREATE UNIQUE INDEX IF NOT EXISTS jobs_concurrency_running_key ON jobs (queue, concurrency_key) WHERE status = 'running' AND concurrency_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS jobs_concurrency_queued_idx ON jobs (queue, concurrency_key, priority, run_at, id) WHERE status = 'queued' AND concurrency_key IS NOT NULL;
+
+-- Enqueue with dedupe. The lock serializes enqueues of one key and each statement below takes a fresh snapshot, so the check sees
+-- what the previous holder committed: two concurrent callers never both add a job.
+CREATE OR REPLACE FUNCTION enqueue_job_deduped(
+  p_queue text, p_kind text, p_payload jsonb, p_priority integer, p_run_at timestamptz, p_max_attempts integer,
+  p_idempotency_key text, p_concurrency_key text, p_include_running boolean,
+  OUT job_id bigint, OUT is_new boolean
+) LANGUAGE plpgsql AS $$
+BEGIN
+  is_new := false;
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_queue || ' ' || p_concurrency_key, 0));
+  SELECT j.id INTO job_id FROM jobs j
+   WHERE j.queue = p_queue
+     AND (j.idempotency_key = p_idempotency_key
+       OR (j.concurrency_key = p_concurrency_key AND (j.status = 'queued' OR (p_include_running AND j.status = 'running'))))
+   ORDER BY j.id LIMIT 1;
+  IF job_id IS NOT NULL THEN RETURN; END IF;
+  INSERT INTO jobs (queue, kind, payload, priority, run_at, max_attempts, idempotency_key, concurrency_key)
+  VALUES (p_queue, p_kind, p_payload, p_priority, p_run_at, p_max_attempts, p_idempotency_key, p_concurrency_key)
+  ON CONFLICT (queue, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
+  RETURNING id INTO job_id;
+  is_new := job_id IS NOT NULL;
+  IF NOT is_new THEN
+    SELECT j.id INTO job_id FROM jobs j WHERE j.queue = p_queue AND j.idempotency_key = p_idempotency_key;
+  END IF;
+END;
+$$;
 
 -- Wake sleeping workers right away: LISTEN jobs; the payload is the queue name.
 CREATE OR REPLACE FUNCTION notify_job_enqueued() RETURNS trigger LANGUAGE plpgsql AS $$

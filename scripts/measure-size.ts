@@ -67,7 +67,7 @@ export const budgets: Budget[] = [
     name: "kit-queue/postgres (server)",
     entry: "packages/kit-queue/dist/postgres.js",
     target: "bun",
-    maxGzipBytes: 2_800,
+    maxGzipBytes: 3_000, // +400 B: the concurrency key in the claim and the deduped enqueue (2.6 KB before, 3.0 KB now)
   },
   {
     name: "kit-mail (server)",
@@ -86,7 +86,7 @@ export const budgets: Budget[] = [
     name: "kit-workflow (server)",
     entry: "packages/kit-workflow/dist/index.js",
     target: "bun",
-    maxGzipBytes: 11_980,
+    maxGzipBytes: 12_750, // +750 B: writes that survive concurrent writers, idempotency keys (12.0 KB before, 12.7 KB now)
     external: ["@tropicalhub/kit-ai", "@tropicalhub/kit-tools"],
   },
   {

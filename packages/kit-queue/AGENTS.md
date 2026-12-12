@@ -31,7 +31,7 @@ await enqueue(
   store,
   sendReceipt,
   { orderId },
-  { idempotencyKey: `receipt:${orderId}`, runAt, priority },
+  { idempotencyKey: `receipt:${orderId}`, runAt, priority, concurrencyKey: `order:${orderId}` },
 );
 // inside the transaction of the change: the job exists exactly when it committed
 await sql.begin(async (tx) => {
@@ -65,7 +65,11 @@ const worker = createWorker({
 await worker.start(); // SIGTERM: await worker.stop() (drains, then releases what is left)
 ```
 
-Migration: `sql/queue.sql` (idempotent; same shape as the `jobs` table in production, no migration where it already exists). A registry with a duplicate `kind`, a drained queue with no job, `heartbeatMs` greater than half the lease, an invalid cron or an unknown time zone all fail at startup with a message telling you the fix.
+Migration: `sql/queue.sql` (idempotent; run it again after upgrading: 0.3 adds the `concurrency_key` column, its indexes and the dedupe function). A registry with a duplicate `kind`, a drained queue with no job, `heartbeatMs` greater than half the lease, an invalid cron or an unknown time zone all fail at startup with a message telling you the fix.
+
+## One at a time per key
+
+`concurrencyKey` on a job: at most one job of a queue with that key is running, across every worker and process; the others stay queued. `claim` skips busy keys and takes only the first waiting job of each; a partial unique index refuses the rare claim that raced it (the store claims again). `dedupe: "queued"` adds nothing while a job of the key waits, `dedupe: "active"` also while one runs; both return the existing id with `created: false` (on Postgres through `enqueue_job_deduped`, exact under concurrent callers). `dedupe` without `concurrencyKey` is a `QueueDeclarationError`. A dead worker's job holds its key until the lease sweep. A claim walks past blocked jobs, so keep few waiting per key.
 
 ## Recurring jobs
 
@@ -77,7 +81,7 @@ Fixed log keys (`LOG_KEYS`): `job_succeeded`, `job_retry_scheduled`, `job_dead`,
 
 ## Testing
 
-`createMemoryQueue({ clock })` is the fake driver with the same semantics; `createFakeClock()` moves time by hand. `worker.processAvailable()` runs everything that is ready without timers. `runQueueConformance(name, setup)` (`@tropicalhub/kit-queue/testing`) proves on a new driver: claim exclusivity under concurrency, no double execution, idempotency, ordering, claiming an expired lease, the heartbeat, backoff with a fake clock, a single attempt, retention, timeout, isolation between queues and shutdown.
+`createMemoryQueue({ clock })` is the fake driver with the same semantics; `createFakeClock()` moves time by hand. `worker.processAvailable()` runs everything that is ready without timers. `runQueueConformance(name, setup)` (`@tropicalhub/kit-queue/testing`) proves on a new driver: claim exclusivity under concurrency, no double execution, idempotency, ordering, claiming an expired lease, one running job per concurrency key, dedupe, the heartbeat, backoff with a fake clock, a single attempt, retention, timeout, isolation between queues and shutdown.
 
 ## For AI agents
 
@@ -103,6 +107,7 @@ Another job is another `defineJob`; another queue is just a new name in `queues`
 - `function createRecurringScheduler(options:`: Every process schedules the same entries.
 - `function createWorker(options: WorkerOptions): Worker`: Builds a worker.
 - `interface CronSchedule`
+- `type Dedupe`
 - `const DEFAULT_BACKOFF: BackoffPolicy`
 - `const DEFAULT_QUEUE`
 - `const DEFAULT_TIMEOUT_MS`

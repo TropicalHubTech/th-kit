@@ -89,6 +89,15 @@ export function createMemoryQueue(options: { clock?: Clock; db?: SqlRunner } = {
       const key = job.idempotencyKey ? `${job.queue}\u0000${job.idempotencyKey}` : null;
       const existing = key ? keys.get(key) : undefined;
       if (existing) return { id: existing, created: false };
+      if (job.dedupe) {
+        const pending = [...rows.values()].find(
+          (row) =>
+            row.queue === job.queue &&
+            row.concurrencyKey === job.concurrencyKey &&
+            (row.status === "queued" || (job.dedupe === "active" && row.status === "running")),
+        );
+        if (pending) return { id: pending.id, created: false };
+      }
       const id = String(++sequence);
       rows.set(id, {
         id,
@@ -103,6 +112,7 @@ export function createMemoryQueue(options: { clock?: Clock; db?: SqlRunner } = {
         lockedAt: null,
         lockedBy: null,
         idempotencyKey: job.idempotencyKey ?? null,
+        concurrencyKey: job.concurrencyKey ?? null,
         lastError: null,
         finishedAt: null,
         sequence,
@@ -114,6 +124,13 @@ export function createMemoryQueue(options: { clock?: Clock; db?: SqlRunner } = {
     async claim({ queue, workerId, kinds, limit }) {
       const now = clock.now().getTime();
       const kindSet = new Set(kinds);
+      // Keys taken: by a job already running, and then by each job this claim takes.
+      const busy = new Set(
+        [...rows.values()]
+          .filter((row) => row.queue === queue && row.status === "running")
+          .map((row) => row.concurrencyKey),
+      );
+      busy.delete(null);
       const picked = [...rows.values()]
         .filter(
           (row) =>
@@ -128,6 +145,12 @@ export function createMemoryQueue(options: { clock?: Clock; db?: SqlRunner } = {
             a.runAt.getTime() - b.runAt.getTime() ||
             a.sequence - b.sequence,
         )
+        .filter((row) => {
+          if (row.concurrencyKey === null) return true;
+          if (busy.has(row.concurrencyKey)) return false;
+          busy.add(row.concurrencyKey);
+          return true;
+        })
         .slice(0, Math.max(0, limit));
       for (const row of picked) {
         row.status = "running";
@@ -246,6 +269,7 @@ export function createMemoryQueue(options: { clock?: Clock; db?: SqlRunner } = {
             lockedBy: row.lockedBy,
             lastError: row.lastError,
             idempotencyKey: row.idempotencyKey,
+            concurrencyKey: row.concurrencyKey,
           }
         : null;
     },

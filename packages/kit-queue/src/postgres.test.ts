@@ -47,6 +47,70 @@ describe.skipIf(!url)("postgres specifics", () => {
     expect(rows?.length).toBe(1);
   });
 
+  test("the migration adds the concurrency key to a table created before it", async () => {
+    await fresh();
+    await sql?.unsafe("ALTER TABLE jobs DROP COLUMN concurrency_key");
+    await fresh();
+    const job = defineJob({ kind: "pg.upgrade", schema: asPayload, handler: async () => {} });
+    const added = await enqueueJob(fromBunSql(sql as Bun.SQL), job, {}, { concurrencyKey: "a" });
+    const store = createPostgresStore(fromBunSql(sql as Bun.SQL));
+    expect((await store.inspect(added.id))?.concurrencyKey).toBe("a");
+  });
+
+  test("claimers racing over jobs of one key never both win", async () => {
+    await fresh();
+    const job = defineJob({ kind: "pg.race", schema: asPayload, handler: async () => {} });
+    const pools = Array.from({ length: 6 }, () => new Bun.SQL(url as string, { max: 1 }));
+    try {
+      const stores = pools.map((pool) => createPostgresStore(fromBunSql(pool)));
+      for (let round = 0; round < 30; round++) {
+        await enqueueJob(fromBunSql(sql as Bun.SQL), job, {}, { concurrencyKey: "a" });
+        await enqueueJob(fromBunSql(sql as Bun.SQL), job, {}, { concurrencyKey: "a" });
+        const claims = await Promise.all(
+          stores.map((store, index) =>
+            store.claim({ queue: job.queue, workerId: `w${index}`, kinds: [job.kind], limit: 5 }),
+          ),
+        );
+        const won = claims.flat();
+        expect(won).toHaveLength(1);
+        await sql?.unsafe("TRUNCATE jobs");
+      }
+    } finally {
+      await Promise.all(pools.map((pool) => pool.close()));
+    }
+  });
+
+  test("a claim that raced another for the same key is refused by the index and gives way", async () => {
+    await fresh();
+    const job = defineJob({ kind: "pg.window", schema: asPayload, handler: async () => {} });
+    const pool = sql as Bun.SQL;
+    const add = (priority: number) =>
+      enqueueJob(fromBunSql(pool), job, {}, { concurrencyKey: "a", priority });
+    const claim = (db: Bun.SQL, workerId: string) =>
+      createPostgresStore(fromBunSql(db)).claim({
+        queue: job.queue,
+        workerId,
+        kinds: [job.kind],
+        limit: 5,
+      });
+    const blocked = async () =>
+      (await pool.unsafe("SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock'")).length >
+      0;
+    await add(0);
+    let second: Promise<unknown[]> | undefined;
+    await pool.begin(async (tx) => {
+      expect(await claim(tx as unknown as Bun.SQL, "a")).toHaveLength(1);
+      // Ahead of the claimed job, so a claimer that cannot see the uncommitted claim takes it for the first one waiting.
+      await add(-1);
+      let settled = false;
+      second = claim(pool, "b").finally(() => {
+        settled = true;
+      });
+      while (!settled && !(await blocked())) await Bun.sleep(5);
+    });
+    expect(await second).toEqual([]);
+  });
+
   test("each queue opens its own pool sized slots + 1, plus a system pool: a slow queue cannot starve the default one", () => {
     const sizes: number[] = [];
     const driver = createPostgresDriver({

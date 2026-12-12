@@ -16,7 +16,7 @@ Use this skill whenever code declares, enqueues, runs or tests background work w
 
 ## Setup (one time per project)
 
-1. Run the migration once: the file is `node_modules/@tropicalhub/kit-queue/sql/queue.sql` (idempotent, creates table `jobs`, indexes and the NOTIFY trigger). The package does not run it for you. Without `psql`, apply it from Bun with a `Bun.SQL` connection (the file holds many statements; `unsafe` accepts them in one call and a second run changes nothing):
+1. Run the migration once, and again after upgrading the package: the file is `node_modules/@tropicalhub/kit-queue/sql/queue.sql` (idempotent, creates table `jobs`, indexes and the NOTIFY trigger). The package does not run it for you. Without `psql`, apply it from Bun with a `Bun.SQL` connection (the file holds many statements; `unsafe` accepts them in one call and a second run changes nothing):
 
 ```ts
 await sql.unsafe(await Bun.file("node_modules/@tropicalhub/kit-queue/sql/queue.sql").text());
@@ -76,6 +76,8 @@ export const worker = createWorker({
 await worker.start();
 process.on("SIGTERM", () => void worker.stop()); // drains, releases the rest, closes the driver
 ```
+
+**Serialize work on one thing.** `enqueue(store, job, payload, { concurrencyKey: "order:42" })`: jobs with the same key never run together, on any number of workers; the others wait. With `dedupe: "queued"` nothing is added while one of the key already waits (right when the handler reads the latest state); with `dedupe: "active"` also while one runs (recovery of work that looks stuck). Do not build this with locks in the handler or by cramming a version into `idempotencyKey`. The lease bounds it: a job that outlives `timeoutMs` frees the key while its handler may still be running, so make effects idempotent.
 
 Enqueue from anywhere (web process, script):
 

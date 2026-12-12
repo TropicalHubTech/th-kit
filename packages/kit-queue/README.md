@@ -151,6 +151,7 @@ await enqueue(
   { orderId: "A-1001" },
   {
     idempotencyKey: "receipt:A-1001", // same key on the same queue never enqueues twice
+    concurrencyKey: "order:A-1001", // at most one job of this key runs at a time, across every worker
     runAt: new Date(Date.now() + 60_000), // not before this time
     priority: 0, // lower runs first
   },
@@ -158,6 +159,8 @@ await enqueue(
 ```
 
 A payload that does not pass the schema never reaches the table.
+
+**One at a time.** Jobs that share a `concurrencyKey` never run together, whatever the number of workers: the others wait. Add `dedupe: "queued"` when the handler reads the latest state (one waiting job covers every change made before it starts), or `dedupe: "active"` to add nothing while one waits or runs. A dead worker's job holds its key until the lease sweep. Keep few jobs waiting per key: a claim walks past the blocked ones. Upgrading from 0.2: run `sql/queue.sql` again (it adds the column and indexes) before the new code claims.
 
 **Transactional enqueue.** The job exists exactly when your change committed:
 

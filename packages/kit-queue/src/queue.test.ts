@@ -65,6 +65,13 @@ describe("declarations fail loud at boot", () => {
     );
   });
 
+  test("dedupe without a concurrency key is refused: there is nothing to compare by", async () => {
+    const job = defineJob({ kind: "x.dedupe", schema: (value) => value, handler: async () => {} });
+    await expect(enqueue(createMemoryQueue().store, job, {}, { dedupe: "queued" })).rejects.toThrow(
+      /concurrencyKey/,
+    );
+  });
+
   test("allowEmptyQueues lets a worker drain a queue no job is declared on", async () => {
     const job = defineJob({ ...base, kind: "a.b" });
     const driver = createMemoryQueue();
