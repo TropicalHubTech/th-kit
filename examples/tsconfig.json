@@ -19,6 +19,9 @@
       "path": "../packages/kit-ai"
     },
     {
+      "path": "../packages/kit-auth"
+    },
+    {
       "path": "../packages/kit-mcp"
     },
     {

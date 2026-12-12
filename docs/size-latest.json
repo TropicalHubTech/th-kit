@@ -44,6 +44,26 @@
       "gzipBytes": 2022,
       "budgetBytes": 2200
     },
+    "kit-auth": {
+      "gzipBytes": 6307,
+      "budgetBytes": 6600
+    },
+    "kit-auth/postgres": {
+      "gzipBytes": 1429,
+      "budgetBytes": 1550
+    },
+    "kit-auth/http": {
+      "gzipBytes": 2902,
+      "budgetBytes": 3100
+    },
+    "kit-auth/client": {
+      "gzipBytes": 1994,
+      "budgetBytes": 2200
+    },
+    "kit-auth/react": {
+      "gzipBytes": 328,
+      "budgetBytes": 450
+    },
     "kit-workflow": {
       "gzipBytes": 12014,
       "budgetBytes": 12050
