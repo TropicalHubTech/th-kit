@@ -10,12 +10,12 @@
       "ratePerSecond": 100,
       "deliveries": 6000,
       "expected": 6000,
-      "deliveriesPerSecond": 1932,
+      "deliveriesPerSecond": 1941,
       "p50Ms": 0.2,
-      "p99Ms": 0.7,
-      "maxMs": 1.9,
-      "ingestMicrosPerEvent": 269.5,
-      "bytesPerSocket": 55091
+      "p99Ms": 0.3,
+      "maxMs": 0.7,
+      "ingestMicrosPerEvent": 245.3,
+      "bytesPerSocket": 46080
     },
     {
       "mode": "naive",
@@ -24,12 +24,12 @@
       "ratePerSecond": 50,
       "deliveries": 400000,
       "expected": 400000,
-      "deliveriesPerSecond": 52208,
-      "p50Ms": 9.1,
-      "p99Ms": 21.8,
-      "maxMs": 28.3,
-      "ingestMicrosPerEvent": 18196.4,
-      "bytesPerSocket": 4590
+      "deliveriesPerSecond": 53818,
+      "p50Ms": 8.7,
+      "p99Ms": 20,
+      "maxMs": 24,
+      "ingestMicrosPerEvent": 17074.2,
+      "bytesPerSocket": 4424
     },
     {
       "mode": "naive",
@@ -38,12 +38,12 @@
       "ratePerSecond": 0,
       "deliveries": 1000000,
       "expected": 1000000,
-      "deliveriesPerSecond": 113590,
-      "p50Ms": 8.9,
-      "p99Ms": 20.3,
-      "maxMs": 30.7,
-      "ingestMicrosPerEvent": 17583.8,
-      "bytesPerSocket": 4469
+      "deliveriesPerSecond": 125912,
+      "p50Ms": 8,
+      "p99Ms": 17.2,
+      "maxMs": 24.2,
+      "ingestMicrosPerEvent": 15862.2,
+      "bytesPerSocket": 4590
     },
     {
       "mode": "hub",
@@ -52,12 +52,12 @@
       "ratePerSecond": 100,
       "deliveries": 6000,
       "expected": 6000,
-      "deliveriesPerSecond": 1938,
-      "p50Ms": 0.2,
-      "p99Ms": 0.8,
-      "maxMs": 1.8,
-      "ingestMicrosPerEvent": 30.5,
-      "bytesPerSocket": 196198
+      "deliveriesPerSecond": 1911,
+      "p50Ms": 0.3,
+      "p99Ms": 0.5,
+      "maxMs": 0.7,
+      "ingestMicrosPerEvent": 33.2,
+      "bytesPerSocket": 182477
     },
     {
       "mode": "hub",
@@ -66,12 +66,12 @@
       "ratePerSecond": 50,
       "deliveries": 400000,
       "expected": 400000,
-      "deliveriesPerSecond": 55574,
-      "p50Ms": 8.6,
-      "p99Ms": 20.4,
-      "maxMs": 27.5,
-      "ingestMicrosPerEvent": 113.7,
-      "bytesPerSocket": 7444
+      "deliveriesPerSecond": 58366,
+      "p50Ms": 7.5,
+      "p99Ms": 18.5,
+      "maxMs": 22.4,
+      "ingestMicrosPerEvent": 112,
+      "bytesPerSocket": 7123
     },
     {
       "mode": "hub",
@@ -80,32 +80,698 @@
       "ratePerSecond": 0,
       "deliveries": 1000000,
       "expected": 1000000,
-      "deliveriesPerSecond": 1519460,
-      "p50Ms": 13.3,
-      "p99Ms": 27.6,
-      "maxMs": 30.8,
-      "ingestMicrosPerEvent": 26.2,
-      "bytesPerSocket": 7119
+      "deliveriesPerSecond": 1641944,
+      "p50Ms": 12.3,
+      "p99Ms": 25.9,
+      "maxMs": 29,
+      "ingestMicrosPerEvent": 24.9,
+      "bytesPerSocket": 6955
     }
   ],
   "ai": {
     "schemaCheck": {
-      "explainingMicros": 0.289,
+      "explainingMicros": 0.282,
       "isValidMicros": 0.08
     },
     "costEstimate": {
-      "straightPortMicros": 1.334,
+      "straightPortMicros": 1.173,
       "arithmeticMicros": 0.004
     },
     "loop": {
-      "providerOnlyMicros": 0.049,
-      "plainAnswerMicros": 0.588,
-      "plainAnswerOverheadMicros": 0.539,
-      "toolStepAnswerMicros": 1.906,
-      "overheadPerStepMicros": 0.904,
-      "runToolMicros": 0.382,
-      "fullAnswerMicros": 7.02,
+      "providerOnlyMicros": 0.05,
+      "plainAnswerMicros": 0.537,
+      "plainAnswerOverheadMicros": 0.484,
+      "toolStepAnswerMicros": 1.784,
+      "overheadPerStepMicros": 0.84,
+      "runToolMicros": 0.362,
+      "fullAnswerMicros": 6.465,
       "callsMade": 120000
+    }
+  },
+  "environment": {
+    "cpu": "AMD Ryzen 5 4500 6-Core Processor",
+    "threads": 12,
+    "ramGb": 31,
+    "bun": "1.4.5",
+    "freeRamMbAtStart": 23601,
+    "label": "AMD Ryzen 5 4500 6-Core Processor (12 threads), Bun 1.4.5"
+  },
+  "hubSummary": {
+    "burstThroughputRatio": 13,
+    "burstCpuPerEventRatio": 637,
+    "steadyCpuPerEventRatio": 152,
+    "naiveKilobytesPerSocket": 4.6,
+    "hubKilobytesPerSocket": 7,
+    "burstNaiveCpuMsPerEvent": 15.9,
+    "burstHubCpuMicrosPerEvent": 24.9
+  },
+  "hubQuality": [
+    {
+      "at": "2026-12-12T15:55:31.388Z",
+      "load1m": 1.19,
+      "maxOthersCpuPercent": 28
+    },
+    {
+      "at": "2026-12-12T15:55:37.390Z",
+      "load1m": 1.18,
+      "maxOthersCpuPercent": 16
+    },
+    {
+      "at": "2026-12-12T15:55:49.637Z",
+      "load1m": 1.06,
+      "maxOthersCpuPercent": 15
+    },
+    {
+      "at": "2026-12-12T15:55:55.635Z",
+      "load1m": 1.21,
+      "maxOthersCpuPercent": 18
+    },
+    {
+      "at": "2026-12-12T15:56:13.143Z",
+      "load1m": 1.45,
+      "maxOthersCpuPercent": 19
+    },
+    {
+      "at": "2026-12-12T15:56:24.888Z",
+      "load1m": 1.49,
+      "maxOthersCpuPercent": 16
+    },
+    {
+      "at": "2026-12-12T15:56:35.639Z",
+      "load1m": 1.26,
+      "maxOthersCpuPercent": 19
+    },
+    {
+      "at": "2026-12-12T15:56:46.892Z",
+      "load1m": 1.36,
+      "maxOthersCpuPercent": 40
+    },
+    {
+      "at": "2026-12-12T15:56:58.648Z",
+      "load1m": 1.54,
+      "maxOthersCpuPercent": 22
+    },
+    {
+      "at": "2026-12-12T15:57:11.644Z",
+      "load1m": 1.42,
+      "maxOthersCpuPercent": 17
+    },
+    {
+      "at": "2026-12-12T15:57:17.641Z",
+      "load1m": 1.3,
+      "maxOthersCpuPercent": 13
+    },
+    {
+      "at": "2026-12-12T15:57:23.638Z",
+      "load1m": 1.36,
+      "maxOthersCpuPercent": 11
+    },
+    {
+      "at": "2026-12-12T15:57:29.634Z",
+      "load1m": 1.15,
+      "maxOthersCpuPercent": 16
+    },
+    {
+      "at": "2026-12-12T15:57:40.388Z",
+      "load1m": 1.19,
+      "maxOthersCpuPercent": 18
+    },
+    {
+      "at": "2026-12-12T15:57:51.139Z",
+      "load1m": 1.09,
+      "maxOthersCpuPercent": 17
+    },
+    {
+      "at": "2026-12-12T15:58:02.396Z",
+      "load1m": 1.4,
+      "maxOthersCpuPercent": 20
+    },
+    {
+      "at": "2026-12-12T15:58:06.892Z",
+      "load1m": 1.53,
+      "maxOthersCpuPercent": 23
+    },
+    {
+      "at": "2026-12-12T15:58:11.386Z",
+      "load1m": 1.48,
+      "maxOthersCpuPercent": 22
+    }
+  ],
+  "tools": {
+    "validateInputMicros": 0.078,
+    "rejectInputMicros": 0.033,
+    "explainRejectionMicros": 0.334,
+    "executeOnlyMicros": 0.037,
+    "runToolMicros": 0.356,
+    "runToolOverheadMicros": 0.319,
+    "runToolRejectedMicros": 0.15,
+    "runToolForbiddenMicros": 0.1,
+    "registryLookupMicros": 0.004,
+    "registrySpecsOf51Micros": 0.7,
+    "lookupAndRunMicros": 0.437,
+    "callsPerSecond": 2289292
+  },
+  "mail": {
+    "renderMicros": 7.57,
+    "layoutOnlyMicros": 1.4,
+    "rendersPerSecond": 132071,
+    "htmlBytes": 2985,
+    "textBytes": 293,
+    "enqueueMicros": 4.63,
+    "enqueuesPerSecond": 215826,
+    "deliverMicros": 11.32,
+    "deliversPerSecond": 88310
+  },
+  "mcp": {
+    "loadProcesses": 2,
+    "connectionsPerProcess": 32,
+    "secondsPerRun": 5,
+    "floor": {
+      "requestsPerSecond": 58342,
+      "p50Ms": 1,
+      "p99Ms": 2.4,
+      "serverCpuMicrosPerRequest": 20.9
+    },
+    "callPublic": {
+      "requestsPerSecond": 42025,
+      "p50Ms": 1.4,
+      "p99Ms": 3.1,
+      "serverCpuMicrosPerRequest": 29.5
+    },
+    "callAuthenticated": {
+      "requestsPerSecond": 41859,
+      "p50Ms": 1.4,
+      "p99Ms": 3,
+      "serverCpuMicrosPerRequest": 29.5
+    },
+    "listPublic": {
+      "requestsPerSecond": 37469,
+      "p50Ms": 1.5,
+      "p99Ms": 3.1,
+      "serverCpuMicrosPerRequest": 33.2
+    },
+    "listAuthenticated": {
+      "requestsPerSecond": 33672,
+      "p50Ms": 1.7,
+      "p99Ms": 3.7,
+      "serverCpuMicrosPerRequest": 37.4
+    },
+    "callVersusFloorCpuMicros": 8.6
+  },
+  "quality": [
+    {
+      "at": "2026-12-12T15:55:31.388Z",
+      "load1m": 1.19,
+      "maxOthersCpuPercent": 28
+    },
+    {
+      "at": "2026-12-12T15:55:37.390Z",
+      "load1m": 1.18,
+      "maxOthersCpuPercent": 16
+    },
+    {
+      "at": "2026-12-12T15:55:49.637Z",
+      "load1m": 1.06,
+      "maxOthersCpuPercent": 15
+    },
+    {
+      "at": "2026-12-12T15:55:55.635Z",
+      "load1m": 1.21,
+      "maxOthersCpuPercent": 18
+    },
+    {
+      "at": "2026-12-12T15:56:13.143Z",
+      "load1m": 1.45,
+      "maxOthersCpuPercent": 19
+    },
+    {
+      "at": "2026-12-12T15:56:24.888Z",
+      "load1m": 1.49,
+      "maxOthersCpuPercent": 16
+    },
+    {
+      "at": "2026-12-12T15:56:35.639Z",
+      "load1m": 1.26,
+      "maxOthersCpuPercent": 19
+    },
+    {
+      "at": "2026-12-12T15:56:46.892Z",
+      "load1m": 1.36,
+      "maxOthersCpuPercent": 40
+    },
+    {
+      "at": "2026-12-12T15:56:58.648Z",
+      "load1m": 1.54,
+      "maxOthersCpuPercent": 22
+    },
+    {
+      "at": "2026-12-12T15:57:11.644Z",
+      "load1m": 1.42,
+      "maxOthersCpuPercent": 17
+    },
+    {
+      "at": "2026-12-12T15:57:17.641Z",
+      "load1m": 1.3,
+      "maxOthersCpuPercent": 13
+    },
+    {
+      "at": "2026-12-12T15:57:23.638Z",
+      "load1m": 1.36,
+      "maxOthersCpuPercent": 11
+    },
+    {
+      "at": "2026-12-12T15:57:29.634Z",
+      "load1m": 1.15,
+      "maxOthersCpuPercent": 16
+    },
+    {
+      "at": "2026-12-12T15:57:40.388Z",
+      "load1m": 1.19,
+      "maxOthersCpuPercent": 18
+    },
+    {
+      "at": "2026-12-12T15:57:51.139Z",
+      "load1m": 1.09,
+      "maxOthersCpuPercent": 17
+    },
+    {
+      "at": "2026-12-12T15:58:02.396Z",
+      "load1m": 1.4,
+      "maxOthersCpuPercent": 20
+    },
+    {
+      "at": "2026-12-12T15:58:06.892Z",
+      "load1m": 1.53,
+      "maxOthersCpuPercent": 23
+    },
+    {
+      "at": "2026-12-12T15:58:11.386Z",
+      "load1m": 1.48,
+      "maxOthersCpuPercent": 22
+    },
+    {
+      "at": "2026-12-12T15:58:15.881Z",
+      "load1m": 1.44,
+      "maxOthersCpuPercent": 11
+    },
+    {
+      "at": "2026-12-12T15:58:18.376Z",
+      "load1m": 1.44,
+      "maxOthersCpuPercent": 19
+    },
+    {
+      "at": "2026-12-12T15:58:20.869Z",
+      "load1m": 1.33,
+      "maxOthersCpuPercent": 9
+    },
+    {
+      "at": "2026-12-12T15:58:23.365Z",
+      "load1m": 1.33,
+      "maxOthersCpuPercent": 16
+    },
+    {
+      "at": "2026-12-12T15:58:25.858Z",
+      "load1m": 1.22,
+      "maxOthersCpuPercent": 6
+    },
+    {
+      "at": "2026-12-12T15:58:28.350Z",
+      "load1m": 1.22,
+      "maxOthersCpuPercent": 16
+    },
+    {
+      "at": "2026-12-12T15:58:30.845Z",
+      "load1m": 1.12,
+      "maxOthersCpuPercent": 12
+    },
+    {
+      "at": "2026-12-12T15:58:35.355Z",
+      "load1m": 1.03,
+      "maxOthersCpuPercent": 15
+    },
+    {
+      "at": "2026-12-12T15:58:39.349Z",
+      "load1m": 1.03,
+      "maxOthersCpuPercent": 12
+    },
+    {
+      "at": "2026-12-12T15:58:43.844Z",
+      "load1m": 1.11,
+      "maxOthersCpuPercent": 24
+    }
+  ],
+  "queue": {
+    "postgres": "17.12",
+    "repeats": 3,
+    "quality": [
+      {
+        "at": "2026-12-12T16:00:30.214Z",
+        "load1m": 2.27,
+        "maxOthersCpuPercent": 16
+      },
+      {
+        "at": "2026-12-12T16:00:55.207Z",
+        "load1m": 2.07,
+        "maxOthersCpuPercent": 24
+      },
+      {
+        "at": "2026-12-12T16:02:04.983Z",
+        "load1m": 2.25,
+        "maxOthersCpuPercent": 49
+      },
+      {
+        "at": "2026-12-12T16:02:29.982Z",
+        "load1m": 1.79,
+        "maxOthersCpuPercent": 30
+      },
+      {
+        "at": "2026-12-12T16:02:48.236Z",
+        "load1m": 2.02,
+        "maxOthersCpuPercent": 17
+      },
+      {
+        "at": "2026-12-12T16:04:20.308Z",
+        "load1m": 2.04,
+        "maxOthersCpuPercent": 19
+      },
+      {
+        "at": "2026-12-12T16:04:43.572Z",
+        "load1m": 2.47,
+        "maxOthersCpuPercent": 5
+      },
+      {
+        "at": "2026-12-12T16:07:14.969Z",
+        "load1m": 2.45,
+        "maxOthersCpuPercent": 22
+      },
+      {
+        "at": "2026-12-12T16:12:00.453Z",
+        "load1m": 2.46,
+        "maxOthersCpuPercent": 1
+      }
+    ],
+    "rows": [
+      {
+        "workers": 1,
+        "slotsPerWorker": 8,
+        "backlog": 20000,
+        "jobsPerSecond": 1710,
+        "latencyRatePerSecond": 200,
+        "p50Ms": 2,
+        "p99Ms": 3
+      },
+      {
+        "workers": 4,
+        "slotsPerWorker": 8,
+        "backlog": 20000,
+        "jobsPerSecond": 4854,
+        "latencyRatePerSecond": 200,
+        "p50Ms": 3,
+        "p99Ms": 4
+      },
+      {
+        "workers": 16,
+        "slotsPerWorker": 8,
+        "backlog": 20000,
+        "jobsPerSecond": 7213,
+        "latencyRatePerSecond": 200,
+        "p50Ms": 3,
+        "p99Ms": 5
+      }
+    ]
+  },
+  "workflow": {
+    "postgres": "17.12",
+    "repeats": 3,
+    "quality": [
+      {
+        "at": "2026-12-12T16:13:08.922Z",
+        "load1m": 2.45,
+        "maxOthersCpuPercent": 22
+      },
+      {
+        "at": "2026-12-12T16:13:12.522Z",
+        "load1m": 2.42,
+        "maxOthersCpuPercent": 33
+      },
+      {
+        "at": "2026-12-12T16:13:16.258Z",
+        "load1m": 2.3,
+        "maxOthersCpuPercent": 16
+      },
+      {
+        "at": "2026-12-12T16:13:19.898Z",
+        "load1m": 2.28,
+        "maxOthersCpuPercent": 15
+      },
+      {
+        "at": "2026-12-12T16:13:25.901Z",
+        "load1m": 2.26,
+        "maxOthersCpuPercent": 18
+      },
+      {
+        "at": "2026-12-12T16:13:32.406Z",
+        "load1m": 2.32,
+        "maxOthersCpuPercent": 17
+      },
+      {
+        "at": "2026-12-12T16:13:38.411Z",
+        "load1m": 2.21,
+        "maxOthersCpuPercent": 20
+      },
+      {
+        "at": "2026-12-12T16:13:41.032Z",
+        "load1m": 2.03,
+        "maxOthersCpuPercent": 18
+      },
+      {
+        "at": "2026-12-12T16:13:43.602Z",
+        "load1m": 2.03,
+        "maxOthersCpuPercent": 21
+      },
+      {
+        "at": "2026-12-12T16:13:46.171Z",
+        "load1m": 1.87,
+        "maxOthersCpuPercent": 100
+      },
+      {
+        "at": "2026-12-12T16:14:06.705Z",
+        "load1m": 2.25,
+        "maxOthersCpuPercent": 60
+      },
+      {
+        "at": "2026-12-12T16:16:40.792Z",
+        "load1m": 2.24,
+        "maxOthersCpuPercent": 58
+      },
+      {
+        "at": "2026-12-12T16:17:01.351Z",
+        "load1m": 2.03,
+        "maxOthersCpuPercent": 14
+      },
+      {
+        "at": "2026-12-12T16:17:03.866Z",
+        "load1m": 2.03,
+        "maxOthersCpuPercent": 12
+      },
+      {
+        "at": "2026-12-12T16:17:06.379Z",
+        "load1m": 1.95,
+        "maxOthersCpuPercent": 17
+      },
+      {
+        "at": "2026-12-12T16:17:08.892Z",
+        "load1m": 1.95,
+        "maxOthersCpuPercent": 17
+      },
+      {
+        "at": "2026-12-12T16:17:18.642Z",
+        "load1m": 2.02,
+        "maxOthersCpuPercent": 24
+      },
+      {
+        "at": "2026-12-12T16:17:28.393Z",
+        "load1m": 1.95,
+        "maxOthersCpuPercent": 31
+      },
+      {
+        "at": "2026-12-12T16:17:55.150Z",
+        "load1m": 1.5,
+        "maxOthersCpuPercent": 28
+      },
+      {
+        "at": "2026-12-12T16:18:35.415Z",
+        "load1m": 1.91,
+        "maxOthersCpuPercent": 27
+      },
+      {
+        "at": "2026-12-12T16:18:52.416Z",
+        "load1m": 1.83,
+        "maxOthersCpuPercent": 24
+      },
+      {
+        "at": "2026-12-12T16:19:09.424Z",
+        "load1m": 1.66,
+        "maxOthersCpuPercent": 22
+      },
+      {
+        "at": "2026-12-12T16:19:11.920Z",
+        "load1m": 1.52,
+        "maxOthersCpuPercent": 22
+      },
+      {
+        "at": "2026-12-12T16:19:14.416Z",
+        "load1m": 1.52,
+        "maxOthersCpuPercent": 24
+      },
+      {
+        "at": "2026-12-12T16:19:20.923Z",
+        "load1m": 1.29,
+        "maxOthersCpuPercent": 24
+      },
+      {
+        "at": "2026-12-12T16:19:24.421Z",
+        "load1m": 1.29,
+        "maxOthersCpuPercent": 25
+      },
+      {
+        "at": "2026-12-12T16:19:27.918Z",
+        "load1m": 1.35,
+        "maxOthersCpuPercent": 20
+      },
+      {
+        "at": "2026-12-12T16:19:31.421Z",
+        "load1m": 1.4,
+        "maxOthersCpuPercent": 27
+      },
+      {
+        "at": "2026-12-12T16:19:37.924Z",
+        "load1m": 1.53,
+        "maxOthersCpuPercent": 28
+      },
+      {
+        "at": "2026-12-12T16:19:43.426Z",
+        "load1m": 1.73,
+        "maxOthersCpuPercent": 21
+      }
+    ],
+    "append": {
+      "memory": {
+        "sequentialEventsPerSecond": 159937,
+        "batch10EventsPerSecond": 247260,
+        "parallel16EventsPerSecond": 167314,
+        "contended16EventsPerSecond": 370,
+        "contended16ConflictsPerEvent": 7.5
+      },
+      "postgres": {
+        "sequentialEventsPerSecond": 966,
+        "batch10EventsPerSecond": 8514,
+        "parallel16EventsPerSecond": 9846,
+        "contended16EventsPerSecond": 282,
+        "contended16ConflictsPerEvent": 7.9
+      }
+    },
+    "reducer": {
+      "owner": {
+        "e100": {
+          "ms": 0.012,
+          "microsPerEvent": 0.117
+        },
+        "e1000": {
+          "ms": 0.105,
+          "microsPerEvent": 0.105
+        },
+        "e10000": {
+          "ms": 0.721,
+          "microsPerEvent": 0.072
+        }
+      },
+      "signals": {
+        "e100": {
+          "ms": 0.02,
+          "microsPerEvent": 0.198
+        },
+        "e1000": {
+          "ms": 0.353,
+          "microsPerEvent": 0.353
+        },
+        "e10000": {
+          "ms": 4.94,
+          "microsPerEvent": 0.494
+        }
+      },
+      "applyOneEventMicros": 0.056
+    },
+    "engine": {
+      "stages": 10,
+      "eventsPerChecksRun": 21,
+      "eventsPerAgentsRun": 26,
+      "memory": {
+        "checksRunMicros": 314.2,
+        "checksStepMicros": 31.42,
+        "agentsRunMicros": 440.8,
+        "agentsStepMicros": 44.08
+      },
+      "postgres": {
+        "checksRunMs": 24.39,
+        "checksStepMs": 2.439,
+        "agentsRunMs": 29.11,
+        "agentsStepMs": 2.911,
+        "runsPerSecondChecks": 41
+      }
+    },
+    "memory": {
+      "pausedRuns": 20000,
+      "eventsPerRun": 4,
+      "bytesPerPausedRun": 1130
+    },
+    "wake": {
+      "runsPerSecondArriving": 40,
+      "samples": 320,
+      "wakeP50Ms": 4.9,
+      "wakeP99Ms": 8.6,
+      "tenStepRunP50Ms": 67,
+      "tenStepRunP99Ms": 80.1,
+      "msPerStepHop": 6.7
+    },
+    "resume": {
+      "leaseMs": 2000,
+      "heartbeatMs": 500,
+      "sweepMs": 500,
+      "samples": 15,
+      "p50Ms": 2062,
+      "maxMs": 2102,
+      "minMs": 2057
+    },
+    "gate": {
+      "memory": {
+        "rounds": 400,
+        "decisionsPerSecond": 25236,
+        "roundsPerSecond": 12618,
+        "winnersPerRound": 1,
+        "loserErrors": {
+          "concurrency_conflict": 400
+        }
+      },
+      "postgres": {
+        "rounds": 400,
+        "decisionsPerSecond": 3071,
+        "roundsPerSecond": 1536,
+        "winnersPerRound": 1,
+        "loserErrors": {
+          "concurrency_conflict": 400,
+          "gate_not_open": 0
+        }
+      }
+    },
+    "answer": {
+      "questions": 200,
+      "simultaneousAnswers": 2,
+      "winnersPerQuestion": 1,
+      "bothAnswersSettledP50Ms": 3.2,
+      "bothAnswersSettledP99Ms": 4.9,
+      "answerToStepP50Ms": 4.2,
+      "answerToStepP99Ms": 6
     }
   }
 }

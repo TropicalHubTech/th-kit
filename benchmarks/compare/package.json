@@ -1,0 +1,10 @@
+{
+  "name": "th-kit-benchmarks-compare",
+  "private": true,
+  "description": "Isolated install for `bun run bench:compare`. Never a dependency of any kit package.",
+  "type": "module",
+  "dependencies": {
+    "graphile-worker": "0.18.1",
+    "pg-boss": "12.41.0"
+  }
+}

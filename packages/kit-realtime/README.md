@@ -22,6 +22,21 @@
 - ⚡ **Built for fan-out.** Each event is serialized once and delivered through Bun's native pub/sub. The JavaScript cost per event does not grow with the number of sockets, and no socket triggers a database query.
 - 🛡️ **Safe defaults.** Origin allow-list, connection caps, message rate limits, payload cap and slow-consumer backpressure.
 
+## ⚡ Performance
+
+One publish instead of a loop: <!-- bench:results[mode=hub,sockets=2000,events=500].deliveriesPerSecond /1000000 -->1.64 million deliveries per second to 2,000 real WebSockets, against <!-- bench:results[mode=naive,sockets=2000,events=500].deliveriesPerSecond -->125,912 for a per-socket loop on the same server.
+
+| What                                          | Measured                                                                                                                                                                                  |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deliveries per second, burst to 2,000 sockets | <!-- bench:results[mode=hub,sockets=2000,events=500].deliveriesPerSecond -->1,641,944 (loop: <!-- bench:results[mode=naive,sockets=2000,events=500].deliveriesPerSecond -->125,912)       |
+| Server CPU per event                          | <!-- bench:results[mode=hub,sockets=2000,events=500].ingestMicrosPerEvent -->24.9 µs (loop: <!-- bench:results[mode=naive,sockets=2000,events=500].ingestMicrosPerEvent /1000 -->15.9 ms) |
+| Memory per socket                             | <!-- bench:results[mode=hub,sockets=2000,events=500].bytesPerSocket /1000 -->7.0 KB (loop: <!-- bench:results[mode=naive,sockets=2000,events=500].bytesPerSocket /1000 -->4.6 KB)         |
+| Size, server / browser protocol (gzip)        | <!-- bench:size.sizes.kit-realtime.gzipBytes /1000 -->4.6 KB / <!-- bench:size.sizes.kit-realtime/protocol.gzipBytes /1000 -->1.3 KB                                                      |
+
+The hub uses more memory per socket than the loop. Latency in this test is set by the load generators on the same machine, so it is not used as a selling point.
+
+AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux; median of 3 runs on a machine checked for foreign load. Reproduce with `bun run bench` in the repository. Method and limitations: [docs/performance.md](https://github.com/TropicalHubTech/th-kit/blob/main/docs/performance.md).
+
 ## 📦 Install
 
 ```bash

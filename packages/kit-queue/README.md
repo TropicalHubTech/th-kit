@@ -24,6 +24,21 @@
 - 🧪 **Test without a database.** An in-memory driver with the same semantics, a fake clock, and a conformance suite for any driver you write.
 - 🪶 **Zero dependencies.** Just Bun and Postgres.
 
+## ⚡ Performance
+
+Up to <!-- bench:queue.rows[workers=16].jobsPerSecond -->7,213 jobs per second claimed and completed on one Postgres 17, and <!-- bench:queue.rows[workers=4].p50Ms -->3 ms (p50) from enqueue to start.
+
+| What                                                        | Measured                                                                                                                                                                     |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Jobs per second, 1 / 4 / 16 worker processes (8 slots each) | <!-- bench:queue.rows[workers=1].jobsPerSecond -->1,710 / <!-- bench:queue.rows[workers=4].jobsPerSecond -->4,854 / <!-- bench:queue.rows[workers=16].jobsPerSecond -->7,213 |
+| Enqueue to start, p50 / p99 (4 workers, 200 jobs/s)         | <!-- bench:queue.rows[workers=4].p50Ms -->3 ms / <!-- bench:queue.rows[workers=4].p99Ms -->4 ms                                                                              |
+| Database round trips to claim a batch                       | one command (proven by a test)                                                                                                                                               |
+| Size, core / Postgres (gzip)                                | <!-- bench:size.sizes.kit-queue.gzipBytes /1000 -->7.7 KB / <!-- bench:size.sizes.kit-queue/postgres.gzipBytes /1000 -->2.6 KB                                               |
+
+Empty handler, database on the same machine: a real network adds its round trip, and completion still costs one command per job.
+
+AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux; median of 3 runs on a machine checked for foreign load. Reproduce with `bun run bench:queue` in the repository. Method and limitations: [docs/performance.md](https://github.com/TropicalHubTech/th-kit/blob/main/docs/performance.md).
+
 ## 📦 Install
 
 ```bash

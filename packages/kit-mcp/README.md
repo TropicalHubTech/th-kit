@@ -22,6 +22,22 @@
 - 🕰️ **Modern and legacy clients.** Speaks the `2026-07-28` revision (per-request metadata, no session) and the `initialize` handshake of earlier revisions on the same endpoint.
 - 🪶 **Stateless and dependency free.** No session ids, no GET stream, just a `Request` to `Response` handler.
 
+## ⚡ Performance
+
+<!-- bench:mcp.callPublic.requestsPerSecond -->42,025 `tools/call` requests per second on one `Bun.serve` process.
+
+| What                                                    | Measured                                                                                                                                 |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `tools/call`, anonymous / authenticated                 | <!-- bench:mcp.callPublic.requestsPerSecond -->42,025 / <!-- bench:mcp.callAuthenticated.requestsPerSecond -->41,859 requests per second |
+| `tools/list` of public / all tools (20 declared)        | <!-- bench:mcp.listPublic.requestsPerSecond -->37,469 / <!-- bench:mcp.listAuthenticated.requestsPerSecond -->33,672 requests per second |
+| Server CPU per call: kit / hand-written minimal handler | <!-- bench:mcp.callPublic.serverCpuMicrosPerRequest -->29.5 µs / <!-- bench:mcp.floor.serverCpuMicrosPerRequest -->20.9 µs               |
+| p99 at 64 connections                                   | <!-- bench:mcp.callPublic.p99Ms -->3.1 ms                                                                                                |
+| Size (gzip)                                             | <!-- bench:size.sizes.kit-mcp.gzipBytes /1000 -->3.3 KB                                                                                  |
+
+Loopback, no TLS, a tool that echoes its input and an authentication hook that compares a string.
+
+AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux; median of 3 runs on a machine checked for foreign load. Reproduce with `bun run bench` in the repository. Method and limitations: [docs/performance.md](https://github.com/TropicalHubTech/th-kit/blob/main/docs/performance.md).
+
 ## 📦 Install
 
 ```bash

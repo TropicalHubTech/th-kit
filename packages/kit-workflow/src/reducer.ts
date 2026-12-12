@@ -32,6 +32,8 @@ export function applyEvent<Input>(
   workflow: Workflow<Input>,
   previous: WorkflowState<Input> | null,
   event: WorkflowEvent,
+  /** Only `reduceEvents` sets this: it owns every intermediate state, so growing collections can be appended to in place. */
+  ownsState = false,
 ): WorkflowState<Input> {
   if (event.type === "run_started") {
     if (previous) throw new InvariantError("The run was already started.");
@@ -328,8 +330,9 @@ export function applyEvent<Input>(
       const dedupKey = `${event.name}:${event.key}`;
       // A repeated delivery changes nothing (the engine skips it before writing; this covers a racing writer).
       if (state.signalKeys[dedupKey] !== undefined) return next;
-      next.signalKeys = { ...state.signalKeys, [dedupKey]: event.seq };
-      return applySignal(workflow, state, next, event);
+      if (ownsState) state.signalKeys[dedupKey] = event.seq;
+      else next.signalKeys = { ...state.signalKeys, [dedupKey]: event.seq };
+      return applySignal(workflow, state, next, event, ownsState);
     }
 
     default:
@@ -381,6 +384,7 @@ function applySignal<Input>(
   state: WorkflowState<Input>,
   next: WorkflowState<Input>,
   event: Extract<WorkflowEvent, { type: "signal_received" }>,
+  ownsState: boolean,
 ): WorkflowState<Input> {
   const spec = workflow.signals[event.name];
   if (!spec) throw new InvariantError(`The workflow declares no signal "${event.name}".`);
@@ -393,7 +397,8 @@ function applySignal<Input>(
   );
   if (!rule) return next;
   let result = next;
-  for (const effect of rule.effects) result = applyEffect(workflow, result, effect, event);
+  for (const effect of rule.effects)
+    result = applyEffect(workflow, result, effect, event, ownsState);
   return result;
 }
 
@@ -402,15 +407,16 @@ function applyEffect<Input>(
   state: WorkflowState<Input>,
   effect: SignalEffect,
   event: Extract<WorkflowEvent, { type: "signal_received" }>,
+  ownsState: boolean,
 ): WorkflowState<Input> {
-  if ("attach" in effect)
-    return {
-      ...state,
-      context: [
-        ...state.context,
-        { name: event.name, key: event.key, payload: event.payload, seq: event.seq },
-      ],
-    };
+  if ("attach" in effect) {
+    const entry = { name: event.name, key: event.key, payload: event.payload, seq: event.seq };
+    if (ownsState) {
+      state.context.push(entry);
+      return state;
+    }
+    return { ...state, context: [...state.context, entry] };
+  }
   const current = workflow.indexOf(state.currentStage);
   if ("reopen" in effect) {
     const target = workflow.indexOf(effect.reopen);
@@ -471,6 +477,6 @@ export function reduceEvents<Input>(
   events: readonly WorkflowEvent[],
 ): WorkflowState<Input> | null {
   let state: WorkflowState<Input> | null = null;
-  for (const event of events) state = applyEvent(workflow, state, event);
+  for (const event of events) state = applyEvent(workflow, state, event, true);
   return state;
 }

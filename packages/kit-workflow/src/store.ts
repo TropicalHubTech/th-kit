@@ -23,11 +23,11 @@ export interface EventStore {
 
 /** An in-process store: same rules as the Postgres one, single process only. */
 export function createMemoryEventStore(options: { now?: () => Date } = {}): EventStore {
-  const logs = new Map<string, readonly WorkflowEvent[]>();
+  const logs = new Map<string, WorkflowEvent[]>();
   const now = options.now ?? (() => new Date());
   return {
     async load(runId) {
-      return structuredClone([...(logs.get(runId) ?? [])]);
+      return structuredClone(logs.get(runId) ?? []);
     },
     async append(runId, expectedLastSeq, payloads) {
       const current = logs.get(runId) ?? [];
@@ -40,7 +40,9 @@ export function createMemoryEventStore(options: { now?: () => Date } = {}): Even
         seq: expectedLastSeq + index + 1,
         at,
       }));
-      logs.set(runId, [...current, ...created]);
+      // Appended in place: copying the whole log on every append made N appends cost O(N^2). `load` returns copies, so nothing outside sees the array.
+      logs.set(runId, current);
+      current.push(...created);
       return structuredClone(created);
     },
     async listRunIds() {
