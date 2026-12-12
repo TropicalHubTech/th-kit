@@ -10,7 +10,7 @@ import {
 } from "./crypto.ts";
 import { type AuthDeclaration, type RequestLimit, readDeclaration } from "./declaration.ts";
 import { AuthError } from "./errors.ts";
-import { createGate } from "./gate.ts";
+import { createGate, type GatePlace } from "./gate.ts";
 import { networkKeys } from "./network.ts";
 import { type CodePurpose, type MethodsView, normalizeEmail } from "./protocol.ts";
 import type {
@@ -22,9 +22,20 @@ import type {
 } from "./types.ts";
 
 const MINUTE = 60_000;
+const HOUR = 3_600_000;
 const DAY = 86_400_000;
 /** How long one change may hold an account, and how long another waits for it. */
 const LEASE_MS = MINUTE;
+/** Everything counted against an address, for `forgetLimits`. */
+const ADDRESS_ACTIONS: readonly AttemptAction[] = [
+  "sign-in-code",
+  "password-reset-code",
+  "password",
+  "second-step",
+  "code-guess",
+  "password-guess",
+  "code-mail",
+];
 const LEASE_WAIT_MS = 10_000;
 /** How long a browser that signed in stays known for its address. */
 const KNOWN_BROWSER_MS = 180 * DAY;
@@ -131,6 +142,11 @@ export interface Auth {
   signOut(token: string | null | undefined): Promise<void>;
   /** Ends every session of the account (and every sign-in still in flight). Call it when you disable an account. */
   endAllSessions(accountId: string): Promise<number>;
+  /**
+   * For an operator helping someone locked out: stops counting what was asked and guessed against this address. What its
+   * network and site asked stays counted.
+   */
+  forgetLimits(email: string): Promise<void>;
   /** Waits for the deliveries and clean-ups started so far (tests; a process shutting down). */
   settled(): Promise<void>;
 }
@@ -142,7 +158,8 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
   const now = declaration.now ?? (() => new Date());
   const hasher = password?.hasher ?? argon2idHasher;
   const inGate = createGate(hashing);
-  const hashPassword = (plain: string): Promise<string> => inGate(() => hasher.hash(plain), true);
+  const hashPassword = (plain: string): Promise<string> =>
+    inGate(() => hasher.hash(plain), { isPriority: true });
   const codePattern = new RegExp(`^\\d{${codes.digits}}$`);
   const pending = new Set<Promise<void>>();
   const { failedGuesses } = limits;
@@ -150,6 +167,7 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     limits.codeRequests.windowMs,
     limits.passwordAttempts.windowMs,
     failedGuesses.windowMs,
+    // Which sites asked for an address's mail is remembered for a day.
     DAY,
   );
   // One network may spend only a third of an address's budget, so it takes several to shut a new browser out.
@@ -163,7 +181,11 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
   });
   const codeGuessLimit = budgetLimit(failedGuesses.codes, failedGuesses.windowMs);
   const passwordGuessLimit = budgetLimit(failedGuesses.passwords, failedGuesses.windowMs);
-  const codeMailLimit = budgetLimit(limits.codesPerDay, DAY);
+  // One network is already bounded by the code requests' own limit; a site that asked gets only the first two thirds.
+  const codeMailLimit: RequestLimit = {
+    ...budgetLimit(limits.codesPerHour, HOUR),
+    maxPerEmailFromNetwork: limits.codesPerHour,
+  };
   let lastPurgeAt = 0;
   let decoy: Promise<string> | undefined;
 
@@ -253,6 +275,8 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     email: string,
     ip: string,
     proof: { knownBrowser?: string | null | undefined; isSignedIn?: boolean },
+    // How long a site counts as having asked for this address.
+    repeatWindowMs = limit.windowMs,
   ): Promise<AttemptKeys> {
     const at = now();
     const { network, site } = networkKeys(ip, limits.ipv6NetworkPrefix);
@@ -272,6 +296,7 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
         ...quota,
         ...(isOwner ? { maxPerEmail: ownCeiling, maxPerEmailForRepeats: ownCeiling } : {}),
         since: new Date(at.getTime() - windowMs),
+        repeatSince: new Date(at.getTime() - repeatWindowMs),
       },
     );
     if (!isAccepted)
@@ -295,6 +320,7 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       { action, emailKey: bucket, networkKey: key, siteKey: key, at },
       {
         since: new Date(at.getTime() - windowMs),
+        repeatSince: new Date(at.getTime() - windowMs),
         maxPerEmailFromNetwork: max,
         maxPerNetwork: max,
         maxPerSite: max,
@@ -320,7 +346,8 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       input.ip,
       input,
     );
-    await takeAttempt("code-mail", codeMailLimit, email, input.ip, input);
+    // A site that asked that day gets only its share, or two of them would be new again every hour.
+    await takeAttempt("code-mail", codeMailLimit, email, input.ip, input, DAY);
     purgeSoon();
     const account = await accounts.findByEmail(email);
     const recipient = account?.active && isAddressOf(account, email) ? account : null;
@@ -377,10 +404,23 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       at,
     );
     if (!live) throw refused;
-    // Taken before the code is compared and given back when it was right, so only wrong codes use the budget up.
-    const guess = await takeAttempt("code-guess", codeGuessLimit, email, input.ip, input);
-    if (!(await store.registerCodeAttempt(live.id, codes.maxAttempts, at))) throw refused;
+    const attempt = await store.registerCodeAttempt(live.id, codes.maxAttempts, at);
+    if (attempt === null) throw refused;
+    // A code's first try is never held back: knowing an address must not be enough to stop a code just mailed to its owner.
+    // Later tries take from the budget, before the comparison.
+    // A later try the budget refuses reads like a spent code: asking for a new one is the way on, not waiting.
+    const guess =
+      attempt === 1
+        ? null
+        : await takeAttempt("code-guess", codeGuessLimit, email, input.ip, input).catch(
+            (error: unknown) => {
+              if (error instanceof AuthError && error.code === "rate_limited") throw refused;
+              throw error;
+            },
+          );
     if (!safeEqualHex(codeHashOf(purpose, live.id, code), live.codeHash)) throw refused;
+    // Right code: not a failed guess, whatever happens next.
+    if (guess) await store.forgetAttempts(guess);
     if (live.accountId === null) throw refused;
     const account = await accounts.findById(live.accountId);
     // The code proves control of this address: it opens nothing once the address is no longer the account's.
@@ -389,7 +429,6 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     if (account.epoch !== live.accountEpoch) throw refused;
     const spend = async () => {
       if (!(await store.consumeCode(live.id, now()))) throw refused;
-      await store.forgetAttempts(guess);
     };
     return { account, spend };
   }
@@ -502,9 +541,11 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     const account = await accounts.findByEmail(email);
     const given = typeof input.password === "string" ? input.password : "";
     const isOwner = isKnownBrowser(input.knownBrowser, emailKeyOf(email));
-    const guess = await takeAttempt("password-guess", passwordGuessLimit, email, input.ip, input);
     const isEligible = account?.active === true && isAddressOf(account, email);
-    const matches = await checkPassword(email, given, isEligible, isOwner);
+    const place = { isPriority: isOwner, site: keys.siteKey };
+    const { matches, guess } = await checkPassword(email, given, isEligible, place, () =>
+      takeAttempt("password-guess", passwordGuessLimit, email, input.ip, input),
+    );
     if (!account || !matches) throw new AuthError("invalid_credentials");
     await store.forgetAttempts(keys);
     await store.forgetAttempts(guess);
@@ -528,23 +569,28 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     return value;
   }
 
-  /** One hash verification whatever the case: no account, no password, a refused account or a wrong password look alike. */
+  /**
+   * One hash verification whatever the case: no account, no password, a refused account or a wrong password look alike.
+   * `charge` takes the try from the budget only once a place to hash is won, so a refusal for a full queue costs nothing.
+   */
   async function checkPassword(
     email: string,
     given: string,
     isEligible: boolean,
-    isOwner: boolean,
-  ): Promise<boolean> {
-    const stored = await requirePassword().storage.findByEmail(email);
+    place: GatePlace,
+    charge: () => Promise<AttemptKeys>,
+  ): Promise<{ matches: boolean; guess: AttemptKeys }> {
     const isReadable = given.length > 0 && given.length <= MAX_PASSWORD_LENGTH;
     const candidate = isReadable ? given : "-";
-    const usable = isEligible && isReadable ? stored : null;
     // Ready before taking a place: making it takes one too.
     const fallback = await decoyHash();
     return inGate(async () => {
+      const guess = await charge();
+      const stored = await requirePassword().storage.findByEmail(email);
+      const usable = isEligible && isReadable ? stored : null;
       try {
         const matches = await hasher.verify(candidate, usable ?? fallback);
-        return usable !== null && matches;
+        return { matches: usable !== null && matches, guess };
       } catch (error) {
         // A stored value that is not a hash (a marker, another format) must not answer differently from a wrong password.
         // The hasher's own words may quote the stored value: only its kind is reported.
@@ -553,9 +599,9 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
           "password-verify",
         );
         await hasher.verify(candidate, fallback);
-        return false;
+        return { matches: false, guess };
       }
-    }, isOwner);
+    }, place);
   }
 
   /** Writes the new password, ends every session and opens one for this browser. Only while holding the account's lease. */
@@ -624,12 +670,16 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       const keys = await takeAttempt("password", limits.passwordAttempts, email, input.ip, {
         isSignedIn: true,
       });
-      const guess = await takeAttempt("password-guess", passwordGuessLimit, email, input.ip, {
-        isSignedIn: true,
-      });
       const current = typeof input.currentPassword === "string" ? input.currentPassword : "";
-      if (!(await checkPassword(email, current, true, true)))
-        throw new AuthError("invalid_credentials", { field: "currentPassword" });
+      const { matches, guess } = await checkPassword(
+        email,
+        current,
+        true,
+        { isPriority: true },
+        () =>
+          takeAttempt("password-guess", passwordGuessLimit, email, input.ip, { isSignedIn: true }),
+      );
+      if (!matches) throw new AuthError("invalid_credentials", { field: "currentPassword" });
       await store.forgetAttempts(keys);
       await store.forgetAttempts(guess);
       const hash = await hashPassword(next);
@@ -679,6 +729,17 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     },
 
     endAllSessions,
+
+    async forgetLimits(address) {
+      const email = parseEmail(address);
+      const forget = (action: AttemptAction, emailKey: string) =>
+        store.forgetAttempts({ action, emailKey });
+      await Promise.all([
+        ...ADDRESS_ACTIONS.map((action) => forget(action, emailKeyOf(email))),
+        // Second steps of the person's own browser are counted apart.
+        forget("second-step", bucketOf(email, true)),
+      ]);
+    },
 
     async settled() {
       while (pending.size > 0) await Promise.all(pending);

@@ -22,9 +22,12 @@ Login is a declaration: `defineAuth({ secret, store, accounts, methods, deliverC
 - Call `auth.endAllSessions(id)` when an account is disabled, loses access or changes e-mail.
 - Choose the screen text from `error.code`, not from the message.
 - On your own transport, keep `knownBrowser.token` past sign-out and send it back: it is what keeps a crowd of strangers from using up the owner's limit.
+- On `invalid_code`, offer a new code: the first try of a new one is never held back by strangers' guesses.
+- Give your support staff `auth.forgetLimits(email)`, behind your own admin check.
 
 ## Pitfalls
 
+- A browser that never signed in can be kept from getting a code by somebody who asks for the address all day from two places plus a new one every hour (about 26 addresses a day), and a larger crowd can also keep the password budget spent. No setting removes this: it is the price of not mailing an inbox without end.
 - The routes of `createAuthRoutes` sign in after one proof. With a second factor, pass `signInRoutes: false` and write sign-in and reset with `http.route`, `verifyPassword`, your step, `openSession` and `http.signedIn`.
 - `setPassword` cannot create a first password: on `code_required`, call `requestPasswordReset` and `resetPassword`.
 - Store addresses as `normalizeEmail` answers them, or nobody with another form can sign in.

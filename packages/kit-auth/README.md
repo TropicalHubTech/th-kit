@@ -31,7 +31,7 @@ Every signed-in request pays `authenticate`: one session read and your account l
 | `authenticate`, memory store, p50      | <!-- bench:auth.memory.authenticate.p50Micros -->1.2 µs                                                                  |
 | `authenticate`, Postgres 17, p50 / p99 | <!-- bench:auth.postgres.authenticate.p50Micros -->103 µs / <!-- bench:auth.postgres.authenticate.p99Micros -->197 µs    |
 | Code request, Postgres 17, p50         | <!-- bench:auth.postgres.requestCode.p50Micros /1000 -->3.4 ms                                                           |
-| Size, core / `/http` (gzip)            | <!-- bench:size.sizes.kit-auth.gzipBytes /1000 -->8.3 KB / <!-- bench:size.sizes.kit-auth/http.gzipBytes /1000 -->3.0 KB |
+| Size, core / `/http` (gzip)            | <!-- bench:size.sizes.kit-auth.gzipBytes /1000 -->8.6 KB / <!-- bench:size.sizes.kit-auth/http.gzipBytes /1000 -->3.0 KB |
 | Size, browser `/client` (gzip)         | <!-- bench:size.sizes.kit-auth/client.gzipBytes /1000 -->2.1 KB                                                          |
 
 The times above were measured before the security fixes and not measured again since: a code request now takes a second counter for the daily ceiling, so expect it to cost more. The sizes are current. Run it on your machine with `bun run bench:auth`.
@@ -146,7 +146,7 @@ Optional. `Bun.password` with argon2id, at least 10 characters, plus your own `c
 
 A change needs the current password. A **first** password needs a fresh code (`requestPasswordReset`, then `resetPassword`): `setPassword` answers `code_required`, so a stolen session cannot give itself a way back in.
 
-Hashing is deliberately expensive, so each process runs four at once, lets 64 wait for up to five seconds and refuses the rest with `rate_limited`. A browser that signed in before waits in a queue of its own, served first. Change it with `methods.password.hashing: { concurrency, maxWaiting, maxWaitMs }`.
+Hashing is deliberately expensive, so each process runs four at once, lets 64 wait for up to five seconds and refuses the rest with `rate_limited`. A browser that signed in before waits in a queue of its own, served first. Of the other queue, one site (IPv4 address or IPv6 /48) holds at most 4 places, and a password refused for lack of a place takes nothing from the daily budget. A flood from 16 sites or more can still fill it, which delays passwords, never codes. Change it with `methods.password.hashing: { concurrency, maxWaiting, maxPerSite, maxWaitMs }`.
 
 ### A second step of your own
 
@@ -173,11 +173,13 @@ Pass `signInRoutes: false` to `createAuthRoutes`, which leaves out `/auth/code/v
 
 Refused requests are not counted, so a wait always ends. Override with `limits.codeRequests` and `limits.passwordAttempts`. A successful sign-in stops counting that network's tries against the address, and a password reset all of them; the network and the site keep counting every one, successes included.
 
-**Code mail has a ceiling over a day**: one address is sent at most 100 codes in 24 hours, both purposes (`limits.codesPerDay`), so nobody can mail an inbox thousands of times a day. A browser that signed in before has as much again.
+**Code mail has a ceiling over an hour**: one address is sent at most 5 codes in 60 minutes, both purposes (`limits.codesPerHour`), so nobody can mail an inbox more than 120 times a day, and what one burst takes is back within the hour. A browser that signed in before has as much again.
 
-**Failed guesses also have a budget over a day**, per address: 30 wrong codes (across every code asked, both purposes and every network) and 100 wrong passwords, of which one network may spend a third. Change it with `limits.failedGuesses: { windowMs, codes, passwords }`. Boot refuses a budget that gives more than 1 chance in 1,000 of guessing a code within 30 days; with the defaults it is under 1 in 100,000.
+**Failed guesses have a budget over a day**, per address. The first try of each code mailed is outside it, so a code just asked for is always compared, whatever strangers did. Every later try takes from 30 wrong codes (across codes, purposes and networks), and every wrong password from 100; one network may spend a third. A later code try the budget refuses answers `invalid_code`, like a spent code: asking for a new one is the way on. Change it with `limits.failedGuesses: { windowMs, codes, passwords }`. Boot adds the first tries the mail ceiling allows to the budget, and refuses more than 1 chance in 1,000 of guessing a code within 30 days: with the defaults that is 4,500 wrong codes against 8 digits, under 1 in 20,000.
 
-The ceiling per address is what stops somebody from mailing one inbox without end, and on its own it would let many strangers use it up. So every sign-in leaves a signed proof in the browser (the `__Host-auth_known` cookie, 180 days, kept past sign-out, holding no address). A request that carries it, or comes from a signed-in session, is measured against twice the ceiling, which strangers cannot fill. It skips nothing else: the network limits still apply. What is left: a person on a browser that never signed in can be refused while strangers on several networks keep asking for, or guessing at, their address.
+Every sign-in leaves a signed proof in the browser (the `__Host-auth_known` cookie, 180 days, kept past sign-out, holding no address). A request that carries it, or comes from a signed-in session, is measured against twice the ceilings per address, which strangers cannot fill. It skips nothing else: the network limits still apply.
+
+**What is left.** Of the 5 codes an hour, the last is kept for a site (IPv4 address or IPv6 /48) that has not asked for that address in the last 24 hours. So one or two places that keep asking still leave a new browser about one code an hour. Keeping it out entirely takes two places asking all day plus, every hour, one more that had not asked: about 26 addresses a day with the defaults. A larger crowd can also keep the password budget spent, which closes both ways in for that browser until they stop. A browser that signed in before is not affected. An operator can call `auth.forgetLimits(email)`, which frees the address until the requests come back. With 6-digit codes, boot accepts only `codesPerHour: 1` and `failedGuesses.codes` of 9 or less.
 
 ### The visitor's address
 
@@ -191,7 +193,7 @@ Every `POST` needs an `Origin` from `origins`. Errors answer `{ error: { code, m
 
 ### Without the adapter
 
-`defineAuth` returns plain async functions (`requestCode`, `verifyCode`, `signInWithPassword`, `verifyPassword`, `openSession`, `setPassword`, `requestPasswordReset`, `resetPassword`, `authenticate`, `signOut`, `endAllSessions`) that throw `AuthError`. Use them behind any transport, and keep each issued `knownBrowser.token` in the client to send back as `knownBrowser`.
+`defineAuth` returns plain async functions (`requestCode`, `verifyCode`, `signInWithPassword`, `verifyPassword`, `openSession`, `setPassword`, `requestPasswordReset`, `resetPassword`, `authenticate`, `signOut`, `endAllSessions`, `forgetLimits`) that throw `AuthError`. Use them behind any transport, and keep each issued `knownBrowser.token` in the client to send back as `knownBrowser`.
 
 ## 🧪 Testing and fakes
 

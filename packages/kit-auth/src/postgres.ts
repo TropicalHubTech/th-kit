@@ -57,15 +57,16 @@ export function createPostgresAuthStore(sql: SQL): AuthStore {
         // Always the address before the site, so two requests can never wait for each other.
         await lockFor(tx, `email:${attempt.action}:${attempt.emailKey}`);
         await lockFor(tx, `site:${attempt.action}:${attempt.siteKey}`);
+        const earliest = quota.repeatSince < quota.since ? quota.repeatSince : quota.since;
         // A network is inside its site, so these two conditions reach every row the counts need.
         const [row] = (await tx`SELECT
-            count(*) FILTER (WHERE email_key = ${attempt.emailKey} AND NOT forgiven)::int AS by_email,
-            count(*) FILTER (WHERE email_key = ${attempt.emailKey} AND NOT forgiven AND network_key = ${attempt.networkKey})::int AS by_email_from_network,
-            count(*) FILTER (WHERE email_key = ${attempt.emailKey} AND NOT forgiven AND site_key = ${attempt.siteKey})::int AS by_email_from_site,
-            count(*) FILTER (WHERE network_key = ${attempt.networkKey})::int AS by_network,
-            count(*) FILTER (WHERE site_key = ${attempt.siteKey})::int AS by_site
+            count(*) FILTER (WHERE at >= ${quota.since} AND email_key = ${attempt.emailKey} AND NOT forgiven)::int AS by_email,
+            count(*) FILTER (WHERE at >= ${quota.since} AND email_key = ${attempt.emailKey} AND NOT forgiven AND network_key = ${attempt.networkKey})::int AS by_email_from_network,
+            count(*) FILTER (WHERE at >= ${quota.repeatSince} AND email_key = ${attempt.emailKey} AND NOT forgiven AND site_key = ${attempt.siteKey})::int AS by_email_from_site,
+            count(*) FILTER (WHERE at >= ${quota.since} AND network_key = ${attempt.networkKey})::int AS by_network,
+            count(*) FILTER (WHERE at >= ${quota.since} AND site_key = ${attempt.siteKey})::int AS by_site
           FROM kit_auth_attempts
-          WHERE action = ${attempt.action} AND at >= ${quota.since}
+          WHERE action = ${attempt.action} AND at >= ${earliest}
             AND (email_key = ${attempt.emailKey} OR site_key = ${attempt.siteKey})`) as Row[];
         const isAccepted = isWithinQuota(
           {
@@ -116,9 +117,9 @@ export function createPostgresAuthStore(sql: SQL): AuthStore {
         sql,
         (tx) => tx`UPDATE kit_auth_codes SET attempts = attempts + 1
           WHERE id = ${id} AND used_at IS NULL AND expires_at > ${now} AND attempts < ${maxAttempts}
-          RETURNING id`,
+          RETURNING attempts`,
       );
-      return rows.length > 0;
+      return rows[0] ? Number(rows[0].attempts) : null;
     },
     async consumeCode(id, now) {
       const rows = await readCommitted<Row[]>(
