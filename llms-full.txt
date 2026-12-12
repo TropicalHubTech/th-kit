@@ -995,6 +995,10 @@ await engine.start({ runId: "r1", input: { topic: "x" } }); // runs until the fi
 await engine.decide("r1", "review", { decision: "approve", decidedBy: "ana" });
 ```
 
+## Skipping ahead
+
+An agent stage may declare one forward jump: `skip: { to, when: (output, state) => boolean }`. When `when` says so as the stage completes, the run continues at `to` (a later agent or check stage) and the stages in between do not run. The declaration refuses a jump over the gate of an action that would still run, or over work a later gate reviews. The jump is written in the log (`stage_completed.skippedTo`): replay follows the log and never asks `when` again, and a log without it runs every stage in order.
+
 ## Typed requests and decisions
 
 Each gate can declare the **request** (`request: { schema, build }`: what the person sees, validated and stored in `gate_opened`) and the **decision** (`decision: (value, request) => Decision`: a discriminated union validated against the request). The decisions the gate accepts are the keys of `decisions` (`approve`, `edit`, `choose`, `reject`, any name); the log keeps both request and decision. The kit ships three ready-made types, with no domain vocabulary:
@@ -1367,7 +1371,7 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 | `kit-queue/postgres` (server)    | <!-- bench:size.sizes.kit-queue/postgres.gzipBytes -->2,577 B    | <!-- bench:size.sizes.kit-queue/postgres.budgetBytes -->2,800 B    | Postgres repository and driver                                                                                              |
 | `kit-mail` (server)              | <!-- bench:size.sizes.kit-mail.gzipBytes -->7,046 B              | <!-- bench:size.sizes.kit-mail.budgetBytes -->7,100 B              | providers, templates, layout, suppression                                                                                   |
 | `kit-mail/queue` (server)        | <!-- bench:size.sizes.kit-mail/queue.gzipBytes -->2,022 B        | <!-- bench:size.sizes.kit-mail/queue.budgetBytes -->2,200 B        | `Mailer` on top of the queue                                                                                                |
-| `kit-workflow` (server)          | <!-- bench:size.sizes.kit-workflow.gzipBytes -->12,014 B         | <!-- bench:size.sizes.kit-workflow.budgetBytes -->12,050 B         | engine, reducer, declaration, signals, typed requests, agent outputs, in-memory storage (kit-ai and kit-tools are external) |
+| `kit-workflow` (server)          | <!-- bench:size.sizes.kit-workflow.gzipBytes -->12,329 B         | <!-- bench:size.sizes.kit-workflow.budgetBytes -->12,350 B         | engine, reducer, declaration, signals, typed requests, agent outputs, in-memory storage (kit-ai and kit-tools are external) |
 | `kit-workflow/postgres` (server) | <!-- bench:size.sizes.kit-workflow/postgres.gzipBytes -->1,001 B | <!-- bench:size.sizes.kit-workflow/postgres.budgetBytes -->1,200 B | Postgres storage                                                                                                            |
 | `kit-workflow/queue` (server)    | <!-- bench:size.sizes.kit-workflow/queue.gzipBytes -->1,012 B    | <!-- bench:size.sizes.kit-workflow/queue.budgetBytes -->1,030 B    | one job per step on top of the queue                                                                                        |
 

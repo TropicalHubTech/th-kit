@@ -87,7 +87,7 @@ export const budgets: Budget[] = [
     name: "kit-workflow (server)",
     entry: "packages/kit-workflow/dist/index.js",
     target: "bun",
-    maxGzipBytes: 12_050, // +34 B: linear replay (the reducer appends in place to the states it owns)
+    maxGzipBytes: 12_350, // +0.3 KB: the declared forward skip of an agent stage and its declaration checks (12.0 to 12.3 KB)
     external: ["@tropicalhub/kit-ai", "@tropicalhub/kit-tools"],
   },
   {

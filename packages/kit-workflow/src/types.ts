@@ -104,7 +104,8 @@ export type EventPayload =
       reason: string;
       violations: Violation[];
     }
-  | { type: "stage_completed"; stage: string; output: unknown }
+  /** `skippedTo` is the stage the run continued at when the stage declares a `skip` that applied; replay follows it. */
+  | { type: "stage_completed"; stage: string; output: unknown; skippedTo?: string }
   | { type: "action_executed"; stage: string; action: string; result: Record<string, unknown> }
   /** The gate opened and waits; `request` is what the person is asked (typed by the gate's request schema). */
   | { type: "gate_opened"; gate: string; request?: unknown }
@@ -284,6 +285,12 @@ export interface AgentStageSpec<I = any, O = any, Input = any> {
     output: O,
     context: StageContext<Input>,
   ) => Promise<{ output: unknown; action?: { action: string; result: Record<string, unknown> } }>;
+  /**
+   * A forward jump declared in advance: when `when` says so as the stage completes, the run continues at `to` and the stages in
+   * between do not run. `to` is a later agent or check stage, and no action left to run may require a gate that was jumped over.
+   * The answer is written in the log (`stage_completed.skippedTo`), so replay never asks again.
+   */
+  skip?: { to: string; when: (output: O, state: WorkflowState<Input>) => boolean };
   /**
    * Turns the answer into a union, so a stage never has to fake an output: `resolved` (with `output`), `needs_decision` (a typed
    * request, answered through `engine.answer`) or `blocked_external` (what was tried and the exact question). Declare which of the

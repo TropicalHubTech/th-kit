@@ -161,7 +161,10 @@ export function applyEvent<Input>(
       if (declared.kind === "gate" || declared.kind === "terminal")
         throw new InvariantError(`Stage "${event.stage}" is not completed by an execution output.`);
       requireApproval(event.stage);
-      const upcoming = workflow.next(event.stage);
+      const { skippedTo } = event;
+      if (skippedTo !== undefined && (declared.kind !== "agent" || declared.skip?.to !== skippedTo))
+        throw new InvariantError(`Stage "${event.stage}" declares no skip to "${skippedTo}".`);
+      const upcoming = skippedTo ?? workflow.next(event.stage);
       if (!upcoming) throw new InvariantError("There is no next stage.");
       next.outputs = { ...state.outputs, [event.stage]: event.output };
       next.attempts = { ...state.attempts, [event.stage]: 0 };

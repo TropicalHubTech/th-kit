@@ -95,6 +95,35 @@ export function defineWorkflow<Input = unknown>(
           );
         if (!stage.output?.schema)
           fail(`${owner} needs output: { schema }`, "Pass a parse function or { parse }.");
+        if (stage.skip) {
+          const { to, when } = stage.skip;
+          const target = at(to, `${owner} skip`);
+          const kind = stages[target]?.kind;
+          if (
+            typeof when !== "function" ||
+            target <= position + 1 ||
+            !/agent|check/.test(kind ?? "")
+          )
+            fail(
+              `${owner} skips to "${to}"`,
+              "A skip needs `when` and jumps forward, over at least one stage, to an agent or check stage.",
+            );
+          // Positions strictly between the two are the stages that do not run.
+          for (const later of stages.slice(target)) {
+            const needed =
+              later.kind === "action"
+                ? later.requires
+                : later.kind === "gate"
+                  ? later.reviews
+                  : undefined;
+            const index = needed === undefined ? -1 : at(needed, owner);
+            if (index > position && index < target)
+              fail(
+                `${owner} skips "${needed}", which "${later.name}" requires or reviews`,
+                "A skip never passes over the gate of an action left to run, nor over work a gate reviews.",
+              );
+          }
+        }
         if (stage.outcomes?.needsDecision) {
           const asks = stage.outcomes.needsDecision;
           if (!asks.request || typeof asks.decision !== "function")

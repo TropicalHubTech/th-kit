@@ -51,6 +51,10 @@ await engine.start({ runId: "r1", input: { topic: "x" } }); // runs until the fi
 await engine.decide("r1", "review", { decision: "approve", decidedBy: "ana" });
 ```
 
+## Skipping ahead
+
+An agent stage may declare one forward jump: `skip: { to, when: (output, state) => boolean }`. When `when` says so as the stage completes, the run continues at `to` (a later agent or check stage) and the stages in between do not run. The declaration refuses a jump over the gate of an action that would still run, or over work a later gate reviews. The jump is written in the log (`stage_completed.skippedTo`): replay follows the log and never asks `when` again, and a log without it runs every stage in order.
+
 ## Typed requests and decisions
 
 Each gate can declare the **request** (`request: { schema, build }`: what the person sees, validated and stored in `gate_opened`) and the **decision** (`decision: (value, request) => Decision`: a discriminated union validated against the request). The decisions the gate accepts are the keys of `decisions` (`approve`, `edit`, `choose`, `reject`, any name); the log keeps both request and decision. The kit ships three ready-made types, with no domain vocabulary:

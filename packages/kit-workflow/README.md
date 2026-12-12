@@ -40,7 +40,7 @@ A step starts <!-- bench:workflow.wake.wakeP50Ms -->4.9 ms (p50) after the run i
 | Engine overhead per step, in-memory store: check / mixed agent | <!-- bench:workflow.engine.memory.checksStepMicros -->31.4 µs / <!-- bench:workflow.engine.memory.agentsStepMicros -->44.1 µs                                                                              |
 | Same step on the Postgres store                                | <!-- bench:workflow.engine.postgres.checksStepMs -->2.4 ms (mostly the commits)                                                                                                                            |
 | Memory per run paused at a gate (in-memory store)              | <!-- bench:workflow.memory.bytesPerPausedRun -->1,130 bytes                                                                                                                                                |
-| Size, core / `/postgres` / `/queue` (gzip)                     | <!-- bench:size.sizes.kit-workflow.gzipBytes /1000 -->12.0 KB / <!-- bench:size.sizes.kit-workflow/postgres.gzipBytes /1000 -->1.0 KB / <!-- bench:size.sizes.kit-workflow/queue.gzipBytes /1000 -->1.0 KB |
+| Size, core / `/postgres` / `/queue` (gzip)                     | <!-- bench:size.sizes.kit-workflow.gzipBytes /1000 -->12.3 KB / <!-- bench:size.sizes.kit-workflow/postgres.gzipBytes /1000 -->1.0 KB / <!-- bench:size.sizes.kit-workflow/queue.gzipBytes /1000 -->1.0 KB |
 
 The model is a fake that answers instantly: these are the engine's own costs. A run whose worker is killed resumes about one lease later, because the lease has to expire first. Sibling kit packages are not counted in the sizes.
 
@@ -176,6 +176,8 @@ Stages run in the order you declare them. The engine writes only validated event
 | `checkStage`  | A deterministic check with no model. A violation counts as an attempt of the stage.                                                                               |
 | `gateStage`   | A pause for a person. Its `decisions` map a decision name to `to: "continue"`, `goto` (a rework path, going back only) or `discard`.                              |
 | `actionStage` | The one external write. It `requires` a gate, runs at most once per approval and logs its result before completing.                                               |
+
+An agent stage may declare one forward jump, for work the run turns out not to need: `skip: { to: "reply", when: (output, state) => output.isQuick }`. `to` is a later agent or check stage; the stages in between do not run, and `defineWorkflow` refuses a jump over the gate of an action that would still run, or over work a later gate reviews. The answer is written in the log (`stage_completed.skippedTo`), so replay follows the log and never asks `when` again.
 
 The model sees only what the stage's `input.build` returns, validated by `input.schema`. A field outside the schema fails the attempt before the model is called, so a run's other data (other customers, other stages) cannot leak into a prompt.
 

@@ -559,7 +559,18 @@ export function createWorkflowEngine<Input = unknown>(
         });
       }
     }
-    payloads.push({ type: "stage_completed", stage, output });
+    let skip: typeof spec.skip;
+    try {
+      skip = spec.skip?.when(output, current) ? spec.skip : undefined;
+    } catch (error) {
+      return failStage(current, { stage, attempt, kind: "action_error", reason: messageOf(error) });
+    }
+    payloads.push({
+      type: "stage_completed",
+      stage,
+      output,
+      ...(skip ? { skippedTo: skip.to } : {}),
+    });
     return commit(current, state.runId, payloads);
   }
 

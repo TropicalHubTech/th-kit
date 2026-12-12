@@ -448,3 +448,165 @@ describe("the owner of a run", () => {
     ).toThrow(InvariantError);
   });
 });
+
+describe("an agent stage can skip forward, by a jump declared in advance and written in the log", () => {
+  const passthrough = (value: unknown) => value as { isQuick?: boolean };
+  const step = (name: string) =>
+    agentStage({
+      name,
+      system: "Work.",
+      input: { schema: (value) => value, build: () => ({}) },
+      output: { schema: passthrough },
+    });
+  const publish = (requires: string) =>
+    actionStage({
+      name: "publish",
+      requires,
+      perform: async () => ({ action: "publish", result: {} }),
+    });
+  const approveOnly = (name: string, reviews?: string) =>
+    gateStage({
+      name,
+      ...(reviews ? { reviews } : {}),
+      decisions: { approve: { to: "continue" } },
+    });
+  const skipping = (to: string) =>
+    agentStage({
+      name: "triage",
+      system: "Work.",
+      input: { schema: (value) => value, build: () => ({}) },
+      output: { schema: passthrough },
+      skip: { to, when: (output) => output.isQuick === true },
+    });
+  const flow = defineWorkflow({
+    key: "w",
+    stages: [
+      skipping("reply"),
+      step("patch"),
+      approveOnly("patch_gate", "patch"),
+      publish("patch_gate"),
+      step("reply"),
+      approveOnly("reply_gate", "reply"),
+    ],
+  });
+  const engineFor = (isQuick: boolean, workflow = flow) => {
+    const store = createMemoryEventStore();
+    const engine = createWorkflowEngine({
+      workflow,
+      store,
+      provider: createFakeProvider({ respond: () => ({ isQuick }) }),
+    });
+    return { engine, store };
+  };
+  const stagesOf = async (store: ReturnType<typeof createMemoryEventStore>) =>
+    (await store.load("r1")).flatMap((event) =>
+      event.type === "stage_started" ? [event.stage] : [],
+    );
+
+  test("when it says so the stages in between never run, and the gate after the target still waits", async () => {
+    const { engine, store } = engineFor(true);
+    const state = await engine.start({ runId: "r1", input: {} });
+
+    expect(await stagesOf(store)).toEqual(["triage", "reply"]);
+    expect(state.status).toBe("waiting_gate");
+    expect(state.currentStage).toBe("reply_gate");
+    const completed = (await store.load("r1")).find((event) => event.type === "stage_completed");
+    expect(completed).toMatchObject({ stage: "triage", skippedTo: "reply" });
+  });
+
+  test("when it does not, the run goes through every stage as declared", async () => {
+    const { engine, store } = engineFor(false);
+    const state = await engine.start({ runId: "r1", input: {} });
+
+    expect(state.currentStage).toBe("patch_gate");
+    const completed = (await store.load("r1")).find((event) => event.type === "stage_completed");
+    expect(completed).not.toHaveProperty("skippedTo");
+  });
+
+  test("replay follows the log, never the condition of the deployed code", async () => {
+    const { engine, store } = engineFor(false);
+    await engine.start({ runId: "r1", input: {} });
+    const rewritten = defineWorkflow({
+      key: "w",
+      stages: [
+        agentStage({
+          name: "triage",
+          system: "Work.",
+          input: { schema: (value) => value, build: () => ({}) },
+          output: { schema: passthrough },
+          skip: { to: "reply", when: () => true },
+        }),
+        ...flow.stages.slice(1, -1),
+      ],
+    });
+    const later = createWorkflowEngine({
+      workflow: rewritten,
+      store,
+      provider: createFakeProvider({ respond: () => ({}) }),
+    });
+
+    expect((await later.getView("r1")).state.currentStage).toBe("patch_gate");
+  });
+
+  test("a logged jump the workflow does not declare is refused", async () => {
+    const { engine, store } = engineFor(true);
+    await engine.start({ runId: "r1", input: {} });
+    const [started, running, , completed] = await store.load("r1");
+    let state = applyEvent(flow, null, started!);
+    state = applyEvent(flow, state, running!);
+
+    for (const forged of [
+      { ...completed!, seq: 3, skippedTo: "publish" },
+      { ...completed!, seq: 3, skippedTo: "reply_gate" },
+    ])
+      expect(() => applyEvent(flow, state, forged as never)).toThrow(InvariantError);
+  });
+
+  test("a condition that throws fails the attempt instead of picking a path", async () => {
+    const broken = defineWorkflow({
+      key: "w",
+      stages: [
+        agentStage({
+          name: "triage",
+          system: "Work.",
+          input: { schema: (value) => value, build: () => ({}) },
+          output: { schema: passthrough },
+          skip: {
+            to: "reply",
+            when: () => {
+              throw new Error("no rules");
+            },
+          },
+        }),
+        step("patch"),
+        step("reply"),
+      ],
+    });
+    const { engine } = engineFor(true, broken);
+    const state = await engine.start({ runId: "r1", input: {} });
+
+    expect(state.status).toBe("needs_intervention");
+    expect(state.currentStage).toBe("triage");
+    expect(state.intervention?.reason).toContain("no rules");
+  });
+
+  test("the declaration refuses a jump backwards, to a gate or action, or over a gate still needed", () => {
+    const declare = (to: string, stages = flow.stages.slice(1, -1)) =>
+      defineWorkflow({ key: "w", stages: [skipping(to), ...stages] });
+    for (const to of ["triage", "patch", "patch_gate", "publish", "reply_gate", "done", "missing"])
+      expect(() => declare(to)).toThrow(WorkflowDeclarationError);
+    // The action after the target would run behind a gate the jump passed over.
+    expect(() =>
+      declare("reply", [
+        step("patch"),
+        approveOnly("patch_gate", "patch"),
+        step("reply"),
+        publish("patch_gate"),
+      ]),
+    ).toThrow(/gate/);
+    // A gate after the target cannot review work that was never produced.
+    expect(() =>
+      declare("reply", [step("patch"), step("reply"), approveOnly("reply_gate", "patch")]),
+    ).toThrow(/review/);
+  });
+});
