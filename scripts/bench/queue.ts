@@ -4,7 +4,7 @@ import { $ } from "bun";
 import { writeFileSync } from "node:fs";
 import { enqueueJob, fromBunSql } from "../../packages/kit-queue/src/postgres.ts";
 import { defineJob } from "../../packages/kit-queue/src/index.ts";
-import { cleanRun, describeMachine, mergeBenchResults, qualityLog } from "./lib.ts";
+import { cleanRun, describeMachine, mergeBenchResults, ownContainer, qualityLog } from "./lib.ts";
 
 const root = new URL("../..", import.meta.url).pathname;
 const REPEATS = Number(Bun.env.BENCH_REPEATS ?? 3);
@@ -15,7 +15,9 @@ const SECONDS = Number(Bun.env.BENCH_SECONDS ?? 8);
 const WORKER_COUNTS = [1, 4, 16];
 
 const name = `th-kit-bench-pg-${process.pid}`;
-await $`docker run -d --rm --name ${name} -e POSTGRES_PASSWORD=bench -p 127.0.0.1::5432 postgres:17-alpine postgres -c max_connections=500`.quiet();
+ownContainer(
+  await $`docker run -d --rm --name ${name} -e POSTGRES_PASSWORD=bench -p 127.0.0.1::5432 postgres:17-alpine postgres -c max_connections=500`.text(),
+);
 const children: Array<ReturnType<typeof Bun.spawn>> = [];
 
 async function main() {
