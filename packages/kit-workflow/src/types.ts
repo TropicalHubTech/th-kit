@@ -129,7 +129,8 @@ export type EventPayload =
     }
   /** The gate opened and waits; `request` is what the person is asked (typed by the gate's request schema). */
   | { type: "gate_opened"; gate: string; request?: unknown }
-  | { type: "gate_decided"; gate: string; decision: Decision }
+  /** `endsRun` marks an approval at the last gate, which finishes the run. Logs of 0.1.0 have none: see `isReopenable`. */
+  | { type: "gate_decided"; gate: string; decision: Decision; endsRun?: boolean }
   /** The gate did not open: its request is not recommended by whoever built it, so the run took the declared alternative. */
   | { type: "gate_bypassed"; gate: string; request: unknown; reason: string }
   /** An agent stage asked a typed question (`needs_decision`) and the run waits for the answer. */
@@ -222,6 +223,8 @@ export interface WorkflowState<Input = unknown> {
   owner: string | null;
   currentStage: string;
   status: RunStatus;
+  /** Only on a `done` run that 0.1.0 approved at its last gate: signals still send it back, as they did there. */
+  isReopenable?: boolean | undefined;
   /** The output of every completed stage still standing (a rework clears the ones it sends back over). */
   outputs: Record<string, unknown>;
   /** Attempts made on each stage since it last completed or was resumed. */

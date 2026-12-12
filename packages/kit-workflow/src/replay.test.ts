@@ -4,10 +4,12 @@ import { describe, expect, test } from "bun:test";
 import {
   actionStage,
   agentStage,
+  checkStage,
   choiceDecisionSpec,
   defineWorkflow,
   gateStage,
   reduceEvents,
+  type SignalRule,
   type WorkflowEvent,
 } from "./index.ts";
 
@@ -206,6 +208,85 @@ describe("a log written by an earlier release replays to the same state", () => 
       // Every field the release had; what was added since is derived and has no counterpart.
       expect(Object.fromEntries(Object.keys(released).map((key) => [key, replayed[key]]))).toEqual(
         released,
+      );
+    });
+});
+
+// 0.1.0 left a run whose last stage is a gate `running` past it, where signals still sent it back. Recorded with that release:
+// one event per line, then the state it computed after it, as `status stage approvals attachments`.
+const endedAtTheGate = String.raw`
+{"type":"run_started","workflow":"last_gate","input":{}}|running draft - 0
+{"type":"stage_started","stage":"draft","attempt":1}|running draft - 0
+{"type":"stage_completed","stage":"draft","output":{"passed":true}}|running review - 0
+{"type":"gate_opened","gate":"review"}|waiting_gate review - 0
+{"type":"gate_decided","gate":"review","decision":{"decision":"approve","decidedBy":"ana"}}|running done review 0
+{"type":"owner_changed","from":null,"to":"bo","by":"ana"}|running done review 0`;
+const signal = (key: string) =>
+  `{"type":"signal_received","name":"changed","key":"${key}","payload":{},"isGuarded":true}`;
+const reworked = String.raw`
+${signal("k1")}|running draft - 0
+{"type":"stage_started","stage":"draft","attempt":1}|running draft - 0
+{"type":"stage_completed","stage":"draft","output":{"passed":true}}|running review - 0
+{"type":"gate_opened","gate":"review"}|waiting_gate review - 0
+{"type":"gate_decided","gate":"review","decision":{"decision":"approve","decidedBy":"ana"}}|running done review 0
+${signal("k2")}|running draft - 0`;
+
+const lastGateLogs: Array<{ name: string; rule: SignalRule; after: string }> = [
+  { name: "a reopen", rule: { effects: [{ reopen: "draft" }] }, after: reworked },
+  {
+    name: "a rule for a running run",
+    rule: { when: { statuses: ["running"], stages: ["done"] }, effects: [{ reopen: "draft" }] },
+    after: reworked,
+  },
+  {
+    name: "an invalidate",
+    rule: { effects: [{ invalidate: "review" }] },
+    after: String.raw`
+${signal("k1")}|running review - 0
+{"type":"gate_opened","gate":"review"}|waiting_gate review - 0
+{"type":"gate_decided","gate":"review","decision":{"decision":"approve","decidedBy":"ana"}}|running done review 0
+${signal("k2")}|running review - 0`,
+  },
+  {
+    name: "an attachment",
+    rule: { effects: [{ attach: true }] },
+    after: `\n${signal("k1")}|running done review 1`,
+  },
+];
+
+describe("a 0.1.0 log of a run that ended at its last gate", () => {
+  for (const { name, rule, after } of lastGateLogs)
+    test(`keeps every prefix through ${name}`, () => {
+      const lastGate = defineWorkflow({
+        key: "last_gate",
+        stages: [
+          checkStage({ name: "draft", check: () => [] }),
+          gateStage({
+            name: "review",
+            reviews: "draft",
+            decisions: { approve: { to: "continue" } },
+          }),
+        ],
+        signals: { changed: { payload: (value) => value, rules: [rule] } },
+      });
+      const lines = `${endedAtTheGate}${after}`
+        .trim()
+        .split("\n")
+        .map((line) => line.split("|") as [string, string]);
+      const events = lines.map(([event], index): WorkflowEvent => ({
+        ...JSON.parse(event),
+        runId: "r",
+        seq: index + 1,
+        at: "2026-01-01T00:00:00.000Z",
+      }));
+      const replayed = events.map((_, index) => {
+        const state = reduceEvents(lastGate, events.slice(0, index + 1))!;
+        const approvals = Object.keys(state.approvals).join(",") || "-";
+        return `${state.status} ${state.currentStage} ${approvals} ${state.context.length}`;
+      });
+      // The one difference: past its last gate the run now reads as done.
+      expect(replayed).toEqual(
+        lines.map(([, released]) => released.replace("running done", "done done")),
       );
     });
 });

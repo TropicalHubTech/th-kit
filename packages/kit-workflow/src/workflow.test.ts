@@ -1171,3 +1171,39 @@ test("a workflow that ends in a gate is done when the gate approves", async () =
   expect(state.status).toBe("done");
   expect((await engine.getView("r1")).state.status).toBe("done");
 });
+
+test("an approval that ends the run is final, one logged by 0.1.0 still lets a signal back", async () => {
+  const workflow = defineWorkflow({
+    key: "w",
+    stages: [agent, gate],
+    signals: {
+      changed: { payload: (value) => value, rules: [{ effects: [{ reopen: "write" }] }] },
+    },
+  });
+  const store = createMemoryEventStore();
+  const engine = createWorkflowEngine({
+    workflow,
+    store,
+    provider: createFakeProvider({ respond: () => ({}) }),
+  });
+  const approval = { decision: "approve", decidedBy: "ana" } as const;
+  const changed = (key: string) => ({ name: "changed", key, payload: {} });
+
+  await engine.start({ runId: "new", input: {} });
+  await engine.decide("new", "review", approval);
+  expect((await engine.signal("new", changed("k1"))).state.status).toBe("done");
+
+  // What 0.1.0 wrote, and then stopped at: the approval without `endsRun`.
+  const open = await engine.start({ runId: "old", input: {} });
+  await store.append("old", open.lastSeq, [
+    { type: "gate_decided", gate: "review", decision: approval },
+  ]);
+  expect((await engine.advance("old")).status).toBe("done");
+  expect((await engine.signal("old", changed("k1"))).state).toMatchObject({
+    status: "waiting_gate",
+    currentStage: "review",
+  });
+  // Approved again, by this release: now it is over.
+  await engine.decide("old", "review", approval);
+  expect((await engine.signal("old", changed("k2"))).state.status).toBe("done");
+});

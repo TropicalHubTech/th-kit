@@ -33,6 +33,7 @@ import {
 import { actionIdempotencyKey, appliesHeldRewind, applyEvent, reduceEvents } from "./reducer.ts";
 import { appendValidated } from "./store.ts";
 import {
+  DONE,
   parseWith,
   type EngineDeps,
   type BlockedExternal,
@@ -1063,7 +1064,10 @@ export function createWorkflowEngine<Input = unknown>(
                 violations,
               );
           }
-          const payloads: EventPayload[] = [{ type: "gate_decided", gate, decision }];
+          const endsRun = "to" in transition && workflow.next(gate) === DONE;
+          const payloads: EventPayload[] = [
+            { type: "gate_decided", gate, decision, ...(endsRun && { endsRun }) },
+          ];
           if ("goto" in transition) {
             // The rework limit goes in the same write: no other writer can see the run going on past it.
             const decided = applyEvent(workflow, state, {

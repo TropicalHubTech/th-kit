@@ -354,7 +354,10 @@ export function applyEvent<Input>(
         };
         next.approved =
           approved === undefined ? state.approved : { ...state.approved, [event.gate]: approved };
-        return enter(workflow, next, workflow.next(event.gate) as string);
+        const entered = enter(workflow, next, workflow.next(event.gate) as string);
+        // 0.1.0 left a run past its last gate `running`, where signals sent it back: its logs, without `endsRun`, keep that.
+        if (entered.status === "done" && !event.endsRun) entered.isReopenable = true;
+        return entered;
       }
       const text =
         "goto" in transition && transition.feedback === "comment"
@@ -500,11 +503,12 @@ function applySignal<Input>(
   const spec = workflow.signals[event.name];
   if (!spec) throw new InvariantError(`The workflow declares no signal "${event.name}".`);
   const over: RunStatus[] = ["done", "discarded"];
-  if (over.includes(state.status)) return next;
+  const status = state.isReopenable ? "running" : state.status;
+  if (over.includes(status)) return next;
   const rule = spec.rules.find(
     (candidate) =>
       (!candidate.when?.stages || candidate.when.stages.includes(state.currentStage)) &&
-      (!candidate.when?.statuses || candidate.when.statuses.includes(state.status)),
+      (!candidate.when?.statuses || candidate.when.statuses.includes(status)),
   );
   if (!rule) return next;
   let result = next;
@@ -647,9 +651,10 @@ function rewind<Input>(
     lastViolations: [],
     currentStage: names[0] as string,
     status:
-      state.status === "waiting_gate" || state.status === "waiting_decision"
-        ? "running"
-        : state.status,
+      state.status === "paused_budget" || state.status === "needs_intervention"
+        ? state.status
+        : "running",
+    isReopenable: undefined,
     pendingGate: null,
     pendingDecision: state.status === "waiting_decision" ? null : state.pendingDecision,
     // Whoever was running what was left behind stops: `lastSeq` is the event that sent the run back.
