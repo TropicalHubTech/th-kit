@@ -236,6 +236,36 @@ describe("workflow on kit-queue: one job per step", () => {
     await worker.stop();
   });
 
+  test("a resume that read the run as running and wrote after its step paused it still queues a step", async () => {
+    const { engine, store, driver, drain, worker } = build();
+    // The step in flight pauses the run between the queue reading it and the engine writing the resume.
+    const queue = createWorkflowQueue({
+      engine: {
+        ...engine,
+        resume: async (runId, input) => {
+          const log = await store.load(runId);
+          await store.append(runId, log.length, [
+            { type: "intervention_requested", stage: "analyze", reason: "The step failed." },
+          ]);
+          return engine.resume(runId, input);
+        },
+      },
+      store: driver.store,
+    });
+    await queue.start({ runId: "p9", input: { topic: "t" } });
+    const [finishing] = await driver.store.claim({
+      queue: "workflow",
+      workerId: "slow",
+      kinds: [queue.stepJob.kind],
+      limit: 1,
+    });
+    await queue.resume("p9", { by: "ops" });
+    await driver.store.complete(finishing?.id as string, "slow", { clearPayload: false });
+    await drain();
+    expect((await engine.getView("p9")).state.currentStage).toBe("legal");
+    await worker.stop();
+  });
+
   test("an action without automatic retry is not repeated by the job retry after its result could not be written", async () => {
     const clock = createFakeClock();
     const inner = createMemoryEventStore();

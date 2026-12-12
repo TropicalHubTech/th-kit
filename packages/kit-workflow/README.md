@@ -40,7 +40,7 @@ A step starts <!-- bench:workflow.wake.wakeP50Ms -->4.9 ms (p50) after the run i
 | Engine overhead per step, in-memory store: check / mixed agent | <!-- bench:workflow.engine.memory.checksStepMicros -->31.4 µs / <!-- bench:workflow.engine.memory.agentsStepMicros -->44.1 µs                                                                              |
 | Same step on the Postgres store                                | <!-- bench:workflow.engine.postgres.checksStepMs -->2.4 ms (mostly the commits)                                                                                                                            |
 | Memory per run paused at a gate (in-memory store)              | <!-- bench:workflow.memory.bytesPerPausedRun -->1,130 bytes                                                                                                                                                |
-| Size, core / `/postgres` / `/queue` (gzip)                     | <!-- bench:size.sizes.kit-workflow.gzipBytes /1000 -->14.1 KB / <!-- bench:size.sizes.kit-workflow/postgres.gzipBytes /1000 -->1.0 KB / <!-- bench:size.sizes.kit-workflow/queue.gzipBytes /1000 -->1.0 KB |
+| Size, core / `/postgres` / `/queue` (gzip)                     | <!-- bench:size.sizes.kit-workflow.gzipBytes /1000 -->14.3 KB / <!-- bench:size.sizes.kit-workflow/postgres.gzipBytes /1000 -->1.0 KB / <!-- bench:size.sizes.kit-workflow/queue.gzipBytes /1000 -->1.0 KB |
 
 The model is a fake that answers instantly: these are the engine's own costs. A run whose worker is killed resumes about one lease later, because the lease has to expire first. Sibling kit packages are not counted in the sizes.
 
@@ -339,7 +339,7 @@ const { state, duplicate } = await engine.signal("r1", {
 | `{ reopen: "stage" }`    | Goes back to an earlier agent or check stage, clears the outputs from there and revokes the gates in between.    |
 | `{ invalidate: "gate" }` | Revokes that gate's approval; the run returns to the gate and needs a fresh decision.                            |
 
-A signal never advances the run, never skips a stage and never goes back over an action that ran (it stays in the log). While an action may have run without a logged result, a `reopen` or `invalidate` is held: it applies on its own only if no attempt can have run (`perform` was never called, or threw `ActionNotPerformedError`), and is dropped if the result is logged. Otherwise the run stops in `needs_intervention` (cause `signal_held`) and a person decides: `engine.resume(runId, { by, heldSignal: { choice: "apply", seq: state.heldRewind.seq } })` goes back (the action did not run), `choice: "dismiss"` runs it with the same idempotency key. An answer about a signal that is no longer the latest one held is refused (`HeldSignalError`). `state.heldRewind.signals` lists what is waiting. The same answer by the same person, repeated while the run is running, is accepted and writes nothing, so a `resume` whose step was never enqueued can simply be called again. After `done` or `discarded` a signal is only recorded. A `reopen` during a model call keeps that call's cost and drops its answer.
+A signal never advances the run, never skips a stage and never goes back over an action that ran (it stays in the log). While an action may have run without a logged result, a `reopen` or `invalidate` is held: it applies on its own only if no attempt can have run (`perform` was never called, or threw `ActionNotPerformedError`), and is dropped if the result is logged. Otherwise the run stops in `needs_intervention` (cause `signal_held`) and a person decides: `engine.resume(runId, { by, heldSignal: { choice: "apply", seq: state.heldRewind.seq } })` goes back (the action did not run), `choice: "dismiss"` runs it with the same idempotency key. An answer about a signal that is no longer the latest one held is refused (`HeldSignalError`). `state.heldRewind.signals` lists what is waiting. The same answer by the same person, repeated while the run is running, returns the state, writes nothing and drives nothing, so a double click starts no second call and a `resume` whose step was never enqueued can simply be called again. After `done` or `discarded` a signal is only recorded. A `reopen` during a model call keeps that call's cost and drops its answer.
 
 Some signals are not events: your own code restates something it read (a refusal, a status) and may send it again under a new `key`. Declare those with `collapseHeldCopies: true`:
 
@@ -410,7 +410,15 @@ Step jobs default to `attempts: 1`, because a step may pay for a model call and 
 
 ## 🔁 Concurrent writers and delivery
 
-People and webhooks write to a run while its steps execute. Nothing that already happened is lost to that: model calls and external effects are written again after a conflict, marked `isLate` when the run had moved on. An external effect is **at least once** (a crash can happen between the write and the log), so `perform` receives `context.idempotencyKey`, the same for every attempt of one approved execution. Decide gates with `engine.decide(runId, gate, decision, { requestSeq: state.pendingGate.seq })` so a stale screen never approves a reopened gate.
+People and webhooks write to a run while its steps execute. Nothing that already happened is lost to that: model calls and external effects are written again after a conflict, marked `isLate` when somebody else had taken the run. An external effect is **at least once** (a crash can happen between the write and the log), so `perform` receives `context.idempotencyKey`, the same for every attempt of one approved execution. Decide gates with `engine.decide(runId, gate, decision, { requestSeq: state.pendingGate.seq })` so a stale screen never approves a reopened gate.
+
+### One driver per run
+
+Every event that hands a run to somebody else (a new attempt, a decision, an answer, a resume, a pause, a way back) moves `state.driveSeq`. An executor whose own write is no longer that one logs only what already happened (model calls, effects, as `isLate`), starts no new call and stops.
+
+- **Across processes, only the queue drives.** With `autoAdvance: false` and the queue adapter, `decide`, `answer`, `resume` and `deliverSignal` record and enqueue, one job per run. Calling `engine.signal` yourself under a queue records only: follow it with `queue.kick(runId)`. `advance`, `step` and `executeAction` run in the calling process, outside the queue: keep them for recovery and tooling.
+- **`autoAdvance` (the default) is for a single process.** The caller drives from its own write. A signal drives only when it sent the run back; any other one records and returns. Recover an interrupted run with `advance`, or `resume` without `heldSignal`.
+- **Engines that share a log without a queue are not coordinated.** A signal that sends a run back hands it to its sender, so a sender built with `autoAdvance: false` leaves it `running` until somebody calls `advance`. Taking over (`advance`, `step`, `executeAction`, or `resume` of a `running` run) may run beside the call a live executor already has in flight: nothing tells it apart from a dead one.
 
 ## 🧪 Testing
 
@@ -434,7 +442,7 @@ runWorkflowConformance("my store", async () => ({ store: createMemoryEventStore(
 | Fixed order           | No model chooses, skips or reorders a stage. The only way back is a declared `goto` (gates) or `reopen` / `invalidate` (signals).       |
 | Action after approval | The reducer refuses an action without its gate's approval (`ApprovalRequiredError`), and the executor rereads the log and checks again. |
 | Action is not redone  | A logged result is reused; a concurrent writer never drops it. Retries after a crash carry the same idempotency key.                    |
-| One executor per run  | On the queue, a run's steps are serialized across every worker.                                                                         |
+| One driver per run    | On the queue, one job per run at a time; a superseded executor (`state.driveSeq` moved) starts no call and writes only what happened.   |
 | Isolated input        | The model gets only the parsed output of the stage's `input.build`.                                                                     |
 | Free pause            | A gate holds no process, job or timer. Any process resumes from the log.                                                                |
 | Bounded cost          | Integer micro-dollars, checked before every call; an over-limit run stops in `paused_budget`.                                           |

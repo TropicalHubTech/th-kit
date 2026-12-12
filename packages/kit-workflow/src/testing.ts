@@ -1256,9 +1256,13 @@ export function runWorkflowConformance(
                 (event) => "gate" in event && event.gate === "release",
               ),
             ).toEqual([]);
-            expect(woke.currentStage).toBe(ends === "perform succeeds" ? "release" : "publish");
+            // Even an effect that happened is only logged (late): the newer attempt completes the stage.
+            expect(woke.currentStage).toBe("publish");
+            if (ends === "perform succeeds")
+              expect(await of("action_executed", "publish")).toMatchObject([{ isLate: true }]);
             newer.release();
             expect(await taken).toMatchObject({ status: "waiting_gate", currentStage: "release" });
+            expect(await of("stage_completed", "publish")).toHaveLength(1);
           });
       });
 
@@ -1276,6 +1280,78 @@ export function runWorkflowConformance(
           expect(first.requests("draft")).toHaveLength(1);
           expect(await of("model_called", "draft")).toHaveLength(1);
         }));
+
+      test("a signal that sends the run back hands it to its sender: the superseded executor writes only what happened", () =>
+        race(async (context) => {
+          const { first, peer, before, runId, of } = context;
+          before(writes("model_called", "draft"), () =>
+            peer.engine.signal(runId, { name: "redraft", key: "k1", payload: { text: "again" } }),
+          );
+          const state = await start(first, runId);
+          expect(state).toMatchObject({ status: "waiting_gate", currentStage: "legal" });
+          expect(await of("model_called", "draft")).toMatchObject([{}, { isLate: true }]);
+          expect(await of("stage_completed", "draft")).toHaveLength(1);
+        }));
+
+      test("an answer about a held signal sent again while the first one runs drives nothing", () =>
+        race(async (context) => {
+          const { first, other, peer, runId } = context;
+          await atReview(first, runId);
+          first.effects.onPublish = async () => {
+            first.effects.onPublish = () => {};
+            await signal(context, "revoke");
+            throw new Error("the send got no answer");
+          };
+          await first.engine.decide(runId, "review", approve);
+          const { state: held } = await other.engine.getView(runId);
+          const answer = {
+            by: "ops",
+            heldSignal: { choice: "dismiss" as const, seq: held.heldRewind?.seq as number },
+          };
+          const slow = pause();
+          let calls = 0;
+          first.effects.onPublish = async () => {
+            if (++calls === 1) await slow.wait();
+          };
+          const resumed = first.engine.resume(runId, answer);
+          await slow.reached;
+          expect(await peer.engine.resume(runId, answer)).toMatchObject({
+            status: "running",
+            currentStage: "publish",
+          });
+          expect(calls).toBe(1);
+          slow.release();
+          expect((await resumed).currentStage).toBe("release");
+        }));
+
+      test("an executor left behind by an applied held signal writes nothing after it", () =>
+        race(
+          async (context) => {
+            const { first, other, runId } = context;
+            await atReview(first, runId);
+            const slow = pause();
+            let calls = 0;
+            first.effects.onPublish = async () => {
+              calls++;
+              await signal(context, "redraft");
+              await slow.wait();
+              throw new ActionNotPerformedError("the connection was refused");
+            };
+            const stale = first.engine.decide(runId, "review", approve);
+            await slow.reached;
+            const seq = (await other.engine.step(runId)).heldRewind?.seq as number;
+            await other.engine.resume(runId, {
+              by: "ops",
+              heldSignal: { choice: "apply", seq },
+            });
+            const length = (await first.store.load(runId)).length;
+            slow.release();
+            expect(await stale).toMatchObject({ status: "running", currentStage: "draft" });
+            expect(await first.store.load(runId)).toHaveLength(length);
+            expect(calls).toBe(1);
+          },
+          { autoRetry: false },
+        ));
 
       test("an attempt the run was resumed past does not perform again: whoever resumed runs it", () =>
         race(
@@ -1383,7 +1459,13 @@ export function runWorkflowConformance(
             { text: "New draft" },
           );
           before(writes("model_called", "draft"), () => signal(context, "redraft"));
-          const state = await start(first, runId);
+          // The signal sent the run back: the executor it superseded logs its call and stops.
+          expect(await start(first, runId)).toMatchObject({
+            status: "running",
+            currentStage: "draft",
+          });
+          expect(first.requests("draft")).toHaveLength(1);
+          const state = await first.engine.advance(runId);
           expect(first.requests("draft").map((request) => request.input.context)).toEqual([
             undefined,
             [{ text: "one more thing" }],

@@ -165,10 +165,11 @@ export function createWorkflowQueue(options: WorkflowQueueOptions): WorkflowQueu
       }
     },
     resume: async (runId, input) => {
-      // Resuming a paused run queues its step even if the job that paused it is still finishing.
-      const fresh = (await engine.getView(runId)).state.status === "running";
+      const { lastSeq } = (await engine.getView(runId)).state;
       const state = await engine.resume(runId, input);
-      await kick(runId, { fresh });
+      // Nothing written: the run was already running, so this is the recovery kick. A resume that wrote queues its step even if
+      // the job that paused the run is still finishing.
+      await kick(runId, { fresh: state.lastSeq === lastSeq });
       return state;
     },
     deliverSignal: (runId, signal) =>

@@ -1,8 +1,10 @@
 import {
+  AiProviderError,
   defaultPricing,
   estimateLoopCostMicros,
   extractJsonObject,
   runToolLoop,
+  type AiProvider,
   type CompletionRequest,
   type LoopCall,
 } from "@tropicalhub/kit-ai";
@@ -155,20 +157,17 @@ const CONFLICT_ATTEMPTS = 50;
 interface Attempt {
   stage: string;
   attempt: number;
-  startSeq: number;
 }
 
-/** False once the run paused, moved away, reopened the stage or started a newer attempt of it: the outcome no longer counts. */
-const isLive = (state: WorkflowState<any>, running: Attempt): boolean =>
-  state.status === "running" &&
-  state.currentStage === running.stage &&
-  state.stageStartSeq === running.startSeq &&
-  state.attempts[running.stage] === running.attempt;
+/** An executor driving a run, known by the drive epoch (`state.driveSeq`) of its own last write. */
+interface Driver {
+  runId: string;
+  epoch: number;
+}
 
-/** A later `stage_started`, or a `resume` past the attempt (it restarts the count), is someone else's: they drive from there. */
-const wasReplaced = (state: WorkflowState<any>, mine: Attempt): boolean =>
-  state.stageStartSeq !== mine.startSeq ||
-  (state.currentStage === mine.stage && state.attempts[mine.stage] === 0);
+/** False once the log handed the run to somebody else: this executor then writes only what already happened, and stops. */
+const drives = (state: WorkflowState<any>, driver: Driver): boolean =>
+  state.driveSeq === driver.epoch;
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -365,13 +364,19 @@ export function createWorkflowEngine<Input = unknown>(
     attempt: number,
   ): StageContext<Input> => ({ state, stage, attempt, context: state.context });
 
-  /** Appends before anything happened in the world: null means the log moved, so the step must be looked at again. */
+  /**
+   * Appends before anything happened in the world, on the state the executor drives from: null means the log moved, so the step
+   * must be looked at again.
+   */
   async function commitBeforeEffect(
+    driver: Driver,
     state: WorkflowState<Input>,
     payloads: EventPayload[],
   ): Promise<WorkflowState<Input> | null> {
     try {
-      return await commit(state, state.runId, payloads);
+      const written = await commit(state, state.runId, payloads);
+      driver.epoch = written.driveSeq;
+      return written;
     } catch (error) {
       if (error instanceof ConcurrencyError) return null;
       throw error;
@@ -379,19 +384,24 @@ export function createWorkflowEngine<Input = unknown>(
   }
 
   /**
-   * Appends what followed something that already happened (a model call, an external effect). Another writer never makes it
-   * lost: on a conflict the log is read again and `next` says what still holds on the newer state.
+   * The one guard of a write that follows an await (a model call, an external effect). Another writer never makes it lost: on a
+   * conflict the log is read again and `next` says what still holds. `isDriving` is false once somebody else drives the run:
+   * then only facts (money spent, an effect done) belong in the log, marked late.
    */
   async function record(
+    driver: Driver,
     state: WorkflowState<Input>,
-    next: (fresh: WorkflowState<Input>) => EventPayload[],
+    next: (fresh: WorkflowState<Input>, isDriving: boolean) => EventPayload[],
   ): Promise<WorkflowState<Input>> {
     let fresh = state;
     for (let attempt = 1; ; attempt++) {
-      const payloads = next(fresh);
+      const isDriving = drives(fresh, driver);
+      const payloads = next(fresh, isDriving);
       if (payloads.length === 0) return fresh;
       try {
-        return await commit(fresh, fresh.runId, payloads);
+        const written = await commit(fresh, fresh.runId, payloads);
+        if (isDriving) driver.epoch = written.driveSeq;
+        return written;
       } catch (error) {
         if (!(error instanceof ConcurrencyError) || attempt >= CONFLICT_ATTEMPTS) throw error;
         fresh = await load(fresh.runId);
@@ -400,6 +410,7 @@ export function createWorkflowEngine<Input = unknown>(
   }
 
   function failStage(
+    driver: Driver,
     state: WorkflowState<Input>,
     running: Attempt,
     failure: {
@@ -411,8 +422,12 @@ export function createWorkflowEngine<Input = unknown>(
       outcomeUnknown?: boolean;
     },
   ): Promise<WorkflowState<Input>> {
-    return record(state, (fresh) => {
-      if (!isLive(fresh, running)) return [];
+    return record(driver, state, (fresh, isDriving) => {
+      if (!isDriving) return [];
+      // An effect the log proves happened (the late call of a superseded executor) cannot fail: the stage completes with it.
+      const result = fresh.actionResults[running.stage];
+      if (result !== undefined)
+        return [{ type: "stage_completed", stage: running.stage, output: result }];
       const payloads: EventPayload[] = [
         {
           type: "stage_failed",
@@ -447,11 +462,12 @@ export function createWorkflowEngine<Input = unknown>(
   }
 
   async function begin(
+    driver: Driver,
     state: WorkflowState<Input>,
     stage: string,
   ): Promise<{ state: WorkflowState<Input>; running: Attempt } | null> {
     const attempt = (state.attempts[stage] ?? 0) + 1;
-    const started = await commitBeforeEffect(state, [
+    const started = await commitBeforeEffect(driver, state, [
       {
         type: "stage_started",
         stage,
@@ -459,10 +475,7 @@ export function createWorkflowEngine<Input = unknown>(
         ...(state.version !== undefined ? { version: state.version } : {}),
       },
     ]);
-    if (!started) return null;
-    const running = { stage, attempt, startSeq: started.lastSeq };
-    opened.set(state, running);
-    return { state: started, running };
+    return started && { state: started, running: { stage, attempt } };
   }
 
   async function ensureLedger(): Promise<void> {
@@ -471,15 +484,30 @@ export function createWorkflowEngine<Input = unknown>(
     await ledgerReady;
   }
 
+  /** The provider as one driver may use it: the log is read right before each call, and a superseded driver starts none. */
+  const providerOf = (driver: Driver): AiProvider => {
+    const provider = deps.provider as AiProvider;
+    return {
+      defaultModel: provider.defaultModel,
+      async complete(request, options) {
+        if (!drives(await load(driver.runId), driver))
+          throw new AiProviderError("unavailable", "Another executor drives the run.");
+        return provider.complete(request, options);
+      },
+    };
+  };
+
   async function runAgent(
+    driver: Driver,
     state: WorkflowState<Input>,
     spec: Extract<StageDeclaration, { kind: "agent" }>,
   ): Promise<WorkflowState<Input> | null> {
     const stage = spec.name;
     const breach = findBudgetBreach(state, policyOf(state), stage);
-    if (breach) return commitBeforeEffect(state, [{ type: "budget_exceeded", stage, ...breach }]);
+    if (breach)
+      return commitBeforeEffect(driver, state, [{ type: "budget_exceeded", stage, ...breach }]);
 
-    const started = await begin(state, stage);
+    const started = await begin(driver, state, stage);
     if (!started) return null;
     let current = started.state;
     const { running } = started;
@@ -490,13 +518,13 @@ export function createWorkflowEngine<Input = unknown>(
     try {
       input = parseWith(spec.input.schema, await spec.input.build(stageContext));
     } catch (error) {
-      return failStage(current, running, {
+      return failStage(driver, current, running, {
         kind: "input_error",
         reason: `Could not build the stage input: ${messageOf(error)}`,
       });
     }
 
-    const provider = deps.provider as NonNullable<EngineDeps["provider"]>;
+    const provider = providerOf(driver);
     const models = deps.models;
     const model =
       spec.model ??
@@ -545,15 +573,15 @@ export function createWorkflowEngine<Input = unknown>(
       });
       if (!reserved.ok) {
         if (reserved.reason === "duplicate")
-          return failStage(current, running, {
+          return failStage(driver, current, running, {
             kind: "model_error",
             reason:
               "A call with this reference was already reserved in the cost ledger and may have been charged. Check the ledger, then resume.",
             forceIntervention: true,
             cause: "duplicate_call",
           });
-        return record(current, (fresh) =>
-          isLive(fresh, running)
+        return record(driver, current, (fresh, isDriving) =>
+          isDriving
             ? [
                 {
                   type: "budget_exceeded",
@@ -583,7 +611,7 @@ export function createWorkflowEngine<Input = unknown>(
     });
     try {
       // The money is spent: these reach the log even if the run has moved on meanwhile.
-      current = await record(current, (fresh) =>
+      current = await record(driver, current, (_fresh, isDriving) =>
         calls.map((call) => ({
           type: "model_called" as const,
           stage,
@@ -593,7 +621,7 @@ export function createWorkflowEngine<Input = unknown>(
           outputTokens: call.outputTokens,
           costUsdMicros: call.costMicros,
           ...(call.isEstimated ? { isEstimated: true } : {}),
-          ...(isLive(fresh, running) ? {} : { isLate: true }),
+          ...(isDriving ? {} : { isLate: true }),
         })),
       );
     } finally {
@@ -606,9 +634,9 @@ export function createWorkflowEngine<Input = unknown>(
         });
     }
     // Superseded (a signal reopened the stage, someone paused the run): nothing built from this answer is used.
-    if (!isLive(current, running)) return current;
+    if (!drives(current, driver)) return current;
     if (!result.ok)
-      return failStage(current, running, {
+      return failStage(driver, current, running, {
         kind: "model_error",
         reason:
           result.reason === "provider"
@@ -622,8 +650,8 @@ export function createWorkflowEngine<Input = unknown>(
       if (spec.outcomes) {
         const outcome = parseOutcome(spec, parsed);
         if (outcome.kind === "blocked")
-          return record(current, (fresh) =>
-            isLive(fresh, running)
+          return record(driver, current, (_fresh, isDriving) =>
+            isDriving
               ? [
                   {
                     type: "intervention_requested",
@@ -643,7 +671,7 @@ export function createWorkflowEngine<Input = unknown>(
             outcome.request as { recommendation?: { verdict?: string; reason?: string } }
           ).recommendation;
           if (asks.requireRecommendation && verdict?.verdict !== "approve")
-            return failStage(current, running, {
+            return failStage(driver, current, running, {
               kind: "check_failed",
               reason: "The stage asked for a decision it does not recommend.",
               violations: [
@@ -653,8 +681,8 @@ export function createWorkflowEngine<Input = unknown>(
                 },
               ],
             });
-          return record(current, (fresh) =>
-            isLive(fresh, running)
+          return record(driver, current, (_fresh, isDriving) =>
+            isDriving
               ? [{ type: "decision_requested", stage, attempt, request: outcome.request }]
               : [],
           );
@@ -662,7 +690,8 @@ export function createWorkflowEngine<Input = unknown>(
         output = outcome.output;
       } else output = parseWith(spec.output.schema, parsed);
     } catch (error) {
-      return failStage(current, running, { kind: "invalid_output", reason: messageOf(error) });
+      const reason = messageOf(error);
+      return failStage(driver, current, running, { kind: "invalid_output", reason });
     }
 
     const checkContext = context(current, stage, attempt);
@@ -670,10 +699,13 @@ export function createWorkflowEngine<Input = unknown>(
     try {
       violations = (await spec.checks?.(output, checkContext)) ?? [];
     } catch (error) {
-      return failStage(current, running, { kind: "action_error", reason: messageOf(error) });
+      return failStage(driver, current, running, {
+        kind: "action_error",
+        reason: messageOf(error),
+      });
     }
     if (violations.length > 0)
-      return failStage(current, running, {
+      return failStage(driver, current, running, {
         kind: "check_failed",
         reason: `The output failed the checks: ${violations.map((entry) => entry.rule).join(", ")}.`,
         violations,
@@ -681,47 +713,56 @@ export function createWorkflowEngine<Input = unknown>(
 
     let effect: Extract<EventPayload, { type: "action_executed" }> | undefined;
     if (spec.enrich) {
+      // The checks may have taken long: the side step is a call to the outside like the others.
+      const latest = await load(state.runId);
+      if (!drives(latest, driver)) return latest;
       try {
         const enriched = await spec.enrich(output, checkContext);
         output = enriched.output;
         if (enriched.action) effect = { type: "action_executed", stage, ...enriched.action };
       } catch (error) {
-        return failStage(current, running, { kind: "action_error", reason: messageOf(error) });
+        return failStage(driver, current, running, {
+          kind: "action_error",
+          reason: messageOf(error),
+        });
       }
     }
-    return record(current, (fresh) => {
-      if (!isLive(fresh, running)) return effect ? [{ ...effect, isLate: true }] : [];
+    return record(driver, current, (_fresh, isDriving) => {
+      if (!isDriving) return effect ? [{ ...effect, isLate: true }] : [];
       return [...(effect ? [effect] : []), { type: "stage_completed", stage, output }];
     });
   }
 
   async function runCheck(
+    driver: Driver,
     state: WorkflowState<Input>,
     spec: Extract<StageDeclaration, { kind: "check" }>,
   ): Promise<WorkflowState<Input> | null> {
-    const started = await begin(state, spec.name);
+    const started = await begin(driver, state, spec.name);
     if (!started) return null;
     const { state: current, running } = started;
     let violations: Violation[];
     try {
       violations = await spec.check(context(current, spec.name, running.attempt));
     } catch (error) {
-      return failStage(current, running, { kind: "action_error", reason: messageOf(error) });
+      return failStage(driver, current, running, {
+        kind: "action_error",
+        reason: messageOf(error),
+      });
     }
     if (violations.length > 0)
-      return failStage(current, running, {
+      return failStage(driver, current, running, {
         kind: "check_failed",
         reason: `The check failed: ${violations.map((entry) => entry.rule).join(", ")}.`,
         violations,
       });
-    return record(current, (fresh) =>
-      isLive(fresh, running)
-        ? [{ type: "stage_completed", stage: spec.name, output: { passed: true } }]
-        : [],
+    return record(driver, current, (_fresh, isDriving) =>
+      isDriving ? [{ type: "stage_completed", stage: spec.name, output: { passed: true } }] : [],
     );
   }
 
   async function runAction(
+    driver: Driver,
     initial: WorkflowState<Input>,
     spec: Extract<StageDeclaration, { kind: "action" }>,
   ): Promise<WorkflowState<Input> | null> {
@@ -742,7 +783,7 @@ export function createWorkflowEngine<Input = unknown>(
             ? "not_retryable"
             : undefined;
     if (blocked)
-      return commitBeforeEffect(initial, [
+      return commitBeforeEffect(driver, initial, [
         {
           type: "intervention_requested",
           stage: spec.name,
@@ -750,18 +791,16 @@ export function createWorkflowEngine<Input = unknown>(
           cause: blocked,
         },
       ]);
-    const started = await begin(initial, spec.name);
+    const started = await begin(driver, initial, spec.name);
     if (!started) return null;
     const { state, running } = started;
-    const stands = (fresh: WorkflowState<Input>) =>
-      fresh.status === "running" && fresh.currentStage === spec.name;
 
     const failAction = (error: unknown, called: boolean) => {
       const notRetryable = error instanceof ActionNotRetryableError;
       const forbidsRepeat = notRetryable || (called && spec.autoRetry === false);
       // A call that threw may still have reached the other side, unless it says nothing did.
       const mayHaveRun = notRetryable || (called && !(error instanceof ActionNotPerformedError));
-      return failStage(state, running, {
+      return failStage(driver, state, running, {
         kind: "action_error",
         reason: messageOf(error),
         outcomeUnknown: mayHaveRun,
@@ -771,7 +810,7 @@ export function createWorkflowEngine<Input = unknown>(
 
     let current = state;
     // A logged result is the proof the effect happened: it is neither prechecked nor performed again.
-    if (!state.actionResults[spec.name]) {
+    if (!current.actionResults[spec.name]) {
       const idempotencyKey = actionIdempotencyKey(state, spec.name, spec.requires) as string;
       const actionContext = { ...context(state, spec.name, running.attempt), idempotencyKey };
       let violations: Violation[];
@@ -781,127 +820,131 @@ export function createWorkflowEngine<Input = unknown>(
         return failAction(error, false);
       }
       if (violations.length > 0)
-        return failStage(state, running, {
+        return failStage(driver, state, running, {
           kind: "check_failed",
           reason: `The action cannot run: ${violations.map((entry) => entry.detail).join(" ")}`,
           violations,
           forceIntervention: true,
           outcomeUnknown: false,
         });
-      // Nothing was called yet: the last moment at which a signal can still take the run back on its own.
-      const latest = await load(state.runId);
-      if (!isLive(latest, running)) return latest;
-      if (latest.heldRewind !== null)
-        return failStage(latest, running, {
-          kind: "action_error",
-          reason: "A signal asked to go back before the action ran.",
-          outcomeUnknown: false,
-        });
-      let performed: Awaited<ReturnType<typeof spec.perform>>;
-      try {
-        performed = await spec.perform(actionContext);
-      } catch (error) {
-        return failAction(error, true);
+      // The last moment before the call: the drive may have passed on, a signal may still take the run back on its own, and the
+      // late call of a superseded executor may have logged its result meanwhile.
+      current = await load(state.runId);
+      if (!drives(current, driver)) return current;
+      if (!current.actionResults[spec.name]) {
+        if (current.heldRewind !== null)
+          return failStage(driver, current, running, {
+            kind: "action_error",
+            reason: "A signal asked to go back before the action ran.",
+            outcomeUnknown: false,
+          });
+        let performed: Awaited<ReturnType<typeof spec.perform>>;
+        try {
+          performed = await spec.perform(actionContext);
+        } catch (error) {
+          return failAction(error, true);
+        }
+        // The effect happened: it goes to the log whatever else was written meanwhile.
+        current = await record(driver, current, (_fresh, isDriving) => [
+          {
+            type: "action_executed",
+            stage: spec.name,
+            action: performed.action,
+            result: performed.result,
+            idempotencyKey,
+            ...(isDriving ? {} : { isLate: true }),
+          },
+        ]);
       }
-      // The effect happened: it goes to the log whatever else was written meanwhile.
-      current = await record(state, (fresh) => [
-        {
-          type: "action_executed",
-          stage: spec.name,
-          action: performed.action,
-          result: performed.result,
-          idempotencyKey,
-          ...(stands(fresh) ? {} : { isLate: true }),
-        },
-      ]);
     }
-    return record(current, (fresh) => {
+    return record(driver, current, (fresh, isDriving) => {
       const result = fresh.actionResults[spec.name];
-      return result && stands(fresh)
+      return result && isDriving
         ? [{ type: "stage_completed", stage: spec.name, output: result }]
         : [];
     });
   }
 
   async function openGate(
+    driver: Driver,
     state: WorkflowState<Input>,
     spec: Extract<StageDeclaration, { kind: "gate" }>,
   ): Promise<WorkflowState<Input> | null> {
-    if (!spec.request) return commitBeforeEffect(state, [{ type: "gate_opened", gate: spec.name }]);
+    const write = (payload: EventPayload) => commitBeforeEffect(driver, state, [payload]);
+    if (!spec.request) return write({ type: "gate_opened", gate: spec.name });
     let request: unknown;
     try {
       request = parseWith(spec.request.schema, await spec.request.build({ state }));
     } catch (error) {
-      return commitBeforeEffect(state, [
-        {
-          type: "intervention_requested",
-          stage: spec.name,
-          reason: `Could not build the request of gate "${spec.name}": ${messageOf(error)}`,
-          cause: "request_failed",
-        },
-      ]);
+      return write({
+        type: "intervention_requested",
+        stage: spec.name,
+        reason: `Could not build the request of gate "${spec.name}": ${messageOf(error)}`,
+        cause: "request_failed",
+      });
     }
     const recommendation = (request as { recommendation?: { verdict?: string; reason?: string } })
       .recommendation;
     if (spec.requireRecommendation && recommendation?.verdict !== "approve")
-      return commitBeforeEffect(state, [
-        {
-          type: "gate_bypassed",
-          gate: spec.name,
-          request,
-          reason: recommendation?.reason ?? "The request does not recommend approving.",
-        },
-      ]);
-    return commitBeforeEffect(state, [{ type: "gate_opened", gate: spec.name, request }]);
+      return write({
+        type: "gate_bypassed",
+        gate: spec.name,
+        request,
+        reason: recommendation?.reason ?? "The request does not recommend approving.",
+      });
+    return write({ type: "gate_opened", gate: spec.name, request });
   }
 
-  function runStage(state: WorkflowState<Input>): Promise<WorkflowState<Input> | null> {
+  function runStage(
+    driver: Driver,
+    state: WorkflowState<Input>,
+  ): Promise<WorkflowState<Input> | null> {
     const spec = workflow.stage(state.currentStage);
     switch (spec.kind) {
       case "gate":
-        return openGate(state, spec);
+        return openGate(driver, state, spec);
       case "agent":
-        return runAgent(state, spec);
+        return runAgent(driver, state, spec);
       case "check":
-        return runCheck(state, spec);
+        return runCheck(driver, state, spec);
       case "action":
-        return runAction(state, spec);
+        return runAction(driver, state, spec);
       case "terminal":
         return Promise.resolve(state);
     }
   }
 
-  /** States returned by a step whose attempt was replaced: this executor stops driving. */
-  const handedOver = new WeakSet<object>();
-  /** The attempt each step opened, by the state the step loaded. */
-  const opened = new WeakMap<object, Attempt>();
-
-  async function stepUnlocked(runId: string): Promise<WorkflowState<Input>> {
-    for (let attempt = 1; ; attempt++) {
-      const state = await load(runId);
-      if (state.status !== "running") return state;
-      const next = await runStage(state);
-      if (next) {
-        const mine = opened.get(state);
-        if (mine && wasReplaced(next, mine)) handedOver.add(next);
-        return next;
+  /**
+   * Takes the drive at the epoch of `from` and runs transitions until the run pauses, ends or is handed to somebody else; `once`
+   * stops after one. A transition that lost the race to write is looked at again, if the drive is still here.
+   */
+  async function drive(from: WorkflowState<Input>, once = false): Promise<WorkflowState<Input>> {
+    const driver: Driver = { runId: from.runId, epoch: from.driveSeq };
+    let state = from;
+    let steps = 0;
+    let conflicts = 0;
+    while (state.status === "running" && drives(state, driver)) {
+      if (steps === MAX_STEPS)
+        throw new InvariantError(
+          `More than ${MAX_STEPS} steps without a pause: the workflow may loop. Check the gates' rework transitions.`,
+        );
+      const next = await runStage(driver, state);
+      if (!next) {
+        if (++conflicts >= CONFLICT_ATTEMPTS) throw new ConcurrencyError(driver.runId);
+        state = await load(driver.runId);
+        continue;
       }
-      if (attempt >= CONFLICT_ATTEMPTS) throw new ConcurrencyError(runId);
+      state = next;
+      if (once) break;
+      steps++;
+      conflicts = 0;
     }
+    return state;
   }
 
-  async function advanceUnlocked(runId: string): Promise<WorkflowState<Input>> {
-    for (let count = 0; count < MAX_STEPS; count++) {
-      const state = await stepUnlocked(runId);
-      if (state.status !== "running" || handedOver.has(state)) return state;
-    }
-    throw new InvariantError(
-      `More than ${MAX_STEPS} steps without a pause: the workflow may loop. Check the gates' rework transitions.`,
-    );
-  }
-
-  const continueUnlocked = (runId: string, state: WorkflowState<Input>) =>
-    autoAdvance ? advanceUnlocked(runId) : Promise.resolve(state);
+  /** After the caller's own write passed it the drive. With a queue (`autoAdvance: false`) the queue drives instead. */
+  const continueFrom = (written: WorkflowState<Input>) =>
+    autoAdvance ? drive(written) : Promise.resolve(written);
 
   /** Whether the log already holds this person's answer to this signal: a repeat of a call that stopped after writing it. */
   async function wasAnswered(
@@ -941,12 +984,12 @@ export function createWorkflowEngine<Input = unknown>(
           if (error instanceof ConcurrencyError) throw new RunAlreadyExistsError(runId);
           throw error;
         }
-        return continueUnlocked(runId, state);
+        return continueFrom(state);
       });
     },
 
-    advance: (runId) => withLock(runId, () => advanceUnlocked(runId)),
-    step: (runId) => withLock(runId, () => stepUnlocked(runId)),
+    advance: (runId) => withLock(runId, async () => drive(await load(runId))),
+    step: (runId) => withLock(runId, async () => drive(await load(runId), true)),
 
     decide: (runId, gate, rawDecision, options = {}) =>
       withLock(runId, async () => {
@@ -1020,7 +1063,7 @@ export function createWorkflowEngine<Input = unknown>(
             if (!(error instanceof ConcurrencyError) || attempt >= CONFLICT_ATTEMPTS) throw error;
             continue;
           }
-          return continueUnlocked(runId, current);
+          return continueFrom(current);
         }
       }),
 
@@ -1074,7 +1117,7 @@ export function createWorkflowEngine<Input = unknown>(
             if (!(error instanceof ConcurrencyError) || attempt >= CONFLICT_ATTEMPTS) throw error;
             continue;
           }
-          return continueUnlocked(runId, answered);
+          return continueFrom(answered);
         }
       }),
 
@@ -1084,8 +1127,12 @@ export function createWorkflowEngine<Input = unknown>(
           const state = await load(runId);
           const held = state.heldRewind;
           const answer = input.heldSignal;
-          if (answer && state.status === "running" && (await wasAnswered(runId, input.by, answer)))
-            return continueUnlocked(runId, state);
+          if (state.status === "running") {
+            // No answer to give: the recovery of an interrupted run, whose caller takes the drive.
+            if (answer === undefined) return continueFrom(state);
+            // An answer given again writes and drives nothing: the call that wrote it drives, or a recovery does.
+            if (await wasAnswered(runId, input.by, answer)) return state;
+          }
           if (
             answer !== undefined &&
             (state.status === "running" ||
@@ -1096,7 +1143,6 @@ export function createWorkflowEngine<Input = unknown>(
               runId,
               'that answer matches no signal waiting now. Read the run\'s state again and answer "apply" or "dismiss".',
             );
-          if (state.status === "running") return continueUnlocked(runId, state);
           if (state.status !== "paused_budget" && state.status !== "needs_intervention")
             throw new NotResumableError(state.status);
           if (state.status === "paused_budget" && state.pause?.scope !== "ledger") {
@@ -1131,7 +1177,7 @@ export function createWorkflowEngine<Input = unknown>(
             if (!(error instanceof ConcurrencyError) || attempt >= CONFLICT_ATTEMPTS) throw error;
             continue;
           }
-          return continueUnlocked(runId, resumed);
+          return continueFrom(resumed);
         }
       }),
 
@@ -1205,23 +1251,26 @@ export function createWorkflowEngine<Input = unknown>(
             if (!(error instanceof ConcurrencyError) || attempt >= CONFLICT_ATTEMPTS) throw error;
             continue;
           }
-          // A held signal means an attempt is under way or a person is due: driving the run from here would get in between.
-          if (recorded.heldRewind !== null) return { state: recorded, duplicate: false };
-          return { state: await continueUnlocked(runId, recorded), duplicate: false };
+          // Only a signal that sent the run back passed the drive to its sender: any other leaves it where it is.
+          if (recorded.driveSeq !== recorded.lastSeq) return { state: recorded, duplicate: false };
+          return { state: await continueFrom(recorded), duplicate: false };
         }
       });
     },
 
     executeAction: (runId, stage) =>
       withLock(runId, async () => {
+        let state = await load(runId);
+        const spec = workflow.stage(stage);
+        if (spec.kind !== "action") throw new InvariantError(`Stage "${stage}" is not an action.`);
+        const driver: Driver = { runId, epoch: state.driveSeq };
         for (let attempt = 1; ; attempt++) {
-          const state = await load(runId);
-          const spec = workflow.stage(stage);
-          if (spec.kind !== "action")
-            throw new InvariantError(`Stage "${stage}" is not an action.`);
-          const next = await runAction(state, spec);
+          const next = await runAction(driver, state, spec);
           if (next) return next;
           if (attempt >= CONFLICT_ATTEMPTS) throw new ConcurrencyError(runId);
+          state = await load(runId);
+          // Somebody else drives the run now: the action is theirs.
+          if (!drives(state, driver)) return state;
         }
       }),
 

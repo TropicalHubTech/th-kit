@@ -266,6 +266,12 @@ export interface WorkflowState<Input = unknown> {
   actionCompletedSeq: Record<string, number>;
   /** Deduplication keys of every signal seen, by `name:key`. */
   signalKeys: Record<string, number>;
+  /**
+   * The drive epoch: `seq` of the latest event that handed the run to somebody else (a stage start, a resume, a decision, a
+   * pause, a way back). Whoever drives holds the epoch of its own last write; once it differs it records only what already
+   * happened (`isLate`) and stops.
+   */
+  driveSeq: number;
   lastSeq: number;
 }
 

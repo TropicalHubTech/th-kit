@@ -13,6 +13,22 @@ import type {
 // `applyEvent` is pure and throws `InvariantError` (or `ApprovalRequiredError`) for any event that would break a rule, so the
 // order of stages and the approvals do not depend on the runner being right.
 
+/**
+ * The events that hand the drive of a run to somebody else: a new attempt, a person's act, a pause. A way back does it too
+ * (see `rewind`); a fact (a model call, an effect), a completion, a signal that changes no position and the owner do not.
+ */
+const PASSES_DRIVE: ReadonlySet<WorkflowEvent["type"]> = new Set([
+  "stage_started",
+  "gate_opened",
+  "gate_decided",
+  "gate_bypassed",
+  "decision_requested",
+  "decision_answered",
+  "budget_exceeded",
+  "intervention_requested",
+  "resumed",
+]);
+
 const emptyCost = (): CostSummary => ({
   totalUsdMicros: 0,
   calls: 0,
@@ -74,6 +90,7 @@ export function applyEvent<Input>(
       heldRewind: null,
       actionCompletedSeq: {},
       signalKeys: {},
+      driveSeq: 1,
       lastSeq: 1,
     };
   }
@@ -82,7 +99,11 @@ export function applyEvent<Input>(
   const state = previous;
   if (event.seq !== state.lastSeq + 1)
     throw new InvariantError(`Invalid sequence: expected ${state.lastSeq + 1}, got ${event.seq}.`);
-  const next: WorkflowState<Input> = { ...state, lastSeq: event.seq };
+  const next: WorkflowState<Input> = {
+    ...state,
+    lastSeq: event.seq,
+    driveSeq: PASSES_DRIVE.has(event.type) ? event.seq : state.driveSeq,
+  };
 
   const requireRunning = (): void => {
     if (state.status !== "running")
@@ -609,6 +630,8 @@ function rewind<Input>(
         : state.status,
     pendingGate: null,
     pendingDecision: state.status === "waiting_decision" ? null : state.pendingDecision,
+    // Whoever was running what was left behind stops: `lastSeq` is the event that sent the run back.
+    driveSeq: state.lastSeq,
   };
 }
 
