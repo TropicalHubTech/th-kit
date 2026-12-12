@@ -353,6 +353,49 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
           expect(await take(two, 10)).toBe(true);
         }));
 
+      test("forgetting clears an address, never what its network or its site has asked for", () =>
+        withStore(async (store) => {
+          const keys = attemptKeys();
+          const at = new Date();
+          const since = new Date(at.getTime() - MINUTE);
+          const take = (overrides: Partial<AttemptQuota>, emailKey = keys.emailKey) =>
+            store.takeAttempt({ ...keys, emailKey, at }, openQuota(since, overrides));
+          for (let request = 0; request < 3; request++) expect(await take({})).toBe(true);
+          await store.forgetAttempts({ action: "password", emailKey: keys.emailKey });
+          expect(await take({ maxPerEmail: 1 })).toBe(true);
+          await store.forgetAttempts({
+            action: "password",
+            emailKey: keys.emailKey,
+            networkKey: keys.networkKey,
+          });
+          expect(await take({ maxPerNetwork: 4 }, newKey())).toBe(false);
+          expect(await take({ maxPerSite: 4 }, newKey())).toBe(false);
+        }));
+
+      test("an account keeps only its most recently used sessions, also when they are opened together", () =>
+        withStore(async (store) => {
+          const accountId = randomUUID();
+          const start = Date.now();
+          const open = (minute: number) =>
+            sessionRecord({ accountId, createdAt: new Date(start + minute * MINUTE) });
+          const [first, second, third] = [open(0), open(1), open(2)];
+          for (const record of [first, second]) await store.insertSession(record, 2);
+          // Used again, so the other one is now the least recently used.
+          await store.touchSession(first.id, new Date(start + 90_000), first.expiresAt);
+          await store.insertSession(third, 2);
+          const isLive = async (record: SessionRecord) =>
+            (await store.findSession(record.tokenHash))?.revokedAt === null;
+          expect([await isLive(first), await isLive(second), await isLive(third)]).toEqual([
+            true,
+            false,
+            true,
+          ]);
+          const many = Array.from({ length: 8 }, (_, index) => open(10 + index));
+          await Promise.all(many.map((record) => store.insertSession(record, 3)));
+          const live = await Promise.all([first, third, ...many].map(isLive));
+          expect(count(live)).toBe(3);
+        }));
+
       test("a code takes at most N tries even when they arrive together, and an expired or used one takes none", () =>
         withStore(async (store) => {
           const record = codeRecord();
@@ -416,7 +459,7 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
           const one = sessionRecord({ accountId });
           const two = sessionRecord({ accountId });
           const stranger = sessionRecord();
-          for (const record of [one, two, stranger]) await store.insertSession(record);
+          for (const record of [one, two, stranger]) await store.insertSession(record, 100);
           expect(await store.findSession(one.tokenHash)).toEqual(one);
           expect(await store.findSession(newKey())).toBeNull();
 
@@ -440,7 +483,7 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
         withStore(async (store) => {
           const accountId = randomUUID();
           const records = Array.from({ length: 8 }, () => sessionRecord({ accountId }));
-          for (const record of records) await store.insertSession(record);
+          for (const record of records) await store.insertSession(record, 100);
           const keys = attemptKeys();
           const at = new Date();
           for (let request = 0; request < 20; request++)
@@ -487,8 +530,8 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
           const liveSession = sessionRecord();
           await store.replaceCode(deadCode);
           await store.replaceCode(liveCode);
-          await store.insertSession(deadSession);
-          await store.insertSession(liveSession);
+          await store.insertSession(deadSession, 100);
+          await store.insertSession(liveSession, 100);
           const keys = attemptKeys();
           const quota = openQuota(before.attempts, { maxPerEmailFromNetwork: 1 });
           await store.takeAttempt({ ...keys, at: new Date(now) }, quota);
@@ -835,6 +878,110 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
           await ask(`${site}:2::1`);
         }));
 
+      // Forgetting on success must not hand one network an unlimited number of hash computations.
+      test("successful sign-ins still count against their network", () =>
+        withStore(async (store) => {
+          const h = harness(store, { limits: { passwordAttempts: { maxPerNetwork: 4 } } });
+          const { email, password } = await addWithPassword(h);
+          const ip = newIpv4();
+          const enter = () => h.auth.signInWithPassword({ email, password, ip });
+          for (let time = 0; time < 4; time++) await enter();
+          expect((await refusal(enter())).code).toBe("rate_limited");
+        }));
+
+      test("hashing is capped, and whoever does not fit is refused after a bounded wait", () =>
+        withStore(async (store) => {
+          let running = 0;
+          let most = 0;
+          const release: (() => void)[] = [];
+          let held = false;
+          const fake = createFakeHasher();
+          const h = harness(store, {
+            methods: {
+              password: {
+                storage: createMemoryAccounts().passwords,
+                hashing: { concurrency: 2, maxWaiting: 3, maxWaitMs: 60 },
+                hasher: {
+                  hash: (password) => fake.hash(password),
+                  verify: async (password, hash) => {
+                    most = Math.max(most, ++running);
+                    if (held) await new Promise<void>((resolve) => release.push(resolve));
+                    running -= 1;
+                    return fake.verify(password, hash);
+                  },
+                },
+              },
+            },
+          });
+          held = true;
+          const outcomes: string[] = [];
+          const tries = Array.from({ length: 8 }, () =>
+            h.auth
+              .signInWithPassword({ email: newEmail(), password: "whatever long", ip: newIpv4() })
+              .catch((error: { code: string }) => outcomes.push(error.code)),
+          );
+          // The two running ones are never released meanwhile: the six others must all be refused on their own.
+          await Bun.sleep(200);
+          expect(outcomes).toEqual(Array(6).fill("rate_limited"));
+          expect(most).toBe(2);
+          held = false;
+          for (const done of release) done();
+          await Promise.all(tries);
+          expect(outcomes.slice(6)).toEqual(["invalid_credentials", "invalid_credentials"]);
+        }));
+
+      // A cap on hashing must not let a flood from strangers keep the owner of an account out.
+      test("a browser that signed in before goes ahead of a full hashing queue", () =>
+        withStore(async (store) => {
+          const fake = createFakeHasher();
+          const directory = createMemoryAccounts();
+          const served: string[] = [];
+          const release: (() => void)[] = [];
+          let held = false;
+          const h = harness(store, {
+            methods: {
+              password: {
+                storage: directory.passwords,
+                hashing: { concurrency: 1, maxWaiting: 2, maxWaitMs: 2_000 },
+                hasher: {
+                  hash: (password) => fake.hash(password),
+                  verify: async (password, hash) => {
+                    served.push(password);
+                    if (held) await new Promise<void>((resolve) => release.push(resolve));
+                    return fake.verify(password, hash);
+                  },
+                },
+              },
+            },
+            accounts: directory.accounts,
+          });
+          const email = newEmail();
+          const password = "a long first password";
+          directory.add(email, { passwordHash: await fake.hash(password) });
+          const own = await h.auth.signInWithPassword({ email, password, ip: newIpv4() });
+          served.length = 0;
+          held = true;
+          const stranger = () =>
+            h.auth
+              .signInWithPassword({ email: newEmail(), password: "a stranger", ip: newIpv4() })
+              .catch((error: { code: string }) => error.code);
+          const strangers = [stranger(), stranger(), stranger()];
+          await Bun.sleep(30);
+          expect(await stranger()).toBe("rate_limited");
+          const owner = h.auth.signInWithPassword({
+            email,
+            password,
+            ip: newIpv4(),
+            knownBrowser: own.knownBrowser.token,
+          });
+          await Bun.sleep(30);
+          held = false;
+          for (const done of release) done();
+          await owner;
+          await Promise.all(strangers);
+          expect(served.indexOf(password)).toBe(1);
+        }));
+
       test("password tries are limited, never block a code or a reset, and a success forgets them", () =>
         withAuth(async (h) => {
           const { email, password } = await addWithPassword(h);
@@ -909,6 +1056,19 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
           const beforeDisable = await check(password);
           h.directory.update(account.id, { active: false });
           expect((await refusal(h.auth.openSession(beforeDisable))).code).toBe("unauthenticated");
+        }));
+
+      test("an account has a bounded number of second steps started, which only its password can use up", () =>
+        withStore(async (store) => {
+          const h = harness(store, { limits: { secondStepsPerAccount: 3 } });
+          const { email, password } = await addWithPassword(h);
+          const check = (given: string, knownBrowser: string | null = null) =>
+            h.auth.verifyPassword({ email, password: given, ip: newIpv4(), knownBrowser });
+          const first = await h.auth.signInWithPassword({ email, password, ip: newIpv4() });
+          for (let time = 0; time < 5; time++) await refusal(check("a wrong password"));
+          for (let time = 0; time < 3; time++) await check(password);
+          expect((await refusal(check(password))).code).toBe("rate_limited");
+          await check(password, first.knownBrowser.token);
         }));
 
       test("resetting ends the other sessions, signs this browser in and retires the old password", () =>
@@ -1145,6 +1305,19 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
           const idle = await signIn(h);
           h.advance(61 * MINUTE);
           expect(await h.auth.authenticate(idle.token)).toBeNull();
+        }));
+
+      test("opening more sessions than an account may hold ends the least recently used", () =>
+        withStore(async (store) => {
+          const h = harness(store, { sessions: { maxPerAccount: 2 } });
+          const first = await signIn(h);
+          h.advance(MINUTE);
+          const second = await signIn(h, first.email);
+          h.advance(MINUTE);
+          const third = await signIn(h, first.email);
+          expect(await h.auth.authenticate(first.token)).toBeNull();
+          for (const kept of [second, third])
+            expect(await h.auth.authenticate(kept.token)).not.toBeNull();
         }));
 
       test("signing out ends that session only; ending all ends every one of that account", () =>

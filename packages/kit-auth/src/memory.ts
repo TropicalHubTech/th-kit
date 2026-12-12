@@ -16,7 +16,7 @@ import type {
 } from "./types.ts";
 
 export function createMemoryAuthStore(): AuthStore {
-  let attempts: (AttemptKeys & { at: Date })[] = [];
+  let attempts: (AttemptKeys & { at: Date; isForgiven: boolean })[] = [];
   const codes = new Map<string, CodeRecord>();
   const sessions = new Map<string, SessionRecord>();
   const leases = new Map<string, { holder: string; until: Date }>();
@@ -26,7 +26,9 @@ export function createMemoryAuthStore(): AuthStore {
       const recent = attempts.filter(
         (item) => item.action === attempt.action && item.at >= quota.since,
       );
-      const byEmail = recent.filter((item) => item.emailKey === attempt.emailKey);
+      const byEmail = recent.filter(
+        (item) => !item.isForgiven && item.emailKey === attempt.emailKey,
+      );
       const isAccepted = isWithinQuota(
         {
           byEmail: byEmail.length,
@@ -38,16 +40,17 @@ export function createMemoryAuthStore(): AuthStore {
         },
         quota,
       );
-      if (isAccepted) attempts.push({ ...attempt });
+      if (isAccepted) attempts.push({ ...attempt, isForgiven: false });
       return isAccepted;
     },
     async forgetAttempts(filter) {
-      attempts = attempts.filter(
-        (item) =>
-          item.action !== filter.action ||
-          item.emailKey !== filter.emailKey ||
-          (filter.networkKey !== undefined && item.networkKey !== filter.networkKey),
-      );
+      for (const item of attempts)
+        if (
+          item.action === filter.action &&
+          item.emailKey === filter.emailKey &&
+          (filter.networkKey === undefined || item.networkKey === filter.networkKey)
+        )
+          item.isForgiven = true;
     },
 
     async replaceCode(record) {
@@ -98,8 +101,18 @@ export function createMemoryAuthStore(): AuthStore {
       if (leases.get(accountId)?.holder === holder) leases.delete(accountId);
     },
 
-    async insertSession(record) {
+    async insertSession(record, maxLive) {
       sessions.set(record.id, { ...record });
+      const others = [...sessions.values()]
+        .filter(
+          (session) =>
+            session.accountId === record.accountId &&
+            session.id !== record.id &&
+            !session.revokedAt &&
+            session.expiresAt > record.createdAt,
+        )
+        .sort((a, b) => b.lastSeenAt.getTime() - a.lastSeenAt.getTime());
+      for (const extra of others.slice(maxLive - 1)) extra.revokedAt = record.createdAt;
     },
     async findSession(tokenHash) {
       for (const session of sessions.values())

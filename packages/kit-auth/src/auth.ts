@@ -10,6 +10,7 @@ import {
 } from "./crypto.ts";
 import { type AuthDeclaration, type RequestLimit, readDeclaration } from "./declaration.ts";
 import { AuthError } from "./errors.ts";
+import { createGate } from "./gate.ts";
 import { networkKeys } from "./network.ts";
 import type { CodePurpose, MethodsView } from "./protocol.ts";
 import type {
@@ -133,10 +134,12 @@ export interface Auth {
 
 /** Declares how people sign in. Validates the declaration now: a wrong one fails at boot with the fix in the message. */
 export function defineAuth(declaration: AuthDeclaration): Auth {
-  const { codes, sessions, limits, hasCode, password } = readDeclaration(declaration);
+  const { codes, sessions, limits, hashing, hasCode, password } = readDeclaration(declaration);
   const { secret, store, accounts, deliverCode } = declaration;
   const now = declaration.now ?? (() => new Date());
   const hasher = password?.hasher ?? argon2idHasher;
+  const inGate = createGate(hashing);
+  const hashPassword = (plain: string): Promise<string> => inGate(() => hasher.hash(plain), true);
   const codePattern = new RegExp(`^\\d{${codes.digits}}$`);
   const pending = new Set<Promise<void>>();
   const longestWindowMs = Math.max(limits.codeRequests.windowMs, limits.passwordAttempts.windowMs);
@@ -144,11 +147,12 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
   let decoy: Promise<string> | undefined;
 
   /** A hash nobody's password matches, so that checking an unknown account costs what checking a real one does. */
-  const decoyHash = (): Promise<string> => (decoy ??= hasher.hash(generateToken()));
-  if (password)
-    void decoyHash().catch(() => {
+  const decoyHash = (): Promise<string> =>
+    (decoy ??= hashPassword(generateToken()).catch((error: unknown) => {
       decoy = undefined;
-    });
+      throw error;
+    }));
+  if (password) void decoyHash().catch(() => {});
 
   type During = "delivery" | "purge" | "password-verify" | "release";
 
@@ -250,6 +254,39 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     return keys;
   }
 
+  /**
+   * Takes one of the `max` places an address has for `action` in the window, or refuses. The place is its own network and
+   * site, so only the address is counted; `release` gives it back when it should not have counted.
+   */
+  async function takePlace(
+    action: AttemptAction,
+    bucket: string,
+    max: number,
+    windowMs: number,
+  ): Promise<{ release: () => Promise<void> }> {
+    const at = now();
+    const key = randomUUID();
+    const keys: AttemptKeys = { action, emailKey: bucket, networkKey: key, siteKey: key };
+    const isAccepted = await store.takeAttempt(
+      { ...keys, at },
+      {
+        since: new Date(at.getTime() - windowMs),
+        maxPerEmailFromNetwork: max,
+        maxPerNetwork: max,
+        maxPerSite: max,
+        maxPerEmailForRepeats: max,
+        maxPerEmail: max,
+      },
+    );
+    if (!isAccepted)
+      throw new AuthError("rate_limited", { retryAfterSeconds: Math.ceil(windowMs / 1000) });
+    return { release: () => store.forgetAttempts(keys) };
+  }
+
+  /** The person's own browser (or session) is counted apart, so strangers cannot use its room up. */
+  const bucketOf = (email: string, isOwner: boolean): string =>
+    isOwner ? keyedHash(secret, "own-bucket", email) : emailKeyOf(email);
+
   async function sendCode(purpose: CodePurpose, input: CodeRequest): Promise<CodeRequested> {
     const email = parseEmail(input.email);
     const browserToken = tokenOrNull(input.browserToken) ?? generateToken();
@@ -338,7 +375,7 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       absoluteExpiresAt,
       revokedAt: null,
     };
-    await store.insertSession(record);
+    await store.insertSession(record, sessions.maxPerAccount);
     const discard = () => store.revokeSession(record.id, now());
     const current = await accounts.findById(checked.id).catch(async (error: unknown) => {
       await discard();
@@ -414,7 +451,8 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
   const endAllSessions = (accountId: string): Promise<number> =>
     withAccountLock(accountId, () => bumpAndRevoke(accountId));
 
-  async function verifyPassword(input: PasswordSignIn): Promise<AccountRef> {
+  /** The password rules of signing in, without opening a session. */
+  async function checkCredentials(input: PasswordSignIn): Promise<AccountRef> {
     requirePassword();
     const email = parseEmail(input.email);
     const keys = await takeAttempt("password", limits.passwordAttempts, email, input.ip, input);
@@ -422,7 +460,8 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     // The account (and its epoch) is read before the password: see `replacePassword`.
     const account = await accounts.findByEmail(email);
     const given = typeof input.password === "string" ? input.password : "";
-    const matches = await checkPassword(email, given, account?.active === true);
+    const isOwner = isKnownBrowser(input.knownBrowser, emailKeyOf(email));
+    const matches = await checkPassword(email, given, account?.active === true, isOwner);
     if (!account || !matches) throw new AuthError("invalid_credentials");
     await store.forgetAttempts(keys);
     return account;
@@ -450,24 +489,29 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     email: string,
     given: string,
     isEligible: boolean,
+    isOwner: boolean,
   ): Promise<boolean> {
     const stored = await requirePassword().storage.findByEmail(email);
     const isReadable = given.length > 0 && given.length <= MAX_PASSWORD_LENGTH;
     const candidate = isReadable ? given : "-";
     const usable = isEligible && isReadable ? stored : null;
-    try {
-      const matches = await hasher.verify(candidate, usable ?? (await decoyHash()));
-      return usable !== null && matches;
-    } catch (error) {
-      // A stored value that is not a hash (a marker, another format) must not answer differently from a wrong password.
-      // The hasher's own words may quote the stored value: only its kind is reported.
-      report(
-        new Error(`a stored password hash could not be read (${(error as Error).name})`),
-        "password-verify",
-      );
-      await hasher.verify(candidate, await decoyHash());
-      return false;
-    }
+    // Ready before taking a place: making it takes one too.
+    const fallback = await decoyHash();
+    return inGate(async () => {
+      try {
+        const matches = await hasher.verify(candidate, usable ?? fallback);
+        return usable !== null && matches;
+      } catch (error) {
+        // A stored value that is not a hash (a marker, another format) must not answer differently from a wrong password.
+        // The hasher's own words may quote the stored value: only its kind is reported.
+        report(
+          new Error(`a stored password hash could not be read (${(error as Error).name})`),
+          "password-verify",
+        );
+        await hasher.verify(candidate, fallback);
+        return false;
+      }
+    }, isOwner);
   }
 
   /** Writes the new password, ends every session and opens one for this browser. Only while holding the account's lease. */
@@ -498,12 +542,24 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     },
 
     async signInWithPassword(input) {
-      const issued = await writeSession(await verifyPassword(input));
+      const issued = await writeSession(await checkCredentials(input));
       if (!issued) throw new AuthError("invalid_credentials");
       return issued;
     },
 
-    verifyPassword,
+    async verifyPassword(input) {
+      const account = await checkCredentials(input);
+      const email = parseEmail(input.email);
+      const isOwner = isKnownBrowser(input.knownBrowser, emailKeyOf(email));
+      // Counted only once the password was right: strangers cannot use these up.
+      await takePlace(
+        "second-step",
+        bucketOf(email, isOwner),
+        limits.secondStepsPerAccount,
+        limits.passwordAttempts.windowMs,
+      );
+      return account;
+    },
 
     async openSession(account) {
       const issued = await writeSession(account);
@@ -523,10 +579,10 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
         isSignedIn: true,
       });
       const current = typeof input.currentPassword === "string" ? input.currentPassword : "";
-      if (!(await checkPassword(account.email, current, true)))
+      if (!(await checkPassword(account.email, current, true, true)))
         throw new AuthError("invalid_credentials", { field: "currentPassword" });
       await store.forgetAttempts(keys);
-      const hash = await hasher.hash(next);
+      const hash = await hashPassword(next);
       return withAccountLock(account.id, async (assertHeld) => {
         // Checked again here, where nothing can change between the check and the write: a reset or a sign out everywhere
         // made meanwhile ends the change.
@@ -547,7 +603,7 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       // Before the code: a refused password must not spend it.
       const next = parseNewPassword(input.newPassword, email);
       const account = await redeemCode("password-reset", email, input);
-      const hash = await hasher.hash(next);
+      const hash = await hashPassword(next);
       const issued = await withAccountLock(account.id, async (assertHeld) => {
         assertHeld();
         return replacePassword(account.id, hash);

@@ -73,7 +73,7 @@ export interface CodeRecord {
   usedAt: Date | null;
 }
 
-export type AttemptAction = "sign-in-code" | "password-reset-code" | "password";
+export type AttemptAction = "sign-in-code" | "password-reset-code" | "password" | "second-step";
 
 /** What a limit counts for one request. All three are keyed hashes. */
 export interface AttemptKeys {
@@ -112,7 +112,10 @@ export interface AuthStore {
    * false. Requests arriving together, from any process, cannot exceed a quota.
    */
   takeAttempt(attempt: AttemptKeys & { at: Date }, quota: AttemptQuota): Promise<boolean>;
-  /** Forgets the requests of an address: from one network, or from all of them. */
+  /**
+   * Stops counting the earlier requests against the address: those from one network, or from all. Their network and site keep
+   * counting them, so a success never gives anyone more room to try.
+   */
   forgetAttempts(filter: {
     action: AttemptAction;
     emailKey: string;
@@ -145,7 +148,11 @@ export interface AuthStore {
   /** Releases the lease, only when `holder` has it. */
   unlockAccount(accountId: string, holder: string): Promise<void>;
 
-  insertSession(record: SessionRecord): Promise<void>;
+  /**
+   * Stores the session and, in the same step, revokes the account's least recently used live ones so that no more than
+   * `maxLive` remain. The new one is always kept.
+   */
+  insertSession(record: SessionRecord, maxLive: number): Promise<void>;
   findSession(tokenHash: string): Promise<SessionRecord | null>;
   /** Does nothing to a revoked session. */
   touchSession(id: string, lastSeenAt: Date, expiresAt: Date): Promise<void>;

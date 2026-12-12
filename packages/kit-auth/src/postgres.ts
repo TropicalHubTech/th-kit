@@ -58,9 +58,9 @@ export function createPostgresAuthStore(sql: SQL): AuthStore {
         await lockFor(tx, `site:${attempt.action}:${attempt.siteKey}`);
         // A network is inside its site, so these two conditions reach every row the counts need.
         const [row] = (await tx`SELECT
-            count(*) FILTER (WHERE email_key = ${attempt.emailKey})::int AS by_email,
-            count(*) FILTER (WHERE email_key = ${attempt.emailKey} AND network_key = ${attempt.networkKey})::int AS by_email_from_network,
-            count(*) FILTER (WHERE email_key = ${attempt.emailKey} AND site_key = ${attempt.siteKey})::int AS by_email_from_site,
+            count(*) FILTER (WHERE email_key = ${attempt.emailKey} AND NOT forgiven)::int AS by_email,
+            count(*) FILTER (WHERE email_key = ${attempt.emailKey} AND NOT forgiven AND network_key = ${attempt.networkKey})::int AS by_email_from_network,
+            count(*) FILTER (WHERE email_key = ${attempt.emailKey} AND NOT forgiven AND site_key = ${attempt.siteKey})::int AS by_email_from_site,
             count(*) FILTER (WHERE network_key = ${attempt.networkKey})::int AS by_network,
             count(*) FILTER (WHERE site_key = ${attempt.siteKey})::int AS by_site
           FROM kit_auth_attempts
@@ -86,8 +86,8 @@ export function createPostgresAuthStore(sql: SQL): AuthStore {
       const network = filter.networkKey ?? null;
       await readCommitted(
         sql,
-        (tx) => tx`DELETE FROM kit_auth_attempts
-          WHERE email_key = ${filter.emailKey} AND action = ${filter.action}
+        (tx) => tx`UPDATE kit_auth_attempts SET forgiven = true
+          WHERE email_key = ${filter.emailKey} AND action = ${filter.action} AND NOT forgiven
             AND (${network}::text IS NULL OR network_key = ${network})`,
       );
     },
@@ -147,10 +147,18 @@ export function createPostgresAuthStore(sql: SQL): AuthStore {
       );
     },
 
-    async insertSession(record) {
-      await sql`INSERT INTO kit_auth_sessions (id, account_id, token_hash, epoch, created_at, last_seen_at, expires_at, absolute_expires_at, revoked_at)
-        VALUES (${record.id}, ${record.accountId}, ${record.tokenHash}, ${record.epoch}, ${record.createdAt},
-          ${record.lastSeenAt}, ${record.expiresAt}, ${record.absoluteExpiresAt}, ${record.revokedAt})`;
+    async insertSession(record, maxLive) {
+      await readCommitted(sql, async (tx) => {
+        await lockFor(tx, `session:${record.accountId}`);
+        await tx`INSERT INTO kit_auth_sessions (id, account_id, token_hash, epoch, created_at, last_seen_at, expires_at, absolute_expires_at, revoked_at)
+          VALUES (${record.id}, ${record.accountId}, ${record.tokenHash}, ${record.epoch}, ${record.createdAt},
+            ${record.lastSeenAt}, ${record.expiresAt}, ${record.absoluteExpiresAt}, ${record.revokedAt})`;
+        await tx`UPDATE kit_auth_sessions SET revoked_at = ${record.createdAt} WHERE id IN (
+          SELECT id FROM kit_auth_sessions
+          WHERE account_id = ${record.accountId} AND id <> ${record.id} AND revoked_at IS NULL
+            AND expires_at > ${record.createdAt}
+          ORDER BY last_seen_at DESC OFFSET ${maxLive - 1})`;
+      });
     },
     async findSession(tokenHash) {
       const rows =

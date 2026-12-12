@@ -1,5 +1,6 @@
 // The declaration of `defineAuth`, checked at boot: every refusal says what to change.
 import { AuthDeclarationError } from "./errors.ts";
+import type { GatePolicy } from "./gate.ts";
 import { SITE_PREFIX } from "./network.ts";
 import type {
   AccountDirectory,
@@ -30,6 +31,8 @@ export interface SessionPolicy {
   absoluteMs: number;
   /** How often a busy session writes its last-seen time. Default 5 minutes. */
   touchEveryMs: number;
+  /** Live sessions one account holds; opening another ends the least recently used. Default 20. */
+  maxPerAccount: number;
 }
 
 export type RequestLimit = Omit<AttemptQuota, "since"> & { windowMs: number };
@@ -41,6 +44,8 @@ export interface AuthLimits {
   codeRequests: RequestLimit;
   /** Password checks: sign-in and the current password of a change. */
   passwordAttempts: RequestLimit;
+  /** Correct `verifyPassword` calls per account in one password window: each may start a second step of yours. */
+  secondStepsPerAccount: number;
 }
 
 export interface PasswordMethod {
@@ -51,6 +56,8 @@ export interface PasswordMethod {
   check?: (password: string, context: { email: string }) => boolean;
   /** Default: `Bun.password` with argon2id. */
   hasher?: PasswordHasher;
+  /** Password hashing running at once in this process (default 4, 64 waiting, 5 seconds). */
+  hashing?: Partial<GatePolicy>;
 }
 
 export interface AuthDeclaration {
@@ -68,6 +75,7 @@ export interface AuthDeclaration {
     ipv6NetworkPrefix?: number;
     codeRequests?: Partial<RequestLimit>;
     passwordAttempts?: Partial<RequestLimit>;
+    secondStepsPerAccount?: number;
   };
   /** A delivery or a clean-up failed after the answer. The delivery error never carries the address or the code. */
   onError?: (
@@ -88,6 +96,7 @@ export const DEFAULT_SESSION_POLICY: SessionPolicy = {
   idleMs: 7 * DAY,
   absoluteMs: 30 * DAY,
   touchEveryMs: 5 * MINUTE,
+  maxPerAccount: 20,
 };
 
 export const DEFAULT_LIMITS: AuthLimits = {
@@ -108,9 +117,16 @@ export const DEFAULT_LIMITS: AuthLimits = {
     maxPerEmailForRepeats: 20,
     maxPerEmail: 100,
   },
+  secondStepsPerAccount: 10,
 };
 
 export const DEFAULT_MIN_PASSWORD_LENGTH = 10;
+
+export const DEFAULT_HASHING_POLICY: GatePolicy = {
+  concurrency: 4,
+  maxWaiting: 64,
+  maxWaitMs: 5 * SECOND,
+};
 
 function fail(message: string): never {
   throw new AuthDeclarationError(`defineAuth: ${message}`);
@@ -186,7 +202,18 @@ export function readDeclaration(declaration: AuthDeclaration) {
     );
   const password = methods.password;
   if (password) {
-    assertKeys("methods.password", password, ["storage", "minLength", "check", "hasher"]);
+    assertKeys("methods.password", password, [
+      "storage",
+      "minLength",
+      "check",
+      "hasher",
+      "hashing",
+    ]);
+    assertKeys(
+      "methods.password.hashing",
+      password.hashing ?? {},
+      Object.keys(DEFAULT_HASHING_POLICY),
+    );
     assertMethodsOf("methods.password.storage", password.storage, ["findByEmail", "save"]);
     if (password.hasher)
       assertMethodsOf("methods.password.hasher", password.hasher, ["hash", "verify"]);
@@ -207,6 +234,7 @@ export function readDeclaration(declaration: AuthDeclaration) {
   integer("sessions.idleMs", sessions.idleMs, MINUTE, 365 * DAY);
   integer("sessions.absoluteMs", sessions.absoluteMs, sessions.idleMs, 365 * DAY);
   integer("sessions.touchEveryMs", sessions.touchEveryMs, 0, Math.floor(sessions.idleMs / 2));
+  integer("sessions.maxPerAccount", sessions.maxPerAccount, 1, 1_000);
 
   assertKeys("limits", declaration.limits ?? {}, Object.keys(DEFAULT_LIMITS));
   const limits: AuthLimits = {
@@ -226,12 +254,24 @@ export function readDeclaration(declaration: AuthDeclaration) {
       DEFAULT_LIMITS.passwordAttempts,
       declaration.limits?.passwordAttempts,
     ),
+    secondStepsPerAccount: integer(
+      "limits.secondStepsPerAccount",
+      declaration.limits?.secondStepsPerAccount ?? DEFAULT_LIMITS.secondStepsPerAccount,
+      1,
+      10_000,
+    ),
   };
+
+  const hashing = { ...DEFAULT_HASHING_POLICY, ...password?.hashing };
+  integer("methods.password.hashing.concurrency", hashing.concurrency, 1, 64);
+  integer("methods.password.hashing.maxWaiting", hashing.maxWaiting, 0, 10_000);
+  integer("methods.password.hashing.maxWaitMs", hashing.maxWaitMs, 1, MINUTE);
 
   return {
     codes,
     sessions,
     limits,
+    hashing,
     hasCode: methods.code === true,
     password: password
       ? {
