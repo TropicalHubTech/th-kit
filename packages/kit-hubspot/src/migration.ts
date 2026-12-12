@@ -4,7 +4,7 @@ import { MIGRATION_ROWS, type MigrationRow } from "./migration-table.ts";
 import { versionEnd } from "./versions.ts";
 
 export type MigrationVerdict =
-  /** A complete path whose every method keeps its request and response shape: safe to rewrite. */
+  /** A complete path whose every method keeps its request and response shape. */
   | "identical"
   /** Same shape, but the date version found ends no later than the legacy one: moving gains nothing yet. */
   | "short_lived"
@@ -21,12 +21,18 @@ export interface MigrationPlan {
   replacement: string | null;
   /** The date-based path as the specs name it, with `{}` for variables: safe to show in an error. */
   pattern: string | null;
-  /** Where the version goes, to rewrite a literal without touching its other segments. Set for `identical` only. */
-  move: { version: string; position: number } | null;
-  note: string | null;
+  /** Why the verdict, from the table alone: safe to show in an error. */
+  note: string;
+  /**
+   * Operations under the path that differ or have no counterpart, as code building on it would write them. It repeats the
+   * given segments, ids and e-mail addresses included: for reports on source code only, like `reason`.
+   */
+  changedBelow: string[];
+  /** `note`, naming the first of `changedBelow`. */
+  reason: string;
 }
 
-/** v1 and v2 families the public catalog does not describe: where to look, never a rewrite. */
+/** v1 and v2 families the public catalog does not describe: where to look, never a replacement. */
 const HINTS: [prefix: string, hint: string][] = [
   ["contacts/v1/lists", "the CRM lists API"],
   ["contacts/v1", "CRM objects contacts (different shape)"],
@@ -66,12 +72,7 @@ const compatible = (given: string, known: string): boolean =>
 /** `open` means the code may append to the path: every operation under it counts. */
 function candidatesFor(segments: string[], open: boolean): { list: Row[]; open: boolean } {
   const under = rows().filter(
-    (row) =>
-      row.legacy.length >= segments.length &&
-      segments.every((segment, index) => {
-        const known = row.legacy[index] as string;
-        return LEGACY.test(segment) ? segment === known : compatible(segment, known);
-      }),
+    (row) => row.legacy.length >= segments.length && matches(segments, row),
   );
   if (open) return { list: under, open };
   let exact = under.filter((row) => row.legacy.length === segments.length);
@@ -94,7 +95,7 @@ function moveOf(row: Row): { version: string; position: number } | null {
 }
 
 /** `segments` of a legacy path with its version moved to the date-based place. */
-export function moveVersion<T>(
+function moveVersion<T>(
   segments: readonly T[],
   isLegacy: (segment: T) => boolean,
   version: T,
@@ -104,11 +105,54 @@ export function moveVersion<T>(
   return [...rest.slice(0, position), version, ...rest.slice(position)];
 }
 
-const plain = (verdict: MigrationVerdict, note: string): MigrationPlan => ({
+const SAME = "same request and response; check each use that appends to it";
+/** Paths named in a note; the rest are counted. */
+const NAMED_MAX = 3;
+
+const matches = (segments: readonly string[], row: Row): boolean =>
+  segments.every((segment, index) => {
+    const known = row.legacy[index] as string;
+    return LEGACY.test(segment) ? segment === known : compatible(segment, known);
+  });
+
+/** A row that names a fixed word of the path says more about it than one that accepts anything there. */
+function changedUnder(segments: string[]): string[] {
+  const found = new Map<string, { named: number; changed: boolean }>();
+  for (const row of rows()) {
+    if (row.legacy.length <= segments.length || !matches(segments, row)) continue;
+    const path = `/${[...segments, ...row.legacy.slice(segments.length)].join("/")}`;
+    const named = segments.filter((part, i) => part !== VARIABLE && row.legacy[i] === part).length;
+    const changed = row.note !== null || row.current === null;
+    const known = found.get(path);
+    if (!known || named > known.named) found.set(path, { named, changed });
+    else if (named === known.named) known.changed ||= changed;
+  }
+  return [...found]
+    .filter(([, entry]) => entry.changed)
+    .map(([path]) => path)
+    .sort();
+}
+
+/** The first few, and how many more there are. */
+function shortList(entries: readonly string[], shown: number, separator: string): string {
+  const more = entries.length - shown;
+  return `${entries.slice(0, shown).join(separator)}${more > 0 ? ` (and ${more} more)` : ""}`;
+}
+
+function withBelow(note: string, below: readonly string[]): string {
+  if (below.length === 0) return note;
+  return `${note}; differs under it: ${shortList(below, NAMED_MAX, ", ")}`;
+}
+
+type Judgement = Omit<MigrationPlan, "changedBelow" | "reason"> & {
+  /** True when the note already lists the operations under the path. */
+  listsBelow?: boolean;
+};
+
+const plain = (verdict: MigrationVerdict, note: string): Judgement => ({
   verdict,
   replacement: null,
   pattern: null,
-  move: null,
   note,
 });
 
@@ -119,16 +163,25 @@ const plain = (verdict: MigrationVerdict, note: string): MigrationPlan => ({
 export function planMigration(path: string, options: { open?: boolean } = {}): MigrationPlan {
   const segments = split(path);
   // `deals${suffix}` could be any path: a wildcard row must not accept it.
-  if (segments.includes("{mixed}"))
-    return plain("unverified", "a variable is glued to a segment, so the path cannot be read");
-  const { list, open } = candidatesFor(segments, options.open ?? false);
+  if (segments.includes("{mixed}")) {
+    const note = "a variable is glued to a segment, so the path cannot be read";
+    return { ...plain("unverified", note), changedBelow: [], reason: note };
+  }
+  const { listsBelow, ...plan } = judge(segments, options.open ?? false);
+  const changedBelow = changedUnder(segments);
+  const reason = listsBelow ? plan.note : withBelow(plan.note, changedBelow);
+  return { ...plan, changedBelow, reason };
+}
+
+function judge(segments: string[], appended: boolean): Judgement {
+  const { list, open } = candidatesFor(segments, appended);
   if (list.length === 0) {
     const joined = segments.join("/");
     const hint = HINTS.find(([prefix]) => joined === prefix || joined.startsWith(`${prefix}/`));
     return plain(
       "unverified",
       hint
-        ? `no specification to prove a rewrite; see ${hint[1]}`
+        ? `no specification to compare; see ${hint[1]}`
         : "no specification for this path: check HubSpot's migration guide",
     );
   }
@@ -151,26 +204,26 @@ export function planMigration(path: string, options: { open?: boolean } = {}): M
     const to = versionEnd(move.version);
     if (from && to && to.endsOn <= from.endsOn) {
       const note = `same shape, but ${move.version} ends ${to.label}, no later than ${from.version}: wait for a newer date version`;
-      return { verdict: "short_lived", replacement, pattern, move: null, note };
+      return { verdict: "short_lived", replacement, pattern, note };
     }
-    if (!open) return { verdict: "identical", replacement, pattern, move, note: null };
+    if (!open) return { verdict: "identical", replacement, pattern, note: SAME };
     // The specs cannot vouch for what the code appends, or for a spelling they do not use.
-    const note = options.open
+    const note = appended
       ? "a base path: what the code appends to it is not proven, check each use"
       : "HubSpot's specs list no operation at exactly this path (a base, or another spelling): check it";
-    return { verdict: "unverified", replacement, pattern, move: null, note };
+    return { verdict: "unverified", replacement, pattern, note };
   }
   const reasons = differing.map((row) => {
     const note = row.note ?? "no counterpart";
     return open || differing.length > 1 ? `/${row.legacy.join("/")}: ${note}` : note;
   });
-  const shown = reasons.slice(0, 2).join("; ");
-  const more = reasons.length > 2 ? ` (and ${reasons.length - 2} more)` : "";
+  const shown = shortList(reasons, 2, "; ");
   return {
     verdict: "changed",
     replacement,
     pattern,
-    move: null,
-    note: shown ? `${shown}${more}` : "operations under this path move to different places",
+    // An open path's reasons are those of the operations under it.
+    listsBelow: open,
+    note: shown || "what is under this path moves to different places",
   };
 }

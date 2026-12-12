@@ -1,11 +1,13 @@
-import { check, formatReport } from "./check.ts";
+import { check, formatReport, isClean } from "./check.ts";
 
-const USAGE = `Usage: kit-hubspot check [--fix] [--json] <file or directory>...
+const USAGE = `Usage: kit-hubspot check [--json] [--exclude <path or glob>]... <file or directory>...
 
-Lists HubSpot API paths that lose support, with their end date and replacement.
---fix   rewrite the paths proven to keep the same request and response
+Lists HubSpot API paths that lose support: file, line, verdict, replacement, end date and reason.
+It changes no file.
 --json  print the report as JSON
-Exit code: 0 nothing left to do, 1 findings, 2 wrong usage.
+--exclude <path or glob>  leave a file or folder out; may be repeated (quote a glob)
+A line with kit-hubspot-ignore, or below one, is left alone.
+Exit code: 0 nothing left, 1 findings or something unchecked, 2 wrong usage.
 `;
 
 export interface CommandIo {
@@ -16,26 +18,30 @@ export interface CommandIo {
 /** Runs the command and returns its exit code. */
 export function runCommand(argv: readonly string[], io: CommandIo, now?: number): number {
   const [command, ...rest] = argv;
-  const flags = rest.filter((argument) => argument.startsWith("-"));
-  const paths = rest.filter((argument) => !argument.startsWith("-"));
+  const flags: string[] = [];
+  const paths: string[] = [];
+  const exclude: string[] = [];
+  for (let index = 0; index < rest.length; index++) {
+    const argument = rest[index] as string;
+    if (argument === "--exclude") exclude.push(rest[++index] ?? "");
+    else (argument.startsWith("-") ? flags : paths).push(argument);
+  }
   if (
     command !== "check" ||
     paths.length === 0 ||
-    flags.some((f) => !["--fix", "--json"].includes(f))
+    exclude.includes("") ||
+    flags.some((flag) => flag !== "--json")
   ) {
     io.error(USAGE);
     return 2;
   }
-  const fix = flags.includes("--fix");
   let report;
   try {
-    report = check(paths, { fix, ...(now === undefined ? {} : { now }) });
+    report = check(paths, { exclude, ...(now === undefined ? {} : { now }) });
   } catch (error) {
     io.error(`kit-hubspot check: ${error instanceof Error ? error.message : String(error)}\n`);
     return 2;
   }
-  io.out(
-    flags.includes("--json") ? `${JSON.stringify(report, null, 2)}\n` : formatReport(report, fix),
-  );
-  return report.findings.some((finding) => !finding.fixed) ? 1 : 0;
+  io.out(flags.includes("--json") ? `${JSON.stringify(report, null, 2)}\n` : formatReport(report));
+  return isClean(report) ? 0 : 1;
 }

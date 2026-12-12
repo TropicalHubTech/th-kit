@@ -4,11 +4,9 @@
 
 ## Migrating code
 
-1. `bunx @tropicalhub/kit-hubspot check src` lists each path with its end date and replacement.
-2. `check --fix src` rewrites only the paths with the same request and response in every method. Run the tests afterwards: mocks that match the old path fail, and that is expected.
-3. For each `manual` line, read the note (which method differs and where), compare the two references in HubSpot's documentation and change code and tests together. Do not rewrite the path alone.
-4. `no replacement` stays as it is. Through `request`, give the reason: `allowLegacy: { reason: "..." }`.
-5. Lines marked `not checked` hold paths the command cannot read: review them by hand.
+1. `bunx @tropicalhub/kit-hubspot check --json src` lists each call with its verdict, replacement, end date and reason. Work through it as the skill's "Fixing from the report" says.
+2. `none` stays as it is. Through `request`, give the reason: `allowLegacy: { reason: "..." }`.
+3. Entries marked `not checked` fail the command. A line with a path the command cannot read: review it by hand, then silence it with a `kit-hubspot-ignore` comment. A file it did not read (too large, not UTF-8 text, a link that leads outside): fix it or leave it out with `--exclude <path or glob>`; a comment cannot silence those.
 
 ## Where the version goes
 

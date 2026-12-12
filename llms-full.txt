@@ -446,7 +446,7 @@ hubspot.failNext({ network: true, applied: true });
 
 ## API versions
 
-Never write a `/crm/v3` or `/crm/v4` path: use `/crm/objects/2026-09/...` or the typed operations. `bunx @tropicalhub/kit-hubspot check <dir>` lists what is left; `--fix` rewrites the paths proven to keep the same request and response. The dates live in `versions.ts`.
+Never write a `/crm/v3` or `/crm/v4` path: use `/crm/objects/2026-09/...` or the typed operations. `bunx @tropicalhub/kit-hubspot check --json <dir>` lists what is left, with verdict, replacement and reason per call. It edits nothing: follow the skill to change each call site. The dates live in `versions.ts`.
 
 ## For AI agents
 

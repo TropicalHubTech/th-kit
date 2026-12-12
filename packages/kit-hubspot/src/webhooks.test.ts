@@ -20,6 +20,16 @@ describe("webhook signature v3", () => {
     expect(reasonOf({})).toBe("valid");
   });
 
+  test("decodes only the uppercase escapes, as HubSpot's reference code does", () => {
+    // Signed with openssl over the URL exactly as written.
+    const lowercase = {
+      url: "https://hooks.example.com/h?u=a%2fb",
+      body: "{}",
+      signature: "N8Hxy2XJw/qEi/rPQD6GYSZILaxAECDcak6x4IE6aJA=",
+    };
+    expect(reasonOf(lowercase)).toBe("valid");
+  });
+
   test("rejects any change to what was signed", () => {
     expect(reasonOf({ body: '{"eventId":2}' })).toBe("bad_signature");
     expect(reasonOf({ method: "PUT" })).toBe("bad_signature");

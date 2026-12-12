@@ -20,12 +20,14 @@ Use this skill whenever server code talks to HubSpot through `@tropicalhub/kit-h
 // Idempotent write: a unique property and upsert, never "search then create".
 await hubspot.upsert("deals", { idProperty: "record_key", id: key, properties });
 
-// A write with no verdict: read before repeating.
+// A write with no verdict: settle it through a unique property, never through search, which lags behind writes.
+const deal = { record_key: key, dealname: name };
 try {
-  await hubspot.create("notes", { properties, associations });
+  await hubspot.create("deals", { properties: deal });
 } catch (error) {
   if (!isHubspotError(error, "unknown_outcome")) throw error;
-  // Search for the record by a value only this write has, then decide.
+  // Updates the record when the create happened, creates it when it did not.
+  await hubspot.upsert("deals", { idProperty: "record_key", id: key, properties: deal });
 }
 
 // Many ids: one call, not a loop of get.
@@ -47,6 +49,15 @@ Use `createFakeHubspot()` and pass it where a `Hubspot` is expected. Script fail
 ## Legacy API paths
 
 Read `references/api-versions.md` before writing a raw path or migrating old code.
+
+### Fixing from the report
+
+`bunx @tropicalhub/kit-hubspot check --json <dir>` gives `file`, `line`, `path`, `verdict`, `replacement`, `end`, `reason` and `changedBelow` for each call. It edits nothing.
+
+- `identical`: read the call site first (wrapper, base URL, base path), edit the path where it is written, then run the project's tests. Mocks that match the old path fail, and that is expected.
+- `changed`: follow the difference named in `reason`, compare the two references in HubSpot's documentation, and change code and tests together. Never rename the path alone.
+- `unverified`, `short_lived`, `none`, `ending`: act on `reason`; do not rename on a guess.
+- Never edit a base path without checking each use of it: every path built from it needs its own verdict. `changedBelow` lists the operations under the path that differ or have no counterpart, whatever the verdict of the path itself.
 
 ## Webhooks
 

@@ -1,4 +1,4 @@
-// The proof behind `--fix`: a difference this comparison misses becomes a wrong rewrite.
+// The proof behind an `identical` verdict: a difference this comparison misses sends someone to rename a path that changed.
 import { describe, expect, test } from "bun:test";
 import { differences, operationsOf } from "../../../scripts/hubspot/compare-specs.ts";
 

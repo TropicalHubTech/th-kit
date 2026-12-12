@@ -212,6 +212,45 @@ describe("secrets and personal data", () => {
   });
 });
 
+test("an error keeps only the name and code of what failed, never the URL, the body or the token", async () => {
+  const leak = "jane@example.com";
+  const failure = Object.assign(new TypeError(`cannot reach /contacts/${leak}`), {
+    path: `https://api.hubapi.com/crm/objects/2026-09/contacts/${leak}`,
+    code: "ECONNREFUSED",
+  });
+  const broken = createHubspot({
+    token: "t",
+    now: () => NOW,
+    maxAttempts: 1,
+    fetch: async () => {
+      throw failure;
+    },
+  });
+  const vault = createHubspot({
+    token: () => {
+      throw new Error(`vault refused ${leak}`);
+    },
+    now: () => NOW,
+  });
+  const errors = [
+    await failureOf(broken.get("contacts", leak, { idProperty: "email" })),
+    await failureOf(broken.update("contacts", leak, {}, { idProperty: "email" })),
+    await failureOf(vault.get("contacts", "1")),
+  ];
+  for (const error of errors) expect(Bun.inspect(error)).not.toContain(leak);
+  expect(errors[0]!.cause).toEqual({ name: "TypeError", code: "ECONNREFUSED" });
+});
+
+test("a token or a body that cannot be sent is refused before anything leaves", async () => {
+  const { hubspot, sent } = answering(() => Response.json({}), { token: "abc\u0001def" });
+  expect((await failureOf(hubspot.get("contacts", "1"))).kind).toBe("auth");
+  const other = answering(() => Response.json({}));
+  const body = { total: 1n };
+  const request = { method: "POST", path: "/crm/objects/2026-09/contacts", body } as const;
+  expect((await failureOf(other.hubspot.request(request))).kind).toBe("validation");
+  expect([...sent, ...other.sent]).toEqual([]);
+});
+
 describe("legacy paths", () => {
   test("are refused before sending, naming the end date and the replacement but no id", async () => {
     const { fake } = setup();
@@ -222,6 +261,27 @@ describe("legacy paths", () => {
     expect(error.message).toContain("September 2027");
     expect(error.message).toContain("/crm/objects/2026-09/contacts/{}");
     expect(error.message).not.toContain("private@example.com");
+    expect(fake.calls).toEqual([]);
+  });
+
+  test("never repeat a caller's segment, refused or allowed, with operations under the path", async () => {
+    const { fake, warnings } = setup();
+    // A path with no replacement and other operations under it.
+    const request = { method: "GET", path: "/webhooks/v3/jane@example.com/subscriptions" } as const;
+    const refused = await failureOf(fake.request(request));
+    await fake
+      .request({ ...request, allowLegacy: { reason: "no replacement yet" } })
+      .catch(() => {});
+    expect(warnings).toHaveLength(1);
+    expect([refused.message, ...warnings].join()).not.toMatch(/jane|%40/);
+  });
+
+  test("are refused when the version comes further along the path", async () => {
+    const { fake } = setup();
+    const error = await failureOf(
+      fake.request({ method: "GET", path: "/crm/extensions/calling/v3/connection-statuses" }),
+    );
+    expect(error.kind).toBe("unsupported");
     expect(fake.calls).toEqual([]);
   });
 
@@ -323,6 +383,19 @@ describe("limits", () => {
     expect((await failureOf(listed)).kind).toBe("unavailable");
     expect(sent).toHaveLength(4);
   });
+});
+
+test("a listing that never ends is cut at a page limit", async () => {
+  let pages = 0;
+  const { hubspot, sent } = answering(() =>
+    ++pages > 2_000
+      ? Response.json({}, { status: 400 })
+      : Response.json({ results: [], paging: { next: { after: `page-${pages}` } } }),
+  );
+  const listed = hubspot.associations.list({ type: "contacts", id: "1" }, "companies");
+  expect((await failureOf(listed)).kind).toBe("validation");
+  expect(sent).toHaveLength(1_000);
+  expect((await failureOf(listed)).message).toContain("pages");
 });
 
 test("the fake refuses to exist in a published environment", () => {
