@@ -244,14 +244,22 @@ export function applyEvent<Input>(
       const from = workflow.indexOf(event.stage);
       const upcoming = event.skippedTo ?? workflow.next(event.stage);
       if (!upcoming) throw new InvariantError("There is no next stage.");
-      // The log is followed even after the declared skip changes: any forward jump to a stage that does work replays.
       const to = workflow.indexOf(upcoming);
-      if (event.skippedTo !== undefined && !(to > from && isWork(workflow.stage(upcoming).kind)))
-        throw new InvariantError(`Stage "${event.stage}" cannot skip to "${upcoming}".`);
       // What was jumped over no longer stands, so nothing of an earlier pass passes for this one's. An action that ran stays.
       const jumped = workflow.stages
         .slice(from + 1, to)
         .flatMap((stage) => (stage.kind === "action" ? [] : [stage.name]));
+      // The log is followed even after the declared skip changes: any forward jump to a stage that does work replays, and so
+      // does one to a gate that reviews nothing jumped over (it still waits for its own decision).
+      const landing = workflow.stage(upcoming);
+      if (
+        event.skippedTo !== undefined &&
+        !(
+          to > from &&
+          (landing.kind === "gate" ? !jumped.includes(landing.reviews!) : isWork(landing.kind))
+        )
+      )
+        throw new InvariantError(`Stage "${event.stage}" cannot skip to "${upcoming}".`);
       next.outputs = withoutKeys({ ...state.outputs, [event.stage]: event.output }, jumped);
       next.approvals = withoutKeys(state.approvals, jumped);
       next.approved = withoutKeys(state.approved, jumped);

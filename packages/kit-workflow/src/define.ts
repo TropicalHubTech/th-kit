@@ -104,10 +104,15 @@ export function defineWorkflow<Input = unknown>(
         if (stage.skip) {
           const { to, when } = stage.skip;
           const target = at(to, `${owner} skip`);
-          if (typeof when !== "function" || target <= position + 1 || !isWork(stages[target]?.kind))
+          // What a gate target reviews is judged with the other gates, once every stage is known.
+          if (
+            typeof when !== "function" ||
+            target <= position + 1 ||
+            (stages[target]?.kind !== "gate" && !isWork(stages[target]?.kind))
+          )
             fail(
               `${owner} skips to "${to}"`,
-              "A skip needs `when` and jumps forward, over at least one stage, to an agent or check stage.",
+              "A skip needs `when` and jumps forward, over at least one stage, to an agent, check or gate.",
             );
         }
         if (stage.outcomes?.needsDecision) {
@@ -241,7 +246,7 @@ export function defineWorkflow<Input = unknown>(
       if (isJumped(position) !== (needs !== undefined && isJumped(at(needs, owner))))
         fail(
           `${owner}, past what "${other.name}" requires or reviews`,
-          "Gates and actions in between depend on stages in between (a gate needs `reviews`), others on none.",
+          "Gates and actions in between need stages in between (a gate needs `reviews`), others none.",
         );
     });
     // Gates in between only run when the stages before them did, so their ways back are whole.
