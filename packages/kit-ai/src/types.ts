@@ -16,6 +16,8 @@ export type ChatMessage =
       content: string;
       /** An assistant turn that asked for tools (its text may be empty). */
       toolCalls?: ToolCall[];
+      /** `CompletionResult.replay` of that turn, handed back to the provider that gave it. */
+      replay?: unknown;
     }
   /** What a tool returned, handed back to the model as DATA. */
   | { role: "tool"; content: string; toolCallId: string; toolName: string };
@@ -42,16 +44,28 @@ export interface CompletionResult {
   outputTokens: number | null;
   /** The tools the model asked for instead of answering (then `content` may be empty). */
   toolCalls?: ToolCall[];
+  /**
+   * What the provider needs back, unchanged, to go on after this turn's tools (the Messages API: its content blocks, the
+   * reasoning among them). Opaque to everyone else; the tool loop carries it on the assistant message.
+   */
+  replay?: unknown;
 }
 
 export interface CallOptions {
   signal?: AbortSignal | undefined;
+  /**
+   * Streams the answer: called while it is written with ALL the text of the current attempt so far (a snapshot, not a delta), so
+   * a new attempt or a new step of a loop simply replaces what came before; an empty string takes it back. The result, its
+   * usage and its errors are the same as without it, and a call that fails leaves what was streamed to be discarded. A
+   * provider that cannot stream never calls it. It must not throw.
+   */
+  onText?: ((text: string) => void) | undefined;
 }
 
 export interface AiProvider {
   /** Model used when the admin chose none. */
   readonly defaultModel: string;
-  /** One paid call. Never retried by the caller: a repeat would be charged twice. */
+  /** One paid call. Never retried by the caller: a repeat would be charged twice. `options.onText` streams it. */
   complete(request: CompletionRequest, options?: CallOptions): Promise<CompletionResult>;
 }
 

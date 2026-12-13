@@ -83,6 +83,11 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `interface AnswerInput<Context extends ToolContext`
 - `type AnswerResult<Output>`
 - `interface AnswerUsage`
+- `interface AnthropicBlock`
+- `interface AnthropicMessage`: The body of a non-streaming answer, which a streamed one is assembled into.
+- `interface AnthropicOptions`
+- `class AnthropicStreamError extends AiProviderError`: An `error` event inside a stream that had started: the model had begun, so the call may have been charged.
+- `interface AnthropicUsage`: Token counts as the API names them; the cached part of a prompt is counted apart from `input_tokens`.
 - `const askForTools`
 - `interface Assistant<`
 - `interface AssistantDeclaration<`
@@ -96,6 +101,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `interface CompletionResult`
 - `const containsCodeOrLink`
 - `interface CostLedger`
+- `function createAnthropicProvider(options: AnthropicOptions): AiProvider`: The Claude Messages API with structured output.
 - `function createAssistantRegistry(`: What must be unique across assistants: the key; a tool name means one tool.
 - `function createFakeProvider(options: FakeProviderOptions`
 - `function createGatewayProvider(options: GatewayOptions): AiProvider`: An OpenAI-dialect gateway with a JSON-schema response format.
@@ -103,6 +109,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `function createPricing(options: PricingOptions`: Models named `fake/...` are free; unknown ones cost the fallback, so ceilings trip early instead of late.
 - `function createRecitationCheck(rulesText: string): (text: string)`: Precomputes the seven-word windows of the rules once per assistant, so the check per answer is a set lookup.
 - `function createScreen(rules: readonly ScreenRule[]`: A screen that looks for the given rules only (each assistant keeps the reasons its scope needs).
+- `function createTextFeed(options: TextFeedOptions): TextFeed`
 - `function createUnconfiguredProvider(defaultModel: string): AiProvider`: Stands in when no key is set: every call says so, nothing leaves the machine, and the rest of the process still runs.
 - `const DEFAULT_SCREEN_RULES: readonly ScreenRule[]`: English patterns for the three attacks every assistant faces.
 - `const DEFAULT_TIMEOUT_MS`: The whole call, including the wait for the answer.
@@ -114,9 +121,11 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `function estimateLoopCostMicros(`: What the ledger reserves for an answer of up to `maxSteps` calls: each call's prompt may have grown by the tool results, so every later call is estimated with room for `MAX_TOOL_CALLS_PER_STEP` full-size results.
 - `const estimateTokens`
 - `function extractJsonObject(text: string): unknown`: Reads the first complete JSON object out of a model reply, tolerating a code fence and prose around it.
+- `const failMidStream`
 - `interface FakeProvider extends AiProvider`
 - `interface FakeProviderOptions`
 - `type FakeResponse`
+- `class FakeStreamFailure`: A scripted turn that streams `partial` and then fails (`failMidStream('{"reply":"Hal')`).
 - `class FakeToolCalls`: A scripted turn in which the model asks for tools instead of answering (`askForTools({ name, input })`).
 - `const FALLBACK_PRICE: ModelPrice`: A model the table does not know is charged at this conservative price (US$ 1 in, US$ 4 out per million tokens).
 - `interface FeatureDefaults`
@@ -125,6 +134,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `function fillSchema(schema: Record<string, unknown>): unknown`: A value that fits the schema, the plainest one: what a well-behaved model says when nothing is scripted.
 - `interface GatewayOptions`
 - `interface HistoryTurn<Data`: One past turn.
+- `const isEventStream`
 - `function loadAiProvider(env: Env, isDeployed: boolean): AiProvider`: Provider from the environment.
 - `interface LoopCall`: One finished model call of the loop.
 - `interface LoopUsage`
@@ -134,11 +144,14 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `function neutralizeUserText(text: string, options: ScrubOptions`: The text made safe to sit between the tags: no tag of ours can be closed or opened from inside it.
 - `const newCanary`: A random control code for one answer.
 - `type OutputVerdict<Output>`
+- `interface PartialAnswer`
 - `interface PreloadInput`
 - `interface Pricing`
 - `interface PricingOptions`
 - `interface PromptInput<Data`
 - `async function provisionAssistants(`: Writes the assistant's first admin switch values; call once per assistant at boot.
+- `async function readAnthropicMessage(`: The answer of a successful response: a streamed one is assembled into the same shape a plain one has, calling `onText` with all the text so far as it arrives.
+- `function readPartialAnswer(partial: string, field: string): PartialAnswer`: The text of `field` in the JSON object that `partial` is the beginning of (a code fence or a few words before it are skipped).
 - `const recitesRules`: Does the text contain seven consecutive words of the rules?
 - `const REMOVED`
 - `interface ReserveInput`
@@ -151,8 +164,11 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `type ScreenVerdict`
 - `interface ScrubOptions`
 - `function scrubPersonalData(text: string, options: ScrubOptions`: Removes e-mail addresses and long digit sequences.
+- `interface ServerEvent`
 - `interface SettleInput`
 - `function stripFence(raw: string): string`
+- `interface TextFeed`
+- `interface TextFeedOptions`
 - `const TOOL_RESULT_MAX_CHARS`: A tool result longer than this (as text) is not handed to the model: it is told the tool failed.
 - `const TOOL_TAG`
 - `interface ToolCall`: The model asking for one tool.

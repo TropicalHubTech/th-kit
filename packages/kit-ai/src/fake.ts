@@ -17,8 +17,21 @@ export class FakeToolCalls {
 export const askForTools = (...calls: { name: string; input: unknown }[]): FakeToolCalls =>
   new FakeToolCalls(calls);
 
+/** A scripted turn that streams `partial` and then fails (`failMidStream('{"reply":"Hal')`). */
+export class FakeStreamFailure {
+  constructor(
+    readonly partial: string,
+    readonly error: AiProviderError,
+  ) {}
+}
+export const failMidStream = (
+  partial: string,
+  error: AiProviderError = new AiProviderError("invalid_response", "the stream was cut"),
+): FakeStreamFailure => new FakeStreamFailure(partial, error);
+
 export type FakeResponse =
   | FakeToolCalls
+  | FakeStreamFailure
   | string
   | Record<string, unknown>
   | AiProviderError
@@ -38,6 +51,10 @@ export interface FakeProviderOptions {
   latencyMs?: number;
   inputTokens?: number;
   outputTokens?: number;
+  /** A call with `onText` streams its answer in pieces of this many characters. Default 8. */
+  chunkCharacters?: number;
+  /** Waits this long before each piece (development: shows the answer being written). */
+  chunkDelayMs?: number;
   /** Answers every call that has nothing scripted (instead of the plain schema-shaped value). A script still wins. */
   respond?: (request: CompletionRequest) => string | Record<string, unknown>;
 }
@@ -68,6 +85,16 @@ const promptCharacters = (request: CompletionRequest): number => {
 export function createFakeProvider(options: FakeProviderOptions = {}): FakeProvider {
   const calls: CompletionRequest[] = [];
   const queue: FakeResponse[] = [];
+  const size = Math.max(1, options.chunkCharacters ?? 8);
+  const stream = async (content: string, call: CallOptions) => {
+    if (!call.onText) return;
+    for (let end = 0; end < content.length;) {
+      end = Math.min(content.length, end + size);
+      if (options.chunkDelayMs) await Bun.sleep(options.chunkDelayMs);
+      if (call.signal?.aborted) throw new AiProviderError("timeout", "aborted");
+      call.onText(content.slice(0, end));
+    }
+  };
   return {
     defaultModel: options.defaultModel ?? "fake/default",
     calls,
@@ -82,6 +109,10 @@ export function createFakeProvider(options: FakeProviderOptions = {}): FakeProvi
       if (call.signal?.aborted) throw new AiProviderError("timeout", "aborted");
       const next = queue.shift();
       if (next instanceof AiProviderError) throw next;
+      if (next instanceof FakeStreamFailure) {
+        await stream(next.partial, call);
+        throw next.error;
+      }
       const inputTokens = options.inputTokens ?? Math.ceil(promptCharacters(request) / 4);
       if (next instanceof FakeToolCalls)
         return {
@@ -100,6 +131,7 @@ export function createFakeProvider(options: FakeProviderOptions = {}): FakeProvi
           ? next(request)
           : (next ?? options.respond?.(request) ?? fillSchema(request.schema));
       const content = typeof answer === "string" ? answer : JSON.stringify(answer);
+      await stream(content, call);
       return {
         content,
         model: request.model,

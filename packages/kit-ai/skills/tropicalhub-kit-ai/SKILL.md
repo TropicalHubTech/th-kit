@@ -1,6 +1,6 @@
 ---
 name: tropicalhub-kit-ai
-description: Builds safe declarative AI assistants with @tropicalhub/kit-ai. Use when code imports "@tropicalhub/kit-ai", or the user asks to add an AI assistant, chatbot or LLM feature, call a model with tools, set a cost ceiling or per-user rate limit, switch an AI feature on or off, choose a gateway or fake provider, test an assistant, or defend against prompt injection. Covers defineAssistant, answer, provisionAssistants, createGatewayProvider, loadAiProvider, createFakeProvider, askForTools, createMemoryLedger, createPostgresLedger, createPricing, validate and finalize, history, scope and subject, result codes (refused, disabled, budget, rate_limited, provider, invalid_output, duplicate) and runAbuseSuite.
+description: Builds safe declarative AI assistants with @tropicalhub/kit-ai. Use when code imports "@tropicalhub/kit-ai", or the user asks to add an AI assistant, chatbot or LLM feature, call a model with tools, set a cost ceiling or per-user rate limit, switch an AI feature on or off, choose a gateway, Anthropic or fake provider, stream an answer as it is written, test an assistant, or defend against prompt injection. Covers defineAssistant, answer, provisionAssistants, createAnthropicProvider, onText, streamField, createTextFeed, readPartialAnswer, createGatewayProvider, loadAiProvider, createFakeProvider, askForTools, createMemoryLedger, createPostgresLedger, createPricing, validate and finalize, history, scope and subject, result codes (refused, disabled, budget, rate_limited, provider, invalid_output, duplicate) and runAbuseSuite.
 ---
 
 # @tropicalhub/kit-ai
@@ -11,7 +11,7 @@ Use this skill whenever an assistant, a model call, a cost ceiling or an AI test
 
 - An assistant is a **declaration** (`defineAssistant`): key, instructions, scope rules, tools, output schema plus `validate`, limits and first admin defaults. Everything that differs between assistants is a field; everything shared is the base's code.
 - `answer(assistant, { provider, ledger }, input)` runs one fixed, safe order: free screen, feature switch, preload tools, cost reservation, tool loop, cost settlement, leak check, schema check, your `validate`, your `finalize`. It returns `{ ok: true, value, usage, toolRuns }` or `{ ok: false, code }`. It does not throw for model, budget or abuse problems.
-- The **provider** is swappable behind one `complete` call: `createGatewayProvider` (OpenAI-dialect HTTP), `createFakeProvider` (scripted, for tests and dev), `loadAiProvider(env, isDeployed)` (picks from the environment).
+- The **provider** is swappable behind one `complete` call: `createAnthropicProvider` (Claude Messages API), `createGatewayProvider` (OpenAI-dialect HTTP), `createFakeProvider` (scripted, for tests and dev), `loadAiProvider(env, isDeployed)` (picks from the environment).
 - The **ledger** reserves a worst-case cost before every paid call and settles the real cost after. `createMemoryLedger` for tests and dev, `createPostgresLedger` for production. The ledger also holds the admin switch (on/off, model, ceilings, per-person limits).
 - Tools are `kit-tools` objects (`defineTool`), re-exported from this package. The same tool objects can be served over MCP by `@tropicalhub/kit-mcp`.
 - The user's text is **data**: it always sits inside `<user_message>` tags of a user message, never in the system prompt. A failure is a code, never the model's text or a technical message.
@@ -22,7 +22,7 @@ Use this skill whenever an assistant, a model call, a cost ceiling or an AI test
 bun add @tropicalhub/kit-ai
 ```
 
-Environment read by `loadAiProvider`: `AI_PROVIDER` (`fake` or `gateway`), `AI_GATEWAY_API_KEY`, `AI_GATEWAY_URL` (full `/chat/completions` URL), `AI_MODEL` (the kit has no default model), `AI_REASONING=default` to allow reasoning models.
+Environment read by `loadAiProvider`: `AI_PROVIDER` (`fake`, `gateway` or `anthropic`), `ANTHROPIC_API_KEY` (with `anthropic`), `AI_GATEWAY_API_KEY`, `AI_GATEWAY_URL` (full `/chat/completions` URL), `AI_MODEL` (the kit has no default model), `AI_REASONING=default` to allow reasoning models.
 
 Boot order (once per process):
 
@@ -274,6 +274,40 @@ test("a ceiling refuses a priced model", async () => {
 
 More in `references/testing.md` (budget, rate limit, failure and duplicate tests, Postgres ceiling proof).
 
+## Pattern 7: show the answer while it is written
+
+Declare the text field (`output.streamField`), pass `onText` to `answer`, and carry the text with a feed. Never parse the model's JSON yourself and never concatenate deltas: `onText` already gives the whole text so far.
+
+```ts
+import { answer, createTextFeed, defineAssistant } from "@tropicalhub/kit-ai";
+import { ledger, provider } from "./boot";
+import { stockHelper, type StockReply } from "./stock-helper";
+
+export const streamingHelper = defineAssistant<StockReply>({
+  ...stockHelper,
+  output: { ...stockHelper.output, streamField: "reply" },
+});
+
+export async function streamReply(
+  reference: string,
+  question: string,
+  saveDraft: (text: string) => Promise<void>,
+) {
+  const feed = createTextFeed({ write: saveDraft, intervalMs: 150, refreshMs: 5_000 });
+  try {
+    return await answer(
+      streamingHelper,
+      { provider, ledger, onText: feed.push },
+      { reference, question, context: { principal: null } },
+    );
+  } finally {
+    await feed.close();
+  }
+}
+```
+
+The draft is not the answer: keep it apart from the stored messages, clear it in the same write that stores the answer or the failure, and treat one that stopped refreshing as dead (the writer crashed). To reach a browser from a separate worker, write the draft to the database and poll it, or publish it with kit-realtime.
+
 ## Pitfalls (each one verified against the source)
 
 1. **Provision at boot.** An assistant with no switch row answers `disabled`. `provisionAssistants` seeds `defaults` once and never overwrites; editing `defaults` in code later changes nothing for an existing database. Change live values with `ledger.update(key, patch, { expectedLockVersion })`.
@@ -294,7 +328,9 @@ More in `references/testing.md` (budget, rate limit, failure and duplicate tests
 16. **Do not call `answer` inside a user request.** A call can take up to the gateway timeout (15 s default) and costs money. Enqueue, answer in a worker, push the result (kit-queue and kit-realtime are the matching bases).
 17. **The memory ledger is single process and lost on restart.** Production uses the Postgres ledger and its SQL schema (see the reference). Months are UTC calendar months in memory; configurable with `monthTimeZone` in Postgres.
 18. **Audience and context.** A public assistant cannot list an authenticated tool. `context` comes from your session, never from the model or the typed text, and the same object goes to every tool.
-19. **The output schema goes to the gateway as a strict JSON-schema response format** (`strict: true`) and is checked again with the kit-tools subset. Keep it flat and simple, set `additionalProperties: false`, and list every property in `required` (use `type: ["string", "null"]` for a value that may be empty), because strict-mode providers commonly require that.
+19. **A streamed field is shown before `validate` runs.** Stream only free text for the person; the returned value replaces what was streamed. An empty string from `onText` means "take it back".
+20. **Current Claude models reason before answering,** inside `maxOutputTokens` and the provider's `timeoutMs`: give both room. The Anthropic provider sends no `temperature`.
+21. **The output schema goes to the gateway as a strict JSON-schema response format** (`strict: true`) and is checked again with the kit-tools subset. Keep it flat and simple, set `additionalProperties: false`, and list every property in `required` (use `type: ["string", "null"]` for a value that may be empty), because strict-mode providers commonly require that.
 
 ## Before you say you are done
 

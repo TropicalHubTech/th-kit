@@ -19,7 +19,8 @@
 - 💸 **Costs cannot run away.** Every paid call is reserved in a ledger before it is made and settled after. Monthly, per-scope and per-person ceilings hold even with concurrent workers.
 - 🛡️ **Text from users is data, never instructions.** Questions are wrapped in `<user_message>`, tool results in `<tool_result>`, and the reply is checked for leaks, links and schema before it reaches anyone.
 - 🧪 **Test without a model.** A scriptable fake provider and a ready-made abuse suite prove the defenses for your own declaration.
-- 🔌 **Provider is swappable.** An OpenAI-dialect gateway over plain `fetch`, no SDK and no built-in model: you choose.
+- 🌊 **The answer can be watched being written.** Every provider streams, the tool loop takes back what a failed or superseded call showed, and one string field of the structured answer can be shown before the JSON is complete.
+- 🔌 **Provider is swappable.** The Claude Messages API or an OpenAI-dialect gateway over plain `fetch`, no SDK and no built-in model: you choose.
 
 ## ⚡ Performance
 
@@ -30,7 +31,7 @@ The tool loop adds <!-- bench:ai.loop.overheadPerStepMicros -->0.84 µs per tool
 | Overhead on a plain answer         | <!-- bench:ai.loop.plainAnswerOverheadMicros -->0.48 µs |
 | Overhead per tool step             | <!-- bench:ai.loop.overheadPerStepMicros -->0.84 µs     |
 | Full `answer` call (memory ledger) | <!-- bench:ai.loop.fullAnswerMicros -->6.5 µs           |
-| Size (gzip)                        | <!-- bench:size.sizes.kit-ai.gzipBytes /1000 -->8.8 KB  |
+| Size (gzip)                        | <!-- bench:size.sizes.kit-ai.gzipBytes /1000 -->12.3 KB |
 
 The provider and the ledger are stubs: a model call takes hundreds of milliseconds and a real ledger adds its database round trips.
 
@@ -169,7 +170,19 @@ A failure is always a code. The model's text and technical messages never reach 
 ### 🔌 Providers
 
 ```ts
-import { createGatewayProvider, loadAiProvider } from "@tropicalhub/kit-ai";
+import {
+  createAnthropicProvider,
+  createGatewayProvider,
+  loadAiProvider,
+} from "@tropicalhub/kit-ai";
+
+// The Claude Messages API, with structured output
+const claude = createAnthropicProvider({
+  apiKey: process.env.ANTHROPIC_API_KEY ?? "",
+  defaultModel: "claude-model-id",
+  timeoutMs: 60_000, // the whole call, streaming included
+  effort: "low",
+});
 
 // Explicit: any OpenAI-dialect /chat/completions endpoint, JSON-schema response format
 const gateway = createGatewayProvider({
@@ -179,11 +192,41 @@ const gateway = createGatewayProvider({
   timeoutMs: 15_000,
 });
 
-// Or from the environment: AI_PROVIDER, AI_GATEWAY_API_KEY, AI_GATEWAY_URL, AI_MODEL
+// Or from the environment: AI_PROVIDER (fake, gateway or anthropic), AI_MODEL and the provider's key
+// (ANTHROPIC_API_KEY, or AI_GATEWAY_API_KEY with AI_GATEWAY_URL)
 const provider = loadAiProvider(process.env, process.env.NODE_ENV === "production");
 ```
 
-`loadAiProvider` uses the fake in development when no key is set, and refuses `AI_PROVIDER=fake` in a deployed environment. A deployed environment without a key gets a provider whose every call fails friendly instead of stopping the process.
+`loadAiProvider` uses the fake in development when no provider is named and no gateway key is set, and refuses `AI_PROVIDER=fake` in a deployed environment. A deployed environment without a key gets a provider whose every call fails friendly instead of stopping the process.
+
+The Anthropic provider sends no sampling parameters (current models reject them, so `temperature` has no effect there) and drops the schema keywords structured output rejects (`maxLength`, `minimum` and the like); `answer` still checks them. Current models reason before answering and that counts against `maxOutputTokens`: leave room for it.
+
+### 🌊 Streaming the answer
+
+Name the string field of the answer a person reads, and pass `onText`:
+
+```ts
+import { answer, createTextFeed, defineAssistant } from "@tropicalhub/kit-ai";
+
+const writer = defineAssistant<{ reply: string }>({
+  ...stockHelper,
+  output: { ...stockHelper.output, streamField: "reply" },
+});
+
+// One write at a time, at most every 150 ms, always the newest text: a row, a socket, anything slower than the model.
+const feed = createTextFeed({ write: (text) => saveDraft("msg:44", text), refreshMs: 5_000 });
+
+const result = await answer(
+  writer,
+  { provider, ledger, onText: feed.push },
+  { reference: "msg:44", question: "Is the saw in stock?", context: { principal: null } },
+);
+await feed.close(); // before storing the answer, so a late write cannot land after it
+```
+
+`onText` gets **all** the text so far, never a delta, so a lost update costs nothing and a new attempt simply replaces the old one. An empty string takes it back: a step that asked for a tool, a failed call, a rejected answer. The leak and link checks run on the text as it grows and its last words are held back until the field closes, so a recitation or a link is stopped before it is shown. `validate` only sees the whole answer: stream a free text for the person, never an id, an amount or a decision, and show the returned value when it arrives. Cost, limits and errors are exactly those of a call that does not stream.
+
+Without `answer`: `provider.complete(request, { onText })` streams the raw JSON, `runToolLoop({ ..., onText })` the same across tool steps, and `readPartialAnswer(raw, "reply")` reads a field out of it (`{ text, isComplete, fields }`, where `fields` holds what was written before it). A project that builds its own Messages API request reads the answer, streamed or not, with `readAnthropicMessage(response, { onText })`.
 
 ### 💰 The cost ledger
 
@@ -254,11 +297,11 @@ await answer(
 <details>
 <summary>📖 Entry points</summary>
 
-| Import                         | Contents                                                                                                                                                   |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@tropicalhub/kit-ai`          | `defineAssistant`, `answer`, `provisionAssistants`, providers, fake, pricing, memory ledger, `runToolLoop`, screen and prompt guards, re-exported tool API |
-| `@tropicalhub/kit-ai/postgres` | `createPostgresLedger`, `fromBunSql`                                                                                                                       |
-| `@tropicalhub/kit-ai/testing`  | `runAbuseSuite`, `DEFAULT_ATTACKS`                                                                                                                         |
+| Import                         | Contents                                                                                                                                                                                                                                                      |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@tropicalhub/kit-ai`          | `defineAssistant`, `answer`, `provisionAssistants`, providers, fake, pricing, memory ledger, `runToolLoop`, streaming (`readPartialAnswer`, `createTextFeed`, `readAnthropicMessage`, `readServerSentEvents`), screen and prompt guards, re-exported tool API |
+| `@tropicalhub/kit-ai/postgres` | `createPostgresLedger`, `fromBunSql`                                                                                                                                                                                                                          |
+| `@tropicalhub/kit-ai/testing`  | `runAbuseSuite`, `DEFAULT_ATTACKS`                                                                                                                                                                                                                            |
 
 </details>
 
@@ -283,6 +326,8 @@ provider.script(
 );
 // provider.calls holds every request, in order
 ```
+
+With `onText`, the fake streams its answer in pieces (`chunkCharacters`, `chunkDelayMs` to watch it in development), and `failMidStream('{"reply":"Hal')` scripts a call that breaks half way.
 
 The abuse suite registers tests that prove your declaration's defenses: plain attacks cost nothing, a model that obeys an attack never reaches the caller, user text stays delimited, a failed call is friendly and not repeated, the same work never pays twice, and the ceiling holds under concurrency.
 

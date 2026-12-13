@@ -1,4 +1,6 @@
+import { createAnthropicProvider } from "./anthropic.ts";
 import { createFakeProvider } from "./fake.ts";
+import { isEventStream, readServerSentEvents } from "./sse.ts";
 import {
   AiProviderError,
   type AiProvider,
@@ -54,6 +56,10 @@ export function createGatewayProvider(options: GatewayOptions): AiProvider {
           },
         }));
       if (options.reasoning !== true) body.reasoning = { enabled: false };
+      if (call.onText) {
+        body.stream = true;
+        body.stream_options = { include_usage: true };
+      }
       const timeout = AbortSignal.timeout(timeoutMs);
       const signal = call.signal ? AbortSignal.any([call.signal, timeout]) : timeout;
 
@@ -86,6 +92,9 @@ export function createGatewayProvider(options: GatewayOptions): AiProvider {
         throw new AiProviderError("refused", `gateway ${response.status}`);
       if (!response.ok) throw new AiProviderError("unavailable", `gateway ${response.status}`);
 
+      // A gateway that ignores `stream` answers with a plain body, which is read as before.
+      if (isEventStream(response))
+        return parseCompletion(await assembleStream(response, call.onText), request.model);
       let payload: unknown;
       try {
         payload = await response.json();
@@ -116,6 +125,57 @@ function toWireMessage(message: ChatMessage): Record<string, unknown> {
 
 const record = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+
+/** The chunks of a streamed answer, put back into the shape of a plain one. */
+async function assembleStream(
+  response: Response,
+  onText: ((text: string) => void) | undefined,
+): Promise<unknown> {
+  let content = "";
+  let model: unknown;
+  let usage: unknown;
+  let isFinished = false;
+  const tools: { id?: string; function: { name?: string; arguments: string } }[] = [];
+  for await (const { data } of readServerSentEvents(response.body)) {
+    if (data === "[DONE]") {
+      isFinished = true;
+      break;
+    }
+    let chunk: Record<string, unknown>;
+    try {
+      chunk = record(JSON.parse(data));
+    } catch (error) {
+      throw new AiProviderError("invalid_response", "gateway stream chunk", { cause: error });
+    }
+    // It had started answering: what it did may be billed.
+    if (chunk.error) throw new AiProviderError("invalid_response", "gateway stream error");
+    model ??= chunk.model;
+    usage = chunk.usage ?? usage;
+    const choice = record(Array.isArray(chunk.choices) ? chunk.choices[0] : undefined);
+    if (typeof choice.finish_reason === "string") isFinished = true;
+    const delta = record(choice.delta);
+    if (typeof delta.content === "string" && delta.content !== "") {
+      content += delta.content;
+      onText?.(content);
+    }
+    for (const entry of Array.isArray(delta.tool_calls) ? delta.tool_calls : []) {
+      const piece = record(entry);
+      const fn = record(piece.function);
+      const slot = (tools[typeof piece.index === "number" ? piece.index : 0] ??= {
+        function: { arguments: "" },
+      });
+      if (typeof piece.id === "string") slot.id = piece.id;
+      if (typeof fn.name === "string") slot.function.name = fn.name;
+      if (typeof fn.arguments === "string") slot.function.arguments += fn.arguments;
+    }
+  }
+  if (!isFinished) throw new AiProviderError("invalid_response", "the stream ended early");
+  return {
+    model,
+    usage,
+    choices: [{ message: { content, tool_calls: tools.filter(Boolean) } }],
+  };
+}
 
 function parseToolCalls(message: Record<string, unknown>): ToolCall[] {
   const raw = Array.isArray(message.tool_calls) ? message.tool_calls : [];
@@ -160,7 +220,7 @@ export function createUnconfiguredProvider(defaultModel: string): AiProvider {
   return {
     defaultModel,
     async complete() {
-      throw new AiProviderError("not_configured", "no gateway API key is set");
+      throw new AiProviderError("not_configured", "no AI API key is set");
     },
   };
 }
@@ -168,22 +228,29 @@ export function createUnconfiguredProvider(defaultModel: string): AiProvider {
 type Env = Record<string, string | undefined>;
 
 /**
- * Provider from the environment. `AI_PROVIDER=fake` (development and tests only; a deployed environment refuses it) or
- * `gateway` with `AI_GATEWAY_API_KEY`, `AI_GATEWAY_URL` and `AI_MODEL`. In development without a key the fake is used so
- * screens work offline; deployed without a key every call fails friendly instead of stopping the process.
+ * Provider from the environment. `AI_PROVIDER=fake` (development and tests only; a deployed environment refuses it),
+ * `anthropic` with `ANTHROPIC_API_KEY` and `AI_MODEL`, or `gateway` with `AI_GATEWAY_API_KEY`, `AI_GATEWAY_URL` and
+ * `AI_MODEL`. In development with no provider named and no gateway key the fake is used so screens work offline; deployed
+ * without a key every call fails friendly instead of stopping the process.
  */
 export function loadAiProvider(env: Env, isDeployed: boolean): AiProvider {
   const requested = env.AI_PROVIDER;
-  if (requested !== undefined && requested !== "fake" && requested !== "gateway")
-    throw new Error('AI_PROVIDER must be "fake" or "gateway"');
+  if (
+    requested !== undefined &&
+    requested !== "fake" &&
+    requested !== "gateway" &&
+    requested !== "anthropic"
+  )
+    throw new Error('AI_PROVIDER must be "fake", "gateway" or "anthropic"');
   if (requested === "fake" && isDeployed)
     throw new Error("AI_PROVIDER=fake is only for development and tests");
-  const apiKey = env.AI_GATEWAY_API_KEY;
+  const apiKey = requested === "anthropic" ? env.ANTHROPIC_API_KEY : env.AI_GATEWAY_API_KEY;
   const model = env.AI_MODEL;
   if (requested === "fake" || (requested === undefined && !apiKey && !isDeployed))
     return createFakeProvider();
   if (!model) throw new Error("AI_MODEL is required: the kit has no built-in default model");
   if (!apiKey) return createUnconfiguredProvider(model);
+  if (requested === "anthropic") return createAnthropicProvider({ apiKey, defaultModel: model });
   const url = env.AI_GATEWAY_URL;
   if (!url) throw new Error("AI_GATEWAY_URL is required with a gateway key");
   return createGatewayProvider({

@@ -2,12 +2,26 @@ export * from "./types.ts";
 export {
   askForTools,
   createFakeProvider,
+  failMidStream,
   fillSchema,
+  FakeStreamFailure,
   FakeToolCalls,
   type FakeProvider,
   type FakeProviderOptions,
   type FakeResponse,
 } from "./fake.ts";
+export {
+  createAnthropicProvider,
+  readAnthropicMessage,
+  AnthropicStreamError,
+  type AnthropicBlock,
+  type AnthropicMessage,
+  type AnthropicOptions,
+  type AnthropicUsage,
+} from "./anthropic.ts";
+export { isEventStream, readServerSentEvents, type ServerEvent } from "./sse.ts";
+export { readPartialAnswer, type PartialAnswer } from "./partial.ts";
+export { createTextFeed, type TextFeed, type TextFeedOptions } from "./feed.ts";
 export {
   createGatewayProvider,
   createUnconfiguredProvider,

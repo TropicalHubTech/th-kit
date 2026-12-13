@@ -11,6 +11,7 @@ import {
   MAYBE_CHARGED,
   type AiErrorCode,
   type AiProvider,
+  type CallOptions,
   type ChatMessage,
   type CompletionRequest,
 } from "./types.ts";
@@ -34,6 +35,11 @@ export interface ToolLoopInput {
   budgetMicros: number;
   pricing?: Pricing;
   signal?: AbortSignal | undefined;
+  /**
+   * Streams the answer (see `CallOptions.onText`). A step that asked for tools, and a loop that fails, take back what they
+   * streamed with an empty string.
+   */
+  onText?: ((text: string) => void) | undefined;
   /** Told about each model call as it finishes (its own tokens and cost), so a log can record calls one by one. */
   onCall?: (call: LoopCall) => void;
 }
@@ -117,6 +123,24 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
   };
   // The prompt size is tracked as it grows instead of being re-summed every step.
   let characters = charactersOf(input.request);
+  const { onText } = input;
+  let isShowing = false;
+  const options: CallOptions = {
+    signal: input.signal,
+    ...(onText
+      ? {
+          onText: (text: string) => {
+            isShowing = text !== "";
+            onText(text);
+          },
+        }
+      : {}),
+  };
+  const takeBack = () => {
+    if (!isShowing) return;
+    isShowing = false;
+    onText?.("");
+  };
 
   for (let step = 1; step <= input.maxSteps; step++) {
     const request: CompletionRequest = { ...input.request, messages };
@@ -127,8 +151,9 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
     usage.steps = step;
     let completion;
     try {
-      completion = await provider.complete(request, { signal: input.signal });
+      completion = await provider.complete(request, options);
     } catch (error) {
+      takeBack();
       const code = error instanceof AiProviderError ? error.code : "unavailable";
       if (MAYBE_CHARGED.includes(code)) {
         usage.costMicros += estimate;
@@ -158,10 +183,16 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
     const asked = completion.toolCalls ?? [];
     if (asked.length === 0)
       return { ok: true, content: completion.content, model: completion.model, toolRuns, ...usage };
+    takeBack();
     if (step === input.maxSteps) return { ok: false, reason: "step_limit", toolRuns, ...usage };
 
     const honoured = asked.slice(0, MAX_TOOL_CALLS_PER_STEP);
-    messages.push({ role: "assistant", content: completion.content, toolCalls: honoured });
+    messages.push({
+      role: "assistant",
+      content: completion.content,
+      toolCalls: honoured,
+      ...(completion.replay === undefined ? {} : { replay: completion.replay }),
+    });
     characters += completion.content.length;
     for (const call of honoured) {
       const tool = byName.get(call.name);
