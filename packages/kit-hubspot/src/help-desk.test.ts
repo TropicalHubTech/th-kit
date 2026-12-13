@@ -218,7 +218,7 @@ describe("downloading", () => {
   });
 
   test("redirects between HubSpot's hosts are followed, without the token", async () => {
-    const other = "https://f.hubspotusercontent40.net/file";
+    const other = "https://f.hubspotusercontent-na10.net/file";
     const { asked, hubspot } = downloading(FILE_URL, { [FILE_URL]: other });
     const file = await hubspot.files.download("1");
     expect(new TextDecoder().decode(file.content)).toBe("content");

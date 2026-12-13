@@ -10,7 +10,7 @@ const MAX_REDIRECTS = 3;
 const DOWNLOAD_TIMEOUT_MS = 5 * 60_000;
 /** HubSpot's own domains, where its signed URLs and their redirects lead. */
 const HUBSPOT_HOSTS =
-  /(^|\.)(hubapi\.com|hubspot\.com|hubspot\.net|hubspotusercontent(\d+|-[a-z]{2}\d)?\.net)$/;
+  /(^|\.)(hubapi\.com|hubspot\.com|hubspot\.net|hubspotusercontent(\d+|-[a-z]{2}\d+)?\.net)$/;
 
 const unavailable = (status: number | null, cause?: unknown) =>
   new HubspotError({
