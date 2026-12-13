@@ -4,11 +4,11 @@ export const kit: KitContent = {
   plain: {
     tagline: "Declare a feature. The kit delivers the rest.",
     summary:
-      "th-kit is a set of libraries, which are ready-made pieces of program you use inside your own. It covers what most systems end up needing: signing in, sending e-mail, running work in the background, updating the screen by itself and using AI with a spending limit. Your team describes what is particular to its feature, and the repeated part is already written and tested. The code is open and free to use, under the MIT license.",
+      "th-kit is a set of libraries, which are ready-made pieces of program you use inside your own. It covers what most systems end up needing: signing in, sending e-mail, running work in the background, updating the screen by itself and using AI with a spending limit. Your team describes what is particular to its feature, and the repeated part is already written and tested. It is free to use, under the MIT license.",
   },
   technical: {
     summary:
-      "Independent packages in plain Bun, installed one by one: a Postgres queue, e-mail, sign-in, AI with tools, MCP, realtime, agent workflows and a HubSpot client. You declare features with typed define functions, and what does not change between two features stays inside the package. The cores have no third-party dependencies, providers come with fakes, and several packages ship a conformance suite you can run against your own store or driver.",
+      "Separate packages in plain Bun, installed one by one: a Postgres queue, e-mail, sign-in, AI with tools, MCP, realtime, agent workflows and a HubSpot client. You declare features with typed define functions, and what does not change between two features stays inside the package. The cores have no third-party dependencies, providers come with fakes, and several packages ship a conformance suite you can run against your own store or driver.",
   },
   principles: [
     {
@@ -30,7 +30,7 @@ export const kit: KitContent = {
     },
     {
       title: "Performance backed by numbers",
-      description: "Package size and latency are measured on every hot path.",
+      description: "Package size is measured, and so is latency on the main hot paths.",
     },
     {
       title: "Fixed in the kit",
@@ -84,7 +84,7 @@ export const ui: UiStrings = {
     principlesTitle: "How it is built",
     agentsTitle: "For your coding agent",
     agentsIntro:
-      "Every package ships a manual that teaches the agent to use it the right way. One command installs the manuals and keeps them current.",
+      "Each library ships a manual that teaches the agent to use it the right way. One command installs the manuals, and running it again brings them up to date.",
     agentsSkills: "Install the manuals in your project",
     llms: "Short index for AI",
     llmsFull: "Full documentation for AI",
@@ -103,34 +103,39 @@ export const ui: UiStrings = {
       },
       queue: {
         unit: "tasks per second with 16 worker processes",
-        condition: "Postgres 17 on the same machine, 8 tasks at a time per process.",
+        condition:
+          "Tasks that do nothing, Postgres 17 on the same machine, 8 at a time per process.",
         workers: (count) => (count === 1 ? "1 process" : `${count} processes`),
       },
       workflow: {
         unit: "milliseconds until the first step moves",
         lead: (p99) => `In 99 of every 100 runs, under ${p99} milliseconds.`,
-        condition: "From the process created to the first step starting.",
+        condition:
+          "Through the queue on Postgres 17, from the process created to the first step starting.",
       },
       auth: {
         unit: "millisecond to recognise, on every request, someone already signed in",
         lead: (p99) => `In 99 of every 100 checks, under ${p99} millisecond.`,
-        condition: "Session stored in Postgres 17.",
+        condition:
+          "Session stored in Postgres 17, one request at a time, without the time of your own user lookup.",
       },
       mcp: {
         unit: "calls per second from AI assistants",
         lead: (overhead) =>
           `Each call uses ${overhead} more processor time than a minimal hand-written server.`,
-        condition: "64 connections at once, calls without sign-in.",
+        condition:
+          "Simulated assistants on the same machine: 64 connections, no sign-in, a function that only echoes.",
       },
       ai: {
         unit: "millionth of a second: what the kit costs on each tool step",
         lead: (fullCall) =>
-          `A full answer, with the spending ledger, costs the kit ${fullCall} millionths of a second. The time you wait is the AI model's.`,
-        condition: "A simulated AI model, to measure only the kit.",
+          `A full answer, with the spending ledger, costs the kit ${fullCall} millionths of a second. The time you wait is mostly the AI model's.`,
+        condition: "A simulated AI model and spending kept in memory, to measure only the kit.",
       },
     },
     sizesTitle: "Light",
-    sizesStatement: (total, count) => `The ${count} packages add up to ${total} compressed.`,
+    sizesStatement: (total, count) =>
+      `Counting only the main part of each, the ${count} packages add up to ${total} compressed.`,
     sizesNote:
       "Every package has a size limit, and the repository's check fails when it is exceeded.",
     sizeOf: (size, budget) => `${size} of ${budget}`,
@@ -169,7 +174,7 @@ export const ui: UiStrings = {
     budget: (budget) => `limit ${budget}`,
     conformance: "Conformance suites",
     conformanceIntro:
-      "Run these suites against your own store or driver to check that it behaves like the kit's.",
+      "Run these suites against your own store, driver, client or channels to check that they follow the kit's rules.",
     connections: "Connections",
     uses: "Uses",
     usedBy: "Used by",
@@ -196,7 +201,7 @@ export const ui: UiStrings = {
   },
   footer: {
     madeBy: "A Tropical Hub project, made in Brazil.",
-    license: (license) => `Open source under the ${license} license.`,
+    license: (license) => `Free to use under the ${license} license.`,
     brand: "The Tropical Hub name, logo and brand are not covered by the license.",
   },
 };

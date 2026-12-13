@@ -4,11 +4,11 @@ export const kit: KitContent = {
   plain: {
     tagline: "Declare a funcionalidade. O kit entrega o resto.",
     summary:
-      "O th-kit é um conjunto de bibliotecas, ou seja, partes de programa prontas para usar dentro do seu. Ele cuida do que quase todo sistema acaba precisando: entrar com senha ou código, mandar e-mail, rodar tarefas em segundo plano, atualizar a tela sozinha e usar IA com limite de gasto. A equipe descreve o que a funcionalidade dela tem de particular, e a parte repetida já vem escrita e testada. O código é aberto e de uso livre, sob a licença MIT.",
+      "O th-kit é um conjunto de bibliotecas, ou seja, partes de programa prontas para usar dentro do seu. Ele cuida do que quase todo sistema acaba precisando: entrar com senha ou código, mandar e-mail, rodar tarefas em segundo plano, atualizar a tela sozinha e usar IA com limite de gasto. A equipe descreve o que a funcionalidade dela tem de particular, e a parte repetida já vem escrita e testada. É de uso livre, sob a licença MIT.",
   },
   technical: {
     summary:
-      "São pacotes independentes em Bun puro, instalados um a um: fila em Postgres, e-mail, login, IA com ferramentas, MCP, tempo real, fluxos de agentes e cliente do HubSpot. Você declara com funções define tipadas, e o que não muda entre duas funcionalidades fica dentro do pacote. Os núcleos não têm dependência de terceiros, os provedores têm fake e vários pacotes trazem suíte de conformidade para você conferir o seu próprio armazenamento ou driver.",
+      "São pacotes separados em Bun puro, instalados um a um: fila em Postgres, e-mail, login, IA com ferramentas, MCP, tempo real, fluxos de agentes e cliente do HubSpot. Você declara com funções define tipadas, e o que não muda entre duas funcionalidades fica dentro do pacote. Os núcleos não têm dependência de terceiros, os provedores têm fake e vários pacotes trazem suíte de conformidade para você conferir o seu próprio armazenamento ou driver.",
   },
   principles: [
     {
@@ -30,7 +30,8 @@ export const kit: KitContent = {
     },
     {
       title: "Desempenho com números",
-      description: "Tamanho do pacote e latência são medidos em todo caminho crítico.",
+      description:
+        "O tamanho dos pacotes é medido, e a latência nos principais caminhos críticos também.",
     },
     {
       title: "Correção feita no kit",
@@ -84,7 +85,7 @@ export const ui: UiStrings = {
     principlesTitle: "Como ele é feito",
     agentsTitle: "Para o seu agente de código",
     agentsIntro:
-      "Cada pacote traz um manual que ensina o agente a usá-lo do jeito certo. Um comando instala os manuais e os mantém em dia.",
+      "Cada biblioteca traz um manual que ensina o agente a usá-la do jeito certo. Um comando instala os manuais e, rodado de novo, os atualiza.",
     agentsSkills: "Instalar os manuais no projeto",
     llms: "Índice curto para IA",
     llmsFull: "Documentação completa para IA",
@@ -101,34 +102,38 @@ export const ui: UiStrings = {
       },
       queue: {
         unit: "tarefas por segundo com 16 processos trabalhando",
-        condition: "Postgres 17 na mesma máquina, 8 tarefas por vez em cada processo.",
+        condition:
+          "Tarefas que não fazem nada, Postgres 17 na mesma máquina, 8 por vez em cada processo.",
         workers: (count) => (count === 1 ? "1 processo" : `${count} processos`),
       },
       workflow: {
         unit: "milissegundos até o primeiro passo andar",
         lead: (p99) => `Em 99 de cada 100 vezes, menos de ${p99} milissegundos.`,
-        condition: "Do processo criado ao primeiro passo começar.",
+        condition: "Pela fila em Postgres 17, do processo criado ao primeiro passo começar.",
       },
       auth: {
         unit: "milissegundo para reconhecer, a cada pedido, quem já entrou",
         lead: (p99) => `Em 99 de cada 100 vezes, menos de ${p99} milissegundo.`,
-        condition: "Sessão guardada no Postgres 17.",
+        condition:
+          "Sessão guardada no Postgres 17, um pedido por vez, sem o tempo da sua busca de usuário.",
       },
       mcp: {
         unit: "chamadas por segundo de assistentes de IA",
         lead: (overhead) =>
           `Cada chamada usa ${overhead} mais processador que um servidor mínimo escrito à mão.`,
-        condition: "64 conexões ao mesmo tempo, chamadas sem login.",
+        condition:
+          "Assistentes simulados na mesma máquina: 64 conexões, sem login, uma função que só devolve o que recebe.",
       },
       ai: {
         unit: "milionésimo de segundo: o custo do kit em cada passo com ferramenta",
         lead: (fullCall) =>
-          `Uma resposta completa, com a conta do gasto, custa ${fullCall} milionésimos de segundo ao kit. O tempo que você espera é o do modelo de IA.`,
-        condition: "Modelo de IA simulado, para medir só o kit.",
+          `Uma resposta completa, com a conta do gasto, custa ${fullCall} milionésimos de segundo ao kit. O tempo que você espera é quase todo do modelo de IA.`,
+        condition: "Modelo de IA simulado e gasto guardado na memória, para medir só o kit.",
       },
     },
     sizesTitle: "Leve",
-    sizesStatement: (total, count) => `Os ${count} pacotes somam ${total} comprimidos.`,
+    sizesStatement: (total, count) =>
+      `Contando só a parte principal de cada um, os ${count} pacotes somam ${total} comprimidos.`,
     sizesNote:
       "Cada pacote tem um limite de tamanho, e a verificação do repositório falha se ele passar.",
     sizeOf: (size, budget) => `${size} de ${budget}`,
@@ -168,7 +173,7 @@ export const ui: UiStrings = {
     budget: (budget) => `limite de ${budget}`,
     conformance: "Suítes de conformidade",
     conformanceIntro:
-      "Rode estas suítes contra o seu próprio armazenamento ou driver para conferir que ele se comporta como o do kit.",
+      "Rode estas suítes contra o seu próprio armazenamento, driver, cliente ou canais para conferir que eles seguem as regras do kit.",
     connections: "Conexões",
     uses: "Usa",
     usedBy: "É usado por",
@@ -195,7 +200,7 @@ export const ui: UiStrings = {
   },
   footer: {
     madeBy: "Um projeto da Tropical Hub, feito no Brasil.",
-    license: (license) => `Código aberto sob a licença ${license}.`,
+    license: (license) => `Uso livre sob a licença ${license}.`,
     brand: "O nome, o logo e a marca Tropical Hub não fazem parte da licença.",
   },
 };

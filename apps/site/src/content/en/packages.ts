@@ -6,7 +6,7 @@ export const packages: Record<string, PackageContent> = {
       name: "AI assistant with a spending limit",
       tagline: "An AI assistant with the spending ceiling you set.",
       summary:
-        "Every question to an AI costs money, and whoever asks may try to talk the assistant into doing something it should not. Here you describe the assistant: what it does, what it may look up and how much it may spend. Before each paid call the kit sets the money aside, and before the answer is delivered it checks what came back.",
+        "Every question to an AI costs money, and whoever asks may try to talk the assistant into doing something it should not. Here you describe the assistant: what it does, what it may look up and how much it may spend. Before paying for an answer the kit sets the money aside, and before the answer is delivered it checks what came back.",
       scenario:
         "In a tool shop, a customer asks whether there is a hammer. The assistant checks the stock through the only door the team opened and answers about that alone. If the month's budget is gone, the paid call is never made: the kit gives the reason and your system chooses the notice to show.",
       withoutIt:
@@ -51,7 +51,7 @@ export const packages: Record<string, PackageContent> = {
       name: "Sign-in and sessions",
       tagline: "Sign in with an e-mailed code or a password, with a brake on repeated tries.",
       summary:
-        "Sign-in looks simple, but it is where attackers try first. This library does the delicate part: it e-mails a code or checks the password, keeps the person signed in and limits the attempts. Your users stay in your own table, the way you keep them.",
+        "Sign-in looks simple, but it is where attackers try first. This library does the delicate part: it creates the code your system e-mails, or checks the password, keeps the person signed in and limits the attempts. Your users stay in your own table, the way you keep them.",
       scenario:
         "A person types their e-mail and receives an eight digit code that works for ten minutes. They type it in the same browser and they are in. If they lose their phone, everything signed in to the account can be closed at once.",
       withoutIt:
@@ -59,7 +59,7 @@ export const packages: Record<string, PackageContent> = {
     },
     technical: {
       howItWorks:
-        "The kit does not store your users: you tell it how to look an account up. The session token travels in a __Host- cookie and the database keeps only its hash. Single use, attempt counts and quotas are decided in the store, so they hold with simultaneous requests and several processes. An address without an account gets the same answer and the same work as one with an account.",
+        "The kit does not store your users: you tell it how to look an account up. The session token travels in a __Host- cookie and the database keeps only its hash. Single use, attempt counts and quotas are decided in the store, so with the Postgres store they hold with simultaneous requests and several processes. An address without an account gets the same answer and the same work as one with an account.",
     },
     capabilities: [
       {
@@ -111,7 +111,7 @@ export const packages: Record<string, PackageContent> = {
     },
     technical: {
       howItWorks:
-        "It is one contract over the date-versioned REST API, with typed errors that carry neither HubSpot's message nor your request. A 429 is retried, writes included, because HubSpot refuses before processing. A dropped network, a timeout or a 5xx on a write becomes unknown_outcome. The fake is the real client running over an account in memory.",
+        "It is one contract over the date-versioned REST API, with typed errors that carry neither HubSpot's message nor your request. A 429 with a short wait is retried, writes included, because HubSpot refuses before processing. A dropped network, a timeout or a 5xx on a write becomes unknown_outcome. The fake is the real client running over an account in memory.",
     },
     capabilities: [
       {
@@ -134,7 +134,7 @@ export const packages: Record<string, PackageContent> = {
       {
         title: "Find what is losing support",
         description:
-          "One command lists the old addresses in your code and what to use instead, and changes nothing.",
+          "One command lists the old addresses in your code and what to use instead where there is one, and changes nothing.",
         technicalNote: "kit-hubspot check, with a verdict per path.",
       },
     ],
@@ -149,11 +149,11 @@ export const packages: Record<string, PackageContent> = {
       name: "E-mail sending",
       tagline: "The system's e-mails, from a ready template, sent in the background.",
       summary:
-        "Most systems send e-mail: sign-in codes, receipts, password resets. Sending during the click keeps the screen waiting, and a failure of the sending service becomes a lost e-mail. Here you write the template once, and sending goes into a queue that tries again when the service fails.",
+        "Most systems send e-mail: sign-in codes, receipts, password resets. Sending during the click keeps the screen waiting, and a failure of the sending service becomes a lost e-mail. Here you write the template once, and sending goes into a queue that tries again a few times when the service fails.",
       scenario:
-        "A person finishes a purchase and sees the confirmation at once, while the receipt waits in the queue. If the e-mail service is down for a minute, the queue tries later with the same identifier, so the service can tell it is the same e-mail.",
+        "A person finishes a purchase and sees the confirmation at once, while the receipt waits in the queue. If the e-mail service fails for a few seconds, the queue tries again with the same identifier, so the service can tell it is the same e-mail.",
       withoutIt:
-        "A receipt that vanishes when the service is down, the same e-mail arriving twice and a password reset link kept in the database forever.",
+        "A receipt that vanishes when the service hiccups, the same e-mail arriving twice and a password reset link kept in the database forever.",
     },
     technical: {
       howItWorks:
@@ -173,7 +173,8 @@ export const packages: Record<string, PackageContent> = {
       },
       {
         title: "Respect people who left",
-        description: "Someone who unsubscribed stops receiving the e-mails marked as optional.",
+        description:
+          "Plug in your list of people who left and they stop receiving the e-mails marked as optional.",
         technicalNote: "Suppression list and signed links on optOut templates.",
       },
       {
@@ -186,7 +187,7 @@ export const packages: Record<string, PackageContent> = {
       "With HubSpot, for promotional e-mail that needs the unsubscribe button of the mail reader itself.",
     ],
     instrument:
-      "The e-mail is composed on the template and sealed; with the service down it waits, then leaves with the same seal.",
+      "The e-mail is composed on the template and sealed; with the service briefly down it waits, then leaves with the same seal.",
   },
   "kit-mcp": {
     plain: {
@@ -295,7 +296,7 @@ export const packages: Record<string, PackageContent> = {
     },
     technical: {
       howItWorks:
-        "A RealtimeProvider hands one client to the components, and a subscription depends only on the channel name. New handler functions on each render are read through a ref and do not resubscribe. Reconnection, resume and polling live in kit-realtime-client, which has no React.",
+        "A RealtimeProvider hands one client to the components, and a subscription depends only on the channel name and on whether you passed poll. New handler functions on each render are read through a ref and do not resubscribe. Reconnection, resume and polling live in kit-realtime-client, which has no React.",
     },
     capabilities: [
       {
@@ -330,7 +331,7 @@ export const packages: Record<string, PackageContent> = {
       name: "Live notices",
       tagline: "The system tells whoever has the screen open when something changes.",
       summary:
-        "Without it, a screen learns about a change only when the person reloads or the site keeps asking every so often. Here you create channels, which are subjects, and say who may listen to each. The notice is written together with the change in the database, so it is on record even while the system restarts.",
+        "Without it, a screen learns about a change only when the person reloads or the site keeps asking every so often. Here you create channels, which are subjects, and say who may listen to each. When your system writes the notice together with the change in the database, it is on record even while the system restarts.",
       scenario:
         "A person follows a delivery through a link. Someone marks the order as sent and their page receives the notice. If their internet dropped for a moment, on return they get what they missed or read the current state.",
       withoutIt:
@@ -475,19 +476,21 @@ export const packages: Record<string, PackageContent> = {
         technicalNote: "messagePreviewGate, choiceGate and criticalActionGate.",
       },
       {
-        title: "No made-up answers",
-        description: "When the AI cannot finish, it asks a question or says what blocked it.",
-        technicalNote: "needs_decision and blocked_external.",
+        title: "A way out instead of guessing",
+        description:
+          "If you turn it on, the AI can ask a question or say what blocked it instead of finishing anyway.",
+        technicalNote: "outcomes on the stage: needs_decision and blocked_external.",
       },
       {
         title: "Limits on spend and retries",
-        description: "Past the budget or the attempts, the case stops and goes to a person.",
+        description:
+          "Past the budget you set or the attempts allowed, the case stops and goes to a person.",
         technicalNote: "paused_budget and needs_intervention.",
       },
       {
         title: "Listens to the outside",
         description:
-          "A customer's reply can send the process back a step, but never past an approval.",
+          "A customer's reply can send the process back to an earlier step, but never skips an approval.",
         technicalNote: "Signals counted once per key.",
       },
       {
@@ -523,21 +526,22 @@ export const packages: Record<string, PackageContent> = {
     },
     technical: {
       howItWorks:
-        "th-skills looks for the skills folder of the installed packages, copies it to .claude/skills and .agents/skills and marks what it created. It compares content by hash, copies atomically and does not overwrite a folder of yours without --force.",
+        "th-skills looks for the skills folder of the installed @tropicalhub packages, copies it to .claude/skills and .agents/skills and marks what it created. It compares content by hash, copies atomically and does not overwrite a folder of yours without --force.",
     },
     capabilities: [
       {
         title: "One command installs them all",
-        description: "The manuals of the installed libraries reach the project at once.",
+        description: "The manuals of the installed kit libraries reach the project at once.",
         technicalNote: "th-skills install, at the workspace root.",
       },
       {
         title: "Cleans up leftovers",
-        description: "The manual of a removed package goes away with it.",
+        description: "The next install removes the manual of a package you took out.",
       },
       {
-        title: "Leaves your files alone",
-        description: "It only changes the folders it created.",
+        title: "Leaves what you wrote alone",
+        description:
+          "Besides the folders it created, it only updates its own marked block in AGENTS.md and CLAUDE.md, if you have them.",
         technicalNote: "Each one carries a .th-skills.json marker.",
       },
       {

@@ -6,7 +6,7 @@ export const packages: Record<string, PackageContent> = {
       name: "Assistente de IA com limite de gasto",
       tagline: "Um assistente de IA com o teto de gasto que você definir.",
       summary:
-        "Cada pergunta feita a uma IA custa dinheiro, e quem pergunta pode tentar convencer o assistente a fazer o que não devia. Aqui você descreve o assistente: o que ele faz, o que pode consultar e quanto pode gastar. Antes de cada chamada paga o kit reserva o valor no orçamento, e antes de entregar a resposta ele confere o que veio.",
+        "Cada pergunta feita a uma IA custa dinheiro, e quem pergunta pode tentar convencer o assistente a fazer o que não devia. Aqui você descreve o assistente: o que ele faz, o que pode consultar e quanto pode gastar. Antes de pagar por uma resposta o kit reserva o valor no orçamento, e antes de entregar a resposta ele confere o que veio.",
       scenario:
         "Numa loja de ferramentas, o cliente pergunta se tem martelo. O assistente consulta o estoque pela única porta que a equipe liberou e responde só sobre isso. Se o orçamento do mês acabou, a chamada paga nem é feita: o kit informa o motivo e o seu sistema escolhe o aviso que aparece.",
       withoutIt:
@@ -51,7 +51,7 @@ export const packages: Record<string, PackageContent> = {
       name: "Login e sessões",
       tagline: "Entrar com código por e-mail ou com senha, com freio para quem insiste.",
       summary:
-        "Login parece simples, mas é onde quem ataca tenta primeiro. Esta biblioteca cuida da parte delicada: manda um código por e-mail ou confere a senha, mantém a pessoa conectada e limita as tentativas. Os usuários continuam na sua tabela, do seu jeito.",
+        "Login parece simples, mas é onde quem ataca tenta primeiro. Esta biblioteca cuida da parte delicada: cria o código que o seu sistema manda por e-mail ou confere a senha, mantém a pessoa conectada e limita as tentativas. Os usuários continuam na sua tabela, do seu jeito.",
       scenario:
         "A pessoa digita o e-mail e recebe um código de oito números que vale por dez minutos. Ela digita o código no mesmo navegador e entra. Se perder o celular, dá para encerrar de uma vez tudo o que estava conectado na conta.",
       withoutIt:
@@ -59,7 +59,7 @@ export const packages: Record<string, PackageContent> = {
     },
     technical: {
       howItWorks:
-        "O kit não guarda os seus usuários: você informa como buscar uma conta. O token de sessão vai num cookie __Host- e o banco fica só com o hash dele. Uso único, número de tentativas e cotas são decididos no armazenamento, então valem com pedidos simultâneos e vários processos. Um e-mail sem conta recebe a mesma resposta e o mesmo trabalho que um com conta.",
+        "O kit não guarda os seus usuários: você informa como buscar uma conta. O token de sessão vai num cookie __Host- e o banco fica só com o hash dele. Uso único, número de tentativas e cotas são decididos no armazenamento, então, com o armazenamento em Postgres, valem com pedidos simultâneos e vários processos. Um e-mail sem conta recebe a mesma resposta e o mesmo trabalho que um com conta.",
     },
     capabilities: [
       {
@@ -110,7 +110,7 @@ export const packages: Record<string, PackageContent> = {
     },
     technical: {
       howItWorks:
-        "É um contrato único sobre a API REST versionada por data, com erros tipados que não carregam a mensagem do HubSpot nem o corpo do pedido. Um 429 é repetido, inclusive em escrita, porque o HubSpot recusa antes de processar. Já queda de rede, tempo esgotado ou erro 5xx numa escrita viram unknown_outcome. O fake é o próprio cliente rodando sobre uma conta em memória.",
+        "É um contrato único sobre a API REST versionada por data, com erros tipados que não carregam a mensagem do HubSpot nem o corpo do pedido. Um 429 com espera curta é repetido, inclusive em escrita, porque o HubSpot recusa antes de processar. Já queda de rede, tempo esgotado ou erro 5xx numa escrita viram unknown_outcome. O fake é o próprio cliente rodando sobre uma conta em memória.",
     },
     capabilities: [
       {
@@ -132,7 +132,7 @@ export const packages: Record<string, PackageContent> = {
       {
         title: "Achar o que vai perder suporte",
         description:
-          "Um comando lista os endereços antigos no seu código e o que usar no lugar, sem alterar nada.",
+          "Um comando lista os endereços antigos no seu código e o que usar no lugar, quando existe, sem alterar nada.",
         technicalNote: "kit-hubspot check, com um veredito por caminho.",
       },
     ],
@@ -147,11 +147,11 @@ export const packages: Record<string, PackageContent> = {
       name: "Envio de e-mails",
       tagline: "Os e-mails do sistema, com modelo pronto e envio em segundo plano.",
       summary:
-        "Quase todo sistema manda e-mail: código de acesso, recibo, troca de senha. Enviar na hora do clique deixa a tela esperando, e uma falha do serviço de envio vira e-mail perdido. Aqui você escreve o modelo uma vez, e o envio entra numa fila que tenta de novo quando o serviço falha.",
+        "Quase todo sistema manda e-mail: código de acesso, recibo, troca de senha. Enviar na hora do clique deixa a tela esperando, e uma falha do serviço de envio vira e-mail perdido. Aqui você escreve o modelo uma vez, e o envio entra numa fila que tenta de novo algumas vezes quando o serviço falha.",
       scenario:
-        "A pessoa termina uma compra e já vê a confirmação, enquanto o recibo espera na fila. Se o serviço de e-mail ficar fora por um minuto, a fila tenta depois com a mesma identificação, para ele reconhecer que é o mesmo e-mail.",
+        "A pessoa termina uma compra e já vê a confirmação, enquanto o recibo espera na fila. Se o serviço de e-mail falhar por alguns segundos, a fila tenta de novo com a mesma identificação, para ele reconhecer que é o mesmo e-mail.",
       withoutIt:
-        "Recibo que some quando o serviço cai, o mesmo e-mail chegando duas vezes e link de troca de senha guardado no banco de dados para sempre.",
+        "Recibo que some quando o serviço oscila, o mesmo e-mail chegando duas vezes e link de troca de senha guardado no banco de dados para sempre.",
     },
     technical: {
       howItWorks:
@@ -172,7 +172,8 @@ export const packages: Record<string, PackageContent> = {
       },
       {
         title: "Respeitar quem pediu para sair",
-        description: "Quem se descadastrou não recebe mais os e-mails marcados como opcionais.",
+        description:
+          "Se você ligar a sua lista de quem pediu para sair, essas pessoas deixam de receber os e-mails marcados como opcionais.",
         technicalNote: "Lista de supressão e links assinados nos modelos optOut.",
       },
       {
@@ -185,7 +186,7 @@ export const packages: Record<string, PackageContent> = {
       "Com o HubSpot, em e-mail de divulgação que precisa do botão de descadastro do próprio leitor de e-mail.",
     ],
     instrument:
-      "O e-mail é montado no modelo e lacrado; com o serviço fora, espera a vez e sai depois com o mesmo selo.",
+      "O e-mail é montado no modelo e lacrado; com o serviço fora por instantes, espera a vez e sai depois com o mesmo selo.",
   },
   "kit-mcp": {
     plain: {
@@ -295,7 +296,7 @@ export const packages: Record<string, PackageContent> = {
     },
     technical: {
       howItWorks:
-        "Um RealtimeProvider entrega um único cliente aos componentes, e a assinatura depende só do nome do canal. Funções novas a cada render são lidas por uma ref e não assinam de novo. Reconexão, retomada e polling ficam no kit-realtime-client, sem React.",
+        "Um RealtimeProvider entrega um único cliente aos componentes, e a assinatura depende só do nome do canal e de haver ou não um poll. Funções novas a cada render são lidas por uma ref e não assinam de novo. Reconexão, retomada e polling ficam no kit-realtime-client, sem React.",
     },
     capabilities: [
       {
@@ -329,7 +330,7 @@ export const packages: Record<string, PackageContent> = {
       name: "Avisos ao vivo",
       tagline: "O sistema avisa quem está com a tela aberta quando algo muda.",
       summary:
-        "Sem isso, a tela só descobre uma mudança se a pessoa recarregar ou se o site ficar perguntando de tempos em tempos. Aqui você cria canais, que são assuntos, e diz quem pode escutar cada um. O aviso é gravado junto com a mudança no banco de dados, então fica registrado mesmo que o sistema esteja reiniciando.",
+        "Sem isso, a tela só descobre uma mudança se a pessoa recarregar ou se o site ficar perguntando de tempos em tempos. Aqui você cria canais, que são assuntos, e diz quem pode escutar cada um. Quando o seu sistema grava o aviso junto com a mudança no banco de dados, ele fica registrado mesmo que o sistema esteja reiniciando.",
       scenario:
         "Uma pessoa acompanha a entrega por um link. Alguém marca o pedido como enviado e a página dela recebe o aviso. Se a internet dela caiu por um instante, na volta ela recebe o que perdeu ou busca a situação atual.",
       withoutIt:
@@ -474,19 +475,21 @@ export const packages: Record<string, PackageContent> = {
         technicalNote: "messagePreviewGate, choiceGate e criticalActionGate.",
       },
       {
-        title: "Sem resposta inventada",
-        description: "Quando a IA não consegue concluir, ela faz uma pergunta ou diz o que travou.",
-        technicalNote: "needs_decision e blocked_external.",
+        title: "Uma saída em vez de chute",
+        description:
+          "Se você ligar essa opção, a IA pode fazer uma pergunta ou dizer o que travou, em vez de concluir de qualquer jeito.",
+        technicalNote: "outcomes na etapa: needs_decision e blocked_external.",
       },
       {
         title: "Limite de gasto e de tentativas",
-        description: "Passou do orçamento ou das tentativas, o caso para e vai para uma pessoa.",
+        description:
+          "Passou do orçamento que você definiu ou das tentativas permitidas, o caso para e vai para uma pessoa.",
         technicalNote: "paused_budget e needs_intervention.",
       },
       {
         title: "Ouvir o que vem de fora",
         description:
-          "Uma resposta do cliente pode fazer o processo voltar uma etapa, mas nunca pular uma aprovação.",
+          "Uma resposta do cliente pode fazer o processo voltar a uma etapa anterior, mas nunca pular uma aprovação.",
         technicalNote: "Sinais contados uma vez por chave.",
       },
       {
@@ -522,21 +525,22 @@ export const packages: Record<string, PackageContent> = {
     },
     technical: {
       howItWorks:
-        "O th-skills procura a pasta skills dos pacotes instalados, copia para .claude/skills e .agents/skills e marca o que criou. Ele compara o conteúdo por hash, copia de forma atômica e não sobrescreve uma pasta sua sem --force.",
+        "O th-skills procura a pasta skills dos pacotes @tropicalhub instalados, copia para .claude/skills e .agents/skills e marca o que criou. Ele compara o conteúdo por hash, copia de forma atômica e não sobrescreve uma pasta sua sem --force.",
     },
     capabilities: [
       {
         title: "Um comando instala tudo",
-        description: "Os manuais das bibliotecas instaladas vão para o projeto de uma vez.",
+        description: "Os manuais das bibliotecas do kit instaladas vão para o projeto de uma vez.",
         technicalNote: "th-skills install, na raiz do workspace.",
       },
       {
         title: "Limpa o que sobrou",
-        description: "O manual de um pacote removido sai junto.",
+        description: "Na próxima instalação, sai o manual do pacote que você removeu.",
       },
       {
         title: "Não mexe no que é seu",
-        description: "Só altera as pastas que ele mesmo criou.",
+        description:
+          "Além das pastas que ele mesmo criou, só atualiza o trecho marcado dele no AGENTS.md e no CLAUDE.md, se existirem.",
         technicalNote: "Cada uma leva um marcador .th-skills.json.",
       },
       {
