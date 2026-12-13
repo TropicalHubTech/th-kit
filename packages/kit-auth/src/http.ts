@@ -9,6 +9,7 @@ import {
   type ErrorBody,
   type SessionView,
 } from "./protocol.ts";
+import type { AccountRef } from "./types.ts";
 
 const MAX_BODY_BYTES = 16_384;
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -53,11 +54,11 @@ export interface Visit {
   knownBrowser: string | null;
 }
 
-export interface AuthRoutes {
+export interface AuthRoutes<Account extends AccountRef = AccountRef> {
   /** Give to `Bun.serve({ routes })`, next to your own. */
   routes: Record<string, { GET: AuthHandler } | { POST: AuthHandler }>;
   /** The signed-in account of a request (from the session cookie), for your own routes. */
-  authenticate(request: Request): Promise<AuthSession | null>;
+  authenticate(request: Request): Promise<AuthSession<Account> | null>;
   /** Whether a state-changing request came from your application. Refuse it when not. */
   isAllowedOrigin(request: Request): boolean;
   /** A state-changing route of your own, with the Origin check and the error answers of these. */
@@ -133,7 +134,10 @@ const viewOf = (session: Pick<IssuedSession, "account" | "expiresAt">): SessionV
   expiresAt: session.expiresAt.toISOString(),
 });
 
-export function createAuthRoutes(auth: Auth, options: AuthRoutesOptions): AuthRoutes {
+export function createAuthRoutes<Account extends AccountRef = AccountRef>(
+  auth: Auth<Account>,
+  options: AuthRoutesOptions,
+): AuthRoutes<Account> {
   const { allowed, isSecure } = readOrigins(options.origins);
   const trustedProxyHops = options.clientIp?.trustedProxyHops;
   if (

@@ -20,6 +20,8 @@ Login is a declaration: `defineAuth({ secret, store, accounts, methods, deliverC
 - Count the proxies in front of Bun and write that number in `trustedProxyHops`. Too high lets visitors pick their address; too low puts everybody behind the proxy in one limit.
 - Protect your own state-changing routes with `http.isAllowedOrigin(request)` before `http.authenticate(request)`.
 - Call `auth.endAllSessions(id)` when an account is disabled, loses access or changes e-mail.
+- To sign out a request you already authenticated behind your own routes, `auth.signOutSession(session.sessionId)`.
+- When a few codes an hour is not enough, raise `limits.codesPerHour` together with `limits.codesPerHourPerNetwork`, so that one sender cannot take the whole hour.
 - Choose the screen text from `error.code`, not from the message.
 - On your own transport, keep `knownBrowser.token` past sign-out and send it back: it is what keeps a crowd of strangers from using up the owner's limit.
 - On `invalid_code`, offer a new code: the first try of a new one is never held back by strangers' guesses.

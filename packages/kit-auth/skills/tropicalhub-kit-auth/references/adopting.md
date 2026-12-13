@@ -5,7 +5,8 @@
 - **Accounts.** Keep your table. Map `active` from whatever blocks a sign-in today (disabled, deleted, invitation not accepted) and add `epoch integer not null default 0`.
 - **E-mail.** The kit compares addresses in one form (`normalizeEmail`: trimmed, Unicode NFC, lower case). Normalize the stored ones first and make the column unique.
 - **Password hashes.** The default hasher is `Bun.password`, which reads argon2 and bcrypt hashes; check a sample of yours before switching. Peppered or custom formats need `methods.password.hasher`. Markers for "no password yet" must read as `null`.
-- **Sessions and codes.** Old ones are not imported: people sign in once again. Drop the old tables after the switch.
+- **Sessions and codes.** The kit imports neither. A session table whose token hash is the hex SHA-256 of `token:` followed by the token (32 random bytes as base64url) may be copied into `kit_auth_sessions`, live rows of active accounts only, with the account's `epoch`, in one migration step that also drops the old table, so that a later boot cannot bring an ended session back. Anything else signs in once again. Pending codes are lost either way. Drop the old tables after the switch.
+- **Your own limits.** Match them with `limits` before the switch, `ipv6NetworkPrefix` included: the default counts a `/64` as one network, so a login that counted a `/48` must say so.
 
 The placeholder checked for an unknown address is made by the declared hasher. If your stored hashes use a cost other than the default, declare `methods.password.hasher` with that cost, so both take the same time.
 

@@ -11,10 +11,13 @@ export interface AccountRef {
   epoch: number;
 }
 
-/** The application's accounts. `findByEmail` receives the address already trimmed and lowercased. */
-export interface AccountDirectory {
-  findByEmail(email: string): Promise<AccountRef | null>;
-  findById(id: string): Promise<AccountRef | null>;
+/**
+ * The application's accounts. `findByEmail` receives the address already trimmed and lowercased. Whatever else the account
+ * carries (name, role) comes back, typed, from `authenticate` and the sign-ins.
+ */
+export interface AccountDirectory<Account extends AccountRef = AccountRef> {
+  findByEmail(email: string): Promise<Account | null>;
+  findById(id: string): Promise<Account | null>;
   /** Raises `epoch` by one. Must be committed when the promise resolves. */
   bumpEpoch(id: string): Promise<void>;
 }
