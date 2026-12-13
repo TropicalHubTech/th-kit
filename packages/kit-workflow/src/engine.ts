@@ -40,6 +40,7 @@ import {
   type Decision,
   type EventPayload,
   type FailureKind,
+  type GateTransition,
   type InterventionCause,
   type StageContext,
   type StageDeclaration,
@@ -316,11 +317,11 @@ export function createWorkflowEngine<Input = unknown>(
   const hasAgent = workflow.stages.some((stage) => stage.kind === "agent");
   if (hasAgent && !deps.provider)
     throw new WorkflowDeclarationError(
-      `createWorkflowEngine("${workflow.key}"): the workflow has agent stages but no provider. Pass provider: a kit-ai provider (createFakeProvider() in tests).`,
+      `createWorkflowEngine("${workflow.key}"): agent stages need a kit-ai provider (createFakeProvider() in tests).`,
     );
   if (deps.ledger && !workflow.ledger)
     throw new WorkflowDeclarationError(
-      `createWorkflowEngine("${workflow.key}"): a ledger was given but the workflow declares none. Add ledger: { enabled, monthlyCeilingUsdMicros, ... } to defineWorkflow.`,
+      `createWorkflowEngine("${workflow.key}"): add ledger: { enabled, monthlyCeilingUsdMicros } to defineWorkflow.`,
     );
 
   const listeners = new Set<(event: WorkflowEvent) => void>();
@@ -331,6 +332,32 @@ export function createWorkflowEngine<Input = unknown>(
     ...workflow.policy,
     ...deps.policy?.(state),
   });
+
+  /**
+   * The write of a gate sending the run back, by a person or on its own. Past the rework limit it also hands the run to a
+   * person, in the same write: no other writer can see the run going on past the limit. `fallback` bounds the send-backs nobody
+   * decides when the gate declares no limit: they would repeat, paying for each, with no one looking.
+   */
+  const sendBack = (
+    state: WorkflowState<Input>,
+    payload: EventPayload,
+    gate: string,
+    transition: GateTransition,
+    fallback?: number,
+  ): EventPayload[] => {
+    const limit = policyOf(state).maxReworkRounds?.[gate] ?? fallback;
+    if (!("goto" in transition) || limit === undefined || (state.rounds[gate] ?? 0) < limit)
+      return [payload];
+    return [
+      payload,
+      {
+        type: "intervention_requested",
+        stage: transition.goto,
+        reason: `Gate "${gate}" sent the run back more than ${limit} time(s).`,
+        cause: "rework_limit",
+      },
+    ];
+  };
 
   async function withLock<T>(runId: string, task: () => Promise<T>): Promise<T> {
     const previous = locks.get(runId) ?? Promise.resolve();
@@ -429,13 +456,15 @@ export function createWorkflowEngine<Input = unknown>(
       cause?: InterventionCause;
       outcomeUnknown?: boolean;
     },
+    facts: EventPayload[] = [],
   ): Promise<WorkflowState<Input>> {
     return record(driver, state, (fresh, isDriving) => {
-      if (!isDriving) return [];
+      if (!isDriving) return facts;
       // An effect the log proves happened (the late call of a superseded executor) cannot fail: the stage completes with it.
       const completion = completionOf(fresh, running.stage);
       if (completion[0]) return completion;
       const payloads: EventPayload[] = [
+        ...facts,
         {
           type: "stage_failed",
           stage: running.stage,
@@ -586,7 +615,7 @@ export function createWorkflowEngine<Input = unknown>(
           return failStage(driver, current, running, {
             kind: "model_error",
             reason:
-              "A call with this reference was already reserved in the cost ledger and may have been charged. Check the ledger, then resume.",
+              "A call with this reference was already reserved: it may have been charged. Check the ledger, then resume.",
             forceIntervention: true,
             cause: "duplicate_call",
           });
@@ -687,7 +716,7 @@ export function createWorkflowEngine<Input = unknown>(
               violations: [
                 {
                   rule: "not_recommended",
-                  detail: `Do not ask a person to approve what you do not recommend (${verdict?.reason ?? "no recommendation given"}). Take another path or say you are blocked.`,
+                  detail: `Do not ask approval for what you do not recommend (${verdict?.reason ?? "no recommendation given"}). Take another path or say you are blocked.`,
                 },
               ],
             });
@@ -721,23 +750,41 @@ export function createWorkflowEngine<Input = unknown>(
         violations,
       });
 
-    // Asked before `enrich`: it reads the output the model gave, and when it fails there is no side effect to lose.
     let skippedTo: string | undefined;
-    if (spec.skip)
+    let effect: Extract<EventPayload, { type: "action_executed" }> | undefined;
+    // What `enrich` did when the stage does not complete by it: on record, standing for nothing.
+    const lateEffects = (): EventPayload[] => (effect ? [{ ...effect, isLate: true }] : []);
+    /** Asks a declared predicate. A promise back means it gave no answer and the stage failed. */
+    const askSkip = (key: "when" | "whenEnriched") => {
+      const predicate = spec.skip?.[key] as
+        | ((value: unknown, state: typeof current) => unknown)
+        | undefined;
+      if (!predicate) return;
       try {
-        const jumps: unknown = spec.skip.when(output, current);
+        const jumps = predicate(output, current);
         if (typeof jumps !== "boolean") throw new Error("it must return a boolean");
-        if (jumps) skippedTo = spec.skip.to;
+        if (jumps) skippedTo = spec.skip?.to;
       } catch (error) {
         // Another attempt would pay for the model again and fail the same way: a person looks.
-        return failStage(driver, current, running, {
-          kind: "action_error",
-          reason: `skip.when failed: ${messageOf(error)}`,
-          forceIntervention: true,
-        });
+        // Resuming runs `enrich` again: whoever resumes must know first that its action is already out there.
+        const ran = effect ? `, "${effect.action}" ran` : "";
+        return failStage(
+          driver,
+          current,
+          running,
+          {
+            kind: "action_error",
+            reason: `skip.${key} failed${ran}: ${messageOf(error)}`,
+            forceIntervention: true,
+            cause: effect ? "not_retryable" : "precheck_failed",
+          },
+          lateEffects(),
+        );
       }
-
-    let effect: Extract<EventPayload, { type: "action_executed" }> | undefined;
+    };
+    // `when` is asked before `enrich`, with no side effect to lose; `whenEnriched` after it, keeping what `enrich` did.
+    const refused = askSkip("when");
+    if (refused) return refused;
     if (spec.enrich) {
       try {
         // The checks may have taken long: the side step is fenced like the model and the tools.
@@ -751,8 +798,10 @@ export function createWorkflowEngine<Input = unknown>(
         });
       }
     }
+    const refusedEnriched = askSkip("whenEnriched");
+    if (refusedEnriched) return refusedEnriched;
     return record(driver, current, (_fresh, isDriving) => {
-      if (!isDriving) return effect ? [{ ...effect, isLate: true }] : [];
+      if (!isDriving) return lateEffects();
       return [
         ...(effect ? [effect] : []),
         {
@@ -913,13 +962,18 @@ export function createWorkflowEngine<Input = unknown>(
     }
     const recommendation = (request as { recommendation?: { verdict?: string; reason?: string } })
       .recommendation;
-    if (spec.requireRecommendation && recommendation?.verdict !== "approve")
-      return write({
+    if (spec.requireRecommendation && recommendation?.verdict !== "approve") {
+      const bypass: EventPayload = {
         type: "gate_bypassed",
         gate: spec.name,
         request,
         reason: recommendation?.reason ?? "The request does not recommend approving.",
-      });
+      };
+      const onNo = spec.onNotRecommended!;
+      const attempts = policyOf(state).maxStageAttempts;
+      const payloads = sendBack(state, bypass, spec.name, onNo, attempts);
+      return commitBeforeEffect(driver, state, payloads);
+    }
     return write({ type: "gate_opened", gate: spec.name, request });
   }
 
@@ -954,7 +1008,7 @@ export function createWorkflowEngine<Input = unknown>(
     while (state.status === "running" && drives(state, driver)) {
       if (steps === MAX_STEPS)
         throw new InvariantError(
-          `More than ${MAX_STEPS} steps without a pause: the workflow may loop. Check the gates' rework transitions.`,
+          `More than ${MAX_STEPS} steps without a pause: a gate's rework may loop.`,
         );
       const next = await runStage(driver, state);
       if (!next) {
@@ -1065,28 +1119,13 @@ export function createWorkflowEngine<Input = unknown>(
               );
           }
           const endsRun = "to" in transition && workflow.next(gate) === DONE;
-          const payloads: EventPayload[] = [
-            { type: "gate_decided", gate, decision, ...(endsRun && { endsRun }) },
-          ];
-          if ("goto" in transition) {
-            // The rework limit goes in the same write: no other writer can see the run going on past it.
-            const decided = applyEvent(workflow, state, {
-              type: "gate_decided",
-              gate,
-              decision,
-              runId,
-              seq: state.lastSeq + 1,
-              at: now().toISOString(),
-            });
-            const limit = policyOf(decided).maxReworkRounds?.[gate];
-            if (limit !== undefined && (decided.rounds[gate] ?? 0) > limit)
-              payloads.push({
-                type: "intervention_requested",
-                stage: transition.goto,
-                reason: `Gate "${gate}" sent the run back more than ${limit} time(s).`,
-                cause: "rework_limit",
-              });
-          }
+          const decided: EventPayload = {
+            type: "gate_decided",
+            gate,
+            decision,
+            ...(endsRun && { endsRun }),
+          };
+          const payloads = sendBack(state, decided, gate, transition);
           let current: WorkflowState<Input>;
           try {
             current = await commit(state, runId, payloads);
@@ -1172,7 +1211,7 @@ export function createWorkflowEngine<Input = unknown>(
           )
             throw new HeldSignalError(
               runId,
-              'that answer matches no signal waiting now. Read the run\'s state again and answer "apply" or "dismiss".',
+              'no signal waiting now matches that answer. Read the run\'s state and answer "apply" or "dismiss".',
             );
           if (state.status !== "paused_budget" && state.status !== "needs_intervention")
             throw new NotResumableError(state.status);

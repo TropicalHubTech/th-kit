@@ -29,7 +29,7 @@ export class ApprovalRequiredError extends WorkflowError {
   ) {
     super(
       "approval_required",
-      `Stage "${stage}" needs the approval of gate "${gate}", and the log holds none. Decide the gate first.`,
+      `Stage "${stage}" needs the approval of gate "${gate}": decide that gate first.`,
     );
   }
 }
@@ -41,7 +41,7 @@ export class GateNotOpenError extends WorkflowError {
   ) {
     super(
       "gate_not_open",
-      `Gate "${gate}" is not waiting for a decision (current stage: "${currentStage}"). Read the run's state before deciding.`,
+      `Gate "${gate}" is not waiting for a decision (current stage: "${currentStage}"). Read the run first.`,
     );
   }
 }
@@ -53,7 +53,7 @@ export class DecisionNotAllowedError extends WorkflowError {
   ) {
     super(
       "decision_not_allowed",
-      `Gate "${gate}" does not accept the decision "${decision}". Declare it in the gate's \`decisions\` or send another one.`,
+      `Gate "${gate}" does not accept the decision "${decision}". Declare it in the gate's \`decisions\`, or send another.`,
     );
   }
 }
@@ -76,7 +76,7 @@ export class DecisionNotOpenError extends WorkflowError {
   ) {
     super(
       "decision_not_open",
-      `The run is not waiting for ${requestSeq === undefined ? "an answer" : `the answer to question ${requestSeq}`} (status: ${status}). Read the run's state, and answer the question it shows now.`,
+      `The run is not waiting for ${requestSeq === undefined ? "an answer" : `the answer to question ${requestSeq}`} (status: ${status}). Read the run, and answer the question it shows now.`,
     );
   }
 }
@@ -89,7 +89,7 @@ export class DecisionAlreadyAnsweredError extends WorkflowError {
   ) {
     super(
       "decision_already_answered",
-      `Question ${requestSeq} was already answered by ${answeredBy}; the first answer wins. Read the run's state to see how it went on.`,
+      `Question ${requestSeq} was already answered by ${answeredBy}; the first answer wins.`,
     );
   }
 }
@@ -108,7 +108,7 @@ export class VersionChangeNotAllowedError extends WorkflowError {
   constructor(readonly status: string) {
     super(
       "version_change_not_allowed",
-      `A run in status "${status}" cannot change version. Wait until it is paused (waiting_gate, waiting_decision, paused_budget or needs_intervention); a finished run keeps the version it was decided under.`,
+      `A run in status "${status}" cannot change version: only a paused run can, and a finished one keeps its own.`,
     );
   }
 }
@@ -118,7 +118,7 @@ export class OwnerConflictError extends WorkflowError {
   constructor(readonly currentOwner: string | null) {
     super(
       "owner_conflict",
-      `The run is held by ${currentOwner ?? "no one"}, not by the expected owner. Read it again before taking it over.`,
+      `The run is held by ${currentOwner ?? "no one"}, not the expected owner: reread it.`,
     );
   }
 }
@@ -127,14 +127,14 @@ export class BudgetStillExceededError extends WorkflowError {
   constructor() {
     super(
       "budget_still_exceeded",
-      "The budget is still exceeded. Resume with an extra budget large enough for the paused stage.",
+      "The budget is still exceeded: resume with a larger extra budget.",
     );
   }
 }
 
 export class RunNotFoundError extends WorkflowError {
   constructor(readonly runId: string) {
-    super("run_not_found", `Run "${runId}" has no events. Check the id or start the run first.`);
+    super("run_not_found", `Run "${runId}" has no events. Check the id, or start it first.`);
   }
 }
 
@@ -177,7 +177,7 @@ export class ConcurrencyError extends WorkflowError {
   constructor(runId: string) {
     super(
       "concurrency_conflict",
-      `Run "${runId}" was changed by another operation. Reload its state and try again.`,
+      `Run "${runId}" was changed by another operation. Reload it and retry.`,
     );
   }
 }

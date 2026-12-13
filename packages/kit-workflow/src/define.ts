@@ -52,7 +52,7 @@ export function defineWorkflow<Input = unknown>(
   if (declaration.stages.length === 0)
     fail(
       "there are no stages",
-      "Declare at least one stage with agentStage, actionStage, gateStage or checkStage.",
+      "Declare a stage: agentStage, actionStage, gateStage or checkStage.",
     );
 
   const stages: StageDeclaration[] = [...declaration.stages, { kind: "terminal", name: DONE }];
@@ -66,10 +66,7 @@ export function defineWorkflow<Input = unknown>(
           "Use lowercase letters, digits and underscores.",
         );
       if (stage.name === DONE)
-        fail(
-          `"${DONE}" is reserved`,
-          "The workflow ends in an implicit terminal stage; rename yours.",
-        );
+        fail(`"${DONE}" is reserved`, "The terminal stage is implicit; rename yours.");
     }
     if (index.has(stage.name))
       fail(`stage "${stage.name}" is declared twice`, "Stage names are unique: rename one.");
@@ -102,17 +99,18 @@ export function defineWorkflow<Input = unknown>(
         if (!stage.output?.schema)
           fail(`${owner} needs output: { schema }`, "Pass a parse function or { parse }.");
         if (stage.skip) {
-          const { to, when } = stage.skip;
+          const { to, when, whenEnriched } = stage.skip;
           const target = at(to, `${owner} skip`);
           // What a gate target reviews is judged with the other gates, once every stage is known.
           if (
-            typeof when !== "function" ||
+            typeof (when ?? whenEnriched) !== "function" ||
+            (when !== undefined && whenEnriched !== undefined) ||
             target <= position + 1 ||
             (stages[target]?.kind !== "gate" && !isWork(stages[target]?.kind))
           )
             fail(
               `${owner} skips to "${to}"`,
-              "A skip needs `when` and jumps forward, over at least one stage, to an agent, check or gate.",
+              "A skip needs `when` or `whenEnriched`, not both, and jumps forward over a stage to an agent, check or gate.",
             );
         }
         if (stage.outcomes?.needsDecision) {
@@ -164,7 +162,7 @@ export function defineWorkflow<Input = unknown>(
             if (found >= position || stages[found]?.kind === "action")
               fail(
                 `${owner} ${label} would clear "${name}"`,
-                "A rework cannot clear an action that already ran: go back to a stage after it, or list `clear` explicitly without actions.",
+                "A rework cannot clear an action that ran: go back to a stage after it, or list `clear` without actions.",
               );
           }
         };
@@ -174,14 +172,14 @@ export function defineWorkflow<Input = unknown>(
           if (!stage.request || !stage.onNotRecommended)
             fail(
               `${owner} sets requireRecommendation`,
-              "It needs `request` (with a recommendation) and `onNotRecommended` (back to an earlier stage, or { discard: true }).",
+              "It needs `request` (with a recommendation) and `onNotRecommended` (goto or discard).",
             );
         }
         if (stage.onNotRecommended) {
           if ("to" in stage.onNotRecommended)
             fail(
               `${owner} onNotRecommended goes forward`,
-              "A request nobody recommends must go back or end the run: forward would skip the approval.",
+              "A request nobody recommends must go back or end the run: forward skips the approval.",
             );
           if ("goto" in stage.onNotRecommended)
             checkGoto("onNotRecommended", stage.onNotRecommended);
