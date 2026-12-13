@@ -462,8 +462,14 @@ export interface HelpDesk {
     get(fileId: string): Promise<HubspotFile>;
     search(query?: FileQuery): Promise<Page<HubspotFile>>;
     signedUrl(fileId: string, options?: { expirationSeconds?: number }): Promise<SignedUrl>;
-    /** The content of a file, private ones included. `maxBytes` (default 25 MB) refuses a larger file. */
-    download(fileId: string, options?: { maxBytes?: number }): Promise<DownloadedFile>;
+    /**
+     * The content of a file, private ones included. `maxBytes` (default 25 MB) refuses a larger file; `timeoutMs` (default
+     * 5 minutes) is the time the whole content may take, apart from the client's limit per call.
+     */
+    download(
+      fileId: string,
+      options?: { maxBytes?: number; timeoutMs?: number },
+    ): Promise<DownloadedFile>;
     upload(input: FileUpload): Promise<HubspotFile>;
   };
 }

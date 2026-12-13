@@ -6,6 +6,8 @@ import { causeOf, invalid, toEntity, unreadable, type Transport } from "./transp
 
 const DEFAULT_MAX_BYTES = 25 * 1024 * 1024;
 const MAX_REDIRECTS = 3;
+/** A content takes as long as it is large: far more than a call of the API. */
+const DOWNLOAD_TIMEOUT_MS = 5 * 60_000;
 /** HubSpot's own domains, where its signed URLs and their redirects lead. */
 const HUBSPOT_HOSTS =
   /(^|\.)(hubapi\.com|hubspot\.com|hubspot\.net|hubspotusercontent(\d+|-[a-z]{2}\d)?\.net)$/;
@@ -20,7 +22,7 @@ const unavailable = (status: number | null, cause?: unknown) =>
   });
 
 export function createFiles(transport: Transport): Pick<HelpDesk, "files"> {
-  const { object, page, doFetch, timeoutMs, base } = transport;
+  const { object, page, doFetch, base } = transport;
 
   /** A hop of a download: HubSpot's hosts over https, or the API's own origin (the fake, a local stand-in). */
   const isFileUrl = (url: URL) =>
@@ -115,7 +117,8 @@ export function createFiles(transport: Transport): Pick<HelpDesk, "files"> {
           throw invalid("files.download", `the file is larger than maxBytes (${maxBytes})`);
         let response: Response;
         try {
-          response = await follow(signed.url, AbortSignal.timeout(timeoutMs));
+          const deadline = AbortSignal.timeout(options.timeoutMs ?? DOWNLOAD_TIMEOUT_MS);
+          response = await follow(signed.url, deadline);
         } catch (error) {
           if (error instanceof HubspotError) throw error;
           throw unavailable(null, error);

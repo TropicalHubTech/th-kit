@@ -224,6 +224,46 @@ describe("downloading", () => {
   });
 });
 
+/** A client with a short limit per call, downloading a content that takes `delayMs` and stops when the call is aborted. */
+function downloadingSlowly(delayMs: number) {
+  return createHubspot({
+    token: "t",
+    now: () => NOW,
+    timeoutMs: 20,
+    fetch: async (url, init) => {
+      if (url.includes("/signed-url")) return Response.json({ url: FILE_URL });
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            const timer = setTimeout(() => {
+              controller.enqueue(new TextEncoder().encode("content"));
+              controller.close();
+            }, delayMs);
+            init.signal?.addEventListener("abort", () => {
+              clearTimeout(timer);
+              controller.error(init.signal?.reason);
+            });
+          },
+        }),
+      );
+    },
+  });
+}
+
+describe("the time a download may take", () => {
+  test("is not the short limit of an API call", async () => {
+    const file = await downloadingSlowly(80).files.download("1");
+    expect(new TextDecoder().decode(file.content)).toBe("content");
+  });
+
+  test("is the one asked for, and ends the download when it passes", async () => {
+    const failure = await failureOf(
+      downloadingSlowly(5_000).files.download("1", { timeoutMs: 30 }),
+    );
+    expect(failure.kind).toBe("unavailable");
+  });
+});
+
 describe("retry options", () => {
   test("shouldRetryReads false ends a failed read at once", async () => {
     const { fake, threadId } = setup({ shouldRetryReads: false });

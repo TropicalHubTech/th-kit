@@ -480,7 +480,6 @@ export function createTransport(options: HubspotOptions) {
     prefix,
     now,
     doFetch,
-    timeoutMs,
     warnOnce,
     warnIfEnding,
     urlOf,
