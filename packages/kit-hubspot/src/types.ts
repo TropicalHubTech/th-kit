@@ -1,4 +1,5 @@
 // The operation contract: what a consumer codes against, whatever serves it (the client or the fake portal).
+import type { HelpDesk } from "./help-desk-types.ts";
 
 export type PropertyValue = string | number | boolean | Date | null;
 
@@ -12,6 +13,8 @@ export interface CrmRecord {
   createdAt: string;
   updatedAt: string;
   archived: boolean;
+  /** Ids of the associated records, by object type, when `get` asked for them. */
+  associations?: Record<string, string[]>;
 }
 
 export interface ReadOptions {
@@ -19,6 +22,11 @@ export interface ReadOptions {
   properties?: readonly string[];
   /** Look the id up in this unique property (for example `email`) instead of the record id. */
   idProperty?: string;
+}
+
+export interface GetOptions extends ReadOptions {
+  /** Object types whose associated ids come back in `associations`. */
+  associations?: readonly string[];
 }
 
 export interface BatchGetResult {
@@ -112,8 +120,12 @@ export interface RawRequest {
   allowLegacy?: { reason: string };
 }
 
-export interface Hubspot {
-  get(objectType: string, id: string, options?: ReadOptions): Promise<CrmRecord>;
+export interface AssociationLabel extends AssociationType {
+  label: string | null;
+}
+
+export interface Hubspot extends HelpDesk {
+  get(objectType: string, id: string, options?: GetOptions): Promise<CrmRecord>;
   batchGet(
     objectType: string,
     ids: readonly string[],
@@ -134,6 +146,14 @@ export interface Hubspot {
   archive(objectType: string, id: string): Promise<void>;
   associations: {
     list(from: ObjectRef, toType: string): Promise<Association[]>;
+    /** The associations of many records at once, by source id. Records without any are absent from the map. */
+    batchList(
+      fromType: string,
+      toType: string,
+      ids: readonly string[],
+    ): Promise<Map<string, Association[]>>;
+    /** The association types and labels the account defines between two object types. */
+    types(fromType: string, toType: string): Promise<AssociationLabel[]>;
     /** Without `types` it creates HubSpot's default association. */
     create(from: ObjectRef, to: ObjectRef, types?: readonly AssociationType[]): Promise<void>;
     /** Removes every association between the two records. */

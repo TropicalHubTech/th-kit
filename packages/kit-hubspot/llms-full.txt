@@ -54,39 +54,84 @@ Another object type or operation is another call on the same client; an endpoint
 
 ### `@tropicalhub/kit-hubspot`
 
+- `interface AccountDetails`
+- `interface Actor`
+- `interface ActorBatch`
 - `function addMonths(isoDay: string, months: number): string`: `2027-03-30` plus or minus whole months, clamped to the end of the target month.
 - `interface Association`
+- `interface AssociationLabel extends AssociationType`
 - `interface AssociationType`
 - `interface BatchGetResult`
+- `interface Channel`
+- `interface ChannelAccount`
 - `function createFakeHubspot(options: FakeHubspotOptions`: The fake account plus the client over it.
-- `function createHubspot(options: HubspotOptions): Hubspot`: The HubSpot CRM over its REST API.
+- `function createHubspot(options: HubspotOptions): Hubspot`: The HubSpot CRM and help desk over its REST API.
 - `interface CreateInput`
 - `interface CrmRecord`
+- `interface DeliveryIdentifier`
 - `function describeEnd(end: VersionEnd, now: number): string`: One sentence: what ends, when, and that calls may still work without guarantees.
+- `interface DownloadedFile`
 - `function endsWithin(end: VersionEnd, months: number, now: number): boolean`: True when `now` is inside the last `months` months of support, or past it.
 - `interface FakeCall`
 - `type FakeFailure`: What the next call meets.
-- `interface FakeHubspot extends Hubspot`
+- `interface FakeHubspot extends Hubspot, HelpDeskSeeds`
 - `interface FakeHubspotOptions extends Omit<HubspotOptions, "token" | "fetch" | "baseUrl">`
+- `type FileAccess`
+- `interface FileQuery extends PageQuery`
+- `interface FileUpload`
+- `interface GetOptions extends ReadOptions`
 - `function hasEnded(end: VersionEnd, now: number): boolean`
-- `interface Hubspot`
+- `interface HelpDesk`
+- `interface Hubspot extends HelpDesk`
+- `const HUBSPOT_OPERATIONS: Readonly<Record<HubspotOperationName, HubspotOperationSpec>>`
 - `class HubspotDeclarationError extends Error`: A wrong declaration, found at boot.
 - `class HubspotError extends Error`: The one error of the client.
 - `interface HubspotErrorDetails`
 - `type HubspotErrorKind`
-- `type HubspotFetch`
-- `interface HubspotOptions`
+- `interface HubspotFile`
+- `type HubspotOperationName`: The dotted name of every operation, such as `conversations.messages.send`.
+- `interface HubspotOperationSpec`
+- `interface Inbox`
 - `function isHubspotError(error: unknown, kind?: HubspotErrorKind): error is HubspotError`
+- `interface MessageAttachment`
+- `interface MessageContent`
+- `interface MessageQuery extends PageQuery`
+- `interface MessageRecipient`
+- `interface MessageSender`
 - `const MONITOR_MONTHS`: The monthly workflow of the kit fails when the pinned version has less than this many months left.
 - `interface ObjectRef`
+- `type Open<Known extends string>`: A known value of a HubSpot enumeration, or one this release does not know yet.
+- `type OutgoingAttachment`
+- `interface OutgoingComment`: An internal note on a thread: the visitor never sees it.
+- `interface OutgoingMessage`
+- `interface OutgoingRecipient`
+- `interface Owner`
+- `interface OwnerQuery extends PageQuery`
+- `interface Page<T>`: One page of a listing.
+- `interface PageQuery`
 - `const PINNED_API_VERSION`: The date-based version the typed operations call.
+- `interface Pipeline`
+- `interface PipelineChanges`
+- `interface PipelineInput`
+- `interface PipelineStage`
+- `interface PipelineStageChanges`: HubSpot requires `metadata` on a stage update.
+- `interface PipelineStageInput`
 - `type PropertiesInput`: `null` clears a property.
+- `interface Property`
+- `interface PropertyInput`
+- `interface PropertyOption`
 - `type PropertyValue`
 - `interface RawRequest`
 - `interface ReadOptions`
+- `function requestAccess(`: Whether a `request` call reads or writes, judged as the client judges it: GET, or a call marked `read`.
 - `type SearchFilter`
 - `interface SearchPage`
 - `interface SearchQuery`
+- `interface SignedUrl`
+- `interface Thread`
+- `type ThreadChanges`: `status` closes or reopens a thread; `archived: false` restores an archived one.
+- `interface ThreadMessage`: One entry of a thread.
+- `interface ThreadQuery extends PageQuery`
 - `interface UpsertInput`
 - `type UpsertResult`
 - `function verifyWebhookSignature(`: Verifies a HubSpot webhook signature v3: HMAC-SHA256 with the app's client secret over method, URI, raw body and timestamp, compared in constant time, for requests at most 5 minutes old.
@@ -99,7 +144,11 @@ Another object type or operation is another call on the same client; an endpoint
 
 ### `@tropicalhub/kit-hubspot/testing`
 
+- `interface HelpDeskFixture`: What the write suite needs in the fake account: a thread of a ticket and somebody to send as.
 - `interface HubspotConformanceSetup`
+- `interface HubspotHelpDeskReadSetup`
 - `function runHubspotConformance(name: string, setup: HubspotConformanceSetup): void`
+- `function runHubspotHelpDeskConformance(`: The writes of the help desk.
+- `function runHubspotHelpDeskReadConformance(`: The reads of the help desk, pipelines, properties and owners.
 
 <!-- exports:end -->
