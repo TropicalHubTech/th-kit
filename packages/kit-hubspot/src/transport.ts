@@ -160,7 +160,8 @@ function retryAfterMs(headers: Headers, now: number): number | null {
   if (!header) return null;
   const seconds = Number(header);
   const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - now;
-  return Number.isFinite(ms) && ms >= 0 ? ms : null;
+  // Zero or less says nothing about when to try again: the window of the limit is waited instead.
+  return Number.isFinite(ms) && ms > 0 ? ms : null;
 }
 
 function rateWaitMs(call: Call, headers: Headers, now: number): number {

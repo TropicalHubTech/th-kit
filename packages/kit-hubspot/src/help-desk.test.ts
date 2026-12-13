@@ -173,6 +173,14 @@ describe("retry options", () => {
     expect([failure.kind, failure.status, fake.calls.length]).toEqual(["unavailable", 500, 1]);
   });
 
+  test("a retry-after of zero is not a wait of zero: the window of the limit is waited", async () => {
+    const waits: number[] = [];
+    const { fake, threadId } = setup({ sleep: async (ms) => void waits.push(ms) });
+    fake.failNext({ status: 429, headers: { "retry-after": "0" } });
+    await fake.conversations.threads.get(threadId);
+    expect(waits).toEqual([10_000]);
+  });
+
   test("shouldCapRetryWait waits the limit instead of giving up on a long 429", async () => {
     const waits: number[] = [];
     const { fake, threadId } = setup({
