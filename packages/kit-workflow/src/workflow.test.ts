@@ -773,7 +773,7 @@ describe("an agent stage can skip forward, by a jump declared in advance and wri
     expect((await later.getView("r1")).state.currentStage).toBe("patch_gate");
   });
 
-  test("a logged jump backwards, to an action or to a gate is refused", async () => {
+  test("a logged jump backwards, to an action or to the gate of skipped work is refused", async () => {
     const { engine, store } = engineFor(true);
     await engine.start({ runId: "r1", input: {} });
     const [started, running, , completed] = await store.load("r1");
@@ -816,7 +816,32 @@ describe("an agent stage can skip forward, by a jump declared in advance and wri
     expect(state.intervention?.reason).toContain("no rules");
   });
 
-  test("the declaration refuses a jump backwards, to a gate or action, or over a gate still needed", () => {
+  test("a jump may land on the gate that reviews work which ran, and the gate still waits", async () => {
+    const shortcut = defineWorkflow({
+      key: "w",
+      stages: [
+        skipping("patch_gate"),
+        step("preview"),
+        approveOnly("patch_gate", "triage"),
+        publish("patch_gate"),
+      ],
+    });
+    const { engine, store } = engineFor(true, shortcut);
+    const state = await engine.start({ runId: "r1", input: {} });
+
+    expect(await stagesOf(store)).toEqual(["triage"]);
+    expect(state.status).toBe("waiting_gate");
+    expect(state.currentStage).toBe("patch_gate");
+
+    const approved = await engine.decide("r1", "patch_gate", {
+      decision: "approve",
+      decidedBy: "ana",
+    });
+    expect(approved.status).toBe("done");
+    expect(await stagesOf(store)).toEqual(["triage", "publish"]);
+  });
+
+  test("the declaration refuses a jump backwards, to an action, to the gate of skipped work, or over a gate still needed", () => {
     const declare = (to: string, stages = flow.stages.slice(1, -1)) =>
       defineWorkflow({ key: "w", stages: [skipping(to), ...stages] });
     for (const to of ["triage", "patch", "patch_gate", "publish", "reply_gate", "done", "missing"])
