@@ -52,21 +52,23 @@ Refused before anything is sent: a legacy path (below), a search HubSpot would r
 
 ## Help desk, pipelines, properties, owners and files
 
-| Call                                                             | Endpoint (`2026-09`)                      | Access | Scope                       |
-| ---------------------------------------------------------------- | ----------------------------------------- | ------ | --------------------------- |
-| `conversations.inboxes.list / get`                               | `/conversations/conversations/../inboxes` | read   | `conversations.read`        |
-| `conversations.channels.list / get`                              | `.../channels`                            | read   | `conversations.read`        |
-| `conversations.channelAccounts.list / get`                       | `.../channel-accounts`                    | read   | `conversations.read`        |
-| `conversations.actors.get / batchGet`                            | `.../actors`                              | read   | `conversations.read`        |
-| `conversations.threads.list / listAll / get`                     | `.../threads`                             | read   | `conversations.read`        |
-| `conversations.threads.update / assign / unassign / archive`     | `.../threads/{id}`, `.../assignee`        | write  | `conversations.write`       |
-| `conversations.messages.list / listAll / get / originalContent`  | `.../threads/{id}/messages`               | read   | `conversations.read`        |
-| `conversations.messages.send / comment`                          | `POST .../threads/{id}/messages`          | write  | `conversations.write`       |
-| `pipelines.list / get`, `pipelines.create / update`, `.stages.*` | `/crm/pipelines/../{type}`                | both   | schema scopes of the object |
-| `properties.list / get / create`                                 | `/crm/properties/../{type}`               | both   | schema scopes of the object |
-| `owners.list / listAll`                                          | `/crm/owners/..`                          | read   | `crm.objects.owners.read`   |
-| `account.get`                                                    | `/account-info/../details`                | read   | none beyond the token       |
-| `files.get / search / signedUrl / download`, `files.upload`      | `/files/../files`                         | both   | `files`                     |
+| Call                                                             | Endpoint (`2026-09`)                      | Access | Scope                     |
+| ---------------------------------------------------------------- | ----------------------------------------- | ------ | ------------------------- |
+| `conversations.inboxes.list / get`                               | `/conversations/conversations/../inboxes` | read   | `conversations.read`      |
+| `conversations.channels.list / get`                              | `.../channels`                            | read   | `conversations.read`      |
+| `conversations.channelAccounts.list / get`                       | `.../channel-accounts`                    | read   | `conversations.read`      |
+| `conversations.actors.get / batchGet`                            | `.../actors`                              | read   | `conversations.read`      |
+| `conversations.threads.list / listAll / get`                     | `.../threads`                             | read   | `conversations.read`      |
+| `conversations.threads.update / assign / unassign / archive`     | `.../threads/{id}`, `.../assignee`        | write  | `conversations.write`     |
+| `conversations.messages.list / listAll / get / originalContent`  | `.../threads/{id}/messages`               | read   | `conversations.read`      |
+| `conversations.messages.send / comment`                          | `POST .../threads/{id}/messages`          | write  | `conversations.write`     |
+| `pipelines.list / get`, `pipelines.create / update`, `.stages.*` | `/crm/pipelines/../{type}`                | both   | see below                 |
+| `properties.list / get / create`                                 | `/crm/properties/../{type}`               | both   | see below                 |
+| `owners.list / listAll`                                          | `/crm/owners/..`                          | read   | `crm.objects.owners.read` |
+| `account.get`                                                    | `/account-info/../details`                | read   | `oauth`                   |
+| `files.get / search / signedUrl / download`, `files.upload`      | `/files/../files`                         | both   | `files`                   |
+
+Pipelines and properties take the scope of their object type: reading those of tickets works with `crm.objects.tickets.read`. The scopes of a write are on each endpoint's page in HubSpot's reference.
 
 ```ts
 // The messages of the threads of a ticket, oldest thread first. Comments and system entries share the list: filter by type.
