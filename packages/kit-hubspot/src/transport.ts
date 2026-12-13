@@ -250,14 +250,6 @@ export function cursorGuard(operation: string, maxPages = PAGES_MAX): (after: st
 const isSafeProtocol = (url: URL): boolean =>
   url.protocol === "https:" || (url.protocol === "http:" && LOOPBACK.has(url.hostname));
 
-export function isAllowedUrl(value: string): boolean {
-  try {
-    return isSafeProtocol(new URL(value));
-  } catch {
-    return false;
-  }
-}
-
 function baseOf(value: string): URL {
   let url: URL;
   try {

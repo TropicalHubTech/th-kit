@@ -77,8 +77,8 @@
       "budgetBytes": 1030
     },
     "kit-hubspot": {
-      "gzipBytes": 17308,
-      "budgetBytes": 17500
+      "gzipBytes": 17567,
+      "budgetBytes": 17900
     },
     "kit-hubspot/migration": {
       "gzipBytes": 9555,

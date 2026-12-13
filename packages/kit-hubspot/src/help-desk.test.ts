@@ -165,6 +165,65 @@ describe("secrets", () => {
   });
 });
 
+/**
+ * A client whose signed URL is `signedUrl` and whose downloads are answered by `hosts`: a string is a redirect to it. As the
+ * platform's `fetch`, redirects are followed unless the client says otherwise.
+ */
+function downloading(signedUrl: string, hosts: Record<string, string>) {
+  const asked: { url: string; hasToken: boolean }[] = [];
+  const platform = async (url: string, init: RequestInit): Promise<Response> => {
+    if (url.includes("/signed-url")) return Response.json({ url: signedUrl });
+    asked.push({ url, hasToken: new Headers(init.headers).has("authorization") });
+    const next = hosts[url];
+    if (next === undefined) return new Response("content");
+    if (init.redirect !== "manual") return platform(next, init);
+    return new Response(null, { status: 302, headers: { location: next } });
+  };
+  return { asked, hubspot: createHubspot({ token: "t", now: () => NOW, fetch: platform }) };
+}
+
+const FILE_URL = "https://123.cdnp1.hubspotusercontent-na1.net/signed";
+
+describe("downloading", () => {
+  test.each([
+    "http://127.0.0.1:9/private",
+    "http://123.cdnp1.hubspotusercontent-na1.net/plain",
+    "https://169.254.169.254/latest",
+    "https://files.example.com/elsewhere",
+    "https://hubspotusercontent-na1.net.example.com/lookalike",
+  ])("a redirect to %s is not followed", async (destination) => {
+    const { asked, hubspot } = downloading(FILE_URL, { [FILE_URL]: destination });
+    const failure = await failureOf(hubspot.files.download("1"));
+    expect(failure.kind).toBe("unsupported");
+    expect(asked.map((request) => request.url)).toEqual([FILE_URL]);
+    const shown = `${Bun.inspect(failure)} ${JSON.stringify(failure)}`;
+    expect([shown.includes(destination), shown.includes("cdnp1")]).toEqual([false, false]);
+  });
+
+  test("a signed URL outside HubSpot is not asked for", async () => {
+    const { asked, hubspot } = downloading("http://localhost:9/private", {});
+    expect((await failureOf(hubspot.files.download("1"))).kind).toBe("unsupported");
+    expect(asked).toEqual([]);
+  });
+
+  test("redirects between HubSpot's hosts are followed, without the token", async () => {
+    const other = "https://f.hubspotusercontent40.net/file";
+    const { asked, hubspot } = downloading(FILE_URL, { [FILE_URL]: other });
+    const file = await hubspot.files.download("1");
+    expect(new TextDecoder().decode(file.content)).toBe("content");
+    expect(asked).toEqual([
+      { url: FILE_URL, hasToken: false },
+      { url: other, hasToken: false },
+    ]);
+  });
+
+  test("a chain of redirects is cut", async () => {
+    const { asked, hubspot } = downloading(FILE_URL, { [FILE_URL]: FILE_URL });
+    const failure = await failureOf(hubspot.files.download("1"));
+    expect([failure.kind, asked.length]).toEqual(["unavailable", 4]);
+  });
+});
+
 describe("retry options", () => {
   test("shouldRetryReads false ends a failed read at once", async () => {
     const { fake, threadId } = setup({ shouldRetryReads: false });

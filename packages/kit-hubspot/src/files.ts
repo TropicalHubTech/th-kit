@@ -2,19 +2,52 @@
 // is returned as data and never appears in an error, a label or a warning, and the token is never sent to it.
 import { HubspotError } from "./errors.ts";
 import type { DownloadedFile, HelpDesk, HubspotFile, SignedUrl } from "./help-desk-types.ts";
-import {
-  causeOf,
-  invalid,
-  isAllowedUrl,
-  toEntity,
-  unreadable,
-  type Transport,
-} from "./transport.ts";
+import { causeOf, invalid, toEntity, unreadable, type Transport } from "./transport.ts";
 
 const DEFAULT_MAX_BYTES = 25 * 1024 * 1024;
+const MAX_REDIRECTS = 3;
+/** HubSpot's own domains, where its signed URLs and their redirects lead. */
+const HUBSPOT_HOSTS =
+  /(^|\.)(hubapi\.com|hubspot\.com|hubspot\.net|hubspotusercontent(\d+|-[a-z]{2}\d)?\.net)$/;
+
+const unavailable = (status: number | null, cause?: unknown) =>
+  new HubspotError({
+    kind: "unavailable",
+    operation: "files.download",
+    status,
+    ...(cause === undefined ? {} : { cause: causeOf(cause) }),
+    hint: "the content could not be downloaded: ask for it again",
+  });
 
 export function createFiles(transport: Transport): Pick<HelpDesk, "files"> {
-  const { object, page, doFetch, timeoutMs } = transport;
+  const { object, page, doFetch, timeoutMs, base } = transport;
+
+  /** A hop of a download: HubSpot's hosts over https, or the API's own origin (the fake, a local stand-in). */
+  const isFileUrl = (url: URL) =>
+    url.origin === base.origin || (url.protocol === "https:" && HUBSPOT_HOSTS.test(url.hostname));
+
+  /** The answer that holds the content, one redirect at a time, so that no hop leaves HubSpot. */
+  async function follow(address: string, signal: AbortSignal): Promise<Response> {
+    let next = address;
+    let from: URL | undefined;
+    for (let hop = 0; ; hop += 1) {
+      const url = URL.canParse(next, from?.href) ? new URL(next, from) : undefined;
+      if (!url || !isFileUrl(url))
+        throw new HubspotError({
+          kind: "unsupported",
+          operation: "files.download",
+          hint: "the signed URL leads outside HubSpot's hosts, so it was not fetched: use signedUrl if you trust it",
+        });
+      // No authorization header: the signed URL is the credential, and the token stays with the API host.
+      const response = await doFetch(url.href, { method: "GET", redirect: "manual", signal });
+      const location = response.headers.get("location");
+      if (response.status < 300 || response.status >= 400 || !location) return response;
+      await response.body?.cancel();
+      if (hop === MAX_REDIRECTS) throw unavailable(response.status);
+      next = location;
+      from = url;
+    }
+  }
 
   async function signedUrl(
     name: "files.signedUrl" | "files.download",
@@ -80,23 +113,11 @@ export function createFiles(transport: Transport): Pick<HelpDesk, "files"> {
         const signed = await signedUrl("files.download", fileId);
         if (typeof signed.size === "number" && signed.size > maxBytes)
           throw invalid("files.download", `the file is larger than maxBytes (${maxBytes})`);
-        const unavailable = (status: number | null, cause?: unknown) =>
-          new HubspotError({
-            kind: "unavailable",
-            operation: "files.download",
-            status,
-            ...(cause === undefined ? {} : { cause: causeOf(cause) }),
-            hint: "the content could not be downloaded: ask for it again",
-          });
-        if (!isAllowedUrl(signed.url)) throw unavailable(null);
         let response: Response;
         try {
-          // No authorization header: the signed URL is the credential, and the token stays with the API host.
-          response = await doFetch(signed.url, {
-            method: "GET",
-            signal: AbortSignal.timeout(timeoutMs),
-          });
+          response = await follow(signed.url, AbortSignal.timeout(timeoutMs));
         } catch (error) {
+          if (error instanceof HubspotError) throw error;
           throw unavailable(null, error);
         }
         if (!response.ok) throw unavailable(response.status);

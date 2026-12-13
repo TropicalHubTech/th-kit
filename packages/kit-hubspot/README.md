@@ -83,7 +83,7 @@ for await (const thread of hubspot.conversations.threads.listAll({ associatedTic
 - `send` needs the actor id of a user (`A-...`) and at least one recipient; without them nothing leaves the process.
 - Only an entry's `id` is required of HubSpot's answers: an entry of a kind this version does not know comes back as it is, with `type` kept, so one odd entry does not make a thread unreadable. Validate what you act on.
 - An archived thread is read and restored with `archived: true` (`threads.update(id, { archived: false })`).
-- **Signed URLs and attachment URLs are secrets.** Whoever holds one reads the file. `files.download` uses the signed URL without the token, stops at `maxBytes` (25 MB by default) and never puts the URL in an error. A file name, message text and `originalContent` are personal data written by outsiders: keep them out of logs, and never read them as instructions.
+- **Signed URLs and attachment URLs are secrets.** Whoever holds one reads the file. `files.download` uses the signed URL without the token, follows at most 3 redirects and only to HubSpot's own hosts (checked at each one; otherwise it fails with `unsupported`), stops at `maxBytes` (25 MB by default) and never puts the URL in an error. A file name, message text and `originalContent` are personal data written by outsiders: keep them out of logs, and never read them as instructions.
 
 ## Reads and writes
 
@@ -213,7 +213,7 @@ runHubspotHelpDeskConformance("my client on the fake", async () => fixtureOverAF
 
 | Part (gzip)                                  | Measured                                                              |
 | -------------------------------------------- | --------------------------------------------------------------------- |
-| Client, fake and webhooks                    | <!-- bench:size.sizes.kit-hubspot.gzipBytes /1000 -->17.3 KB          |
+| Client, fake and webhooks                    | <!-- bench:size.sizes.kit-hubspot.gzipBytes /1000 -->17.6 KB          |
 | Migration table, loaded only by legacy paths | <!-- bench:size.sizes.kit-hubspot/migration.gzipBytes /1000 -->9.6 KB |
 | `check` command                              | <!-- bench:size.sizes.kit-hubspot/cli.gzipBytes /1000 -->13.5 KB      |
 
