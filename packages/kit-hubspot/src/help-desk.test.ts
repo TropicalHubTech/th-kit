@@ -202,6 +202,7 @@ describe("downloading", () => {
     "https://169.254.169.254/latest",
     "https://files.example.com/elsewhere",
     "https://hubspotusercontent-na1.net.example.com/lookalike",
+    "blob:https://api.hubapi.com/inside",
   ])("a redirect to %s is not followed", async (destination) => {
     const { asked, hubspot } = downloading(FILE_URL, { [FILE_URL]: destination });
     const failure = await failureOf(hubspot.files.download("1"));
@@ -272,6 +273,48 @@ describe("the time a download may take", () => {
       downloadingSlowly(5_000).files.download("1", { timeoutMs: 30 }),
     );
     expect(failure.kind).toBe("unavailable");
+  });
+});
+
+describe("the limits of a download", () => {
+  test.each([
+    ["maxBytes", Number.NaN],
+    ["maxBytes", Number.POSITIVE_INFINITY],
+    ["maxBytes", 0],
+    ["maxBytes", -1],
+    ["timeoutMs", Number.NaN],
+    ["timeoutMs", Number.POSITIVE_INFINITY],
+    ["timeoutMs", 0],
+    ["timeoutMs", -1],
+    ["timeoutMs", 2 ** 31],
+    ["timeoutMs", 1e20],
+  ])("%s of %s is refused before the URL is asked for", async (name, value) => {
+    let calls = 0;
+    const hubspot = createHubspot({
+      token: "t",
+      now: () => NOW,
+      fetch: async () => {
+        calls += 1;
+        return Response.json({ url: FILE_URL });
+      },
+    });
+    const failure = await failureOf(hubspot.files.download("1", { [name]: value }));
+    expect([failure.kind, failure.retryable, calls]).toEqual(["validation", false, 0]);
+  });
+
+  test("a fraction of a millisecond is rounded up, as timers take whole numbers", async () => {
+    const real = AbortSignal.timeout;
+    const given: number[] = [];
+    AbortSignal.timeout = (ms) => {
+      given.push(ms);
+      return real.call(AbortSignal, ms);
+    };
+    try {
+      await downloadingSlowly(0).files.download("1", { timeoutMs: 500.5 });
+    } finally {
+      AbortSignal.timeout = real;
+    }
+    expect(given).toContain(501);
   });
 });
 

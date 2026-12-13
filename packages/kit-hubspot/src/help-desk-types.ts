@@ -464,7 +464,8 @@ export interface HelpDesk {
     signedUrl(fileId: string, options?: { expirationSeconds?: number }): Promise<SignedUrl>;
     /**
      * The content of a file, private ones included. `maxBytes` (default 25 MB) refuses a larger file; `timeoutMs` (default
-     * 5 minutes) is the time the whole content may take, apart from the client's limit per call.
+     * 5 minutes) is the time the whole content may take, apart from the client's limit per call. Both are numbers above
+     * zero (`timeoutMs` at most 2147483647), or the call fails with `validation` before anything is asked.
      */
     download(
       fileId: string,

@@ -8,6 +8,8 @@ const DEFAULT_MAX_BYTES = 25 * 1024 * 1024;
 const MAX_REDIRECTS = 3;
 /** A content takes as long as it is large: far more than a call of the API. */
 const DOWNLOAD_TIMEOUT_MS = 5 * 60_000;
+/** The longest delay a timer takes: past it, a runtime either refuses the number or fires at once. */
+const LONGEST_TIMEOUT_MS = 2 ** 31 - 1;
 /** HubSpot's own domains, where its signed URLs and their redirects lead. */
 const HUBSPOT_HOSTS =
   /(^|\.)(hubapi\.com|hubspot\.com|hubspot\.net|hubspotusercontent(\d+|-[a-z]{2}\d+)?\.net)$/;
@@ -21,12 +23,22 @@ const unavailable = (status: number | null, cause?: unknown) =>
     hint: "the content could not be downloaded: ask for it again",
   });
 
+/** A limit of a download as the caller gave it: a number above zero, and at most `max`. */
+function positive(value: number, name: string, max = Number.MAX_VALUE): number {
+  if (!Number.isFinite(value) || value <= 0 || value > max)
+    throw invalid("files.download", `${name} must be a number above zero and at most ${max}`);
+  return value;
+}
+
 export function createFiles(transport: Transport): Pick<HelpDesk, "files"> {
   const { object, page, doFetch, base } = transport;
 
   /** A hop of a download: HubSpot's hosts over https, or the API's own origin (the fake, a local stand-in). */
   const isFileUrl = (url: URL) =>
-    url.origin === base.origin || (url.protocol === "https:" && HUBSPOT_HOSTS.test(url.hostname));
+    url.protocol === "https:"
+      ? url.origin === base.origin || HUBSPOT_HOSTS.test(url.hostname)
+      : // A blob: URL has the origin of the address inside it, so the protocol is checked too.
+        url.protocol === "http:" && url.origin === base.origin;
 
   /** The answer that holds the content, one redirect at a time, so that no hop leaves HubSpot. */
   async function follow(address: string, signal: AbortSignal): Promise<Response> {
@@ -111,13 +123,16 @@ export function createFiles(transport: Transport): Pick<HelpDesk, "files"> {
         signedUrl("files.signedUrl", fileId, options.expirationSeconds),
 
       async download(fileId, options = {}): Promise<DownloadedFile> {
-        const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
+        const maxBytes = positive(options.maxBytes ?? DEFAULT_MAX_BYTES, "maxBytes");
+        const timeoutMs = Math.ceil(
+          positive(options.timeoutMs ?? DOWNLOAD_TIMEOUT_MS, "timeoutMs", LONGEST_TIMEOUT_MS),
+        );
         const signed = await signedUrl("files.download", fileId);
         if (typeof signed.size === "number" && signed.size > maxBytes)
           throw invalid("files.download", `the file is larger than maxBytes (${maxBytes})`);
         let response: Response;
         try {
-          const deadline = AbortSignal.timeout(options.timeoutMs ?? DOWNLOAD_TIMEOUT_MS);
+          const deadline = AbortSignal.timeout(timeoutMs);
           response = await follow(signed.url, deadline);
         } catch (error) {
           if (error instanceof HubspotError) throw error;
