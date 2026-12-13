@@ -124,7 +124,10 @@ export type EventPayload =
       result: Record<string, unknown>;
       /** The key `perform` received (action stages only). */
       idempotencyKey?: string;
-      /** The effect happened after the run had moved on or paused: it is on record, and the stage does not advance by it. */
+      /**
+       * The effect is on record and the stage does not advance by it: it happened after the run had moved on or paused, or the
+       * `enrich` of a stage whose `skip.whenEnriched` then failed reported it.
+       */
       isLate?: boolean;
     }
   /** The gate opened and waits; `request` is what the person is asked (typed by the gate's request schema). */
@@ -296,7 +299,11 @@ export interface WorkflowPolicy {
   /** Attempts of one stage before the run goes to a person. Default 3. */
   maxStageAttempts: number;
   budgets?: { runUsdMicros?: number; stageUsdMicros?: number };
-  /** Most times a gate may send the run back before it goes to a person. Absent: no limit. */
+  /**
+   * Most times a gate may send the run back before it goes to a person. Absent: a person's decisions are never limited, and a
+   * send-back of `requireRecommendation` (which nobody decides) goes to a person once the gate has already sent the run back
+   * `maxStageAttempts` times, whoever asked for those.
+   */
   maxReworkRounds?: Record<string, number>;
 }
 
@@ -350,13 +357,20 @@ export interface AgentStageSpec<I = any, O = any, Input = any> {
     context: StageContext<Input>,
   ) => Promise<{ output: unknown; action?: { action: string; result: Record<string, unknown> } }>;
   /**
-   * A forward jump declared in advance: when `when` answers `true` as the stage completes, the run continues at `to` (a later
-   * agent, check or gate stage) and the stages in between do not run. `defineWorkflow` refuses a jump over a gate or action that
-   * guards anything not jumped (a gate target may not review a jumped stage either), and a way back into the middle of it. `when`
-   * is synchronous and reads the checked output BEFORE `enrich`.
-   * The answer is written in the log (`stage_completed.skippedTo`), so replay never asks again.
+   * A forward jump declared in advance: when its predicate answers `true` as the stage completes, the run continues at `to` (a
+   * later agent, check or gate stage) and the stages in between do not run. `defineWorkflow` refuses a jump over a gate or action
+   * that guards anything not jumped (a gate target may not review a jumped stage either), and a way back into the middle of it.
+   * Declare ONE synchronous predicate: `when` reads the checked output BEFORE `enrich`, so a failing one leaves no side effect
+   * behind; `whenEnriched` reads what `enrich` returned, for a jump that depends on a value only `enrich` knows. When that one
+   * fails, the action `enrich` reported stays in the log, marked late, and `resume` runs `enrich` again, as a rework or a reopen does:
+   * the later run must replace what the earlier one left (the same branch or draft, updated). A key that turns the second call
+   * into a no-op would drop the newer content. The answer is written in the log (`stage_completed.skippedTo`), so
+   * replay never asks again.
    */
-  skip?: { to: string; when: (output: O, state: WorkflowState<Input>) => boolean };
+  skip?: { to: string } & (
+    | { when: (output: O, state: WorkflowState<Input>) => boolean; whenEnriched?: never }
+    | { when?: never; whenEnriched: (output: unknown, state: WorkflowState<Input>) => boolean }
+  );
   /**
    * Turns the answer into a union, so a stage never has to fake an output: `resolved` (with `output`), `needs_decision` (a typed
    * request, answered through `engine.answer`) or `blocked_external` (what was tried and the exact question). Declare which of the

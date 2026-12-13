@@ -13,6 +13,7 @@ import {
   parseChoiceDecision,
   parseChoiceRequest,
   parseCriticalActionRequest,
+  reduceEvents,
   VersionChangeNotAllowedError,
   WorkflowDeclarationError,
 } from "./index.ts";
@@ -256,6 +257,60 @@ describe("a needs_decision nobody recommends", () => {
     expect(second.violations[0]?.rule).toBe("not_recommended");
     const { events } = await engine.getView("r");
     expect(events.filter((event) => event.type === "decision_requested")).toHaveLength(1);
+  });
+});
+
+describe("a gate that sends the run back on its own keeps the rework limit", () => {
+  const sentBack = async (maxReworkRounds?: Record<string, number>) => {
+    let calls = 0;
+    const workflow = defineWorkflow({
+      key: "w",
+      stages: [
+        agentStage({
+          name: "draft",
+          system: "Work.",
+          input: { schema: (value) => value, build: () => ({}) },
+          output: { schema: (value) => value },
+        }),
+        gateStage({
+          name: "review",
+          decisions: { approve: { to: "continue" } },
+          request: {
+            schema: (value) => value,
+            build: () => ({ recommendation: { verdict: "rework", reason: "not yet" } }),
+          },
+          requireRecommendation: true,
+          onNotRecommended: { goto: "draft" },
+        }),
+      ],
+      policy: { maxStageAttempts: 3, ...(maxReworkRounds ? { maxReworkRounds } : {}) },
+    });
+    const engine = createWorkflowEngine({
+      workflow,
+      store: createMemoryEventStore(),
+      provider: createFakeProvider({
+        respond: () => {
+          calls++;
+          return {};
+        },
+      }),
+    });
+    return { state: await engine.start({ runId: "r1", input: {} }), calls };
+  };
+
+  test("past the limit the run goes to a person instead of paying for another attempt", async () => {
+    const { state, calls } = await sentBack({ review: 1 });
+
+    expect(state.status).toBe("needs_intervention");
+    expect(state.intervention).toMatchObject({ stage: "draft", cause: "rework_limit" });
+    expect(calls).toBe(2);
+  });
+
+  test("with no limit declared it is bounded by the attempts, as nobody is deciding", async () => {
+    const { state, calls } = await sentBack();
+
+    expect(state.intervention).toMatchObject({ stage: "draft", cause: "rework_limit" });
+    expect(calls).toBe(4);
   });
 });
 
@@ -1033,6 +1088,70 @@ describe("an agent stage can skip forward, by a jump declared in advance and wri
       expect(state.cost.calls).toBe(1);
       expect(await stagesOf(store)).toEqual(["triage"]);
     }
+  });
+
+  const hasNoCode = (output: unknown) => (output as { hasCode: boolean }).hasCode === false;
+
+  test("whenEnriched jumps on a value only enrich knows, and replay never asks it again", async () => {
+    for (const hasCode of [false, true]) {
+      const workflow = withTriage({
+        enrich: async () => ({ output: { hasCode } }),
+        skip: { to: "reply", whenEnriched: hasNoCode },
+      });
+      const { engine, store } = engineFor(true, workflow);
+      const live = await engine.start({ runId: "r1", input: {} });
+      expect(await stagesOf(store)).toEqual(
+        hasCode ? ["triage", "patch", "reply"] : ["triage", "reply"],
+      );
+      if (hasCode) continue;
+
+      const rewritten = withTriage({
+        skip: {
+          to: "reply",
+          whenEnriched: () => {
+            throw new Error("asked again");
+          },
+        },
+      });
+      expect(reduceEvents(rewritten, await store.load("r1"))).toEqual(live);
+    }
+  });
+
+  test("whenEnriched that fails keeps what enrich did, on record only, and pays for one call", async () => {
+    let enriched = 0;
+    const workflow = withTriage({
+      enrich: async (output) => {
+        enriched += 1;
+        return { output, action: { action: "open_pr", result: { number: 1 } } };
+      },
+      // A condition that forgot to answer must not read as "no".
+      skip: { to: "reply", whenEnriched: (() => undefined) as unknown as () => boolean },
+    });
+    const { engine, store } = engineFor(true, workflow);
+    const state = await engine.start({ runId: "r1", input: {} });
+
+    expect(state.status).toBe("needs_intervention");
+    expect(state.cost.calls).toBe(1);
+    // Whoever resumes is told first that running again repeats an action that is already out there.
+    expect(state.intervention).toMatchObject({ cause: "not_retryable" });
+    expect(state.intervention?.reason).toContain('"open_pr" ran');
+    expect(await store.load("r1")).toContainEqual(
+      expect.objectContaining({ type: "action_executed", action: "open_pr", isLate: true }),
+    );
+    // Were the effect standing, the next failure would complete the stage with it as the output.
+    const resumed = await engine.resume("r1", { by: "ana" });
+
+    expect(enriched).toBe(2);
+    expect(resumed.status).toBe("needs_intervention");
+    expect(resumed.outputs).toEqual({});
+  });
+
+  test("a skip declares exactly one predicate", () => {
+    const never = () => false;
+    for (const skip of [{ to: "reply" }, { to: "reply", when: never, whenEnriched: never }])
+      expect(() => withTriage({ skip: skip as { to: string; when: () => boolean } })).toThrow(
+        /not both/,
+      );
   });
 
   test("a recorded jump keeps replaying after the declaration drops or retargets it", async () => {

@@ -68,7 +68,7 @@ export function applyEvent<Input>(
     if (event.seq !== 1) throw new InvariantError("The first event of a run must have seq 1.");
     if (event.workflow !== workflow.key)
       throw new InvariantError(
-        `The run belongs to workflow "${event.workflow}", not "${workflow.key}". Use the matching engine.`,
+        `The run belongs to workflow "${event.workflow}", not "${workflow.key}". Use its engine.`,
       );
     return {
       runId: event.runId,
@@ -126,7 +126,7 @@ export function applyEvent<Input>(
   const requireCurrent = (stage: string): void => {
     if (state.currentStage !== stage)
       throw new InvariantError(
-        `Event ${event.type} for stage "${stage}", but the current stage is "${state.currentStage}". Stages cannot be skipped or reordered.`,
+        `Event ${event.type} for stage "${stage}", but the current stage is "${state.currentStage}". No stage is skipped or reordered.`,
       );
   };
   const requireApproval = (stage: string): void => {
@@ -429,7 +429,7 @@ export function applyEvent<Input>(
       if (!paused.includes(state.status)) throw new VersionChangeNotAllowedError(state.status);
       if (event.from !== state.version)
         throw new InvariantError(
-          `The run is on version "${state.version ?? "none"}", not "${event.from ?? "none"}". Read its state again before changing the version.`,
+          `The run is on version "${state.version ?? "none"}", not "${event.from ?? "none"}". Reread it first.`,
         );
       next.version = event.to;
       // What the person was looking at changed: a decision naming the old opening is refused.
@@ -443,7 +443,7 @@ export function applyEvent<Input>(
     case "owner_changed":
       if (event.from !== state.owner)
         throw new InvariantError(
-          `The owner is ${state.owner ?? "no one"}, not ${event.from ?? "no one"}. Read the state again before changing it.`,
+          `The owner is ${state.owner ?? "no one"}, not ${event.from ?? "no one"}. Reread it first.`,
         );
       next.owner = event.to;
       return next;
