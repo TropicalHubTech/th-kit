@@ -38,6 +38,16 @@
       "bun": "./src/index.ts",
       "import": "./dist/index.js"
     },
+    "./anthropic": {
+      "types": "./dist/anthropic.d.ts",
+      "bun": "./src/anthropic.ts",
+      "import": "./dist/anthropic.js"
+    },
+    "./streaming": {
+      "types": "./dist/streaming.d.ts",
+      "bun": "./src/streaming.ts",
+      "import": "./dist/streaming.js"
+    },
     "./postgres": {
       "types": "./dist/postgres.d.ts",
       "bun": "./src/postgres.ts",

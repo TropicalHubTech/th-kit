@@ -6,6 +6,7 @@ import { createTextFeed } from "./feed.ts";
 import { createGatewayProvider } from "./gateway.ts";
 import { createMemoryLedger } from "./ledger.ts";
 import { runToolLoop } from "./loop.ts";
+import { readGatewayStream, streamedField } from "./streaming.ts";
 import type { CompletionRequest } from "./types.ts";
 
 const lookup = defineTool<{ id: number }, { name: string }>({
@@ -49,7 +50,7 @@ const helper = defineAssistant<{ reply: string }>({
     },
     validate: (raw) => ({ ok: true, value: JSON.parse(raw) as { reply: string } }),
     forbidLinks: true,
-    streamField: "reply",
+    stream: streamedField("reply"),
   },
   limits: { maxSteps: 1, maxOutputTokens: 200, temperature: 0.2, historyLimit: 6 },
   defaults: {
@@ -106,8 +107,8 @@ describe("streaming an assistant's answer", () => {
 
   test("an assistant cannot stream what is not a text field of its answer", () => {
     expect(() =>
-      defineAssistant({ ...helper, output: { ...helper.output, streamField: "total" } }),
-    ).toThrow("streamField");
+      defineAssistant({ ...helper, output: { ...helper.output, stream: streamedField("total") } }),
+    ).toThrow("output.stream");
   });
 });
 
@@ -195,6 +196,7 @@ describe("a streaming gateway", () => {
         apiKey: "k",
         url: "https://gw.test/v1/chat/completions",
         defaultModel: "vendor/model",
+        readStream: readGatewayStream,
         fetch: (async (_url: string, init: RequestInit) => {
           sent = JSON.parse(init.body as string) as Record<string, unknown>;
           return new Response(text, { headers: { "content-type": "text/event-stream" } });
@@ -213,6 +215,18 @@ describe("a streaming gateway", () => {
       outputTokens: 3,
       toolCalls: [{ id: "t1", name: "lookup_item", input: { id: 2 } }],
     });
+    // Without the reader plugged in the gateway asks for no stream: the call is the one it always made.
+    const plain = createGatewayProvider({
+      apiKey: "k",
+      url: "https://gw.test/v1/chat/completions",
+      defaultModel: "vendor/model",
+      fetch: (async (_url: string, init: RequestInit) => {
+        sent = JSON.parse(init.body as string) as Record<string, unknown>;
+        return Response.json({ choices: [{ message: { content: "{}" } }] });
+      }) as unknown as typeof fetch,
+    });
+    await plain.complete(request, { onText: (text) => seen.push(text) });
+    expect([sent.stream, seen.length]).toEqual([undefined, 2]);
     const cut = await gateway(chunk({ choices: [{ delta: { content: "{" } }] }))
       .complete(request, { onText: () => {} })
       .catch((error) => error);

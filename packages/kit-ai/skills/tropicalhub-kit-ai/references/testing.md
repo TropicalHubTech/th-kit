@@ -138,7 +138,7 @@ import {
   answer,
   provisionAssistants,
 } from "@tropicalhub/kit-ai";
-import { streamingHelper } from "./streaming";
+import { streamingHelper } from "./helper"; // declares output.stream: streamedField("reply")
 
 test("a cut call leaves no text behind", async () => {
   const provider = createFakeProvider({ chunkCharacters: 4 });

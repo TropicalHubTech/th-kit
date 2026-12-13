@@ -11,23 +11,12 @@ export {
   type FakeResponse,
 } from "./fake.ts";
 export {
-  createAnthropicProvider,
-  readAnthropicMessage,
-  AnthropicStreamError,
-  type AnthropicBlock,
-  type AnthropicMessage,
-  type AnthropicOptions,
-  type AnthropicUsage,
-} from "./anthropic.ts";
-export { isEventStream, readServerSentEvents, type ServerEvent } from "./sse.ts";
-export { readPartialAnswer, type PartialAnswer } from "./partial.ts";
-export { createTextFeed, type TextFeed, type TextFeedOptions } from "./feed.ts";
-export {
   createGatewayProvider,
   createUnconfiguredProvider,
   loadAiProvider,
   DEFAULT_TIMEOUT_MS,
   type GatewayOptions,
+  type GatewayStreamReader,
 } from "./gateway.ts";
 export {
   createPricing,
@@ -100,6 +89,7 @@ export {
   defineAssistant,
   provisionAssistants,
   type AnswerDeps,
+  type StreamedOutput,
   type AnswerFailure,
   type AnswerInput,
   type AnswerResult,

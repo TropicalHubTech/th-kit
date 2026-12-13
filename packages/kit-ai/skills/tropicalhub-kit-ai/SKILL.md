@@ -1,6 +1,6 @@
 ---
 name: tropicalhub-kit-ai
-description: Builds safe declarative AI assistants with @tropicalhub/kit-ai. Use when code imports "@tropicalhub/kit-ai", or the user asks to add an AI assistant, chatbot or LLM feature, call a model with tools, set a cost ceiling or per-user rate limit, switch an AI feature on or off, choose a gateway, Anthropic or fake provider, stream an answer as it is written, test an assistant, or defend against prompt injection. Covers defineAssistant, answer, provisionAssistants, createAnthropicProvider, onText, streamField, createTextFeed, readPartialAnswer, createGatewayProvider, loadAiProvider, createFakeProvider, askForTools, createMemoryLedger, createPostgresLedger, createPricing, validate and finalize, history, scope and subject, result codes (refused, disabled, budget, rate_limited, provider, invalid_output, duplicate) and runAbuseSuite.
+description: Builds safe declarative AI assistants with @tropicalhub/kit-ai. Use when code imports "@tropicalhub/kit-ai", or the user asks to add an AI assistant, chatbot or LLM feature, call a model with tools, set a cost ceiling or per-user rate limit, switch an AI feature on or off, choose a gateway, Anthropic or fake provider, stream an answer as it is written, test an assistant, or defend against prompt injection. Covers defineAssistant, answer, provisionAssistants, createAnthropicProvider, onText, streamedField, createTextFeed, readPartialAnswer, createGatewayProvider, loadAiProvider, createFakeProvider, askForTools, createMemoryLedger, createPostgresLedger, createPricing, validate and finalize, history, scope and subject, result codes (refused, disabled, budget, rate_limited, provider, invalid_output, duplicate) and runAbuseSuite.
 ---
 
 # @tropicalhub/kit-ai
@@ -11,7 +11,7 @@ Use this skill whenever an assistant, a model call, a cost ceiling or an AI test
 
 - An assistant is a **declaration** (`defineAssistant`): key, instructions, scope rules, tools, output schema plus `validate`, limits and first admin defaults. Everything that differs between assistants is a field; everything shared is the base's code.
 - `answer(assistant, { provider, ledger }, input)` runs one fixed, safe order: free screen, feature switch, preload tools, cost reservation, tool loop, cost settlement, leak check, schema check, your `validate`, your `finalize`. It returns `{ ok: true, value, usage, toolRuns }` or `{ ok: false, code }`. It does not throw for model, budget or abuse problems.
-- The **provider** is swappable behind one `complete` call: `createAnthropicProvider` (Claude Messages API), `createGatewayProvider` (OpenAI-dialect HTTP), `createFakeProvider` (scripted, for tests and dev), `loadAiProvider(env, isDeployed)` (picks from the environment).
+- The **provider** is swappable behind one `complete` call: `createAnthropicProvider` from `@tropicalhub/kit-ai/anthropic` (Claude Messages API), `createGatewayProvider` (OpenAI-dialect HTTP), `createFakeProvider` (scripted, for tests and dev), `loadAiProvider(env, isDeployed)` (picks from the environment).
 - The **ledger** reserves a worst-case cost before every paid call and settles the real cost after. `createMemoryLedger` for tests and dev, `createPostgresLedger` for production. The ledger also holds the admin switch (on/off, model, ceilings, per-person limits).
 - Tools are `kit-tools` objects (`defineTool`), re-exported from this package. The same tool objects can be served over MCP by `@tropicalhub/kit-mcp`.
 - The user's text is **data**: it always sits inside `<user_message>` tags of a user message, never in the system prompt. A failure is a code, never the model's text or a technical message.
@@ -22,7 +22,7 @@ Use this skill whenever an assistant, a model call, a cost ceiling or an AI test
 bun add @tropicalhub/kit-ai
 ```
 
-Environment read by `loadAiProvider`: `AI_PROVIDER` (`fake`, `gateway` or `anthropic`), `ANTHROPIC_API_KEY` (with `anthropic`), `AI_GATEWAY_API_KEY`, `AI_GATEWAY_URL` (full `/chat/completions` URL), `AI_MODEL` (the kit has no default model), `AI_REASONING=default` to allow reasoning models.
+Environment read by `loadAiProvider`: `AI_PROVIDER` (`fake` or `gateway`; the Anthropic provider is built in code), `AI_GATEWAY_API_KEY`, `AI_GATEWAY_URL` (full `/chat/completions` URL), `AI_MODEL` (the kit has no default model), `AI_REASONING=default` to allow reasoning models.
 
 Boot order (once per process):
 
@@ -276,16 +276,17 @@ More in `references/testing.md` (budget, rate limit, failure and duplicate tests
 
 ## Pattern 7: show the answer while it is written
 
-Declare the text field (`output.streamField`), pass `onText` to `answer`, and carry the text with a feed. Never parse the model's JSON yourself and never concatenate deltas: `onText` already gives the whole text so far.
+Declare the text field (`output.stream: streamedField("reply")`), pass `onText` to `answer`, and carry the text with a feed. Both come from `@tropicalhub/kit-ai/streaming`; the gateway also needs `readStream: readGatewayStream` from there. Never parse the model's JSON yourself and never concatenate deltas: `onText` already gives the whole text so far.
 
 ```ts
-import { answer, createTextFeed, defineAssistant } from "@tropicalhub/kit-ai";
+import { answer, defineAssistant } from "@tropicalhub/kit-ai";
+import { createTextFeed, streamedField } from "@tropicalhub/kit-ai/streaming";
 import { ledger, provider } from "./boot";
 import { stockHelper, type StockReply } from "./stock-helper";
 
 export const streamingHelper = defineAssistant<StockReply>({
   ...stockHelper,
-  output: { ...stockHelper.output, streamField: "reply" },
+  output: { ...stockHelper.output, stream: streamedField("reply") },
 });
 
 export async function streamReply(

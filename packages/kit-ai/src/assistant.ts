@@ -12,13 +12,11 @@ import {
   newCanary,
   rulesTextOf,
   stripFence,
-  SHINGLE,
   type HistoryTurn,
   type WrapOptions,
 } from "./guard.ts";
 import type { CostLedger, FeatureDefaults, ReserveRefusal } from "./ledger.ts";
 import { estimateLoopCostMicros, runToolLoop, type ToolRun } from "./loop.ts";
-import { readPartialAnswer } from "./partial.ts";
 import { defaultPricing, type Pricing } from "./pricing.ts";
 import { defaultScreen, type Screen } from "./screen.ts";
 import type { AiProvider, CompletionRequest } from "./types.ts";
@@ -91,10 +89,11 @@ export interface AssistantDeclaration<
     /** Rejects an answer that contains code, markup or a link. Default false. */
     forbidLinks?: boolean;
     /**
-     * A top-level string field of the schema that may be shown while the model is still writing it (`AnswerDeps.onText`),
-     * before `validate` has seen the answer. Name a free text for the person, never an id, an amount or a decision.
+     * What may be shown while the model is still writing it (`AnswerDeps.onText`), before `validate` has seen the answer:
+     * `streamedField("reply")` from "@tropicalhub/kit-ai/streaming". Name a free text for the person, never an id, an amount
+     * or a decision.
      */
-    streamField?: string;
+    stream?: StreamedOutput;
   };
   /** The cheap look at the person's text before any paid call; a refusal costs nothing. Default: the kit's English rules. */
   screen?: Screen;
@@ -138,13 +137,13 @@ export function defineAssistant<
     fail(key, "the output schema must describe an object");
   if (typeof declaration.output.validate !== "function")
     fail(key, "output.validate is required: the model's text is never returned unchecked");
-  const { streamField } = declaration.output;
-  if (streamField !== undefined) {
+  const streamed = declaration.output.stream?.field;
+  if (streamed !== undefined) {
     const properties = declaration.output.schema.properties as
       | Record<string, { type?: unknown }>
       | undefined;
-    if (!([properties?.[streamField]?.type].flat() as unknown[]).includes("string"))
-      fail(key, `output.streamField "${streamField}" must be a string field of the schema`);
+    if (!([properties?.[streamed]?.type].flat() as unknown[]).includes("string"))
+      fail(key, `output.stream field "${streamed}" must be a string field of the schema`);
   }
   const { limits, defaults } = declaration;
   if (!Number.isInteger(limits.maxSteps) || limits.maxSteps < 1 || limits.maxSteps > 8)
@@ -218,6 +217,17 @@ export type AnswerFailure =
   | "invalid_output"
   | "duplicate";
 
+/** A text field of the answer shown while the model writes it (`streamedField` from "@tropicalhub/kit-ai/streaming"). */
+export interface StreamedOutput {
+  /** A top-level string field of the output schema. */
+  readonly field: string;
+  /** One answer: reads the raw JSON so far and shows what `isAllowed` lets through. */
+  open(
+    isAllowed: (text: string) => boolean,
+    onText: (text: string) => void,
+  ): { read(raw: string): void; takeBack(): void };
+}
+
 export interface AnswerDeps {
   provider: AiProvider;
   ledger: CostLedger;
@@ -226,9 +236,10 @@ export interface AnswerDeps {
   log?: (event: string, fields: Record<string, unknown>) => void;
   signal?: AbortSignal | undefined;
   /**
-   * Shows the answer while it is written: the text of `output.streamField` so far (all of it, not a delta), an empty string to
-   * take it back (a new step, a failure, a rejected answer). The same leak and link checks run on it as it grows, and its last
-   * words are held back until it closes so they can act first. The returned value is still the only answer. Must not throw.
+   * Shows the answer while it is written: the text of the `output.stream` field so far (all of it, not a delta), an empty
+   * string to take it back (a new step, a failure, a rejected answer). The same leak and link checks run on it as it grows,
+   * and its last words are held back until it closes so they can act first. The returned value is still the only answer. Must
+   * not throw.
    */
   onText?: ((text: string) => void) | undefined;
   /** Test seam: a fixed control code. */
@@ -369,7 +380,15 @@ export async function answer<Output, Context extends ToolContext, History = unkn
         }
       : {}),
   };
-  const shown = deps.onText && shownText(assistant, canary, deps.onText);
+  const shown =
+    deps.onText &&
+    assistant.output.stream?.open(
+      (text) =>
+        !text.includes(canary) &&
+        !recitation(assistant)(text) &&
+        !(assistant.output.forbidLinks && containsCodeOrLink(text)),
+      deps.onText,
+    );
   const loop = await runToolLoop({
     provider,
     request,
@@ -445,55 +464,6 @@ export async function answer<Output, Context extends ToolContext, History = unkn
       outputTokens: loop.outputTokens,
       costMicros: loop.costMicros,
       model,
-    },
-  };
-}
-
-const WORD = /[\p{L}\p{M}\p{N}]+/gu;
-/** The text without its last `count` words. */
-function withoutLastWords(text: string, count: number): string {
-  const words = [...text.matchAll(WORD)];
-  const first = words[words.length - count];
-  return first ? text.slice(0, first.index).trimEnd() : "";
-}
-
-/** What of the answer being written may be shown: the declared field, as far as the leak and link checks let it go. */
-function shownText(
-  assistant: Assistant<any, any, any>,
-  canary: string,
-  onText: (text: string) => void,
-) {
-  const field = assistant.output.streamField;
-  if (field === undefined) return null;
-  const recites = recitation(assistant);
-  let shown = "";
-  let isStopped = false;
-  const show = (text: string) => {
-    if (text === shown) return;
-    shown = text;
-    onText(text);
-  };
-  const takeBack = () => show("");
-  return {
-    takeBack,
-    /** The raw JSON of the current attempt so far; empty when a new attempt starts. */
-    read(partial: string) {
-      if (partial === "") {
-        isStopped = false;
-        return takeBack();
-      }
-      if (isStopped) return;
-      const { text, isComplete } = readPartialAnswer(partial, field);
-      if (text === undefined) return;
-      if (
-        text.includes(canary) ||
-        recites(text) ||
-        (assistant.output.forbidLinks && containsCodeOrLink(text))
-      ) {
-        isStopped = true;
-        return takeBack();
-      }
-      show(isComplete ? text : withoutLastWords(text, SHINGLE));
     },
   };
 }

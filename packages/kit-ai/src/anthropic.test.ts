@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { AnthropicStreamError, createAnthropicProvider } from "./anthropic.ts";
-import { loadAiProvider } from "./gateway.ts";
 import { readServerSentEvents, type ServerEvent } from "./sse.ts";
 import { AiProviderError, type CompletionRequest } from "./types.ts";
 
@@ -204,16 +203,5 @@ describe("Anthropic provider", () => {
     const result = await provider.complete(request, { onText: (text) => seen.push(text) });
     expect(seen.at(-1)).toBe("");
     expect(result).toMatchObject({ content: "", outputTokens: 9 });
-  });
-
-  test("is picked from the environment, and a deployment without its key fails friendly", async () => {
-    const env = { AI_PROVIDER: "anthropic", AI_MODEL: "claude-test" };
-    expect(loadAiProvider({ ...env, ANTHROPIC_API_KEY: "k" }, true).defaultModel).toBe(
-      "claude-test",
-    );
-    const failure = await loadAiProvider(env, true)
-      .complete(request)
-      .catch((error) => error);
-    expect(failure.code).toBe("not_configured");
   });
 });

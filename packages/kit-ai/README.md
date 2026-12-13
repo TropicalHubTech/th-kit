@@ -31,7 +31,7 @@ The tool loop adds <!-- bench:ai.loop.overheadPerStepMicros -->0.84 µs per tool
 | Overhead on a plain answer         | <!-- bench:ai.loop.plainAnswerOverheadMicros -->0.48 µs |
 | Overhead per tool step             | <!-- bench:ai.loop.overheadPerStepMicros -->0.84 µs     |
 | Full `answer` call (memory ledger) | <!-- bench:ai.loop.fullAnswerMicros -->6.5 µs           |
-| Size (gzip)                        | <!-- bench:size.sizes.kit-ai.gzipBytes /1000 -->12.3 KB |
+| Size (gzip)                        | <!-- bench:size.sizes.kit-ai.gzipBytes /1000 -->9.3 KB  |
 
 The provider and the ledger are stubs: a model call takes hundreds of milliseconds and a real ledger adds its database round trips.
 
@@ -160,7 +160,7 @@ A failure is always a code. The model's text and technical messages never reach 
 | `instructions`, `scopeRules`    | Role, tone and what it never does. The kit adds its own defenses and a control code                                |
 | `audience`                      | `"public"` (no tool may need a principal) or `"authenticated"`                                                     |
 | `tools`                         | `[{ tool, preload?, onDemand? }]`: `preload` runs the tool before the first call and puts its result in the prompt |
-| `output`                        | `schema` for the reply, `validate` as the last wall, optional `finalize`, `forbidLinks`                            |
+| `output`                        | `schema` for the reply, `validate` as the last wall, optional `finalize`, `forbidLinks`, `stream`                  |
 | `limits`                        | `maxSteps`, `maxOutputTokens`, `temperature`, `historyLimit`                                                       |
 | `defaults`                      | First admin values: `enabled`, ceilings, per-person limits                                                         |
 | `screen`, `wrap`, `historyNote` | Optional: custom screening, user-text wrapping, history notes                                                      |
@@ -170,11 +170,8 @@ A failure is always a code. The model's text and technical messages never reach 
 ### 🔌 Providers
 
 ```ts
-import {
-  createAnthropicProvider,
-  createGatewayProvider,
-  loadAiProvider,
-} from "@tropicalhub/kit-ai";
+import { createGatewayProvider, loadAiProvider } from "@tropicalhub/kit-ai";
+import { createAnthropicProvider } from "@tropicalhub/kit-ai/anthropic";
 
 // The Claude Messages API, with structured output
 const claude = createAnthropicProvider({
@@ -192,8 +189,7 @@ const gateway = createGatewayProvider({
   timeoutMs: 15_000,
 });
 
-// Or from the environment: AI_PROVIDER (fake, gateway or anthropic), AI_MODEL and the provider's key
-// (ANTHROPIC_API_KEY, or AI_GATEWAY_API_KEY with AI_GATEWAY_URL)
+// Or from the environment: AI_PROVIDER (fake or gateway), AI_MODEL, AI_GATEWAY_API_KEY and AI_GATEWAY_URL
 const provider = loadAiProvider(process.env, process.env.NODE_ENV === "production");
 ```
 
@@ -203,14 +199,15 @@ The Anthropic provider sends no sampling parameters (current models reject them,
 
 ### 🌊 Streaming the answer
 
-Name the string field of the answer a person reads, and pass `onText`:
+Name the string field of the answer a person reads, and pass `onText`. What reads a stream comes from its own import, so a project that does not stream does not carry it:
 
 ```ts
-import { answer, createTextFeed, defineAssistant } from "@tropicalhub/kit-ai";
+import { answer, defineAssistant } from "@tropicalhub/kit-ai";
+import { createTextFeed, streamedField } from "@tropicalhub/kit-ai/streaming";
 
 const writer = defineAssistant<{ reply: string }>({
   ...stockHelper,
-  output: { ...stockHelper.output, streamField: "reply" },
+  output: { ...stockHelper.output, stream: streamedField("reply") },
 });
 
 // One write at a time, at most every 150 ms, always the newest text: a row, a socket, anything slower than the model.
@@ -224,9 +221,19 @@ const result = await answer(
 await feed.close(); // before storing the answer, so a late write cannot land after it
 ```
 
+The Anthropic provider streams whenever `onText` is passed. The gateway streams once it is given the reader:
+
+```ts
+import { createGatewayProvider, loadAiProvider } from "@tropicalhub/kit-ai";
+import { readGatewayStream } from "@tropicalhub/kit-ai/streaming";
+
+const streaming = createGatewayProvider({ ...gatewayOptions, readStream: readGatewayStream });
+const fromEnvironment = loadAiProvider(process.env, true, { readStream: readGatewayStream });
+```
+
 `onText` gets **all** the text so far, never a delta, so a lost update costs nothing and a new attempt simply replaces the old one. An empty string takes it back: a step that asked for a tool, a failed call, a rejected answer. The leak and link checks run on the text as it grows and its last words are held back until the field closes, so a recitation or a link is stopped before it is shown. `validate` only sees the whole answer: stream a free text for the person, never an id, an amount or a decision, and show the returned value when it arrives. Cost, limits and errors are exactly those of a call that does not stream.
 
-Without `answer`: `provider.complete(request, { onText })` streams the raw JSON, `runToolLoop({ ..., onText })` the same across tool steps, and `readPartialAnswer(raw, "reply")` reads a field out of it (`{ text, isComplete, fields }`, where `fields` holds what was written before it). A project that builds its own Messages API request reads the answer, streamed or not, with `readAnthropicMessage(response, { onText })`.
+Without `answer`: `provider.complete(request, { onText })` streams the raw JSON, `runToolLoop({ ..., onText })` the same across tool steps, and `readPartialAnswer(raw, "reply")` reads a field out of it (`{ text, isComplete, fields }`, where `fields` holds what was written before it). `readPartialAnswer`, `createTextFeed` and `readServerSentEvents` come from `@tropicalhub/kit-ai/streaming`. A project that builds its own Messages API request reads the answer, streamed or not, with `readAnthropicMessage(response, { onText })` from `@tropicalhub/kit-ai/anthropic`.
 
 ### 💰 The cost ledger
 
@@ -297,11 +304,13 @@ await answer(
 <details>
 <summary>📖 Entry points</summary>
 
-| Import                         | Contents                                                                                                                                                                                                                                                      |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@tropicalhub/kit-ai`          | `defineAssistant`, `answer`, `provisionAssistants`, providers, fake, pricing, memory ledger, `runToolLoop`, streaming (`readPartialAnswer`, `createTextFeed`, `readAnthropicMessage`, `readServerSentEvents`), screen and prompt guards, re-exported tool API |
-| `@tropicalhub/kit-ai/postgres` | `createPostgresLedger`, `fromBunSql`                                                                                                                                                                                                                          |
-| `@tropicalhub/kit-ai/testing`  | `runAbuseSuite`, `DEFAULT_ATTACKS`                                                                                                                                                                                                                            |
+| Import                          | Contents                                                                                                                                                 |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@tropicalhub/kit-ai`           | `defineAssistant`, `answer`, `provisionAssistants`, gateway, fake, pricing, memory ledger, `runToolLoop`, screen and prompt guards, re-exported tool API |
+| `@tropicalhub/kit-ai/anthropic` | `createAnthropicProvider` (Claude Messages API), `readAnthropicMessage`, `AnthropicStreamError`                                                          |
+| `@tropicalhub/kit-ai/streaming` | `streamedField`, `createTextFeed`, `readPartialAnswer`, `readGatewayStream`, `readServerSentEvents`                                                      |
+| `@tropicalhub/kit-ai/postgres`  | `createPostgresLedger`, `fromBunSql`                                                                                                                     |
+| `@tropicalhub/kit-ai/testing`   | `runAbuseSuite`, `DEFAULT_ATTACKS`                                                                                                                       |
 
 </details>
 

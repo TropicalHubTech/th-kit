@@ -50,12 +50,7 @@ export const budgets: Budget[] = [
     target: "bun",
     maxGzipBytes: 1_550,
   },
-  {
-    name: "kit-ai",
-    entry: "packages/kit-ai/dist/index.js",
-    target: "bun",
-    maxGzipBytes: 12_400, // +3.5 KB: streaming (server-sent events, the Messages API provider, gateway chunks, the partial field reader, the text feed and the guards on streamed text)
-  },
+  { name: "kit-ai", entry: "packages/kit-ai/dist/index.js", target: "bun", maxGzipBytes: 9_400 },
   { name: "kit-mcp", entry: "packages/kit-mcp/dist/index.js", target: "bun", maxGzipBytes: 3_700 },
   {
     name: "kit-realtime (server)",
