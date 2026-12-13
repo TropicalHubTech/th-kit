@@ -97,7 +97,7 @@ const needsApproval = HUBSPOT_OPERATIONS["conversations.messages.send"].access =
 
 ## Errors
 
-One class, `HubspotError`, with `kind`, `status`, `category`, `policyName`, `correlationId`, `retryable`, `retryAfterMs` and `details` (property names and missing scopes). HubSpot's message and your request are never copied into it, and its `cause` keeps only the name and code of what failed: URLs and bodies can hold personal data.
+One class, `HubspotError`, with `kind`, `status`, `category`, `policyName`, `correlationId`, `retryable`, `retryAfterMs`, `details` (property names and missing scopes) and `isEndlessListing` (a listing given up because HubSpot repeated a page or the pages passed the limit). HubSpot's message and your request are never copied into it, and its `cause` keeps only the name and code of what failed: URLs and bodies can hold personal data.
 
 | `kind`            | When                                                                | `retryable` |
 | ----------------- | ------------------------------------------------------------------- | ----------- |

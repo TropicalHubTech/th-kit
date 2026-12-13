@@ -233,15 +233,16 @@ export function toEntity<T extends { id: string }>(value: unknown, call: Call, s
 /** Stops a listing whose next page is one already read, or that goes on for too many pages. */
 export function cursorGuard(operation: string, maxPages = PAGES_MAX): (after: string) => void {
   const seen = new Set<string>();
+  const endless = (kind: "validation" | "unavailable", hint: string) =>
+    new HubspotError({ kind, operation, hint, isEndlessListing: true });
   return (after) => {
     if (seen.size + 1 >= maxPages)
-      throw invalid(operation, `the listing passed ${maxPages} pages: use request()`);
+      throw endless("validation", `the listing passed ${maxPages} pages: use request()`);
     if (seen.has(after))
-      throw new HubspotError({
-        kind: "unavailable",
-        operation,
-        hint: "HubSpot repeated a page cursor, so the listing would never end",
-      });
+      throw endless(
+        "unavailable",
+        "HubSpot repeated a page cursor, so the listing would never end",
+      );
     seen.add(after);
   };
 }

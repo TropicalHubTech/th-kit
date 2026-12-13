@@ -134,6 +134,17 @@ describe("reading what HubSpot sends", () => {
   });
 });
 
+test("a listing that would never end says so, apart from any other unavailability", async () => {
+  const repeating = answering(() => ({ results: [{ id: "1" }], paging: { next: { after: "a" } } }));
+  const failure = await failureOf(Array.fromAsync(repeating.conversations.threads.listAll()));
+  expect([failure.kind, failure.isEndlessListing]).toEqual(["unavailable", true]);
+
+  const { fake, threadId } = setup({ shouldRetryReads: false });
+  fake.failNext({ network: true });
+  const other = await failureOf(fake.conversations.threads.get(threadId));
+  expect([other.kind, other.isEndlessListing]).toEqual(["unavailable", false]);
+});
+
 describe("secrets", () => {
   test("a failed download never shows the signed URL", async () => {
     const { fake } = setup();
