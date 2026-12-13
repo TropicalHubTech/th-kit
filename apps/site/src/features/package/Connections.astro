@@ -153,8 +153,10 @@ const percent = (value: number, total: number) => `${((value / total) * 100).toF
 
   .connections__head {
     color: var(--ink-soft);
-    font-family: var(--font-accent);
-    font-style: italic;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
   }
 
   .connections__canvas {
@@ -171,9 +173,8 @@ const percent = (value: number, total: number) => `${((value / total) * 100).toF
 
   .connections__line {
     fill: none;
-    stroke: var(--ink-green);
-    stroke-opacity: 0.45;
-    stroke-width: 1.5;
+    stroke: var(--rule-strong);
+    stroke-width: 1;
   }
 
   .connections__node {
@@ -182,8 +183,8 @@ const percent = (value: number, total: number) => `${((value / total) * 100).toF
     flex-direction: column;
     justify-content: center;
     padding: 0 var(--space-4);
-    border-radius: var(--radius-2xl) var(--radius-sm) var(--radius-2xl) var(--radius-2xl);
-    background: var(--ground-surface);
+    border-radius: var(--radius-md);
+    background: var(--ground-paper);
     box-shadow: inset 0 0 0 1px var(--rule-strong);
     transition:
       box-shadow var(--duration-base) var(--ease-out),
@@ -193,21 +194,30 @@ const percent = (value: number, total: number) => `${((value / total) * 100).toF
   a.connections__node:hover,
   a.connections__node:focus-visible {
     transform: translateY(-2px);
-    box-shadow:
-      inset 0 0 0 2px var(--sap-deep),
-      var(--shadow-md);
+    box-shadow: inset 0 0 0 1px var(--ink);
   }
 
   .connections__node--self {
-    background: var(--ground-canopy);
-    color: var(--ink-on-canopy);
-    box-shadow: var(--shadow-md);
+    box-shadow: inset 0 0 0 1.5px var(--ink);
+
+    &::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: calc(-1 * var(--space-1));
+      width: var(--space-2);
+      height: var(--space-2);
+      margin-top: calc(-1 * var(--space-1));
+      border-radius: var(--radius-full);
+      background: var(--accent);
+    }
   }
 
   .connections__slug {
     font-family: var(--font-display);
+    font-family: var(--font-mono);
     font-size: var(--text-sm);
-    font-weight: var(--font-weight-bold);
+    font-weight: var(--font-weight-regular);
     line-height: var(--leading-tight);
   }
 
@@ -226,9 +236,7 @@ const percent = (value: number, total: number) => `${((value / total) * 100).toF
 
   .connections__group-title {
     color: var(--ink-soft);
-    font-family: var(--font-accent);
-    font-style: italic;
-    font-size: var(--text-base);
+    font-size: var(--text-sm);
     font-weight: var(--font-weight-regular);
   }
 
@@ -244,8 +252,7 @@ const percent = (value: number, total: number) => `${((value / total) * 100).toF
     align-items: center;
     min-height: 44px;
     padding: 0 var(--space-4);
-    border-radius: var(--radius-2xl) var(--radius-sm) var(--radius-2xl) var(--radius-2xl);
-    background: var(--ground-surface);
+    border-radius: var(--radius-full);
     box-shadow: inset 0 0 0 1px var(--rule-strong);
     font-family: var(--font-mono);
     font-size: var(--text-sm);

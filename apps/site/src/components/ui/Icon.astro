@@ -3,8 +3,8 @@ import { type IconName, icons } from "./icons.ts";
 
 interface Props {
   name: IconName;
-  /** Pixel size; the scale is 16, 20 and 24. */
-  size?: 16 | 20 | 24;
+  /** Pixel size; the scale is 16, 20 and 24. "fluid" follows the font size, for drawings that scale. */
+  size?: 16 | 20 | 24 | "fluid";
   class?: string;
   /** An icon that carries meaning on its own gets a label; a decorative one is hidden. */
   label?: string;
@@ -25,8 +25,8 @@ const elements = icons[name].map(([tag, attributes]) => ({
 
 <svg
   class:list={["icon", className]}
-  width={size}
-  height={size}
+  width={size === "fluid" ? "1em" : size}
+  height={size === "fluid" ? "1em" : size}
   viewBox="0 0 24 24"
   fill="none"
   role={label ? "img" : undefined}

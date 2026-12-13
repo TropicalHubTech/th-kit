@@ -96,8 +96,8 @@ function figure(row: PerformanceRow): { number: string; unit: string } | null {
 
   .performance__rows {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
-    gap: var(--space-4);
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+    gap: 0 var(--space-8);
     margin-top: var(--space-6);
   }
 
@@ -105,10 +105,8 @@ function figure(row: PerformanceRow): { number: string; unit: string } | null {
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    padding: var(--space-6);
-    border-radius: var(--radius-2xl) var(--radius-sm) var(--radius-2xl) var(--radius-2xl);
-    background: var(--ground-surface);
-    box-shadow: inset 0 0 0 1px var(--rule);
+    padding-block: var(--space-5) var(--space-6);
+    border-top: 1px solid var(--rule);
   }
 
   .performance__figure {
@@ -116,31 +114,33 @@ function figure(row: PerformanceRow): { number: string; unit: string } | null {
     flex-wrap: wrap;
     align-items: baseline;
     gap: 0 var(--space-2);
-    color: var(--ink-green);
+    color: var(--ink);
     font-family: var(--font-display);
   }
 
   .performance__number {
-    font-size: clamp(1.625rem, 1.3rem + 0.8vw, 2rem);
-    font-weight: var(--font-weight-extrabold);
+    font-size: clamp(2rem, 1.5rem + 1.2vw, 2.75rem);
+    font-weight: var(--weight-thin);
     font-variant-numeric: tabular-nums;
-    letter-spacing: var(--tracking-snug);
-    line-height: var(--leading-tight);
+    letter-spacing: var(--tracking-title);
+    line-height: 1.05;
   }
 
   .performance__unit {
-    font-size: var(--text-base);
-    font-weight: var(--font-weight-bold);
+    color: var(--ink-soft);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
   }
 
   .performance__figure--words {
     font-size: var(--text-xl);
-    font-weight: var(--font-weight-bold);
+    font-weight: var(--weight-light);
     line-height: var(--leading-snug);
   }
 
   .performance__label {
-    font-weight: var(--font-weight-semibold);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
     line-height: var(--leading-snug);
   }
 
@@ -159,10 +159,9 @@ function figure(row: PerformanceRow): { number: string; unit: string } | null {
     display: grid;
     grid-template-columns: 20px minmax(0, 1fr);
     gap: var(--space-3);
-    margin-top: var(--space-4);
-    padding: var(--space-5) var(--space-6);
-    border-radius: var(--radius-lg);
-    background: var(--ground-sunken);
+    margin-top: var(--space-6);
+    padding-top: var(--space-5);
+    border-top: 1px dashed var(--rule-strong);
     color: var(--ink-soft);
     font-size: var(--text-sm);
   }

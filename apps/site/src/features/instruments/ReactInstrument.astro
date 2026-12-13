@@ -1,0 +1,199 @@
+---
+// kit-react, a page. The screen opens and its light turns solid: it is listening. A notice arrives for one
+// row only: its old value withdraws, the new one is written in its place, and its marker turns from waiting
+// to done, passing through pink at the moment of change. Every other row stays perfectly still; nothing
+// reloads. The screen closes, its light goes hollow first: it stops listening when it leaves.
+// Still frame: the page live, the changed row holding its new value and its pink marker, the rest untouched.
+import Box from "../../components/ui/Box.astro";
+import Vector from "../../components/ui/Vector.astro";
+import VectorCircle from "../../components/ui/VectorCircle.astro";
+import VectorPath from "../../components/ui/VectorPath.astro";
+
+const changed = 2;
+const rows = [
+  { y: 35, length: 44 },
+  { y: 50, length: 30 },
+  { y: 65, length: 34 },
+  { y: 80, length: 24 },
+].map((row, index) => ({ ...row, index, isChanged: index === changed }));
+const newLength = 50;
+const rules = [42.5, 57.5, 72.5];
+
+// A rounded rectangle as a path, from its top-left corner, size and corner radius.
+const roundedRect = (left: number, top: number, width: number, height: number, radius: number) =>
+  [
+    `M ${left + radius} ${top} H ${left + width - radius}`,
+    `A ${radius} ${radius} 0 0 1 ${left + width} ${top + radius} V ${top + height - radius}`,
+    `A ${radius} ${radius} 0 0 1 ${left + width - radius} ${top + height} H ${left + radius}`,
+    `A ${radius} ${radius} 0 0 1 ${left} ${top + height - radius} V ${top + radius}`,
+    `A ${radius} ${radius} 0 0 1 ${left + radius} ${top} Z`,
+  ].join(" ");
+---
+
+<Vector viewBox="0 0 100 100" class="instrument__face">
+  <VectorPath d={roundedRect(2, 2, 96, 96, 8)} class="instrument__rim" />
+  <VectorPath d="M 2 17 H 98" class="instrument__tick" />
+  <VectorPath d={roundedRect(10, 6.5, 48, 6, 3)} class="page__address" />
+  {rules.map((y) => <VectorPath d={`M 10 ${y} H 90`} class="page__rule" />)}
+  <VectorCircle cx={89} cy={9.5} r={1} class="page__light" />
+</Vector>
+<Box as="span" class="page__content">
+  {
+    rows.map((row) => (
+      <Box as="span" class="page__row" style={{ "--y": row.y }}>
+        <Box
+          as="span"
+          class:list={[
+            "instrument__actor instrument__token page__marker",
+            { "page__marker--changed": row.isChanged },
+          ]}
+          style={{ "--x": 16, "--y": row.y, "--s": 3.4 }}
+        />
+        <Box
+          as="span"
+          class:list={["page__value", { "page__value--old": row.isChanged }]}
+          style={{ "--length": row.length }}
+        />
+        {row.isChanged && (
+          <Box as="span" class="page__value page__value--new" style={{ "--length": newLength }} />
+        )}
+      </Box>
+    ))
+  }
+</Box>
+
+<style lang="scss">
+  .page__address {
+    stroke: var(--instrument-rule);
+  }
+
+  .page__rule {
+    stroke: var(--instrument-rule);
+  }
+
+  .page__light {
+    fill: var(--instrument-ink);
+    stroke: var(--instrument-ink);
+  }
+
+  .page__content {
+    position: absolute;
+    inset: 0;
+  }
+
+  // A value written on the row: a bar that grows from the left, as text does.
+  .page__value {
+    position: absolute;
+    top: calc(var(--y) * 1cqw - 0.8cqw);
+    left: 23cqw;
+    width: calc(var(--length) * 1cqw);
+    height: 1.6cqw;
+    border-radius: var(--radius-full);
+    background: var(--instrument-tick);
+    transform-origin: 0 50%;
+  }
+
+  // Still frame: the old value is gone, the new one stands in ink, the marker shows the change in pink.
+  .page__value--old {
+    transform: scaleX(0);
+  }
+
+  .page__value--new {
+    background: var(--instrument-ink);
+  }
+
+  .page__marker--changed {
+    background: var(--instrument-accent);
+  }
+
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .page__content {
+      animation: page-open var(--instrument-cycle) var(--instrument-glide) infinite;
+    }
+
+    .page__light {
+      animation: page-light var(--instrument-cycle) step-end infinite;
+    }
+
+    .page__marker--changed {
+      animation: page-marker var(--instrument-cycle) var(--instrument-glide) infinite;
+    }
+
+    .page__value--old {
+      animation: page-old var(--instrument-cycle) var(--instrument-glide) infinite;
+    }
+
+    .page__value--new {
+      animation: page-new var(--instrument-cycle) var(--instrument-glide) infinite;
+    }
+  }
+
+  // The screen opens and later closes; while it is open nothing on it is redrawn but the changed row.
+  @keyframes page-open {
+    0% {
+      opacity: 0;
+    }
+    5%,
+    88% {
+      opacity: 1;
+    }
+    94%,
+    100% {
+      opacity: 0;
+    }
+  }
+
+  // Hollow until the screen is listening, solid while it listens, hollow again as it leaves.
+  @keyframes page-light {
+    0% {
+      fill: var(--instrument-face-solid);
+    }
+    10% {
+      fill: var(--instrument-ink);
+    }
+    84% {
+      fill: var(--instrument-face-solid);
+    }
+  }
+
+  // Waiting, then the notice: pink as the row changes, settling to done.
+  @keyframes page-marker {
+    0%,
+    33% {
+      background: transparent;
+      box-shadow: inset 0 0 0 1px var(--instrument-soft);
+    }
+    35%,
+    56% {
+      background: var(--instrument-accent);
+      box-shadow: inset 0 0 0 1px var(--instrument-accent);
+    }
+    64%,
+    100% {
+      background: var(--instrument-ink);
+      box-shadow: inset 0 0 0 1px var(--instrument-ink);
+    }
+  }
+
+  @keyframes page-old {
+    0%,
+    36% {
+      transform: scaleX(1);
+    }
+    42%,
+    100% {
+      transform: scaleX(0);
+    }
+  }
+
+  @keyframes page-new {
+    0%,
+    43% {
+      transform: scaleX(0);
+    }
+    52%,
+    100% {
+      transform: scaleX(1);
+    }
+  }
+</style>

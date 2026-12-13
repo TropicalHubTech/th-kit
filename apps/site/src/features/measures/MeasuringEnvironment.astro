@@ -50,7 +50,8 @@ const facts = [
 
   .environment__facts {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: var(--space-6);
     margin-top: var(--space-4);
     border-top: 1px solid var(--rule-strong);
   }
@@ -63,6 +64,12 @@ const facts = [
   .environment__term {
     color: var(--ink-soft);
     font-size: var(--text-xs);
+  }
+
+  @media (max-width: 520px) {
+    .environment__facts {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
 
   .environment__value {

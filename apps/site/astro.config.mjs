@@ -52,21 +52,6 @@ export default defineConfig({
       },
     },
     {
-      name: "Arimo",
-      cssVariable: "--font-arimo",
-      provider: fontProviders.local(),
-      fallbacks: ["sans-serif"],
-      options: {
-        variants: [
-          {
-            src: [fontFile("@fontsource/arimo/files/arimo-latin-400-italic.woff2")],
-            weight: 400,
-            style: "italic",
-          },
-        ],
-      },
-    },
-    {
       name: "JetBrains Mono",
       cssVariable: "--font-jetbrains-mono",
       provider: fontProviders.local(),

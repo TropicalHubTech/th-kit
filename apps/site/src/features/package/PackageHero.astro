@@ -1,5 +1,4 @@
 ---
-import Canopy from "../../components/layout/Canopy.astro";
 import Container from "../../components/layout/Container.astro";
 import Box from "../../components/ui/Box.astro";
 import Command from "../../components/ui/Command.astro";
@@ -10,7 +9,9 @@ import Link from "../../components/ui/Link.astro";
 import Text from "../../components/ui/Text.astro";
 import { ui } from "../../content/index.ts";
 import type { KitFacts, KitPackage } from "../../data/types.ts";
+import { formatKilobytes, mainSize } from "../../i18n/format.ts";
 import { type Locale, routePath } from "../../i18n/locales.ts";
+import Instrument from "../instruments/Instrument.astro";
 
 interface Props {
   locale: Locale;
@@ -20,7 +21,8 @@ interface Props {
 
 const { locale, pkg, kit } = Astro.props;
 const strings = ui[locale];
-const { plain } = pkg.content[locale];
+const content = pkg.content[locale];
+const size = mainSize(pkg.sizes, pkg.name);
 const links: { label: string; href: string; icon: IconName }[] = [
   { label: strings.links.npm, href: pkg.links.npm, icon: "npm" },
   { label: strings.links.github, href: pkg.links.github, icon: "github" },
@@ -30,7 +32,7 @@ const links: { label: string; href: string; icon: IconName }[] = [
 ];
 ---
 
-<Canopy as="header" class="package-hero">
+<Box as="header" class="package-hero">
   <Container class="package-hero__inner">
     <Box class="package-hero__words">
       <Link href={`${routePath(locale, { page: "home" })}#packages`} class="package-hero__back">
@@ -39,72 +41,89 @@ const links: { label: string; href: string; icon: IconName }[] = [
       </Link>
       <Text class="package-hero__npm" translate="no">{pkg.name}</Text>
       <Heading level={1} class="package-hero__title">
-        <Text as="span" class="package-hero__name">{plain.name}</Text>
+        <Text as="span" class="package-hero__name">{content.plain.name}</Text>
       </Heading>
-      <Text class="package-hero__tagline">{plain.tagline}</Text>
-    </Box>
-    <Box as="aside" class="package-hero__spec" aria-labelledby="spec-title">
-      <Heading level={2} id="spec-title" class="package-hero__spec-title">{strings.package.spec}</Heading>
-      <Box as="dl" class="package-hero__facts">
-        <Box class="package-hero__fact">
-          <Box as="dt">{strings.package.version}</Box>
-          <Box as="dd" translate="no">{pkg.version}</Box>
-        </Box>
-        <Box class="package-hero__fact">
-          <Box as="dt">{strings.package.license}</Box>
-          <Box as="dd">{kit.license}</Box>
-        </Box>
-      </Box>
-      <Text class="package-hero__label">{strings.package.install}</Text>
-      <Command
-        command={pkg.installCommand}
-        id="install-command"
-        tone="dark"
-        copy={{ label: strings.copy.command, ...strings.copy }}
-      />
+      <Text class="package-hero__tagline">{content.plain.tagline}</Text>
       <Box as="ul" class="package-hero__links" aria-label={strings.package.links}>
         {
           links.map((link) => (
             <Box as="li">
               <Link href={link.href} class="package-hero__link">
-                <Icon name={link.icon} size={20} />
+                <Icon name={link.icon} size={16} />
                 <Text as="span">{link.label}</Text>
-                <Icon name="external" size={16} class="package-hero__external" />
               </Link>
             </Box>
           ))
         }
       </Box>
     </Box>
+    <Box class="package-hero__object">
+      <Instrument slug={pkg.slug} class="package-hero__instrument" />
+      <Text class="package-hero__caption">{content.instrument}</Text>
+    </Box>
   </Container>
-</Canopy>
+
+  <Container as="section" aria-labelledby="spec-title">
+    <Box class="package-hero__spec">
+    <Heading level={2} id="spec-title" class="package-hero__spec-title">{strings.package.spec}</Heading>
+    <Box as="dl" class="package-hero__facts">
+      <Box class="package-hero__fact">
+        <Box as="dt">{strings.package.version}</Box>
+        <Box as="dd" translate="no">{pkg.version}</Box>
+      </Box>
+      <Box class="package-hero__fact">
+        <Box as="dt">{strings.package.license}</Box>
+        <Box as="dd">{kit.license}</Box>
+      </Box>
+      {
+        size && (
+          <Box class="package-hero__fact">
+            <Box as="dt">{strings.package.sizes}</Box>
+            <Box as="dd">{formatKilobytes(size.gzipBytes, locale)}</Box>
+          </Box>
+        )
+      }
+    </Box>
+    <Box class="package-hero__install">
+      <Text class="package-hero__label">{strings.package.install}</Text>
+      <Command command={pkg.installCommand} id="install-command" copy={{ label: strings.copy.command, ...strings.copy }} />
+    </Box>
+    </Box>
+  </Container>
+</Box>
 
 <style lang="scss">
-  .package-hero {
-    padding-top: calc(var(--nav-height) + var(--space-12));
-    padding-bottom: var(--space-16);
-  }
-
+  // The object's top lines up with the npm name, the first line after the back link.
   .package-hero__inner {
+    --hero-back-height: 44px;
+    --hero-name-gap: var(--space-16);
+
     display: grid;
     grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
     gap: var(--space-16);
-    align-items: end;
+    align-items: start;
+    padding-block: var(--space-8) var(--space-16);
+  }
+
+  .package-hero__words {
+    display: grid;
+    justify-items: start;
   }
 
   .package-hero__back {
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
-    min-height: 44px;
-    margin-left: calc(-1 * var(--space-1));
-    color: var(--ink-on-canopy-soft);
-    font-family: var(--font-display);
+    min-height: var(--hero-back-height);
+    color: var(--ink-soft);
     font-size: var(--text-sm);
-    font-weight: var(--font-weight-semibold);
 
     :global(.icon) {
       transition: transform var(--duration-base) var(--ease-out);
+    }
+
+    &:hover {
+      color: var(--ink);
     }
 
     &:hover :global(.icon) {
@@ -113,20 +132,20 @@ const links: { label: string; href: string; icon: IconName }[] = [
   }
 
   .package-hero__npm {
-    margin-top: var(--space-10);
-    color: var(--ink-on-canopy-soft);
+    margin-top: var(--hero-name-gap);
+    color: var(--ink-brand);
     font-family: var(--font-mono);
-    font-size: var(--text-base);
+    font-size: var(--text-sm);
     overflow-wrap: anywhere;
   }
 
   .package-hero__title {
-    margin-top: var(--space-3);
+    margin-top: var(--space-4);
     font-family: var(--font-display);
-    font-size: clamp(2.25rem, 1.2rem + 3.6vw, 4.5rem);
-    font-weight: var(--font-weight-extrabold);
-    line-height: 1.04;
-    letter-spacing: var(--tracking-tight);
+    font-size: var(--text-title);
+    font-weight: var(--weight-light);
+    line-height: 1.02;
+    letter-spacing: var(--tracking-display);
     text-wrap: balance;
   }
 
@@ -136,118 +155,140 @@ const links: { label: string; href: string; icon: IconName }[] = [
   }
 
   .package-hero__tagline {
+    max-width: 30ch;
     margin-top: var(--space-6);
-    max-width: 40ch;
-    color: var(--ink-on-canopy-soft);
-    font-family: var(--font-accent);
-    font-style: italic;
-    font-size: clamp(1.25rem, 1.05rem + 0.6vw, 1.625rem);
-    line-height: var(--leading-snug);
+    font-family: var(--font-display);
+    font-size: clamp(1.125rem, 0.95rem + 0.6vw, 1.5rem);
+    font-weight: var(--font-weight-semibold);
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+    text-wrap: pretty;
   }
 
+  .package-hero__object {
+    display: grid;
+    gap: var(--space-6);
+    justify-items: center;
+    margin-top: calc(var(--hero-back-height) + var(--hero-name-gap));
+  }
+
+  .package-hero__instrument {
+    width: min(100%, 520px);
+  }
+
+  .package-hero__caption {
+    width: min(100%, 520px);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--rule);
+    color: var(--ink-soft);
+    font-size: var(--text-sm);
+    line-height: var(--leading-relaxed);
+  }
+
+  // The specification: one quiet strip between two hairlines.
   .package-hero__spec {
     display: grid;
-    gap: var(--space-3);
-    padding: var(--space-6);
-    border-radius: var(--radius-2xl) var(--radius-sm) var(--radius-2xl) var(--radius-2xl);
-    background: color-mix(in srgb, var(--ground-canopy-deep) 80%, transparent);
-    box-shadow:
-      inset 0 0 0 1px var(--rule-on-canopy),
-      var(--shadow-lg);
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-6) var(--space-16);
+    align-items: end;
+    padding-block: var(--space-6);
+    border-block: 1px solid var(--rule);
   }
 
   .package-hero__spec-title {
-    font-family: var(--font-display);
-    font-size: var(--text-base);
-    font-weight: var(--font-weight-bold);
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .package-hero__facts {
+    display: flex;
+    gap: var(--space-10);
+  }
+
+  .package-hero__fact {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-4);
-    padding-bottom: var(--space-3);
-    border-bottom: 1px solid var(--rule-on-canopy);
+    gap: var(--space-1);
 
     :global(dt) {
-      color: var(--ink-on-canopy-quiet);
+      color: var(--ink-quiet);
       font-size: var(--text-xs);
     }
 
     :global(dd) {
+      margin: 0;
       font-family: var(--font-display);
-      font-weight: var(--font-weight-semibold);
+      font-size: var(--text-base);
+      font-weight: var(--font-weight-medium);
+      font-variant-numeric: tabular-nums;
     }
   }
 
+  .package-hero__install {
+    display: grid;
+    gap: var(--space-2);
+    justify-self: end;
+    width: min(100%, 640px);
+  }
+
   .package-hero__label {
-    margin-top: var(--space-1);
-    color: var(--ink-on-canopy-quiet);
+    color: var(--ink-quiet);
     font-size: var(--text-xs);
   }
 
   .package-hero__links {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-1) var(--space-4);
-    margin-top: var(--space-2);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-6);
+    margin-top: var(--space-8);
   }
 
   .package-hero__link {
-    display: flex;
+    display: inline-flex;
     align-items: center;
     gap: var(--space-2);
     min-height: 44px;
+    color: var(--ink-soft);
     font-size: var(--text-sm);
-    font-weight: var(--font-weight-semibold);
+    white-space: nowrap;
+    transition: color var(--duration-quick) var(--ease-out);
 
     &:hover {
-      text-decoration: underline;
-      text-underline-offset: 0.22em;
+      color: var(--ink);
     }
   }
 
-  .package-hero__external {
-    color: var(--ink-on-canopy-quiet);
-  }
-
-  @media (max-width: 960px) {
+  @media (max-width: 900px) {
     .package-hero__inner {
       grid-template-columns: 1fr;
       gap: var(--space-10);
     }
+
+    .package-hero__inner {
+      --hero-name-gap: var(--space-8);
+    }
+
+    .package-hero__object {
+      justify-items: start;
+      margin-top: 0;
+    }
+
+    .package-hero__instrument {
+      width: min(100%, 440px);
+    }
   }
 
-  @media (max-width: 420px) {
-    .package-hero__links {
+  @media (max-width: 760px) {
+    .package-hero__spec {
       grid-template-columns: 1fr;
     }
 
-    .package-hero__spec {
-      padding: var(--space-5);
-    }
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .package-hero__npm,
-    .package-hero__tagline,
-    .package-hero__spec {
-      animation: hero-settle 700ms var(--ease-out) both;
-    }
-
-    .package-hero__tagline {
-      animation-delay: 120ms;
-    }
-
-    .package-hero__spec {
-      animation-delay: 200ms;
-    }
-  }
-
-  @keyframes hero-settle {
-    from {
-      opacity: 0;
-      transform: translateY(14px);
+    .package-hero__install {
+      justify-self: stretch;
+      width: 100%;
     }
   }
 </style>

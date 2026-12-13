@@ -1,4 +1,24 @@
 /** For someone who never programmed. No jargon, or the term is explained where it appears. */
+/** Values arrive formatted for the locale; the sentences never carry a number of their own. */
+export interface SpeedCopy {
+  realtime: {
+    unit: string;
+    lead: (ratio: string, naive: string) => string;
+    condition: string;
+    naiveLabel: string;
+  };
+  queue: {
+    unit: string;
+    lead: (one: string, four: string) => string;
+    condition: string;
+    workers: (count: number) => string;
+  };
+  workflow: { unit: string; lead: (p99: string) => string; condition: string };
+  auth: { unit: string; lead: (p99: string) => string; condition: string };
+  mcp: { unit: string; lead: (overhead: string) => string; condition: string };
+  ai: { unit: string; lead: (fullCall: string) => string; condition: string };
+}
+
 export interface PlainLayer {
   /** A name anyone understands. */
   name: string;
@@ -27,10 +47,19 @@ export interface Capability {
 export interface PackageContent {
   plain: PlainLayer;
   technical: TechnicalLayer;
-  /** Three to five. */
-  capabilities: readonly [Capability, Capability, Capability, Capability?, Capability?];
+  /** Three to six. */
+  capabilities: readonly [
+    Capability,
+    Capability,
+    Capability,
+    Capability?,
+    Capability?,
+    Capability?,
+  ];
   /** When not to use it. Empty when the README does not say. */
   avoidWhen: readonly string[];
+  /** What the package's instrument acts out, in one plain sentence: the caption under the moving object. */
+  instrument: string;
 }
 
 export interface Principle {
@@ -70,6 +99,8 @@ export interface UiStrings {
     /** Invitation, in this language, to read the page in it. The other locale's language link uses it, marked with its lang. */
     switchLanguage: string;
     home: string;
+    /** The button that opens the navigation on small screens. */
+    menu: string;
   };
   copy: {
     idle: string;
@@ -82,24 +113,28 @@ export interface UiStrings {
   home: {
     exploreCta: string;
     skillsCaption: string;
-    mapTitle: string;
-    mapIntro: string;
-    /** The three depths of the map: foundations, built on them, built on those. */
-    mapLayers: readonly [string, string, string];
-    mapStandalone: string;
+    packagesTitle: string;
+    packagesIntro: string;
+    /** Tells the visitor the objects move and what they show. */
+    watchHint: string;
     aboutTitle: string;
     plainVoice: string;
     technicalVoice: string;
-    packagesTitle: (count: number) => string;
-    packagesIntro: string;
     principlesTitle: string;
     agentsTitle: string;
     agentsIntro: string;
     agentsSkills: string;
     llms: string;
     llmsFull: string;
-    measuredTitle: string;
-    measuredIntro: string;
+    numbersTitle: string;
+    numbersIntro: string;
+    /** Shown beside the numbers, always visible. */
+    numbersCaveat: string;
+    /** One highlight per measured package: a plain sentence built from the measured values, and its conditions. */
+    speed: SpeedCopy;
+    sizesTitle: string;
+    sizesStatement: (total: string, count: number) => string;
+    sizesNote: string;
     sizeOf: (size: string, budget: string) => string;
   };
   environment: {
@@ -131,6 +166,7 @@ export interface UiStrings {
     sizesIntro: string;
     /** For a bundle that is not an import (a command line tool or a table loaded on demand). */
     notAnImport: string;
+    notMeasured: string;
     budget: (budget: string) => string;
     conformance: string;
     conformanceIntro: string;

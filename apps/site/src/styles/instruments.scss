@@ -1,0 +1,107 @@
+// The instruments: one precise object per package that acts out its job. They share one family:
+// a square face on paper, hairlines, ink, a soft grey for what waits, and the brand pink only for the decisive moment.
+// Coordinates: the face is 100 units wide and 100 tall; 1 unit is 1cqw at any size.
+
+.instrument {
+  --instrument-cycle: 12s;
+  --instrument-glide: cubic-bezier(0.65, 0, 0.35, 1);
+
+  position: relative;
+  container-type: inline-size;
+  aspect-ratio: 1;
+  color: var(--instrument-ink);
+
+  // Off screen, nothing plays.
+  &[data-paused] *,
+  &[data-paused] *::before,
+  &[data-paused] *::after {
+    animation-play-state: paused !important;
+  }
+}
+
+// The drawing layer: an SVG in face units. Its lines stay one pixel thin at every size.
+.instrument__face {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: var(--instrument-rule);
+  stroke-width: 1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+
+  * {
+    vector-effect: non-scaling-stroke;
+  }
+}
+
+.instrument__rim {
+  fill: var(--instrument-face);
+  stroke: var(--instrument-rule);
+}
+
+.instrument__tick {
+  stroke: var(--instrument-tick);
+}
+
+.instrument__ink {
+  stroke: var(--instrument-ink);
+}
+
+.instrument__accent {
+  stroke: var(--instrument-accent);
+}
+
+// An actor placed by its centre: --x and --y in face units, --s its size.
+.instrument__actor {
+  position: absolute;
+  top: calc(var(--y, 50) * 1cqw);
+  left: calc(var(--x, 50) * 1cqw);
+  width: calc(var(--s, 4) * 1cqw);
+  height: calc(var(--s, 4) * 1cqw);
+  margin: calc(var(--s, 4) * -0.5cqw) 0 0 calc(var(--s, 4) * -0.5cqw);
+}
+
+// A unit of work: filled ink when it is done or moving, an outline while it waits, pink at the moment that matters.
+.instrument__token {
+  border-radius: calc(var(--s, 4) * 0.28cqw);
+  background: var(--instrument-ink);
+}
+
+.instrument__token--waiting {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--instrument-soft);
+}
+
+.instrument__token--accent {
+  background: var(--instrument-accent);
+}
+
+.instrument__token--marked {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--instrument-accent);
+}
+
+.instrument__dot {
+  border-radius: var(--radius-full);
+  background: var(--instrument-ink);
+}
+
+.instrument__dot--accent {
+  background: var(--instrument-accent);
+}
+
+.instrument__dot--hollow {
+  background: var(--instrument-face-solid);
+  box-shadow: inset 0 0 0 1px var(--instrument-ink);
+}
+
+// A pictogram from the icon set, drawn in ink at a face size.
+.instrument__glyph {
+  display: grid;
+  place-items: center;
+  color: var(--instrument-ink);
+  font-size: calc(var(--s, 4) * 1cqw);
+}

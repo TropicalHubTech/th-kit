@@ -1,0 +1,227 @@
+---
+// kit-auth, a padlock with eight tumblers, one per digit of the e-mailed code, and five tries below it.
+// A guess slides the tumblers; the lock opens only when all eight sit on the line. The first guess is wrong and says
+// nothing about which digits were near (the code is judged whole): the shackle shakes and one try is spent, marked in
+// pink; four remain. The right code lines all eight up, the line darkens and the shackle lifts. Tries are counted, and
+// when five are spent that code no longer opens anything.
+// Still frame: all eight on the line, the shackle open, one try spent in pink.
+import Box from "../../components/ui/Box.astro";
+import Vector from "../../components/ui/Vector.astro";
+import VectorCircle from "../../components/ui/VectorCircle.astro";
+import VectorPath from "../../components/ui/VectorPath.astro";
+
+// Face units from the centre. The line every tumbler must reach, and how far a tumbler can travel from it.
+const line = 8;
+const travel = 7;
+const pitch = 6.4;
+// Each tumbler's resting height and its height in the wrong guess, in face units from the line (down is positive).
+const tumblers = [
+  { rest: 4, wrong: -3 },
+  { rest: -3, wrong: 4 },
+  { rest: 5, wrong: -2 },
+  { rest: -5, wrong: 3 },
+  { rest: 2, wrong: -5 },
+  { rest: 6, wrong: -2 },
+  { rest: -4, wrong: 5 },
+  { rest: 3, wrong: -4 },
+].map((tumbler, index) => ({ ...tumbler, x: (index - 3.5) * pitch, order: index }));
+const tries = [0, 1, 2, 3, 4];
+// The rim carries the family's ticks: forty, every fourth one long.
+const ticks = Array.from({ length: 40 }, (_, index) => index);
+const bodyTop = -4;
+const bodyBottom = 20;
+const bodyHalf = 30;
+// The lock's body: a rounded rectangle under the shackle, holding the tumblers.
+const body = [
+  `M ${-bodyHalf + 4} ${bodyTop} H ${bodyHalf - 4} A 4 4 0 0 1 ${bodyHalf} ${bodyTop + 4}`,
+  `V ${bodyBottom - 4} A 4 4 0 0 1 ${bodyHalf - 4} ${bodyBottom}`,
+  `H ${-bodyHalf + 4} A 4 4 0 0 1 ${-bodyHalf} ${bodyBottom - 4}`,
+  `V ${bodyTop + 4} A 4 4 0 0 1 ${-bodyHalf + 4} ${bodyTop} Z`,
+].join(" ");
+const lineRule = `M ${-bodyHalf + 3} ${line} H ${bodyHalf - 3}`;
+---
+
+<Vector viewBox="-50 -50 100 100" class="instrument__face">
+  <VectorCircle cx={0} cy={0} r={48} class="instrument__rim" />
+  {
+    ticks.map((tick) => (
+      <VectorPath
+        d={tick % 4 === 0 ? "M 0 -46.5 L 0 -43.5" : "M 0 -46.5 L 0 -45.2"}
+        transform={`rotate(${tick * 9})`}
+        class="instrument__tick"
+      />
+    ))
+  }
+  <VectorPath d={body} class="auth__body" />
+  {
+    tumblers.map((tumbler) => (
+      <VectorPath d={`M ${tumbler.x} ${line - travel} V ${line + travel}`} class="auth__track" />
+    ))
+  }
+  <VectorPath d={lineRule} class="instrument__tick" />
+  <VectorPath d={lineRule} class="instrument__ink auth__line" />
+</Vector>
+<Box as="span" class="auth__shackle" />
+{
+  tumblers.map((tumbler) => (
+    <Box
+      as="span"
+      class="instrument__actor instrument__token auth__tumbler"
+      style={{
+        "--x": 50 + tumbler.x,
+        "--y": 50 + line,
+        "--s": 3.4,
+        "--rest": tumbler.rest,
+        "--wrong": tumbler.wrong,
+        "--order": tumbler.order,
+      }}
+    />
+  ))
+}
+{
+  tries.map((attempt) => (
+    <Box
+      as="span"
+      class:list={["instrument__actor instrument__dot auth__try", { "auth__try--spent": attempt === 0 }]}
+      style={{ "--x": 50 + (attempt - 2) * 4.6, "--y": 78, "--s": 2 }}
+    />
+  ))
+}
+
+<style lang="scss">
+  .auth__body {
+    fill: var(--instrument-face-solid);
+    stroke: var(--instrument-tick);
+  }
+
+  .auth__track {
+    stroke: var(--instrument-rule);
+  }
+
+  // The shackle: a hairline arch whose feet go into the body. Open, it stands lifted.
+  .auth__shackle {
+    position: absolute;
+    top: 22cqw;
+    left: 36cqw;
+    width: 28cqw;
+    height: 24cqw;
+    border: 1.5px solid var(--instrument-ink);
+    border-bottom: 0;
+    border-radius: 14cqw 14cqw 0 0;
+    transform: translateY(-5cqw);
+  }
+
+  .auth__tumbler {
+    transform: translateY(0);
+  }
+
+  .auth__try--spent {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px var(--instrument-accent);
+  }
+
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .auth__tumbler {
+      animation: auth-tumbler var(--instrument-cycle) var(--instrument-glide) infinite;
+      animation-delay: calc(var(--order) * var(--instrument-cycle) / 200 - var(--instrument-cycle));
+    }
+
+    .auth__line {
+      animation: auth-line var(--instrument-cycle) infinite;
+    }
+
+    .auth__shackle {
+      animation: auth-shackle var(--instrument-cycle) infinite;
+    }
+
+    .auth__try--spent {
+      animation: auth-try var(--instrument-cycle) infinite;
+    }
+  }
+
+  // Rest, the wrong guess, the right one; the eight move one after another, like digits typed.
+  @keyframes auth-tumbler {
+    0%,
+    10% {
+      transform: translateY(calc(var(--rest) * 1cqw));
+    }
+    18%,
+    36% {
+      transform: translateY(calc(var(--wrong) * 1cqw));
+    }
+    44%,
+    84% {
+      transform: translateY(0);
+    }
+    92%,
+    100% {
+      transform: translateY(calc(var(--rest) * 1cqw));
+    }
+  }
+
+  // The line turns ink only when all eight are on it.
+  @keyframes auth-line {
+    0%,
+    48% {
+      opacity: 0;
+    }
+    50%,
+    84% {
+      opacity: 1;
+    }
+    88%,
+    100% {
+      opacity: 0;
+    }
+  }
+
+  // Shut; a shake at the wrong guess; lifted at the right one.
+  @keyframes auth-shackle {
+    0%,
+    23% {
+      transform: translate(0, 0);
+    }
+    24.5% {
+      transform: translate(0.8cqw, 0);
+    }
+    26% {
+      transform: translate(-0.8cqw, 0);
+    }
+    27.5% {
+      transform: translate(0.5cqw, 0);
+    }
+    29%,
+    51% {
+      transform: translate(0, 0);
+      animation-timing-function: var(--instrument-glide);
+    }
+    57%,
+    84% {
+      transform: translate(0, -5cqw);
+      animation-timing-function: var(--instrument-glide);
+    }
+    90%,
+    100% {
+      transform: translate(0, 0);
+    }
+  }
+
+  // A try is spent at the wrong guess and stays spent until the next code.
+  @keyframes auth-try {
+    0%,
+    25% {
+      background: var(--instrument-ink);
+      box-shadow: inset 0 0 0 1px var(--instrument-ink);
+    }
+    27%,
+    90% {
+      background: transparent;
+      box-shadow: inset 0 0 0 1.5px var(--instrument-accent);
+    }
+    95%,
+    100% {
+      background: var(--instrument-ink);
+      box-shadow: inset 0 0 0 1px var(--instrument-ink);
+    }
+  }
+</style>

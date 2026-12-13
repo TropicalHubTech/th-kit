@@ -1,58 +1,60 @@
-/* Site layer over the Tropical Hub tokens. Every value here is a brand token or a role built from one.
-   Contrast was measured for each pairing: brand pink (#F0157A) is a fill, a line or large type; small pink text on
-   light grounds uses the dark pink (5.2:1 on paper), and focus on dark grounds uses the light pink (8.9:1 on green). */
+/* Site layer over the Tropical Hub tokens: warm paper, soft ink, hairlines, the brand pink as a rare accent.
+   Every value is a brand token or a role built from one. Contrast was measured for each text pairing on paper
+   (#F6F6F1): ink 16:1, soft ink 6.1:1, quiet ink 4.8:1, dark pink 5.2:1. The bright pink is a fill or a line,
+   never small text. */
 
 :root {
   /* Grounds */
-  --ground-canopy: var(--color-brand-green);
-  --ground-canopy-deep: var(--color-deck-ground);
-  --ground-paper: var(--color-bg-page);
-  --ground-surface: var(--color-bg-surface);
-  --ground-sunken: var(--color-bg-muted);
-  --ground-night: var(--color-bg-dark);
+  --ground-paper: var(--color-light-100);
+  --ground-sunken: var(--color-light-200);
+  --ground-raised: var(--color-bg-surface);
 
-  /* Ink on light grounds */
-  --ink: var(--color-text-primary);
-  --ink-soft: var(--color-text-secondary);
+  /* Ink */
+  --ink: var(--color-dark-800);
+  --ink-soft: var(--color-dark-500);
+  --ink-quiet: color-mix(in srgb, var(--color-dark-500) 90%, var(--color-light-100));
   --ink-brand: var(--color-brand-pink-dark);
-  --ink-green: var(--color-brand-green);
 
-  /* Ink on the canopy */
-  --ink-on-canopy: var(--color-text-on-dark);
-  --ink-on-canopy-soft: var(--color-brand-green-light);
-  --ink-on-canopy-quiet: var(--color-dark-300);
-
-  /* The sap: the one colour that moves */
-  --sap: var(--color-brand-pink);
-  --sap-deep: var(--color-brand-pink-dark);
-  --sap-wash: var(--color-brand-pink-light);
+  /* The accent: one colour, used rarely */
+  --accent: var(--color-brand-pink);
+  --accent-deep: var(--color-brand-pink-dark);
+  --accent-tint: color-mix(in srgb, var(--color-brand-pink) 12%, var(--color-light-100));
 
   /* Lines */
-  --rule: var(--color-dark-100);
-  --rule-strong: var(--color-dark-200);
-  --rule-on-canopy: var(--color-deck-on-ground-rule);
+  --rule: color-mix(in srgb, var(--color-dark-800) 12%, transparent);
+  --rule-strong: color-mix(in srgb, var(--color-dark-800) 24%, transparent);
+  --rule-ink: var(--color-dark-800);
 
   /* Focus */
-  --focus-on-light: var(--color-brand-pink-dark);
-  --focus-on-dark: var(--color-brand-pink-light);
-  --focus-width: 3px;
+  --focus: var(--color-brand-pink-dark);
+  --focus-width: 2px;
 
-  /* Code, on the deep green: every syntax colour clears 4.5:1 on it */
-  --code-ground: var(--color-deck-ground);
-  --code-ink: var(--color-brand-green-light);
-  --code-keyword: var(--color-accent-lilac);
-  --code-string: var(--color-accent-yellow);
-  --code-function: var(--color-deck-accent-soft);
-  --code-number: var(--color-accent-coral);
-  --code-type: var(--color-accent-teal);
-  --code-comment: var(--color-dark-300);
-  --code-punctuation: var(--color-dark-200);
+  /* Code on a sunken paper: every syntax colour clears 4.5:1 on it */
+  --code-ground: var(--color-light-200);
+  --code-ink: var(--color-dark-800);
+  --code-keyword: var(--color-dark-500);
+  --code-string: var(--color-brand-pink-dark);
+  --code-function: var(--color-dark-800);
+  --code-number: var(--color-brand-magenta);
+  --code-type: var(--color-dark-500);
+  --code-comment: var(--color-dark-500);
+  --code-punctuation: var(--color-dark-500);
+
+  /* Instruments */
+  --instrument-ink: var(--color-dark-800);
+  --instrument-soft: var(--color-dark-300);
+  --instrument-rule: color-mix(in srgb, var(--color-dark-800) 16%, transparent);
+  --instrument-tick: color-mix(in srgb, var(--color-dark-800) 34%, transparent);
+  --instrument-face: color-mix(in srgb, var(--color-dark-800) 2.5%, transparent);
+  --instrument-face-solid: var(--color-light-100);
+  --instrument-accent: var(--color-brand-pink);
+  --instrument-accent-tint: color-mix(in srgb, var(--color-brand-pink) 14%, var(--color-light-100));
 
   /* Layout */
   --page-max: var(--content-wide);
   --page-gutter: clamp(var(--space-5), 4vw, var(--space-16));
-  --measure: 66ch;
-  --rail-width: 340px;
+  --measure: 62ch;
+  --nav-height: 88px;
 
   /* Motion */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -60,10 +62,13 @@
   --duration-quick: 180ms;
   --duration-base: 320ms;
   --duration-slow: 700ms;
-  --duration-grow: 1400ms;
 
-  /* Display type */
-  --text-display: clamp(2.75rem, 1.2rem + 6.4vw, 7rem);
-  --text-title: clamp(2.25rem, 1.2rem + 4vw, 5rem);
-  --text-section: clamp(1.75rem, 1.1rem + 2.4vw, 3rem);
+  /* Type: light against heavy, tight tracking at display sizes */
+  --weight-light: 300;
+  --weight-thin: 200;
+  --tracking-display: -0.045em;
+  --tracking-title: -0.03em;
+  --text-display: clamp(2.25rem, 0.9rem + 6.4vw, 7.5rem);
+  --text-title: clamp(2.25rem, 1rem + 4.2vw, 5.25rem);
+  --text-section: clamp(1.75rem, 1.1rem + 2.2vw, 3rem);
 }

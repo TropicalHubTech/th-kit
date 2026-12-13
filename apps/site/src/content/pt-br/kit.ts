@@ -63,6 +63,7 @@ export const ui: UiStrings = {
     repository: "GitHub",
     switchLanguage: "Ler esta página em português",
     home: "Início do th-kit",
+    menu: "Menu",
   },
   copy: {
     idle: "Copiar",
@@ -73,28 +74,65 @@ export const ui: UiStrings = {
   },
   home: {
     exploreCta: "Conhecer os pacotes",
-    skillsCaption: "Ensine o seu agente de código a usar o kit:",
-    mapTitle: "Como as peças se encaixam",
-    mapIntro:
-      "Cada pacote resolve uma coisa. As linhas mostram quem se apoia em quem: passe o mouse ou o foco sobre um pacote para ver a corrente inteira.",
-    mapLayers: ["A base", "Apoiados na base", "No topo"],
-    mapStandalone: "Funcionam sozinhos",
+    skillsCaption: "Ensine o seu agente de código a usar o kit",
+    packagesTitle: "Doze peças. Cada uma faz uma coisa.",
+    packagesIntro: "Instale só o que precisa.",
+    watchHint: "Cada objeto mostra, em movimento, o trabalho do pacote.",
     aboutTitle: "O que é o th-kit",
     plainVoice: "Em palavras simples",
     technicalVoice: "Para quem programa",
-    packagesTitle: (count) => `Os ${count} pacotes`,
-    packagesIntro:
-      "Instale só o que precisa. Cada pacote tem a própria página, com a explicação, o código, os números e a documentação.",
     principlesTitle: "Como ele é feito",
     agentsTitle: "Para o seu agente de código",
     agentsIntro:
-      "Cada pacote traz um manual que ensina o agente a usá-lo do jeito certo, e a documentação para IA é gerada a partir do próprio código. Um comando instala os manuais no seu projeto e os mantém em dia.",
+      "Cada pacote traz um manual que ensina o agente a usá-lo do jeito certo. Um comando instala os manuais e os mantém em dia.",
     agentsSkills: "Instalar os manuais no projeto",
     llms: "Índice curto para IA",
     llmsFull: "Documentação completa para IA",
-    measuredTitle: "Medido, não prometido",
-    measuredIntro:
-      "O tamanho de cada pacote depois de comprimido, ao lado do limite que o repositório impõe a ele. A verificação do repositório confere esse limite.",
+    numbersTitle: "Medido, não prometido",
+    numbersIntro: "Quanto o kit aguenta e quanto ele custa, com as condições de cada medida.",
+    numbersCaveat:
+      "Tudo foi medido numa única máquina, descrita abaixo, pelos testes do próprio repositório. Os números mostram a ordem de grandeza: na sua máquina e na sua rede, serão outros.",
+    speed: {
+      realtime: {
+        unit: "avisos entregues por segundo",
+        lead: (ratio, naive) => `${ratio} vezes o envio um a um, que fica em ${naive} por segundo.`,
+        condition: "Rajada de 500 avisos para 2.000 telas conectadas.",
+        naiveLabel: "um a um",
+      },
+      queue: {
+        unit: "tarefas por segundo com 16 processos trabalhando",
+        lead: (one, four) =>
+          `Com 1 processo, ${one}. Com 4, ${four}. Mais trabalhadores, mais vazão.`,
+        condition: "Postgres 17 na mesma máquina, 8 tarefas por vez em cada processo.",
+        workers: (count) => (count === 1 ? "1 processo" : `${count} processos`),
+      },
+      workflow: {
+        unit: "milissegundos até o primeiro passo andar",
+        lead: (p99) => `Em 99 de cada 100 vezes, menos de ${p99} milissegundos.`,
+        condition: "Do processo criado ao primeiro passo começar.",
+      },
+      auth: {
+        unit: "milissegundo para conferir quem está entrando",
+        lead: (p99) => `Em 99 de cada 100 vezes, menos de ${p99} milissegundo.`,
+        condition: "Sessão guardada no Postgres 17.",
+      },
+      mcp: {
+        unit: "chamadas por segundo de assistentes de IA",
+        lead: (overhead) =>
+          `Cada chamada usa ${overhead} mais processador que um servidor mínimo escrito à mão.`,
+        condition: "64 conexões ao mesmo tempo, chamadas sem login.",
+      },
+      ai: {
+        unit: "milionésimo de segundo: o custo do kit em cada passo com ferramenta",
+        lead: (fullCall) =>
+          `Uma resposta completa, com a conta do gasto, custa ${fullCall} milionésimos de segundo ao kit. O tempo que você espera é o do modelo de IA.`,
+        condition: "Modelo de IA simulado, para medir só o kit.",
+      },
+    },
+    sizesTitle: "Leve",
+    sizesStatement: (total, count) => `Os ${count} pacotes somam ${total} comprimidos.`,
+    sizesNote:
+      "Cada pacote tem um limite de tamanho, e a verificação do repositório falha se ele passar.",
     sizeOf: (size, budget) => `${size} de ${budget}`,
   },
   environment: {
@@ -128,6 +166,7 @@ export const ui: UiStrings = {
     sizesIntro:
       "Comprimido com gzip, por ponto de entrada, ao lado do limite que a verificação impõe.",
     notAnImport: "não é importado: roda à parte",
+    notMeasured: "sem limite de tamanho conferido",
     budget: (budget) => `limite de ${budget}`,
     conformance: "Suítes de conformidade",
     conformanceIntro:

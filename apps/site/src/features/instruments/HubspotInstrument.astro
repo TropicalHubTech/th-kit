@@ -1,0 +1,278 @@
+---
+// kit-hubspot, two plates and one wire. Left, your system and its list of writes; right, the CRM and its records.
+// A write crosses the wire and lands in the CRM: the record is there. The confirmation starts back and is lost on the
+// way. Your system cannot know if the write happened, so the kit marks it in pink and does not send it again (a second
+// send could make the same record twice). Instead your system reads: a hollow probe crosses, finds the record, comes
+// back filled, and the write is known to be done. One record, never two.
+// Still frame: the record in the CRM, the write marked pink, the read on its way across.
+import Box from "../../components/ui/Box.astro";
+import Icon from "../../components/ui/Icon.astro";
+import Vector from "../../components/ui/Vector.astro";
+import VectorPath from "../../components/ui/VectorPath.astro";
+
+// Plates in face units from the centre; each slot is a place for one record.
+const plateHalf = 12;
+// The glyphs sit above the plates, so the whole drawing is lowered to keep it centred on the face.
+const drop = 5;
+const plates = [-26, 26];
+const rows = [-10, 0, 10].map((row) => row + drop);
+const records = [
+  { x: 21, y: rows[0]!, kind: "filled" },
+  { x: 31, y: rows[0]!, kind: "filled" },
+  { x: 31, y: rows[1]!, kind: "filled" },
+  { x: 21, y: rows[2]!, kind: "filled" },
+  { x: 21, y: rows[1]!, kind: "empty" },
+  { x: 31, y: rows[2]!, kind: "empty" },
+];
+const wireY = rows[1]!;
+const wireStart = plates[0]! + plateHalf;
+const wireEnd = plates[1]! - plateHalf;
+// The frame is a ruler down both sides, as tall as the plates: a fine tick every quarter of a row, long at a row.
+const rowGap = rows[1]! - rows[0]!;
+const rulerTicks = Array.from({ length: 17 }, (_, index) => ({
+  at: rows[0]! - rowGap + (index * rowGap) / 4,
+  major: index % 4 === 0 && index > 0 && index < 16,
+}));
+// A plate: a rounded rectangle 24 by 40 units around its centre.
+const plate = (cx: number) => {
+  const [left, right, top, bottom] = [cx - plateHalf, cx + plateHalf, drop - 20, drop + 20];
+  return [
+    `M ${left + 3} ${top} H ${right - 3} A 3 3 0 0 1 ${right} ${top + 3}`,
+    `V ${bottom - 3} A 3 3 0 0 1 ${right - 3} ${bottom}`,
+    `H ${left + 3} A 3 3 0 0 1 ${left} ${bottom - 3}`,
+    `V ${top + 3} A 3 3 0 0 1 ${left + 3} ${top} Z`,
+  ].join(" ");
+};
+const rim = [
+  "M -42 -48 H 42 A 6 6 0 0 1 48 -42",
+  "V 42 A 6 6 0 0 1 42 48",
+  "H -42 A 6 6 0 0 1 -48 42",
+  "V -42 A 6 6 0 0 1 -42 -48 Z",
+].join(" ");
+const glyphs = [
+  { at: plates[0]!, name: "server" },
+  { at: plates[1]!, name: "contacts" },
+] as const;
+// Your system's other writes: one already confirmed above, one still to send below.
+const ownWrites = [
+  { y: rows[0]!, kind: "done" },
+  { y: rows[2]!, kind: "waiting" },
+];
+const source = { "--x": 50 + plates[0]!, "--y": 50 + wireY, "--s": 3.4 };
+---
+
+<Vector viewBox="-50 -50 100 100" class="instrument__face">
+  <VectorPath d={rim} class="instrument__rim" />
+  {plates.map((cx) => <VectorPath d={plate(cx)} class="instrument__tick" />)}
+  <VectorPath d={`M ${wireStart} ${wireY} H ${wireEnd}`} class="instrument__tick" />
+  {
+    rulerTicks.map(({ at, major }) => (
+      <VectorPath
+        d={`M -46.5 ${at} H ${major ? -43.5 : -45.2} M 46.5 ${at} H ${major ? 43.5 : 45.2}`}
+        class="instrument__tick"
+      />
+    ))
+  }
+</Vector>
+{
+  glyphs.map((glyph) => (
+    <Box
+      as="span"
+      class="instrument__actor instrument__glyph hubspot__glyph"
+      style={{ "--x": 50 + glyph.at, "--y": 50 + drop - 28.5, "--s": 6 }}
+    >
+      <Icon name={glyph.name} size="fluid" />
+    </Box>
+  ))
+}
+{
+  ownWrites.map((write) => (
+    <Box
+      as="span"
+      class:list={["instrument__actor instrument__token", { "instrument__token--waiting": write.kind === "waiting" }]}
+      style={{ "--x": 50 + plates[0]!, "--y": 50 + write.y, "--s": 3.4 }}
+    />
+  ))
+}
+{
+  records.map((record) => (
+    <Box
+      as="span"
+      class:list={["instrument__actor instrument__token", { "instrument__token--waiting": record.kind === "empty" }]}
+      style={{ "--x": 50 + record.x, "--y": 50 + record.y, "--s": 3.4 }}
+    />
+  ))
+}
+<Box as="span" class="instrument__actor instrument__token hubspot__pending" style={source} />
+<Box as="span" class="instrument__actor instrument__token hubspot__write" style={source} />
+<Box as="span" class="instrument__actor instrument__dot hubspot__ack" style={{ ...source, "--x": 71, "--s": 2 }} />
+<Box
+  as="span"
+  class="instrument__actor instrument__dot instrument__dot--hollow hubspot__read"
+  style={{ ...source, "--s": 2.4 }}
+/>
+
+<style lang="scss">
+  // From the write's slot in your system to its slot in the CRM, and the middle of the wire.
+  $across: 47cqw;
+  $midway: 26cqw;
+
+  .hubspot__glyph {
+    color: var(--instrument-soft);
+  }
+
+  // The write's own line in your system: marked pink while nobody can vouch for it.
+  .hubspot__pending {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px var(--instrument-accent);
+  }
+
+  .hubspot__write {
+    transform: translateX($across);
+  }
+
+  .hubspot__ack {
+    opacity: 0;
+  }
+
+  .hubspot__read {
+    transform: translateX($midway);
+  }
+
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .hubspot__write {
+      animation: hubspot-write var(--instrument-cycle) infinite;
+    }
+
+    .hubspot__pending {
+      animation: hubspot-pending var(--instrument-cycle) infinite;
+    }
+
+    .hubspot__ack {
+      animation: hubspot-ack var(--instrument-cycle) infinite;
+    }
+
+    .hubspot__read {
+      animation: hubspot-read var(--instrument-cycle) infinite;
+    }
+  }
+
+  // Sent once, it stays where it landed.
+  @keyframes hubspot-write {
+    0%,
+    6% {
+      transform: translateX(0);
+      opacity: 1;
+      animation-timing-function: var(--instrument-glide);
+    }
+    18%,
+    88% {
+      transform: translateX($across);
+      opacity: 1;
+    }
+    93% {
+      transform: translateX($across);
+      opacity: 0;
+    }
+    94% {
+      transform: translateX(0);
+      opacity: 0;
+    }
+    99%,
+    100% {
+      transform: translateX(0);
+      opacity: 1;
+    }
+  }
+
+  // Awaiting the answer (an ink outline), unknown (pink), then known (filled) once the read comes back.
+  @keyframes hubspot-pending {
+    0%,
+    6% {
+      opacity: 0;
+      background: transparent;
+      box-shadow: inset 0 0 0 1px var(--instrument-ink);
+    }
+    8%,
+    29% {
+      opacity: 1;
+      background: transparent;
+      box-shadow: inset 0 0 0 1px var(--instrument-ink);
+    }
+    32%,
+    71.5% {
+      background: transparent;
+      box-shadow: inset 0 0 0 1.5px var(--instrument-accent);
+    }
+    72.5%,
+    88% {
+      opacity: 1;
+      background: var(--instrument-ink);
+      box-shadow: inset 0 0 0 1px var(--instrument-ink);
+    }
+    93%,
+    100% {
+      opacity: 0;
+      background: var(--instrument-ink);
+      box-shadow: inset 0 0 0 1px var(--instrument-ink);
+    }
+  }
+
+  // The confirmation leaves the CRM and fades out halfway: it never arrives.
+  @keyframes hubspot-ack {
+    0%,
+    19% {
+      transform: translateX(0);
+      opacity: 0;
+    }
+    21% {
+      transform: translateX(-2cqw);
+      opacity: 1;
+    }
+    25% {
+      opacity: 1;
+    }
+    29%,
+    100% {
+      transform: translateX(-21cqw);
+      opacity: 0;
+    }
+  }
+
+  // Read before writing again: out hollow, a look at the record, back filled with the answer.
+  @keyframes hubspot-read {
+    0%,
+    41% {
+      transform: translateX(0) scale(0);
+      background: var(--instrument-face-solid);
+    }
+    43% {
+      transform: translateX(0) scale(1);
+      animation-timing-function: var(--instrument-glide);
+    }
+    55% {
+      transform: translateX($across) scale(1);
+      background: var(--instrument-face-solid);
+    }
+    58% {
+      transform: translateX($across) scale(1.4);
+      background: transparent;
+    }
+    61% {
+      transform: translateX($across) scale(1);
+      background: var(--instrument-ink);
+      animation-timing-function: var(--instrument-glide);
+    }
+    71% {
+      transform: translateX(0) scale(1);
+      background: var(--instrument-ink);
+      opacity: 1;
+    }
+    72%,
+    100% {
+      transform: translateX(0) scale(0);
+      background: var(--instrument-ink);
+      opacity: 0;
+    }
+  }
+</style>

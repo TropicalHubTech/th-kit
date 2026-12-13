@@ -1,0 +1,434 @@
+---
+import Container from "../../components/layout/Container.astro";
+import Box from "../../components/ui/Box.astro";
+import Heading from "../../components/ui/Heading.astro";
+import Link from "../../components/ui/Link.astro";
+import Text from "../../components/ui/Text.astro";
+import { ui } from "../../content/index.ts";
+import type { KitData } from "../../data/types.ts";
+import { formatKilobytes, mainSize } from "../../i18n/format.ts";
+import { type Locale, routePath } from "../../i18n/locales.ts";
+import MeasuringEnvironment from "../measures/MeasuringEnvironment.astro";
+import { measured } from "./speed.ts";
+
+interface Props {
+  locale: Locale;
+  data: KitData;
+}
+
+const { locale, data } = Astro.props;
+const { packages, kit } = data;
+const strings = ui[locale].home;
+const copy = strings.speed;
+const number = (value: number, digits = 0) =>
+  new Intl.NumberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
+const compact = (value: number) =>
+  new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }).format(value);
+const value = (slug: string, path: string) => measured(packages, slug, path);
+
+const hub = value("kit-realtime", "results[mode=hub,sockets=2000,events=500].deliveriesPerSecond");
+const naive = value("kit-realtime", "results[mode=naive,sockets=2000,events=500].deliveriesPerSecond");
+const workers = [1, 4, 16].map((count) => ({
+  count,
+  perSecond: value("kit-queue", `queue.rows[workers=${count}].jobsPerSecond`),
+}));
+const [one, four, sixteen] = workers;
+const kitCpu = value("kit-mcp", "mcp.callPublic.serverCpuMicrosPerRequest");
+const minimalCpu = value("kit-mcp", "mcp.floor.serverCpuMicrosPerRequest");
+
+const highlights = [
+  {
+    slug: "kit-realtime",
+    figure: compact(hub),
+    unit: copy.realtime.unit,
+    lead: copy.realtime.lead(number(Math.round(hub / naive)), number(naive)),
+    condition: copy.realtime.condition,
+    bars: [
+      { label: "kit-realtime", value: hub, text: compact(hub), isHeadline: true },
+      { label: copy.realtime.naiveLabel, value: naive, text: compact(naive), isHeadline: false },
+    ],
+  },
+  {
+    slug: "kit-queue",
+    figure: number(sixteen?.perSecond ?? 0),
+    unit: copy.queue.unit,
+    lead: copy.queue.lead(number(one?.perSecond ?? 0), number(four?.perSecond ?? 0)),
+    condition: copy.queue.condition,
+    bars: workers.map((row) => ({
+      label: copy.queue.workers(row.count),
+      value: row.perSecond,
+      text: number(row.perSecond),
+      isHeadline: row.count === 16,
+    })),
+  },
+  {
+    slug: "kit-workflow",
+    figure: number(value("kit-workflow", "workflow.wake.wakeP50Ms"), 1),
+    unit: copy.workflow.unit,
+    lead: copy.workflow.lead(number(value("kit-workflow", "workflow.wake.wakeP99Ms"), 1)),
+    condition: copy.workflow.condition,
+    bars: [],
+  },
+  {
+    slug: "kit-auth",
+    figure: number(value("kit-auth", "auth.postgres.authenticate.p50Micros") / 1000, 2),
+    unit: copy.auth.unit,
+    lead: copy.auth.lead(number(value("kit-auth", "auth.postgres.authenticate.p99Micros") / 1000, 2)),
+    condition: copy.auth.condition,
+    bars: [],
+  },
+  {
+    slug: "kit-mcp",
+    figure: number(value("kit-mcp", "mcp.callPublic.requestsPerSecond")),
+    unit: copy.mcp.unit,
+    lead: copy.mcp.lead(
+      new Intl.NumberFormat(locale, { style: "percent" }).format(kitCpu / minimalCpu - 1),
+    ),
+    condition: copy.mcp.condition,
+    bars: [],
+  },
+  {
+    slug: "kit-ai",
+    figure: number(value("kit-ai", "ai.loop.overheadPerStepMicros"), 2),
+    unit: copy.ai.unit,
+    lead: copy.ai.lead(number(value("kit-ai", "ai.loop.fullAnswerMicros"), 1)),
+    condition: copy.ai.condition,
+    bars: [],
+  },
+];
+
+const sizes = packages.map((pkg) => ({ slug: pkg.slug, bytes: mainSize(pkg.sizes, pkg.name)?.gzipBytes ?? 0 }));
+const total = sizes.reduce((sum, size) => sum + size.bytes, 0);
+---
+
+<Container as="section" id="numbers" class="numbers" aria-labelledby="numbers-title">
+  <Box class="numbers__head">
+    <Heading level={2} id="numbers-title" class="numbers__title">{strings.numbersTitle}</Heading>
+    <Text class="numbers__intro">{strings.numbersIntro}</Text>
+  </Box>
+
+  <Box as="ul" class="numbers__grid">
+    {
+      highlights.map((item) => {
+        const top = Math.max(...item.bars.map((bar) => bar.value), 1);
+        return (
+          <Box as="li" class="numbers__cell">
+            <Link href={`${routePath(locale, { page: "package", slug: item.slug })}#performance`} class="numbers__slug" translate="no">
+              {item.slug}
+            </Link>
+            <Text class="numbers__figure">{item.figure}</Text>
+            <Text class="numbers__unit">{item.unit}</Text>
+            {item.bars.length > 0 && (
+              <Box class="numbers__bars" aria-hidden="true">
+                {item.bars.map((bar) => (
+                  <Box class:list={["numbers__bar", bar.isHeadline && "numbers__bar--headline"]}>
+                    <Text as="span" class="numbers__bar-label" translate="no">
+                      {bar.label}
+                    </Text>
+                    <Box as="span" class="numbers__bar-track">
+                      <Box as="span" class="numbers__bar-fill" style={{ width: `${(bar.value / top) * 100}%` }} />
+                    </Box>
+                    <Text as="span" class="numbers__bar-value">
+                      {bar.text}
+                    </Text>
+                  </Box>
+                ))}
+              </Box>
+            )}
+            <Text class="numbers__lead">{item.lead}</Text>
+            <Text class="numbers__condition">{item.condition}</Text>
+          </Box>
+        );
+      })
+    }
+  </Box>
+
+  <Box class="numbers__footing">
+    <Text class="numbers__caveat">{strings.numbersCaveat}</Text>
+    <MeasuringEnvironment locale={locale} environment={kit.environment} />
+  </Box>
+
+  <Box class="numbers__sizes">
+    <Heading level={3} class="numbers__sizes-title">{strings.sizesTitle}</Heading>
+    <Box class="numbers__sizes-body">
+      <Text class="numbers__statement">{strings.sizesStatement(formatKilobytes(total, locale), packages.length)}</Text>
+      <Text class="numbers__note">{strings.sizesNote}</Text>
+      <Box as="ul" class="numbers__size-list">
+        {
+          sizes.map((size) => (
+            <Box as="li" class="numbers__size">
+              <Text as="span" translate="no">
+                {size.slug}
+              </Text>
+              <Text as="span" class="numbers__size-value">
+                {formatKilobytes(size.bytes, locale)}
+              </Text>
+            </Box>
+          ))
+        }
+      </Box>
+    </Box>
+  </Box>
+</Container>
+
+<style lang="scss">
+  .numbers {
+    padding-top: var(--space-32);
+    scroll-margin-top: var(--space-6);
+  }
+
+  // Same columns as the grid below: the intro starts where the third cell's text starts.
+  .numbers__head {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-6) 0;
+    align-items: end;
+    padding-top: var(--space-8);
+    padding-bottom: var(--space-12);
+    border-top: 1px solid var(--rule-ink);
+  }
+
+  .numbers__title {
+    grid-column: 1 / 3;
+    font-family: var(--font-display);
+    font-size: var(--text-section);
+    font-weight: var(--weight-light);
+    letter-spacing: var(--tracking-title);
+    line-height: 1.08;
+  }
+
+  .numbers__intro {
+    padding-left: var(--space-8);
+    color: var(--ink-soft);
+    font-size: var(--text-sm);
+  }
+
+  .numbers__grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-top: 1px solid var(--rule);
+  }
+
+  .numbers__cell {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-6) var(--space-8) var(--space-8) 0;
+    border-bottom: 1px solid var(--rule);
+
+    &:not(:nth-child(3n + 1)) {
+      padding-left: var(--space-8);
+      border-left: 1px solid var(--rule);
+    }
+  }
+
+  .numbers__slug {
+    align-self: flex-start;
+    color: var(--ink-brand);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    text-decoration: underline;
+    text-decoration-color: transparent;
+    text-underline-offset: 4px;
+    transition: text-decoration-color var(--duration-quick) var(--ease-out);
+
+    &:hover {
+      text-decoration-color: currentColor;
+    }
+  }
+
+  .numbers__figure {
+    margin-top: var(--space-4);
+    font-family: var(--font-display);
+    font-size: clamp(2.75rem, 1.8rem + 2.6vw, 4.5rem);
+    font-weight: var(--weight-thin);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: var(--tracking-display);
+    line-height: 1;
+  }
+
+  .numbers__unit {
+    max-width: 28ch;
+    font-family: var(--font-display);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.4;
+  }
+
+  .numbers__bars {
+    display: grid;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+  }
+
+  .numbers__bar {
+    display: grid;
+    grid-template-columns: 7.5rem minmax(0, 1fr) auto;
+    gap: var(--space-3);
+    align-items: center;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--ink-soft);
+  }
+
+  .numbers__bar-track {
+    display: block;
+    height: 1px;
+    background: var(--rule);
+  }
+
+  .numbers__bar-fill {
+    display: block;
+    height: 3px;
+    margin-top: -1px;
+    border-radius: var(--radius-full);
+    background: var(--ink);
+  }
+
+  // The bar behind the big figure is the one pink line of its chart.
+  .numbers__bar--headline .numbers__bar-fill {
+    background: var(--accent);
+  }
+
+  .numbers__bar-value {
+    min-width: 3.5rem;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .numbers__lead {
+    max-width: 34ch;
+    color: var(--ink-soft);
+    font-size: var(--text-sm);
+  }
+
+  .numbers__condition {
+    margin-top: auto;
+    padding-top: var(--space-3);
+    border-top: 1px dashed var(--rule);
+    color: var(--ink-quiet);
+    font-size: var(--text-xs);
+  }
+
+  .numbers__footing {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+    gap: var(--space-12);
+    margin-top: var(--space-12);
+
+    :global(.environment__title) {
+      font-size: var(--text-sm);
+      font-weight: var(--font-weight-semibold);
+    }
+  }
+
+  .numbers__caveat {
+    max-width: 40ch;
+    color: var(--ink-soft);
+    font-size: var(--text-sm);
+  }
+
+  .numbers__sizes {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+    gap: var(--space-12);
+    margin-top: var(--space-20);
+    padding-top: var(--space-6);
+    border-top: 1px solid var(--rule);
+  }
+
+  .numbers__sizes-title {
+    font-family: var(--font-display);
+    font-size: var(--text-base);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .numbers__statement {
+    font-family: var(--font-display);
+    font-size: clamp(1.5rem, 1.1rem + 1.2vw, 2.25rem);
+    font-weight: var(--weight-light);
+    letter-spacing: var(--tracking-title);
+    line-height: 1.2;
+  }
+
+  .numbers__note {
+    margin-top: var(--space-3);
+    color: var(--ink-soft);
+    font-size: var(--text-sm);
+  }
+
+  .numbers__size-list {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0 var(--space-8);
+    margin-top: var(--space-8);
+  }
+
+  .numbers__size {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding-block: var(--space-2);
+    border-bottom: 1px solid var(--rule);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+  }
+
+  .numbers__size-value {
+    color: var(--ink-soft);
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (max-width: 1000px) {
+    .numbers__grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .numbers__title {
+      grid-column: 1 / -1;
+    }
+
+    .numbers__intro {
+      grid-column: 1 / -1;
+      max-width: 52ch;
+      padding-left: 0;
+    }
+
+    .numbers__cell:not(:nth-child(3n + 1)),
+    .numbers__cell:nth-child(2n) {
+      padding-left: var(--space-8);
+      border-left: 1px solid var(--rule);
+    }
+
+    .numbers__cell:nth-child(2n + 1) {
+      padding-left: 0;
+      border-left: 0;
+    }
+
+    .numbers__footing,
+    .numbers__sizes,
+    .numbers__head {
+      grid-template-columns: 1fr;
+      gap: var(--space-6);
+    }
+
+    .numbers__size-list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 600px) {
+    .numbers__grid {
+      grid-template-columns: 1fr;
+    }
+
+    .numbers__cell:nth-child(n) {
+      padding-inline: 0;
+      border-left: 0;
+    }
+
+    .numbers__size-list {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

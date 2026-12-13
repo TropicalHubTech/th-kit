@@ -43,6 +43,20 @@ dd {
   margin: 0;
 }
 
+// Headings balance their lines; paragraphs avoid a lone last word.
+h1,
+h2,
+h3,
+h4 {
+  text-wrap: balance;
+}
+
+p,
+li,
+dd {
+  text-wrap: pretty;
+}
+
 ul[class],
 ol[class] {
   margin: 0;
@@ -70,18 +84,14 @@ a {
 }
 
 ::selection {
-  background: var(--sap);
-  color: var(--color-text-on-dark);
+  background: var(--accent-tint);
+  color: var(--ink);
 }
 
 :focus-visible {
-  outline: var(--focus-width) solid var(--focus-on-light);
+  outline: var(--focus-width) solid var(--focus);
   outline-offset: 3px;
   border-radius: var(--radius-sm);
-}
-
-[data-ground="dark"] :focus-visible {
-  outline-color: var(--focus-on-dark);
 }
 
 /* Interactive pieces that only exist with JavaScript stay out of the page without it. */

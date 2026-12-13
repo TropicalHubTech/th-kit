@@ -1,0 +1,175 @@
+---
+import Container from "../../components/layout/Container.astro";
+import Box from "../../components/ui/Box.astro";
+import Heading from "../../components/ui/Heading.astro";
+import Text from "../../components/ui/Text.astro";
+import { ui } from "../../content/index.ts";
+import type { KitFacts } from "../../data/types.ts";
+import type { Locale } from "../../i18n/locales.ts";
+
+interface Props {
+  locale: Locale;
+  kit: KitFacts;
+}
+
+const { locale, kit } = Astro.props;
+const strings = ui[locale].home;
+const { plain, technical, principles } = kit.content[locale];
+const ordinal = (index: number) => String(index + 1).padStart(2, "0");
+// The first sentence of the plain summary is the lead; the rest follows in body size.
+const [lead = "", ...rest] = plain.summary.split(/(?<=\.)\s+/);
+---
+
+<Container as="section" class="about" aria-labelledby="about-title">
+  <Heading level={2} id="about-title" class="about__title">{strings.aboutTitle}</Heading>
+  <Box class="about__voices">
+    <Box class="about__voice">
+      <Text class="about__label">{strings.plainVoice}</Text>
+      <Text class="about__plain">{lead}</Text>
+      <Text class="about__plain-rest">{rest.join(" ")}</Text>
+    </Box>
+    <Box class="about__voice">
+      <Text class="about__label">{strings.technicalVoice}</Text>
+      <Text class="about__technical">{technical.summary}</Text>
+    </Box>
+  </Box>
+
+  <Heading level={3} class="about__subtitle">{strings.principlesTitle}</Heading>
+  <Box as="ol" class="about__principles">
+    {
+      principles.map((principle, index) => (
+        <Box as="li" class="about__principle">
+          <Text as="span" class="about__number">
+            {ordinal(index)}
+          </Text>
+          <Heading level={4} class="about__name">
+            {principle.title}
+          </Heading>
+          <Text class="about__description">{principle.description}</Text>
+        </Box>
+      ))
+    }
+  </Box>
+</Container>
+
+<style lang="scss">
+  .about {
+    padding-top: var(--space-32);
+  }
+
+  .about__title {
+    padding-top: var(--space-8);
+    border-top: 1px solid var(--rule-ink);
+    font-family: var(--font-display);
+    font-size: var(--text-section);
+    font-weight: var(--weight-light);
+    letter-spacing: var(--tracking-title);
+    line-height: 1.08;
+  }
+
+  .about__voices {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: var(--space-16);
+    margin-top: var(--space-12);
+  }
+
+  .about__voice {
+    display: grid;
+    gap: var(--space-4);
+    align-content: start;
+  }
+
+  .about__label {
+    color: var(--ink-brand);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  // Plain first and larger; the technical layer second, smaller and quieter.
+  .about__plain {
+    max-width: 30ch;
+    font-family: var(--font-display);
+    font-size: clamp(1.25rem, 1rem + 0.8vw, 1.625rem);
+    font-weight: var(--weight-light);
+    line-height: 1.45;
+    letter-spacing: -0.01em;
+  }
+
+  .about__plain-rest {
+    max-width: 56ch;
+    color: var(--ink-soft);
+  }
+
+  .about__technical {
+    max-width: 48ch;
+    color: var(--ink-soft);
+    font-size: var(--text-sm);
+    line-height: var(--leading-relaxed);
+  }
+
+  .about__subtitle {
+    margin-top: var(--space-24);
+    margin-bottom: var(--space-6);
+    font-family: var(--font-display);
+    font-size: var(--text-base);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .about__principles {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-top: 1px solid var(--rule);
+  }
+
+  .about__principle {
+    display: grid;
+    grid-template-rows: auto auto 1fr;
+    gap: var(--space-3);
+    padding: var(--space-6) var(--space-8) var(--space-8) 0;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .about__number {
+    color: var(--ink-quiet);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+  }
+
+  .about__name {
+    font-family: var(--font-display);
+    font-size: var(--text-lg);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+  }
+
+  .about__description {
+    max-width: 36ch;
+    color: var(--ink-soft);
+    font-size: var(--text-sm);
+  }
+
+  @media (max-width: 900px) {
+    .about__voices {
+      grid-template-columns: 1fr;
+      gap: var(--space-10);
+    }
+
+    .about__principles {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 560px) {
+    .about__principles {
+      grid-template-columns: 1fr;
+    }
+
+    .about__principle {
+      padding-right: 0;
+    }
+  }
+</style>

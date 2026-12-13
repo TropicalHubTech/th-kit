@@ -1,0 +1,364 @@
+---
+// kit-mcp, a walled room with one door. Inside, on an arc around the centre, sit the tools of your system.
+// Assistants from outside come to the door and walk in. One comes without a key: the moment it is inside, the two
+// tools that need a login are simply not there for it, no lock, no outline, as if they did not exist. It uses a
+// public tool and leaves, and the hidden tools are back. One comes carrying a key, in pink: identified at the door,
+// it sees every tool and uses one that needs a login. Same door, same tools, each visitor reaches only what it may.
+// Still frame: both visitors inside, the one without a key on a public tool, the one with the key on a login tool.
+import Box from "../../components/ui/Box.astro";
+import Icon from "../../components/ui/Icon.astro";
+import Vector from "../../components/ui/Vector.astro";
+import VectorCircle from "../../components/ui/VectorCircle.astro";
+import VectorPath from "../../components/ui/VectorPath.astro";
+
+// The wall is a circle of radius 30 with the door at nine o'clock, 9 degrees either side (SVG units, centre 0 0).
+const wallRadius = 30;
+const doorHalfAngle = 9;
+const pointAt = (radius: number, degrees: number) => {
+  const radians = (degrees * Math.PI) / 180;
+  return `${(radius * Math.cos(radians)).toFixed(2)} ${(radius * Math.sin(radians)).toFixed(2)}`;
+};
+const wall = `M ${pointAt(wallRadius, 180 + doorHalfAngle)} A ${wallRadius} ${wallRadius} 0 1 1 ${pointAt(wallRadius, 180 - doorHalfAngle)}`;
+const posts = [180 + doorHalfAngle, 180 - doorHalfAngle].map(
+  (degrees) => `M ${pointAt(wallRadius - 3, degrees)} L ${pointAt(wallRadius + 3, degrees)}`,
+);
+// Hour ticks, except at nine o'clock where the visitors stand at the door.
+const ticks = Array.from({ length: 12 }, (_, index) => index).filter((hour) => hour !== 9);
+
+// Tools on an arc of radius 20 around the centre, by clock angle, in face units (0 to 100). The outer two need a login.
+const toolSize = 6;
+const toolAt = (clockDegrees: number) => {
+  const radians = (clockDegrees * Math.PI) / 180;
+  return { x: 50 + 20 * Math.sin(radians), y: 50 - 20 * Math.cos(radians) };
+};
+const tools = [
+  { ...toolAt(45), isPrivate: true, usedBy: "keyed" },
+  { ...toolAt(75), isPrivate: false, usedBy: "" },
+  { ...toolAt(105), isPrivate: false, usedBy: "anonymous" },
+  { ...toolAt(135), isPrivate: true, usedBy: "" },
+];
+// Where each visitor stands inside, and the line from it to the tool it uses: from its edge to the tool's edge.
+const spots = { anonymous: { x: 46, y: 56 }, keyed: { x: 46, y: 44 } };
+const lines = (["anonymous", "keyed"] as const).map((visitor) => {
+  const from = spots[visitor];
+  const to = tools.find((tool) => tool.usedBy === visitor)!;
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const distance = Math.hypot(dx, dy);
+  const toolEdge = toolSize / 2 / Math.max(Math.abs(dx), Math.abs(dy)) * distance;
+  const start = 2.2;
+  return {
+    visitor,
+    style: {
+      "--x": from.x,
+      "--y": from.y,
+      "--angle": `${((Math.atan2(dy, dx) * 180) / Math.PI).toFixed(2)}deg`,
+      "--start": start,
+      "--length": (distance - toolEdge - start).toFixed(2),
+    },
+  };
+});
+---
+
+<Vector viewBox="-50 -50 100 100" class="instrument__face">
+  <VectorCircle cx={0} cy={0} r={48} class="instrument__rim" />
+  {ticks.map((tick) => <VectorPath d="M 0 -46.5 L 0 -43.5" transform={`rotate(${tick * 30})`} class="instrument__tick" />)}
+  <VectorPath d={wall} class="room__wall" />
+  {posts.map((post) => <VectorPath d={post} class="instrument__ink" />)}
+</Vector>
+{lines.map((line) => <Box as="span" class:list={["room__line", `room__line--${line.visitor}`]} style={line.style} />)}
+{
+  tools.map((tool) => (
+    <Box
+      as="span"
+      class:list={["room__tool", { "room__tool--private": tool.isPrivate, [`room__tool--used-${tool.usedBy}`]: tool.usedBy }]}
+      style={{ "--x": tool.x.toFixed(2), "--y": tool.y.toFixed(2) }}
+    />
+  ))
+}
+<Box as="span" class="room__visitor room__visitor--anonymous" />
+<Box as="span" class="room__visitor room__visitor--keyed" />
+<Box as="span" class="room__key">
+  <Icon name="key" size="fluid" />
+</Box>
+
+<style lang="scss">
+  .room__wall {
+    stroke: var(--instrument-tick);
+  }
+
+  .room__tool {
+    position: absolute;
+    top: calc(var(--y) * 1cqw);
+    left: calc(var(--x) * 1cqw);
+    width: 6cqw;
+    height: 6cqw;
+    margin: -3cqw 0 0 -3cqw;
+    border-radius: 1.4cqw;
+    background: var(--instrument-face-solid);
+    box-shadow: inset 0 0 0 1px var(--instrument-ink);
+  }
+
+  .room__tool--private:not(.room__tool--used-keyed),
+  .room__tool:not(.room__tool--private):not(.room__tool--used-anonymous) {
+    box-shadow: inset 0 0 0 1px var(--instrument-tick);
+  }
+
+  // A call from a visitor to a tool, drawn from the visitor outwards.
+  .room__line {
+    position: absolute;
+    top: calc(var(--y) * 1cqw);
+    left: calc(var(--x) * 1cqw);
+    width: calc(var(--length) * 1cqw);
+    height: 1px;
+    margin-top: -0.5px;
+    background: var(--instrument-ink);
+    transform: rotate(var(--angle)) translateX(calc(var(--start) * 1cqw));
+    transform-origin: 0 50%;
+  }
+
+  .room__visitor {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 3.4cqw;
+    height: 3.4cqw;
+    margin: -1.7cqw 0 0 -1.7cqw;
+    border-radius: 0.95cqw;
+    background: var(--instrument-ink);
+  }
+
+  .room__visitor--anonymous {
+    transform: translate(46cqw, 56cqw);
+  }
+
+  .room__visitor--keyed {
+    transform: translate(46cqw, 44cqw);
+  }
+
+  // The key travels just behind its visitor.
+  .room__key {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: grid;
+    place-items: center;
+    width: 5cqw;
+    height: 5cqw;
+    margin: -2.5cqw 0 0 -2.5cqw;
+    color: var(--instrument-accent);
+    font-size: 5cqw;
+    transform: translate(41cqw, 44cqw);
+  }
+
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .room__visitor--anonymous {
+      animation: room-anonymous var(--instrument-cycle) var(--instrument-glide) infinite;
+    }
+
+    .room__visitor--keyed {
+      animation: room-keyed var(--instrument-cycle) var(--instrument-glide) infinite;
+    }
+
+    .room__key {
+      animation: room-key var(--instrument-cycle) var(--instrument-glide) infinite;
+    }
+
+    .room__tool--private {
+      animation: room-hide var(--instrument-cycle) ease-in-out infinite;
+    }
+
+    .room__tool--used-anonymous {
+      animation: room-use-anonymous var(--instrument-cycle) ease-in-out infinite;
+    }
+
+    .room__tool--used-keyed {
+      animation:
+        room-hide var(--instrument-cycle) ease-in-out infinite,
+        room-use-keyed var(--instrument-cycle) ease-in-out infinite;
+    }
+
+    .room__line--anonymous {
+      animation: room-line-anonymous var(--instrument-cycle) var(--instrument-glide) infinite;
+    }
+
+    .room__line--keyed {
+      animation: room-line-keyed var(--instrument-cycle) var(--instrument-glide) infinite;
+    }
+  }
+
+  // Without a key: to the door, in, a public tool, out.
+  @keyframes room-anonymous {
+    0% {
+      transform: translate(8cqw, 50cqw);
+      opacity: 0;
+    }
+    3%,
+    6% {
+      transform: translate(12cqw, 50cqw);
+      opacity: 1;
+      animation-timing-function: ease-in;
+    }
+    9.5% {
+      transform: translate(24cqw, 50cqw);
+      animation-timing-function: ease-out;
+    }
+    13%,
+    29% {
+      transform: translate(46cqw, 56cqw);
+      animation-timing-function: ease-in;
+    }
+    32.5% {
+      transform: translate(24cqw, 50cqw);
+      animation-timing-function: ease-out;
+    }
+    36% {
+      transform: translate(12cqw, 50cqw);
+      opacity: 1;
+    }
+    39%,
+    100% {
+      transform: translate(8cqw, 50cqw);
+      opacity: 0;
+    }
+  }
+
+  // With a key: the same door, every tool, one that needs a login.
+  @keyframes room-keyed {
+    0%,
+    44% {
+      transform: translate(8cqw, 50cqw);
+      opacity: 0;
+    }
+    47%,
+    50% {
+      transform: translate(12cqw, 50cqw);
+      opacity: 1;
+      animation-timing-function: ease-in;
+    }
+    53.5% {
+      transform: translate(24cqw, 50cqw);
+      animation-timing-function: ease-out;
+    }
+    57%,
+    73% {
+      transform: translate(46cqw, 44cqw);
+      animation-timing-function: ease-in;
+    }
+    76.5% {
+      transform: translate(24cqw, 50cqw);
+      animation-timing-function: ease-out;
+    }
+    80% {
+      transform: translate(12cqw, 50cqw);
+      opacity: 1;
+    }
+    83%,
+    100% {
+      transform: translate(8cqw, 50cqw);
+      opacity: 0;
+    }
+  }
+
+  @keyframes room-key {
+    0%,
+    44% {
+      transform: translate(3cqw, 50cqw);
+      opacity: 0;
+    }
+    47%,
+    50% {
+      transform: translate(7cqw, 50cqw);
+      opacity: 1;
+      animation-timing-function: ease-in;
+    }
+    53.5% {
+      transform: translate(19cqw, 50cqw);
+      animation-timing-function: ease-out;
+    }
+    57%,
+    73% {
+      transform: translate(41cqw, 44cqw);
+      animation-timing-function: ease-in;
+    }
+    76.5% {
+      transform: translate(19cqw, 50cqw);
+      animation-timing-function: ease-out;
+    }
+    80% {
+      transform: translate(7cqw, 50cqw);
+      opacity: 1;
+    }
+    83%,
+    100% {
+      transform: translate(3cqw, 50cqw);
+      opacity: 0;
+    }
+  }
+
+  // For the visitor without a key the login tools are not there at all, then come back once it has left.
+  @keyframes room-hide {
+    0%,
+    8%,
+    39%,
+    100% {
+      opacity: 1;
+    }
+    11%,
+    36% {
+      opacity: 0;
+    }
+  }
+
+  @keyframes room-line-anonymous {
+    0%,
+    14%,
+    29%,
+    100% {
+      transform: rotate(var(--angle)) translateX(calc(var(--start) * 1cqw)) scaleX(0);
+    }
+    17%,
+    26% {
+      transform: rotate(var(--angle)) translateX(calc(var(--start) * 1cqw)) scaleX(1);
+    }
+  }
+
+  @keyframes room-line-keyed {
+    0%,
+    58%,
+    73%,
+    100% {
+      transform: rotate(var(--angle)) translateX(calc(var(--start) * 1cqw)) scaleX(0);
+    }
+    61%,
+    70% {
+      transform: rotate(var(--angle)) translateX(calc(var(--start) * 1cqw)) scaleX(1);
+    }
+  }
+
+  @keyframes room-use-anonymous {
+    0%,
+    16%,
+    28%,
+    100% {
+      box-shadow: inset 0 0 0 1px var(--instrument-tick);
+    }
+    18%,
+    26% {
+      box-shadow: inset 0 0 0 1px var(--instrument-ink);
+    }
+  }
+
+  @keyframes room-use-keyed {
+    0%,
+    60%,
+    72%,
+    100% {
+      box-shadow: inset 0 0 0 1px var(--instrument-tick);
+    }
+    62%,
+    70% {
+      box-shadow: inset 0 0 0 1px var(--instrument-ink);
+    }
+  }
+</style>

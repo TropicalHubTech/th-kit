@@ -23,7 +23,7 @@ Stop a running dev server with `bunx --bun astro dev stop` inside `apps/site`.
 - `src/content/pt-br` and `src/content/en`: every visible sentence, one file per language.
 - `src/components/ui`: the only place with raw HTML tags; small generic building blocks.
 - `src/components/layout`: header, footer, page shell.
-- `src/features/<name>`: the pieces of one feature (the kit map, the home sections, the package page, the size meters).
+- `src/features/<name>`: the pieces of one feature (the instruments that act out each package, the home sections, the package page, the measures).
 - `src/pages`: pages only compose features.
 - `src/styles/brand`: the Tropical Hub design tokens, copied from the design system; `src/styles/site-tokens.css` maps them to the site's roles.
 

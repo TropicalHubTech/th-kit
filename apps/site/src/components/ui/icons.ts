@@ -8,16 +8,21 @@ import {
   BookOpen01Icon,
   CancelCircleIcon,
   Copy01Icon,
-  DashboardSpeed01Icon,
   GithubIcon,
   HistoryIcon,
   PackageIcon,
   Robot01Icon,
-  TerminalIcon,
   TestTubeIcon,
   Tick02Icon,
   TranslateIcon,
   WeightScaleIcon,
+  ContactBookIcon,
+  FileEditIcon,
+  Key01Icon,
+  SentIcon,
+  ServerIcon,
+  UserIcon,
+  Wrench01Icon,
 } from "@hugeicons/core-free-icons";
 
 export const icons = {
@@ -29,16 +34,22 @@ export const icons = {
   readme: BookOpen01Icon,
   avoid: CancelCircleIcon,
   copy: Copy01Icon,
-  speed: DashboardSpeed01Icon,
   github: GithubIcon,
   history: HistoryIcon,
   npm: PackageIcon,
   agent: Robot01Icon,
-  terminal: TerminalIcon,
   conformance: TestTubeIcon,
   done: Tick02Icon,
   language: TranslateIcon,
   size: WeightScaleIcon,
+  // Glyphs inside the instruments, named by what they stand for.
+  contacts: ContactBookIcon,
+  draft: FileEditIcon,
+  key: Key01Icon,
+  person: UserIcon,
+  send: SentIcon,
+  server: ServerIcon,
+  tool: Wrench01Icon,
 } as const;
 
 export type IconName = keyof typeof icons;

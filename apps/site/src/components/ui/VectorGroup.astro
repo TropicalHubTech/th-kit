@@ -1,0 +1,8 @@
+---
+/** A group of shapes inside a Vector, moved or styled together. */
+type Props = astroHTML.JSX.SVGAttributes;
+
+const attributes = Astro.props;
+---
+
+<g {...attributes}><slot /></g>

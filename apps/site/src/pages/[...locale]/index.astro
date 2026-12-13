@@ -3,9 +3,9 @@ import SiteShell from "../../components/layout/SiteShell.astro";
 import { ui } from "../../content/index.ts";
 import { loadKit } from "../../data/load-kit.ts";
 import AgentsPanel from "../../features/home/AgentsPanel.astro";
-import BuiltWith from "../../features/home/BuiltWith.astro";
 import HomeHero from "../../features/home/HomeHero.astro";
-import MeasuredSizes from "../../features/home/MeasuredSizes.astro";
+import KitAbout from "../../features/home/KitAbout.astro";
+import KitNumbers from "../../features/home/KitNumbers.astro";
 import PackageIndex from "../../features/home/PackageIndex.astro";
 import { type Locale, localeParam, locales } from "../../i18n/locales.ts";
 
@@ -30,9 +30,9 @@ const { plain } = data.kit.content[locale];
   title={`${strings.siteTitle}: ${strings.homeTitle}`}
   description={plain.tagline}
 >
-  <HomeHero locale={locale} data={data} />
+  <HomeHero locale={locale} kit={data.kit} />
   <PackageIndex locale={locale} packages={data.packages} />
-  <BuiltWith locale={locale} kit={data.kit} />
+  <KitAbout locale={locale} kit={data.kit} />
+  <KitNumbers locale={locale} data={data} />
   <AgentsPanel locale={locale} kit={data.kit} />
-  <MeasuredSizes locale={locale} data={data} />
 </SiteShell>

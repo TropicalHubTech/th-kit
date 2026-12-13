@@ -75,14 +75,11 @@ const items = [
     gap: var(--space-1);
     height: 100%;
     padding: var(--space-6);
-    border-radius: var(--radius-2xl) var(--radius-sm) var(--radius-2xl) var(--radius-2xl);
-    transition:
-      background-color var(--duration-base) var(--ease-out),
-      box-shadow var(--duration-base) var(--ease-out);
+    border-radius: var(--radius-md);
+    transition: background-color var(--duration-base) var(--ease-out);
 
     &:hover {
-      background: var(--ground-surface);
-      box-shadow: var(--shadow-sm);
+      background: color-mix(in srgb, var(--ground-raised) 60%, transparent);
     }
   }
 

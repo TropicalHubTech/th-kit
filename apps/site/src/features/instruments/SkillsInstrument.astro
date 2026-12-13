@@ -1,0 +1,207 @@
+---
+// skills, a copying shelf. On the left, three installed libraries, each a box holding its own manual for the AI.
+// On the right, the project folder, holding a copy of each manual. One library moves to a new version: its manual
+// gains a line. The project's copy no longer matches and is marked in pink, which is what the check reports. One
+// install command copies the new manual out of the library box into the folder; only that one moves, the copies
+// that still match stay put. The folder and the libraries agree again.
+// Still frame: the middle library already on its new version, its manual on the way across, the old copy in pink.
+import Box from "../../components/ui/Box.astro";
+import Vector from "../../components/ui/Vector.astro";
+import VectorPath from "../../components/ui/VectorPath.astro";
+
+const rim = "M 8 2 H 92 A 6 6 0 0 1 98 8 V 92 A 6 6 0 0 1 92 98 H 8 A 6 6 0 0 1 2 92 V 8 A 6 6 0 0 1 8 2 Z";
+const rows = [25.5, 51.5, 77.5];
+const updated = 1;
+// A library box: a lid line near the top, the manual below it.
+const libraryBox = (y: number) =>
+  `M 18 ${y - 9.5} H 28 A 1.5 1.5 0 0 1 29.5 ${y - 8} V ${y + 8} A 1.5 1.5 0 0 1 28 ${y + 9.5} H 18 A 1.5 1.5 0 0 1 16.5 ${y + 8} V ${y - 8} A 1.5 1.5 0 0 1 18 ${y - 9.5} Z M 16.5 ${y - 6.5} H 29.5`;
+// The project folder: a tab on its upper left and a flap line level with the lids of the library boxes.
+const folderTop = rows[0]! - 9.5;
+const folderBottom = rows[rows.length - 1]! + 9.5;
+const folder = `M 63.5 ${folderBottom - 1.5} V ${folderTop - 2} A 1.5 1.5 0 0 1 65 ${folderTop - 3.5} H 71.5 L 74 ${folderTop} H 82 A 1.5 1.5 0 0 1 83.5 ${folderTop + 1.5} V ${folderBottom - 1.5} A 1.5 1.5 0 0 1 82 ${folderBottom} H 65 A 1.5 1.5 0 0 1 63.5 ${folderBottom - 1.5} Z M 63.5 ${folderTop + 3} H 83.5`;
+---
+
+<Vector viewBox="0 0 100 100" class="instrument__face">
+  <VectorPath d={rim} class="instrument__rim" />
+  {rows.map((y) => <VectorPath d={libraryBox(y)} class="shelf__box" />)}
+  <VectorPath d={folder} class="shelf__folder" />
+  {rows.map((y) => <VectorPath d={`M 32 ${y + 1.5} L 61 ${y + 1.5}`} class="shelf__path" />)}
+</Vector>
+{
+  rows.map((y, row) => (
+    <>
+      <Box as="span" class="shelf__card" style={{ "--x": 23, "--y": y + 1.5 }}>
+        <Box as="span" class="shelf__line" />
+        <Box as="span" class="shelf__line" />
+        <Box as="span" class="shelf__line" />
+        {row === updated && <Box as="span" class="shelf__line shelf__line--new" />}
+      </Box>
+      <Box
+        as="span"
+        class:list={["shelf__card", { "shelf__card--stale": row === updated }]}
+        style={{ "--x": 73.5, "--y": y + 1.5 }}
+      >
+        <Box as="span" class="shelf__line" />
+        <Box as="span" class="shelf__line" />
+        <Box as="span" class="shelf__line" />
+      </Box>
+    </>
+  ))
+}
+<Box as="span" class="shelf__card shelf__card--copy" style={{ "--x": 23, "--y": rows[updated]! + 1.5 }}>
+  <Box as="span" class="shelf__line" />
+  <Box as="span" class="shelf__line" />
+  <Box as="span" class="shelf__line" />
+  <Box as="span" class="shelf__line" />
+</Box>
+
+<style lang="scss">
+  .shelf__box,
+  .shelf__folder {
+    stroke: var(--instrument-tick);
+  }
+
+  .shelf__path {
+    stroke: var(--instrument-tick);
+    stroke-dasharray: 0.5 1.6;
+  }
+
+  // A manual: a small page with its lines, placed by its centre in face units.
+  .shelf__card {
+    position: absolute;
+    top: calc(var(--y) * 1cqw);
+    left: calc(var(--x) * 1cqw);
+    display: flex;
+    flex-direction: column;
+    gap: 2.1cqw;
+    width: 9cqw;
+    height: 12cqw;
+    margin: -6cqw 0 0 -4.5cqw;
+    padding: 2.4cqw 2cqw 0;
+    border-radius: 1.2cqw;
+    background: var(--instrument-face-solid);
+    box-shadow: inset 0 0 0 1px var(--instrument-tick);
+  }
+
+  .shelf__line {
+    display: block;
+    flex: none;
+    width: 100%;
+    height: 1px;
+    background: var(--instrument-ink);
+    transform-origin: 0 50%;
+
+    &:nth-child(2) {
+      width: 62%;
+    }
+
+    &:nth-child(3) {
+      width: 84%;
+    }
+
+    &:nth-child(4) {
+      width: 48%;
+    }
+  }
+
+  // The copy in the folder no longer matches its library: the check marks it.
+  .shelf__card--stale {
+    box-shadow: inset 0 0 0 1.5px var(--instrument-accent);
+  }
+
+  .shelf__card--copy {
+    box-shadow: inset 0 0 0 1px var(--instrument-ink);
+    transform: translateX(27cqw);
+  }
+
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .shelf__line--new {
+      animation: shelf-new-line var(--instrument-cycle) var(--instrument-glide) infinite;
+    }
+
+    .shelf__card--stale {
+      animation: shelf-stale var(--instrument-cycle) ease-in-out infinite;
+    }
+
+    .shelf__card--copy {
+      animation: shelf-copy var(--instrument-cycle) var(--instrument-glide) infinite;
+    }
+  }
+
+  // The library moves to a new version: its manual gains a line. It loses it again only to start over.
+  @keyframes shelf-new-line {
+    0%,
+    6% {
+      transform: scaleX(0);
+      opacity: 1;
+    }
+    16%,
+    86% {
+      transform: scaleX(1);
+      opacity: 1;
+    }
+    93%,
+    100% {
+      transform: scaleX(1);
+      opacity: 0;
+    }
+  }
+
+  // Matching, then marked as out of date, then covered by the new copy; back as it was for the next turn.
+  @keyframes shelf-stale {
+    0%,
+    20% {
+      box-shadow: inset 0 0 0 1px var(--instrument-tick);
+      opacity: 1;
+    }
+    24%,
+    54% {
+      box-shadow: inset 0 0 0 1.5px var(--instrument-accent);
+      opacity: 1;
+    }
+    57%,
+    86% {
+      box-shadow: inset 0 0 0 1.5px var(--instrument-accent);
+      opacity: 0;
+    }
+    87% {
+      box-shadow: inset 0 0 0 1px var(--instrument-tick);
+      opacity: 0;
+    }
+    93%,
+    100% {
+      box-shadow: inset 0 0 0 1px var(--instrument-tick);
+      opacity: 1;
+    }
+  }
+
+  // One command: a copy of the new manual leaves the library box and lands in the folder.
+  @keyframes shelf-copy {
+    0%,
+    35% {
+      transform: translateX(0);
+      opacity: 0;
+    }
+    36% {
+      transform: translateX(0);
+      opacity: 1;
+    }
+    56% {
+      transform: translateX(50.5cqw);
+      box-shadow: inset 0 0 0 1px var(--instrument-ink);
+      opacity: 1;
+    }
+    62%,
+    86% {
+      transform: translateX(50.5cqw);
+      box-shadow: inset 0 0 0 1px var(--instrument-tick);
+      opacity: 1;
+    }
+    93%,
+    100% {
+      transform: translateX(50.5cqw);
+      box-shadow: inset 0 0 0 1px var(--instrument-tick);
+      opacity: 0;
+    }
+  }
+</style>

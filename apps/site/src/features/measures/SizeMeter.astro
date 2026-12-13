@@ -7,18 +7,17 @@ interface Props {
   budgetBytes: number;
   /** The largest budget in the group, so tracks compare with one another. */
   scaleBytes: number;
-  tone?: "light" | "dark";
   class?: string;
 }
 
-const { gzipBytes, budgetBytes, scaleBytes, tone = "light", class: className } = Astro.props;
+const { gzipBytes, budgetBytes, scaleBytes, class: className } = Astro.props;
 const track = Math.min(1, budgetBytes / scaleBytes);
 const fill = Math.min(1, gzipBytes / budgetBytes);
 ---
 
 <Box
   as="span"
-  class:list={["meter", `meter--${tone}`, className]}
+  class:list={["meter", className]}
   style={{ "--track": track.toFixed(4), "--fill": fill.toFixed(4) }}
   aria-hidden="true"
 >
@@ -37,20 +36,20 @@ const fill = Math.min(1, gzipBytes / budgetBytes);
     position: relative;
     display: block;
     width: calc(var(--track) * 100%);
-    height: 10px;
+    height: 3px;
     border-radius: var(--radius-full) 0 0 var(--radius-full);
-    background: var(--rule-strong);
+    background: var(--rule);
 
     // The budget: a pink post at the end of the track.
     &::after {
       content: "";
       position: absolute;
-      top: -5px;
-      right: -1px;
-      width: 2px;
-      height: 20px;
+      top: -6px;
+      right: -0.5px;
+      width: 1px;
+      height: 15px;
       border-radius: 1px;
-      background: var(--sap);
+      background: var(--accent);
     }
   }
 
@@ -58,38 +57,10 @@ const fill = Math.min(1, gzipBytes / budgetBytes);
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    background: var(--ink-green);
+    background: var(--ink);
     transform: scaleX(var(--fill));
     transform-origin: left center;
   }
 
-  .meter--dark {
-    .meter__track {
-      background: var(--rule-on-canopy);
-    }
 
-    .meter__fill {
-      background: var(--ink-on-canopy-soft);
-    }
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    @supports (animation-timeline: view()) {
-      .meter__fill {
-        animation: meter-grow linear both;
-        animation-timeline: view();
-        animation-range: entry 10% cover 35%;
-      }
-    }
-  }
-
-  @keyframes meter-grow {
-    from {
-      transform: scaleX(0);
-    }
-
-    to {
-      transform: scaleX(var(--fill));
-    }
-  }
 </style>

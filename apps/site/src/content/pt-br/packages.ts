@@ -43,6 +43,8 @@ export const packages: Record<string, PackageContent> = {
       },
     ],
     avoidWhen: [],
+    instrument:
+      "Antes de cada pergunta o valor é reservado; o gasto sobe em degraus e a pergunta que passaria do teto nem é feita.",
   },
   "kit-auth": {
     plain: {
@@ -92,6 +94,8 @@ export const packages: Record<string, PackageContent> = {
     avoidWhen: [
       "Se você quer que a biblioteca cuide de cadastro, perfis de acesso ou convites. Isso continua no seu sistema.",
     ],
+    instrument:
+      "Os oito números do código precisam se alinhar para abrir; um palpite errado gasta uma das cinco tentativas.",
   },
   "kit-hubspot": {
     plain: {
@@ -135,6 +139,8 @@ export const packages: Record<string, PackageContent> = {
     avoidWhen: [
       "No navegador ou no aplicativo de celular. A chave abre os dados dos seus clientes, então isto só pode rodar no servidor da empresa.",
     ],
+    instrument:
+      "A gravação chega ao HubSpot, mas a confirmação se perde; em vez de gravar de novo, o sistema primeiro confere se o registro entrou.",
   },
   "kit-mail": {
     plain: {
@@ -178,6 +184,8 @@ export const packages: Record<string, PackageContent> = {
       "Com o HubSpot como serviço de envio, se o e-mail precisa de anexo. Ele recusa.",
       "Com o HubSpot, em e-mail de divulgação que precisa do botão de descadastro do próprio leitor de e-mail.",
     ],
+    instrument:
+      "O e-mail é montado no modelo e lacrado; com o serviço fora, espera a vez e sai depois com o mesmo selo.",
   },
   "kit-mcp": {
     plain: {
@@ -220,6 +228,8 @@ export const packages: Record<string, PackageContent> = {
     avoidWhen: [
       "Se o programa que vai se conectar precisa que este lado lembre da conversa anterior, deixe um canal aberto ou mande vários pedidos dentro de uma única mensagem.",
     ],
+    instrument:
+      "Dois assistentes entram pela mesma porta: o sem chave nem vê as ferramentas que pedem login; o com chave usa todas.",
   },
   "kit-queue": {
     plain: {
@@ -269,6 +279,8 @@ export const packages: Record<string, PackageContent> = {
     avoidWhen: [
       "Se o programa que executa as tarefas não roda em Bun, o motor de JavaScript que esta fila usa para falar com o banco de dados.",
     ],
+    instrument:
+      "O ponteiro passa e cada tarefa é feita uma vez. A que falha não é repetida sozinha: fica marcada para alguém olhar.",
   },
   "kit-react": {
     plain: {
@@ -309,6 +321,8 @@ export const packages: Record<string, PackageContent> = {
       },
     ],
     avoidWhen: [],
+    instrument:
+      "Chega um aviso e só a linha que mudou é reescrita na tela; o resto fica parado, sem recarregar a página.",
   },
   "kit-realtime": {
     plain: {
@@ -352,6 +366,8 @@ export const packages: Record<string, PackageContent> = {
     avoidWhen: [
       "Para mandar dado sigiloso ou grande dentro do aviso. O aviso serve para a tela saber o que buscar de novo.",
     ],
+    instrument:
+      "Um aviso sai do centro e chega ao mesmo tempo a todas as telas liberadas. A tela sem permissão não recebe nada.",
   },
   "kit-realtime-client": {
     plain: {
@@ -390,6 +406,8 @@ export const packages: Record<string, PackageContent> = {
       },
     ],
     avoidWhen: [],
+    instrument:
+      "A conexão cai e os avisos esperam do lado do sistema; quando ela volta, o celular recebe o que perdeu, em ordem.",
   },
   "kit-tools": {
     plain: {
@@ -431,13 +449,15 @@ export const packages: Record<string, PackageContent> = {
     avoidWhen: [
       "Se você precisa do JSON Schema completo, o padrão para descrever o formato de dados. O validador cobre só uma parte.",
     ],
+    instrument:
+      "Um pedido completo passa pelas conferências e pela ferramenta e volta respondido; um incompleto é barrado antes da ferramenta e volta recusado.",
   },
   "kit-workflow": {
     plain: {
       name: "Processo com aprovação",
       tagline: "A IA prepara, uma pessoa aprova e só então a ação acontece.",
       summary:
-        "Alguns processos têm várias etapas, e uma delas não pode acontecer sem o aval de alguém, como mandar uma mensagem a um cliente. Você define as etapas em ordem, e a IA não pula nem troca essa ordem. Cada passo fica anotado, então dá para saber o que aconteceu e retomar do ponto certo.",
+        "Alguns processos têm várias etapas, e uma delas não pode acontecer sem o aval de alguém, como mandar uma mensagem a um cliente. Você define as etapas em ordem, e a IA não pula nem troca essa ordem: só um salto que você mesmo declarou deixa uma etapa de fora. Cada passo fica anotado, então dá para saber o que aconteceu e retomar do ponto certo.",
       scenario:
         "A IA escreve o rascunho de um aviso. Uma pessoa lê e aprova, ou pede ajuste, e só com a aprovação o aviso é enviado. Se ninguém responder hoje, o processo espera sem gastar com IA.",
       withoutIt:
@@ -470,6 +490,12 @@ export const packages: Record<string, PackageContent> = {
         technicalNote: "Sinais contados uma vez por chave.",
       },
       {
+        title: "Pular o que não for preciso",
+        description:
+          "Você pode declarar que uma etapa seguinte fica de fora quando o caso não precisa dela, e o salto nunca deixa uma ação sem a aprovação que a protege.",
+        technicalNote: "skip: { to, when }, gravado no log.",
+      },
+      {
         title: "Histórico guardado",
         description:
           "Cada passo fica registrado, e no Postgres o registro não é alterado nem apagado.",
@@ -478,7 +504,10 @@ export const packages: Record<string, PackageContent> = {
     ],
     avoidWhen: [
       "Se vários programas vão mexer no mesmo processo sem o adaptador de fila. Eles não se coordenam.",
+      "Se você não pode parar todos os programas que mexem nos processos para trocar de versão. A troca não pode ser feita aos poucos e, depois que a versão nova grava, não há volta para a anterior.",
     ],
+    instrument:
+      "A IA escreve, uma etapa opcional é pulada, o processo para diante da pessoa e só segue quando ela aprova; tudo fica anotado.",
   },
   skills: {
     plain: {
@@ -522,5 +551,7 @@ export const packages: Record<string, PackageContent> = {
       },
     ],
     avoidWhen: [],
+    instrument:
+      "Uma biblioteca muda de versão, a cópia do manual no projeto fica marcada como velha, e um comando traz a nova.",
   },
 };

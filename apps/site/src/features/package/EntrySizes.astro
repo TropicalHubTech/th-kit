@@ -45,6 +45,11 @@ const scale = Math.max(...pkg.sizes.map((size) => size.budgetBytes));
               </Text>
             )}
           </Box>
+          {!entry.size && (
+            <Text as="span" class="sizes__unmeasured">
+              {strings.package.notMeasured}
+            </Text>
+          )}
           {entry.size && (
             <>
               <SizeMeter gzipBytes={entry.size.gzipBytes} budgetBytes={entry.size.budgetBytes} scaleBytes={scale} />
@@ -99,6 +104,14 @@ const scale = Math.max(...pkg.sizes.map((size) => size.budgetBytes));
     font-size: var(--text-xs);
   }
 
+  // An import with no checked budget says so in the meter's place, so the row never looks unfinished.
+  .sizes__unmeasured {
+    grid-column: 2 / -1;
+    color: var(--ink-quiet);
+    font-size: var(--text-xs);
+    text-align: right;
+  }
+
   .sizes__value {
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
@@ -114,6 +127,11 @@ const scale = Math.max(...pkg.sizes.map((size) => size.budgetBytes));
     .sizes__row :global(.meter) {
       grid-column: 1 / -1;
       grid-row: 2;
+    }
+
+    .sizes__unmeasured {
+      grid-column: 1 / -1;
+      text-align: left;
     }
   }
 </style>

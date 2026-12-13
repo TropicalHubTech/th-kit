@@ -1,0 +1,52 @@
+---
+import Box from "../../components/ui/Box.astro";
+import AiInstrument from "./AiInstrument.astro";
+import AuthInstrument from "./AuthInstrument.astro";
+import HubspotInstrument from "./HubspotInstrument.astro";
+import MailInstrument from "./MailInstrument.astro";
+import McpInstrument from "./McpInstrument.astro";
+import QueueInstrument from "./QueueInstrument.astro";
+import ReactInstrument from "./ReactInstrument.astro";
+import RealtimeClientInstrument from "./RealtimeClientInstrument.astro";
+import RealtimeInstrument from "./RealtimeInstrument.astro";
+import SkillsInstrument from "./SkillsInstrument.astro";
+import ToolsInstrument from "./ToolsInstrument.astro";
+import WorkflowInstrument from "./WorkflowInstrument.astro";
+import "../../styles/instruments.scss";
+
+interface Props {
+  slug: string;
+  class?: string;
+}
+
+/** One instrument per package, acting out its job. Decorative: the caption beside it says the same in words. */
+const instruments: Record<string, (props: Record<string, never>) => unknown> = {
+  "kit-queue": QueueInstrument,
+  "kit-tools": ToolsInstrument,
+  "kit-realtime": RealtimeInstrument,
+  "kit-mail": MailInstrument,
+  "kit-ai": AiInstrument,
+  "kit-mcp": McpInstrument,
+  "kit-realtime-client": RealtimeClientInstrument,
+  "kit-workflow": WorkflowInstrument,
+  "kit-react": ReactInstrument,
+  "kit-auth": AuthInstrument,
+  "kit-hubspot": HubspotInstrument,
+  skills: SkillsInstrument,
+};
+
+const { slug, class: className } = Astro.props;
+const Drawing = instruments[slug];
+if (!Drawing)
+  throw new Error(
+    `The package "${slug}" has no instrument. Draw one in src/features/instruments and register it in Instrument.astro.`,
+  );
+---
+
+<Box class:list={["instrument", className]} data-instrument aria-hidden="true">
+  <Drawing />
+</Box>
+
+<script>
+  import "../../scripts/instruments.ts";
+</script>

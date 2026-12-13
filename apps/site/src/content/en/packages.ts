@@ -43,6 +43,8 @@ export const packages: Record<string, PackageContent> = {
       },
     ],
     avoidWhen: [],
+    instrument:
+      "Before each question the cost is set aside; spending rises step by step, and a question that would pass the ceiling is never asked.",
   },
   "kit-auth": {
     plain: {
@@ -93,6 +95,8 @@ export const packages: Record<string, PackageContent> = {
     avoidWhen: [
       "You want the library to handle registration, roles or invitations. Those stay in your system.",
     ],
+    instrument:
+      "All eight digits of the code must line up to open the lock; a wrong guess uses up one of five tries.",
   },
   "kit-hubspot": {
     plain: {
@@ -137,6 +141,8 @@ export const packages: Record<string, PackageContent> = {
     avoidWhen: [
       "In a browser or a phone app. The key opens your customers' data, so this runs on the company's server only.",
     ],
+    instrument:
+      "The write reaches HubSpot but its confirmation is lost; instead of writing again, your system first checks whether the record arrived.",
   },
   "kit-mail": {
     plain: {
@@ -179,6 +185,8 @@ export const packages: Record<string, PackageContent> = {
       "With HubSpot as the sending service, when the e-mail needs an attachment. It refuses.",
       "With HubSpot, for promotional e-mail that needs the unsubscribe button of the mail reader itself.",
     ],
+    instrument:
+      "The e-mail is composed on the template and sealed; with the service down it waits, then leaves with the same seal.",
   },
   "kit-mcp": {
     plain: {
@@ -221,6 +229,8 @@ export const packages: Record<string, PackageContent> = {
     avoidWhen: [
       "The connecting program needs this side to remember the earlier conversation, keep a channel open or take several requests bundled in one message.",
     ],
+    instrument:
+      "Two assistants use the same door: without a key, the login tools are not there; with a key, they are.",
   },
   "kit-queue": {
     plain: {
@@ -269,6 +279,8 @@ export const packages: Record<string, PackageContent> = {
     avoidWhen: [
       "The program that runs the tasks does not run on Bun, the JavaScript engine this queue uses to talk to the database.",
     ],
+    instrument:
+      "As the hand passes, each task is done once. One that fails is not retried on its own: it is set aside for someone to look at.",
   },
   "kit-react": {
     plain: {
@@ -310,6 +322,8 @@ export const packages: Record<string, PackageContent> = {
       },
     ],
     avoidWhen: [],
+    instrument:
+      "A notice arrives and only the row that changed is rewritten; everything else stays still, and the page never reloads.",
   },
   "kit-realtime": {
     plain: {
@@ -353,6 +367,8 @@ export const packages: Record<string, PackageContent> = {
     avoidWhen: [
       "To send secret or large data inside the notice. The notice tells a screen what to read again.",
     ],
+    instrument:
+      "One notice leaves the centre and reaches every allowed screen at the same moment. The screen without permission gets nothing.",
   },
   "kit-realtime-client": {
     plain: {
@@ -390,6 +406,8 @@ export const packages: Record<string, PackageContent> = {
       },
     ],
     avoidWhen: [],
+    instrument:
+      "The connection drops and notices wait on the system's side; when it returns, the phone receives what it missed, in order.",
   },
   "kit-tools": {
     plain: {
@@ -432,13 +450,15 @@ export const packages: Record<string, PackageContent> = {
     avoidWhen: [
       "You need full JSON Schema, the standard for describing the shape of data. The checker covers only part of it.",
     ],
+    instrument:
+      "A complete request clears every check and the tool and comes back answered; an incomplete one is stopped before the tool and comes back refused.",
   },
   "kit-workflow": {
     plain: {
       name: "Process with approval",
       tagline: "The AI prepares, a person approves and only then the action happens.",
       summary:
-        "Some processes have several steps, and one of them must not happen without someone's approval, such as messaging a customer. You set the steps in order, and the AI cannot skip or swap them. Each step is written down, so you can tell what happened and pick up from the right point.",
+        "Some processes have several steps, and one of them must not happen without someone's approval, such as messaging a customer. You set the steps in order, and the AI cannot skip or swap them: only a jump you declared yourself leaves a step out. Each step is written down, so you can tell what happened and pick up from the right point.",
       scenario:
         "The AI drafts a notice. A person reads it and approves, or asks for changes, and only with approval is it sent. If nobody answers today, the process waits without spending on AI.",
       withoutIt:
@@ -471,6 +491,12 @@ export const packages: Record<string, PackageContent> = {
         technicalNote: "Signals counted once per key.",
       },
       {
+        title: "Skip what is not needed",
+        description:
+          "You can declare that a later step is left out when a case does not need it, and the jump never leaves an action without the approval that guards it.",
+        technicalNote: "skip: { to, when }, recorded in the log.",
+      },
+      {
         title: "History kept",
         description:
           "Every step is recorded, and in Postgres the record is not changed or deleted.",
@@ -479,7 +505,10 @@ export const packages: Record<string, PackageContent> = {
     ],
     avoidWhen: [
       "Several programs will drive the same process without the queue adapter. They do not coordinate.",
+      "You cannot stop every program that touches the runs to change versions. The upgrade cannot be rolled out gradually, and once the new version has written there is no going back to the previous one.",
     ],
+    instrument:
+      "The AI drafts, an optional step is skipped, the run stops at a person and continues only when they approve, and every step is logged.",
   },
   skills: {
     plain: {
@@ -523,5 +552,7 @@ export const packages: Record<string, PackageContent> = {
       },
     ],
     avoidWhen: [],
+    instrument:
+      "A library updates, the project's copy of its manual is flagged out of date, and one command copies the new one.",
   },
 };

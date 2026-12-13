@@ -63,6 +63,7 @@ export const ui: UiStrings = {
     repository: "GitHub",
     switchLanguage: "Read this page in English",
     home: "th-kit home",
+    menu: "Menu",
   },
   copy: {
     idle: "Copy",
@@ -72,29 +73,68 @@ export const ui: UiStrings = {
     code: "Copy the code",
   },
   home: {
-    exploreCta: "Meet the packages",
-    skillsCaption: "Teach your coding agent to use the kit:",
-    mapTitle: "How the pieces fit",
-    mapIntro:
-      "Each package solves one thing. The lines show which one leans on which: hover or focus a package to see the whole chain.",
-    mapLayers: ["The base", "Built on the base", "On top"],
-    mapStandalone: "Work on their own",
+    exploreCta: "Explore the packages",
+    skillsCaption: "Teach your coding agent to use the kit",
+    packagesTitle: "Twelve pieces. Each does one thing.",
+    packagesIntro: "Install only what you need.",
+    watchHint: "Each object shows, in motion, the job its package does.",
     aboutTitle: "What th-kit is",
     plainVoice: "In plain words",
     technicalVoice: "For developers",
-    packagesTitle: (count) => `The ${count} packages`,
-    packagesIntro:
-      "Install only what you need. Each package has its own page, with the explanation, the code, the numbers and the documentation.",
     principlesTitle: "How it is built",
     agentsTitle: "For your coding agent",
     agentsIntro:
-      "Each package ships a manual that teaches the agent to use it the right way, and the AI documentation is generated from the code itself. One command installs the manuals in your project and keeps them current.",
+      "Every package ships a manual that teaches the agent to use it the right way. One command installs the manuals and keeps them current.",
     agentsSkills: "Install the manuals in your project",
     llms: "Short index for AI",
     llmsFull: "Full documentation for AI",
-    measuredTitle: "Measured, not promised",
-    measuredIntro:
-      "The size of each package once compressed, beside the limit the repository sets for it. The repository's checks enforce that limit.",
+    numbersTitle: "Measured, not promised",
+    numbersIntro:
+      "How much the kit handles and what it costs, with the conditions of every measurement.",
+    numbersCaveat:
+      "Everything was measured on a single machine, described below, by the repository's own benchmarks. The numbers show the order of magnitude: on your machine and your network they will differ.",
+    speed: {
+      realtime: {
+        unit: "notices delivered per second",
+        lead: (ratio, naive) =>
+          `${ratio} times sending one by one, which stays at ${naive} per second.`,
+        condition: "A burst of 500 notices to 2,000 connected screens.",
+        naiveLabel: "one by one",
+      },
+      queue: {
+        unit: "tasks per second with 16 worker processes",
+        lead: (one, four) =>
+          `With 1 process, ${one}. With 4, ${four}. More workers, more throughput.`,
+        condition: "Postgres 17 on the same machine, 8 tasks at a time per process.",
+        workers: (count) => (count === 1 ? "1 process" : `${count} processes`),
+      },
+      workflow: {
+        unit: "milliseconds until the first step moves",
+        lead: (p99) => `In 99 of every 100 runs, under ${p99} milliseconds.`,
+        condition: "From the process created to the first step starting.",
+      },
+      auth: {
+        unit: "millisecond to check who is signing in",
+        lead: (p99) => `In 99 of every 100 checks, under ${p99} millisecond.`,
+        condition: "Session stored in Postgres 17.",
+      },
+      mcp: {
+        unit: "calls per second from AI assistants",
+        lead: (overhead) =>
+          `Each call uses ${overhead} more processor time than a minimal hand-written server.`,
+        condition: "64 connections at once, calls without sign-in.",
+      },
+      ai: {
+        unit: "millionth of a second: what the kit costs on each tool step",
+        lead: (fullCall) =>
+          `A full answer, with the spending ledger, costs the kit ${fullCall} millionths of a second. The time you wait is the AI model's.`,
+        condition: "A simulated AI model, to measure only the kit.",
+      },
+    },
+    sizesTitle: "Light",
+    sizesStatement: (total, count) => `The ${count} packages add up to ${total} compressed.`,
+    sizesNote:
+      "Every package has a size limit, and the repository's check fails when it is exceeded.",
     sizeOf: (size, budget) => `${size} of ${budget}`,
   },
   environment: {
@@ -127,6 +167,7 @@ export const ui: UiStrings = {
     sizes: "Size",
     sizesIntro: "Gzip-compressed, per entry point, beside the limit the checks enforce.",
     notAnImport: "not imported: runs on its own",
+    notMeasured: "no size limit checked",
     budget: (budget) => `limit ${budget}`,
     conformance: "Conformance suites",
     conformanceIntro:

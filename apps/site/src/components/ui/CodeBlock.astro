@@ -39,10 +39,9 @@ const known = new Set(["ts", "tsx", "js", "jsx", "bash", "sh", "json", "sql"]);
 <style lang="scss">
   .code-block {
     position: relative;
-    border-radius: var(--radius-xl);
+    border-radius: var(--radius-lg);
     background: var(--code-ground);
     color: var(--code-ink);
-    box-shadow: var(--shadow-lg);
     overflow: hidden;
 
     --astro-code-foreground: var(--code-ink);
@@ -65,8 +64,8 @@ const known = new Set(["ts", "tsx", "js", "jsx", "bash", "sh", "json", "sql"]);
     gap: var(--space-4);
     min-height: 52px;
     padding: var(--space-1) var(--space-2) var(--space-1) var(--space-6);
-    border-bottom: 1px solid var(--rule-on-canopy);
-    color: var(--ink-on-canopy-soft);
+    border-bottom: 1px solid var(--rule);
+    color: var(--ink-soft);
   }
 
   .code-block__caption {
@@ -99,7 +98,7 @@ const known = new Set(["ts", "tsx", "js", "jsx", "bash", "sh", "json", "sql"]);
 
     :global(pre:focus-visible) {
       outline-offset: -3px;
-      outline-color: var(--focus-on-dark);
+      outline-color: var(--focus);
     }
 
     :global(.line) {

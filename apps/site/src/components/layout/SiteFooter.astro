@@ -1,5 +1,5 @@
 ---
-import logo from "../../assets/brand/logo-white.png";
+import logo from "../../assets/brand/logo-dark.png";
 import { ui } from "../../content/index.ts";
 import { loadKit } from "../../data/load-kit.ts";
 import { type Locale, type Route, routePath } from "../../i18n/locales.ts";
@@ -8,7 +8,6 @@ import Icon from "../ui/Icon.astro";
 import Image from "../ui/Image.astro";
 import Link from "../ui/Link.astro";
 import Text from "../ui/Text.astro";
-import Canopy from "./Canopy.astro";
 import Container from "./Container.astro";
 import LanguageSwitch from "./LanguageSwitch.astro";
 
@@ -22,10 +21,10 @@ const strings = ui[locale];
 const { kit, packages } = loadKit();
 ---
 
-<Canopy as="footer" depth="deep" class="site-footer">
+<Box as="footer" class="site-footer">
   <Container class="site-footer__inner">
     <Box class="site-footer__brand">
-      <Image src={logo} alt={strings.logoAlt} width={280} class="site-footer__logo" />
+      <Image src={logo} alt={strings.logoAlt} width={220} class="site-footer__logo" />
       <Text class="site-footer__made">{strings.footer.madeBy}</Text>
     </Box>
     <Box as="nav" class="site-footer__packages" aria-label={strings.packages}>
@@ -58,71 +57,90 @@ const { kit, packages } = loadKit();
       <LanguageSwitch locale={locale} route={route} class="site-footer__language" />
     </Box>
   </Container>
-</Canopy>
+</Box>
 
 <style lang="scss">
   .site-footer {
-    padding-block: var(--space-20) var(--space-16);
+    margin-top: var(--space-32);
+    border-top: 1px solid var(--rule-ink);
   }
 
   .site-footer__inner {
     display: grid;
-    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr) minmax(0, 3fr);
     gap: var(--space-12);
-    align-items: start;
+    padding-block: var(--space-12) var(--space-16);
+  }
+
+  .site-footer__brand {
+    display: grid;
+    gap: var(--space-5);
+    align-content: start;
   }
 
   .site-footer__logo {
-    width: 280px;
-    max-width: 100%;
+    width: 220px;
     height: auto;
   }
 
   .site-footer__made {
-    margin-top: var(--space-5);
-    max-width: 32ch;
-    color: var(--ink-on-canopy-soft);
-    font-family: var(--font-accent);
-    font-style: italic;
-    font-size: var(--text-lg);
+    max-width: 30ch;
+    color: var(--ink-soft);
+    font-size: var(--text-sm);
   }
 
   .site-footer__list {
-    columns: 2;
-    column-gap: var(--space-6);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-1) var(--space-8);
   }
 
   .site-footer__package {
-    display: inline-block;
-    padding-block: var(--space-1);
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    color: var(--ink-soft);
     font-family: var(--font-mono);
     font-size: var(--text-sm);
-    text-decoration-color: transparent;
+    text-decoration: none;
+    transition: color var(--duration-quick) var(--ease-out);
+
+    &:hover {
+      color: var(--ink);
+    }
   }
 
   .site-footer__legal {
     display: grid;
     gap: var(--space-3);
-    justify-items: start;
-    color: var(--ink-on-canopy-soft);
-    font-size: var(--text-sm);
+    align-content: start;
+    color: var(--ink-soft);
+    font-size: var(--text-xs);
+    line-height: var(--leading-relaxed);
   }
 
   .site-footer__repo {
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
-    color: var(--ink-on-canopy);
+    min-height: 32px;
+    color: var(--ink);
+    font-size: var(--text-sm);
   }
 
-  .site-footer__language {
-    margin-top: var(--space-2);
+  @media (max-width: 960px) {
+    .site-footer__inner {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .site-footer__brand {
+      grid-column: 1 / -1;
+    }
   }
 
-  @media (max-width: 900px) {
+  @media (max-width: 560px) {
     .site-footer__inner {
       grid-template-columns: 1fr;
-      gap: var(--space-10);
     }
   }
 </style>

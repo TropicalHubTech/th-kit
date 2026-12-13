@@ -1,4 +1,4 @@
-// The package name travels between the list (or the map) and the package header during cross-document view
+// The package name travels between the catalogue and the package header during cross-document view
 // transitions. Only the element that was clicked carries the shared name, so it is unique on each page.
 const NAME = "package-name";
 let clicked: HTMLElement | null = null;
@@ -32,7 +32,7 @@ window.addEventListener("pagereveal", (event) => {
   if (!from || document.querySelector(".package-hero__name")) return;
   // Back on a page that lists packages: the row of the package we came from receives the name.
   const name = document
-    .querySelector<HTMLAnchorElement>(`.index__row[href$="/packages/${from}/"]`)
+    .querySelector<HTMLAnchorElement>(`a[data-package-link][href$="/packages/${from}/"]`)
     ?.querySelector<HTMLElement>("[data-package-name]");
   if (!name) return;
   name.style.viewTransitionName = NAME;

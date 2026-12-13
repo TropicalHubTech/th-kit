@@ -7,8 +7,8 @@ import Link from "../../components/ui/Link.astro";
 import Text from "../../components/ui/Text.astro";
 import { ui } from "../../content/index.ts";
 import type { KitPackage } from "../../data/types.ts";
-import { formatKilobytes, mainSize } from "../../i18n/format.ts";
 import { type Locale, routePath } from "../../i18n/locales.ts";
+import Instrument from "../instruments/Instrument.astro";
 
 interface Props {
   locale: Locale;
@@ -17,52 +17,49 @@ interface Props {
 
 const { locale, packages } = Astro.props;
 const strings = ui[locale];
+const ordinal = (index: number) => String(index + 1).padStart(2, "0");
 ---
 
-<Container as="section" id="packages" class="index" aria-labelledby="packages-title">
-  <Box class="index__head">
-    <Heading level={2} id="packages-title" class="index__title">
-      {strings.home.packagesTitle(packages.length)}
-    </Heading>
-    <Text class="index__intro">{strings.home.packagesIntro}</Text>
+<Container as="section" id="packages" class="catalogue" aria-labelledby="packages-title">
+  <Box class="catalogue__head">
+    <Heading level={2} id="packages-title" class="catalogue__title">{strings.home.packagesTitle}</Heading>
+    <Box class="catalogue__intro">
+      <Text>{strings.home.packagesIntro}</Text>
+      <Text>{strings.home.watchHint}</Text>
+    </Box>
   </Box>
-  <Box as="ul" class="index__list">
+  <Box as="ul" class="catalogue__grid">
     {
-      packages.map((pkg) => {
+      packages.map((pkg, index) => {
         const { plain } = pkg.content[locale];
-        const size = mainSize(pkg.sizes, pkg.name);
         return (
-          <Box as="li" class="index__item">
+          <Box as="li" class="catalogue__cell">
             <Link
               href={routePath(locale, { page: "package", slug: pkg.slug })}
-              class="index__row"
+              class="catalogue__item"
               data-package-link
             >
-              <Box as="span" class="index__id">
-                <Text as="span" class="index__slug" translate="no">
+              <Box as="span" class="catalogue__meta">
+                <Text as="span" class="catalogue__index">
+                  {ordinal(index)}
+                </Text>
+                <Text as="span" class="catalogue__slug" translate="no">
                   {pkg.slug}
                 </Text>
-                <Text as="span" class="index__version" translate="no">
+                <Text as="span" class="catalogue__version" translate="no">
                   v{pkg.version}
                 </Text>
               </Box>
-              <Box as="span" class="index__words">
-                <Text as="span" class="index__name" data-package-name>
+              <Instrument slug={pkg.slug} class="catalogue__instrument" />
+              <Box as="span" class="catalogue__words">
+                <Text as="span" class="catalogue__name" data-package-name>
                   {plain.name}
+                  <Icon name="forward" size={20} class="catalogue__arrow" />
                 </Text>
-                <Text as="span" class="index__tagline">
+                <Text as="span" class="catalogue__tagline">
                   {plain.tagline}
                 </Text>
               </Box>
-              {size && (
-                <Text as="span" class="index__size">
-                  {formatKilobytes(size.gzipBytes, locale)}
-                  <Text as="small" class="index__unit">
-                    {strings.units.gzip}
-                  </Text>
-                </Text>
-              )}
-              <Icon name="forward" size={24} class="index__arrow" />
             </Link>
           </Box>
         );
@@ -72,181 +69,169 @@ const strings = ui[locale];
 </Container>
 
 <style lang="scss">
-  .index {
-    padding-block: var(--space-28) var(--space-24);
-    scroll-margin-top: var(--space-4);
+  .catalogue {
+    scroll-margin-top: var(--space-6);
   }
 
-  .index__head {
+  .catalogue__head {
+    // Same columns as the grid below, so the intro starts where the third cell's text starts.
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: var(--space-8);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-4) 0;
     align-items: end;
-    margin-bottom: var(--space-12);
+    padding-top: var(--space-8);
+    padding-bottom: var(--space-12);
+    border-top: 1px solid var(--rule-ink);
   }
 
-  .index__title {
+  .catalogue__title {
+    grid-column: 1 / 3;
+    max-width: 16ch;
     font-family: var(--font-display);
     font-size: var(--text-section);
-    font-weight: var(--font-weight-bold);
-    line-height: var(--leading-tight);
-    letter-spacing: var(--tracking-snug);
+    font-weight: var(--weight-light);
+    line-height: 1.08;
+    letter-spacing: var(--tracking-title);
   }
 
-  .index__intro {
-    max-width: 52ch;
-    color: var(--ink-soft);
-  }
-
-  .index__list {
-    border-top: 1px solid var(--ink);
-  }
-
-  .index__item {
-    border-bottom: 1px solid var(--rule-strong);
-  }
-
-  .index__row {
-    position: relative;
-    isolation: isolate;
-    display: grid;
-    grid-template-columns: minmax(180px, 2.2fr) minmax(0, 7fr) minmax(96px, 1fr) 24px;
-    align-items: center;
-    gap: var(--space-8);
-    padding: var(--space-6) var(--space-6);
-    margin-inline: calc(-1 * var(--space-6));
-
-    &::before {
-      content: "";
-      position: absolute;
-      inset: var(--space-1) 0;
-      z-index: -1;
-      border-radius: var(--radius-2xl) var(--radius-sm) var(--radius-2xl) var(--radius-2xl);
-      background: var(--ground-surface);
-      box-shadow: var(--shadow-sm);
-      opacity: 0;
-      transform: scaleX(0.97);
-      transform-origin: left center;
-      transition:
-        opacity var(--duration-base) var(--ease-out),
-        transform var(--duration-base) var(--ease-out);
-    }
-
-    &:hover::before,
-    &:focus-visible::before {
-      opacity: 1;
-      transform: none;
-    }
-  }
-
-  .index__id {
+  .catalogue__intro {
     display: grid;
     gap: var(--space-1);
-  }
-
-  .index__slug {
-    font-family: var(--font-mono);
+    padding-inline: var(--space-6);
+    color: var(--ink-soft);
     font-size: var(--text-sm);
-    font-weight: var(--font-weight-semibold);
-    color: var(--ink-green);
   }
 
-  .index__version {
+  // A strict grid of hairlines: every cell is the same size and starts on the same line.
+  .catalogue__grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-top: 1px solid var(--rule);
+    border-left: 1px solid var(--rule);
+  }
+
+  .catalogue__cell {
+    display: flex;
+    border-right: 1px solid var(--rule);
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .catalogue__item {
+    display: grid;
+    grid-template-rows: auto auto 1fr;
+    align-content: start;
+    gap: var(--space-6);
+    width: 100%;
+    padding: var(--space-6) var(--space-6) var(--space-8);
+    transition: background-color var(--duration-base) var(--ease-out);
+
+    &:hover,
+    &:focus-visible {
+      background: color-mix(in srgb, var(--ground-raised) 60%, transparent);
+    }
+
+    &:focus-visible {
+      outline-offset: -2px;
+      border-radius: 0;
+    }
+  }
+
+  .catalogue__meta {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: var(--space-3);
+    align-items: baseline;
     font-family: var(--font-mono);
     font-size: var(--text-xs);
-    color: var(--ink-soft);
   }
 
-  .index__words {
-    display: grid;
-    gap: var(--space-1);
-    min-width: 0;
-  }
-
-  .index__name {
-    font-family: var(--font-display);
-    font-size: clamp(1.25rem, 1rem + 0.8vw, 1.625rem);
-    font-weight: var(--font-weight-bold);
-    line-height: var(--leading-snug);
-    letter-spacing: var(--tracking-snug);
-  }
-
-  .index__tagline {
-    color: var(--ink-soft);
-    line-height: var(--leading-normal);
-  }
-
-  .index__size {
-    display: grid;
-    justify-items: end;
-    font-family: var(--font-display);
-    font-size: var(--text-lg);
-    font-weight: var(--font-weight-semibold);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  .index__unit {
-    color: var(--ink-soft);
-    font-family: var(--font-body);
-    font-size: var(--text-xs);
-    font-weight: var(--font-weight-regular);
-  }
-
-  .index__arrow {
+  .catalogue__index {
     color: var(--ink-brand);
-    transition: transform var(--duration-base) var(--ease-out);
   }
 
-  .index__row:hover .index__arrow,
-  .index__row:focus-visible .index__arrow {
+  .catalogue__slug {
+    color: var(--ink);
+  }
+
+  .catalogue__version {
+    color: var(--ink-quiet);
+  }
+
+  .catalogue__instrument {
+    justify-self: center;
+    width: min(100%, 300px);
+  }
+
+  .catalogue__words {
+    display: grid;
+    align-content: start;
+    gap: var(--space-2);
+  }
+
+  .catalogue__name {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    font-family: var(--font-display);
+    font-size: var(--text-xl);
+    font-weight: var(--font-weight-medium);
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+
+  .catalogue__arrow {
+    flex: none;
+    color: var(--ink-quiet);
+    transition:
+      transform var(--duration-base) var(--ease-out),
+      color var(--duration-base) var(--ease-out);
+  }
+
+  .catalogue__item:hover .catalogue__arrow,
+  .catalogue__item:focus-visible .catalogue__arrow {
+    color: var(--ink-brand);
     transform: translateX(4px);
   }
 
-  @media (max-width: 960px) {
-    .index__head {
-      grid-template-columns: 1fr;
-      gap: var(--space-4);
+  .catalogue__tagline {
+    color: var(--ink-soft);
+    font-size: var(--text-sm);
+    line-height: var(--leading-relaxed);
+  }
+
+  @media (max-width: 1080px) {
+    .catalogue__head,
+    .catalogue__grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .catalogue__title {
+      grid-column: 1;
     }
   }
 
-  @media (max-width: 720px) {
-    .index {
-      padding-block: var(--space-20);
+  @media (max-width: 760px) {
+    .catalogue__head {
+      grid-template-columns: 1fr;
     }
 
-    .index__row {
-      grid-template-columns: minmax(0, 1fr) auto;
-      grid-template-areas:
-        "id size"
-        "words words";
-      gap: var(--space-3) var(--space-4);
-      padding: var(--space-5) var(--space-4);
-      margin-inline: calc(-1 * var(--space-4));
+    .catalogue__intro {
+      padding-inline: 0;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .catalogue__grid {
+      grid-template-columns: 1fr;
     }
 
-    .index__id {
-      grid-area: id;
-      grid-auto-flow: column;
-      justify-content: start;
-      align-items: baseline;
-      gap: var(--space-3);
+    .catalogue__item {
+      padding-inline: var(--space-5);
     }
 
-    .index__words {
-      grid-area: words;
-    }
-
-    .index__size {
-      grid-area: size;
-      grid-auto-flow: column;
-      align-items: baseline;
-      gap: var(--space-1);
-      font-size: var(--text-sm);
-    }
-
-    .index__arrow {
-      display: none;
+    .catalogue__instrument {
+      width: min(100%, 280px);
     }
   }
 </style>

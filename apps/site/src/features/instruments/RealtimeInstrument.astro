@@ -1,0 +1,237 @@
+---
+// kit-realtime, a broadcaster. Eight screens sit around a hub; seven are on the channel, joined by a spoke. A
+// notice appears at the hub, is sent once as a single wave, and reaches every allowed screen at the same
+// instant. The eighth screen is not allowed on the channel: it is marked in pink from the start, before
+// anything is sent, and when the wave passes it nothing lands.
+// Still frame: the wave at the screens, every allowed screen holding the notice, the refused one marked.
+import Box from "../../components/ui/Box.astro";
+import Vector from "../../components/ui/Vector.astro";
+import VectorCircle from "../../components/ui/VectorCircle.astro";
+import VectorPath from "../../components/ui/VectorPath.astro";
+
+const orbit = 34;
+const screenHalfWidth = 5;
+const screenHalfHeight = 3.7;
+const refused = 3;
+const ticks = Array.from({ length: 60 }, (_, index) => index);
+
+const screens = Array.from({ length: 8 }, (_, index) => {
+  const angle = (index * 45 * Math.PI) / 180;
+  const x = Math.sin(angle) * orbit;
+  const y = -Math.cos(angle) * orbit;
+  // Where the spoke meets the frame: the box edge along the spoke's direction, with a small gap.
+  const sin = Math.abs(Math.sin(angle));
+  const cos = Math.abs(Math.cos(angle));
+  const edge = Math.min(
+    sin > 0 ? screenHalfWidth / sin : Infinity,
+    cos > 0 ? screenHalfHeight / cos : Infinity,
+  );
+  const reach = orbit - edge - 1.4;
+  return { index, x, y, reach, angle: index * 45, isRefused: index === refused };
+});
+
+const roundedBox = (
+  x: number,
+  y: number,
+  halfWidth: number,
+  halfHeight: number,
+  radius: number,
+) => {
+  const left = x - halfWidth;
+  const right = x + halfWidth;
+  const top = y - halfHeight;
+  const bottom = y + halfHeight;
+  return [
+    `M ${left + radius} ${top}`,
+    `H ${right - radius}`,
+    `A ${radius} ${radius} 0 0 1 ${right} ${top + radius}`,
+    `V ${bottom - radius}`,
+    `A ${radius} ${radius} 0 0 1 ${right - radius} ${bottom}`,
+    `H ${left + radius}`,
+    `A ${radius} ${radius} 0 0 1 ${left} ${bottom - radius}`,
+    `V ${top + radius}`,
+    `A ${radius} ${radius} 0 0 1 ${left + radius} ${top}`,
+    "Z",
+  ].join(" ");
+};
+---
+
+<Vector viewBox="-50 -50 100 100" class="instrument__face">
+  <VectorCircle cx={0} cy={0} r={48} class="instrument__rim" />
+  {
+    ticks.map((tick) => (
+      <VectorPath
+        d={tick % 15 === 0 ? "M 0 -46.5 L 0 -43.5" : "M 0 -46.5 L 0 -45.2"}
+        transform={`rotate(${tick * 6})`}
+        class="instrument__tick"
+      />
+    ))
+  }
+  <VectorCircle cx={0} cy={0} r={5} class="instrument__tick" />
+  {
+    screens
+      .filter((screen) => !screen.isRefused)
+      .map((screen) => (
+        <VectorPath
+          d={`M 0 -6.4 L 0 ${-screen.reach}`}
+          transform={`rotate(${screen.angle})`}
+          class="broadcast__spoke"
+        />
+      ))
+  }
+  <VectorCircle cx={0} cy={0} r={orbit} class="broadcast__wave" />
+  {
+    screens.map((screen) => (
+      <VectorPath
+        d={roundedBox(screen.x, screen.y, screenHalfWidth, screenHalfHeight, 1.4)}
+        class:list={["broadcast__screen", { "broadcast__screen--refused": screen.isRefused }]}
+      />
+    ))
+  }
+</Vector>
+<Box
+  as="span"
+  class="instrument__actor instrument__token broadcast__notice"
+  style={{ "--s": 3.4 }}
+/>
+{
+  screens.map((screen) => (
+    <Box
+      as="span"
+      class:list={[
+        "instrument__actor instrument__token",
+        screen.isRefused ? "broadcast__mark" : "broadcast__received",
+      ]}
+      style={{ "--x": 50 + screen.x, "--y": 50 + screen.y, "--s": 3.4 }}
+    />
+  ))
+}
+
+<style lang="scss">
+  .broadcast__spoke {
+    stroke: var(--instrument-rule);
+  }
+
+  .broadcast__screen {
+    fill: var(--instrument-face-solid);
+    stroke: var(--instrument-tick);
+  }
+
+  .broadcast__screen--refused {
+    stroke: var(--instrument-rule);
+  }
+
+  // The single send: a circle that leaves the hub and grows to the screens, passing behind them. It stays one
+  // pixel thin.
+  .broadcast__wave {
+    stroke: var(--instrument-tick);
+    transform-box: fill-box;
+    transform-origin: 50% 50%;
+  }
+
+  .broadcast__notice,
+  .broadcast__received,
+  .broadcast__mark {
+    border-radius: 0.95cqw;
+  }
+
+  // The refused screen: nothing lands, the slot is marked.
+  .broadcast__mark {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px var(--instrument-accent);
+  }
+
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .broadcast__notice {
+      animation: broadcast-notice var(--instrument-cycle) var(--instrument-glide) infinite;
+    }
+
+    .broadcast__wave {
+      animation: broadcast-wave var(--instrument-cycle) cubic-bezier(0.22, 0.61, 0.36, 1) infinite;
+    }
+
+    // Every allowed screen runs the same keyframes with no delay: they receive at the same instant.
+    .broadcast__received {
+      animation: broadcast-received var(--instrument-cycle) var(--instrument-glide) infinite;
+    }
+
+    .broadcast__mark {
+      animation: broadcast-mark var(--instrument-cycle) var(--instrument-glide) infinite;
+    }
+  }
+
+  // Something changed: the notice appears at the hub, stays while it is delivered, and clears at the end.
+  @keyframes broadcast-notice {
+    0%,
+    6% {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+    12%,
+    86% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    94%,
+    100% {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+  }
+
+  // One wave: from the hub's edge to the screens, then it is gone.
+  @keyframes broadcast-wave {
+    0%,
+    16% {
+      opacity: 0;
+      transform: scale(0.15);
+    }
+    17% {
+      opacity: 1;
+      transform: scale(0.15);
+    }
+    34% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    44%,
+    100% {
+      opacity: 0;
+      transform: scale(1.04);
+    }
+  }
+
+  @keyframes broadcast-received {
+    0%,
+    33% {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+    37%,
+    86% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    94%,
+    100% {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+  }
+
+  // Permission is settled when a screen joins, before anything is sent: the refused one is marked first.
+  @keyframes broadcast-mark {
+    0%,
+    2% {
+      opacity: 0;
+    }
+    6%,
+    86% {
+      opacity: 1;
+    }
+    94%,
+    100% {
+      opacity: 0;
+    }
+  }
+</style>

@@ -1,0 +1,313 @@
+---
+// kit-ai, a spending gauge. The scale runs from nothing (seven o'clock) to the ceiling pin; past the pin the ticks
+// fade, a zone the spend never enters. Four questions wait below. For each one, before the paid call is made, a dotted
+// hand swings ahead to reserve what the call may cost; when the call returns, the ink hand (what was really spent)
+// rises to meet it and the reservation falls back to the true cost: the question is answered. The fourth question
+// would need more than is left: its reservation runs into the pin, stops dead there in pink and is dropped. The call
+// is never made, nothing enters the zone past the pin, and the question is marked, not answered.
+// Still frame: three questions answered, the spend just under the pin, the fourth question marked.
+import Box from "../../components/ui/Box.astro";
+import Vector from "../../components/ui/Vector.astro";
+import VectorCircle from "../../components/ui/VectorCircle.astro";
+import VectorPath from "../../components/ui/VectorPath.astro";
+
+// The scale: 10 units over 270 degrees, four ticks per unit. The ceiling sits at 8 units.
+const start = -135;
+const perUnit = 27;
+const ceilingUnit = 8;
+const ticks = Array.from({ length: 41 }, (_, index) => index);
+const questions = [0, 1, 2, 3];
+---
+
+<Vector viewBox="-50 -50 100 100" class="instrument__face">
+  <VectorCircle cx={0} cy={0} r={48} class="instrument__rim" />
+  <VectorCircle cx={0} cy={0} r={6} class="ai__collar" />
+  {
+    ticks.map((tick) => (
+      <VectorPath
+        d={tick % 4 === 0 ? "M 0 -46.5 L 0 -42.5" : "M 0 -46.5 L 0 -44.8"}
+        transform={`rotate(${start + (tick * perUnit) / 4})`}
+        class:list={[tick / 4 > ceilingUnit ? "ai__tick--over" : "instrument__tick"]}
+      />
+    ))
+  }
+</Vector>
+<Box as="span" class="ai__pin" />
+{
+  questions.map((question) => (
+    <Box
+      as="span"
+      class:list={["instrument__actor instrument__token ai__question", `ai__question--${question + 1}`]}
+      style={{ "--x": 50 + (question - 1.5) * 6.8, "--y": 78, "--s": 3.4 }}
+    />
+  ))
+}
+<Box as="span" class="ai__hand ai__hand--reserve" />
+<Box as="span" class="ai__hand ai__hand--spent" />
+<Box as="span" class="instrument__actor instrument__dot instrument__dot--hollow ai__hub" style={{ "--s": 2.6 }} />
+
+<style lang="scss">
+  // Angles of the scale, in degrees: unit u sits at -135 + 27u.
+  $zero: -135deg;
+  $spent-1: -70.2deg; // 2.4 units
+  $reserve-1: -48.6deg; // 3.2
+  $spent-2: -10.8deg; // 4.6
+  $reserve-2: 16.2deg; // 5.6
+  $spent-3: 51.3deg; // 6.9
+  $reserve-3: 75.6deg; // 7.8, just under the pin
+  $ceiling: 81deg; // 8
+  $contact: 80deg; // where a hand meets the pin's near edge
+  $recoil: 76deg;
+
+  .ai__collar {
+    stroke-dasharray: 0.5 1.6;
+  }
+
+  .ai__tick--over {
+    stroke: var(--instrument-rule);
+  }
+
+  // The ceiling: a pin across the scale, the one fixed thing every reservation is measured against.
+  .ai__pin {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 0.7cqw;
+    height: 9cqw;
+    margin-left: -0.35cqw;
+    border-radius: var(--radius-full);
+    background: var(--instrument-ink);
+    transform: rotate($ceiling) translateY(-43cqw);
+    transform-origin: 50% 0;
+  }
+
+  .ai__question {
+    background: var(--instrument-ink);
+  }
+
+  .ai__question--4 {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px var(--instrument-accent);
+  }
+
+  .ai__hand {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 1px;
+    height: 40cqw;
+    margin-left: -0.5px;
+    transform-origin: 50% 0;
+  }
+
+  .ai__hand--spent {
+    background: linear-gradient(to top, transparent, var(--instrument-ink) 35%);
+    transform: rotate($spent-3) translateY(-100%);
+  }
+
+  // The reservation: a dotted hand, there only while a call is being paid for.
+  .ai__hand--reserve {
+    background: repeating-linear-gradient(to top, var(--hand-color) 0 1.2cqw, transparent 1.2cqw 2cqw);
+    opacity: 0;
+    transform: rotate($spent-3) translateY(-100%);
+    --hand-color: var(--instrument-soft);
+  }
+
+  .ai__hub {
+    top: 50cqw;
+    left: 50cqw;
+  }
+
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .ai__hand--spent {
+      animation: ai-spent var(--instrument-cycle) var(--instrument-glide) infinite;
+    }
+
+    .ai__hand--reserve {
+      animation: ai-reserve var(--instrument-cycle) var(--instrument-glide) infinite;
+    }
+
+    @for $question from 1 through 3 {
+      .ai__question--#{$question} {
+        animation: ai-question-#{$question} var(--instrument-cycle) infinite;
+      }
+    }
+
+    .ai__question--4 {
+      animation: ai-question-refused var(--instrument-cycle) infinite;
+    }
+  }
+
+  // The spend moves only when a call has been settled, and never backwards until the period starts over.
+  @keyframes ai-spent {
+    0%,
+    13% {
+      transform: rotate($zero) translateY(-100%);
+    }
+    18%,
+    33% {
+      transform: rotate($spent-1) translateY(-100%);
+    }
+    38%,
+    53% {
+      transform: rotate($spent-2) translateY(-100%);
+    }
+    58%,
+    88% {
+      transform: rotate($spent-3) translateY(-100%);
+    }
+    97%,
+    100% {
+      transform: rotate($zero) translateY(-100%);
+    }
+  }
+
+  // Reserve ahead, hold through the call, fall back to the real cost. The fourth reservation hits the pin and stops.
+  @keyframes ai-reserve {
+    0%,
+    3% {
+      transform: rotate($zero) translateY(-100%);
+      opacity: 0;
+    }
+    4% {
+      opacity: 1;
+    }
+    9%,
+    13% {
+      transform: rotate($reserve-1) translateY(-100%);
+    }
+    18% {
+      transform: rotate($spent-1) translateY(-100%);
+      opacity: 1;
+    }
+    19%,
+    23% {
+      transform: rotate($spent-1) translateY(-100%);
+      opacity: 0;
+    }
+    24% {
+      opacity: 1;
+    }
+    29%,
+    33% {
+      transform: rotate($reserve-2) translateY(-100%);
+    }
+    38% {
+      transform: rotate($spent-2) translateY(-100%);
+      opacity: 1;
+    }
+    39%,
+    43% {
+      transform: rotate($spent-2) translateY(-100%);
+      opacity: 0;
+    }
+    44% {
+      opacity: 1;
+    }
+    49%,
+    53% {
+      transform: rotate($reserve-3) translateY(-100%);
+    }
+    58% {
+      transform: rotate($spent-3) translateY(-100%);
+      opacity: 1;
+    }
+    59%,
+    63% {
+      transform: rotate($spent-3) translateY(-100%);
+      opacity: 0;
+      --hand-color: var(--instrument-soft);
+    }
+    64% {
+      opacity: 1;
+      animation-timing-function: cubic-bezier(0.5, 0, 1, 1);
+    }
+    67.4% {
+      transform: rotate($contact) translateY(-100%);
+      --hand-color: var(--instrument-soft);
+    }
+    67.6% {
+      transform: rotate($contact) translateY(-100%);
+      --hand-color: var(--instrument-accent);
+      animation-timing-function: cubic-bezier(0, 0, 0.4, 1);
+    }
+    68.6% {
+      transform: rotate($recoil) translateY(-100%);
+      animation-timing-function: cubic-bezier(0.6, 0, 1, 1);
+    }
+    69.6%,
+    72% {
+      transform: rotate($contact) translateY(-100%);
+      opacity: 1;
+      --hand-color: var(--instrument-accent);
+    }
+    77%,
+    100% {
+      transform: rotate($contact) translateY(-100%);
+      opacity: 0;
+      --hand-color: var(--instrument-accent);
+    }
+  }
+
+  // A question: waiting, asked (an ink outline while its call runs), answered (filled).
+  @mixin question-keyframes($asked, $answered) {
+    0%,
+    #{$asked - 1%} {
+      background: transparent;
+      box-shadow: inset 0 0 0 1px var(--instrument-soft);
+    }
+    #{$asked} {
+      background: transparent;
+      box-shadow: inset 0 0 0 1px var(--instrument-ink);
+    }
+    #{$answered - 1%} {
+      background: transparent;
+      box-shadow: inset 0 0 0 1px var(--instrument-ink);
+    }
+    #{$answered},
+    90% {
+      background: var(--instrument-ink);
+      box-shadow: inset 0 0 0 1px var(--instrument-ink);
+    }
+    95%,
+    100% {
+      background: transparent;
+      box-shadow: inset 0 0 0 1px var(--instrument-soft);
+    }
+  }
+
+  @keyframes ai-question-1 {
+    @include question-keyframes(3%, 18%);
+  }
+
+  @keyframes ai-question-2 {
+    @include question-keyframes(23%, 38%);
+  }
+
+  @keyframes ai-question-3 {
+    @include question-keyframes(43%, 58%);
+  }
+
+  @keyframes ai-question-refused {
+    0%,
+    62% {
+      background: transparent;
+      box-shadow: inset 0 0 0 1px var(--instrument-soft);
+    }
+    63%,
+    67.4% {
+      background: transparent;
+      box-shadow: inset 0 0 0 1px var(--instrument-ink);
+    }
+    67.6%,
+    90% {
+      background: transparent;
+      box-shadow: inset 0 0 0 1.5px var(--instrument-accent);
+    }
+    95%,
+    100% {
+      background: transparent;
+      box-shadow: inset 0 0 0 1px var(--instrument-soft);
+    }
+  }
+</style>

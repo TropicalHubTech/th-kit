@@ -1,0 +1,198 @@
+---
+// kit-queue, a dial. Tasks wait on the outer ring; the hand is the worker and takes them in turn, one at a time.
+// A task it takes moves inside: done. One task fails: with the default of one attempt it is not tried again but
+// set aside, marked in pink, for someone to look at. Retries happen only when the queue is told to allow them.
+// Still frame: the hand at five o'clock (150 degrees), the passed tasks done, the rest waiting, the failed one set aside.
+import Box from "../../components/ui/Box.astro";
+import Vector from "../../components/ui/Vector.astro";
+import VectorCircle from "../../components/ui/VectorCircle.astro";
+import VectorPath from "../../components/ui/VectorPath.astro";
+
+const failed = 3;
+const tasks = Array.from({ length: 12 }, (_, index) => index);
+const ticks = Array.from({ length: 60 }, (_, index) => index);
+---
+
+<Vector viewBox="-50 -50 100 100" class="instrument__face">
+  <VectorCircle cx={0} cy={0} r={48} class="instrument__rim" />
+  <VectorCircle cx={0} cy={0} r={29} class="queue__inner" />
+  {
+    ticks.map((tick) => (
+      <VectorPath
+        d={tick % 5 === 0 ? "M 0 -46.5 L 0 -43.5" : "M 0 -46.5 L 0 -45.2"}
+        transform={`rotate(${tick * 6})`}
+        class="instrument__tick"
+      />
+    ))
+  }
+</Vector>
+{
+  tasks.map((task) => (
+    <Box
+      as="span"
+      class:list={["queue__slot", { "queue__slot--waiting": task > 4, "queue__slot--failed": task === failed }]}
+      style={{ "--angle": `${task * 30}deg`, "--order": task }}
+    >
+      <Box as="span" class="instrument__token queue__task" />
+    </Box>
+  ))
+}
+<Box as="span" class="queue__hand" />
+<Box as="span" class="instrument__actor instrument__dot instrument__dot--hollow queue__hub" style={{ "--s": 2.6 }} />
+
+<style lang="scss">
+  .queue__inner {
+    stroke-dasharray: 0.5 1.6;
+  }
+
+  // A slot points from the centre to its hour; the task inside travels along it.
+  .queue__slot {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: rotate(var(--angle));
+  }
+
+  .queue__task {
+    position: absolute;
+    width: 3.4cqw;
+    height: 3.4cqw;
+    margin: -1.7cqw 0 0 -1.7cqw;
+    border-radius: 0.95cqw;
+    transform: translateY(-29cqw);
+  }
+
+  .queue__slot--waiting .queue__task {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--instrument-soft);
+    transform: translateY(-38cqw);
+  }
+
+  // The failed task leaves the ring of work: it rests on the rim at its hour, marked, and is not tried again.
+  .queue__slot--failed .queue__task {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px var(--instrument-accent);
+    transform: translateY(-44.5cqw);
+  }
+
+  .queue__hand {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 1px;
+    height: 42cqw;
+    margin-left: -0.5px;
+    background: linear-gradient(to top, transparent, var(--instrument-ink) 35%);
+    transform: rotate(150deg) translateY(-100%);
+    transform-origin: 50% 0;
+  }
+
+  .queue__hub {
+    top: 50cqw;
+    left: 50cqw;
+  }
+
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .queue__hand {
+      animation: queue-sweep var(--instrument-cycle) linear infinite;
+    }
+
+    .queue__task {
+      animation: queue-task var(--instrument-cycle) var(--instrument-glide) infinite;
+      animation-delay: calc(var(--order) * var(--instrument-cycle) / 12 - var(--instrument-cycle));
+    }
+
+    .queue__slot--failed .queue__task {
+      animation-name: queue-fail;
+    }
+  }
+
+  @keyframes queue-sweep {
+    from {
+      transform: rotate(0deg) translateY(-100%);
+    }
+    to {
+      transform: rotate(360deg) translateY(-100%);
+    }
+  }
+
+  // Taken by the hand, carried inside, done; just before the hand comes back a new task arrives outside.
+  @keyframes queue-task {
+    0% {
+      transform: translateY(-38cqw);
+      background: transparent;
+      box-shadow: inset 0 0 0 1px var(--instrument-soft);
+      opacity: 1;
+    }
+    7% {
+      transform: translateY(-29cqw);
+      background: var(--instrument-ink);
+      box-shadow: inset 0 0 0 1px var(--instrument-ink);
+    }
+    70% {
+      transform: translateY(-29cqw);
+      opacity: 1;
+    }
+    78% {
+      transform: translateY(-25cqw) scale(0.6);
+      opacity: 0;
+    }
+    79% {
+      transform: translateY(-41cqw) scale(0.6);
+      background: transparent;
+      box-shadow: inset 0 0 0 1px var(--instrument-soft);
+      opacity: 0;
+    }
+    90%,
+    100% {
+      transform: translateY(-38cqw);
+      background: transparent;
+      box-shadow: inset 0 0 0 1px var(--instrument-soft);
+      opacity: 1;
+    }
+  }
+
+  // One attempt: it starts inward, fails, and falls outside the ring where it stays marked, not tried again.
+  @keyframes queue-fail {
+    0% {
+      transform: translateY(-38cqw);
+      background: transparent;
+      box-shadow: inset 0 0 0 1px var(--instrument-soft);
+      opacity: 1;
+    }
+    4% {
+      transform: translateY(-33cqw);
+      box-shadow: inset 0 0 0 1px var(--instrument-ink);
+    }
+    6% {
+      transform: translateY(-33cqw) rotate(12deg);
+    }
+    8% {
+      transform: translateY(-33cqw) rotate(-10deg);
+      box-shadow: inset 0 0 0 1.5px var(--instrument-accent);
+    }
+    16%,
+    72% {
+      transform: translateY(-44.5cqw);
+      background: transparent;
+      box-shadow: inset 0 0 0 1.5px var(--instrument-accent);
+      opacity: 1;
+    }
+    78% {
+      transform: translateY(-44.5cqw) scale(0.6);
+      opacity: 0;
+    }
+    79% {
+      transform: translateY(-41cqw) scale(0.6);
+      box-shadow: inset 0 0 0 1px var(--instrument-soft);
+      opacity: 0;
+    }
+    90%,
+    100% {
+      transform: translateY(-38cqw);
+      background: transparent;
+      box-shadow: inset 0 0 0 1px var(--instrument-soft);
+      opacity: 1;
+    }
+  }
+</style>

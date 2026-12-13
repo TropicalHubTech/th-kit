@@ -1,0 +1,315 @@
+---
+// kit-workflow, a rail. Four stations in a fixed order: the AI drafts, a check, a person's gate, the action that sends.
+// One run travels the rail. A skip declared for this case lifts it over the check (dashed: it may be left out), but
+// it lands in front of the gate, never past it. There it waits as an outline, costing nothing, until the person
+// approves: the arm turns pink and swings open, and only then the run reaches the action. Below, the log stamps each
+// station as the run passes it: done, skipped (hollow), approved (pink), done. Entries are only added, never changed.
+// Still frame: the run at the action, the arm open, the log complete with the approval stamped in pink.
+import Box from "../../components/ui/Box.astro";
+import Icon from "../../components/ui/Icon.astro";
+import Vector from "../../components/ui/Vector.astro";
+import VectorCircle from "../../components/ui/VectorCircle.astro";
+import VectorPath from "../../components/ui/VectorPath.astro";
+
+// Station centres along the rail, in face units from the centre: draft, check, gate, action.
+const stations = [-33, -11, 11, 33];
+const ring = 4.4;
+const railEnd = 40;
+const logY = 22;
+const glyphY = -22;
+
+// The rail is broken at each ring so a station reads as a stop, not a bead on a wire.
+const rail = [
+  `M ${-railEnd} 0 H ${stations[0]! - ring}`,
+  ...stations.slice(0, -1).map((at, index) => `M ${at + ring} 0 H ${stations[index + 1]! - ring}`),
+  `M ${stations.at(-1)! + ring} 0 H ${railEnd}`,
+].join(" ");
+
+// The frame is a ruler along the top and bottom edges, spanning the rail: a fine tick every eighth of a station gap,
+// long at a station.
+const gap = stations[1]! - stations[0]!;
+const rulerTicks = Array.from({ length: 29 }, (_, index) => ({
+  at: stations[0]! + ((index - 2) * gap) / 8,
+  major: (index - 2) % 8 === 0,
+}));
+
+// The face's frame: a rounded square inset 2 units, like every rectangular instrument.
+const rim = [
+  "M -42 -48 H 42 A 6 6 0 0 1 48 -42",
+  "V 42 A 6 6 0 0 1 42 48",
+  "H -42 A 6 6 0 0 1 -48 42",
+  "V -42 A 6 6 0 0 1 -42 -48 Z",
+].join(" ");
+
+// Who acts at each station, drawn above it: the AI drafts, a person decides, the action sends. The check has none.
+const glyphs = [
+  { at: stations[0]!, name: "draft", person: false },
+  { at: stations[2]!, name: "person", person: true },
+  { at: stations[3]!, name: "send", person: false },
+] as const;
+
+const stamps = [
+  { at: stations[0]!, step: "draft", kind: "done" },
+  { at: stations[1]!, step: "check", kind: "skipped" },
+  { at: stations[2]!, step: "gate", kind: "approved" },
+  { at: stations[3]!, step: "action", kind: "done" },
+];
+---
+
+<Vector viewBox="-50 -50 100 100" class="instrument__face">
+  <VectorPath d={rim} class="instrument__rim" />
+  <VectorPath d={rail} class="instrument__tick" />
+  {
+    stations.map((at, index) => (
+      <VectorCircle
+        cx={at}
+        cy={0}
+        r={ring}
+        class:list={["instrument__tick", { workflow__optional: index === 1 }]}
+      />
+    ))
+  }
+  <VectorPath d="M -29.5 -3.52 Q -11 -20.49 7.5 -3.52" class="instrument__tick workflow__skip" />
+  <VectorPath d={`M ${-railEnd} ${logY} H ${railEnd}`} class="workflow__log" />
+  {
+    rulerTicks.map(({ at, major }) => (
+      <VectorPath
+        d={`M ${at} -46.5 V ${major ? -43.5 : -45.2} M ${at} 46.5 V ${major ? 43.5 : 45.2}`}
+        class="instrument__tick"
+      />
+    ))
+  }
+</Vector>
+{
+  glyphs.map((glyph) => (
+    <Box
+      as="span"
+      class:list={["instrument__actor instrument__glyph workflow__glyph", { "workflow__glyph--person": glyph.person }]}
+      style={{ "--x": 50 + glyph.at, "--y": 50 + glyphY, "--s": 5 }}
+    >
+      <Icon name={glyph.name} size="fluid" />
+    </Box>
+  ))
+}
+{
+  stamps.map((stamp) => (
+    <Box
+      as="span"
+      class:list={[
+        "instrument__actor workflow__stamp",
+        `workflow__stamp--${stamp.kind}`,
+        `workflow__stamp--${stamp.step}`,
+      ]}
+      style={{ "--x": 50 + stamp.at, "--y": 50 + logY, "--s": 1.7 }}
+    />
+  ))
+}
+<Box as="span" class="workflow__arm" />
+<Box
+  as="span"
+  class="instrument__actor instrument__dot instrument__dot--hollow workflow__pivot"
+  style={{ "--x": 67, "--y": 57, "--s": 1.6 }}
+/>
+<Box as="span" class="instrument__actor workflow__run" style={{ "--x": 50 + stations[0]!, "--y": 50, "--s": 3.4 }}>
+  <Box as="span" class="instrument__token workflow__token" />
+</Box>
+
+<style lang="scss">
+  // Draft to action: the distance the run covers, in face units.
+  $hop: 44cqw;
+  $reach: 66cqw;
+  $stamp-moments: (
+    draft: 20%,
+    check: 26%,
+    gate: 57%,
+    action: 72%,
+  );
+
+  .workflow__optional,
+  .workflow__skip {
+    stroke-dasharray: 0.6 1.4;
+  }
+
+  .workflow__log {
+    stroke: var(--instrument-rule);
+  }
+
+  .workflow__glyph {
+    color: var(--instrument-soft);
+  }
+
+  .workflow__glyph--person {
+    color: var(--instrument-ink);
+  }
+
+  .workflow__stamp {
+    border-radius: var(--radius-full);
+    background: var(--instrument-ink);
+  }
+
+  .workflow__stamp--skipped {
+    background: var(--instrument-face-solid);
+    box-shadow: inset 0 0 0 1px var(--instrument-ink);
+  }
+
+  .workflow__stamp--approved {
+    background: var(--instrument-accent);
+  }
+
+  // The gate's arm: a bar across the rail just after the gate, pivoting at its foot. Open, it lies along the rail.
+  .workflow__arm {
+    position: absolute;
+    top: 43cqw;
+    left: 67cqw;
+    width: 0.7cqw;
+    height: 14.35cqw;
+    margin-left: -0.35cqw;
+    border-radius: var(--radius-full);
+    background: var(--instrument-ink);
+    transform: rotate(90deg);
+    transform-origin: 50% calc(100% - 0.35cqw);
+  }
+
+  .workflow__run {
+    transform: translateX($reach);
+  }
+
+  .workflow__token {
+    position: absolute;
+    inset: 0;
+  }
+
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .workflow__run {
+      animation: workflow-run var(--instrument-cycle) infinite;
+    }
+
+    .workflow__token {
+      animation: workflow-token var(--instrument-cycle) infinite;
+    }
+
+    .workflow__arm {
+      animation: workflow-arm var(--instrument-cycle) var(--instrument-glide) infinite;
+    }
+
+    // Each station is stamped when the run leaves it, flies over it, is approved there or arrives.
+    @each $step, $at in $stamp-moments {
+      .workflow__stamp--#{$step} {
+        animation: workflow-stamp-#{$step} var(--instrument-cycle) infinite;
+      }
+    }
+  }
+
+  // Along the rail: works at the draft, hops over the check, waits at the gate, rolls to the action.
+  @keyframes workflow-run {
+    0% {
+      transform: translateX(0);
+      opacity: 0;
+    }
+    4% {
+      opacity: 1;
+    }
+    20% {
+      transform: translateX(0);
+      animation-timing-function: linear;
+    }
+    32% {
+      transform: translateX($hop);
+    }
+    60% {
+      transform: translateX($hop);
+      animation-timing-function: var(--instrument-glide);
+    }
+    72% {
+      transform: translateX($reach);
+    }
+    88% {
+      transform: translateX($reach);
+      opacity: 1;
+    }
+    94%,
+    100% {
+      transform: translateX($reach);
+      opacity: 0;
+    }
+  }
+
+  // The hop is a true arc (rising like x(2-x), falling like x squared), and the wait at the gate is an outline.
+  @keyframes workflow-token {
+    0%,
+    20% {
+      transform: translateY(0);
+      background: var(--instrument-ink);
+      box-shadow: inset 0 0 0 1px var(--instrument-ink);
+      animation-timing-function: cubic-bezier(0.333, 0.667, 0.667, 1);
+    }
+    26% {
+      transform: translateY(-12cqw);
+      animation-timing-function: cubic-bezier(0.333, 0, 0.667, 0.333);
+    }
+    32% {
+      transform: translateY(0);
+      background: var(--instrument-ink);
+      box-shadow: inset 0 0 0 1px var(--instrument-ink);
+    }
+    35%,
+    56% {
+      background: transparent;
+      box-shadow: inset 0 0 0 1px var(--instrument-soft);
+    }
+    59%,
+    100% {
+      transform: translateY(0);
+      background: var(--instrument-ink);
+      box-shadow: inset 0 0 0 1px var(--instrument-ink);
+    }
+  }
+
+  // Closed across the rail while the run waits; the approval flashes it pink and swings it open, then it rests in ink.
+  @keyframes workflow-arm {
+    0%,
+    55% {
+      transform: rotate(0deg);
+      background: var(--instrument-ink);
+    }
+    57% {
+      transform: rotate(0deg);
+      background: var(--instrument-accent);
+    }
+    63% {
+      transform: rotate(90deg);
+      background: var(--instrument-accent);
+    }
+    67%,
+    88% {
+      transform: rotate(90deg);
+      background: var(--instrument-ink);
+    }
+    96%,
+    100% {
+      transform: rotate(0deg);
+      background: var(--instrument-ink);
+    }
+  }
+
+  // A stamp appears at its moment and stays; all of them clear together before the next run.
+  @each $step, $at in $stamp-moments {
+    @keyframes workflow-stamp-#{$step} {
+      0%,
+      #{$at} {
+        transform: scale(0);
+        opacity: 0;
+      }
+      #{$at + 3%},
+      88% {
+        transform: scale(1);
+        opacity: 1;
+      }
+      94%,
+      100% {
+        transform: scale(1);
+        opacity: 0;
+      }
+    }
+  }
+</style>

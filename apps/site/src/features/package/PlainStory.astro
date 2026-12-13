@@ -38,38 +38,30 @@ const strings = ui[locale].package;
 
 <style lang="scss">
   .story__summary {
-    max-width: 60ch;
-    font-size: clamp(1.125rem, 1rem + 0.45vw, 1.375rem);
-    line-height: var(--leading-relaxed);
+    max-width: 52ch;
+    font-family: var(--font-display);
+    font-size: clamp(1.125rem, 0.95rem + 0.6vw, 1.5rem);
+    font-weight: var(--weight-light);
+    line-height: 1.5;
+    letter-spacing: -0.01em;
   }
 
+  // The everyday scene and what happens without the package, side by side between hairlines.
   .story__pair {
     display: grid;
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-    gap: var(--space-4);
-    align-items: stretch;
-  }
-
-  .story__scene {
-    position: relative;
-    padding: var(--space-8);
-    border-radius: var(--radius-2xl) var(--radius-sm) var(--radius-2xl) var(--radius-2xl);
-    background: var(--color-brand-green-light);
-    color: var(--ink-green);
+    gap: var(--space-12);
   }
 
   .story__scene-text {
-    font-family: var(--font-accent);
-    font-style: italic;
+    max-width: 46ch;
     font-size: var(--text-lg);
     line-height: var(--leading-relaxed);
   }
 
   .story__without {
-    padding: var(--space-8);
-    border-radius: var(--radius-2xl) var(--radius-sm) var(--radius-2xl) var(--radius-2xl);
-    background: var(--sap-wash);
-    color: var(--ink);
+    padding-left: var(--space-8);
+    border-left: 1px solid var(--rule);
   }
 
   .story__without-title {
@@ -78,22 +70,25 @@ const strings = ui[locale].package;
     gap: var(--space-2);
     color: var(--ink-brand);
     font-family: var(--font-display);
-    font-size: var(--text-base);
-    font-weight: var(--font-weight-bold);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
   }
 
   .story__without-text {
     margin-top: var(--space-3);
+    color: var(--ink-soft);
   }
 
   @media (max-width: 720px) {
     .story__pair {
       grid-template-columns: 1fr;
+      gap: var(--space-8);
     }
 
-    .story__scene,
     .story__without {
-      padding: var(--space-6);
+      padding: var(--space-6) 0 0;
+      border-top: 1px solid var(--rule);
+      border-left: 0;
     }
   }
 </style>

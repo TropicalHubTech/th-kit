@@ -1,0 +1,247 @@
+---
+// kit-tools, a checking rail. The assistant (the ring on the left) sends a call along the upper rail. Every call
+// takes the same road: the permission gate, the input gate, the tool itself, the output gate, then back along the
+// lower rail as an answer. A complete call goes in square and comes out of the tool as an answer. A call with a
+// piece missing (no product code) clears the permission gate, is stopped at the input gate, marked in pink, and
+// goes back down the short way as a refusal: it never reaches the tool, and nothing breaks.
+// Still frame: an answer on its way back along the lower rail, the incomplete call stopped in pink at the input gate.
+import Box from "../../components/ui/Box.astro";
+import Icon from "../../components/ui/Icon.astro";
+import Vector from "../../components/ui/Vector.astro";
+import VectorPath from "../../components/ui/VectorPath.astro";
+
+const rim = "M 8 2 H 92 A 6 6 0 0 1 98 8 V 92 A 6 6 0 0 1 92 98 H 8 A 6 6 0 0 1 2 92 V 8 A 6 6 0 0 1 8 2 Z";
+const rail = "M 14 46 V 38.5 A 2.5 2.5 0 0 1 16.5 36 H 87.5 A 2.5 2.5 0 0 1 90 38.5 V 61.5 A 2.5 2.5 0 0 1 87.5 64 H 16.5 A 2.5 2.5 0 0 1 14 61.5 V 54";
+// Permission, input and output gates across the upper rail; the tool sits between input and output.
+const gates = [28, 42, 76];
+const scale = Array.from({ length: 41 }, (_, index) => 10 + index * 2);
+---
+
+<Vector viewBox="0 0 100 100" class="instrument__face">
+  <VectorPath d={rim} class="instrument__rim" />
+  {
+    scale.map((x, index) => (
+      <>
+        <VectorPath d={index % 5 === 0 ? `M ${x} 10 L ${x} 14` : `M ${x} 10 L ${x} 11.5`} class="instrument__tick" />
+        <VectorPath d={index % 5 === 0 ? `M ${x} 86 L ${x} 90` : `M ${x} 88.5 L ${x} 90`} class="instrument__tick" />
+      </>
+    ))
+  }
+  <VectorPath d={rail} class="rail__track" />
+  <VectorPath d="M 40 36 L 40 64" class="rail__shortcut" />
+  {gates.map((x) => <VectorPath d={`M ${x} 31 L ${x} 41`} class="instrument__ink rail__gate" />)}
+</Vector>
+<Box as="span" class="rail__token rail__call" />
+<Box as="span" class="rail__token rail__answer" />
+<Box as="span" class="rail__token rail__refused" />
+<Box as="span" class="rail__tool">
+  <Icon name="tool" size="fluid" class="rail__glyph" />
+</Box>
+<Box as="span" class="instrument__actor instrument__dot instrument__dot--hollow rail__caller" style={{ "--x": 14, "--y": 50, "--s": 8 }} />
+
+<style lang="scss">
+  .rail__track {
+    stroke: var(--instrument-tick);
+  }
+
+  .rail__shortcut {
+    stroke: var(--instrument-tick);
+    stroke-dasharray: 0.5 1.6;
+  }
+
+  // Every token is placed from the top left corner of the face and moved in face units.
+  .rail__token {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 3.4cqw;
+    height: 3.4cqw;
+    margin: -1.7cqw 0 0 -1.7cqw;
+    border-radius: 0.95cqw;
+    background: var(--instrument-ink);
+    opacity: 0;
+  }
+
+  .rail__answer {
+    border-radius: var(--radius-full);
+    opacity: 1;
+    transform: translate(62cqw, 64cqw);
+  }
+
+  // A call with a piece missing: the lower right quarter is cut away.
+  .rail__refused {
+    background: var(--instrument-accent);
+    clip-path: polygon(0 0, 100% 0, 100% 50%, 50% 50%, 50% 100%, 0 100%);
+    opacity: 1;
+    transform: translate(40cqw, 36cqw);
+  }
+
+  .rail__tool {
+    position: absolute;
+    top: 36cqw;
+    left: 59cqw;
+    display: grid;
+    place-items: center;
+    width: 12cqw;
+    height: 12cqw;
+    margin: -6cqw 0 0 -6cqw;
+    border-radius: 2.4cqw;
+    background: var(--instrument-face-solid);
+    box-shadow: inset 0 0 0 1px var(--instrument-tick);
+    color: var(--instrument-tick);
+    font-size: 6cqw;
+  }
+
+
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .rail__call {
+      animation: rail-call var(--instrument-cycle) var(--instrument-glide) infinite;
+    }
+
+    .rail__answer {
+      animation: rail-answer var(--instrument-cycle) var(--instrument-glide) infinite;
+    }
+
+    .rail__refused {
+      animation: rail-refused var(--instrument-cycle) var(--instrument-glide) infinite;
+    }
+
+    .rail__tool {
+      animation: rail-tool var(--instrument-cycle) ease-in-out infinite;
+    }
+  }
+
+  // The complete call: out of the assistant, through the permission and input gates, into the tool.
+  @keyframes rail-call {
+    0%,
+    2% {
+      transform: translate(14cqw, 50cqw);
+      opacity: 0;
+    }
+    3% {
+      opacity: 1;
+    }
+    6% {
+      transform: translate(14cqw, 36cqw);
+    }
+    10%,
+    12% {
+      transform: translate(28cqw, 36cqw);
+    }
+    16%,
+    18% {
+      transform: translate(42cqw, 36cqw);
+    }
+    23% {
+      transform: translate(59cqw, 36cqw);
+      opacity: 1;
+    }
+    24%,
+    100% {
+      transform: translate(59cqw, 36cqw);
+      opacity: 0;
+    }
+  }
+
+  // The tool works only for the complete call.
+  @keyframes rail-tool {
+    0%,
+    21%,
+    33%,
+    100% {
+      box-shadow: inset 0 0 0 1px var(--instrument-tick);
+      color: var(--instrument-tick);
+    }
+    23%,
+    30% {
+      box-shadow: inset 0 0 0 1px var(--instrument-ink);
+      color: var(--instrument-ink);
+    }
+  }
+
+  // The answer leaves the tool, clears the output gate and rides the lower rail home.
+  @keyframes rail-answer {
+    0%,
+    27% {
+      transform: translate(59cqw, 36cqw);
+      opacity: 0;
+    }
+    28% {
+      opacity: 1;
+    }
+    31%,
+    33% {
+      transform: translate(76cqw, 36cqw);
+    }
+    36% {
+      transform: translate(90cqw, 36cqw);
+    }
+    39% {
+      transform: translate(90cqw, 64cqw);
+    }
+    48% {
+      transform: translate(14cqw, 64cqw);
+    }
+    51% {
+      transform: translate(14cqw, 50cqw);
+      opacity: 1;
+    }
+    52%,
+    100% {
+      transform: translate(14cqw, 50cqw);
+      opacity: 0;
+    }
+  }
+
+  // The incomplete call: past the permission gate, stopped at the input gate, back the short way as a refusal.
+  @keyframes rail-refused {
+    0%,
+    54% {
+      transform: translate(14cqw, 50cqw);
+      background: var(--instrument-ink);
+      opacity: 0;
+    }
+    55% {
+      opacity: 1;
+    }
+    58% {
+      transform: translate(14cqw, 36cqw);
+      background: var(--instrument-ink);
+    }
+    62%,
+    64% {
+      transform: translate(28cqw, 36cqw);
+    }
+    68% {
+      transform: translate(40.6cqw, 36cqw);
+      background: var(--instrument-ink);
+    }
+    69.5% {
+      transform: translate(39.6cqw, 36cqw);
+    }
+    71% {
+      transform: translate(40cqw, 36cqw);
+      background: var(--instrument-accent);
+    }
+    75% {
+      transform: translate(40cqw, 36cqw);
+    }
+    79% {
+      transform: translate(40cqw, 64cqw);
+    }
+    87% {
+      transform: translate(14cqw, 64cqw);
+    }
+    90% {
+      transform: translate(14cqw, 50cqw);
+      background: var(--instrument-accent);
+      opacity: 1;
+    }
+    91%,
+    100% {
+      transform: translate(14cqw, 50cqw);
+      background: var(--instrument-accent);
+      opacity: 0;
+    }
+  }
+</style>
