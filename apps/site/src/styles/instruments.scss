@@ -37,7 +37,36 @@
   }
 }
 
+// The body: a white object lifted off the paper. Light falls from the top left: a glint on the upper edge, a
+// faint shade towards the bottom, a close contact shadow and a wide soft one. The drawing's rim is its edge line.
+.instrument::before {
+  position: absolute;
+  inset: 2cqw;
+  border-radius: 6cqw;
+  background: radial-gradient(
+    130% 100% at 30% 12%,
+    var(--instrument-body) 50%,
+    var(--instrument-body-shade) 100%
+  );
+  box-shadow:
+    inset 0 0.3cqw 0 var(--instrument-body),
+    inset 0 -0.6cqw 1.4cqw var(--instrument-shadow-near),
+    0 0.3cqw 0.5cqw var(--instrument-shadow-near),
+    0 3cqw 5cqw var(--instrument-shadow-far);
+  content: "";
+}
+
+.instrument--dial::before {
+  border-radius: var(--radius-full);
+}
+
 .instrument__rim {
+  fill: none;
+  stroke: var(--instrument-edge);
+}
+
+// A well pressed into the body: a sunken surface that holds things.
+.instrument__well {
   fill: var(--instrument-face);
   stroke: var(--instrument-rule);
 }
@@ -65,28 +94,39 @@
 }
 
 // A unit of work: filled ink when it is done or moving, an outline while it waits, pink at the moment that matters.
+// Done or moving: a dark key with a glint on its top edge and a small shadow under it.
 .instrument__token {
   border-radius: calc(var(--s, 4) * 0.28cqw);
   background: var(--instrument-ink);
+  box-shadow:
+    inset 0 0.22cqw 0 var(--instrument-glint),
+    0 0.3cqw 0.55cqw var(--instrument-key-shadow);
 }
 
+// Waiting: an empty socket pressed into the body.
 .instrument__token--waiting {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--instrument-soft);
+  background: var(--instrument-face);
+  box-shadow:
+    inset 0 0 0 1px var(--instrument-soft),
+    inset 0 0.25cqw 0.35cqw var(--instrument-shadow-near);
 }
 
 .instrument__token--accent {
   background: var(--instrument-accent);
+  box-shadow:
+    inset 0 0.22cqw 0 var(--instrument-glint),
+    0 0.3cqw 0.7cqw color-mix(in srgb, var(--instrument-accent) 40%, transparent);
 }
 
 .instrument__token--marked {
-  background: transparent;
+  background: var(--instrument-accent-tint);
   box-shadow: inset 0 0 0 1.5px var(--instrument-accent);
 }
 
 .instrument__dot {
   border-radius: var(--radius-full);
   background: var(--instrument-ink);
+  box-shadow: 0 0.2cqw 0.45cqw var(--instrument-key-shadow);
 }
 
 .instrument__dot--accent {
@@ -94,8 +134,10 @@
 }
 
 .instrument__dot--hollow {
-  background: var(--instrument-face-solid);
-  box-shadow: inset 0 0 0 1px var(--instrument-ink);
+  background: var(--instrument-body);
+  box-shadow:
+    inset 0 0 0 1px var(--instrument-ink),
+    0 0.2cqw 0.45cqw var(--instrument-shadow-near);
 }
 
 // A pictogram from the icon set, drawn in ink at a face size.

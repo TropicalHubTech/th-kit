@@ -31,7 +31,7 @@ const roundedRect = (left: number, top: number, width: number, height: number, r
 ---
 
 <Vector viewBox="0 0 100 100" class="instrument__face">
-  <VectorPath d={roundedRect(2, 2, 96, 96, 8)} class="instrument__rim" />
+  <VectorPath d={roundedRect(2, 2, 96, 96, 6)} class="instrument__rim" />
   <VectorPath d="M 2 17 H 98" class="instrument__tick" />
   <VectorPath d={roundedRect(10, 6.5, 48, 6, 3)} class="page__address" />
   {rules.map((y) => <VectorPath d={`M 10 ${y} H 90`} class="page__rule" />)}

@@ -32,7 +32,7 @@ const workers = [1, 4, 16].map((count) => ({
   count,
   perSecond: value("kit-queue", `queue.rows[workers=${count}].jobsPerSecond`),
 }));
-const [one, four, sixteen] = workers;
+const sixteen = workers.find((row) => row.count === 16);
 const kitCpu = value("kit-mcp", "mcp.callPublic.serverCpuMicrosPerRequest");
 const minimalCpu = value("kit-mcp", "mcp.floor.serverCpuMicrosPerRequest");
 
@@ -41,7 +41,7 @@ const highlights = [
     slug: "kit-realtime",
     figure: compact(hub),
     unit: copy.realtime.unit,
-    lead: copy.realtime.lead(number(Math.round(hub / naive)), number(naive)),
+    lead: copy.realtime.lead(number(Math.round(hub / naive))),
     condition: copy.realtime.condition,
     bars: [
       { label: "kit-realtime", value: hub, text: compact(hub), isHeadline: true },
@@ -52,7 +52,7 @@ const highlights = [
     slug: "kit-queue",
     figure: number(sixteen?.perSecond ?? 0),
     unit: copy.queue.unit,
-    lead: copy.queue.lead(number(one?.perSecond ?? 0), number(four?.perSecond ?? 0)),
+    lead: null,
     condition: copy.queue.condition,
     bars: workers.map((row) => ({
       label: copy.queue.workers(row.count),
@@ -135,7 +135,7 @@ const total = sizes.reduce((sum, size) => sum + size.bytes, 0);
                 ))}
               </Box>
             )}
-            <Text class="numbers__lead">{item.lead}</Text>
+            {item.lead && <Text class="numbers__lead">{item.lead}</Text>}
             <Text class="numbers__condition">{item.condition}</Text>
           </Box>
         );

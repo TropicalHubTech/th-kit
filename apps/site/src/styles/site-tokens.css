@@ -40,15 +40,24 @@
   --code-comment: var(--color-dark-500);
   --code-punctuation: var(--color-dark-500);
 
-  /* Instruments */
+  /* Instruments: real objects on the paper. A white body that casts a soft shadow, sunken wells for the
+     parts that hold things, dark keys with a glint for the working parts, ink where the action happens. */
   --instrument-ink: var(--color-dark-800);
-  --instrument-soft: var(--color-dark-300);
-  --instrument-rule: color-mix(in srgb, var(--color-dark-800) 16%, transparent);
-  --instrument-tick: color-mix(in srgb, var(--color-dark-800) 34%, transparent);
-  --instrument-face: color-mix(in srgb, var(--color-dark-800) 2.5%, transparent);
+  --instrument-ink-soft: var(--color-dark-500);
+  --instrument-soft: color-mix(in srgb, var(--color-dark-800) 42%, var(--color-light-100));
+  --instrument-rule: color-mix(in srgb, var(--color-dark-800) 24%, transparent);
+  --instrument-tick: color-mix(in srgb, var(--color-dark-800) 46%, transparent);
+  --instrument-body: var(--ground-raised);
+  --instrument-body-shade: color-mix(in srgb, var(--color-dark-800) 4%, var(--ground-raised));
+  --instrument-edge: color-mix(in srgb, var(--color-dark-800) 13%, transparent);
+  --instrument-face: color-mix(in srgb, var(--color-dark-800) 4.5%, var(--ground-raised));
   --instrument-face-solid: var(--color-light-100);
   --instrument-accent: var(--color-brand-pink);
   --instrument-accent-tint: color-mix(in srgb, var(--color-brand-pink) 14%, var(--color-light-100));
+  --instrument-shadow-near: rgb(17 17 24 / 0.08);
+  --instrument-shadow-far: rgb(17 17 24 / 0.1);
+  --instrument-key-shadow: rgb(17 17 24 / 0.24);
+  --instrument-glint: rgb(255 255 255 / 0.16);
 
   /* Layout */
   --page-max: var(--content-wide);
@@ -68,7 +77,7 @@
   --weight-thin: 200;
   --tracking-display: -0.045em;
   --tracking-title: -0.03em;
-  --text-display: clamp(2.25rem, 0.9rem + 6.4vw, 7.5rem);
+  --text-hero: clamp(2.25rem, 0.6rem + 5vw, 6.25rem);
   --text-title: clamp(2.25rem, 1rem + 4.2vw, 5.25rem);
   --text-section: clamp(1.75rem, 1.1rem + 2.2vw, 3rem);
 }

@@ -30,6 +30,8 @@ const links: { label: string; href: string; icon: IconName }[] = [
   ...(pkg.links.skill ? [{ label: strings.links.skill, href: pkg.links.skill, icon: "agent" as const }] : []),
   ...(pkg.links.changelog ? [{ label: strings.links.changelog, href: pkg.links.changelog, icon: "history" as const }] : []),
 ];
+// Two even rows (or one), so no link is left alone on a line: 3 columns for 5 or 3 links, 2 for 4.
+const linkColumns = Math.ceil(links.length / Math.ceil(links.length / 3));
 ---
 
 <Box as="header" class="package-hero">
@@ -44,7 +46,12 @@ const links: { label: string; href: string; icon: IconName }[] = [
         <Text as="span" class="package-hero__name">{content.plain.name}</Text>
       </Heading>
       <Text class="package-hero__tagline">{content.plain.tagline}</Text>
-      <Box as="ul" class="package-hero__links" aria-label={strings.package.links}>
+      <Box
+        as="ul"
+        class="package-hero__links"
+        aria-label={strings.package.links}
+        style={{ "--link-columns": linkColumns }}
+      >
         {
           links.map((link) => (
             <Box as="li">
@@ -240,9 +247,9 @@ const links: { label: string; href: string; icon: IconName }[] = [
   }
 
   .package-hero__links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 var(--space-6);
+    display: grid;
+    grid-template-columns: repeat(var(--link-columns), max-content);
+    gap: 0 var(--space-8);
     margin-top: var(--space-8);
   }
 
@@ -278,6 +285,12 @@ const links: { label: string; href: string; icon: IconName }[] = [
 
     .package-hero__instrument {
       width: min(100%, 440px);
+    }
+  }
+
+  @media (max-width: 560px) {
+    .package-hero__links {
+      grid-template-columns: max-content;
     }
   }
 

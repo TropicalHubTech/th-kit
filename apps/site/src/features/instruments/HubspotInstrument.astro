@@ -63,8 +63,8 @@ const source = { "--x": 50 + plates[0]!, "--y": 50 + wireY, "--s": 3.4 };
 
 <Vector viewBox="-50 -50 100 100" class="instrument__face">
   <VectorPath d={rim} class="instrument__rim" />
-  {plates.map((cx) => <VectorPath d={plate(cx)} class="instrument__tick" />)}
-  <VectorPath d={`M ${wireStart} ${wireY} H ${wireEnd}`} class="instrument__tick" />
+  {plates.map((cx) => <VectorPath d={plate(cx)} class="instrument__well" />)}
+  <VectorPath d={`M ${wireStart} ${wireY} H ${wireEnd}`} class="hubspot__wire" />
   {
     rulerTicks.map(({ at, major }) => (
       <VectorPath
@@ -118,7 +118,13 @@ const source = { "--x": 50 + plates[0]!, "--y": 50 + wireY, "--s": 3.4 };
   $midway: 26cqw;
 
   .hubspot__glyph {
-    color: var(--instrument-soft);
+    color: var(--instrument-ink-soft);
+  }
+
+  // The one line between the two systems: heavier than the hairlines, everything that matters travels on it.
+  .hubspot__wire {
+    stroke: var(--instrument-ink-soft);
+    stroke-width: 2;
   }
 
   // The write's own line in your system: marked pink while nobody can vouch for it.

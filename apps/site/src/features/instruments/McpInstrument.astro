@@ -84,7 +84,9 @@ const lines = (["anonymous", "keyed"] as const).map((visitor) => {
 
 <style lang="scss">
   .room__wall {
-    stroke: var(--instrument-tick);
+    fill: var(--instrument-face);
+    stroke: var(--instrument-ink-soft);
+    stroke-width: 2;
   }
 
   .room__tool {

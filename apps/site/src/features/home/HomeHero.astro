@@ -9,6 +9,7 @@ import Text from "../../components/ui/Text.astro";
 import { ui } from "../../content/index.ts";
 import type { KitFacts } from "../../data/types.ts";
 import type { Locale } from "../../i18n/locales.ts";
+import KitAssembly from "./KitAssembly.astro";
 
 interface Props {
   locale: Locale;
@@ -26,6 +27,7 @@ const [ask, answer] = kit.content[locale].plain.tagline.split(/(?<=\.)\s+/);
     <Text as="span" class="hero__ask">{ask}</Text>
     <Text as="span" class="hero__answer">{answer}</Text>
   </Heading>
+  <KitAssembly class="hero__object" />
   <Box class="hero__foot">
     <Link href="#packages" variant="primary" class="hero__cta">
       {strings.home.exploreCta}
@@ -43,14 +45,24 @@ const [ask, answer] = kit.content[locale].plain.tagline.split(/(?<=\.)\s+/);
 </Container>
 
 <style lang="scss">
+  // Words on the left, the object on the right; on a phone the object sits between the headline and the actions.
   .hero {
-    padding-block: clamp(var(--space-12), 10vh, var(--space-24)) var(--space-20);
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    grid-template-areas:
+      "title object"
+      "foot object";
+    align-items: center;
+    column-gap: var(--space-16);
+    padding-block: clamp(var(--space-10), 7vh, var(--space-20)) var(--space-20);
   }
 
   .hero__title {
     display: grid;
+    grid-area: title;
+    align-self: end;
     font-family: var(--font-display);
-    font-size: var(--text-display);
+    font-size: var(--text-hero);
     font-weight: var(--weight-light);
     line-height: 1;
     letter-spacing: var(--tracking-display);
@@ -67,13 +79,19 @@ const [ask, answer] = kit.content[locale].plain.tagline.split(/(?<=\.)\s+/);
     font-weight: var(--font-weight-semibold);
   }
 
+  .hero__object {
+    grid-area: object;
+    justify-self: end;
+    width: min(100%, 540px);
+  }
+
   .hero__foot {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: end;
-    justify-content: space-between;
-    gap: var(--space-8);
-    margin-top: var(--space-16);
+    display: grid;
+    grid-area: foot;
+    align-self: start;
+    justify-items: start;
+    gap: var(--space-10);
+    margin-top: var(--space-12);
   }
 
   .hero__skills {
@@ -87,10 +105,22 @@ const [ask, answer] = kit.content[locale].plain.tagline.split(/(?<=\.)\s+/);
     font-size: var(--text-sm);
   }
 
-  @media (max-width: 640px) {
+  @media (max-width: 900px) {
+    .hero {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas:
+        "title"
+        "object"
+        "foot";
+    }
+
+    .hero__object {
+      justify-self: center;
+      width: min(100%, 420px);
+      margin-top: var(--space-10);
+    }
+
     .hero__foot {
-      display: grid;
-      justify-items: start;
       margin-top: var(--space-10);
     }
   }

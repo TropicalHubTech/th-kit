@@ -32,6 +32,7 @@ const questions = [0, 1, 2, 3];
     ))
   }
 </Vector>
+<Box as="span" class="instrument__actor ai__band" style={{ "--s": 79 }} />
 <Box as="span" class="ai__pin" />
 {
   questions.map((question) => (
@@ -44,7 +45,8 @@ const questions = [0, 1, 2, 3];
 }
 <Box as="span" class="ai__hand ai__hand--reserve" />
 <Box as="span" class="ai__hand ai__hand--spent" />
-<Box as="span" class="instrument__actor instrument__dot instrument__dot--hollow ai__hub" style={{ "--s": 2.6 }} />
+<Box as="span" class="instrument__actor instrument__dot instrument__dot--hollow ai__hub" style={{ "--s": 5.6 }} />
+<Box as="span" class="instrument__actor instrument__dot ai__hub" style={{ "--s": 1.6 }} />
 
 <style lang="scss">
   // Angles of the scale, in degrees: unit u sits at -135 + 27u.
@@ -59,8 +61,29 @@ const questions = [0, 1, 2, 3];
   $contact: 80deg; // where a hand meets the pin's near edge
   $recoil: 76deg;
 
+  // How far the spend has gone, as an angle swept from zero; the band under the scale follows the ink hand.
+  @property --ai-spent {
+    syntax: "<angle>";
+    inherits: false;
+    initial-value: 0deg;
+  }
+
   .ai__collar {
     stroke-dasharray: 0.5 1.6;
+  }
+
+  // The scale's band: what is spent in ink, what is left up to the pin in a sunken track, nothing past the pin.
+  .ai__band {
+    --ai-spent: #{$spent-3 - $zero};
+
+    border-radius: var(--radius-full);
+    background: conic-gradient(
+      from $zero,
+      var(--instrument-ink) 0 var(--ai-spent),
+      var(--instrument-face) var(--ai-spent) #{$ceiling - $zero},
+      transparent #{$ceiling - $zero}
+    );
+    mask: radial-gradient(closest-side, transparent 93%, #000 93.5%, #000 99.5%, transparent 100%);
   }
 
   .ai__tick--over {
@@ -94,20 +117,24 @@ const questions = [0, 1, 2, 3];
     position: absolute;
     top: 50%;
     left: 50%;
-    width: 1px;
-    height: 40cqw;
-    margin-left: -0.5px;
+    width: 1.4cqw;
+    height: 36cqw;
+    margin-left: -0.7cqw;
     transform-origin: 50% 0;
   }
 
+  // What was really spent: a weighted needle, tapering to its tip, casting a small shadow on the face.
   .ai__hand--spent {
-    background: linear-gradient(to top, transparent, var(--instrument-ink) 35%);
+    background: var(--instrument-ink);
+    clip-path: polygon(42% 0, 58% 0, 100% 100%, 0 100%);
+    filter: drop-shadow(0 0.4cqw 0.4cqw var(--instrument-key-shadow));
     transform: rotate($spent-3) translateY(-100%);
   }
 
-  // The reservation: a dotted hand, there only while a call is being paid for.
+  // The reservation: a dashed hand, there only while a call is being paid for.
   .ai__hand--reserve {
-    background: repeating-linear-gradient(to top, var(--hand-color) 0 1.2cqw, transparent 1.2cqw 2cqw);
+    background: repeating-linear-gradient(to top, var(--hand-color) 0 1.6cqw, transparent 1.6cqw 2.6cqw);
+    clip-path: inset(0 30%);
     opacity: 0;
     transform: rotate($spent-3) translateY(-100%);
     --hand-color: var(--instrument-soft);
@@ -125,6 +152,10 @@ const questions = [0, 1, 2, 3];
 
     .ai__hand--reserve {
       animation: ai-reserve var(--instrument-cycle) var(--instrument-glide) infinite;
+    }
+
+    .ai__band {
+      animation: ai-band var(--instrument-cycle) var(--instrument-glide) infinite;
     }
 
     @for $question from 1 through 3 {
@@ -159,6 +190,30 @@ const questions = [0, 1, 2, 3];
     97%,
     100% {
       transform: rotate($zero) translateY(-100%);
+    }
+  }
+
+  // The band keeps pace with the ink hand.
+  @keyframes ai-band {
+    0%,
+    13% {
+      --ai-spent: 0deg;
+    }
+    18%,
+    33% {
+      --ai-spent: #{$spent-1 - $zero};
+    }
+    38%,
+    53% {
+      --ai-spent: #{$spent-2 - $zero};
+    }
+    58%,
+    88% {
+      --ai-spent: #{$spent-3 - $zero};
+    }
+    97%,
+    100% {
+      --ai-spent: 0deg;
     }
   }
 

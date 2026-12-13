@@ -58,14 +58,14 @@ const stamps = [
 
 <Vector viewBox="-50 -50 100 100" class="instrument__face">
   <VectorPath d={rim} class="instrument__rim" />
-  <VectorPath d={rail} class="instrument__tick" />
+  <VectorPath d={rail} class="workflow__rail" />
   {
     stations.map((at, index) => (
       <VectorCircle
         cx={at}
         cy={0}
         r={ring}
-        class:list={["instrument__tick", { workflow__optional: index === 1 }]}
+        class:list={["workflow__station", { workflow__optional: index === 1 }]}
       />
     ))
   }
@@ -115,6 +115,17 @@ const stamps = [
 </Box>
 
 <style lang="scss">
+  .workflow__rail {
+    stroke: var(--instrument-ink-soft);
+    stroke-width: 2;
+  }
+
+  // A station: a well on the rail where the run stops.
+  .workflow__station {
+    fill: var(--instrument-face);
+    stroke: var(--instrument-ink-soft);
+  }
+
   // Draft to action: the distance the run covers, in face units.
   $hop: 44cqw;
   $reach: 66cqw;

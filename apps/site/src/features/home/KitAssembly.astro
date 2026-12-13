@@ -1,0 +1,305 @@
+---
+// The first screen's object: the idea of the kit acted out. A card in the middle is the feature you declare: three
+// lines are written on it. Then the kit delivers the rest: around it, the twelve pieces drop into their sockets one
+// after the other, clockwise, each with the glyph of what it does, and a track follows them round. When the last one
+// is in, the card is lifted and sealed in pink: the feature is live. Then it starts over.
+// Still frame (reduced motion, print, no JavaScript): the card written and sealed, all twelve pieces in place.
+import Box from "../../components/ui/Box.astro";
+import Icon from "../../components/ui/Icon.astro";
+import type { IconName } from "../../components/ui/icons.ts";
+import Vector from "../../components/ui/Vector.astro";
+import VectorCircle from "../../components/ui/VectorCircle.astro";
+import VectorPath from "../../components/ui/VectorPath.astro";
+import "../../styles/instruments.scss";
+
+interface Props {
+  class?: string;
+}
+
+const { class: className } = Astro.props;
+
+// The twelve packages in the order of the catalogue, clockwise from twelve o'clock.
+const glyphs: IconName[] = [
+  "sparkles",
+  "lock",
+  "contacts",
+  "mail",
+  "plug",
+  "task",
+  "browser",
+  "notice",
+  "phone",
+  "tool",
+  "approval",
+  "readme",
+];
+const radius = 36;
+const pieces = glyphs.map((glyph, index) => {
+  const angle = (index * 30 * Math.PI) / 180;
+  const dx = Math.sin(angle);
+  const dy = -Math.cos(angle);
+  return { glyph, index, x: 50 + dx * radius, y: 50 + dy * radius, dx, dy };
+});
+const ticks = Array.from({ length: 60 }, (_, index) => index);
+const lines = [74, 52, 64];
+---
+
+<Box class:list={["instrument instrument--dial assembly", className]} data-instrument aria-hidden="true">
+  <Vector viewBox="-50 -50 100 100" class="instrument__face">
+    <VectorCircle cx={0} cy={0} r={48} class="instrument__rim" />
+    {
+      ticks.map((tick) => (
+        <VectorPath
+          d={tick % 5 === 0 ? "M 0 -46.5 L 0 -44" : "M 0 -46.5 L 0 -45.4"}
+          transform={`rotate(${tick * 6})`}
+          class="instrument__tick"
+        />
+      ))
+    }
+  </Vector>
+  <Box as="span" class="instrument__actor assembly__track" style={{ "--s": radius * 2 }} />
+  {
+    pieces.map((piece) => (
+      <Box
+        as="span"
+        class="instrument__actor instrument__token instrument__token--waiting"
+        style={{ "--x": piece.x, "--y": piece.y, "--s": 8 }}
+      />
+    ))
+  }
+  {
+    pieces.map((piece) => (
+      <Box
+        as="span"
+        class:list={["instrument__actor instrument__token assembly__piece", `assembly__piece--${piece.index + 1}`]}
+        style={{ "--x": piece.x, "--y": piece.y, "--s": 8, "--dx": piece.dx, "--dy": piece.dy }}
+      >
+        <Icon name={piece.glyph} size="fluid" class="assembly__glyph" />
+      </Box>
+    ))
+  }
+  <Box as="span" class="assembly__card">
+    {lines.map((width, index) => <Box as="span" class={`assembly__line assembly__line--${index + 1}`} style={{ "--w": width }} />)}
+    <Box as="span" class="assembly__seal" />
+  </Box>
+</Box>
+
+<script>
+  import "../../scripts/instruments.ts";
+</script>
+
+<style lang="scss">
+  // The timeline, in percent of one cycle.
+  $first-piece: 17%;
+  $piece-gap: 2.6%;
+  $sealed: 50%;
+  $hold-end: 86%;
+  $cleared: 94%;
+
+  .assembly {
+    --instrument-cycle: 14s;
+  }
+
+  // How far round the pieces have come, as an angle; the track fills behind them.
+  @property --assembly-progress {
+    syntax: "<angle>";
+    inherits: false;
+    initial-value: 0deg;
+  }
+
+  .assembly__track {
+    --assembly-progress: 360deg;
+
+    border-radius: var(--radius-full);
+    background: conic-gradient(
+      var(--instrument-ink-soft) 0 var(--assembly-progress),
+      var(--instrument-face) var(--assembly-progress) 360deg
+    );
+    mask: radial-gradient(closest-side, transparent 97.6%, #000 98%, #000 100%, transparent 100.5%);
+  }
+
+  .assembly__piece {
+    display: grid;
+    place-items: center;
+    color: var(--instrument-body);
+    font-size: 4.2cqw;
+  }
+
+  // The declaration: a white card lifted off the dial, three written lines and, once delivered, the pink seal.
+  .assembly__card {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: grid;
+    align-content: center;
+    gap: 2.2cqw;
+    width: 34cqw;
+    height: 24cqw;
+    margin: -12cqw 0 0 -17cqw;
+    padding: 0 4cqw;
+    border-radius: 2.4cqw;
+    background: var(--instrument-body);
+    box-shadow:
+      0 0 0 1px var(--instrument-edge),
+      0 0.4cqw 0.8cqw var(--instrument-shadow-near),
+      0 2.4cqw 4cqw var(--instrument-shadow-far);
+    transform: translateY(-0.6cqw);
+  }
+
+  .assembly__line {
+    display: block;
+    width: calc(var(--w) * 1%);
+    height: 1.4cqw;
+    border-radius: var(--radius-full);
+    background: var(--instrument-ink);
+    transform-origin: 0 50%;
+  }
+
+  .assembly__line--2,
+  .assembly__line--3 {
+    background: var(--instrument-soft);
+  }
+
+  .assembly__seal {
+    position: absolute;
+    top: 2.6cqw;
+    right: 2.6cqw;
+    width: 2.6cqw;
+    height: 2.6cqw;
+    border-radius: var(--radius-full);
+    background: var(--instrument-accent);
+    box-shadow: 0 0.3cqw 0.8cqw color-mix(in srgb, var(--instrument-accent) 45%, transparent);
+  }
+
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .assembly__track {
+      animation: assembly-track var(--instrument-cycle) linear infinite;
+    }
+
+    .assembly__card {
+      animation: assembly-card var(--instrument-cycle) var(--instrument-glide) infinite;
+    }
+
+    .assembly__seal {
+      animation: assembly-seal var(--instrument-cycle) infinite;
+    }
+
+    @for $line from 1 through 3 {
+      .assembly__line--#{$line} {
+        animation: assembly-line-#{$line} var(--instrument-cycle) var(--instrument-glide) infinite;
+      }
+    }
+
+    @for $piece from 1 through 12 {
+      .assembly__piece--#{$piece} {
+        animation: assembly-piece-#{$piece} var(--instrument-cycle) infinite;
+      }
+    }
+  }
+
+  // Each line is written left to right, a beat after the one above it.
+  @for $line from 1 through 3 {
+    $start: 2% + ($line - 1) * 4.5%;
+
+    @keyframes assembly-line-#{$line} {
+      0%,
+      #{$start} {
+        transform: scaleX(0);
+      }
+      #{$start + 4%},
+      #{$hold-end} {
+        transform: scaleX(1);
+      }
+      #{$cleared},
+      100% {
+        transform: scaleX(0);
+      }
+    }
+  }
+
+  // A piece comes in from just outside its socket, settles into it with a small overshoot, and stays.
+  @for $piece from 1 through 12 {
+    $arrive: $first-piece + ($piece - 1) * $piece-gap;
+
+    @keyframes assembly-piece-#{$piece} {
+      0%,
+      #{$arrive - 0.1%} {
+        opacity: 0;
+        transform: translate(calc(var(--dx) * 5cqw), calc(var(--dy) * 5cqw)) scale(1.18);
+      }
+      #{$arrive} {
+        opacity: 0;
+        transform: translate(calc(var(--dx) * 5cqw), calc(var(--dy) * 5cqw)) scale(1.18);
+        animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+      }
+      #{$arrive + 2.2%} {
+        opacity: 1;
+        transform: translate(calc(var(--dx) * -0.4cqw), calc(var(--dy) * -0.4cqw)) scale(0.97);
+      }
+      #{$arrive + 3.4%},
+      #{$hold-end} {
+        opacity: 1;
+        transform: none;
+      }
+      #{$cleared},
+      100% {
+        opacity: 0;
+        transform: scale(0.9);
+      }
+    }
+  }
+
+  // The track reaches each piece as it settles, and closes the circle a beat after the last one.
+  @keyframes assembly-track {
+    0%,
+    #{$first-piece + 2.2%} {
+      --assembly-progress: 0deg;
+    }
+    #{$first-piece + 11 * $piece-gap + 2.2%} {
+      --assembly-progress: 330deg;
+    }
+    #{$first-piece + 12 * $piece-gap + 2.2%},
+    #{$hold-end} {
+      --assembly-progress: 360deg;
+    }
+    #{$cleared},
+    100% {
+      --assembly-progress: 0deg;
+    }
+  }
+
+  // Delivered: the card rises a little when the last piece is in.
+  @keyframes assembly-card {
+    0%,
+    #{$sealed - 1%} {
+      transform: none;
+    }
+    #{$sealed + 1.5%},
+    #{$hold-end} {
+      transform: translateY(-0.6cqw);
+    }
+    #{$cleared},
+    100% {
+      transform: none;
+    }
+  }
+
+  @keyframes assembly-seal {
+    0%,
+    #{$sealed} {
+      transform: scale(0);
+    }
+    #{$sealed + 1.2%} {
+      transform: scale(1.35);
+      animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1);
+    }
+    #{$sealed + 2.6%},
+    #{$hold-end} {
+      transform: scale(1);
+    }
+    #{$cleared},
+    100% {
+      transform: scale(0);
+    }
+  }
+</style>

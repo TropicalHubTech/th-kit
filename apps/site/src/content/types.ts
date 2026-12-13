@@ -3,13 +3,13 @@
 export interface SpeedCopy {
   realtime: {
     unit: string;
-    lead: (ratio: string, naive: string) => string;
+    lead: (ratio: string) => string;
     condition: string;
     naiveLabel: string;
   };
+  /** No lead sentence: the chart under the figure already shows each count of workers. */
   queue: {
     unit: string;
-    lead: (one: string, four: string) => string;
     condition: string;
     workers: (count: number) => string;
   };

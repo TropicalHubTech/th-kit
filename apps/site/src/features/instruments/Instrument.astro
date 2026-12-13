@@ -20,31 +20,32 @@ interface Props {
 }
 
 /** One instrument per package, acting out its job. Decorative: the caption beside it says the same in words. */
-const instruments: Record<string, (props: Record<string, never>) => unknown> = {
-  "kit-queue": QueueInstrument,
-  "kit-tools": ToolsInstrument,
-  "kit-realtime": RealtimeInstrument,
-  "kit-mail": MailInstrument,
-  "kit-ai": AiInstrument,
-  "kit-mcp": McpInstrument,
-  "kit-realtime-client": RealtimeClientInstrument,
-  "kit-workflow": WorkflowInstrument,
-  "kit-react": ReactInstrument,
-  "kit-auth": AuthInstrument,
-  "kit-hubspot": HubspotInstrument,
-  skills: SkillsInstrument,
+// Each has a body: a round dial or a square plate, the white object the drawing sits on.
+const instruments: Record<string, { drawing: (props: Record<string, never>) => unknown; body: "dial" | "plate" }> = {
+  "kit-queue": { drawing: QueueInstrument, body: "dial" },
+  "kit-tools": { drawing: ToolsInstrument, body: "plate" },
+  "kit-realtime": { drawing: RealtimeInstrument, body: "dial" },
+  "kit-mail": { drawing: MailInstrument, body: "dial" },
+  "kit-ai": { drawing: AiInstrument, body: "dial" },
+  "kit-mcp": { drawing: McpInstrument, body: "dial" },
+  "kit-realtime-client": { drawing: RealtimeClientInstrument, body: "plate" },
+  "kit-workflow": { drawing: WorkflowInstrument, body: "plate" },
+  "kit-react": { drawing: ReactInstrument, body: "plate" },
+  "kit-auth": { drawing: AuthInstrument, body: "dial" },
+  "kit-hubspot": { drawing: HubspotInstrument, body: "plate" },
+  skills: { drawing: SkillsInstrument, body: "plate" },
 };
 
 const { slug, class: className } = Astro.props;
-const Drawing = instruments[slug];
-if (!Drawing)
+const instrument = instruments[slug];
+if (!instrument)
   throw new Error(
     `The package "${slug}" has no instrument. Draw one in src/features/instruments and register it in Instrument.astro.`,
   );
 ---
 
-<Box class:list={["instrument", className]} data-instrument aria-hidden="true">
-  <Drawing />
+<Box class:list={["instrument", `instrument--${instrument.body}`, className]} data-instrument aria-hidden="true">
+  <instrument.drawing />
 </Box>
 
 <script>

@@ -6,6 +6,8 @@ const fontFile = (path) => `./node_modules/${path}`;
 // GitHub Pages. Astro refuses "/" as `site`, so it stays unset until SITE_URL is given.
 export default defineConfig({
   output: "static",
+  // The dev server is also where the site is reviewed: no toolbar over the page.
+  devToolbar: { enabled: false },
   ...(process.env.SITE_URL ? { site: process.env.SITE_URL } : {}),
   base: process.env.BASE_PATH || "/",
   // Feature components style ui primitives through the `class` prop; the class strategy carries the scope with it.

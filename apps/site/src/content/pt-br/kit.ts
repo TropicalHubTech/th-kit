@@ -95,14 +95,12 @@ export const ui: UiStrings = {
     speed: {
       realtime: {
         unit: "avisos entregues por segundo",
-        lead: (ratio, naive) => `${ratio} vezes o envio um a um, que fica em ${naive} por segundo.`,
+        lead: (ratio) => `${ratio} vezes mais que mandar o aviso tela por tela, no mesmo servidor.`,
         condition: "Rajada de 500 avisos para 2.000 telas conectadas.",
-        naiveLabel: "um a um",
+        naiveLabel: "tela por tela",
       },
       queue: {
         unit: "tarefas por segundo com 16 processos trabalhando",
-        lead: (one, four) =>
-          `Com 1 processo, ${one}. Com 4, ${four}. Mais trabalhadores, mais vazão.`,
         condition: "Postgres 17 na mesma máquina, 8 tarefas por vez em cada processo.",
         workers: (count) => (count === 1 ? "1 processo" : `${count} processos`),
       },
@@ -112,7 +110,7 @@ export const ui: UiStrings = {
         condition: "Do processo criado ao primeiro passo começar.",
       },
       auth: {
-        unit: "milissegundo para conferir quem está entrando",
+        unit: "milissegundo para reconhecer, a cada pedido, quem já entrou",
         lead: (p99) => `Em 99 de cada 100 vezes, menos de ${p99} milissegundo.`,
         condition: "Sessão guardada no Postgres 17.",
       },
