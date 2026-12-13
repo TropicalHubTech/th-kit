@@ -1,6 +1,6 @@
 {
   "name": "@tropicalhub/kit-auth",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Declarative login and sessions: e-mailed one-time codes, argon2id passwords, revocable sessions, request limits, Bun.serve routes, browser client and React hooks, memory and Postgres stores, conformance suite.",
   "keywords": [
     "auth",

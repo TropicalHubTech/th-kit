@@ -778,20 +778,20 @@
     "memory": {
       "authenticate": {
         "p50Micros": 1.2,
-        "p99Micros": 7.5,
-        "perSecond": 562483
+        "p99Micros": 7.4,
+        "perSecond": 568385
       }
     },
     "postgres": {
       "authenticate": {
-        "p50Micros": 102.7,
-        "p99Micros": 196.6,
-        "perSecond": 9195
+        "p50Micros": 103.3,
+        "p99Micros": 211.4,
+        "perSecond": 9235
       },
       "requestCode": {
-        "p50Micros": 3421.8,
-        "p99Micros": 4394.9,
-        "perSecond": 290
+        "p50Micros": 5136.8,
+        "p99Micros": 6517.9,
+        "perSecond": 194
       }
     },
     "postgresVersion": "17.12",
@@ -799,19 +799,19 @@
     "codeRequests": 500,
     "quality": [
       {
-        "at": "2026-12-12T18:46:22.152Z",
-        "load1m": 2.47,
-        "maxOthersCpuPercent": 62
+        "at": "2026-12-12T23:31:55.282Z",
+        "load1m": 1.44,
+        "maxOthersCpuPercent": 35
       },
       {
-        "at": "2026-12-12T18:46:27.658Z",
-        "load1m": 2.27,
-        "maxOthersCpuPercent": 37
+        "at": "2026-12-12T23:32:03.071Z",
+        "load1m": 1.65,
+        "maxOthersCpuPercent": 42
       },
       {
-        "at": "2026-12-12T18:46:33.164Z",
-        "load1m": 2.25,
-        "maxOthersCpuPercent": 93
+        "at": "2026-12-12T23:32:10.855Z",
+        "load1m": 1.78,
+        "maxOthersCpuPercent": 32
       }
     ]
   }
