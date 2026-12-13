@@ -53,7 +53,7 @@ await engine.decide("r1", "review", { decision: "approve", decidedBy: "ana" });
 
 ## Skipping ahead
 
-An agent stage may declare one forward jump: `skip: { to, when: (output, state) => boolean }`. When `when` says so as the stage completes, the run continues at `to` (a later agent or check stage) and the stages in between do not run. The declaration refuses a jump over the gate of an action that would still run, or over work a later gate reviews. The jump is written in the log (`stage_completed.skippedTo`): replay follows the log and never asks `when` again, and a log without it runs every stage in order.
+An agent stage may declare one forward jump: `skip: { to, when: (output, state) => boolean }`. When `when` says so as the stage completes, the run continues at `to` (a later agent, check or gate stage) and the stages in between do not run. The declaration refuses a jump over the gate of an action that would still run, or over work a later gate (the target included) reviews. The jump is written in the log (`stage_completed.skippedTo`): replay follows the log and never asks `when` again, and a log without it runs every stage in order.
 
 ## Typed requests and decisions
 

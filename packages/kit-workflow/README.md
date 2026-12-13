@@ -177,7 +177,7 @@ Stages run in the order you declare them. The engine writes only validated event
 | `gateStage`   | A pause for a person. Its `decisions` map a decision name to `to: "continue"`, `goto` (a rework path, going back only) or `discard`.                              |
 | `actionStage` | The one external write. It `requires` a gate, runs at most once per approval and logs its result before completing.                                               |
 
-An agent stage may declare one forward jump, for work the run turns out not to need: `skip: { to: "reply", when: (output, state) => output.isQuick }`. `to` is a later agent or check stage; the stages in between do not run, and `defineWorkflow` refuses a jump over the gate of an action that would still run, or over work a later gate reviews. The answer is written in the log (`stage_completed.skippedTo`), so replay follows the log and never asks `when` again.
+An agent stage may declare one forward jump, for work the run turns out not to need: `skip: { to: "reply", when: (output, state) => output.isQuick }`. `to` is a later agent, check or gate stage; the stages in between do not run, and `defineWorkflow` refuses a jump over the gate of an action that would still run, or over work a later gate (the target included) reviews. The answer is written in the log (`stage_completed.skippedTo`), so replay follows the log and never asks `when` again.
 
 The model sees only what the stage's `input.build` returns, validated by `input.schema`. A field outside the schema fails the attempt before the model is called, so a run's other data (other customers, other stages) cannot leak into a prompt.
 

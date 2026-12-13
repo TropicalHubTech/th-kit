@@ -102,11 +102,11 @@ export function defineWorkflow<Input = unknown>(
           if (
             typeof when !== "function" ||
             target <= position + 1 ||
-            !/agent|check/.test(kind ?? "")
+            !/agent|check|gate/.test(kind ?? "")
           )
             fail(
               `${owner} skips to "${to}"`,
-              "A skip needs `when` and jumps forward, over at least one stage, to an agent or check stage.",
+              "A skip needs `when` and jumps forward, over at least one stage, to an agent, check or gate stage.",
             );
           // Positions strictly between the two are the stages that do not run.
           for (const later of stages.slice(target)) {
