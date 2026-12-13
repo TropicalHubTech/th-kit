@@ -44,7 +44,7 @@ export const packages: Record<string, PackageContent> = {
     ],
     avoidWhen: [],
     instrument:
-      "Before each question the cost is set aside; spending rises step by step, and a question that would pass the ceiling is never asked.",
+      "A person asks, the assistant looks something up with a tool of your system and writes the answer; before each paid call the kit sets the money aside, never going past the ceiling.",
   },
   "kit-auth": {
     plain: {
@@ -142,7 +142,7 @@ export const packages: Record<string, PackageContent> = {
       "In a browser or a phone app. The key opens your customers' data, so this runs on the company's server only.",
     ],
     instrument:
-      "The write reaches HubSpot but its confirmation is lost; instead of writing again, your system first checks whether the record arrived.",
+      "Your system writes to HubSpot and the confirmation is lost; instead of writing again, it first checks whether the record arrived.",
   },
   "kit-mail": {
     plain: {
@@ -231,7 +231,7 @@ export const packages: Record<string, PackageContent> = {
       "The connecting program needs this side to remember the earlier conversation, keep a channel open or take several requests bundled in one message.",
     ],
     instrument:
-      "Two assistants use the same door: without a key, the login tools are not there; with a key, they are.",
+      "Two AI assistants from outside come in through the MCP door: the one without a key does not even see the tools that need a login; the one with a key can use them all.",
   },
   "kit-queue": {
     plain: {
@@ -324,7 +324,7 @@ export const packages: Record<string, PackageContent> = {
     ],
     avoidWhen: [],
     instrument:
-      "A notice arrives and only the row that changed is rewritten; everything else stays still, and the page never reloads.",
+      "On a React page, a notice arrives and only the row that changed is rewritten; everything else stays still, and the page never reloads.",
   },
   "kit-realtime": {
     plain: {
@@ -452,7 +452,7 @@ export const packages: Record<string, PackageContent> = {
       "You need full JSON Schema, the standard for describing the shape of data. The checker covers only part of it.",
     ],
     instrument:
-      "A complete request clears every check and the tool and comes back answered; an incomplete one is stopped before the tool and comes back refused.",
+      "One tool, described once, serves your own assistant and outside ones through the same checks; an incomplete request is turned back as a refusal before it reaches the tool.",
   },
   "kit-workflow": {
     plain: {

@@ -30,11 +30,11 @@ const roundedRect = (left: number, top: number, width: number, height: number, r
   <VectorPath d={roundedRect(12, 18, 20, 64, 2)} class="link__system" />
   {rows.map((row) => <VectorPath d={`M 14.5 ${row.y} H 16.5`} class="instrument__tick" />)}
   <VectorPath d={roundedRect(68, 14, 20, 72, 4)} class="link__phone" />
-  <VectorPath d="M 32 50 H 50" class="link__wire" />
-  <VectorPath d="M 50 50 H 68" class="link__wire link__wire--phone" />
   <VectorCircle cx={78} cy={20} r={0.9} class="link__light" />
   <VectorCircle cx={72.2} cy={rows[lastSeen]!.y} r={1} class="link__bookmark" />
 </Vector>
+<Box as="span" class="link__wire" style={{ "--from": 32 }} />
+<Box as="span" class="link__wire link__wire--phone" style={{ "--from": 50 }} />
 {
   rows.map((row) => (
     <Box
@@ -85,9 +85,16 @@ const roundedRect = (left: number, top: number, width: number, height: number, r
     stroke: var(--instrument-ink-soft);
   }
 
+  // The line in two halves of the same box, so both have exactly the same tone at every size; the phone's half
+  // pulls back towards the phone when the connection drops.
   .link__wire {
-    stroke: var(--instrument-ink-soft);
-    stroke-width: 2;
+    position: absolute;
+    top: 50cqw;
+    left: calc(var(--from) * 1cqw);
+    width: 18cqw;
+    height: 2px;
+    margin-top: -1px;
+    background: var(--instrument-ink-soft);
   }
 
   .link__light {
@@ -102,7 +109,6 @@ const roundedRect = (left: number, top: number, width: number, height: number, r
 
   // The phone's half of the line pulls back from its far end, toward the phone.
   .link__wire--phone {
-    transform-box: fill-box;
     transform-origin: 100% 50%;
   }
 

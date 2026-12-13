@@ -148,7 +148,8 @@ const folder = `M 63.5 ${folderBottom - 1.5} V ${folderTop - 2} A 1.5 1.5 0 0 1 
     }
   }
 
-  // Matching, then marked as out of date, then covered by the new copy; back as it was for the next turn.
+  // Matching, then marked as out of date, then covered by the new copy. The two swap in one step at the reset,
+  // never crossing at half strength (two faint layers read as a blink).
   @keyframes shelf-stale {
     0%,
     20% {
@@ -161,15 +162,11 @@ const folder = `M 63.5 ${folderBottom - 1.5} V ${folderTop - 2} A 1.5 1.5 0 0 1 
       opacity: 1;
     }
     57%,
-    86% {
+    93% {
       box-shadow: inset 0 0 0 1.5px var(--instrument-accent);
       opacity: 0;
     }
-    87% {
-      box-shadow: inset 0 0 0 1px var(--instrument-tick);
-      opacity: 0;
-    }
-    93%,
+    93.01%,
     100% {
       box-shadow: inset 0 0 0 1px var(--instrument-tick);
       opacity: 1;
@@ -193,12 +190,12 @@ const folder = `M 63.5 ${folderBottom - 1.5} V ${folderTop - 2} A 1.5 1.5 0 0 1 
       opacity: 1;
     }
     62%,
-    86% {
+    93% {
       transform: translateX(50.5cqw);
       box-shadow: inset 0 0 0 1px var(--instrument-tick);
       opacity: 1;
     }
-    93%,
+    93.01%,
     100% {
       transform: translateX(50.5cqw);
       box-shadow: inset 0 0 0 1px var(--instrument-tick);

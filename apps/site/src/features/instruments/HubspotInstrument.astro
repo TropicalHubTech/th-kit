@@ -1,18 +1,21 @@
 ---
-// kit-hubspot, two plates and one wire. Left, your system and its list of writes; right, the CRM and its records.
+// kit-hubspot, two plates and one wire. Left, your system (an application window) and its list of writes; right,
+// HubSpot, shown by its own logo, and its records.
 // A write crosses the wire and lands in the CRM: the record is there. The confirmation starts back and is lost on the
 // way. Your system cannot know if the write happened, so the kit marks it in pink and does not send it again (a second
 // send could make the same record twice). Instead your system reads: a hollow probe crosses, finds the record, comes
 // back filled, and the write is known to be done. One record, never two.
 // Still frame: the record in the CRM, the write marked pink, the read on its way across.
 import Box from "../../components/ui/Box.astro";
-import Icon from "../../components/ui/Icon.astro";
+import Image from "../../components/ui/Image.astro";
 import Vector from "../../components/ui/Vector.astro";
+import VectorCircle from "../../components/ui/VectorCircle.astro";
 import VectorPath from "../../components/ui/VectorPath.astro";
+import hubspotLogo from "../../assets/logos/hubspot.png";
 
 // Plates in face units from the centre; each slot is a place for one record.
 const plateHalf = 12;
-// The glyphs sit above the plates, so the whole drawing is lowered to keep it centred on the face.
+// The logo sits above the plates, so the whole drawing is lowered to keep it centred on the face.
 const drop = 5;
 const plates = [-26, 26];
 const rows = [-10, 0, 10].map((row) => row + drop);
@@ -27,12 +30,6 @@ const records = [
 const wireY = rows[1]!;
 const wireStart = plates[0]! + plateHalf;
 const wireEnd = plates[1]! - plateHalf;
-// The frame is a ruler down both sides, as tall as the plates: a fine tick every quarter of a row, long at a row.
-const rowGap = rows[1]! - rows[0]!;
-const rulerTicks = Array.from({ length: 17 }, (_, index) => ({
-  at: rows[0]! - rowGap + (index * rowGap) / 4,
-  major: index % 4 === 0 && index > 0 && index < 16,
-}));
 // A plate: a rounded rectangle 24 by 40 units around its centre.
 const plate = (cx: number) => {
   const [left, right, top, bottom] = [cx - plateHalf, cx + plateHalf, drop - 20, drop + 20];
@@ -49,10 +46,9 @@ const rim = [
   "H -42 A 6 6 0 0 1 -48 42",
   "V -42 A 6 6 0 0 1 -42 -48 Z",
 ].join(" ");
-const glyphs = [
-  { at: plates[0]!, name: "server" },
-  { at: plates[1]!, name: "contacts" },
-] as const;
+// Your system is an application: its plate carries a window bar with three dots.
+const barY = drop - 20 + 6;
+const windowDots = [-6, -2, 2].map((dx) => plates[0]! + dx);
 // Your system's other writes: one already confirmed above, one still to send below.
 const ownWrites = [
   { y: rows[0]!, kind: "done" },
@@ -64,27 +60,13 @@ const source = { "--x": 50 + plates[0]!, "--y": 50 + wireY, "--s": 3.4 };
 <Vector viewBox="-50 -50 100 100" class="instrument__face">
   <VectorPath d={rim} class="instrument__rim" />
   {plates.map((cx) => <VectorPath d={plate(cx)} class="instrument__well" />)}
+  <VectorPath d={`M ${plates[0]! - plateHalf} ${barY} H ${plates[0]! + plateHalf}`} class="instrument__tick" />
+  {windowDots.map((cx) => <VectorCircle cx={cx} cy={barY - 3} r={0.9} class="hubspot__window-dot" />)}
   <VectorPath d={`M ${wireStart} ${wireY} H ${wireEnd}`} class="hubspot__wire" />
-  {
-    rulerTicks.map(({ at, major }) => (
-      <VectorPath
-        d={`M -46.5 ${at} H ${major ? -43.5 : -45.2} M 46.5 ${at} H ${major ? 43.5 : 45.2}`}
-        class="instrument__tick"
-      />
-    ))
-  }
 </Vector>
-{
-  glyphs.map((glyph) => (
-    <Box
-      as="span"
-      class="instrument__actor instrument__glyph hubspot__glyph"
-      style={{ "--x": 50 + glyph.at, "--y": 50 + drop - 28.5, "--s": 6 }}
-    >
-      <Icon name={glyph.name} size="fluid" />
-    </Box>
-  ))
-}
+<Box as="span" class="hubspot__logo" style={{ "--x": 50 + plates[1]!, "--y": 50 + drop - 27 }}>
+  <Image src={hubspotLogo} alt="" width={140} class="hubspot__logo-image" />
+</Box>
 {
   ownWrites.map((write) => (
     <Box
@@ -103,6 +85,7 @@ const source = { "--x": 50 + plates[0]!, "--y": 50 + wireY, "--s": 3.4 };
     />
   ))
 }
+<Box as="span" class="instrument__actor instrument__token instrument__token--waiting" style={source} />
 <Box as="span" class="instrument__actor instrument__token hubspot__pending" style={source} />
 <Box as="span" class="instrument__actor instrument__token hubspot__write" style={source} />
 <Box as="span" class="instrument__actor instrument__dot hubspot__ack" style={{ ...source, "--x": 71, "--s": 2 }} />
@@ -117,8 +100,24 @@ const source = { "--x": 50 + plates[0]!, "--y": 50 + wireY, "--s": 3.4 };
   $across: 47cqw;
   $midway: 26cqw;
 
-  .hubspot__glyph {
-    color: var(--instrument-ink-soft);
+  .hubspot__window-dot {
+    fill: var(--instrument-soft);
+    stroke: none;
+  }
+
+  // HubSpot by its own logo, centred over its plate.
+  .hubspot__logo {
+    position: absolute;
+    top: calc(var(--y) * 1cqw);
+    left: calc(var(--x) * 1cqw);
+    width: 24cqw;
+    transform: translate(-50%, -50%);
+  }
+
+  .hubspot__logo :global(.hubspot__logo-image) {
+    display: block;
+    width: 100%;
+    height: auto;
   }
 
   // The one line between the two systems: heavier than the hairlines, everything that matters travels on it.

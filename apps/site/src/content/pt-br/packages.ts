@@ -44,7 +44,7 @@ export const packages: Record<string, PackageContent> = {
     ],
     avoidWhen: [],
     instrument:
-      "Antes de cada pergunta o valor é reservado; o gasto sobe em degraus e a pergunta que passaria do teto nem é feita.",
+      "Uma pessoa pergunta, o assistente consulta uma ferramenta do seu sistema e escreve a resposta; antes de cada chamada paga, o kit separa o dinheiro, sem nunca passar do teto.",
   },
   "kit-auth": {
     plain: {
@@ -140,7 +140,7 @@ export const packages: Record<string, PackageContent> = {
       "No navegador ou no aplicativo de celular. A chave abre os dados dos seus clientes, então isto só pode rodar no servidor da empresa.",
     ],
     instrument:
-      "A gravação chega ao HubSpot, mas a confirmação se perde; em vez de gravar de novo, o sistema primeiro confere se o registro entrou.",
+      "O seu sistema grava no HubSpot e a confirmação se perde; em vez de gravar de novo, ele primeiro confere se o registro entrou.",
   },
   "kit-mail": {
     plain: {
@@ -230,7 +230,7 @@ export const packages: Record<string, PackageContent> = {
       "Se o programa que vai se conectar precisa que este lado lembre da conversa anterior, deixe um canal aberto ou mande vários pedidos dentro de uma única mensagem.",
     ],
     instrument:
-      "Dois assistentes entram pela mesma porta: o sem chave nem vê as ferramentas que pedem login; o com chave usa todas.",
+      "Dois assistentes de IA de fora entram pela porta MCP: o sem chave nem vê as ferramentas que pedem login; o com chave usa todas.",
   },
   "kit-queue": {
     plain: {
@@ -323,7 +323,7 @@ export const packages: Record<string, PackageContent> = {
     ],
     avoidWhen: [],
     instrument:
-      "Chega um aviso e só a linha que mudou é reescrita na tela; o resto fica parado, sem recarregar a página.",
+      "Numa página em React, chega um aviso e só a linha que mudou é reescrita; o resto fica parado, sem recarregar a página.",
   },
   "kit-realtime": {
     plain: {
@@ -451,7 +451,7 @@ export const packages: Record<string, PackageContent> = {
       "Se você precisa do JSON Schema completo, o padrão para descrever o formato de dados. O validador cobre só uma parte.",
     ],
     instrument:
-      "Um pedido completo passa pelas conferências e pela ferramenta e volta respondido; um incompleto é barrado antes da ferramenta e volta recusado.",
+      "Uma ferramenta descrita uma vez atende o seu assistente e os de fora pelas mesmas verificações; um pedido incompleto é barrado antes de chegar a ela e volta como recusa.",
   },
   "kit-workflow": {
     plain: {

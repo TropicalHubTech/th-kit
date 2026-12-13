@@ -13,7 +13,6 @@ const orbit = 34;
 const screenHalfWidth = 5;
 const screenHalfHeight = 3.7;
 const refused = 3;
-const ticks = Array.from({ length: 60 }, (_, index) => index);
 
 const screens = Array.from({ length: 8 }, (_, index) => {
   const angle = (index * 45 * Math.PI) / 180;
@@ -58,15 +57,6 @@ const roundedBox = (
 
 <Vector viewBox="-50 -50 100 100" class="instrument__face">
   <VectorCircle cx={0} cy={0} r={48} class="instrument__rim" />
-  {
-    ticks.map((tick) => (
-      <VectorPath
-        d={tick % 15 === 0 ? "M 0 -46.5 L 0 -43.5" : "M 0 -46.5 L 0 -45.2"}
-        transform={`rotate(${tick * 6})`}
-        class="instrument__tick"
-      />
-    ))
-  }
   <VectorCircle cx={0} cy={0} r={5} class="instrument__tick" />
   {
     screens

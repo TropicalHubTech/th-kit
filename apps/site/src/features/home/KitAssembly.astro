@@ -9,7 +9,6 @@ import Icon from "../../components/ui/Icon.astro";
 import type { IconName } from "../../components/ui/icons.ts";
 import Vector from "../../components/ui/Vector.astro";
 import VectorCircle from "../../components/ui/VectorCircle.astro";
-import VectorPath from "../../components/ui/VectorPath.astro";
 import "../../styles/instruments.scss";
 
 interface Props {
@@ -40,22 +39,12 @@ const pieces = glyphs.map((glyph, index) => {
   const dy = -Math.cos(angle);
   return { glyph, index, x: 50 + dx * radius, y: 50 + dy * radius, dx, dy };
 });
-const ticks = Array.from({ length: 60 }, (_, index) => index);
 const lines = [74, 52, 64];
 ---
 
 <Box class:list={["instrument instrument--dial assembly", className]} data-instrument aria-hidden="true">
   <Vector viewBox="-50 -50 100 100" class="instrument__face">
     <VectorCircle cx={0} cy={0} r={48} class="instrument__rim" />
-    {
-      ticks.map((tick) => (
-        <VectorPath
-          d={tick % 5 === 0 ? "M 0 -46.5 L 0 -44" : "M 0 -46.5 L 0 -45.4"}
-          transform={`rotate(${tick * 6})`}
-          class="instrument__tick"
-        />
-      ))
-    }
   </Vector>
   <Box as="span" class="instrument__actor assembly__track" style={{ "--s": radius * 2 }} />
   {

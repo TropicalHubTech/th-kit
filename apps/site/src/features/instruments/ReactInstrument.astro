@@ -1,10 +1,11 @@
 ---
-// kit-react, a page. The screen opens and its light turns solid: it is listening. A notice arrives for one
+// kit-react, a page built with React (its logo in the bar). The screen opens and its light turns solid: it is listening. A notice arrives for one
 // row only: its old value withdraws, the new one is written in its place, and its marker turns from waiting
 // to done, passing through pink at the moment of change. Every other row stays perfectly still; nothing
 // reloads. The screen closes, its light goes hollow first: it stops listening when it leaves.
 // Still frame: the page live, the changed row holding its new value and its pink marker, the rest untouched.
 import Box from "../../components/ui/Box.astro";
+import Icon from "../../components/ui/Icon.astro";
 import Vector from "../../components/ui/Vector.astro";
 import VectorCircle from "../../components/ui/VectorCircle.astro";
 import VectorPath from "../../components/ui/VectorPath.astro";
@@ -33,10 +34,13 @@ const roundedRect = (left: number, top: number, width: number, height: number, r
 <Vector viewBox="0 0 100 100" class="instrument__face">
   <VectorPath d={roundedRect(2, 2, 96, 96, 6)} class="instrument__rim" />
   <VectorPath d="M 2 17 H 98" class="instrument__tick" />
-  <VectorPath d={roundedRect(10, 6.5, 48, 6, 3)} class="page__address" />
+  <VectorPath d={roundedRect(20, 6.5, 42, 6, 3)} class="page__address" />
   {rules.map((y) => <VectorPath d={`M 10 ${y} H 90`} class="page__rule" />)}
   <VectorCircle cx={89} cy={9.5} r={1} class="page__light" />
 </Vector>
+<Box as="span" class="instrument__actor instrument__glyph page__logo" style={{ "--x": 12, "--y": 9.5, "--s": 8 }}>
+  <Icon name="react" size="fluid" />
+</Box>
 <Box as="span" class="page__content">
   {
     rows.map((row) => (
@@ -63,6 +67,10 @@ const roundedRect = (left: number, top: number, width: number, height: number, r
 </Box>
 
 <style lang="scss">
+  .page__logo {
+    color: var(--instrument-ink);
+  }
+
   .page__address {
     stroke: var(--instrument-rule);
   }

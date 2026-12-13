@@ -25,14 +25,6 @@ const rail = [
   `M ${stations.at(-1)! + ring} 0 H ${railEnd}`,
 ].join(" ");
 
-// The frame is a ruler along the top and bottom edges, spanning the rail: a fine tick every eighth of a station gap,
-// long at a station.
-const gap = stations[1]! - stations[0]!;
-const rulerTicks = Array.from({ length: 29 }, (_, index) => ({
-  at: stations[0]! + ((index - 2) * gap) / 8,
-  major: (index - 2) % 8 === 0,
-}));
-
 // The face's frame: a rounded square inset 2 units, like every rectangular instrument.
 const rim = [
   "M -42 -48 H 42 A 6 6 0 0 1 48 -42",
@@ -71,14 +63,6 @@ const stamps = [
   }
   <VectorPath d="M -29.5 -3.52 Q -11 -20.49 7.5 -3.52" class="instrument__tick workflow__skip" />
   <VectorPath d={`M ${-railEnd} ${logY} H ${railEnd}`} class="workflow__log" />
-  {
-    rulerTicks.map(({ at, major }) => (
-      <VectorPath
-        d={`M ${at} -46.5 V ${major ? -43.5 : -45.2} M ${at} 46.5 V ${major ? 43.5 : 45.2}`}
-        class="instrument__tick"
-      />
-    ))
-  }
 </Vector>
 {
   glyphs.map((glyph) => (

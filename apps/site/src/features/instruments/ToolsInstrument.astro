@@ -1,248 +1,470 @@
 ---
-// kit-tools, a checking rail. The assistant (the ring on the left) sends a call along the upper rail. Every call
-// takes the same road: the permission gate, the input gate, the tool itself, the output gate, then back along the
-// lower rail as an answer. A complete call goes in square and comes out of the tool as an answer. A call with a
-// piece missing (no product code) clears the permission gate, is stopped at the input gate, marked in pink, and
-// goes back down the short way as a refusal: it never reaches the tool, and nothing breaks.
-// Still frame: an answer on its way back along the lower rail, the incomplete call stopped in pink at the input gate.
+// kit-tools, one tool and two doors. At the top, raised, the one tool, declared once. Below it, the door of your own
+// assistant on the left and the door of the MCP server, where outside assistants come in, on the right. A wire rises
+// from each door and turns into the tool, and each has the same gate just before the tool: it opens for a request
+// only after checking it, and opens again for the answer on its way out. A request from the right reaches the tool,
+// the tool turns, the answer goes home. The same from the left. Then your own assistant sends a request with a piece
+// missing (a request card with one empty, dashed slot): the gate stays shut, the request turns pink and goes back to its door as a refusal. It never touches the
+// tool, and nothing breaks. Same rules on both doors, whoever asks.
+// Still frame: an answer heading home on each side, the incomplete request stopped in pink at the left gate.
 import Box from "../../components/ui/Box.astro";
 import Icon from "../../components/ui/Icon.astro";
 import Vector from "../../components/ui/Vector.astro";
+import VectorCircle from "../../components/ui/VectorCircle.astro";
 import VectorPath from "../../components/ui/VectorPath.astro";
 
 const rim = "M 8 2 H 92 A 6 6 0 0 1 98 8 V 92 A 6 6 0 0 1 92 98 H 8 A 6 6 0 0 1 2 92 V 8 A 6 6 0 0 1 8 2 Z";
-const rail = "M 14 46 V 38.5 A 2.5 2.5 0 0 1 16.5 36 H 87.5 A 2.5 2.5 0 0 1 90 38.5 V 61.5 A 2.5 2.5 0 0 1 87.5 64 H 16.5 A 2.5 2.5 0 0 1 14 61.5 V 54";
-// Permission, input and output gates across the upper rail; the tool sits between input and output.
-const gates = [28, 42, 76];
-const scale = Array.from({ length: 41 }, (_, index) => 10 + index * 2);
+// In face units: the tool sits on the upper line, the doors on the lower one, mirrored about the centre.
+const toolY = 38;
+const toolHalf = 12;
+const doorY = 69;
+const doorRadius = 8;
+const doorX = 18;
+const bend = 4;
+const gateX = 30.5;
+const postLength = 5;
+// One side drawn from the left door; the right side is its mirror image.
+const sides = [
+  { side: "left", mirror: (x: number) => x, sweep: 1, name: "sparkles" },
+  { side: "right", mirror: (x: number) => 100 - x, sweep: 0, name: "mcp" },
+] as const;
+const drawn = sides.map(({ side, mirror, sweep, name }) => ({
+  side,
+  name,
+  door: mirror(doorX),
+  wire: [
+    `M ${mirror(doorX)} ${doorY - doorRadius} V ${toolY + bend}`,
+    `A ${bend} ${bend} 0 0 ${sweep} ${mirror(doorX + bend)} ${toolY}`,
+    `H ${mirror(50 - toolHalf)}`,
+  ].join(" "),
+  // The gate: two posts meeting on the wire. Closed, it bars the way; open, the posts part up and down.
+  upper: `M ${mirror(gateX)} ${toolY - postLength} V ${toolY}`,
+  lower: `M ${mirror(gateX)} ${toolY} V ${toolY + postLength}`,
+}));
+// Moving pieces start at the top left corner of the face and are moved in face units.
+const origin = { "--x": 0, "--y": 0 };
 ---
 
 <Vector viewBox="0 0 100 100" class="instrument__face">
   <VectorPath d={rim} class="instrument__rim" />
+  {drawn.map((entry) => <VectorPath d={entry.wire} class="tools__wire" />)}
+  {drawn.map((entry) => <VectorCircle cx={entry.door} cy={doorY} r={doorRadius} class="instrument__well" />)}
   {
-    scale.map((x, index) => (
+    drawn.map((entry) => (
       <>
-        <VectorPath d={index % 5 === 0 ? `M ${x} 10 L ${x} 14` : `M ${x} 10 L ${x} 11.5`} class="instrument__tick" />
-        <VectorPath d={index % 5 === 0 ? `M ${x} 86 L ${x} 90` : `M ${x} 88.5 L ${x} 90`} class="instrument__tick" />
+        <VectorPath d={entry.upper} class={`tools__post tools__post--up tools__post--${entry.side}`} />
+        <VectorPath d={entry.lower} class={`tools__post tools__post--down tools__post--${entry.side}`} />
       </>
     ))
   }
-  <VectorPath d={rail} class="rail__track" />
-  <VectorPath d="M 40 36 L 40 64" class="rail__shortcut" />
-  {gates.map((x) => <VectorPath d={`M ${x} 31 L ${x} 41`} class="instrument__ink rail__gate" />)}
 </Vector>
-<Box as="span" class="rail__token rail__call" />
-<Box as="span" class="rail__token rail__answer" />
-<Box as="span" class="rail__token rail__refused" />
-<Box as="span" class="rail__tool">
-  <Icon name="tool" size="fluid" class="rail__glyph" />
+{
+  drawn.map((entry) => (
+    <Box
+      as="span"
+      class={`instrument__actor instrument__glyph tools__door tools__door--${entry.side}`}
+      style={{ "--x": entry.door, "--y": doorY, "--s": 9 }}
+    >
+      <Icon name={entry.name} size="fluid" />
+    </Box>
+  ))
+}
+{
+  drawn.map((entry) => (
+    <>
+      <Box
+        as="span"
+        class={`instrument__actor instrument__token tools__request tools__request--${entry.side}`}
+        style={{ ...origin, "--s": 4 }}
+      />
+      <Box
+        as="span"
+        class={`instrument__actor instrument__dot tools__answer tools__answer--${entry.side}`}
+        style={{ ...origin, "--s": 3 }}
+      />
+    </>
+  ))
+}
+<Box as="span" class="instrument__actor tools__incomplete" style={{ ...origin, "--s": 4 }}>
+  <Box as="span" class="tools__field" />
+  <Box as="span" class="tools__field tools__field--missing" />
 </Box>
-<Box as="span" class="instrument__actor instrument__dot instrument__dot--hollow rail__caller" style={{ "--x": 14, "--y": 50, "--s": 8 }} />
+<Box as="span" class="instrument__actor tools__tool" style={{ "--x": 50, "--y": toolY, "--s": toolHalf * 2 }}>
+  <Box as="span" class="tools__wrench">
+    <Icon name="tool" size="fluid" />
+  </Box>
+</Box>
 
 <style lang="scss">
-  .rail__track {
+  // Stops on each wire, in face units: out of the door, round the bend, waiting outside the gate while it checks a
+  // request, waiting inside it while it checks an answer, and under the tool, where a request goes and an answer
+  // comes from. The right side mirrors the left.
+  @function at($x, $y) {
+    @return translate($x * 1cqw, $y * 1cqw);
+  }
+
+  $l-door: at(18, 60.5);
+  $l-bend: at(19.17, 39.17);
+  $l-wait-in: at(27, 38);
+  $l-bump: at(28.1, 38);
+  $l-recoil: at(26.6, 38);
+  $l-wait-out: at(33.6, 38);
+  $l-under: at(45, 38);
+  $l-home: at(18, 51);
+  $r-door: at(82, 60.5);
+  $r-bend: at(80.83, 39.17);
+  $r-wait-in: at(73, 38);
+  $r-wait-out: at(66.4, 38);
+  $r-under: at(55, 38);
+  $r-home: at(82, 51);
+  // How far each post moves to open its gate, in SVG units.
+  $part: 3.6px;
+  $speed-up: cubic-bezier(0.45, 0, 1, 1);
+  $slow-down: cubic-bezier(0, 0, 0.55, 1);
+
+  // The two wires: heavier than the hairlines, everything that matters travels on them.
+  .tools__wire {
     stroke: var(--instrument-ink-soft);
     stroke-width: 2;
   }
 
-  .rail__shortcut {
-    stroke: var(--instrument-tick);
-    stroke-dasharray: 0.5 1.6;
+  .tools__post {
+    stroke: var(--instrument-ink);
+    stroke-width: 2;
   }
 
-  // Every token is placed from the top left corner of the face and moved in face units.
-  .rail__token {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 3.4cqw;
-    height: 3.4cqw;
-    margin: -1.7cqw 0 0 -1.7cqw;
-    border-radius: 0.95cqw;
-    background: var(--instrument-ink);
+  .tools__post--up {
+    --part: -1;
+  }
+
+  .tools__post--down {
+    --part: 1;
+  }
+
+  .tools__door {
+    color: var(--instrument-ink-soft);
+  }
+
+  // The one tool: a raised white key above the plate, lit from the top left like the body itself.
+  .tools__tool {
+    display: grid;
+    place-items: center;
+    border-radius: 5cqw;
+    background: radial-gradient(
+      120% 120% at 30% 15%,
+      var(--instrument-body) 45%,
+      var(--instrument-body-shade) 100%
+    );
+    box-shadow:
+      inset 0 0 0 1px var(--instrument-edge),
+      inset 0 0.3cqw 0 var(--instrument-body),
+      0 0.3cqw 0.6cqw var(--instrument-shadow-near),
+      0 1.8cqw 3cqw var(--instrument-shadow-far);
+  }
+
+  .tools__wrench {
+    display: grid;
+    place-items: center;
+    color: var(--instrument-ink);
+    font-size: 11cqw;
+  }
+
+  // A request with a field missing: a little form of two fields, the top one filled, the bottom one an empty dashed
+  // outline. Stacked, it keeps the width of every other request, so it stops clear of the gate. The colour of both is
+  // the request's colour: ink while it travels, pink once refused.
+  .tools__incomplete {
+    display: flex;
+    flex-direction: column;
+    gap: 0.7cqw;
+    height: 6.6cqw;
+    margin-top: -3.3cqw;
+    color: var(--instrument-accent);
+    transform: $l-wait-in;
+  }
+
+  .tools__field {
+    flex: 1;
+    border-radius: 0.8cqw;
+    background: currentcolor;
+    box-shadow: 0 0.25cqw 0.5cqw var(--instrument-key-shadow);
+  }
+
+  .tools__field--missing {
+    border: 1px dashed currentcolor;
+    background: var(--instrument-body);
+    box-shadow: none;
+  }
+
+  // The still frame: no request in flight, an answer heading home on each side.
+  .tools__request {
     opacity: 0;
   }
 
-  .rail__answer {
-    border-radius: var(--radius-full);
-    opacity: 1;
-    transform: translate(62cqw, 64cqw);
+  .tools__answer--left {
+    transform: $l-home;
   }
 
-  // A call with a piece missing: the lower right quarter is cut away.
-  .rail__refused {
-    background: var(--instrument-accent);
-    clip-path: polygon(0 0, 100% 0, 100% 50%, 50% 50%, 50% 100%, 0 100%);
-    opacity: 1;
-    transform: translate(40cqw, 36cqw);
+  .tools__answer--right {
+    transform: $r-home;
   }
-
-  .rail__tool {
-    position: absolute;
-    top: 36cqw;
-    left: 59cqw;
-    display: grid;
-    place-items: center;
-    width: 12cqw;
-    height: 12cqw;
-    margin: -6cqw 0 0 -6cqw;
-    border-radius: 2.4cqw;
-    background: var(--instrument-face-solid);
-    box-shadow: inset 0 0 0 1px var(--instrument-tick);
-    color: var(--instrument-tick);
-    font-size: 6cqw;
-  }
-
 
   @media screen and (prefers-reduced-motion: no-preference) {
-    .rail__call {
-      animation: rail-call var(--instrument-cycle) var(--instrument-glide) infinite;
+    .tools__request--right {
+      animation: tools-request-right var(--instrument-cycle) infinite;
     }
 
-    .rail__answer {
-      animation: rail-answer var(--instrument-cycle) var(--instrument-glide) infinite;
+    .tools__answer--right {
+      animation: tools-answer-right var(--instrument-cycle) infinite;
     }
 
-    .rail__refused {
-      animation: rail-refused var(--instrument-cycle) var(--instrument-glide) infinite;
+    .tools__request--left {
+      animation: tools-request-left var(--instrument-cycle) infinite;
     }
 
-    .rail__tool {
-      animation: rail-tool var(--instrument-cycle) ease-in-out infinite;
+    .tools__answer--left {
+      animation: tools-answer-left var(--instrument-cycle) infinite;
+    }
+
+    .tools__incomplete {
+      animation: tools-incomplete var(--instrument-cycle) infinite;
+    }
+
+    .tools__post--right {
+      animation: tools-gate-right var(--instrument-cycle) infinite;
+    }
+
+    .tools__post--left {
+      animation: tools-gate-left var(--instrument-cycle) infinite;
+    }
+
+    .tools__wrench {
+      animation: tools-wrench var(--instrument-cycle) infinite;
+    }
+
+    .tools__door--right {
+      animation: tools-door-right var(--instrument-cycle) infinite;
+    }
+
+    .tools__door--left {
+      animation: tools-door-left var(--instrument-cycle) infinite;
     }
   }
 
-  // The complete call: out of the assistant, through the permission and input gates, into the tool.
-  @keyframes rail-call {
+  // A request: out of its door, up and round the bend, checked at the gate, then in under the tool.
+  @mixin request($door, $bend, $wait, $under, $start) {
     0%,
-    2% {
-      transform: translate(14cqw, 50cqw);
-      opacity: 0;
+    #{$start} {
+      transform: $door scale(0);
+      opacity: 1;
+      animation-timing-function: ease-out;
     }
-    3% {
+    #{$start + 2%} {
+      transform: $door scale(1);
+      animation-timing-function: $speed-up;
+    }
+    #{$start + 6.5%} {
+      transform: $bend scale(1);
+      animation-timing-function: $slow-down;
+    }
+    #{$start + 8.5%},
+    #{$start + 11%} {
+      transform: $wait scale(1);
+      animation-timing-function: var(--instrument-glide);
+    }
+    #{$start + 14.5%} {
+      transform: $under scale(1);
       opacity: 1;
     }
-    6% {
-      transform: translate(14cqw, 36cqw);
-    }
-    10%,
-    12% {
-      transform: translate(28cqw, 36cqw);
-    }
-    16%,
-    18% {
-      transform: translate(42cqw, 36cqw);
-    }
-    23% {
-      transform: translate(59cqw, 36cqw);
-      opacity: 1;
-    }
-    24%,
+    #{$start + 14.6%},
     100% {
-      transform: translate(59cqw, 36cqw);
+      transform: $under scale(1);
       opacity: 0;
     }
   }
 
-  // The tool works only for the complete call.
-  @keyframes rail-tool {
+  // Its answer: out from under the tool, checked at the same gate on the way out, down and home through its door.
+  @mixin answer($under, $wait, $bend, $door, $start) {
     0%,
-    21%,
-    33%,
-    100% {
-      box-shadow: inset 0 0 0 1px var(--instrument-tick);
-      color: var(--instrument-tick);
+    #{$start} {
+      transform: $under scale(1);
+      opacity: 0;
     }
-    23%,
-    30% {
-      box-shadow: inset 0 0 0 1px var(--instrument-ink);
+    #{$start + 0.1%} {
+      transform: $under scale(1);
+      opacity: 1;
+      animation-timing-function: var(--instrument-glide);
+    }
+    #{$start + 3%},
+    #{$start + 5.5%} {
+      transform: $wait scale(1);
+      animation-timing-function: $speed-up;
+    }
+    #{$start + 7.5%} {
+      transform: $bend scale(1);
+      animation-timing-function: $slow-down;
+    }
+    #{$start + 12%} {
+      transform: $door scale(1);
+      animation-timing-function: ease-in;
+    }
+    #{$start + 14%},
+    100% {
+      transform: $door scale(0);
+      opacity: 1;
+    }
+  }
+
+  @keyframes tools-request-right {
+    @include request($r-door, $r-bend, $r-wait-in, $r-under, 2%);
+  }
+
+  @keyframes tools-answer-right {
+    @include answer($r-under, $r-wait-out, $r-bend, $r-door, 23.5%);
+  }
+
+  @keyframes tools-request-left {
+    @include request($l-door, $l-bend, $l-wait-in, $l-under, 29%);
+  }
+
+  @keyframes tools-answer-left {
+    @include answer($l-under, $l-wait-out, $l-bend, $l-door, 50.5%);
+  }
+
+  // The incomplete request: up to the gate, which stays shut. It touches the posts, turns pink, holds there and goes
+  // back to its own door as a refusal. It never reaches the tool.
+  @keyframes tools-incomplete {
+    0%,
+    66% {
+      transform: $l-door scale(0);
+      color: var(--instrument-ink);
+      animation-timing-function: ease-out;
+    }
+    68% {
+      transform: $l-door scale(1);
+      color: var(--instrument-ink);
+      animation-timing-function: $speed-up;
+    }
+    72.5% {
+      transform: $l-bend scale(1);
+      color: var(--instrument-ink);
+      animation-timing-function: $slow-down;
+    }
+    74.5% {
+      transform: $l-bump scale(1);
+      color: var(--instrument-ink);
+      animation-timing-function: ease-out;
+    }
+    75.5% {
+      transform: $l-recoil scale(1);
+      color: var(--instrument-accent);
+      animation-timing-function: ease-in-out;
+    }
+    76.5%,
+    84% {
+      transform: $l-wait-in scale(1);
+      color: var(--instrument-accent);
+      animation-timing-function: $speed-up;
+    }
+    86% {
+      transform: $l-bend scale(1);
+      color: var(--instrument-accent);
+      animation-timing-function: $slow-down;
+    }
+    90.5% {
+      transform: $l-door scale(1);
+      color: var(--instrument-accent);
+      animation-timing-function: ease-in;
+    }
+    92.5%,
+    100% {
+      transform: $l-door scale(0);
+      color: var(--instrument-accent);
+    }
+  }
+
+  // A gate parts for each check that passes: the request on its way in, then its answer on its way out. It opens
+  // while the piece waits in front of it and closes only once the piece is well past.
+  @mixin gate($in, $out) {
+    0%,
+    #{$in},
+    #{$in + 6%},
+    #{$out},
+    #{$out + 6%},
+    100% {
+      transform: translateY(0);
+      animation-timing-function: var(--instrument-glide);
+    }
+    #{$in + 1.5%},
+    #{$in + 4.5%},
+    #{$out + 1.5%},
+    #{$out + 4.5%} {
+      transform: translateY(calc(var(--part) * #{$part}));
+      animation-timing-function: var(--instrument-glide);
+    }
+  }
+
+  @keyframes tools-gate-right {
+    @include gate(11%, 26.5%);
+  }
+
+  // The left gate opens the same way for the complete request, and not at all for the incomplete one.
+  @keyframes tools-gate-left {
+    @include gate(38%, 53.5%);
+  }
+
+  // The tool turns only for the requests that reached it: twice, like tightening a bolt.
+  @mixin turns($start) {
+    #{$start},
+    #{$start + 6%} {
+      transform: rotate(0);
+      animation-timing-function: ease-in-out;
+    }
+    #{$start + 1.5%},
+    #{$start + 4.5%} {
+      transform: rotate(-28deg);
+      animation-timing-function: ease-in-out;
+    }
+    #{$start + 3%} {
+      transform: rotate(0);
+      animation-timing-function: ease-in-out;
+    }
+  }
+
+  @keyframes tools-wrench {
+    0%,
+    100% {
+      transform: rotate(0);
+    }
+    @include turns(17%);
+    @include turns(44%);
+  }
+
+  // A door brightens when its answer arrives, the refusal included: it is an answer too.
+  @mixin arrival($at) {
+    #{$at - 1%},
+    #{$at + 5%} {
+      color: var(--instrument-ink-soft);
+    }
+    #{$at + 1%},
+    #{$at + 3%} {
       color: var(--instrument-ink);
     }
   }
 
-  // The answer leaves the tool, clears the output gate and rides the lower rail home.
-  @keyframes rail-answer {
+  @keyframes tools-door-right {
     0%,
-    27% {
-      transform: translate(59cqw, 36cqw);
-      opacity: 0;
-    }
-    28% {
-      opacity: 1;
-    }
-    31%,
-    33% {
-      transform: translate(76cqw, 36cqw);
-    }
-    36% {
-      transform: translate(90cqw, 36cqw);
-    }
-    39% {
-      transform: translate(90cqw, 64cqw);
-    }
-    48% {
-      transform: translate(14cqw, 64cqw);
-    }
-    51% {
-      transform: translate(14cqw, 50cqw);
-      opacity: 1;
-    }
-    52%,
     100% {
-      transform: translate(14cqw, 50cqw);
-      opacity: 0;
+      color: var(--instrument-ink-soft);
     }
+    @include arrival(36.5%);
   }
 
-  // The incomplete call: past the permission gate, stopped at the input gate, back the short way as a refusal.
-  @keyframes rail-refused {
+  @keyframes tools-door-left {
     0%,
-    54% {
-      transform: translate(14cqw, 50cqw);
-      background: var(--instrument-ink);
-      opacity: 0;
-    }
-    55% {
-      opacity: 1;
-    }
-    58% {
-      transform: translate(14cqw, 36cqw);
-      background: var(--instrument-ink);
-    }
-    62%,
-    64% {
-      transform: translate(28cqw, 36cqw);
-    }
-    68% {
-      transform: translate(40.6cqw, 36cqw);
-      background: var(--instrument-ink);
-    }
-    69.5% {
-      transform: translate(39.6cqw, 36cqw);
-    }
-    71% {
-      transform: translate(40cqw, 36cqw);
-      background: var(--instrument-accent);
-    }
-    75% {
-      transform: translate(40cqw, 36cqw);
-    }
-    79% {
-      transform: translate(40cqw, 64cqw);
-    }
-    87% {
-      transform: translate(14cqw, 64cqw);
-    }
-    90% {
-      transform: translate(14cqw, 50cqw);
-      background: var(--instrument-accent);
-      opacity: 1;
-    }
-    91%,
     100% {
-      transform: translate(14cqw, 50cqw);
-      background: var(--instrument-accent);
-      opacity: 0;
+      color: var(--instrument-ink-soft);
     }
+    @include arrival(63.5%);
+    @include arrival(91.5%);
   }
 </style>

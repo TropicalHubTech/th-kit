@@ -1,368 +1,545 @@
 ---
-// kit-ai, a spending gauge. The scale runs from nothing (seven o'clock) to the ceiling pin; past the pin the ticks
-// fade, a zone the spend never enters. Four questions wait below. For each one, before the paid call is made, a dotted
-// hand swings ahead to reserve what the call may cost; when the call returns, the ink hand (what was really spent)
-// rises to meet it and the reservation falls back to the true cost: the question is answered. The fourth question
-// would need more than is left: its reservation runs into the pin, stops dead there in pink and is dropped. The call
-// is never made, nothing enters the zone past the pin, and the question is marked, not answered.
-// Still frame: three questions answered, the spend just under the pin, the fourth question marked.
+// kit-ai, a conversation. A person's question arrives at the top right. The assistant (the dark disc with the
+// sparkles) reads it: its ring turns while a paid call runs. Before that call the meter at the bottom sets money
+// aside (grey, ahead of the ink), and when the call returns it settles to what was really spent. The assistant
+// then uses a tool of your system: a hollow call travels the wire to the tool, the tool works, and the result comes
+// back filled. A second paid call, reserved the same way, writes the answer out line by line under the assistant,
+// and settles. Tools cost nothing; only the assistant's calls move the meter, and no reservation ever passes the
+// pink ceiling mark.
+// Still frame: the question, the wire to the tool marked as used, the answer written, the spend under the ceiling.
 import Box from "../../components/ui/Box.astro";
+import Icon from "../../components/ui/Icon.astro";
 import Vector from "../../components/ui/Vector.astro";
 import VectorCircle from "../../components/ui/VectorCircle.astro";
 import VectorPath from "../../components/ui/VectorPath.astro";
 
-// The scale: 10 units over 270 degrees, four ticks per unit. The ceiling sits at 8 units.
-const start = -135;
-const perUnit = 27;
-const ceilingUnit = 8;
-const ticks = Array.from({ length: 41 }, (_, index) => index);
-const questions = [0, 1, 2, 3];
+// The face's frame: a rounded square inset 2 units, like every rectangular instrument.
+const rim = [
+  "M -42 -48 H 42 A 6 6 0 0 1 48 -42",
+  "V 42 A 6 6 0 0 1 42 48",
+  "H -42 A 6 6 0 0 1 -48 42",
+  "V -42 A 6 6 0 0 1 -42 -48 Z",
+].join(" ");
+
+// Face units, 0 to 100. The left column starts at 14 and the right one ends at 86; the question, the tool's socket
+// and the ceiling all meet the line at 74.
+const assistant = { x: 21, y: 42, size: 14 };
+const tool = { x: 80, y: 42, size: 12 };
+const wireStart = assistant.x + assistant.size / 2;
+const wireEnd = tool.x - tool.size / 2;
+
+// Lines of text, as a share of the bubble's text width.
+const questionLines = [1, 0.6];
+const answerLines = [1, 0.86, 0.54];
 ---
 
 <Vector viewBox="-50 -50 100 100" class="instrument__face">
-  <VectorCircle cx={0} cy={0} r={48} class="instrument__rim" />
-  <VectorCircle cx={0} cy={0} r={6} class="ai__collar" />
+  <VectorPath d={rim} class="instrument__rim" />
+  <VectorPath d={`M ${wireStart - 50} ${assistant.y - 50} H ${wireEnd - 50}`} class="instrument__tick ai__wire" />
+  <VectorPath d={`M ${wireStart - 50} ${assistant.y - 50} H ${wireEnd - 50}`} class="ai__trace" />
+  <VectorCircle
+    cx={assistant.x - 50}
+    cy={assistant.y - 50}
+    r={assistant.size / 2 + 2.2}
+    pathLength={100}
+    class="ai__ring"
+  />
+</Vector>
+
+<Box as="span" class="ai__bubble ai__question">
+  {questionLines.map((share) => <Box as="span" class="ai__line" style={{ "--share": share }} />)}
+</Box>
+<Box
+  as="span"
+  class="instrument__actor instrument__glyph ai__person"
+  style={{ "--x": tool.x, "--y": 18, "--s": 5.5 }}
+>
+  <Icon name="person" size="fluid" />
+</Box>
+
+<Box
+  as="span"
+  class="instrument__actor ai__assistant"
+  style={{ "--x": assistant.x, "--y": assistant.y, "--s": assistant.size }}
+/>
+<Box
+  as="span"
+  class="instrument__actor instrument__glyph ai__sparkles"
+  style={{ "--x": assistant.x, "--y": assistant.y, "--s": 7 }}
+>
+  <Icon name="sparkles" size="fluid" />
+</Box>
+
+<Box as="span" class="instrument__actor ai__tool" style={{ "--x": tool.x, "--y": tool.y, "--s": tool.size }} />
+<Box
+  as="span"
+  class="instrument__actor instrument__glyph ai__tool-glyph"
+  style={{ "--x": tool.x, "--y": tool.y, "--s": 6 }}
+>
+  <Icon name="tool" size="fluid" />
+</Box>
+<Box
+  as="span"
+  class="instrument__actor instrument__token ai__call"
+  style={{ "--x": wireStart + 3, "--y": assistant.y, "--s": 3 }}
+/>
+
+<Box as="span" class="ai__bubble ai__answer">
   {
-    ticks.map((tick) => (
-      <VectorPath
-        d={tick % 4 === 0 ? "M 0 -46.5 L 0 -42.5" : "M 0 -46.5 L 0 -44.8"}
-        transform={`rotate(${start + (tick * perUnit) / 4})`}
-        class:list={[tick / 4 > ceilingUnit ? "ai__tick--over" : "instrument__tick"]}
-      />
+    answerLines.map((share, index) => (
+      <Box as="span" class:list={["ai__line", `ai__line--${index + 1}`]} style={{ "--share": share }} />
     ))
   }
-</Vector>
-<Box as="span" class="instrument__actor ai__band" style={{ "--s": 79 }} />
-<Box as="span" class="ai__pin" />
-{
-  questions.map((question) => (
-    <Box
-      as="span"
-      class:list={["instrument__actor instrument__token ai__question", `ai__question--${question + 1}`]}
-      style={{ "--x": 50 + (question - 1.5) * 6.8, "--y": 78, "--s": 3.4 }}
-    />
-  ))
-}
-<Box as="span" class="ai__hand ai__hand--reserve" />
-<Box as="span" class="ai__hand ai__hand--spent" />
-<Box as="span" class="instrument__actor instrument__dot instrument__dot--hollow ai__hub" style={{ "--s": 5.6 }} />
-<Box as="span" class="instrument__actor instrument__dot ai__hub" style={{ "--s": 1.6 }} />
+</Box>
+
+<Box as="span" class="ai__meter">
+  <Box as="span" class="ai__meter-fill ai__meter-fill--reserved" />
+  <Box as="span" class="ai__meter-fill ai__meter-fill--spent" />
+</Box>
+<Box as="span" class="ai__ceiling" />
 
 <style lang="scss">
-  // Angles of the scale, in degrees: unit u sits at -135 + 27u.
-  $zero: -135deg;
-  $spent-1: -70.2deg; // 2.4 units
-  $reserve-1: -48.6deg; // 3.2
-  $spent-2: -10.8deg; // 4.6
-  $reserve-2: 16.2deg; // 5.6
-  $spent-3: 51.3deg; // 6.9
-  $reserve-3: 75.6deg; // 7.8, just under the pin
-  $ceiling: 81deg; // 8
-  $contact: 80deg; // where a hand meets the pin's near edge
-  $recoil: 76deg;
+  // The meter, as a share of its track: what was spent before this question, each reservation and what each call
+  // really cost. The ceiling sits at 60 of the track's 72 units; no reservation reaches it.
+  $spent-before: 0.2;
+  $reserved-1: 0.42;
+  $spent-1: 0.36;
+  $reserved-2: 0.78;
+  $spent-2: 0.64;
+  $travel: 40cqw;
 
-  // How far the spend has gone, as an angle swept from zero; the band under the scale follows the ink hand.
-  @property --ai-spent {
-    syntax: "<angle>";
-    inherits: false;
-    initial-value: 0deg;
-  }
-
-  .ai__collar {
-    stroke-dasharray: 0.5 1.6;
-  }
-
-  // The scale's band: what is spent in ink, what is left up to the pin in a sunken track, nothing past the pin.
-  .ai__band {
-    --ai-spent: #{$spent-3 - $zero};
-
-    border-radius: var(--radius-full);
-    background: conic-gradient(
-      from $zero,
-      var(--instrument-ink) 0 var(--ai-spent),
-      var(--instrument-face) var(--ai-spent) #{$ceiling - $zero},
-      transparent #{$ceiling - $zero}
-    );
-    mask: radial-gradient(closest-side, transparent 93%, #000 93.5%, #000 99.5%, transparent 100%);
-  }
-
-  .ai__tick--over {
-    stroke: var(--instrument-rule);
-  }
-
-  // The ceiling: a pin across the scale, the one fixed thing every reservation is measured against.
-  .ai__pin {
+  // Bubbles: the person's question sunk into the body, the assistant's answer lifted off it. The square corner
+  // points at who is speaking.
+  .ai__bubble {
     position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 0.7cqw;
-    height: 9cqw;
-    margin-left: -0.35cqw;
-    border-radius: var(--radius-full);
-    background: var(--instrument-ink);
-    transform: rotate($ceiling) translateY(-43cqw);
-    transform-origin: 50% 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2.4cqw;
+    padding: 0 4cqw;
   }
 
   .ai__question {
+    top: 12cqw;
+    left: 32cqw;
+    width: 42cqw;
+    height: 12cqw;
+    border-radius: 3cqw 3cqw 0.8cqw;
+    background: var(--instrument-face);
+    box-shadow:
+      inset 0 0 0 1px var(--instrument-rule),
+      inset 0 0.25cqw 0.35cqw var(--instrument-shadow-near);
+    transform-origin: 100% 100%;
+  }
+
+  .ai__answer {
+    top: 57cqw;
+    left: 14cqw;
+    width: 52cqw;
+    height: 16cqw;
+    border-radius: 0.8cqw 3cqw 3cqw;
+    background: var(--instrument-body);
+    box-shadow:
+      inset 0 0 0 1px var(--instrument-edge),
+      0 0.3cqw 0.5cqw var(--instrument-shadow-near),
+      0 1.2cqw 2.4cqw var(--instrument-shadow-near);
+    transform-origin: 0 0;
+  }
+
+  .ai__line {
+    flex: none;
+    width: calc(var(--share) * 100%);
+    height: 1.15cqw;
+    border-radius: var(--radius-full);
     background: var(--instrument-ink);
+    transform-origin: 0 50%;
   }
 
-  .ai__question--4 {
-    background: transparent;
-    box-shadow: inset 0 0 0 1.5px var(--instrument-accent);
+  .ai__question .ai__line {
+    background: var(--instrument-soft);
   }
 
-  .ai__hand {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 1.4cqw;
-    height: 36cqw;
-    margin-left: -0.7cqw;
-    transform-origin: 50% 0;
+  .ai__person {
+    color: var(--instrument-ink-soft);
   }
 
-  // What was really spent: a weighted needle, tapering to its tip, casting a small shadow on the face.
-  .ai__hand--spent {
+  // The assistant: a dark disc, the one heavy thing on the plate, with the sparkles every AI product wears.
+  .ai__assistant {
+    border-radius: var(--radius-full);
     background: var(--instrument-ink);
-    clip-path: polygon(42% 0, 58% 0, 100% 100%, 0 100%);
-    filter: drop-shadow(0 0.4cqw 0.4cqw var(--instrument-key-shadow));
-    transform: rotate($spent-3) translateY(-100%);
+    box-shadow:
+      inset 0 0.35cqw 0 var(--instrument-glint),
+      0 0.5cqw 1cqw var(--instrument-key-shadow);
   }
 
-  // The reservation: a dashed hand, there only while a call is being paid for.
-  .ai__hand--reserve {
-    background: repeating-linear-gradient(to top, var(--hand-color) 0 1.6cqw, transparent 1.6cqw 2.6cqw);
-    clip-path: inset(0 30%);
+  .ai__sparkles {
+    color: var(--instrument-body);
+  }
+
+  // While a paid call runs, an arc turns around the assistant: it is thinking. At rest it is not there.
+  .ai__ring {
+    // Measured along the circle (pathLength 100), so the arc is one stroke at every size.
+    vector-effect: none;
+    stroke: var(--instrument-ink);
+    stroke-width: 0.55;
+    stroke-dasharray: 22 78;
     opacity: 0;
-    transform: rotate($spent-3) translateY(-100%);
-    --hand-color: var(--instrument-soft);
+    transform-box: fill-box;
+    transform-origin: center;
   }
 
-  .ai__hub {
-    top: 50cqw;
-    left: 50cqw;
+  // The tool of your system: a socket at the end of the wire. Grey until it is used.
+  .ai__tool {
+    border-radius: 2.6cqw;
+    background: var(--instrument-face);
+    box-shadow:
+      inset 0 0 0 1px var(--instrument-rule),
+      inset 0 0.25cqw 0.35cqw var(--instrument-shadow-near);
+  }
+
+  .ai__tool-glyph {
+    color: var(--instrument-ink);
+  }
+
+  .ai__wire {
+    stroke-dasharray: 0.5 1.6;
+  }
+
+  // The wire once a call has run along it.
+  .ai__trace {
+    stroke: var(--instrument-ink-soft);
+    transform-box: fill-box;
+    transform-origin: 0 50%;
+  }
+
+  .ai__call {
+    opacity: 0;
+  }
+
+  // The meter: a slim sunken track under the conversation. Spent in ink, set aside in grey ahead of it.
+  .ai__meter {
+    position: absolute;
+    top: 85.4cqw;
+    left: 14cqw;
+    width: 72cqw;
+    height: 1.2cqw;
+    overflow: hidden;
+    border-radius: var(--radius-full);
+    background: var(--instrument-face);
+    box-shadow: inset 0 0 0 1px var(--instrument-rule);
+  }
+
+  .ai__meter-fill {
+    position: absolute;
+    inset: 0;
+    transform-origin: 0 50%;
+  }
+
+  .ai__meter-fill--reserved {
+    background: var(--instrument-soft);
+    transform: scaleX($spent-2);
+  }
+
+  .ai__meter-fill--spent {
+    background: var(--instrument-ink);
+    transform: scaleX($spent-2);
+  }
+
+  // The ceiling: a fixed pink mark across the track.
+  .ai__ceiling {
+    position: absolute;
+    top: 83cqw;
+    left: 74cqw;
+    width: 0.7cqw;
+    height: 6cqw;
+    margin-left: -0.35cqw;
+    border-radius: var(--radius-full);
+    background: var(--instrument-accent);
   }
 
   @media screen and (prefers-reduced-motion: no-preference) {
-    .ai__hand--spent {
-      animation: ai-spent var(--instrument-cycle) var(--instrument-glide) infinite;
+    .ai__question {
+      animation: ai-question var(--instrument-cycle) var(--instrument-glide) infinite;
     }
 
-    .ai__hand--reserve {
-      animation: ai-reserve var(--instrument-cycle) var(--instrument-glide) infinite;
+    .ai__answer {
+      animation: ai-answer var(--instrument-cycle) var(--instrument-glide) infinite;
     }
 
-    .ai__band {
-      animation: ai-band var(--instrument-cycle) var(--instrument-glide) infinite;
-    }
-
-    @for $question from 1 through 3 {
-      .ai__question--#{$question} {
-        animation: ai-question-#{$question} var(--instrument-cycle) infinite;
+    @for $line from 1 through 3 {
+      .ai__line--#{$line} {
+        animation: ai-write-#{$line} var(--instrument-cycle) linear infinite;
       }
     }
 
-    .ai__question--4 {
-      animation: ai-question-refused var(--instrument-cycle) infinite;
+    .ai__ring {
+      animation:
+        ai-ring-turn calc(var(--instrument-cycle) / 4) linear infinite,
+        ai-ring var(--instrument-cycle) infinite;
+    }
+
+    .ai__call {
+      animation:
+        ai-call var(--instrument-cycle) var(--instrument-glide) infinite,
+        ai-call-result var(--instrument-cycle) infinite;
+    }
+
+    .ai__trace {
+      animation: ai-trace var(--instrument-cycle) infinite;
+    }
+
+    .ai__tool-glyph {
+      animation:
+        ai-tool var(--instrument-cycle) infinite,
+        ai-tool-turn var(--instrument-cycle) var(--instrument-glide) infinite;
+    }
+
+    .ai__meter-fill--reserved {
+      animation: ai-reserved var(--instrument-cycle) var(--instrument-glide) infinite;
+    }
+
+    .ai__meter-fill--spent {
+      animation: ai-spent var(--instrument-cycle) var(--instrument-glide) infinite;
     }
   }
 
-  // The spend moves only when a call has been settled, and never backwards until the period starts over.
-  @keyframes ai-spent {
+  // The question arrives from the person's side and stays until the conversation clears.
+  @keyframes ai-question {
     0%,
-    13% {
-      transform: rotate($zero) translateY(-100%);
+    2% {
+      opacity: 0;
+      transform: translateY(2cqw) scale(0.94);
     }
-    18%,
-    33% {
-      transform: rotate($spent-1) translateY(-100%);
+    7%,
+    90% {
+      opacity: 1;
+      transform: none;
     }
-    38%,
-    53% {
-      transform: rotate($spent-2) translateY(-100%);
-    }
-    58%,
-    88% {
-      transform: rotate($spent-3) translateY(-100%);
-    }
-    97%,
+    96%,
     100% {
-      transform: rotate($zero) translateY(-100%);
+      opacity: 0;
+      transform: none;
     }
   }
 
-  // The band keeps pace with the ink hand.
-  @keyframes ai-band {
+  @keyframes ai-answer {
     0%,
-    13% {
-      --ai-spent: 0deg;
+    52% {
+      opacity: 0;
+      transform: translateY(-1.5cqw) scale(0.94);
     }
-    18%,
-    33% {
-      --ai-spent: #{$spent-1 - $zero};
+    56%,
+    90% {
+      opacity: 1;
+      transform: none;
     }
-    38%,
-    53% {
-      --ai-spent: #{$spent-2 - $zero};
-    }
-    58%,
-    88% {
-      --ai-spent: #{$spent-3 - $zero};
-    }
-    97%,
+    96%,
     100% {
-      --ai-spent: 0deg;
+      opacity: 0;
+      transform: none;
     }
   }
 
-  // Reserve ahead, hold through the call, fall back to the real cost. The fourth reservation hits the pin and stops.
-  @keyframes ai-reserve {
+  // The answer is written out, one line after the other.
+  @mixin write($from, $to) {
     0%,
-    3% {
-      transform: rotate($zero) translateY(-100%);
+    #{$from} {
+      transform: scaleX(0);
+    }
+    #{$to},
+    100% {
+      transform: scaleX(1);
+    }
+  }
+
+  @keyframes ai-write-1 {
+    @include write(56%, 62.5%);
+  }
+
+  @keyframes ai-write-2 {
+    @include write(63%, 68.5%);
+  }
+
+  @keyframes ai-write-3 {
+    @include write(69%, 73%);
+  }
+
+  @keyframes ai-ring-turn {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  // The ring shows only while a paid call runs: after its money is set aside, before it is settled.
+  @keyframes ai-ring {
+    0%,
+    10% {
       opacity: 0;
     }
-    4% {
+    11.5%,
+    18.5% {
       opacity: 1;
     }
-    9%,
-    13% {
-      transform: rotate($reserve-1) translateY(-100%);
-    }
-    18% {
-      transform: rotate($spent-1) translateY(-100%);
-      opacity: 1;
-    }
-    19%,
-    23% {
-      transform: rotate($spent-1) translateY(-100%);
+    20%,
+    51% {
       opacity: 0;
     }
+    52.5%,
+    73.5% {
+      opacity: 1;
+    }
+    75%,
+    100% {
+      opacity: 0;
+    }
+  }
+
+  // Out to the tool, a pause while it works, back to the assistant, absorbed.
+  @keyframes ai-call {
+    0%,
     24% {
-      opacity: 1;
+      opacity: 0;
+      transform: translateX(0);
     }
-    29%,
+    25% {
+      opacity: 1;
+      transform: translateX(0);
+    }
+    32%,
+    39% {
+      transform: translateX($travel);
+    }
+    46% {
+      opacity: 1;
+      transform: translateX(0);
+    }
+    48%,
+    100% {
+      opacity: 0;
+      transform: translateX(0);
+    }
+  }
+
+  // Hollow on the way out, filled with the result on the way back.
+  @keyframes ai-call-result {
+    0%,
+    36% {
+      background: var(--instrument-body);
+      box-shadow: inset 0 0 0 1px var(--instrument-ink);
+    }
+    37%,
+    100% {
+      background: var(--instrument-ink);
+      box-shadow:
+        inset 0 0.22cqw 0 var(--instrument-glint),
+        0 0.3cqw 0.55cqw var(--instrument-key-shadow);
+    }
+  }
+
+  // The wire is marked as the call travels it, and stays marked until the conversation clears.
+  @keyframes ai-trace {
+    0%,
+    25% {
+      opacity: 1;
+      transform: scaleX(0);
+      animation-timing-function: var(--instrument-glide);
+    }
+    32%,
+    90% {
+      opacity: 1;
+      transform: scaleX(1);
+    }
+    96% {
+      opacity: 0;
+      transform: scaleX(1);
+    }
+    100% {
+      opacity: 0;
+      transform: scaleX(0);
+    }
+  }
+
+  @keyframes ai-tool {
+    0%,
+    31.5% {
+      color: var(--instrument-soft);
+    }
+    32.5%,
+    90% {
+      color: var(--instrument-ink);
+    }
+    96%,
+    100% {
+      color: var(--instrument-soft);
+    }
+  }
+
+  // The tool works: two short turns of the wrench while the call waits at the socket.
+  @keyframes ai-tool-turn {
+    0%,
     33% {
-      transform: rotate($reserve-2) translateY(-100%);
+      transform: rotate(0deg);
     }
-    38% {
-      transform: rotate($spent-2) translateY(-100%);
-      opacity: 1;
+    34.5% {
+      transform: rotate(-32deg);
+    }
+    36% {
+      transform: rotate(0deg);
+    }
+    37.5% {
+      transform: rotate(-32deg);
     }
     39%,
-    43% {
-      transform: rotate($spent-2) translateY(-100%);
-      opacity: 0;
-    }
-    44% {
-      opacity: 1;
-    }
-    49%,
-    53% {
-      transform: rotate($reserve-3) translateY(-100%);
-    }
-    58% {
-      transform: rotate($spent-3) translateY(-100%);
-      opacity: 1;
-    }
-    59%,
-    63% {
-      transform: rotate($spent-3) translateY(-100%);
-      opacity: 0;
-      --hand-color: var(--instrument-soft);
-    }
-    64% {
-      opacity: 1;
-      animation-timing-function: cubic-bezier(0.5, 0, 1, 1);
-    }
-    67.4% {
-      transform: rotate($contact) translateY(-100%);
-      --hand-color: var(--instrument-soft);
-    }
-    67.6% {
-      transform: rotate($contact) translateY(-100%);
-      --hand-color: var(--instrument-accent);
-      animation-timing-function: cubic-bezier(0, 0, 0.4, 1);
-    }
-    68.6% {
-      transform: rotate($recoil) translateY(-100%);
-      animation-timing-function: cubic-bezier(0.6, 0, 1, 1);
-    }
-    69.6%,
-    72% {
-      transform: rotate($contact) translateY(-100%);
-      opacity: 1;
-      --hand-color: var(--instrument-accent);
-    }
-    77%,
     100% {
-      transform: rotate($contact) translateY(-100%);
-      opacity: 0;
-      --hand-color: var(--instrument-accent);
+      transform: rotate(0deg);
     }
   }
 
-  // A question: waiting, asked (an ink outline while its call runs), answered (filled).
-  @mixin question-keyframes($asked, $answered) {
+  // Set aside before each paid call starts, back to the real cost once the call is over.
+  @keyframes ai-reserved {
     0%,
-    #{$asked - 1%} {
-      background: transparent;
-      box-shadow: inset 0 0 0 1px var(--instrument-soft);
+    7% {
+      transform: scaleX($spent-before);
     }
-    #{$asked} {
-      background: transparent;
-      box-shadow: inset 0 0 0 1px var(--instrument-ink);
+    10%,
+    20.5% {
+      transform: scaleX($reserved-1);
     }
-    #{$answered - 1%} {
-      background: transparent;
-      box-shadow: inset 0 0 0 1px var(--instrument-ink);
+    23.5%,
+    48% {
+      transform: scaleX($spent-1);
     }
-    #{$answered},
+    51%,
+    75.5% {
+      transform: scaleX($reserved-2);
+    }
+    78.5%,
     90% {
-      background: var(--instrument-ink);
-      box-shadow: inset 0 0 0 1px var(--instrument-ink);
+      transform: scaleX($spent-2);
     }
-    95%,
+    97%,
     100% {
-      background: transparent;
-      box-shadow: inset 0 0 0 1px var(--instrument-soft);
+      transform: scaleX($spent-before);
     }
   }
 
-  @keyframes ai-question-1 {
-    @include question-keyframes(3%, 18%);
-  }
-
-  @keyframes ai-question-2 {
-    @include question-keyframes(23%, 38%);
-  }
-
-  @keyframes ai-question-3 {
-    @include question-keyframes(43%, 58%);
-  }
-
-  @keyframes ai-question-refused {
+  // The spend moves only when a call is settled.
+  @keyframes ai-spent {
     0%,
-    62% {
-      background: transparent;
-      box-shadow: inset 0 0 0 1px var(--instrument-soft);
+    20.5% {
+      transform: scaleX($spent-before);
     }
-    63%,
-    67.4% {
-      background: transparent;
-      box-shadow: inset 0 0 0 1px var(--instrument-ink);
+    23.5%,
+    75.5% {
+      transform: scaleX($spent-1);
     }
-    67.6%,
+    78.5%,
     90% {
-      background: transparent;
-      box-shadow: inset 0 0 0 1.5px var(--instrument-accent);
+      transform: scaleX($spent-2);
     }
-    95%,
+    97%,
     100% {
-      background: transparent;
-      box-shadow: inset 0 0 0 1px var(--instrument-soft);
+      transform: scaleX($spent-before);
     }
   }
 </style>
