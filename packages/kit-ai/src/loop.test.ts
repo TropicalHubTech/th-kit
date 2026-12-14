@@ -1,8 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { defineTool } from "@tropicalhub/kit-tools";
 import { askForTools, createFakeProvider } from "./fake.ts";
-import { MAX_TOOL_CALLS_PER_STEP, estimateLoopCostMicros, runToolLoop } from "./loop.ts";
-import { AiProviderError, type CompletionRequest } from "./types.ts";
+import {
+  MAX_TOOL_CALLS_PER_STEP,
+  estimateLoopCostMicros,
+  type LoopCall,
+  runToolLoop,
+} from "./loop.ts";
+import { AiProviderError, type AiProvider, type CompletionRequest } from "./types.ts";
 
 const lookup = defineTool<{ id: number }, { name: string }>({
   name: "lookup_item",
@@ -87,6 +92,19 @@ describe("tool loop", () => {
       reason: "step_limit",
       steps: 2,
     });
+  });
+
+  test("a call whose provider metered its cost is charged that, not the price of its model", async () => {
+    const fake = createFakeProvider({ inputTokens: 100, outputTokens: 10 });
+    // As a call that ran a second model inside: its tokens are not all priced at the model asked for.
+    const provider: AiProvider = {
+      defaultModel: fake.defaultModel,
+      complete: async (asked) => ({ ...(await fake.complete(asked)), costMicros: 7 }),
+    };
+    const calls: LoopCall[] = [];
+    const result = await runToolLoop({ ...base, provider, onCall: (call) => calls.push(call) });
+    expect(result).toMatchObject({ ok: true, costMicros: 7, isEstimated: false });
+    expect(calls.map((call) => call.costMicros)).toEqual([7]);
   });
 
   test("stops before the call that would pass the budget", async () => {

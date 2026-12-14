@@ -40,6 +40,11 @@ export interface CompletionResult {
   /** Null when the gateway did not report usage: the cost is then the reserved estimate. */
   inputTokens: number | null;
   outputTokens: number | null;
+  /**
+   * What the call cost, when the provider metered it and knows better than the price of `model`: a call that ran other models
+   * inside, or cached tokens priced apart. The loop, the log of a run and the ledger are charged this instead.
+   */
+  costMicros?: number;
   /** The tools the model asked for instead of answering (then `content` may be empty). */
   toolCalls?: ToolCall[];
 }
