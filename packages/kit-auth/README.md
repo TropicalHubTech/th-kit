@@ -20,7 +20,8 @@
 - 🕵️ **No account enumeration.** Same answer and same work for an address with an account and one without.
 - 🚧 **Limits a stranger cannot turn against you.** Per address, network and IPv6 allocation. A browser that signed in before keeps its own room, so a crowd of strangers cannot shut its owner out.
 - 🧪 **Proven by a suite you can run.** `runAuthConformance` checks the rules against memory, Postgres or your own store.
-- 📦 **No dependency.** Bun, `Bun.password` and your database.
+- 🏢 **Single sign-on when a company asks for it.** SAML 2.0 with Microsoft Entra ID, Google Workspace, Okta or ADFS, as an optional piece. Each answer counts once, only in the browser that started it.
+- 📦 **No dependency.** Bun, `Bun.password` and your database. Only `/saml` asks for two packages of its own.
 
 ## ⚡ Performance
 
@@ -161,6 +162,55 @@ const issued = await auth.openSession(account); // refused if the account change
 
 Pass `signInRoutes: false` to `createAuthRoutes`, which leaves out `/auth/code/verify`, `/auth/password` and `/auth/password/reset`, since each skips your step. Write your own with `http.route` (Origin check, client address, body and error answers) and answer `http.signedIn(issued)`. `resetPassword` and `verifyCode` also open a session: end it with `signOut(issued.token)` and never hand the token out, then send the person through your sign-in. `openSession` serves your own proofs too (single sign-on, an accepted invitation).
 
+### Single sign-on (SAML)
+
+Optional, in `@tropicalhub/kit-auth/saml`. The person signs in at their company's identity provider; the kit verifies the answer and tells you the e-mail. Finding or creating the account is your rule.
+
+```sh
+bun add @node-saml/node-saml@^5.2.0 @xmldom/xmldom@^0.8.15
+```
+
+```ts
+import {
+  createSamlRoutes,
+  defineSaml,
+  readIdentityProviderMetadata,
+  SamlError,
+} from "@tropicalhub/kit-auth/saml";
+import { createPostgresSamlStore } from "@tropicalhub/kit-auth/saml/postgres"; // table in sql/auth.sql
+
+const saml = defineSaml({
+  entityId: "https://app.example.com/auth/saml/metadata", // registered at the provider, exactly
+  acsUrl: "https://app.example.com/auth/saml/acs", // likewise
+  identityProvider: readIdentityProviderMetadata(metadataXml), // the file their administrator exports
+  emailDomains: ["example.com"], // who this provider may answer for
+  store: createPostgresSamlStore(sql),
+});
+
+const sso = createSamlRoutes(saml, {
+  signIn: async ({ email }) => {
+    const account = await users.byEmail(email);
+    if (!account) throw new SamlError("no_account"); // or create it: your rule
+    return { setCookies: http.signedIn(await auth.openSession(account)).headers.getSetCookie() };
+  },
+  failurePage: (code) => `/login?sso=${code}`,
+  allow: (request) => limiter.take(networkOf(request)), // your limiter: both routes are open to anybody
+  onError: (error) => console.warn("sso refused", error),
+});
+
+Bun.serve({ routes: { ...http.routes, ...sso.routes } }); // the button links to sso.loginPath
+```
+
+Give the provider's administrator the `entityId` and the `acsUrl`, ask for the e-mail as the Name ID, and ask back for the metadata file. `GET /auth/saml/metadata` serves yours.
+
+An answer is accepted only if a certificate of the declared provider signed it, it replies to a request made here that is still open, the same browser brings it, it was never used, it names this application and this address, it is in time (`clockSkewMs`, two minutes) and the e-mail belongs to `emailDomains`, matched whole. Everything read comes from the signed part. The cookie that ties the two ends is `SameSite=None`, because the answer is a POST from another site.
+
+Somebody who clicks the application's tile at the provider brings an answer nobody asked for: the routes start a sign-in here instead, which the provider completes without asking again. Refusals reach `failurePage` as a code (`request_expired`, `denied`, `invalid_response`, `email_missing`, `email_not_allowed`, `not_requested`, `too_many`, `no_account`, `unavailable`), and `onError` gets the cause.
+
+Anybody can open the start and the ACS, and each costs a row or a signature check. Oversized answers are refused before they are checked; count the rest by network in `allow`, generously, since a whole office may share one address.
+
+Not covered: encrypted assertions, signed requests (a provider that demands them is refused at boot) and single logout. Signing out here does not sign out of the provider.
+
 ### Request limits
 
 | Counted per 15 minutes                                 | Code requests | Password tries |
@@ -213,18 +263,23 @@ const client = createFakeAuthClient(); // client.calls, client.failNext("rate_li
 runAuthConformance("my store", async () => ({ store: createMyStore() }));
 ```
 
+For single sign-on, `createFakeIdentityProvider({ acsUrl, audience })` from `/saml/testing` is a provider in memory: `config` goes to `defineSaml`, and `answer({ nameId, signInUrl })` is what the browser would post. It can also break each rule on purpose.
+
 The fakes are for tests only: `defineAuth` takes the fake hasher and the fake delivery only with `allowFakes: true`, and never when `NODE_ENV` is `production`. `createFakeAuthClient({ hasPassword: false })` answers `code_required` as the server does.
 
 ## 🧩 Entry points
 
-| Import                           | What is inside                                                |
-| -------------------------------- | ------------------------------------------------------------- |
-| `@tropicalhub/kit-auth`          | `defineAuth`, errors, defaults, memory store and fakes, types |
-| `@tropicalhub/kit-auth/postgres` | `createPostgresAuthStore`                                     |
-| `@tropicalhub/kit-auth/http`     | `createAuthRoutes` for `Bun.serve`                            |
-| `@tropicalhub/kit-auth/client`   | `createAuthClient`, `createFakeAuthClient` (no server code)   |
-| `@tropicalhub/kit-auth/react`    | `AuthProvider`, `useAuth`, `useAuthClient`                    |
-| `@tropicalhub/kit-auth/testing`  | `runAuthConformance` (needs `bun:test`)                       |
+| Import                                | What is inside                                                                 |
+| ------------------------------------- | ------------------------------------------------------------------------------ |
+| `@tropicalhub/kit-auth`               | `defineAuth`, errors, defaults, memory store and fakes, types                  |
+| `@tropicalhub/kit-auth/postgres`      | `createPostgresAuthStore`                                                      |
+| `@tropicalhub/kit-auth/http`          | `createAuthRoutes` for `Bun.serve`                                             |
+| `@tropicalhub/kit-auth/client`        | `createAuthClient`, `createFakeAuthClient` (no server code)                    |
+| `@tropicalhub/kit-auth/react`         | `AuthProvider`, `useAuth`, `useAuthClient`                                     |
+| `@tropicalhub/kit-auth/testing`       | `runAuthConformance` (needs `bun:test`)                                        |
+| `@tropicalhub/kit-auth/saml`          | `defineSaml`, `createSamlRoutes`, `readIdentityProviderMetadata`, memory store |
+| `@tropicalhub/kit-auth/saml/postgres` | `createPostgresSamlStore`                                                      |
+| `@tropicalhub/kit-auth/saml/testing`  | `createFakeIdentityProvider`, `runSamlStoreConformance` (needs `bun:test`)     |
 
 ## 🤝 Pairs well with
 

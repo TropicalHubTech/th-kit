@@ -65,3 +65,14 @@ CREATE TABLE IF NOT EXISTS kit_auth_invitations (
 );
 CREATE INDEX IF NOT EXISTS kit_auth_invitations_account_idx ON kit_auth_invitations (account_id) WHERE accepted_at IS NULL AND retired_at IS NULL;
 CREATE INDEX IF NOT EXISTS kit_auth_invitations_expires_idx ON kit_auth_invitations (expires_at);
+
+-- Single sign-on (`@tropicalhub/kit-auth/saml`): the sign-ins under way. The browser token is only a hash, and no row names a person.
+CREATE TABLE IF NOT EXISTS kit_auth_saml_requests (
+  id text PRIMARY KEY,
+  browser_hash text NOT NULL,
+  return_to text NOT NULL,
+  created_at timestamptz NOT NULL,
+  expires_at timestamptz NOT NULL,
+  spent_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS kit_auth_saml_requests_expires_idx ON kit_auth_saml_requests (expires_at);

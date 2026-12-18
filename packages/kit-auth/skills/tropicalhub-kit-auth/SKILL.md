@@ -1,11 +1,11 @@
 ---
 name: tropicalhub-kit-auth
-description: Guides correct use of @tropicalhub/kit-auth, declarative login and sessions for Bun (defineAuth, createAuthRoutes from @tropicalhub/kit-auth/http, createPostgresAuthStore from /postgres, createAuthClient and createFakeAuthClient from /client, AuthProvider and useAuth from /react, runAuthConformance from /testing). Use when the user asks for login, sign in, sign out, sessions, session cookies, one-time codes or OTP by e-mail, passwordless login, passwords, password reset, sign out everywhere, rate limiting of login, account enumeration, CSRF or Origin checks on login routes, or when code imports @tropicalhub/kit-auth. Also use to move an existing hand-written login to the kit and to test it with the fakes.
+description: Guides correct use of @tropicalhub/kit-auth, declarative login and sessions for Bun (defineAuth, createAuthRoutes from @tropicalhub/kit-auth/http, createPostgresAuthStore from /postgres, createAuthClient and createFakeAuthClient from /client, AuthProvider and useAuth from /react, runAuthConformance from /testing, defineSaml and createSamlRoutes from /saml). Use when the user asks for login, sign in, sign out, sessions, session cookies, one-time codes or OTP by e-mail, passwordless login, passwords, password reset, sign out everywhere, rate limiting of login, account enumeration, single sign-on or SSO, SAML, ACS URL, entity ID, Microsoft Entra ID or Google Workspace login, CSRF or Origin checks on login routes, or when code imports @tropicalhub/kit-auth. Also use to move an existing hand-written login to the kit and to test it with the fakes.
 ---
 
 # @tropicalhub/kit-auth
 
-Login is a declaration: `defineAuth({ secret, store, accounts, methods, deliverCode })`. Runtime is Bun. Users, roles, registration and second factor stay in the application (invitation tokens have an optional piece, `defineInvitations` from `/invitations`); the kit owns codes, passwords, sessions, limits, routes and the client state.
+Login is a declaration: `defineAuth({ secret, store, accounts, methods, deliverCode })`. Runtime is Bun. Users, roles, registration and second factor stay in the application (optional pieces: invitation tokens, `defineInvitations` from `/invitations`, and SAML single sign-on, `defineSaml` from `/saml`); the kit owns codes, passwords, sessions, limits, routes and the client state.
 
 ## Steps
 
@@ -14,6 +14,15 @@ Login is a declaration: `defineAuth({ secret, store, accounts, methods, deliverC
 3. Queue the e-mail in `deliverCode` (`codeId` is the idempotency key).
 4. Mount `createAuthRoutes(auth, { origins, clientIp: { trustedProxyHops } })` in `Bun.serve`.
 5. On the web, `createAuthClient()` with `AuthProvider` and `useAuth`.
+
+## Single sign-on
+
+1. `bun add @node-saml/node-saml@^5.2.0 @xmldom/xmldom@^0.8.15` and apply `sql/auth.sql`.
+2. Give the provider's administrator the `entityId` and the `acsUrl` (ending in `/acs`); ask for the e-mail as the Name ID and for the metadata file back.
+3. `defineSaml({ entityId, acsUrl, identityProvider: readIdentityProviderMetadata(xml), emailDomains, store })`, then mount `createSamlRoutes(saml, { signIn, failurePage, allow, onError }).routes` and link the button to `loginPath`.
+4. In `signIn`, find the account by `identity.email` and open its session, or throw `new SamlError("no_account")`. Whether a person without an account gets one is a business rule: ask.
+
+Pitfalls: anything in front that redirects `POST /auth/saml/acs` (a login wall, a trailing slash rule) breaks every sign-in; `failurePage` must be a page that does not start a sign-in by itself, or a refused person goes round for ever; certificates of the provider expire, so agree on who sends the new metadata.
 
 ## Right patterns
 
@@ -43,6 +52,6 @@ Login is a declaration: `defineAuth({ secret, store, accounts, methods, deliverC
 
 ## Test
 
-Use `createMemoryAuthStore`, `createMemoryAccounts`, `createFakeDelivery` (`codeFor(email)`) and `createFakeHasher` on the server, and `createFakeAuthClient` in screens. A store of your own runs `runAuthConformance` from `/testing`.
+For single sign-on, `createFakeIdentityProvider` from `/saml/testing` answers like a real provider and can break each rule on purpose. Use `createMemoryAuthStore`, `createMemoryAccounts`, `createFakeDelivery` (`codeFor(email)`) and `createFakeHasher` on the server, and `createFakeAuthClient` in screens. A store of your own runs `runAuthConformance` from `/testing`.
 
 Full reference: `node_modules/@tropicalhub/kit-auth/llms-full.txt`. Moving an existing login: `references/adopting.md`.

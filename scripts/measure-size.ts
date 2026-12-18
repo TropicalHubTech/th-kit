@@ -108,6 +108,19 @@ export const budgets: Budget[] = [
     maxGzipBytes: 600,
   },
   {
+    name: "kit-auth/saml (server)",
+    entry: "packages/kit-auth/dist/saml.js",
+    target: "bun",
+    maxGzipBytes: 4_800,
+    external: ["@node-saml/node-saml", "@xmldom/xmldom"],
+  },
+  {
+    name: "kit-auth/saml/postgres (server)",
+    entry: "packages/kit-auth/dist/saml-postgres.js",
+    target: "bun",
+    maxGzipBytes: 600,
+  },
+  {
     name: "kit-auth/http (server)",
     entry: "packages/kit-auth/dist/http.js",
     target: "bun",
