@@ -50,6 +50,9 @@
     },
     {
       "path": "../packages/kit-eval"
+    },
+    {
+      "path": "../packages/kit-slack"
     }
   ]
 }

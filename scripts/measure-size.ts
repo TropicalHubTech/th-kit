@@ -209,6 +209,20 @@ export const budgets: Budget[] = [
     maxGzipBytes: 13_500,
   },
   {
+    name: "kit-slack (server)",
+    entry: "packages/kit-slack/dist/index.js",
+    target: "bun",
+    maxGzipBytes: 18_700,
+    external: ["@tropicalhub/kit-tools"],
+  },
+  {
+    name: "kit-slack/tools (AI tools)",
+    entry: "packages/kit-slack/dist/tools.js",
+    target: "bun",
+    maxGzipBytes: 3_300,
+    external: ["@tropicalhub/kit-tools", "*/index.js"],
+  },
+  {
     name: "skills (th-skills CLI)",
     entry: "packages/skills/dist/cli.js",
     target: "bun",

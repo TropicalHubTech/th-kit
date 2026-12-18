@@ -14,6 +14,7 @@
     "@tropicalhub/kit-react": "workspace:*",
     "@tropicalhub/kit-realtime": "workspace:*",
     "@tropicalhub/kit-realtime-client": "workspace:*",
+    "@tropicalhub/kit-slack": "workspace:*",
     "@tropicalhub/kit-tools": "workspace:*",
     "@tropicalhub/kit-workflow": "workspace:*"
   }

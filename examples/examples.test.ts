@@ -31,6 +31,8 @@ import { createShopAccess, listOrders } from "./shop-access.ts";
 import { checkStock, myOrders } from "./stock-tool.ts";
 import { stockHelper } from "./stock-assistant.ts";
 import { improveNotes } from "./eval-loop.ts";
+import { createInbox } from "./slack-inbox.ts";
+import { createTestWorld } from "@tropicalhub/kit-slack/testing";
 
 // The conformance suites run on the examples: the same few lines a project writes to prove its own declarations.
 runAbuseSuite({
@@ -256,4 +258,19 @@ test("a list shows only the stores of the person, and the margin only where they
     { id: "1", storeId: "north", totalCents: 10 },
     { id: "2", storeId: "south", totalCents: 10, marginCents: 3 },
   ]);
+});
+
+describe("a Slack inbox", () => {
+  test("keeps a message once, visible only to the connections that may see it", async () => {
+    const inbox = createInbox();
+    const world = await createTestWorld({ listen: { onMessage: inbox.onMessage } });
+    const hears = { kinds: ["private_channel"] } as const;
+    const alice = await world.connect({ appId: "A1", userId: "UALICE", ownerId: "alice", hears });
+    const bob = await world.connect({ appId: "A1", userId: "UBOB", ownerId: "bob", hears });
+    world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "for alice only" });
+    await world.settle();
+    expect(inbox.forConnection(alice.id)).toEqual(["for alice only"]);
+    expect(inbox.forConnection(bob.id)).toEqual([]);
+    await world.stop();
+  });
 });
