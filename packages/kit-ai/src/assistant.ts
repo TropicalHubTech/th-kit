@@ -88,6 +88,12 @@ export interface AssistantDeclaration<
     finalize?(value: Output, context: Context): Promise<Output>;
     /** Rejects an answer that contains code, markup or a link. Default false. */
     forbidLinks?: boolean;
+    /**
+     * What may be shown while the model is still writing it (`AnswerDeps.onText`), before `validate` has seen the answer:
+     * `streamedField("reply")` from "@tropicalhub/kit-ai/streaming". Name a free text for the person, never an id, an amount
+     * or a decision.
+     */
+    stream?: StreamedOutput;
   };
   /** The cheap look at the person's text before any paid call; a refusal costs nothing. Default: the kit's English rules. */
   screen?: Screen;
@@ -131,6 +137,14 @@ export function defineAssistant<
     fail(key, "the output schema must describe an object");
   if (typeof declaration.output.validate !== "function")
     fail(key, "output.validate is required: the model's text is never returned unchecked");
+  const streamed = declaration.output.stream?.field;
+  if (streamed !== undefined) {
+    const properties = declaration.output.schema.properties as
+      | Record<string, { type?: unknown }>
+      | undefined;
+    if (!([properties?.[streamed]?.type].flat() as unknown[]).includes("string"))
+      fail(key, `output.stream field "${streamed}" must be a string field of the schema`);
+  }
   const { limits, defaults } = declaration;
   if (!Number.isInteger(limits.maxSteps) || limits.maxSteps < 1 || limits.maxSteps > 8)
     fail(key, "limits.maxSteps must be a whole number from 1 to 8");
@@ -203,6 +217,17 @@ export type AnswerFailure =
   | "invalid_output"
   | "duplicate";
 
+/** A text field of the answer shown while the model writes it (`streamedField` from "@tropicalhub/kit-ai/streaming"). */
+export interface StreamedOutput {
+  /** A top-level string field of the output schema. */
+  readonly field: string;
+  /** One answer: reads the raw JSON so far and shows what `isAllowed` lets through. */
+  open(
+    isAllowed: (text: string) => boolean,
+    onText: (text: string) => void,
+  ): { read(raw: string): void; takeBack(): void };
+}
+
 export interface AnswerDeps {
   provider: AiProvider;
   ledger: CostLedger;
@@ -210,6 +235,13 @@ export interface AnswerDeps {
   /** Structured log sink; keys are fixed (`assistant_call_failed`, `assistant_output_rejected`, `assistant_preload_failed`). */
   log?: (event: string, fields: Record<string, unknown>) => void;
   signal?: AbortSignal | undefined;
+  /**
+   * Shows the answer while it is written: the text of the `output.stream` field so far (all of it, not a delta), an empty
+   * string to take it back (a new step, a failure, a rejected answer). The same leak and link checks run on it as it grows,
+   * and its last words are held back until it closes so they can act first. The returned value is still the only answer. Must
+   * not throw.
+   */
+  onText?: ((text: string) => void) | undefined;
   /** Test seam: a fixed control code. */
   canary?: () => string;
 }
@@ -348,6 +380,15 @@ export async function answer<Output, Context extends ToolContext, History = unkn
         }
       : {}),
   };
+  const shown =
+    deps.onText &&
+    assistant.output.stream?.open(
+      (text) =>
+        !text.includes(canary) &&
+        !recitation(assistant)(text) &&
+        !(assistant.output.forbidLinks && containsCodeOrLink(text)),
+      deps.onText,
+    );
   const loop = await runToolLoop({
     provider,
     request,
@@ -357,6 +398,7 @@ export async function answer<Output, Context extends ToolContext, History = unkn
     budgetMicros: reservedMicros,
     pricing,
     signal: deps.signal,
+    onText: shown?.read,
   });
   await ledger.settle(reservation.usageId, {
     outcome: loop.ok ? "ok" : "failed",
@@ -384,6 +426,7 @@ export async function answer<Output, Context extends ToolContext, History = unkn
   }
 
   const reject = (reason: string): AnswerResult<Output> => {
+    shown?.takeBack();
     log?.("assistant_output_rejected", {
       assistant: assistant.key,
       reference: input.reference,

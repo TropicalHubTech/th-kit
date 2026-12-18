@@ -124,3 +124,34 @@ runAbuseSuite({
 ## Provider and gateway tests
 
 `createGatewayProvider({ ..., fetch })` accepts a `fetch` stub: assert the request body (`response_format`, `tools`, `max_tokens`) and return a canned OpenAI-dialect payload (`choices[0].message.content` or `tool_calls`, plus `usage`). Status 400 or 404 maps to `model_unknown`, 401 or 403 to `refused`, other non-2xx to `unavailable`, a timeout to `timeout`, a body that is not a chat completion to `invalid_response`.
+
+## Streaming
+
+The fake streams when the call has `onText`: `createFakeProvider({ chunkCharacters: 5 })` cuts the answer into small pieces, `chunkDelayMs` slows them down for a development screen. `failMidStream(partial, error?)` scripts a call that breaks half way, by default with a code that keeps the reserved cost.
+
+```ts
+import { expect, test } from "bun:test";
+import {
+  createFakeProvider,
+  createMemoryLedger,
+  failMidStream,
+  answer,
+  provisionAssistants,
+} from "@tropicalhub/kit-ai";
+import { streamingHelper } from "./helper"; // declares output.stream: streamedField("reply")
+
+test("a cut call leaves no text behind", async () => {
+  const provider = createFakeProvider({ chunkCharacters: 4 });
+  const ledger = createMemoryLedger();
+  await provisionAssistants(ledger, [streamingHelper]);
+  provider.script(failMidStream('{"reply":"Yes, the hammer is in'));
+  const seen: string[] = [];
+  const result = await answer(
+    streamingHelper,
+    { provider, ledger, onText: (text) => seen.push(text) },
+    { reference: "t:9", question: "Hammer?", context: { principal: null } },
+  );
+  expect(result).toMatchObject({ ok: false, code: "provider" });
+  expect(seen.at(-1) ?? "").toBe("");
+});
+```

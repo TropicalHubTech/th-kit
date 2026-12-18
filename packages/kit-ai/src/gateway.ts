@@ -22,7 +22,17 @@ export interface GatewayOptions {
   /** Reasoning models spend the token budget thinking and return cut JSON: off unless asked. */
   reasoning?: boolean;
   fetch?: typeof fetch;
+  /**
+   * Makes the provider stream: `readGatewayStream` from "@tropicalhub/kit-ai/streaming". Without it `onText` is never called.
+   */
+  readStream?: GatewayStreamReader | undefined;
 }
+
+/** A streamed answer put back into the shape of a plain body; undefined when the response is not a stream. */
+export type GatewayStreamReader = (
+  response: Response,
+  onText: ((text: string) => void) | undefined,
+) => Promise<unknown> | undefined;
 
 /** An OpenAI-dialect gateway with a JSON-schema response format. No SDK: it is one POST. */
 export function createGatewayProvider(options: GatewayOptions): AiProvider {
@@ -54,6 +64,10 @@ export function createGatewayProvider(options: GatewayOptions): AiProvider {
           },
         }));
       if (options.reasoning !== true) body.reasoning = { enabled: false };
+      if (call.onText && options.readStream) {
+        body.stream = true;
+        body.stream_options = { include_usage: true };
+      }
       const timeout = AbortSignal.timeout(timeoutMs);
       const signal = call.signal ? AbortSignal.any([call.signal, timeout]) : timeout;
 
@@ -86,6 +100,9 @@ export function createGatewayProvider(options: GatewayOptions): AiProvider {
         throw new AiProviderError("refused", `gateway ${response.status}`);
       if (!response.ok) throw new AiProviderError("unavailable", `gateway ${response.status}`);
 
+      // A gateway that ignores `stream` answers with a plain body, which is read as before.
+      const streamed = options.readStream?.(response, call.onText);
+      if (streamed) return parseCompletion(await streamed, request.model);
       let payload: unknown;
       try {
         payload = await response.json();
@@ -114,7 +131,7 @@ function toWireMessage(message: ChatMessage): Record<string, unknown> {
   return { role: message.role, content: message.content };
 }
 
-const record = (value: unknown): Record<string, unknown> =>
+export const record = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
 
 function parseToolCalls(message: Record<string, unknown>): ToolCall[] {
@@ -172,7 +189,11 @@ type Env = Record<string, string | undefined>;
  * `gateway` with `AI_GATEWAY_API_KEY`, `AI_GATEWAY_URL` and `AI_MODEL`. In development without a key the fake is used so
  * screens work offline; deployed without a key every call fails friendly instead of stopping the process.
  */
-export function loadAiProvider(env: Env, isDeployed: boolean): AiProvider {
+export function loadAiProvider(
+  env: Env,
+  isDeployed: boolean,
+  options: Pick<GatewayOptions, "readStream"> = {},
+): AiProvider {
   const requested = env.AI_PROVIDER;
   if (requested !== undefined && requested !== "fake" && requested !== "gateway")
     throw new Error('AI_PROVIDER must be "fake" or "gateway"');
@@ -191,5 +212,6 @@ export function loadAiProvider(env: Env, isDeployed: boolean): AiProvider {
     url,
     defaultModel: model,
     reasoning: env.AI_REASONING === "default",
+    readStream: options.readStream,
   });
 }

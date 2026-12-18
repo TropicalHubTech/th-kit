@@ -146,7 +146,8 @@ const words = (text: string): string[] =>
     .split(/[^a-z0-9]+/u)
     .filter(Boolean);
 
-const SHINGLE = 7;
+/** This many consecutive words of the rules in an answer is a recitation. */
+export const SHINGLE = 7;
 
 /** Precomputes the seven-word windows of the rules once per assistant, so the check per answer is a set lookup. */
 export function createRecitationCheck(rulesText: string): (text: string) => boolean {

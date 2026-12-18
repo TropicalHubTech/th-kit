@@ -118,9 +118,11 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `function estimateLoopCostMicros(`: What the ledger reserves for an answer of up to `maxSteps` calls: each call's prompt may have grown by the tool results, so every later call is estimated with room for `MAX_TOOL_CALLS_PER_STEP` full-size results.
 - `const estimateTokens`
 - `function extractJsonObject(text: string): unknown`: Reads the first complete JSON object out of a model reply, tolerating a code fence and prose around it.
+- `const failMidStream`
 - `interface FakeProvider extends AiProvider`
 - `interface FakeProviderOptions`
 - `type FakeResponse`
+- `class FakeStreamFailure`: A scripted turn that streams `partial` and then fails (`failMidStream('{"reply":"Hal')`).
 - `class FakeToolCalls`: A scripted turn in which the model asks for tools instead of answering (`askForTools({ name, input })`).
 - `const FALLBACK_PRICE: ModelPrice`: A model the table does not know is charged at this conservative price (US$ 1 in, US$ 4 out per million tokens).
 - `interface FeatureDefaults`
@@ -128,8 +130,9 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `interface FeatureSwitch extends FeatureDefaults`
 - `function fillSchema(schema: Record<string, unknown>): unknown`: A value that fits the schema, the plainest one: what a well-behaved model says when nothing is scripted.
 - `interface GatewayOptions`
+- `type GatewayStreamReader`: A streamed answer put back into the shape of a plain body; undefined when the response is not a stream.
 - `interface HistoryTurn<Data`: One past turn.
-- `function loadAiProvider(env: Env, isDeployed: boolean): AiProvider`: Provider from the environment.
+- `function loadAiProvider(`: Provider from the environment.
 - `interface LoopCall`: One finished model call of the loop.
 - `interface LoopUsage`
 - `const MAX_TOOL_CALLS_PER_STEP`: Tool asks the base honours in one model turn (the rest are ignored): a model that asks for fifty is misbehaving.
@@ -156,6 +159,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `interface ScrubOptions`
 - `function scrubPersonalData(text: string, options: ScrubOptions`: Removes e-mail addresses and long digit sequences.
 - `interface SettleInput`
+- `interface StreamedOutput`: A text field of the answer shown while the model writes it (`streamedField` from "@tropicalhub/kit-ai/streaming").
 - `function stripFence(raw: string): string`
 - `const TOOL_RESULT_MAX_CHARS`: A tool result longer than this (as text) is not handed to the model: it is told the tool failed.
 - `const TOOL_TAG`
@@ -172,6 +176,50 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `interface WrapOptions extends ScrubOptions`
 - `const wrapUserText`
 - re-exported from `@tropicalhub/kit-tools`: `JsonSchema`, `ToolAccess`, `ToolContext`, `ToolDefinition`, `ToolRegistry`, `ToolSpec`, `checkSchema`, `createToolRegistry`, `defineTool`, `isValid`, `runTool`
+
+### `@tropicalhub/kit-ai/anthropic`
+
+- `interface AnthropicBlock`
+- `interface AnthropicMessage`: The body of a non-streaming answer, which a streamed one is assembled into.
+- `interface AnthropicOptions`
+- `class AnthropicStreamError extends AiProviderError`: An `error` event inside a stream that had started: the model had begun, so the call may have been charged.
+- `interface AnthropicUsage`: Token counts as the API names them; the cached part of a prompt is counted apart from `input_tokens`.
+- `function createAnthropicProvider(options: AnthropicOptions): AiProvider`: The Claude Messages API with structured output.
+- `async function readAnthropicMessage(`: The answer of a successful response: a streamed one is assembled into the same shape a plain one has, calling `onText` with all the text so far as it arrives.
+
+### `@tropicalhub/kit-ai/claude-subscription`
+
+- `interface ClaudeAnswer`: One answer of the run, as it was written.
+- `interface ClaudeOutputLine`: One line of the binary's `stream-json` output, as far as this provider reads it.
+- `interface ClaudeRun`: What a finished run left, for `settle` to turn into a result.
+- `class ClaudeSubscriptionError extends AiProviderError`: Why no answer came: `not_ready` (no binary, a machine policy, tools asked for, or the program would not start: nothing ran, so nothing was charged), `deadline` (the limit of the call) or `aborted` (the caller cut it off)
+- `interface ClaudeSubscriptionOptions`
+- `interface ClaudeUsage`
+- `function createClaudeSubscriptionProvider(options: ClaudeSubscriptionOptions): AiProvider`: A Claude subscription as a provider.
+- `const withoutWindow`: A model as the program names it: it may add the size of the context window (`claude-opus-5[1m]`).
+
+### `@tropicalhub/kit-ai/claude-fake`
+
+- `async function createFakeClaude(script: FakeClaudeScript): Promise<FakeClaude>`
+- `interface FailedRunShape`
+- `function failureLines(shape: FailedRunShape): unknown[]`: The lines of a run that failed, in the shape the binary writes them (the `subtype` stays `success` on API errors).
+- `interface FakeClaude`
+- `interface FakeClaudeScript`
+- `interface FakeRun`
+- `const openingLine`
+- `function successLine(output: unknown, usage: Record<string, number>`: The last line of a run that answered, as the binary writes it.
+
+### `@tropicalhub/kit-ai/streaming`
+
+- `function createTextFeed(options: TextFeedOptions): TextFeed`
+- `const isEventStream`
+- `interface PartialAnswer`
+- `const readGatewayStream: GatewayStreamReader`: Plugged into the gateway (`createGatewayProvider({ readStream })`), which then asks for a stream when `onText` is passed.
+- `function readPartialAnswer(partial: string, field: string): PartialAnswer`: The text of `field` in the JSON object that `partial` is the beginning of (a code fence or a few words before it are skipped).
+- `interface ServerEvent`
+- `function streamedField(field: string): StreamedOutput`: The declared field of an assistant's answer (`output.stream: streamedField("reply")`), shown as far as the assistant's leak and link checks let it go.
+- `interface TextFeed`
+- `interface TextFeedOptions`
 
 ### `@tropicalhub/kit-ai/postgres`
 

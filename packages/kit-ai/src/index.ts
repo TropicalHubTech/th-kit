@@ -2,7 +2,9 @@ export * from "./types.ts";
 export {
   askForTools,
   createFakeProvider,
+  failMidStream,
   fillSchema,
+  FakeStreamFailure,
   FakeToolCalls,
   type FakeProvider,
   type FakeProviderOptions,
@@ -14,6 +16,7 @@ export {
   loadAiProvider,
   DEFAULT_TIMEOUT_MS,
   type GatewayOptions,
+  type GatewayStreamReader,
 } from "./gateway.ts";
 export {
   createPricing,
@@ -86,6 +89,7 @@ export {
   defineAssistant,
   provisionAssistants,
   type AnswerDeps,
+  type StreamedOutput,
   type AnswerFailure,
   type AnswerInput,
   type AnswerResult,

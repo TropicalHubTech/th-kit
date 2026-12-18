@@ -38,6 +38,26 @@
       "bun": "./src/index.ts",
       "import": "./dist/index.js"
     },
+    "./anthropic": {
+      "types": "./dist/anthropic.d.ts",
+      "bun": "./src/anthropic.ts",
+      "import": "./dist/anthropic.js"
+    },
+    "./claude-subscription": {
+      "types": "./dist/claude-subscription.d.ts",
+      "bun": "./src/claude-subscription.ts",
+      "import": "./dist/claude-subscription.js"
+    },
+    "./claude-fake": {
+      "types": "./dist/claude-fake.d.ts",
+      "bun": "./src/claude-fake.ts",
+      "import": "./dist/claude-fake.js"
+    },
+    "./streaming": {
+      "types": "./dist/streaming.d.ts",
+      "bun": "./src/streaming.ts",
+      "import": "./dist/streaming.js"
+    },
     "./postgres": {
       "types": "./dist/postgres.d.ts",
       "bun": "./src/postgres.ts",
