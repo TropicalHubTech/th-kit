@@ -4,7 +4,7 @@
 
 ## Packages
 
-- [@tropicalhub/kit-access](packages/kit-access/AGENTS.md) 0.1.0: Roles and permissions: permissions declared in code, roles edited by people, grants limited to a scope, escalation and last-owner protection, history, memory and Postgres stores, conformance suite.
+- [@tropicalhub/kit-access](packages/kit-access/AGENTS.md) 0.2.0: Roles and permissions: permissions declared in code, roles edited by people, grants limited to a scope, escalation and last-owner protection, history, memory and Postgres stores, conformance suite.
 - [@tropicalhub/kit-ai](packages/kit-ai/AGENTS.md) 0.4.0: Declarative AI assistants: provider, gateway, fake, cost ledger, tool-use loop, defineAssistant, abuse suite.
 - [@tropicalhub/kit-auth](packages/kit-auth/AGENTS.md) 0.2.0: Declarative login and sessions: e-mailed one-time codes, argon2id passwords, revocable sessions, request limits, SAML single sign-on, Bun.serve routes, browser client and React hooks, memory and Postgres stores, conformance suite.
 - [@tropicalhub/kit-eval](packages/kit-eval/AGENTS.md) 0.1.0: Declarative evals for agent steps: cases from run transcripts, a runner that repeats one step with its context locked, a fixed train and held-out split, binary-checklist and closed-enum graders, judge stability, per-case JSONL reports and a hillclimb loop that only proposes.

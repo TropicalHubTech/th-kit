@@ -13,7 +13,7 @@ Tropical Hub kit in plain Bun: declarative building blocks (queue, realtime, AI 
 
 ---
 
-# @tropicalhub/kit-access 0.1.0
+# @tropicalhub/kit-access 0.2.0
 
 # @tropicalhub/kit-access
 
