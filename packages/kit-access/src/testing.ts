@@ -301,6 +301,64 @@ export function runAccessConformance(
       expect((await access.roles()).map(({ id }) => id)).not.toContain("payroll");
     });
 
+    test("the id of a deleted role is not used again: screens already know it as gone", async () => {
+      const { access, owner } = await harness();
+      const create = () =>
+        refusal(access.createRole({ id: "temp", name: "Temp", permissions: [] }, owner));
+      expect(await create()).toBe("accepted");
+      await access.deleteRole("temp", owner);
+      expect(await create()).toBe("role_exists");
+      expect(await refusal(access.createRole({ name: "Temp", permissions: [] }, owner))).toBe(
+        "accepted",
+      );
+    });
+
+    test('with `subjectIds: "uuid"`, the same person written another way is refused instead of being somebody else', async () => {
+      const { store } = await setup();
+      const access = createAccess(policy, {
+        store,
+        manageRoles: "roles.manage",
+        manageMembers: "members.manage",
+        subjectIds: "uuid",
+      });
+      const id = "0b5c1a52-7a0e-4a53-9d59-0f1f6f3f9a10";
+      const system = { by: SYSTEM } as const;
+      await access.assign({ subjectId: id, roleId: OWNER_ROLE_ID }, system);
+      const other = id.toUpperCase();
+      const attempts = [
+        () => access.of(other),
+        () => access.assignments({ subjectId: other }),
+        () => access.suspend(other, { by: id }),
+        () => access.forget(other, { by: id }),
+        () => access.assign({ subjectId: other, roleId: OWNER_ROLE_ID }, { by: id }),
+        () => access.unassign({ subjectId: other, roleId: OWNER_ROLE_ID }, { by: id }),
+        () => access.suspend(id, { by: other }),
+      ];
+      for (const attempt of attempts) await expect(attempt()).rejects.toThrow("UUID");
+      expect(await refusal(access.suspend(id, system))).toBe("last_owner");
+    });
+
+    test("two people turning on different permissions of one role at once keep both", async () => {
+      const { access, owner } = await harness();
+      await access.updateRole("payroll", { permissions: ["salaries.read"] }, owner);
+      await Promise.all([
+        access.updateRole("payroll", { add: ["reports.read"] }, owner),
+        access.updateRole("payroll", { add: ["roles.manage"], remove: ["salaries.read"] }, owner),
+      ]);
+      const payroll = (await access.roles()).find(({ id }) => id === "payroll");
+      expect(new Set(payroll?.permissions)).toEqual(new Set(["reports.read", "roles.manage"]));
+      // What is already so changes nothing, and nobody adds what they do not hold.
+      const again = await access.updateRole("payroll", { add: ["reports.read"] }, owner);
+      expect(again).toMatchObject({ affected: [], role: { version: payroll?.version } });
+      await access.createRole(
+        { id: "editor", name: "Editor", permissions: ["roles.manage"] },
+        owner,
+      );
+      await access.assign({ subjectId: "ed", roleId: "editor" }, owner);
+      const add = { add: ["salaries.read" as const] };
+      expect(await refusal(access.updateRole("payroll", add, { by: "ed" }))).toBe("forbidden");
+    });
+
     test("names are unique whatever the case, and unknown things are refused", async () => {
       const { access, owner, give } = await harness();
       const create = (name: string, permissions: any = []) =>

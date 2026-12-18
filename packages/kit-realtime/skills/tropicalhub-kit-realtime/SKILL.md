@@ -18,6 +18,7 @@ Full reference: `node_modules/@tropicalhub/kit-realtime/llms-full.txt` and `READ
 - Whoever changes state writes the event into an outbox in the same transaction. The hub only reads the outbox and fans out through Bun's native pub/sub. Events carry little (enough to reconcile); screens re-read full state over HTTP.
 - The outbox is a provider: `createPostgresOutbox` (production) or `createMemoryOutbox` (tests, dev). The same hub code runs on both. `runOutboxConformance` proves any implementation.
 - Authorization is rechecked on every subscribe. Forbidden, missing and malformed all answer `forbidden`.
+- When somebody loses or gains access, write `appendEvent(tx, accessChanged([personId]))` in the transaction of the change: their connections come back at once and every channel is authorized again. Without it, an open subscription goes on.
 
 ## Setup (copy, then adapt)
 
@@ -179,7 +180,7 @@ Memory outbox (tests, local demo): `const outbox = createMemoryOutbox();` then `
 - `same_user` compares `String(userId)` with the key. Use an `id` shape key. An administrator is not let in; declare `owner_or_admin` if admins need it.
 - `sweepWindowSeconds` (30) must be longer than your longest transaction, or a late commit can be missed when its NOTIFY is lost. If LISTEN cannot start (for example a pooler that does not support it), `realtime_listen_failed` goes to `onError` and delivery falls back to the sweep (2 s default): latency, not loss.
 - `trimOutbox` too aggressively makes every returning client `resync`. Keep several hours, longer than typical offline time. Trimmed or too-many-missed (over 200) events cause `resync: true`, never a gap.
-- Limits: 16 subscriptions per connection, 1024-byte client frames, 40-frame burst at 4 per second, 10,000 connections, 512 KB backpressure (slow clients are closed with 1013 and resume). Raise them through `limits` only with a reason.
+- Limits: 16 subscriptions per connection (`maxSubscriptionsPerConnection`), 1024-byte client frames, 40-frame burst at 4 per second, 10,000 connections, 512 KB backpressure (slow clients are closed with 1013 and resume). Raise them through `limits` only with a reason.
 - Sessions: a `Principal` without `sessionId` is never rechecked. `checkSessions` receives ids as strings; return the ids as strings, even when the database ids are numbers.
 - A throw in `authenticate` answers 503, never anonymous. Return `null` for "no valid session".
 - Deleted access takes effect at the next subscribe or the next `checkSessions` round; already-subscribed sockets are not unsubscribed by a permission change alone. End the session or reconnect to cut them.

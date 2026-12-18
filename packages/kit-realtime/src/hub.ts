@@ -1,6 +1,6 @@
 import type { Server, ServerWebSocket, WebSocketHandler } from "bun";
 import type { ChannelRegistry, Viewer } from "./channels.ts";
-import type { Outbox, OutboxRow } from "./outbox.ts";
+import { ACCESS_CHANGED_CHANNEL, type Outbox, type OutboxRow } from "./outbox.ts";
 import {
   CloseCode,
   DEFAULT_REALTIME_PATH,
@@ -16,12 +16,16 @@ import {
 //
 // Delivery. Two paths feed one `ingest`: the outbox's push (Postgres LISTEN/NOTIFY: the row is read by its exact id) and a
 // sweep that re-reads recent rows (lost notification, dropped LISTEN, late commit). A row is delivered once: `seen` remembers ids.
-// Nothing is read while nobody is subscribed.
+// Nothing is read while nobody is connected.
 //
 // Hot path. An event is serialised ONCE into a frame string and handed to Bun's native pub/sub (`server.publish`), which fans it
 // out to every subscribed socket in native code: the JavaScript cost of an event is independent of how many sockets listen, and
 // no socket ever triggers a database query. Heartbeats work the same way (one publish for all). Session checks are one batched
 // call, never one per socket. A slow client is closed by Bun's backpressure limit and resumes from its last id.
+//
+// Access. A subscription is authorised when it is made, so whoever loses access would go on hearing it. The application says so with
+// an `accessChanged` event, in the transaction of the change: the hub closes the connections of those people and they come back at
+// once through the whole door again (session, administrator flag, every channel), resuming where they stopped.
 //
 // Resume. A client that reconnects sends the last id it saw and the server replays the channel from there, then continues live.
 // While the replay is read, events keep arriving in a small per-channel ring; right after the read, in one synchronous step, the
@@ -31,7 +35,12 @@ import {
 export interface HubLimits {
   maxConnections: number;
   maxConnectionsPerIp: number;
-  /** Frames a connection may send in a burst, and how many it earns back per second. */
+  /** Channels one connection may hear at the same time. */
+  maxSubscriptionsPerConnection: number;
+  /**
+   * Frames a connection may send in a burst, and how many it earns back per second. A reconnect asks for every channel at once, so
+   * when only `maxSubscriptionsPerConnection` is given the burst grows with it.
+   */
   messageBurst: number;
   messagesPerSecond: number;
   /** Events kept per active channel while a replay is being read; more arrive than this and that subscribe says `resync`. */
@@ -46,6 +55,7 @@ export interface HubLimits {
 export const DEFAULT_HUB_LIMITS: HubLimits = {
   maxConnections: 10_000,
   maxConnectionsPerIp: 20,
+  maxSubscriptionsPerConnection: MAX_SUBSCRIPTIONS_PER_CONNECTION,
   messageBurst: 40,
   messagesPerSecond: 4,
   ringSize: 256,
@@ -100,11 +110,14 @@ export interface ConnectionData {
   ip: string;
   viewer: Viewer;
   sessionId: string | null;
+  /** How many access changes the hub had seen when this handshake began to be authenticated. */
+  accessSeq: number;
   /**
-   * Channels of this connection: 1 while being authorised, 2 once registered. Created on the first subscribe (an idle socket
-   * costs no map) and counted toward the cap in both states, so a burst of subscribes cannot slip past it.
+   * Channels of this connection, registered or still being authorised. Created on the first subscribe (an idle socket costs no map)
+   * and counted toward the cap in both states, so a burst of subscribes cannot slip past it. Leaving and asking again makes another
+   * entry: an answer that arrives late for the old one finds out that it is no longer the one in the map.
    */
-  channels: Map<string, 1 | 2> | null;
+  channels: Map<string, { isRegistered: boolean }> | null;
   tokens: number;
   tokensAt: number;
 }
@@ -130,6 +143,8 @@ const SEEN_KEPT_MS = 120_000;
 
 export function createRealtimeHub(options: HubOptions) {
   const limits = { ...DEFAULT_HUB_LIMITS, ...options.limits };
+  if (options.limits?.messageBurst === undefined)
+    limits.messageBurst = Math.max(limits.messageBurst, limits.maxSubscriptionsPerConnection * 2);
   const now = options.now ?? Date.now;
   const sweepMs = options.sweepMs ?? 2_000;
   const tickMs = options.tickMs ?? 5_000;
@@ -145,6 +160,11 @@ export function createRealtimeHub(options: HubOptions) {
   const perIp = new Map<string, number>();
   const active = new Map<string, ChannelState>();
   const seen = new Map<string, number>();
+  /** The last access change of each person: a handshake that was being authenticated at that moment is already out of date. */
+  const accessChanges = new Map<string, { seq: number; at: number }>();
+  let accessSeq = 0;
+  /** Open sockets and handshakes still being answered: both count toward the caps. */
+  let places = 0;
   let nextConnectionId = 1;
   let isStopped = false;
   let relayChain: Promise<void> = Promise.resolve();
@@ -167,10 +187,34 @@ export function createRealtimeHub(options: HubOptions) {
     return `{"type":"event","channel":${JSON.stringify(row.channel)},"id":"${row.id}","event":${JSON.stringify(row.event)},"payload":${payload},"at":"${row.createdAt}"}`;
   }
 
+  function takePlace(ip: string): void {
+    places += 1;
+    perIp.set(ip, (perIp.get(ip) ?? 0) + 1);
+  }
+
+  function leavePlace(ip: string): void {
+    places -= 1;
+    const remaining = (perIp.get(ip) ?? 1) - 1;
+    if (remaining <= 0) perIp.delete(ip);
+    else perIp.set(ip, remaining);
+  }
+
+  function dropChangedAccess(payload: unknown): void {
+    const { userIds } = (payload ?? {}) as { userIds?: unknown };
+    if (!Array.isArray(userIds)) return;
+    const changed = new Set(userIds.map(String));
+    accessSeq += 1;
+    for (const userId of changed) accessChanges.set(userId, { seq: accessSeq, at: now() });
+    for (const ws of Array.from(connections))
+      if (ws.data.viewer.userId !== null && changed.has(String(ws.data.viewer.userId)))
+        ws.close(CloseCode.AccessChanged, "access changed");
+  }
+
   /** Hands one row to every socket subscribed to its channel. Public: the benchmark and tests feed it directly. */
   function ingest(row: OutboxRow): void {
     if (seen.has(row.id)) return;
     seen.set(row.id, now());
+    if (row.channel === ACCESS_CHANGED_CHANNEL) return dropChangedAccess(row.payload);
     const state = active.get(row.channel);
     if (!state) return;
     const frame = frameOf(row);
@@ -188,7 +232,7 @@ export function createRealtimeHub(options: HubOptions) {
   };
 
   const onNotify = (id: string) => {
-    if (active.size === 0 || !/^\d{1,19}$/.test(id)) return;
+    if (places === 0 || !/^\d{1,19}$/.test(id)) return;
     enqueue(async () => {
       const row = await outbox.readById(id);
       if (row) ingest(row);
@@ -198,7 +242,8 @@ export function createRealtimeHub(options: HubOptions) {
   const sweep = () => {
     const cutoff = now() - SEEN_KEPT_MS;
     for (const [id, at] of seen) if (at < cutoff) seen.delete(id);
-    if (active.size === 0) return;
+    for (const [userId, { at }] of accessChanges) if (at < cutoff) accessChanges.delete(userId);
+    if (places === 0) return;
     enqueue(async () => {
       for (const row of await outbox.readRecent(sweepWindowSeconds)) ingest(row);
     });
@@ -224,10 +269,10 @@ export function createRealtimeHub(options: HubOptions) {
   }
 
   function detach(ws: Socket, channel: string): void {
-    const phase = ws.data.channels?.get(channel);
-    if (phase === undefined) return;
+    const entry = ws.data.channels?.get(channel);
+    if (!entry) return;
     ws.data.channels?.delete(channel);
-    if (phase !== 2) return;
+    if (!entry.isRegistered) return;
     ws.unsubscribe(channel);
     const state = active.get(channel);
     if (state && --state.members <= 0) active.delete(channel);
@@ -236,21 +281,26 @@ export function createRealtimeHub(options: HubOptions) {
   async function subscribe(ws: Socket, channel: string, after?: string): Promise<void> {
     const refuse = (code: ErrorCode) => send(ws, { type: "error", code, channel });
     const parsed = registry.parse(channel);
-    if (parsed === null) return refuse(ErrorCode.Forbidden);
+    // Events are written under the name the format builds: another spelling of the same key would never hear one.
+    if (parsed === null || registry.declaration(parsed.kind)?.format.name(parsed.key) !== channel)
+      return refuse(ErrorCode.Forbidden);
     const data = ws.data;
     const mine = (data.channels ??= new Map());
-    if (!mine.has(channel) && mine.size >= MAX_SUBSCRIPTIONS_PER_CONNECTION)
+    const known = mine.get(channel);
+    if (!known && mine.size >= limits.maxSubscriptionsPerConnection)
       return refuse(ErrorCode.TooManySubscriptions);
-    if (!mine.has(channel)) mine.set(channel, 1);
+    const entry = known ?? { isRegistered: false };
+    if (!known) mine.set(channel, entry);
+    /** The socket is open and did not leave the channel while this was waiting. */
+    const isCurrent = () => ws.readyState === 1 && mine.get(channel) === entry;
     try {
       const allowed = await registry.canSubscribe(data.viewer, parsed);
+      if (!isCurrent()) return;
       if (!allowed) {
         // A subscription that is no longer allowed (access was revoked) stops receiving.
         detach(ws, channel);
         return refuse(ErrorCode.Forbidden);
       }
-      // The socket left or unsubscribed while it was being authorised.
-      if (ws.readyState !== 1 || !mine.has(channel)) return;
       // The channel is made active BEFORE the replay is read, so events committed meanwhile land in its ring.
       let state = active.get(channel);
       if (!state) {
@@ -258,13 +308,12 @@ export function createRealtimeHub(options: HubOptions) {
         active.set(channel, state);
       }
       const startSeq = state.seq;
-      if (mine.get(channel) !== 2) {
-        mine.set(channel, 2);
+      if (!entry.isRegistered) {
+        entry.isRegistered = true;
         state.members += 1;
       } else ws.unsubscribe(channel);
       const position = await readPosition(channel, after);
-      // The socket went away or unsubscribed while the replay was read.
-      if (ws.readyState !== 1 || mine.get(channel) !== 2) return;
+      if (!isCurrent()) return;
       let resync = position.resync;
       const arrived = state.seq - startSeq;
       // More events arrived than the ring holds: the gap cannot be closed from memory.
@@ -283,7 +332,7 @@ export function createRealtimeHub(options: HubOptions) {
       ws.subscribe(channel);
     } catch (error) {
       report("realtime_subscribe_failed", error);
-      if (ws.readyState === 1) {
+      if (isCurrent()) {
         detach(ws, channel);
         refuse(ErrorCode.Unavailable);
       }
@@ -312,6 +361,12 @@ export function createRealtimeHub(options: HubOptions) {
     open(ws) {
       if (isStopped) {
         ws.close(CloseCode.GoingAway, "shutting down");
+        return;
+      }
+      const { userId } = ws.data.viewer;
+      const change = userId === null ? undefined : accessChanges.get(String(userId));
+      if (change && change.seq > ws.data.accessSeq) {
+        ws.close(CloseCode.AccessChanged, "access changed");
         return;
       }
       connections.add(ws);
@@ -343,9 +398,7 @@ export function createRealtimeHub(options: HubOptions) {
       connections.delete(ws);
       if (ws.data.channels)
         for (const channel of Array.from(ws.data.channels.keys())) detach(ws, channel);
-      const remaining = (perIp.get(ws.data.ip) ?? 1) - 1;
-      if (remaining <= 0) perIp.delete(ws.data.ip);
-      else perIp.set(ws.data.ip, remaining);
+      leavePlace(ws.data.ip);
     },
   };
 
@@ -362,7 +415,7 @@ export function createRealtimeHub(options: HubOptions) {
     const origin = request.headers.get("origin");
     if (origin !== null && !options.allowedOrigins.includes(origin))
       return new Response("Origin not allowed", { status: 403 });
-    if (isStopped || connections.size >= limits.maxConnections)
+    if (isStopped || places >= limits.maxConnections)
       return new Response("Busy", { status: 503, headers: { "Retry-After": "5" } });
     const ip = options.clientIp
       ? (options.clientIp(request, bunServer) ?? "unknown")
@@ -372,11 +425,15 @@ export function createRealtimeHub(options: HubOptions) {
         status: 429,
         headers: { "Retry-After": "10" },
       });
+    // Taken before the wait below: handshakes that arrive together would all find the same free place.
+    takePlace(ip);
+    const seqBefore = accessSeq;
     let principal: Principal | null = null;
     if (options.authenticate) {
       try {
         principal = await options.authenticate(request);
       } catch (error) {
+        leavePlace(ip);
         report("realtime_authenticate_failed", error);
         return new Response("Unavailable", { status: 503 });
       }
@@ -388,15 +445,13 @@ export function createRealtimeHub(options: HubOptions) {
         ? { userId: principal.userId, isAdmin: principal.isAdmin }
         : { userId: null, isAdmin: false },
       sessionId: principal?.sessionId == null ? null : String(principal.sessionId),
+      accessSeq: seqBefore,
       channels: null,
       tokens: limits.messageBurst,
       tokensAt: now(),
     };
-    perIp.set(ip, (perIp.get(ip) ?? 0) + 1);
     if (!bunServer.upgrade(request, { data })) {
-      const remaining = (perIp.get(ip) ?? 1) - 1;
-      if (remaining <= 0) perIp.delete(ip);
-      else perIp.set(ip, remaining);
+      leavePlace(ip);
       return new Response("Upgrade failed", { status: 400 });
     }
     return undefined;

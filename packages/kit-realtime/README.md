@@ -31,7 +31,7 @@ One publish instead of a loop: <!-- bench:results[mode=hub,sockets=2000,events=5
 | Deliveries per second, burst to 2,000 sockets | <!-- bench:results[mode=hub,sockets=2000,events=500].deliveriesPerSecond -->1,641,944 (loop: <!-- bench:results[mode=naive,sockets=2000,events=500].deliveriesPerSecond -->125,912)       |
 | Server CPU per event                          | <!-- bench:results[mode=hub,sockets=2000,events=500].ingestMicrosPerEvent -->24.9 µs (loop: <!-- bench:results[mode=naive,sockets=2000,events=500].ingestMicrosPerEvent /1000 -->15.9 ms) |
 | Memory per socket                             | <!-- bench:results[mode=hub,sockets=2000,events=500].bytesPerSocket /1000 -->7.0 KB (loop: <!-- bench:results[mode=naive,sockets=2000,events=500].bytesPerSocket /1000 -->4.6 KB)         |
-| Size, server / browser protocol (gzip)        | <!-- bench:size.sizes.kit-realtime.gzipBytes /1000 -->4.6 KB / <!-- bench:size.sizes.kit-realtime/protocol.gzipBytes /1000 -->1.3 KB                                                      |
+| Size, server / browser protocol (gzip)        | <!-- bench:size.sizes.kit-realtime.gzipBytes /1000 -->4.9 KB / <!-- bench:size.sizes.kit-realtime/protocol.gzipBytes /1000 -->1.3 KB                                                      |
 
 The hub uses more memory per socket than the loop. Latency in this test is set by the load generators on the same machine, so it is not used as a selling point.
 
@@ -136,7 +136,7 @@ You can also pass your own `{ test, normalize? }` object as `key`.
 
 ### 🔐 Authorization
 
-Every channel declares how a subscription is authorized. Nothing is implicit and nothing is remembered from an earlier subscribe. If access is revoked, a re-subscription drops the previous one.
+Every channel declares how a subscription is authorized. Nothing is implicit and nothing is remembered from an earlier subscribe. If access is revoked, a re-subscription drops the previous one. To cut it at once, write `accessChanged([personId])` to the outbox in the transaction of the change: the connections of that person come back immediately and every channel is authorized again.
 
 | `by`             | Who may listen                                                             | You provide                       |
 | ---------------- | -------------------------------------------------------------------------- | --------------------------------- |
@@ -265,8 +265,8 @@ JSON text frames only.
 - **Client to server:** `subscribe` (with optional `after`), `unsubscribe`, `ping`.
 - **Server to client:** `hello`, `subscribed` (with `cursor` and `resync`), `unsubscribed`, `event`, `error`, `heartbeat`, `pong`.
 - **Error codes:** `forbidden`, `invalid_message`, `rate_limited`, `too_many_subscriptions`, `unavailable`.
-- **Close codes:** `1001` going away, `1008` policy violation, `1013` try again later (slow consumer), `4401` session ended.
-- Up to 16 subscriptions per connection; client frames are capped at 1024 bytes.
+- **Close codes:** `1001` going away, `1008` policy violation, `1013` try again later (slow consumer), `4401` session ended, `4403` access changed (reconnect at once).
+- Up to 16 subscriptions per connection by default (`limits.maxSubscriptionsPerConnection`); client frames are capped at 1024 bytes.
 
 `parseClientMessage`, `parseServerMessage`, `compareEventIds` and `isEventId` are exported from `@tropicalhub/kit-realtime/protocol` for custom clients. Event ids are decimal strings (they are bigints), so compare them with `compareEventIds`.
 

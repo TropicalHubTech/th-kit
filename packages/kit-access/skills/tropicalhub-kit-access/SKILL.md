@@ -14,7 +14,7 @@ Permissions are declared in code with `defineAccess`; roles are data; a role is 
 3. Seed the first owner: `assign({ subjectId, roleId: OWNER_ROLE_ID }, { by: SYSTEM })`.
 4. In the route guard, `access.of(accountId)` once per request; each handler asks `can(permission, within)`.
 5. Send `grants` to the browser and rebuild with `policy.access(grants)`.
-6. On every change, write an event for each `affected` person in the same transaction, so their screen adapts.
+6. On every change, write an event for each `affected` person in the same transaction, so their screen adapts. With kit-realtime, also write `accessChanged(ids)`, which authorizes their open subscriptions again.
 
 ## Right patterns
 
@@ -33,6 +33,8 @@ Permissions are declared in code with `defineAccess`; roles are data; a role is 
 - `SYSTEM` skips every check. Never reach for it because a request was refused.
 - Suspend people with `suspend` and delete them with `forget`, not only in your own table, or they still count as the last owner.
 - Inside `sql.begin`, pass `transaction` to every call, and call the kit before touching your own rows.
+- Ids are compared as text: pass the id read from your database, never the one in the URL, and set `subjectIds: "uuid"` when they are UUIDs.
+- The id of a deleted role is never accepted again.
 - Which role sees what is a business decision: ask, do not invent it.
 
 ## Moving hand-written checks

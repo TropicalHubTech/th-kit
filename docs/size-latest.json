@@ -1,11 +1,11 @@
 {
   "sizes": {
     "kit-realtime/protocol": {
-      "gzipBytes": 1314,
+      "gzipBytes": 1335,
       "budgetBytes": 1450
     },
     "kit-realtime-client": {
-      "gzipBytes": 2075,
+      "gzipBytes": 2264,
       "budgetBytes": 2350
     },
     "kit-react": {
@@ -25,7 +25,7 @@
       "budgetBytes": 3700
     },
     "kit-realtime": {
-      "gzipBytes": 4594,
+      "gzipBytes": 4937,
       "budgetBytes": 5100
     },
     "kit-queue": {
@@ -81,11 +81,11 @@
       "budgetBytes": 450
     },
     "kit-access": {
-      "gzipBytes": 3508,
+      "gzipBytes": 3698,
       "budgetBytes": 3700
     },
     "kit-access/postgres": {
-      "gzipBytes": 1829,
+      "gzipBytes": 1875,
       "budgetBytes": 1950
     },
     "kit-access/policy": {

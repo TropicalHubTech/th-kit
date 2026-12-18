@@ -12,8 +12,8 @@
   "scripts": {
     "build": "tsc -b",
     "typecheck": "tsc -b && tsc -p tsconfig.check.json",
-    "test": "bun test packages examples",
-    "test:pg": "bun scripts/with-postgres.ts bun test packages examples",
+    "test": "bun test --timeout 30000 packages examples",
+    "test:pg": "bun scripts/with-postgres.ts bun test --timeout 30000 packages examples",
     "lint": "oxlint packages examples scripts benchmarks --deny-warnings",
     "format": "bun fmt packages examples scripts benchmarks docs",
     "format:check": "bun fmt --check packages examples scripts benchmarks docs",

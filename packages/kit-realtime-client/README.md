@@ -89,7 +89,7 @@ client.close(); // shut everything down
 off();
 ```
 
-A session that ended on the server (close code `4401`) reconnects immediately as anonymous and does not count as a failure.
+A session that ended on the server (close code `4401`) reconnects immediately as anonymous and does not count as a failure. When access changes (`4403`) it also comes back at once, and asks again for the channels that had been refused.
 
 ### 🧱 Without a channel format
 

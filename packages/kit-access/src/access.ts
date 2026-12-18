@@ -25,9 +25,24 @@ export interface AccessOptions<Permission extends string, Transaction> {
   manageRoles: Permission;
   /** Permission that lets somebody give and take roles, in the places where they hold it. */
   manageMembers: Permission;
+  /**
+   * What the ids of your people look like. They are compared as text, and a `uuid` column also finds a person by an id written in
+   * capitals: with `"uuid"`, any other way of writing it is refused with a `TypeError` instead of being taken for somebody else.
+   * Default `"text"`: any text.
+   */
+  subjectIds?: "uuid" | "text";
   /** Tests only: the clock. */
   now?: () => Date;
 }
+
+/**
+ * `permissions` is the whole list, for a form that saves everything together. A switch for each permission sends `add` or `remove`:
+ * they apply to what the role has at that moment, so two people who change it at once do not undo each other.
+ */
+export type RoleChanges<Permission extends string> = { name?: string } & (
+  | { permissions?: readonly Permission[]; add?: never; remove?: never }
+  | { permissions?: never; add?: readonly Permission[]; remove?: readonly Permission[] }
+);
 
 /** A person whose access may have changed: tell their screen, in the same transaction. */
 export interface Affected {
@@ -65,7 +80,7 @@ export interface AccessManager<Permission extends string, Kind extends string, T
   ): Promise<{ role: RoleView<Permission> }>;
   updateRole(
     roleId: string,
-    changes: { name?: string; permissions?: readonly Permission[] },
+    changes: RoleChanges<Permission>,
     options: ChangeOptions<Transaction>,
   ): Promise<{ role: RoleView<Permission>; affected: Affected[] }>;
   deleteRole(roleId: string, options: ChangeOptions<Transaction>): Promise<void>;
@@ -108,6 +123,8 @@ function checkId(what: string, id: string): void {
     throw new TypeError(`${what} must be a non-empty string of valid text`);
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 const isSameName = (left: string, right: string) =>
   left.normalize("NFC").toLowerCase() === right.normalize("NFC").toLowerCase();
 
@@ -129,6 +146,14 @@ export function createAccess<Permission extends string, Kind extends string, Tra
         `createAccess: ${key} is "${name}", which the policy does not declare.`,
       );
 
+  function checkSubject(subjectId: string): void {
+    checkId("subjectId", subjectId);
+    if (options.subjectIds === "uuid" && !UUID.test(subjectId))
+      throw new TypeError(
+        "subjectId must be a UUID in lower case: pass the id your database returned, not the request's.",
+      );
+  }
+
   const undeclaredIn = (role: RoleRecord): string[] =>
     role.permissions.filter((name) => !policy.isPermission(name));
 
@@ -143,7 +168,7 @@ export function createAccess<Permission extends string, Kind extends string, Tra
     reader: Pick<AccessWriter, "holdings">,
     subjectId: string,
   ): Promise<Access<Permission, Kind> & { version: number }> {
-    checkId("subjectId", subjectId);
+    checkSubject(subjectId);
     const found = await reader.holdings(subjectId);
     const held = found && !found.subject.isSuspended ? found.held : [];
     return {
@@ -266,7 +291,7 @@ export function createAccess<Permission extends string, Kind extends string, Tra
   ): Promise<{ isOwner: boolean; held: { role: RoleRecord; scope: Scope | null }[] }> {
     const actor = await actorOf(writer, by);
     requireAll(actor, [manageMembers], null);
-    checkId("subjectId", subjectId);
+    checkSubject(subjectId);
     const held = (await writer.holdings(subjectId))?.held ?? [];
     for (const { role, scope } of held) requireCovers(actor, role, scope, change);
     return { isOwner: held.some(({ role }) => role.id === OWNER_ROLE_ID), held };
@@ -292,7 +317,10 @@ export function createAccess<Permission extends string, Kind extends string, Tra
   return {
     of: (subjectId) => accessOf(store, subjectId),
     roles: async () => (await store.roles()).map(toView),
-    assignments: (filter = {}) => store.assignments(filter),
+    async assignments(filter = {}) {
+      if (filter.subjectId !== undefined) checkSubject(filter.subjectId);
+      return store.assignments(filter);
+    },
     history: (limit = 100) => store.log(Math.max(0, Math.trunc(limit) || 0)),
     async undeclared() {
       return (await store.roles()).flatMap((role) => {
@@ -309,7 +337,9 @@ export function createAccess<Permission extends string, Kind extends string, Tra
         requireAll(actor, permissions, null);
         const id = input.id ?? crypto.randomUUID();
         checkId("id", id);
-        if (await writer.role(id)) throw new AccessError("role_exists");
+        // A deleted role does not come back: screens and caches would take version 1 for older than what they know.
+        if ((await writer.role(id)) || (await writer.wasRoleDeleted?.(id)))
+          throw new AccessError("role_exists");
         const role = { id, name: await readName(writer, input.name, id), permissions, version: 1 };
         await writer.putRole(role);
         await record(writer, by, { action: "role.created", roleId: id, added: permissions });
@@ -323,7 +353,9 @@ export function createAccess<Permission extends string, Kind extends string, Tra
         const role = await findRole(writer, roleId);
         if (role.id === OWNER_ROLE_ID) throw new AccessError("owner_is_fixed");
         const before = policy.effective(role.permissions, null);
-        const after = changes.permissions ? readPermissions(changes.permissions) : before;
+        const after = readPermissions(
+          changes.permissions ?? [...before, ...(changes.add ?? [])],
+        ).filter((permission) => !changes.remove?.includes(permission));
         const added = after.filter((permission) => !before.includes(permission));
         const removed = before.filter((permission) => !after.includes(permission));
         requireAll(actor, [...added, ...removed], null);
@@ -369,7 +401,7 @@ export function createAccess<Permission extends string, Kind extends string, Tra
       store.exclusive(async (writer) => {
         const scope = readScope(input.scope);
         if (scope && !policy.isScope(scope.kind)) throw new AccessError("unknown_scope");
-        checkId("subjectId", subjectId);
+        checkSubject(subjectId);
         const actor = await actorOf(writer, by);
         requireAll(actor, [manageMembers], scope);
         const role = await findRole(writer, roleId);
@@ -387,7 +419,7 @@ export function createAccess<Permission extends string, Kind extends string, Tra
       store.exclusive(async (writer) => {
         // A kind of scope the code no longer declares is accepted here: what was given there must be possible to take back.
         const scope = readScope(input.scope);
-        checkId("subjectId", subjectId);
+        checkSubject(subjectId);
         const actor = await actorOf(writer, by);
         requireAll(actor, [manageMembers], scope);
         const role = await findRole(writer, roleId);

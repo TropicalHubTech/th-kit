@@ -9,6 +9,7 @@ export {
   type Viewer,
 } from "./channels.ts";
 export {
+  accessChanged,
   createMemoryOutbox,
   type MemoryOutbox,
   type NewEvent,
