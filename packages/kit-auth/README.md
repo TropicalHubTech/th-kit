@@ -15,7 +15,7 @@
 
 ## ✨ Why
 
-- 🧩 **Only the mechanics.** Users, roles, registration and invitations stay yours. You declare how to look an account up; the kit does the dangerous parts.
+- 🧩 **Only the mechanics.** Users, roles and registration stay yours; the invitation token (hashed, expiring, spent once) is a small optional piece of its own. You declare how to look an account up; the kit does the dangerous parts.
 - 🔒 **The races are decided in the store.** Attempt caps, single use, request quotas and "sign out everywhere" hold when requests arrive together, on one process or several.
 - 🕵️ **No account enumeration.** Same answer and same work for an address with an account and one without.
 - 🚧 **Limits a stranger cannot turn against you.** Per address, network and IPv6 allocation. A browser that signed in before keeps its own room, so a crowd of strangers cannot shut its owner out.

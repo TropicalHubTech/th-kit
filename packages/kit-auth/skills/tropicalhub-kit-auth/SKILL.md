@@ -5,7 +5,7 @@ description: Guides correct use of @tropicalhub/kit-auth, declarative login and 
 
 # @tropicalhub/kit-auth
 
-Login is a declaration: `defineAuth({ secret, store, accounts, methods, deliverCode })`. Runtime is Bun. Users, roles, registration, invitations and second factor stay in the application; the kit owns codes, passwords, sessions, limits, routes and the client state.
+Login is a declaration: `defineAuth({ secret, store, accounts, methods, deliverCode })`. Runtime is Bun. Users, roles, registration and second factor stay in the application (invitation tokens have an optional piece, `defineInvitations` from `/invitations`); the kit owns codes, passwords, sessions, limits, routes and the client state.
 
 ## Steps
 

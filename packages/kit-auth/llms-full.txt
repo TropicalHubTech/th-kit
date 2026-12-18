@@ -4,7 +4,7 @@
 
 # @tropicalhub/kit-auth
 
-Login and session mechanics declared once: one-time codes by e-mail, argon2id passwords, revocable sessions, request limits, `Bun.serve` routes, a framework-free browser client, React hooks, memory and Postgres stores and the conformance suite that proves them. Users, roles, registration, invitations, second factor and profiles stay in the application. The core has no dependency; mail and queue are the application's choice (`deliverCode`).
+Login and session mechanics declared once: one-time codes by e-mail, argon2id passwords, revocable sessions, request limits, `Bun.serve` routes, a framework-free browser client, React hooks, memory and Postgres stores and the conformance suite that proves them. Users, roles, registration, second factor and profiles stay in the application; the invitation token is an optional piece of its own (`/invitations`). The core has no dependency; mail and queue are the application's choice (`deliverCode`).
 
 ## Declare
 
@@ -51,6 +51,24 @@ A wrong declaration throws `AuthDeclarationError` at boot, and the message says 
 ## A second step of your own
 
 The sign-ins of the engine and of the routes open a session after one proof. With a second factor, pass `signInRoutes: false` and write those routes with `http.route(handler)` and `http.signedIn(issued)`: `verifyPassword(input)` (same limits and answers, no session), your step, then `openSession(account)` with the account `verifyPassword` returned, which is refused if it was disabled or signed out everywhere meanwhile. After `resetPassword` or `verifyCode`, call `signOut(issued.token)` and never hand that token out. `openSession` also serves single sign-on and accepted invitations.
+
+## Invitations
+
+`@tropicalhub/kit-auth/invitations` keeps the part of an invitation that is the same everywhere: a 256-bit token stored only as a hash, its life (`validityMs`, 7 days), spending it for exactly one caller and retiring what a new one replaces. Who may invite, what the account carries (role, access) and the mail are yours; the invitation names the account by `accountId`.
+
+```ts
+import { defineInvitations } from "@tropicalhub/kit-auth/invitations";
+import { createPostgresInvitationStore } from "@tropicalhub/kit-auth/invitations/postgres"; // table in sql/auth.sql
+
+const invitations = defineInvitations({ store: createPostgresInvitationStore(sql) });
+const { token, id } = await invitations.issue({ accountId, createdBy: admin.id }); // retires the pending ones of the account
+const link = `https://app.example.com/#invite=${token}`; // the token goes into the link once
+const usable = await invitations.find(tokenFromVisitor); // null when unknown, spent, retired or expired
+if (!usable || !(await invitations.spend(usable.id))) refuse(); // exactly one caller wins
+// activate the account, then auth.openSession(account)
+```
+
+Call `invitations.retire(accountId)` when you disable an account, and `invitations.purge()` from a job now and then. A store of your own passes `runInvitationConformance` from `/invitations/testing`.
 
 ## Routes (mounted under `/auth`)
 
@@ -201,6 +219,26 @@ The fakes never go to a deployed environment: `defineAuth` takes the fake hasher
 - `function AuthProvider(props:`: Makes the client available and asks the server once who is signed in.
 - `function useAuth(): AuthSnapshot`: The current state, pending action and latest refusal; the actions are on `useAuthClient()`.
 - `function useAuthClient(): AuthClient`
+
+### `@tropicalhub/kit-auth/invitations`
+
+- `function createMemoryInvitationStore(): InvitationStore`: The in-memory store: tests and local development.
+- `function defineInvitations(declaration: InvitationsDeclaration): Invitations`: Declares how invitations live.
+- `interface InvitationRecord`
+- `interface Invitations`
+- `interface InvitationsDeclaration`
+- `interface InvitationStore`: Persistence of invitations.
+- `interface IssuedInvitation`
+- `interface UsableInvitation`: An invitation that can still be spent.
+
+### `@tropicalhub/kit-auth/invitations/postgres`
+
+- `function createPostgresInvitationStore(sql: SQL): InvitationStore`: The invitation store on Postgres.
+
+### `@tropicalhub/kit-auth/invitations/testing`
+
+- `interface InvitationConformanceSetup`
+- `function runInvitationConformance(`: Declares the rules of the invitations against `setup`, in the file of the test that calls it.
 
 ### `@tropicalhub/kit-auth/testing`
 
