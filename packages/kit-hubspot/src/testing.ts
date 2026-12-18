@@ -435,7 +435,7 @@ export function runHubspotHelpDeskConformance(
       });
     });
 
-    test("a private file is uploaded and its content downloaded", async () => {
+    test("a private file is uploaded, its content downloaded and read as a stream", async () => {
       await scenario(async ({ hubspot }) => {
         const content = new TextEncoder().encode("conformance content");
         const file = await hubspot.files.upload({
@@ -450,6 +450,14 @@ export function runHubspotHelpDeskConformance(
         expect(await rejection(hubspot.files.download(file.id, { maxBytes: 3 }))).toBe(
           "validation",
         );
+        const { url } = await hubspot.files.signedUrl(file.id);
+        const streamed: Uint8Array[] = [];
+        for await (const chunk of hubspot.files.readSigned(url)) streamed.push(chunk);
+        expect(new TextDecoder().decode(Buffer.concat(streamed))).toBe("conformance content");
+        const tooLarge = (async () => {
+          for await (const _chunk of hubspot.files.readSigned(url, { maxBytes: 3 }));
+        })();
+        expect(await rejection(tooLarge)).toBe("validation");
       });
     });
   });

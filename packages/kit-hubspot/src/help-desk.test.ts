@@ -356,3 +356,161 @@ test("an upload takes exactly one destination folder", async () => {
     );
   expect(fake.calls).toEqual([]);
 });
+
+/** A client whose content, at `FILE_URL`, comes in `chunks` and is pulled only as it is read. */
+function streaming(chunks: string[], headers: Record<string, string> = {}, signedSize?: number) {
+  const state = { pulled: 0, cancelled: false, asked: [] as { url: string; hasToken: boolean }[] };
+  const hubspot = createHubspot({
+    token: "t",
+    now: () => NOW,
+    fetch: async (url, init) => {
+      if (url.includes("/signed-url"))
+        return Response.json({ url: FILE_URL, name: "log", extension: "txt", size: signedSize });
+      state.asked.push({ url, hasToken: new Headers(init.headers).has("authorization") });
+      return new Response(
+        new ReadableStream({
+          pull(controller) {
+            const next = chunks[state.pulled];
+            state.pulled += 1;
+            if (next === undefined) controller.close();
+            else controller.enqueue(new TextEncoder().encode(next));
+          },
+          cancel() {
+            state.cancelled = true;
+          },
+        }),
+        { headers },
+      );
+    },
+  });
+  return { hubspot, state };
+}
+
+async function collect(stream: AsyncIterable<Uint8Array>): Promise<string[]> {
+  const parts: string[] = [];
+  for await (const chunk of stream) parts.push(new TextDecoder().decode(chunk));
+  return parts;
+}
+
+describe("reading a signed URL as a stream", () => {
+  test("gives the chunks of the body as they come, without the token", async () => {
+    const { hubspot, state } = streaming(["ab", "cd", "e"]);
+    expect(await collect(hubspot.files.readSigned(FILE_URL))).toEqual(["ab", "cd", "e"]);
+    expect(state.asked).toEqual([{ url: FILE_URL, hasToken: false }]);
+  });
+
+  test("stops with isTooLarge as soon as the body passes maxBytes, without reading the rest", async () => {
+    const { hubspot, state } = streaming(["aaaa", "bbbb", "cccc", "dddd", "eeee"]);
+    const parts: string[] = [];
+    let failure: HubspotError | undefined;
+    try {
+      for await (const chunk of hubspot.files.readSigned(FILE_URL, { maxBytes: 10 }))
+        parts.push(new TextDecoder().decode(chunk));
+    } catch (error) {
+      if (error instanceof HubspotError) failure = error;
+    }
+    expect(parts).toEqual(["aaaa", "bbbb"]);
+    expect([failure?.kind, failure?.isTooLarge]).toEqual(["validation", true]);
+    expect(state.pulled).toBeLessThan(5);
+    expect(state.cancelled).toBe(true);
+  });
+
+  test("a body exactly maxBytes long is read whole", async () => {
+    const { hubspot } = streaming(["aaaa", "bbbbbb"]);
+    expect(await collect(hubspot.files.readSigned(FILE_URL, { maxBytes: 10 }))).toEqual([
+      "aaaa",
+      "bbbbbb",
+    ]);
+  });
+
+  test("refuses at once a content-length above maxBytes, before any chunk", async () => {
+    const { hubspot, state } = streaming(["aaaa"], { "content-length": "11" });
+    const stream = hubspot.files.readSigned(FILE_URL, { maxBytes: 10 });
+    const failure = await failureOf(collect(stream));
+    expect([failure.kind, failure.isTooLarge, state.cancelled]).toEqual(["validation", true, true]);
+  });
+
+  test.each([
+    "https://files.example.com/elsewhere",
+    "http://123.cdnp1.hubspotusercontent-na1.net/plain",
+    "http://127.0.0.1:9/private",
+  ])("%s is not asked for", async (address) => {
+    const { hubspot, state } = streaming(["a"]);
+    const failure = await failureOf(collect(hubspot.files.readSigned(address)));
+    expect([failure.kind, failure.isTooLarge, state.asked]).toEqual(["unsupported", false, []]);
+    expect(`${Bun.inspect(failure)} ${JSON.stringify(failure)}`).not.toContain("elsewhere");
+  });
+
+  test("follows redirects between HubSpot's hosts one at a time, and gives up after three", async () => {
+    const other = "https://f.hubspotusercontent-na10.net/file";
+    const followed = downloading(FILE_URL, { [FILE_URL]: other });
+    expect(await collect(followed.hubspot.files.readSigned(FILE_URL))).toEqual(["content"]);
+    expect(followed.asked.map((request) => request.url)).toEqual([FILE_URL, other]);
+    const endless = downloading(FILE_URL, { [FILE_URL]: FILE_URL });
+    const failure = await failureOf(collect(endless.hubspot.files.readSigned(FILE_URL)));
+    expect([failure.kind, failure.isTooLarge, endless.asked.length]).toEqual([
+      "unavailable",
+      false,
+      4,
+    ]);
+    const leaving = downloading(FILE_URL, { [FILE_URL]: "https://169.254.169.254/latest" });
+    expect((await failureOf(collect(leaving.hubspot.files.readSigned(FILE_URL)))).kind).toBe(
+      "unsupported",
+    );
+  });
+
+  test("an answer that is not a success is unavailable", async () => {
+    const hubspot = createHubspot({
+      token: "t",
+      now: () => NOW,
+      fetch: async () => new Response("denied", { status: 403 }),
+    });
+    const failure = await failureOf(collect(hubspot.files.readSigned(FILE_URL)));
+    expect([failure.kind, failure.status, failure.isTooLarge]).toEqual(["unavailable", 403, false]);
+  });
+
+  test("takes one deadline for the whole body, as download does", async () => {
+    const stream = downloadingSlowly(5_000).files.readSigned(FILE_URL, { timeoutMs: 30 });
+    expect((await failureOf(collect(stream))).kind).toBe("unavailable");
+  });
+
+  test.each([
+    ["maxBytes", 0],
+    ["maxBytes", Number.NaN],
+    ["timeoutMs", -1],
+    ["timeoutMs", 2 ** 31],
+  ])("%s of %s is refused before anything is asked for", (name, value) => {
+    const { hubspot, state } = streaming(["a"]);
+    expect(() => hubspot.files.readSigned(FILE_URL, { [name]: value })).toThrow(HubspotError);
+    expect(state.asked).toEqual([]);
+  });
+
+  test("the fake portal serves a file's content through its signed URL", async () => {
+    const { fake } = setup();
+    const fileId = fake.seedFile({ name: "log.txt", content: "hello" });
+    const { url } = await fake.files.signedUrl(fileId);
+    expect((await collect(fake.files.readSigned(url))).join("")).toBe("hello");
+  });
+});
+
+describe("isTooLarge", () => {
+  test("is true on download when the signed URL's size, the content-length or the body passes maxBytes", async () => {
+    const bySize = streaming(["abcdef"], {}, 6);
+    const byHeader = streaming(["abcdef"], { "content-length": "6" });
+    const byBody = streaming(["abc", "def"]);
+    for (const { hubspot } of [bySize, byHeader, byBody]) {
+      const failure = await failureOf(hubspot.files.download("1", { maxBytes: 5 }));
+      expect([failure.kind, failure.isTooLarge]).toEqual(["validation", true]);
+    }
+  });
+
+  test("is false on every other error", async () => {
+    const hubspot = createHubspot({
+      token: "t",
+      now: () => NOW,
+      fetch: async () => new Response("{}", { status: 404 }),
+    });
+    expect((await failureOf(hubspot.files.get("1"))).isTooLarge).toBe(false);
+    expect((await failureOf(hubspot.files.download("1", { maxBytes: 0 }))).isTooLarge).toBe(false);
+  });
+});

@@ -56,6 +56,8 @@ export type {
   ThreadMessage,
   ThreadQuery,
 } from "./help-desk-types.ts";
+export { createRawHubspot, type RawAnswer, type RawCall, type RawHubspot } from "./raw.ts";
+export { missingScopesOf } from "./transport.ts";
 export {
   HUBSPOT_OPERATIONS,
   requestAccess,
@@ -94,6 +96,8 @@ export {
   type VersionEnd,
 } from "./versions.ts";
 export {
+  computeWebhookSignature,
+  couldBeWebhookRequest,
   verifyWebhookSignature,
   WEBHOOK_TOLERANCE_MS,
   type WebhookRequest,

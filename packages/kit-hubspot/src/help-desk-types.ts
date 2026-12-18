@@ -471,6 +471,16 @@ export interface HelpDesk {
       fileId: string,
       options?: { maxBytes?: number; timeoutMs?: number },
     ): Promise<DownloadedFile>;
+    /**
+     * The content behind a signed URL in chunks, read as it arrives. The URL is followed as `download` follows it: one hop at
+     * a time, to HubSpot's own hosts only, without the token, at most 3 redirects, one deadline (`timeoutMs`) for the whole
+     * body. A body past `maxBytes` ends the stream with a `validation` error whose `isTooLarge` is true, without reading the
+     * rest into memory. Both limits are checked when this is called (a bad one throws then); the rest, when the stream is read.
+     */
+    readSigned(
+      url: string,
+      options?: { maxBytes?: number; timeoutMs?: number },
+    ): AsyncIterable<Uint8Array>;
     upload(input: FileUpload): Promise<HubspotFile>;
   };
 }

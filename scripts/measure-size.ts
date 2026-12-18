@@ -141,7 +141,7 @@ export const budgets: Budget[] = [
     name: "kit-hubspot (server)",
     entry: "packages/kit-hubspot/dist/index.js",
     target: "bun",
-    maxGzipBytes: 17_900, // +8 KB: help desk, pipelines, properties, owners, files and their fake (9.9 KB before, 17.7 KB now)
+    maxGzipBytes: 18_700, // +0.8 KB: raw channel, streamed signed reads, webhook helpers, missing scopes (17.7 KB before, 18.6 KB now)
     // Loaded only when a raw request carries a legacy path.
     external: ["*/migration.js"],
   },

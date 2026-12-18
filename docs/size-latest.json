@@ -17,7 +17,7 @@
       "budgetBytes": 1550
     },
     "kit-ai": {
-      "gzipBytes": 8796,
+      "gzipBytes": 8813,
       "budgetBytes": 9400
     },
     "kit-mcp": {
@@ -77,8 +77,8 @@
       "budgetBytes": 1030
     },
     "kit-hubspot": {
-      "gzipBytes": 17705,
-      "budgetBytes": 17900
+      "gzipBytes": 18572,
+      "budgetBytes": 18700
     },
     "kit-hubspot/migration": {
       "gzipBytes": 9555,

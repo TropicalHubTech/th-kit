@@ -478,9 +478,12 @@ Another object type or operation is another call on the same client; an endpoint
 - `interface BatchGetResult`
 - `interface Channel`
 - `interface ChannelAccount`
+- `function computeWebhookSignature(`: The `X-HubSpot-Signature-v3` value of a request: HMAC-SHA256 over method, URI, raw body and timestamp, in base64.
+- `function couldBeWebhookRequest(`: What can be said without the secret: the signature has the shape of a SHA-256 in base64, the timestamp is digits and the request is at most 5 minutes away from `now` (default: the clock).
 - `function createFakeHubspot(options: FakeHubspotOptions`: The fake account plus the client over it.
 - `function createHubspot(options: HubspotOptions): Hubspot`: The HubSpot CRM and help desk over its REST API.
 - `interface CreateInput`
+- `function createRawHubspot(options: HubspotOptions): RawHubspot`: The raw channel over the same options as `createHubspot`.
 - `interface CrmRecord`
 - `interface DeliveryIdentifier`
 - `function describeEnd(end: VersionEnd, now: number): string`: One sentence: what ends, when, and that calls may still work without guarantees.
@@ -512,6 +515,7 @@ Another object type or operation is another call on the same client; an endpoint
 - `interface MessageQuery extends PageQuery`
 - `interface MessageRecipient`
 - `interface MessageSender`
+- `function missingScopesOf(body: unknown): string[]`: The scopes a 403 says are missing.
 - `const MONITOR_MONTHS`: The monthly workflow of the kit fails when the pinned version has less than this many months left.
 - `interface ObjectRef`
 - `type Open<Known extends string>`: A known value of a HubSpot enumeration, or one this release does not know yet.
@@ -535,6 +539,7 @@ Another object type or operation is another call on the same client; an endpoint
 - `interface PropertyInput`
 - `interface PropertyOption`
 - `type PropertyValue`
+- `interface RawHubspot`
 - `interface RawRequest`
 - `interface ReadOptions`
 - `function requestAccess(`: Whether a `request` call reads or writes, judged as the client judges it: GET, or a call marked `read`.

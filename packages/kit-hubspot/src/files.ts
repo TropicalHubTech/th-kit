@@ -14,20 +14,54 @@ const LONGEST_TIMEOUT_MS = 2 ** 31 - 1;
 const HUBSPOT_HOSTS =
   /(^|\.)(hubapi\.com|hubspot\.com|hubspot\.net|hubspotusercontent(\d+|-[a-z]{2}\d+)?\.net)$/;
 
-const unavailable = (status: number | null, cause?: unknown) =>
+type ReadOperation = "files.download" | "files.readSigned";
+
+const unavailable = (operation: ReadOperation, status: number | null, cause?: unknown) =>
   new HubspotError({
     kind: "unavailable",
-    operation: "files.download",
+    operation,
     status,
     ...(cause === undefined ? {} : { cause: causeOf(cause) }),
     hint: "the content could not be downloaded: ask for it again",
   });
 
 /** A limit of a download as the caller gave it: a number above zero, and at most `max`. */
-function positive(value: number, name: string, max = Number.MAX_VALUE): number {
+function positive(
+  operation: ReadOperation,
+  value: number,
+  name: string,
+  max = Number.MAX_VALUE,
+): number {
   if (!Number.isFinite(value) || value <= 0 || value > max)
-    throw invalid("files.download", `${name} must be a number above zero and at most ${max}`);
+    throw invalid(operation, `${name} must be a number above zero and at most ${max}`);
   return value;
+}
+
+/** The file is larger than the caller allowed. */
+const tooLarge = (operation: ReadOperation, maxBytes: number) =>
+  new HubspotError({
+    kind: "validation",
+    operation,
+    hint: `the file is larger than maxBytes (${maxBytes})`,
+    isTooLarge: true,
+  });
+
+/** `maxBytes` and `timeoutMs` of a read of a content, checked before anything is asked for. */
+function readLimits(
+  operation: ReadOperation,
+  options: { maxBytes?: number; timeoutMs?: number },
+): { maxBytes: number; timeoutMs: number } {
+  return {
+    maxBytes: positive(operation, options.maxBytes ?? DEFAULT_MAX_BYTES, "maxBytes"),
+    timeoutMs: Math.ceil(
+      positive(
+        operation,
+        options.timeoutMs ?? DOWNLOAD_TIMEOUT_MS,
+        "timeoutMs",
+        LONGEST_TIMEOUT_MS,
+      ),
+    ),
+  };
 }
 
 export function createFiles(transport: Transport): Pick<HelpDesk, "files"> {
@@ -41,7 +75,11 @@ export function createFiles(transport: Transport): Pick<HelpDesk, "files"> {
         url.protocol === "http:" && url.origin === base.origin;
 
   /** The answer that holds the content, one redirect at a time, so that no hop leaves HubSpot. */
-  async function follow(address: string, signal: AbortSignal): Promise<Response> {
+  async function follow(
+    operation: ReadOperation,
+    address: string,
+    signal: AbortSignal,
+  ): Promise<Response> {
     let next = address;
     let from: URL | undefined;
     for (let hop = 0; ; hop += 1) {
@@ -49,7 +87,7 @@ export function createFiles(transport: Transport): Pick<HelpDesk, "files"> {
       if (!url || !isFileUrl(url))
         throw new HubspotError({
           kind: "unsupported",
-          operation: "files.download",
+          operation,
           hint: "the signed URL leads outside HubSpot's hosts, so it was not fetched: use signedUrl if you trust it",
         });
       // No authorization header: the signed URL is the credential, and the token stays with the API host.
@@ -57,7 +95,7 @@ export function createFiles(transport: Transport): Pick<HelpDesk, "files"> {
       const location = response.headers.get("location");
       if (response.status < 300 || response.status >= 400 || !location) return response;
       await response.body?.cancel();
-      if (hop === MAX_REDIRECTS) throw unavailable(response.status);
+      if (hop === MAX_REDIRECTS) throw unavailable(operation, response.status);
       next = location;
       from = url;
     }
@@ -76,31 +114,43 @@ export function createFiles(transport: Transport): Pick<HelpDesk, "files"> {
     return { ...(body as unknown as SignedUrl) };
   }
 
-  /** The body of a download, refused as soon as it passes the limit. */
-  async function readCapped(
-    response: Response,
-    maxBytes: number,
-  ): Promise<Uint8Array<ArrayBuffer>> {
-    const tooLarge = () =>
-      invalid("files.download", `the file is larger than maxBytes (${maxBytes})`);
-    if (Number(response.headers.get("content-length") ?? 0) > maxBytes) {
+  /**
+   * The body of a signed URL in chunks, one deadline for the whole of it, refused as soon as it passes `maxBytes`. `onResponse`
+   * sees the answer before the first chunk.
+   */
+  async function* stream(
+    operation: ReadOperation,
+    address: string,
+    limits: { maxBytes: number; timeoutMs: number },
+    onResponse?: (response: Response) => void,
+  ): AsyncGenerator<Uint8Array, void, void> {
+    let response: Response;
+    try {
+      response = await follow(operation, address, AbortSignal.timeout(limits.timeoutMs));
+    } catch (error) {
+      if (error instanceof HubspotError) throw error;
+      throw unavailable(operation, null, error);
+    }
+    if (!response.ok) {
       await response.body?.cancel();
-      throw tooLarge();
+      throw unavailable(operation, response.status);
     }
-    const chunks: Uint8Array[] = [];
+    onResponse?.(response);
+    if (Number(response.headers.get("content-length") ?? 0) > limits.maxBytes) {
+      await response.body?.cancel();
+      throw tooLarge(operation, limits.maxBytes);
+    }
     let size = 0;
-    for await (const chunk of response.body ?? []) {
-      size += chunk.byteLength;
-      if (size > maxBytes) throw tooLarge();
-      chunks.push(chunk);
+    try {
+      for await (const chunk of response.body ?? []) {
+        size += chunk.byteLength;
+        if (size > limits.maxBytes) throw tooLarge(operation, limits.maxBytes);
+        yield chunk;
+      }
+    } catch (error) {
+      if (error instanceof HubspotError) throw error;
+      throw unavailable(operation, response.status, error);
     }
-    const content = new Uint8Array(size);
-    let offset = 0;
-    for (const chunk of chunks) {
-      content.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    return content;
   }
 
   return {
@@ -122,35 +172,35 @@ export function createFiles(transport: Transport): Pick<HelpDesk, "files"> {
       signedUrl: (fileId, options = {}) =>
         signedUrl("files.signedUrl", fileId, options.expirationSeconds),
 
+      readSigned(url, options = {}) {
+        return stream("files.readSigned", url, readLimits("files.readSigned", options));
+      },
+
       async download(fileId, options = {}): Promise<DownloadedFile> {
-        const maxBytes = positive(options.maxBytes ?? DEFAULT_MAX_BYTES, "maxBytes");
-        const timeoutMs = Math.ceil(
-          positive(options.timeoutMs ?? DOWNLOAD_TIMEOUT_MS, "timeoutMs", LONGEST_TIMEOUT_MS),
-        );
+        const limits = readLimits("files.download", options);
         const signed = await signedUrl("files.download", fileId);
-        if (typeof signed.size === "number" && signed.size > maxBytes)
-          throw invalid("files.download", `the file is larger than maxBytes (${maxBytes})`);
-        let response: Response;
-        try {
-          const deadline = AbortSignal.timeout(timeoutMs);
-          response = await follow(signed.url, deadline);
-        } catch (error) {
-          if (error instanceof HubspotError) throw error;
-          throw unavailable(null, error);
+        if (typeof signed.size === "number" && signed.size > limits.maxBytes)
+          throw tooLarge("files.download", limits.maxBytes);
+        let contentType: string | null = null;
+        const chunks: Uint8Array[] = [];
+        let size = 0;
+        for await (const chunk of stream("files.download", signed.url, limits, (response) => {
+          contentType = response.headers.get("content-type");
+        })) {
+          chunks.push(chunk);
+          size += chunk.byteLength;
         }
-        if (!response.ok) throw unavailable(response.status);
-        let content: Uint8Array<ArrayBuffer>;
-        try {
-          content = await readCapped(response, maxBytes);
-        } catch (error) {
-          if (error instanceof HubspotError) throw error;
-          throw unavailable(response.status, error);
+        const content = new Uint8Array(size);
+        let offset = 0;
+        for (const chunk of chunks) {
+          content.set(chunk, offset);
+          offset += chunk.byteLength;
         }
         return {
           content,
           ...(signed.name === undefined ? {} : { name: signed.name }),
           ...(signed.extension === undefined ? {} : { extension: signed.extension }),
-          contentType: response.headers.get("content-type"),
+          contentType,
         };
       },
 

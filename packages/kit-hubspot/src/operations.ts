@@ -106,6 +106,8 @@ const declared = {
   "files.search": read("GET", `${FILES}/search`),
   "files.signedUrl": read("GET", `${FILES}/{fileId}/signed-url`),
   "files.download": read("GET", `${FILES}/{fileId}/signed-url`),
+  // The signed address is the whole path: it is read from the file host, never sent to the API host, and it carries no token.
+  "files.readSigned": read("GET", "{signedUrl}"),
   "files.upload": write("POST", FILES),
 } satisfies Record<HubspotOperationName, HubspotOperationSpec>;
 

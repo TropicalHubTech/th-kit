@@ -31,6 +31,11 @@ export interface HubspotOptions {
    * 429 is still waited for. Default true.
    */
   shouldRetryReads?: boolean;
+  /**
+   * How long to wait on a 429 that brings neither `Retry-After` nor the interval header, on every path. Default: 1000 on a path
+   * ending in `/search`, 10000 on the others.
+   */
+  rateWindowMs?: number;
   /** Where deprecation warnings go, once per boot each. Default `console`. */
   logger?: { warn(message: string): void };
   sleep?: (ms: number) => Promise<void>;
@@ -104,6 +109,26 @@ function detailsOf(body: unknown): string[] {
   return [...found].slice(0, 20);
 }
 
+/**
+ * The scopes a 403 says are missing. Per error of the body, `context.missingScopes`, else `context.requiredGranularScopes`, else
+ * `context.requiredScopes`; all joined, without repeats, in the order given. Pure: an odd body gives an empty list.
+ */
+export function missingScopesOf(body: unknown): string[] {
+  const found = new Set<string>();
+  if (!isObject(body) || !Array.isArray(body.errors)) return [];
+  for (const error of body.errors) {
+    if (!isObject(error) || !isObject(error.context)) continue;
+    const { missingScopes, requiredGranularScopes, requiredScopes } = error.context;
+    const listed = missingScopes ?? requiredGranularScopes ?? requiredScopes;
+    if (!Array.isArray(listed)) continue;
+    for (const scope of listed) {
+      const safe = code(scope);
+      if (safe) found.add(safe);
+    }
+  }
+  return [...found];
+}
+
 export function failure(call: Call, answer: Answer): HubspotError {
   const body = isObject(answer.body) ? answer.body : {};
   const category = code(body.category);
@@ -125,6 +150,7 @@ export function failure(call: Call, answer: Answer): HubspotError {
   if (answer.status === 403)
     return new HubspotError({
       ...base,
+      missingScopes: missingScopesOf(answer.body),
       kind: "auth",
       hint: `the token may not do this: add the missing scope to the service key${listed}`,
     });
@@ -164,12 +190,32 @@ function retryAfterMs(headers: Headers, now: number): number | null {
   return Number.isFinite(ms) && ms > 0 ? ms : null;
 }
 
-function rateWaitMs(call: Call, headers: Headers, now: number): number {
+function rateWaitMs(
+  pathname: string,
+  headers: Headers,
+  now: number,
+  rateWindowMs: number | undefined,
+): number {
   const asked = retryAfterMs(headers, now);
   if (asked !== null) return asked;
   const window = Number(headers.get("x-hubspot-ratelimit-interval-milliseconds"));
   if (window > 0) return window;
-  return call.url.pathname.endsWith("/search") ? SEARCH_WINDOW_MS : RATE_WINDOW_MS;
+  return rateWindowMs ?? (pathname.endsWith("/search") ? SEARCH_WINDOW_MS : RATE_WINDOW_MS);
+}
+
+/** A call sent as its caller built it, for a channel that wants the status back instead of a typed error. */
+export interface RawCall {
+  method: RawRequest["method"];
+  /** Starts with `/` (not `//`) and stays on the origin of the base URL. */
+  path: string;
+  body?: { contentType: string; text: string };
+  form?: FormData;
+}
+
+export interface RawAnswer {
+  status: number;
+  contentType: string | null;
+  text: string;
 }
 
 /** `get contacts`: the object type is repeated only when it looks like one. */
@@ -294,6 +340,11 @@ export function createTransport(options: HubspotOptions) {
   const timeoutMs = options.timeoutMs ?? 10_000;
   const maxAttempts = options.maxAttempts ?? 4;
   const maxRetryWaitMs = options.maxRetryWaitMs ?? 30_000;
+  const { rateWindowMs } = options;
+  if (rateWindowMs !== undefined && !(Number.isFinite(rateWindowMs) && rateWindowMs > 0))
+    throw new HubspotDeclarationError(
+      "createHubspot: rateWindowMs must be a number above zero (milliseconds to wait on a 429 without headers)",
+    );
   const shouldRetryReads = options.shouldRetryReads ?? true;
   const warned = new Set<string>();
 
@@ -379,6 +430,21 @@ export function createTransport(options: HubspotOptions) {
     }
   }
 
+  /** What a 429 asks for, and whether to wait for it and try again: not on the daily policy, nor on the last attempt. */
+  function rateLimit(pathname: string, response: Response, body: unknown, attempt: number) {
+    const policy = isObject(body) ? code(body.policyName) : null;
+    const isDaily = policy === "DAILY";
+    const waitMs = rateWaitMs(pathname, response.headers, now(), rateWindowMs);
+    const isWaitable = waitMs <= maxRetryWaitMs || options.shouldCapRetryWait === true;
+    return {
+      policy,
+      isDaily,
+      waitMs,
+      pauseMs: Math.min(waitMs, maxRetryWaitMs),
+      shouldWait: !isDaily && attempt < maxAttempts && isWaitable,
+    };
+  }
+
   async function send(call: Call): Promise<Answer> {
     const json = serialized(call);
     const payload = call.form ?? json;
@@ -413,22 +479,19 @@ export function createTransport(options: HubspotOptions) {
       const answer: Answer = { status: response.status, body: parseJson(text), text };
       // A 429 is refused before being processed, so repeating it is safe for a write too.
       if (answer.status === 429) {
-        const policy = isObject(answer.body) ? code(answer.body.policyName) : null;
-        const daily = policy === "DAILY";
-        const waitMs = rateWaitMs(call, response.headers, now());
-        const isWaitable = waitMs <= maxRetryWaitMs || options.shouldCapRetryWait === true;
-        if (!daily && attempt < maxAttempts && isWaitable) {
-          await sleep(Math.min(waitMs, maxRetryWaitMs));
+        const limit = rateLimit(call.url.pathname, response, answer.body, attempt);
+        if (limit.shouldWait) {
+          await sleep(limit.pauseMs);
           continue;
         }
         throw new HubspotError({
           kind: "rate_limited",
           operation: call.operation,
           status: 429,
-          policyName: policy,
+          policyName: limit.policy,
           correlationId: isObject(answer.body) ? code(answer.body.correlationId) : null,
-          retryAfterMs: daily ? null : waitMs,
-          hint: daily
+          retryAfterMs: limit.isDaily ? null : limit.waitMs,
+          hint: limit.isDaily
             ? "the daily limit of the account is spent: try again after it resets"
             : "rate limit: wait retryAfterMs before repeating",
         });
@@ -447,6 +510,54 @@ export function createTransport(options: HubspotOptions) {
         continue;
       }
       throw lost(call, answer.status);
+    }
+  }
+
+  /**
+   * Sends a call as built and gives the status back, whatever it is: only a 429 is waited for, and a lost connection is the one
+   * thing that throws. A redirect comes back as an answer, never followed.
+   */
+  async function sendRaw(raw: RawCall): Promise<RawAnswer> {
+    const operation = "raw";
+    const { method, path, body, form } = raw;
+    if (!path.startsWith("/") || path.startsWith("//"))
+      throw invalid(operation, "the path must start with a single /: nothing was sent");
+    if (body !== undefined && form !== undefined)
+      throw invalid(operation, "give a body or a form, not both: nothing was sent");
+    const target = `${prefix}${path}`;
+    const url = URL.canParse(target, base.origin) ? new URL(target, base.origin) : null;
+    if (!url || url.origin !== base.origin)
+      throw invalid(operation, "the path leaves the API host: nothing was sent");
+    const call: Call = { operation, method, url, read: method === "GET" };
+    for (let attempt = 1; ; attempt++) {
+      const bearer = await token(operation);
+      let response: Response;
+      let text: string;
+      try {
+        response = await doFetch(url.href, {
+          method,
+          headers: {
+            authorization: `Bearer ${bearer}`,
+            ...(body === undefined ? {} : { "content-type": body.contentType }),
+          },
+          ...(body === undefined ? {} : { body: body.text }),
+          ...(form === undefined ? {} : { body: form }),
+          // A redirect is an answer of its own, and following it could hand the token to another host.
+          redirect: "manual",
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        text = await response.text();
+      } catch (error) {
+        throw lost(call, null, error);
+      }
+      if (response.status === 429) {
+        const limit = rateLimit(url.pathname, response, parseJson(text), attempt);
+        if (limit.shouldWait) {
+          await sleep(limit.pauseMs);
+          continue;
+        }
+      }
+      return { status: response.status, contentType: response.headers.get("content-type"), text };
     }
   }
 
@@ -486,6 +597,7 @@ export function createTransport(options: HubspotOptions) {
     urlOf,
     prepare,
     send,
+    sendRaw,
     object,
   };
 }

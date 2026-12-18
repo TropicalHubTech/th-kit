@@ -19,7 +19,9 @@ export interface HubspotErrorDetails {
   correlationId?: string | null;
   retryAfterMs?: number | null;
   details?: readonly string[];
+  missingScopes?: readonly string[];
   isEndlessListing?: boolean;
+  isTooLarge?: boolean;
   cause?: unknown;
   /** What the `token` function threw; kept out of everything printed or serialized. */
   tokenFailure?: unknown;
@@ -40,8 +42,12 @@ export class HubspotError extends Error {
   readonly retryable: boolean;
   readonly retryAfterMs: number | null;
   readonly details: readonly string[];
+  /** The scopes a 403 says the token lacks; empty for any other error. */
+  readonly missingScopes: readonly string[];
   /** A listing was given up: HubSpot repeated a page, or the pages passed the limit. */
   readonly isEndlessListing: boolean;
+  /** A file is larger than the `maxBytes` the caller allowed, found by its size, its content-length or while reading it. */
+  readonly isTooLarge: boolean;
   // Private, so no inspection, log or serialization of the error reaches it: it may name a secret.
   readonly #tokenFailure: unknown;
   constructor(input: HubspotErrorDetails) {
@@ -60,7 +66,9 @@ export class HubspotError extends Error {
     this.retryable = input.kind === "rate_limited" || input.kind === "unavailable";
     this.retryAfterMs = input.retryAfterMs ?? null;
     this.details = input.details ?? [];
+    this.missingScopes = input.missingScopes ?? [];
     this.isEndlessListing = input.isEndlessListing ?? false;
+    this.isTooLarge = input.isTooLarge ?? false;
     this.#tokenFailure = input.tokenFailure;
   }
 
