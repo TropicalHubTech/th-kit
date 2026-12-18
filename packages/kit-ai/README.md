@@ -197,6 +197,22 @@ const provider = loadAiProvider(process.env, process.env.NODE_ENV === "productio
 
 The Anthropic provider sends no sampling parameters (current models reject them, so `temperature` has no effect there) and drops the schema keywords structured output rejects (`maxLength`, `minimum` and the like); `answer` still checks them. Current models reason before answering and that counts against `maxOutputTokens`: leave room for it.
 
+### 🪪 A Claude subscription
+
+A subscription (`claude setup-token`) is served by the official `claude` binary, run in isolation: an empty configuration and working directory, a fixed environment with only the token, no tools, settings, skills, MCP or memory of the machine. It refuses to run where an administrator's policy exists, since that can bring hooks and tools in. Whether a subscription may serve your product is the owner's call.
+
+```ts
+import { createClaudeSubscriptionProvider } from "@tropicalhub/kit-ai/claude-subscription";
+
+const subscription = createClaudeSubscriptionProvider({
+  token: process.env.CLAUDE_CODE_OAUTH_TOKEN ?? "",
+  defaultModel: "claude-model-id",
+  timeoutMs: 120_000,
+});
+```
+
+With `onText` the answer streams as the model writes it. A request with tools is refused (`ClaudeSubscriptionError`, reason `not_ready`), as are a missing binary and a machine policy; the time limit and an abort by the caller are told apart (`deadline`, `aborted`). A call stopped by the output limit is cut at once instead of letting the binary ask three more times. `settle` turns the finished run (`lines`, `answers`, `isCut`) into your own result and errors; `effort`, `thinkingBudget`, `input` (images) and `isSameModel` adapt the call. Tests use `createFakeClaude` from `@tropicalhub/kit-ai/claude-fake`, a stand-in binary that records how it was run; the real one is never needed. Needs Bun.
+
 ### 🌊 Streaming the answer
 
 Name the string field of the answer a person reads, and pass `onText`. What reads a stream comes from its own import, so a project that does not stream does not carry it:
@@ -233,7 +249,9 @@ const fromEnvironment = loadAiProvider(process.env, true, { readStream: readGate
 
 `onText` gets **all** the text so far, never a delta, so a lost update costs nothing and a new attempt simply replaces the old one. An empty string takes it back: a step that asked for a tool, a failed call, a rejected answer. The leak and link checks run on the text as it grows and its last words are held back until the field closes, so a recitation or a link is stopped before it is shown. `validate` only sees the whole answer: stream a free text for the person, never an id, an amount or a decision, and show the returned value when it arrives. Cost, limits and errors are exactly those of a call that does not stream.
 
-Without `answer`: `provider.complete(request, { onText })` streams the raw JSON, `runToolLoop({ ..., onText })` the same across tool steps, and `readPartialAnswer(raw, "reply")` reads a field out of it (`{ text, isComplete, fields }`, where `fields` holds what was written before it). `readPartialAnswer`, `createTextFeed` and `readServerSentEvents` come from `@tropicalhub/kit-ai/streaming`. A project that builds its own Messages API request reads the answer, streamed or not, with `readAnthropicMessage(response, { onText })` from `@tropicalhub/kit-ai/anthropic`.
+Without `answer`: `provider.complete(request, { onText })` streams the raw JSON, `runToolLoop({ ..., onText })` the same across tool steps, and `readPartialAnswer(raw, "reply")` reads a field out of it (`{ text, isComplete, fields }`, where `fields` holds what was written before it). `readPartialAnswer`, `createTextFeed` and `readServerSentEvents` come from `@tropicalhub/kit-ai/streaming`. A project that builds its own Messages API request (images, its own metering, its own errors) reads the answer, streamed or not, with `readAnthropicMessage(response, { onText })` from `@tropicalhub/kit-ai/anthropic`; text that arrives without its block announced still counts, and a listener that throws never breaks the read.
+
+`createTextFeed` takes `now` and `timers` so a test can move time by hand, and `feed.latest()` is the text last pushed, written or not: read it when a call drops to keep what was shown. A text that changed is written at the interval even while a refresh of an unchanged one is waiting.
 
 ### 💰 The cost ledger
 
@@ -304,13 +322,15 @@ await answer(
 <details>
 <summary>📖 Entry points</summary>
 
-| Import                          | Contents                                                                                                                                                 |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@tropicalhub/kit-ai`           | `defineAssistant`, `answer`, `provisionAssistants`, gateway, fake, pricing, memory ledger, `runToolLoop`, screen and prompt guards, re-exported tool API |
-| `@tropicalhub/kit-ai/anthropic` | `createAnthropicProvider` (Claude Messages API), `readAnthropicMessage`, `AnthropicStreamError`                                                          |
-| `@tropicalhub/kit-ai/streaming` | `streamedField`, `createTextFeed`, `readPartialAnswer`, `readGatewayStream`, `readServerSentEvents`                                                      |
-| `@tropicalhub/kit-ai/postgres`  | `createPostgresLedger`, `fromBunSql`                                                                                                                     |
-| `@tropicalhub/kit-ai/testing`   | `runAbuseSuite`, `DEFAULT_ATTACKS`                                                                                                                       |
+| Import                                    | Contents                                                                                                                                                 |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@tropicalhub/kit-ai`                     | `defineAssistant`, `answer`, `provisionAssistants`, gateway, fake, pricing, memory ledger, `runToolLoop`, screen and prompt guards, re-exported tool API |
+| `@tropicalhub/kit-ai/anthropic`           | `createAnthropicProvider` (Claude Messages API), `readAnthropicMessage`, `AnthropicStreamError`                                                          |
+| `@tropicalhub/kit-ai/claude-subscription` | `createClaudeSubscriptionProvider` (the `claude` binary, in isolation), `ClaudeSubscriptionError`                                                        |
+| `@tropicalhub/kit-ai/claude-fake`         | `createFakeClaude`, `openingLine`, `successLine`, `failureLines`                                                                                         |
+| `@tropicalhub/kit-ai/streaming`           | `streamedField`, `createTextFeed`, `readPartialAnswer`, `readGatewayStream`, `readServerSentEvents`                                                      |
+| `@tropicalhub/kit-ai/postgres`            | `createPostgresLedger`, `fromBunSql`                                                                                                                     |
+| `@tropicalhub/kit-ai/testing`             | `runAbuseSuite`, `DEFAULT_ATTACKS`                                                                                                                       |
 
 </details>
 

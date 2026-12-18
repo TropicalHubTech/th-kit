@@ -1,11 +1,5 @@
 # @tropicalhub/kit-ai
 
-## 0.4.0
-
-### Minor Changes
-
-- Streaming. `CallOptions.onText` gets all the text of the current attempt as it is written. The fake streams when it is passed; so does the new `createAnthropicProvider` (the Claude Messages API with structured output, from `@tropicalhub/kit-ai/anthropic`, with `readAnthropicMessage`); the gateway does once given `readStream: readGatewayStream`. `runToolLoop({ onText })` takes back what a superseded or failed step showed. An assistant declares `output.stream: streamedField("reply")` and `answer` shows only that field through `AnswerDeps.onText`, with the leak and link checks applied while it grows. `streamedField`, `readGatewayStream`, `readPartialAnswer`, `createTextFeed` and `readServerSentEvents` come from `@tropicalhub/kit-ai/streaming`; the fake gained `chunkCharacters`, `chunkDelayMs` and `failMidStream`. Calls without `onText` behave as before. A custom `AiProvider` needs no change: one that ignores `onText` simply does not stream.
-
 ## 0.3.0
 
 ### Minor Changes

@@ -1,79 +1,109 @@
 // Carrying a text that changes many times a second to somewhere slower (a database row, a socket): at most one write at a
-// time and one per interval, always of the newest text.
+// time and one per interval, always of the newest text; one that does not change is said again now and then so that whoever
+// reads it can tell its writer is alive.
 
 export interface TextFeedOptions {
+  /** Keeps the text; nothing is called again until the last call is over. */
   write(text: string): Promise<unknown> | unknown;
   /** Least time between the start of two writes. Default 150 ms. */
-  intervalMs?: number;
-  /** Writes the text again after this long without a change, so a reader can tell a live writer from a dead one. */
-  refreshMs?: number;
+  intervalMs?: number | undefined;
+  /** Writes the text again after this long without a change, so its age says how long ago it was last confirmed. */
+  refreshMs?: number | undefined;
   /** A write that fails is not repeated; the next text is written as usual. */
-  onError?: (error: unknown) => void;
+  onError?: ((error: unknown) => void) | undefined;
+  /** The clock; the system's unless a test brings its own. */
+  now?: (() => number) | undefined;
+  /** Where the waiting is done; the system's timers unless a test brings its own. */
+  timers?: { set(run: () => void, ms: number): unknown; clear(handle: unknown): void } | undefined;
 }
 
 export interface TextFeed {
   /** The text as it is now; an empty string takes it back. */
   push(text: string): void;
-  /** Stops writing: what was not written yet is dropped, and the write under way is waited for. */
+  /** The text last pushed, whether or not it reached its store yet. */
+  latest(): string;
+  /** Stops for good: waits for the write in flight and writes nothing after it. */
   close(): Promise<void>;
 }
 
 export function createTextFeed(options: TextFeedOptions): TextFeed {
   const intervalMs = options.intervalMs ?? 150;
-  let latest = "";
-  let written = "";
-  let lastStart = 0;
-  let writing: Promise<void> | null = null;
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  let refresh: ReturnType<typeof setTimeout> | null = null;
+  const refreshMs = options.refreshMs ?? 0;
+  const now = options.now ?? Date.now;
+  const timers = options.timers ?? {
+    set: (run: () => void, ms: number) => setTimeout(run, ms),
+    clear: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  };
+  let wanted = "";
+  let kept = "";
+  let keptAt = -Infinity;
   let isClosed = false;
+  let flight: Promise<unknown> | null = null;
+  let timer: unknown = null;
+  let isTimerSet = false;
 
-  const clear = () => {
-    if (timer) clearTimeout(timer);
-    if (refresh) clearTimeout(refresh);
+  const isDue = () =>
+    wanted !== kept
+      ? now() - keptAt >= intervalMs
+      : refreshMs > 0 && wanted !== "" && now() - keptAt >= refreshMs;
+
+  /** The write as a promise, whether it is a plain function or an async one, and whether it throws or rejects. */
+  function written(text: string): Promise<unknown> {
+    try {
+      return Promise.resolve(options.write(text));
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  }
+
+  function flush(): void {
     timer = null;
-    refresh = null;
-  };
+    isTimerSet = false;
+    if (isClosed || flight) return;
+    if (!isDue()) return arm();
+    const text = wanted;
+    keptAt = now();
+    kept = text;
+    flight = written(text)
+      .catch((error: unknown) => options.onError?.(error))
+      .finally(() => {
+        flight = null;
+        arm();
+      });
+  }
 
-  const write = () => {
-    clear();
-    const text = latest;
-    lastStart = Date.now();
-    writing = (async () => {
-      try {
-        await options.write(text);
-      } catch (error) {
-        options.onError?.(error);
-      }
-    })().then(() => {
-      written = text;
-      writing = null;
-      schedule();
-    });
-  };
-
-  const schedule = () => {
-    if (isClosed || writing || timer) return;
-    if (latest !== written) {
-      const wait = lastStart + intervalMs - Date.now();
-      if (wait <= 0) write();
-      else timer = setTimeout(write, wait);
-    } else if (options.refreshMs && latest !== "" && !refresh)
-      refresh = setTimeout(write, options.refreshMs);
-  };
+  /** The next write is made when it is due, if the text asks for one. */
+  function arm(): void {
+    if (isClosed || flight) return;
+    // A text that changed is not made to wait for the slower refresh that was set for one that did not.
+    if (isTimerSet) timers.clear(timer);
+    isTimerSet = false;
+    const wait =
+      wanted !== kept
+        ? intervalMs - (now() - keptAt)
+        : refreshMs > 0 && wanted !== ""
+          ? refreshMs - (now() - keptAt)
+          : null;
+    if (wait === null) return;
+    if (wait <= 0) flush();
+    else {
+      timer = timers.set(flush, wait);
+      isTimerSet = true;
+    }
+  }
 
   return {
     push(text) {
-      if (isClosed || text === latest) return;
-      latest = text;
-      if (refresh) clearTimeout(refresh);
-      refresh = null;
-      schedule();
+      if (isClosed) return;
+      wanted = text;
+      arm();
     },
+    latest: () => wanted,
     async close() {
       isClosed = true;
-      clear();
-      await writing;
+      if (isTimerSet) timers.clear(timer);
+      isTimerSet = false;
+      await flight;
     },
   };
 }

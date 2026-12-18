@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { AnthropicStreamError, createAnthropicProvider } from "./anthropic.ts";
+import {
+  AnthropicStreamError,
+  createAnthropicProvider,
+  readAnthropicMessage,
+} from "./anthropic.ts";
 import { readServerSentEvents, type ServerEvent } from "./sse.ts";
 import { AiProviderError, type CompletionRequest } from "./types.ts";
 
@@ -203,5 +207,38 @@ describe("Anthropic provider", () => {
     const result = await provider.complete(request, { onText: (text) => seen.push(text) });
     expect(seen.at(-1)).toBe("");
     expect(result).toMatchObject({ content: "", outputTokens: 9 });
+  });
+});
+
+describe("reading a Messages API response for a project that builds its own request", () => {
+  const delta = (text: string) => ({
+    type: "content_block_delta",
+    delta: { type: "text_delta", text },
+  });
+
+  test("text that arrives with no block announced is still the answer, and the listener hears it grow", async () => {
+    const heard: string[] = [];
+    const message = await readAnthropicMessage(
+      streamed(sse([start, delta("Hel"), delta("lo"), ...end()])),
+      { onText: (text) => heard.push(text) },
+    );
+    expect(heard).toEqual(["Hel", "Hello"]);
+    expect(message.content).toEqual([{ type: "text", text: "Hello" }]);
+    expect(message.usage).toMatchObject({ input_tokens: 10, output_tokens: 9 });
+  });
+
+  test("a listener that throws does not break the read, and the whole text still comes back", async () => {
+    let calls = 0;
+    const message = await readAnthropicMessage(
+      streamed(sse([start, delta("Hel"), delta("lo"), ...end()])),
+      {
+        onText: () => {
+          calls += 1;
+          throw new Error("the listener broke");
+        },
+      },
+    );
+    expect(calls).toBe(2);
+    expect(message.content).toEqual([{ type: "text", text: "Hello" }]);
   });
 });

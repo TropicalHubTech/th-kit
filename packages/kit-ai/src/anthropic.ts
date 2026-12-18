@@ -71,6 +71,14 @@ async function readStream(
   /** The JSON of each tool input, which arrives in pieces. */
   const inputs: string[] = [];
   let text = "";
+  // Whoever listens never breaks the call that is read: what is written reaches the result all the same.
+  const tell = (shown: string) => {
+    try {
+      onText?.(shown);
+    } catch {
+      // Nothing to do.
+    }
+  };
   for await (const { data } of readServerSentEvents(response.body)) {
     let event: Record<string, unknown>;
     try {
@@ -86,13 +94,15 @@ async function readStream(
     } else if (event.type === "content_block_start") {
       blocks[index] = { ...(record(event.content_block) as AnthropicBlock) };
     } else if (event.type === "content_block_delta") {
-      const block = blocks[index];
       const delta = record(event.delta);
+      // Text that arrives with no block announced (a proxy or a test double left it out) is still the answer.
+      if (!blocks[index] && delta.type === "text_delta") blocks[index] = { type: "text" };
+      const block = blocks[index];
       if (!block) continue;
       if (delta.type === "text_delta" && typeof delta.text === "string") {
         block.text = (block.text ?? "") + delta.text;
         text += delta.text;
-        if (delta.text !== "") onText?.(text);
+        if (delta.text !== "") tell(text);
       } else if (delta.type === "input_json_delta" && typeof delta.partial_json === "string")
         inputs[index] = (inputs[index] ?? "") + delta.partial_json;
       else if (delta.type === "thinking_delta" && typeof delta.thinking === "string")
