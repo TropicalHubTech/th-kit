@@ -13,7 +13,7 @@ Tropical Hub kit in plain Bun: declarative building blocks (queue, realtime, AI 
 
 ---
 
-# @tropicalhub/kit-ai 0.3.0
+# @tropicalhub/kit-ai 0.4.0
 
 # @tropicalhub/kit-ai
 
@@ -254,7 +254,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 
 ---
 
-# @tropicalhub/kit-auth 0.1.1
+# @tropicalhub/kit-auth 0.2.0
 
 # @tropicalhub/kit-auth
 
@@ -578,7 +578,7 @@ The fakes never go to a deployed environment: `defineAuth` takes the fake hasher
 
 ---
 
-# @tropicalhub/kit-eval 0.0.0
+# @tropicalhub/kit-eval 0.1.0
 
 # @tropicalhub/kit-eval
 
@@ -724,7 +724,7 @@ Its cases (or `casesFromTranscripts` for the stage), its grader, its surfaces an
 
 ---
 
-# @tropicalhub/kit-hubspot 0.1.0
+# @tropicalhub/kit-hubspot 0.2.0
 
 # @tropicalhub/kit-hubspot
 
@@ -1625,7 +1625,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-tools/` (`SKILL.md`
 
 ---
 
-# @tropicalhub/kit-workflow 0.2.0
+# @tropicalhub/kit-workflow 0.3.0
 
 # @tropicalhub/kit-workflow
 

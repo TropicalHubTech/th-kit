@@ -1,5 +1,26 @@
 # @tropicalhub/kit-workflow
 
+## 0.3.0
+
+### Minor Changes
+
+- 38872f2: An agent stage's `skip` may declare `whenEnriched` instead of `when`: the same jump, asked after `enrich` and reading what it returned, for a condition on a value only `enrich` knows. Declare one of the two. A `whenEnriched` that throws or answers no boolean sends the run to a person without another model call. The action `enrich` reported stays in the log as a late `action_executed`, the intervention names it (cause `not_retryable`), and `resume` runs `enrich` again, so that effect must replace what the earlier run left. Replay follows the recorded jump and asks neither. Type change: `skip.when` is now optional, so code that calls `stage.skip.when` itself has to narrow it.
+
+  Fixed: a gate with `requireRecommendation` that sent the run back through `onNotRecommended` ignored `maxReworkRounds` and could loop, paying a model call each round. It now goes to `needs_intervention` (cause `rework_limit`) past the limit. A gate with no declared limit does the same once it has already sent the run back `maxStageAttempts` times; a person's decisions count in that number and are never limited by it.
+
+  Some error messages are shorter; their `code`s are unchanged.
+
+- 39478b2: An agent stage's `skip` may also land on a gate stage, when the gate reviews nothing the jump passes over (a gate without `reviews` included). No approval comes with the jump: the gate treats it as any arrival, so it waits for its own decision, or takes `onNotRecommended` when `requireRecommendation` finds no recommendation. Upgrade every process that reads the log before declaring such a jump: 0.2.0 refuses a log whose jump landed on a gate, so there is no rolling back to it once one is written.
+- e597445: A run can keep a transcript for evals. `createWorkflowEngine({ transcript: { store, scope, context?, redact?, onError? } })` records the context locked at `start`, every model call (the request as sent, the answer, tokens, cost) and every tool run (input, outcome, output) of the agent stages, in a `TranscriptStore` of its own (`createMemoryTranscriptStore`, `createPostgresTranscriptStore` with `migrateWorkflowTranscript`; append-only at the database). `readTranscript` joins it with the event log (input, stage outputs, gate decisions, cost, how the run ended) into one frozen `Transcript`; `labelTranscript` adds a later fact as a new record. A run belongs to the scope of its first write for good, secrets are masked before anything is stored (`createRedactor`), and a write that fails never fails the run. `runTranscriptStoreConformance` checks a store of your own. kit-ai: `runToolLoop` takes `onExchange` (what each model call was asked and answered, or how it failed) and `onToolRun` (each tool the model asked for, with the input it gave).
+
+### Patch Changes
+
+- Updated dependencies [ec8aa13]
+- Updated dependencies [00ef9b5]
+- Updated dependencies [96d44ad]
+- Updated dependencies [e597445]
+  - @tropicalhub/kit-ai@0.4.0
+
 ## 0.2.0
 
 ### Minor Changes
