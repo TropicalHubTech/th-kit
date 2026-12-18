@@ -71,6 +71,11 @@ export interface AccessReader {
 }
 
 export interface AccessWriter extends AccessReader {
+  /**
+   * Whether the history says that a role with this id existed and was deleted. Optional only for stores written before it: without it
+   * a deleted id can be used again, and the conformance suite fails.
+   */
+  wasRoleDeleted?(id: string): Promise<boolean>;
   putRole(role: RoleRecord): Promise<void>;
   deleteRole(id: string): Promise<void>;
   addAssignment(assignment: Assignment): Promise<void>;
@@ -108,6 +113,8 @@ export function createMemoryAccessStore(): AccessStore {
     (filter.scope === undefined || isSameScope(one.scope, filter.scope));
 
   const writer: AccessWriter = {
+    wasRoleDeleted: async (id) =>
+      entries.some(({ action, roleId }) => action === "role.deleted" && roleId === id),
     role: async (id) => structuredClone(roles.get(id) ?? null),
     roles: async () => structuredClone([...roles.values()]),
     subject: async (id) => structuredClone(subjects.get(id) ?? null),

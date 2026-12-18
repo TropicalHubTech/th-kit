@@ -99,7 +99,12 @@ interface ChannelState {
   lastId: string | null;
   recentIds: Set<string>;
   isLive: boolean;
+  /** Asked for on the socket that is open now, answered or not: leaving has to be said. */
+  isRequested: boolean;
   isForbidden: boolean;
+  /** Times in a row the server could not open it now, and the wait before asking again. */
+  refusals: number;
+  cancelRetry: (() => void) | null;
 }
 
 const RECENT_IDS = 128;
@@ -187,11 +192,36 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
 
   function subscribeOnServer(channel: string, state: ChannelState) {
     if (state.isForbidden) return;
+    state.isRequested = true;
     send(
       state.lastId === null
         ? { type: "subscribe", channel }
         : { type: "subscribe", channel, after: state.lastId },
     );
+  }
+
+  /** Half of the delay is fixed and half is random, so that many clients do not come back together. */
+  const backoffMs = (attempts: number): number => {
+    const exponent = Math.max(0, Math.min(attempts - 1, 10));
+    const ceiling = Math.min(maxDelayMs, baseDelayMs * 2 ** exponent);
+    return Math.round(ceiling / 2 + random() * (ceiling / 2));
+  };
+
+  function stopRetry(state: ChannelState) {
+    state.cancelRetry?.();
+    state.cancelRetry = null;
+  }
+
+  /** The server could not open the channel now (its database blinked, no place left): the socket is fine, so only this is asked again. */
+  function retryLater(channel: string, state: ChannelState) {
+    state.isLive = false;
+    state.isRequested = false;
+    state.refusals += 1;
+    stopRetry(state);
+    state.cancelRetry = schedule(() => {
+      state.cancelRetry = null;
+      if (isOpen && channels.get(channel) === state) subscribeOnServer(channel, state);
+    }, backoffMs(state.refusals));
   }
 
   function connect() {
@@ -237,6 +267,7 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
         const state = channels.get(message.channel);
         if (!state) return;
         state.isLive = true;
+        state.refusals = 0;
         if (state.lastId === null || message.resync) state.lastId = message.cursor;
         if (message.resync)
           for (const subscriber of Array.from(state.subscribers)) subscriber.onResync?.();
@@ -259,10 +290,18 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
         return;
       }
       case "error": {
-        if (message.channel === undefined || message.code !== ErrorCode.Forbidden) return;
+        if (message.channel === undefined) return;
         const state = channels.get(message.channel);
         if (!state) return;
+        if (
+          message.code === ErrorCode.Unavailable ||
+          message.code === ErrorCode.TooManySubscriptions
+        )
+          return retryLater(message.channel, state);
+        if (message.code !== ErrorCode.Forbidden) return;
         state.isForbidden = true;
+        state.isLive = false;
+        state.isRequested = false;
         for (const subscriber of Array.from(state.subscribers)) {
           pollers.get(subscriber)?.();
           pollers.delete(subscriber);
@@ -281,16 +320,21 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
     isOpen = false;
     cancelWatchdog?.();
     cancelWatchdog = null;
-    for (const state of channels.values()) state.isLive = false;
+    for (const state of channels.values()) {
+      state.isLive = false;
+      state.isRequested = false;
+      state.refusals = 0;
+      stopRetry(state);
+      // What was refused may be allowed now.
+      if (code === CloseCode.AccessChanged) state.isForbidden = false;
+    }
     if (isClosed) return;
-    // An ended session is not a failure: the next attempt simply arrives anonymous.
-    if (code !== CloseCode.SessionEnded) failures += 1;
+    // Asked by the server to come in again, as somebody else or with other permissions: not a failure, and nothing to wait for.
+    const isInvited = code === CloseCode.SessionEnded || code === CloseCode.AccessChanged;
+    if (!isInvited) failures += 1;
     if (failures >= failuresBeforePolling) beginPolling();
     else if (current !== "polling") setStatus("connecting");
-    const exponent = Math.max(0, Math.min(failures - 1, 10));
-    const ceiling = Math.min(maxDelayMs, baseDelayMs * 2 ** exponent);
-    const wait =
-      code === CloseCode.SessionEnded ? 0 : Math.round(ceiling / 2 + random() * (ceiling / 2));
+    const wait = isInvited ? 0 : backoffMs(failures);
     cancelReconnect?.();
     cancelReconnect = schedule(() => {
       cancelReconnect = null;
@@ -308,7 +352,10 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
           lastId: null,
           recentIds: new Set(),
           isLive: false,
+          isRequested: false,
           isForbidden: false,
+          refusals: 0,
+          cancelRetry: null,
         };
         channels.set(channel, state);
       }
@@ -326,7 +373,8 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
         pollers.delete(subscriber);
         if (existing.subscribers.size > 0) return;
         channels.delete(channel);
-        if (existing.isLive) send({ type: "unsubscribe", channel });
+        stopRetry(existing);
+        if (existing.isRequested) send({ type: "unsubscribe", channel });
         if (channels.size === 0) {
           cancelReconnect?.();
           cancelReconnect = null;
@@ -357,6 +405,7 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
       cancelReconnect?.();
       cancelWatchdog?.();
       stopPolling();
+      for (const state of channels.values()) stopRetry(state);
       const closing = socket;
       socket = null;
       isOpen = false;

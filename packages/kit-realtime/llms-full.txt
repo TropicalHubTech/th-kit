@@ -29,6 +29,14 @@ The format (`@tropicalhub/kit-realtime/protocol`) is shared with the client: it 
 
 `token` (the secret in the name is the credential and the thing must exist), `same_user`, `owner` (with an optional `open` for things with no owner), `owner_or_admin`, `admin`, `public`. Forbidden, nonexistent and malformed all answer the same (`forbidden`), so nobody can probe ids. Access revoked on a resubscription drops the previous subscription.
 
+**When access changes** (a role taken, a person removed from a project, somebody disabled), say so in the transaction of the change:
+
+```ts
+await appendEvent(tx, accessChanged([personId]));
+```
+
+Every hub closes the connections of those people with `CloseCode.AccessChanged`, and kit-realtime-client comes back at once: the session and the administrator flag are read again, each channel is authorized again, and the ones they keep resume with nothing missed. What they lost answers `forbidden` (`onForbidden`); what was refused before is asked for again, so access gained shows without a reload. Without this event a subscription goes on until the socket closes.
+
 ## Starting the hub
 
 ```ts
@@ -59,6 +67,10 @@ In the same transaction as the change: `appendEvent(tx, { channel, event, payloa
 
 The event is serialized once and delivered through Bun's native pub/sub: the JavaScript cost does not grow with the number of sockets. No query per socket; sessions are checked in batches (`checkSessions` receives all the ids at once, always as text; `Principal.sessionId` accepts a number). Use that same batch to update the "last seen" of the listed sessions (a single `UPDATE ... WHERE id = ANY($1)`): a socket open for hours makes no HTTP request, so the session would look idle. A key format of `identifier` suits a public reference such as an order number (`ABC-1234`). A slow client is closed by the backpressure limit and resumes from its last id.
 
+## Limits
+
+`limits` of `createRealtimeHub`. The two to look at: `maxConnectionsPerIp` (20) counts everybody behind one address, so raise it for an office, several tabs each; `maxSubscriptionsPerConnection` (16) is how many channels one page may hear, and the burst of frames grows with it unless you set `messageBurst`. A channel refused for lack of place, or because the database blinked, is asked for again by the client.
+
 ## Resume
 
 The client sends `after`; the server resends what is missing, or says `resync` when the history cannot be trusted (first subscription, trimmed rows, too many rows). Events that arrive while the replay is being read sit in a ring per channel and go out in the same synchronous step in which the socket joins the topic: no gap and no reordering.
@@ -77,6 +89,7 @@ The package ships the `tropicalhub-kit-realtime` agent skill in `skills/` (insta
 
 ### `@tropicalhub/kit-realtime`
 
+- `const accessChanged`: The event that says what these people may hear has changed.
 - `type Authorization`
 - `interface ChannelDeclaration<Format extends ChannelFormat<any>`
 - `interface ChannelFormat<Events extends EventMap`: The shape of one kind of channel, declared once and shared by the server (parse and authorise) and the screens (build the name, type the payloads).
@@ -104,7 +117,7 @@ The package ships the `tropicalhub-kit-realtime` agent skill in `skills/` (insta
 - `interface KeyShape`
 - `type KeyShapeName`
 - `const MAX_CLIENT_MESSAGE_BYTES`: Client frames are tiny (a channel name and an id); anything bigger is refused.
-- `const MAX_SUBSCRIPTIONS_PER_CONNECTION`
+- `const MAX_SUBSCRIPTIONS_PER_CONNECTION`: The default of `HubLimits.maxSubscriptionsPerConnection`.
 - `interface MemoryOutbox extends Outbox`
 - `interface NewEvent`
 - `interface Outbox`
@@ -136,7 +149,7 @@ The package ships the `tropicalhub-kit-realtime` agent skill in `skills/` (insta
 - `interface KeyShape`
 - `type KeyShapeName`
 - `const MAX_CLIENT_MESSAGE_BYTES`: Client frames are tiny (a channel name and an id); anything bigger is refused.
-- `const MAX_SUBSCRIPTIONS_PER_CONNECTION`
+- `const MAX_SUBSCRIPTIONS_PER_CONNECTION`: The default of `HubLimits.maxSubscriptionsPerConnection`.
 - `function parseClientMessage(text: string): ClientMessage | null`: Server side: a frame from a client, or null when it is not one.
 - `function parseServerMessage(text: string): ServerMessage | null`: Client side: a frame from the server, or null when it is not one (the client ignores it: forward compatible).
 - `type PayloadOf<Format extends ChannelFormat<any>, Name extends string>`: The payload type of one event of a channel format.

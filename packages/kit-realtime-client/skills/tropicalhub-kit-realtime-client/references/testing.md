@@ -22,7 +22,7 @@ The REAL client over `FakeSocket` and a manual clock. Returns `{ client, sockets
 - `last().open()` fires `onopen` and sends `hello` (`heartbeatSeconds` 20, `authenticated` false).
 - `last().receive(message)` plays a server frame (`subscribed`, `event`, `error`, `heartbeat`).
 - `last().sent` lists what the client sent (`subscribe`, `unsubscribe`, `ping`); `closedWith` has the close code.
-- `last().drop(code = 1006)` simulates a lost connection; `drop(4401)` is an ended session (reconnects at once, not counted as a failure).
+- `last().drop(code = 1006)` simulates a lost connection; `drop(4401)` is an ended session (reconnects at once, not counted as a failure); `drop(4403)` is access that changed (the same, and refused channels are asked for again).
 - `advance(ms)` moves the clock and runs due timers in order.
 
 Gotcha: a new socket that never receives `open()` is closed by the connect watchdog after `connectTimeoutMs` (8 s) and replaced. Advance only by the backoff you expect (for example `1_000`), then call `open()`. Advancing far past it creates extra sockets and `last()` points at the wrong one.

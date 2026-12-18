@@ -41,3 +41,4 @@ CREATE TABLE IF NOT EXISTS kit_access_log (
   added text[] NOT NULL DEFAULT '{}',
   removed text[] NOT NULL DEFAULT '{}'
 );
+CREATE INDEX IF NOT EXISTS kit_access_log_deleted_roles_idx ON kit_access_log (role_id) WHERE action = 'role.deleted';

@@ -24,6 +24,8 @@ const stop = subscribeTo(client, orderFormat, token, {
 - `onForbidden`: events will never come; periodic polling stops.
 - States: `idle | connecting | open | polling` (`client.onStatus`).
 - An ended session (4401) reconnects immediately as anonymous, without counting as a failure.
+- Access that changed (4403) reconnects immediately too, and asks again for the channels that had been refused: `onForbidden` may run again, and a channel refused before may go live.
+- A channel the server could not open now (`unavailable`, `too_many_subscriptions`) is asked for again by itself, with backoff.
 
 ## Fakes (for screen tests and Storybook)
 

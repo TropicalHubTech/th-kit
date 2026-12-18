@@ -7,6 +7,7 @@ export type AccessErrorCode =
   /** The actor may not manage this, or would give or take something they do not hold. */
   | "forbidden"
   | "unknown_role"
+  /** The id belongs to a role, or belonged to one that was deleted. */
   | "role_exists"
   | "invalid_role_name"
   | "role_name_taken"

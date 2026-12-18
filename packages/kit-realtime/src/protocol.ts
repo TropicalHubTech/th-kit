@@ -10,6 +10,7 @@ export const DEFAULT_REALTIME_PATH = "/realtime";
 export const MAX_CLIENT_MESSAGE_BYTES = 1024;
 /** The server sends `heartbeat` this often; a client that hears nothing for twice as long treats the socket as dead. */
 export const HEARTBEAT_SECONDS = 20;
+/** The default of `HubLimits.maxSubscriptionsPerConnection`. */
 export const MAX_SUBSCRIPTIONS_PER_CONNECTION = 16;
 
 /** WebSocket close codes the server uses on purpose. */
@@ -19,6 +20,8 @@ export const CloseCode = {
   TryAgainLater: 1013,
   /** The session behind the connection ended (sign-out, expiry): reconnect and the visitor is anonymous again. */
   SessionEnded: 4401,
+  /** What the person may hear changed: reconnect at once, and every channel is authorised again. */
+  AccessChanged: 4403,
 } as const;
 
 export const ErrorCode = {
@@ -118,7 +121,7 @@ export interface ChannelFormat<Events extends EventMap = EventMap> {
   readonly prefix: string;
   readonly suffix: string;
   readonly events: readonly (keyof Events & string)[];
-  /** The channel name for a key (the only way a screen should write one). */
+  /** The channel name for a key, normalised (the only way a screen or a writer of events should write one). */
   name(key: string | number): string;
   /** The key inside a channel name of this kind; null when the name is not of this kind or the key is malformed. */
   parse(channel: string): string | null;
@@ -149,7 +152,7 @@ export function defineChannelFormat<Events extends EventMap>(
     prefix,
     suffix,
     events: spec.events,
-    name: (key) => `${prefix}${key}${suffix}`,
+    name: (key) => `${prefix}${shape.normalize?.(String(key)) ?? key}${suffix}`,
     parse(channel) {
       if (channel.length > 200 || !channel.startsWith(prefix) || !channel.endsWith(suffix))
         return null;

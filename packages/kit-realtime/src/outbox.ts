@@ -18,6 +18,20 @@ export interface NewEvent {
   payload?: unknown;
 }
 
+/** Cannot be a declared channel: a prefix has no whitespace. The hub acts on it and never sends it to anyone. */
+export const ACCESS_CHANGED_CHANNEL = " access-changed";
+
+/**
+ * The event that says what these people may hear has changed. Write it in the transaction of the change, like any other event
+ * (`appendEvent(tx, accessChanged([personId]))`): every hub then closes their connections, and they come back at once, authenticated
+ * and authorised again on each channel, with nothing missed on the ones they keep.
+ */
+export const accessChanged = (userIds: readonly (string | number)[]): NewEvent => ({
+  channel: ACCESS_CHANGED_CHANNEL,
+  event: "access.changed",
+  payload: { userIds: userIds.map(String) },
+});
+
 export interface Outbox {
   /** Writes an event (autocommit). In Postgres, services write inside their own transaction with `appendEvent` instead. */
   append(event: NewEvent): Promise<OutboxRow>;

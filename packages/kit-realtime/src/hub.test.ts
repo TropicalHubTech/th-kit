@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createChannelRegistry, defineChannel } from "./channels.ts";
 import { createRealtimeHub, type ConnectionData, type HubOptions } from "./hub.ts";
-import { createMemoryOutbox } from "./outbox.ts";
+import { accessChanged, createMemoryOutbox } from "./outbox.ts";
 import { defineChannelFormat, type ServerMessage } from "./protocol.ts";
 import { runChannelAuthorizationMatrix, runOutboxConformance } from "./testing.ts";
 
@@ -326,6 +326,30 @@ describe("limits and safety", () => {
     });
     expect(response.status).toBe(429);
   });
+  test("handshakes that arrive together do not slip past the cap while each one is being authenticated", async () => {
+    const { open } = await rig({
+      limits: { maxConnectionsPerIp: 2 },
+      authenticate: async () => {
+        await Bun.sleep(30);
+        return null;
+      },
+    });
+    const results = await Promise.allSettled(Array.from({ length: 6 }, () => open()));
+    expect(results.filter(({ status }) => status === "fulfilled")).toHaveLength(2);
+  });
+  test("a handshake that is refused gives its place back", async () => {
+    let isDown = true;
+    const { open } = await rig({
+      limits: { maxConnectionsPerIp: 1 },
+      authenticate: () => {
+        if (isDown) throw new Error("database down");
+        return null;
+      },
+    });
+    await expect(open()).rejects.toThrow("socket error");
+    isDown = false;
+    await open();
+  });
   test("invalid frames get an error; a flood is closed with policy violation", async () => {
     const { open } = await rig({ limits: { messageBurst: 3, messagesPerSecond: 0 } });
     const client = await open();
@@ -348,6 +372,17 @@ describe("limits and safety", () => {
     );
     await Bun.sleep(100);
     expect(client.messages.filter((message) => message.type === "subscribed")).toHaveLength(16);
+  });
+  test("the cap can be raised, and a screen that resumes that many channels is not taken for a flood", async () => {
+    const { open } = await rig({ limits: { maxSubscriptionsPerConnection: 60 } });
+    const client = await open({ "x-user": "admin" });
+    for (let index = 1; index <= 61; index++)
+      client.send({ type: "subscribe", channel: `probe:${index}` });
+    await client.next(
+      (message) => message.type === "error" && message.code === "too_many_subscriptions",
+    );
+    await client.next((message) => message.type === "subscribed" && message.channel === "probe:60");
+    expect(client.ws.readyState).toBe(WebSocket.OPEN);
   });
   test("sessions are checked in ONE batched call and a dead session is closed with 4401", async () => {
     const calls: string[][] = [];
@@ -382,6 +417,107 @@ describe("limits and safety", () => {
     await outbox.append({ channel, event: "order.paid" });
     await Bun.sleep(100);
     expect(client.messages.some((message) => message.type === "event")).toBe(false);
+  });
+  test("leaving and asking again: the first answer, late and failed, does not undo the second", async () => {
+    let calls = 0;
+    const slow = createChannelRegistry([
+      defineChannel(orderFormat, {
+        by: "token",
+        exists: async () => {
+          calls += 1;
+          if (calls > 1) return true;
+          await Bun.sleep(60);
+          throw new Error("database down");
+        },
+      }),
+    ]);
+    const { open, outbox } = await rig({ channels: slow });
+    const channel = `order:${TOKEN}`;
+    const client = await open();
+    client.send({ type: "subscribe", channel });
+    client.send({ type: "unsubscribe", channel });
+    client.send({ type: "subscribe", channel });
+    await client.next((message) => message.type === "subscribed");
+    await Bun.sleep(100);
+    await outbox.append({ channel, event: "order.paid" });
+    await client.next((message) => message.type === "event");
+    expect(client.messages.some((message) => message.type === "error")).toBe(false);
+  });
+  test("a name that nobody writes to is refused, instead of being a subscription that never hears", async () => {
+    const taskFormat = defineChannelFormat<{ x: unknown }>({
+      kind: "task",
+      prefix: "task:",
+      key: "uuid",
+      events: ["x"],
+    });
+    const { open } = await rig({
+      channels: createChannelRegistry([defineChannel(taskFormat, { by: "public" })]),
+    });
+    const client = await open();
+    const name = taskFormat.name("0b5c1a52-7a0e-4a53-9d59-0f1f6f3f9a10");
+    client.send({ type: "subscribe", channel: name.replace("0b5c", "0B5C") });
+    await client.next((message) => message.type === "error" && message.code === "forbidden");
+    client.send({ type: "subscribe", channel: name });
+    await client.next((message) => message.type === "subscribed");
+  });
+  test("a person whose access changed is sent to come in again, and what they lost is refused", async () => {
+    const admins = new Set(["7", "8"]);
+    const { open, outbox } = await rig({
+      authenticate: (request) => {
+        const userId = request.headers.get("x-user");
+        return userId ? { userId, isAdmin: admins.has(userId) } : null;
+      },
+    });
+    const probe = { type: "subscribe", channel: "probe:3" };
+    const isLive = (message: ServerMessage) => message.type === "subscribed";
+    const seven = await open({ "x-user": "7" });
+    const eight = await open({ "x-user": "8" });
+    for (const client of [seven, eight]) {
+      client.send(probe);
+      await client.next(isLive);
+    }
+    admins.delete("7");
+    await outbox.append(accessChanged(["7"]));
+    await outbox.append({ channel: "probe:3", event: "probe.done" });
+
+    expect(await seven.closed).toBe(4403);
+    await eight.next((message) => message.type === "event");
+    expect(seven.messages.some((message) => message.type === "event")).toBe(false);
+    // Nobody else hears about it.
+    expect(JSON.stringify(eight.messages)).not.toContain("access");
+
+    const back = await open({ "x-user": "7" });
+    back.send(probe);
+    expect(await back.next((message) => message.type === "error")).toMatchObject({
+      code: "forbidden",
+    });
+  });
+  test("an access change that lands during the handshake, or before any subscription, is not missed", async () => {
+    const admins = new Set(["7"]);
+    let letIn = () => {};
+    const gate = new Promise<void>((resolve) => (letIn = resolve));
+    const { open, outbox, hub } = await rig({
+      sweepMs: 60_000,
+      authenticate: async (request) => {
+        const userId = request.headers.get("x-user") ?? "";
+        const isAdmin = admins.has(userId);
+        if (userId === "7") await gate;
+        return { userId, isAdmin };
+      },
+    });
+    // Nobody else is connected: the handshake alone keeps the hub reading.
+    const late = open({ "x-user": "7" });
+    await Bun.sleep(20);
+    admins.delete("7");
+    await outbox.append(accessChanged(["7"]));
+    await Bun.sleep(20);
+    await hub.idle();
+    letIn();
+    expect(await (await late).closed).toBe(4403);
+
+    const idle = await open({ "x-user": "8" });
+    await outbox.append(accessChanged([8]));
+    expect(await idle.closed).toBe(4403);
   });
 });
 
@@ -435,5 +571,15 @@ describe("declarations", () => {
     expect(orderFormat.parse("order:short")).toBeNull();
     expect(cartFormat.parse("cart:user:0")).toBeNull();
     expect(cartFormat.name(7)).toBe("cart:user:7");
+  });
+  test("a key has one name however it is written, so who writes and who listens meet on one channel", () => {
+    const format = defineChannelFormat<{ x: unknown }>({
+      kind: "task",
+      prefix: "task:",
+      key: "uuid",
+      events: ["x"],
+    });
+    const id = "0b5c1a52-7a0e-4a53-9d59-0f1f6f3f9a10";
+    expect(format.name(id.toUpperCase())).toBe(`task:${id}`);
   });
 });

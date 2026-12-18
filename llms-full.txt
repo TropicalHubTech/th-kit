@@ -48,6 +48,7 @@ const access = createAccess(policy, {
   store: createPostgresAccessStore(sql), // apply sql/access.sql first
   manageRoles: "roles.manage",
   manageMembers: "members.manage",
+  subjectIds: "uuid", // when the ids of your people are UUIDs
 });
 ```
 
@@ -86,6 +87,8 @@ await sql.begin("ISOLATION LEVEL READ COMMITTED", async (transaction) => {
 - An invited person who has not arrived yet: `suspend` first, then `assign`, so that they never count as the last owner. When they accept, `restore` by `SYSTEM`: they hold nothing yet to ask with.
 - Deleting a person for good: `forget`, or they go on counting as an owner.
 - Check that `subjectId` is a person of yours. The kit cannot tell, and an owner who does not exist counts as one.
+- Ids are compared as text. Pass the id that your database returned, never the one in the URL: a `uuid` column also finds a person by an id in capitals, and here that would be somebody else, with rules of their own. `subjectIds: "uuid"` refuses any other spelling with a `TypeError`; places (`scope.id`) need the same care.
+- The id of a deleted role is never used again (`role_exists`), so a seed that creates its roles at every boot does not bring back what somebody deleted. It is read from `kit_access_log`: do not prune the `role.deleted` lines.
 - The first owner: `access.assign({ subjectId, roleId: OWNER_ROLE_ID }, { by: SYSTEM })`.
 - At boot, log `await access.undeclared()`: permissions a role still lists and the code no longer has. They do nothing and are kept, in case the release is rolled back; `dropUndeclared` removes them.
 
@@ -103,7 +106,7 @@ When roles never change, no store is needed: `policy.access(roles.map((role) => 
 
 ## Limits
 
-- `of` reads on every call. An open realtime subscription keeps going until the hub checks it again: announce the change so that the screen leaves by itself, and authorize each channel with `can`.
+- `of` reads on every call. An open realtime subscription was authorized when it was made. With kit-realtime, write `accessChanged(affected.map((one) => one.subjectId))` to the outbox in the same transaction: those people are authorized again on every channel at once.
 - Changes wait for one another in one line for the whole database. They are rare; do not call them in a loop inside a request.
 - There is no "deny" and no hierarchy of scopes or roles: what a person may do is the sum of what they were given.
 
@@ -1521,6 +1524,14 @@ The format (`@tropicalhub/kit-realtime/protocol`) is shared with the client: it 
 
 `token` (the secret in the name is the credential and the thing must exist), `same_user`, `owner` (with an optional `open` for things with no owner), `owner_or_admin`, `admin`, `public`. Forbidden, nonexistent and malformed all answer the same (`forbidden`), so nobody can probe ids. Access revoked on a resubscription drops the previous subscription.
 
+**When access changes** (a role taken, a person removed from a project, somebody disabled), say so in the transaction of the change:
+
+```ts
+await appendEvent(tx, accessChanged([personId]));
+```
+
+Every hub closes the connections of those people with `CloseCode.AccessChanged`, and kit-realtime-client comes back at once: the session and the administrator flag are read again, each channel is authorized again, and the ones they keep resume with nothing missed. What they lost answers `forbidden` (`onForbidden`); what was refused before is asked for again, so access gained shows without a reload. Without this event a subscription goes on until the socket closes.
+
 ## Starting the hub
 
 ```ts
@@ -1551,6 +1562,10 @@ In the same transaction as the change: `appendEvent(tx, { channel, event, payloa
 
 The event is serialized once and delivered through Bun's native pub/sub: the JavaScript cost does not grow with the number of sockets. No query per socket; sessions are checked in batches (`checkSessions` receives all the ids at once, always as text; `Principal.sessionId` accepts a number). Use that same batch to update the "last seen" of the listed sessions (a single `UPDATE ... WHERE id = ANY($1)`): a socket open for hours makes no HTTP request, so the session would look idle. A key format of `identifier` suits a public reference such as an order number (`ABC-1234`). A slow client is closed by the backpressure limit and resumes from its last id.
 
+## Limits
+
+`limits` of `createRealtimeHub`. The two to look at: `maxConnectionsPerIp` (20) counts everybody behind one address, so raise it for an office, several tabs each; `maxSubscriptionsPerConnection` (16) is how many channels one page may hear, and the burst of frames grows with it unless you set `messageBurst`. A channel refused for lack of place, or because the database blinked, is asked for again by the client.
+
 ## Resume
 
 The client sends `after`; the server resends what is missing, or says `resync` when the history cannot be trusted (first subscription, trimmed rows, too many rows). Events that arrive while the replay is being read sit in a ring per channel and go out in the same synchronous step in which the socket joins the topic: no gap and no reordering.
@@ -1569,6 +1584,7 @@ The package ships the `tropicalhub-kit-realtime` agent skill in `skills/` (insta
 
 ### `@tropicalhub/kit-realtime`
 
+- `const accessChanged`: The event that says what these people may hear has changed.
 - `type Authorization`
 - `interface ChannelDeclaration<Format extends ChannelFormat<any>`
 - `interface ChannelFormat<Events extends EventMap`: The shape of one kind of channel, declared once and shared by the server (parse and authorise) and the screens (build the name, type the payloads).
@@ -1596,7 +1612,7 @@ The package ships the `tropicalhub-kit-realtime` agent skill in `skills/` (insta
 - `interface KeyShape`
 - `type KeyShapeName`
 - `const MAX_CLIENT_MESSAGE_BYTES`: Client frames are tiny (a channel name and an id); anything bigger is refused.
-- `const MAX_SUBSCRIPTIONS_PER_CONNECTION`
+- `const MAX_SUBSCRIPTIONS_PER_CONNECTION`: The default of `HubLimits.maxSubscriptionsPerConnection`.
 - `interface MemoryOutbox extends Outbox`
 - `interface NewEvent`
 - `interface Outbox`
@@ -1628,7 +1644,7 @@ The package ships the `tropicalhub-kit-realtime` agent skill in `skills/` (insta
 - `interface KeyShape`
 - `type KeyShapeName`
 - `const MAX_CLIENT_MESSAGE_BYTES`: Client frames are tiny (a channel name and an id); anything bigger is refused.
-- `const MAX_SUBSCRIPTIONS_PER_CONNECTION`
+- `const MAX_SUBSCRIPTIONS_PER_CONNECTION`: The default of `HubLimits.maxSubscriptionsPerConnection`.
 - `function parseClientMessage(text: string): ClientMessage | null`: Server side: a frame from a client, or null when it is not one.
 - `function parseServerMessage(text: string): ServerMessage | null`: Client side: a frame from the server, or null when it is not one (the client ignores it: forward compatible).
 - `type PayloadOf<Format extends ChannelFormat<any>, Name extends string>`: The payload type of one event of a channel format.
@@ -1678,6 +1694,8 @@ const stop = subscribeTo(client, orderFormat, token, {
 - `onForbidden`: events will never come; periodic polling stops.
 - States: `idle | connecting | open | polling` (`client.onStatus`).
 - An ended session (4401) reconnects immediately as anonymous, without counting as a failure.
+- Access that changed (4403) reconnects immediately too, and asks again for the channels that had been refused: `onForbidden` may run again, and a channel refused before may go live.
+- A channel the server could not open now (`unavailable`, `too_many_subscriptions`) is asked for again by itself, with backoff.
 
 ## Fakes (for screen tests and Storybook)
 
@@ -2264,13 +2282,13 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 
 | Package                          | Size                                                             | Budget                                                             | Note                                                                                                                        |
 | -------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| `kit-realtime/protocol` (client) | <!-- bench:size.sizes.kit-realtime/protocol.gzipBytes -->1,314 B | <!-- bench:size.sizes.kit-realtime/protocol.budgetBytes -->1,450 B | no server code (checked)                                                                                                    |
-| `kit-realtime-client`            | <!-- bench:size.sizes.kit-realtime-client.gzipBytes -->2,075 B   | <!-- bench:size.sizes.kit-realtime-client.budgetBytes -->2,350 B   | no server code (checked)                                                                                                    |
+| `kit-realtime/protocol` (client) | <!-- bench:size.sizes.kit-realtime/protocol.gzipBytes -->1,335 B | <!-- bench:size.sizes.kit-realtime/protocol.budgetBytes -->1,450 B | no server code (checked)                                                                                                    |
+| `kit-realtime-client`            | <!-- bench:size.sizes.kit-realtime-client.gzipBytes -->2,264 B   | <!-- bench:size.sizes.kit-realtime-client.budgetBytes -->2,350 B   | no server code (checked)                                                                                                    |
 | `kit-react`                      | <!-- bench:size.sizes.kit-react.gzipBytes -->496 B               | <!-- bench:size.sizes.kit-react.budgetBytes -->700 B               | with `react` external                                                                                                       |
 | `kit-tools`                      | <!-- bench:size.sizes.kit-tools.gzipBytes -->1,385 B             | <!-- bench:size.sizes.kit-tools.budgetBytes -->1,550 B             |                                                                                                                             |
 | `kit-ai`                         | <!-- bench:size.sizes.kit-ai.gzipBytes -->9,264 B                | <!-- bench:size.sizes.kit-ai.budgetBytes -->9,400 B                | gateway and fake, cost ledger, loop, defenses                                                                               |
 | `kit-mcp`                        | <!-- bench:size.sizes.kit-mcp.gzipBytes -->3,324 B               | <!-- bench:size.sizes.kit-mcp.budgetBytes -->3,700 B               |                                                                                                                             |
-| `kit-realtime` (server)          | <!-- bench:size.sizes.kit-realtime.gzipBytes -->4,594 B          | <!-- bench:size.sizes.kit-realtime.budgetBytes -->5,100 B          | hub, channels, outbox                                                                                                       |
+| `kit-realtime` (server)          | <!-- bench:size.sizes.kit-realtime.gzipBytes -->4,937 B          | <!-- bench:size.sizes.kit-realtime.budgetBytes -->5,100 B          | hub, channels, outbox                                                                                                       |
 | `kit-queue` (server)             | <!-- bench:size.sizes.kit-queue.gzipBytes -->7,893 B             | <!-- bench:size.sizes.kit-queue.budgetBytes -->8,300 B             | definition, worker, recurring jobs, memory                                                                                  |
 | `kit-queue/postgres` (server)    | <!-- bench:size.sizes.kit-queue/postgres.gzipBytes -->2,978 B    | <!-- bench:size.sizes.kit-queue/postgres.budgetBytes -->3,000 B    | Postgres repository and driver                                                                                              |
 | `kit-mail` (server)              | <!-- bench:size.sizes.kit-mail.gzipBytes -->7,046 B              | <!-- bench:size.sizes.kit-mail.budgetBytes -->7,100 B              | providers, templates, layout, suppression                                                                                   |
@@ -2285,8 +2303,8 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 | `kit-auth/saml` (server)         | <!-- bench:size.sizes.kit-auth/saml.gzipBytes -->4,608 B         | <!-- bench:size.sizes.kit-auth/saml.budgetBytes -->4,800 B         | SAML single sign-on, routes included (its two optional peers are external)                                                  |
 | `kit-auth/client` (client)       | <!-- bench:size.sizes.kit-auth/client.gzipBytes -->2,090 B       | <!-- bench:size.sizes.kit-auth/client.budgetBytes -->2,200 B       | no server code (checked), with the fake client                                                                              |
 | `kit-auth/react`                 | <!-- bench:size.sizes.kit-auth/react.gzipBytes -->328 B          | <!-- bench:size.sizes.kit-auth/react.budgetBytes -->450 B          | with `react` external                                                                                                       |
-| `kit-access` (server)            | <!-- bench:size.sizes.kit-access.gzipBytes -->3,504 B            | <!-- bench:size.sizes.kit-access.budgetBytes -->3,700 B            | declaration, decision, roles and holders, memory store                                                                      |
-| `kit-access/postgres` (server)   | <!-- bench:size.sizes.kit-access/postgres.gzipBytes -->1,817 B   | <!-- bench:size.sizes.kit-access/postgres.budgetBytes -->1,950 B   | Postgres store                                                                                                              |
+| `kit-access` (server)            | <!-- bench:size.sizes.kit-access.gzipBytes -->3,687 B            | <!-- bench:size.sizes.kit-access.budgetBytes -->3,700 B            | declaration, decision, roles and holders, memory store                                                                      |
+| `kit-access/postgres` (server)   | <!-- bench:size.sizes.kit-access/postgres.gzipBytes -->1,875 B   | <!-- bench:size.sizes.kit-access/postgres.budgetBytes -->1,950 B   | Postgres store                                                                                                              |
 | `kit-access/policy` (client)     | <!-- bench:size.sizes.kit-access/policy.gzipBytes -->851 B       | <!-- bench:size.sizes.kit-access/policy.budgetBytes -->900 B       | declaration and decision; no server code                                                                                    |
 
 Method: `scripts/measure-size.ts` bundles each package's `dist/` with `Bun.build` (minify, `browser` or `bun` target) and compresses it with gzip. Browser packages also fail if the bundle contains server-only identifiers.

@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { defineChannelFormat, type EventMessage } from "@tropicalhub/kit-realtime/protocol";
+import {
+  CloseCode,
+  defineChannelFormat,
+  type EventMessage,
+} from "@tropicalhub/kit-realtime/protocol";
 import { subscribeTo, type Subscriber } from "./client.ts";
 import { createFakeRealtimeClient, createFakeSocketHarness } from "./testing.ts";
 
@@ -110,6 +114,60 @@ describe("realtime client", () => {
     expect(h.last().sent).toEqual([]);
   });
 
+  test("a channel the server could not open now is asked for again, waiting longer each time", async () => {
+    const h = createFakeSocketHarness();
+    const { log, subscriber } = recorder();
+    h.client.subscribe("order:t", subscriber);
+    h.last().open();
+    const ask = { type: "subscribe", channel: "order:t" };
+    const refuse = (code: "unavailable" | "too_many_subscriptions") =>
+      h.last().receive({ type: "error", code, channel: "order:t" });
+    refuse("unavailable");
+    await h.advance(1_000);
+    expect(h.last().sent).toEqual([ask, ask]);
+    refuse("too_many_subscriptions");
+    await h.advance(1_000);
+    expect(h.last().sent).toHaveLength(2);
+    await h.advance(1_000);
+    expect(h.last().sent).toHaveLength(3);
+    h.last().receive({ type: "subscribed", channel: "order:t", cursor: "1", resync: true });
+    expect(log).toMatchObject({ resyncs: 1, forbidden: 0 });
+    // Left while waiting: nobody asks any more.
+    refuse("unavailable");
+    h.client.subscribe("order:other", subscriber);
+    const leave = h.client.subscribe("order:gone", subscriber);
+    h.last().receive({ type: "error", code: "unavailable", channel: "order:gone" });
+    leave();
+    const before = h.last().sent.length;
+    await h.advance(8_000);
+    expect(h.last().sent.slice(before)).toEqual([{ ...ask, after: "1" }]);
+  });
+  test("a screen left before the server answered does not keep its place there", () => {
+    const h = createFakeSocketHarness();
+    const { subscriber } = recorder();
+    h.client.subscribe("order:t", subscriber);
+    h.last().open();
+    h.client.subscribe("order:quick", subscriber)();
+    expect(h.last().sent.slice(1)).toEqual([
+      { type: "subscribe", channel: "order:quick" },
+      { type: "unsubscribe", channel: "order:quick" },
+    ]);
+  });
+  test("when access changes it comes back at once, and asks again for what was refused", async () => {
+    const h = createFakeSocketHarness();
+    const { log, subscriber } = recorder();
+    h.client.subscribe("order:t", subscriber);
+    h.last().open();
+    h.last().receive({ type: "error", code: "forbidden", channel: "order:t" });
+    expect(log.forbidden).toBe(1);
+    h.last().drop(CloseCode.AccessChanged);
+    await h.advance(0);
+    expect(h.sockets).toHaveLength(2);
+    h.last().open();
+    expect(h.last().sent).toEqual([{ type: "subscribe", channel: "order:t" }]);
+    h.last().receive({ type: "subscribed", channel: "order:t", cursor: "5", resync: true });
+    expect(log).toMatchObject({ resyncs: 1, forbidden: 1 });
+  });
   test("a silent socket (no heartbeat) is dropped and retried; a session that ended reconnects at once", async () => {
     const h = createFakeSocketHarness();
     h.client.subscribe("order:t", recorder().subscriber);

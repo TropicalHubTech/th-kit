@@ -92,6 +92,11 @@ const createReader = (sql: SQL): AccessReader => ({
 
 const createWriter = (tx: SQL): AccessWriter => ({
   ...createReader(tx),
+  async wasRoleDeleted(id) {
+    const rows = (await tx`SELECT 1 FROM kit_access_log
+      WHERE role_id = ${id} AND action = 'role.deleted' LIMIT 1`) as Row[];
+    return rows.length > 0;
+  },
   async putRole(role) {
     await tx`INSERT INTO kit_access_roles (id, name, permissions, version)
       VALUES (${role.id}, ${role.name}, ${tx.array(role.permissions, "TEXT")}, ${role.version})

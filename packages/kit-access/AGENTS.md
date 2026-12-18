@@ -31,6 +31,7 @@ const access = createAccess(policy, {
   store: createPostgresAccessStore(sql), // apply sql/access.sql first
   manageRoles: "roles.manage",
   manageMembers: "members.manage",
+  subjectIds: "uuid", // when the ids of your people are UUIDs
 });
 ```
 
@@ -69,6 +70,8 @@ await sql.begin("ISOLATION LEVEL READ COMMITTED", async (transaction) => {
 - An invited person who has not arrived yet: `suspend` first, then `assign`, so that they never count as the last owner. When they accept, `restore` by `SYSTEM`: they hold nothing yet to ask with.
 - Deleting a person for good: `forget`, or they go on counting as an owner.
 - Check that `subjectId` is a person of yours. The kit cannot tell, and an owner who does not exist counts as one.
+- Ids are compared as text. Pass the id that your database returned, never the one in the URL: a `uuid` column also finds a person by an id in capitals, and here that would be somebody else, with rules of their own. `subjectIds: "uuid"` refuses any other spelling with a `TypeError`; places (`scope.id`) need the same care.
+- The id of a deleted role is never used again (`role_exists`), so a seed that creates its roles at every boot does not bring back what somebody deleted. It is read from `kit_access_log`: do not prune the `role.deleted` lines.
 - The first owner: `access.assign({ subjectId, roleId: OWNER_ROLE_ID }, { by: SYSTEM })`.
 - At boot, log `await access.undeclared()`: permissions a role still lists and the code no longer has. They do nothing and are kept, in case the release is rolled back; `dropUndeclared` removes them.
 
@@ -86,7 +89,7 @@ When roles never change, no store is needed: `policy.access(roles.map((role) => 
 
 ## Limits
 
-- `of` reads on every call. An open realtime subscription keeps going until the hub checks it again: announce the change so that the screen leaves by itself, and authorize each channel with `can`.
+- `of` reads on every call. An open realtime subscription was authorized when it was made. With kit-realtime, write `accessChanged(affected.map((one) => one.subjectId))` to the outbox in the same transaction: those people are authorized again on every channel at once.
 - Changes wait for one another in one line for the whole database. They are rare; do not call them in a loop inside a request.
 - There is no "deny" and no hierarchy of scopes or roles: what a person may do is the sum of what they were given.
 
