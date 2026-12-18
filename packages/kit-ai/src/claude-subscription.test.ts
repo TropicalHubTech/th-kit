@@ -331,6 +331,26 @@ describe("what the child process is given", () => {
   });
 });
 
+describe("what the caller adds to the environment of the binary", () => {
+  test("goes to the child with the fixed environment, never in place of one of its own keys", async () => {
+    const fake = await createFakeClaude(answered);
+    cleanups.push(fake.remove);
+    const provider = createClaudeSubscriptionProvider({
+      token: TOKEN,
+      defaultModel: "claude-sonnet-5-5",
+      binaryPath: fake.binaryPath,
+      environment: () => ({ FORCE_PROMPT_CACHING_5M: "1", CLAUDE_CODE_OAUTH_TOKEN: "other" }),
+    });
+
+    await provider.complete(request);
+
+    const run = await fake.lastRun();
+    expect(run?.env.FORCE_PROMPT_CACHING_5M).toBe("1");
+    expect(run?.env.CLAUDE_CODE_OAUTH_TOKEN).toBe(TOKEN);
+    expect(run?.env.CLAUDE_CODE_DISABLE_ATTACHMENTS).toBe("1");
+  });
+});
+
 describe("how a run is settled when the caller brings no settle", () => {
   test("the structured output as the content, with every input token counted, cached ones included", async () => {
     const { provider } = await setUp(answered);
