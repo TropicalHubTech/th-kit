@@ -40,6 +40,10 @@ describe("declaration", () => {
       [{ codes: { digits: 7 }, limits: { failedGuesses: { codes: 300 } } }, "raise codes.digits"],
       // Seconds written where milliseconds are expected would all but remove the limit.
       [{ limits: { codeRequests: { windowMs: 900 } } }, "limits.codeRequests.windowMs"],
+      [
+        { limits: { codesPerHour: 4, codesPerHourPerNetwork: 5 } },
+        "limits.codesPerHourPerNetwork must be an integer from 1 to 4",
+      ],
       // A typo must not silently leave a default in place.
       [{ limits: { codeRequests: { maxPerMail: 9 } as never } }, 'unknown key "maxPerMail"'],
       [
@@ -127,5 +131,40 @@ describe("declaration", () => {
     await expect(
       auth.signInWithPassword({ email, password: "", ip: "198.51.100.1" }),
     ).rejects.toMatchObject({ code: "invalid_credentials" });
+  });
+});
+
+describe("accounts", () => {
+  test("the application's own account comes back from authenticate, with its fields typed", async () => {
+    const account = { id: "a-1", email: "a@example.test", active: true, epoch: 0, role: "admin" };
+    const delivery = createFakeDelivery();
+    const auth = defineAuth({
+      secret: "declaration-secret-declaration-secret",
+      store: createMemoryAuthStore(),
+      accounts: {
+        findByEmail: async () => account,
+        findById: async () => account,
+        bumpEpoch: async () => {},
+      },
+      methods: { code: true },
+      deliverCode: delivery.deliver,
+      allowFakes: true,
+    });
+    const { browserToken } = await auth.requestCode({
+      email: account.email,
+      ip: "203.0.113.7",
+      browserToken: null,
+    });
+    await auth.settled();
+    const issued = await auth.verifyCode({
+      email: account.email,
+      code: delivery.codeFor(account.email),
+      browserToken,
+      ip: "203.0.113.7",
+    });
+    const session = await auth.authenticate(issued.token);
+    const role: string | undefined = session?.account.role;
+    expect(role).toBe("admin");
+    expect(issued.account.role).toBe("admin");
   });
 });

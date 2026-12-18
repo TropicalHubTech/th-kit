@@ -17,7 +17,7 @@
       "budgetBytes": 1550
     },
     "kit-ai": {
-      "gzipBytes": 8796,
+      "gzipBytes": 8813,
       "budgetBytes": 9400
     },
     "kit-mcp": {
@@ -45,7 +45,7 @@
       "budgetBytes": 2200
     },
     "kit-auth": {
-      "gzipBytes": 8682,
+      "gzipBytes": 8723,
       "budgetBytes": 8750
     },
     "kit-auth/postgres": {
