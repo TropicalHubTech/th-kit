@@ -96,6 +96,18 @@ export const budgets: Budget[] = [
     maxGzipBytes: 1_850,
   },
   {
+    name: "kit-auth/invitations (server)",
+    entry: "packages/kit-auth/dist/invitations.js",
+    target: "bun",
+    maxGzipBytes: 1_000,
+  },
+  {
+    name: "kit-auth/invitations/postgres (server)",
+    entry: "packages/kit-auth/dist/invitations-postgres.js",
+    target: "bun",
+    maxGzipBytes: 600,
+  },
+  {
     name: "kit-auth/http (server)",
     entry: "packages/kit-auth/dist/http.js",
     target: "bun",
