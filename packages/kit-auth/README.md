@@ -15,7 +15,7 @@
 
 ## ✨ Why
 
-- 🧩 **Only the mechanics.** Users, roles, registration and invitations stay yours. You declare how to look an account up; the kit does the dangerous parts.
+- 🧩 **Only the mechanics.** Users, roles and registration stay yours; the invitation token (hashed, expiring, spent once) is a small optional piece of its own. You declare how to look an account up; the kit does the dangerous parts.
 - 🔒 **The races are decided in the store.** Attempt caps, single use, request quotas and "sign out everywhere" hold when requests arrive together, on one process or several.
 - 🕵️ **No account enumeration.** Same answer and same work for an address with an account and one without.
 - 🚧 **Limits a stranger cannot turn against you.** Per address, network and IPv6 allocation. A browser that signed in before keeps its own room, so a crowd of strangers cannot shut its owner out.
@@ -130,11 +130,11 @@ export const App = () => (
 
 ### Accounts and the epoch
 
-The kit never stores your users. `AccountRef` is `{ id, email, active, epoch }`: `email` unique and in the form `normalizeEmail` answers (trimmed, Unicode NFC, lower case), `active` false for anyone who may not sign in. An account whose address differs from the typed one in that form is treated as no account, even if your database matches it (accent-insensitive collations do). A session remembers the epoch its sign-in was checked against and counts only while the account still has it. `endAllSessions(accountId)` raises the epoch, so it also refuses a sign-in that was still in flight and voids the codes already sent. Call it when you disable an account, rather than raising the epoch yourself: it takes its turn with password changes (a reset still hashing when it runs writes nothing), and answers `rate_limited` if one holds the account for more than a few seconds.
+The kit never stores your users. Your directory may answer more than the kit needs (name, role): it comes back, typed, in `session.account`. `AccountRef` is `{ id, email, active, epoch }`: `email` unique and in the form `normalizeEmail` answers (trimmed, Unicode NFC, lower case), `active` false for anyone who may not sign in. An account whose address differs from the typed one in that form is treated as no account, even if your database matches it (accent-insensitive collations do). A session remembers the epoch its sign-in was checked against and counts only while the account still has it. `endAllSessions(accountId)` raises the epoch, so it also refuses a sign-in that was still in flight and voids the codes already sent. Call it when you disable an account, rather than raising the epoch yourself: it takes its turn with password changes (a reset still hashing when it runs writes nothing), and answers `rate_limited` if one holds the account for more than a few seconds.
 
 ### Sessions
 
-A random 256-bit token in a `__Host-` cookie; the store has its hash. Seven days without use or thirty days in total end it, and an account holds twenty at once: opening another ends the least recently used. Change them with `sessions: { idleMs, absoluteMs, touchEveryMs, maxPerAccount }`.
+A random 256-bit token in a `__Host-` cookie; the store has its hash. Seven days without use or thirty days in total end it, and an account holds twenty at once: opening another ends the least recently used. Change them with `sessions: { idleMs, absoluteMs, touchEveryMs, maxPerAccount }`. When you hold a session but not its token (a handler that already authenticated), `signOutSession(session.sessionId)` ends it; never pass it an id the visitor sent.
 
 ### Codes
 
@@ -173,7 +173,7 @@ Pass `signInRoutes: false` to `createAuthRoutes`, which leaves out `/auth/code/v
 
 Refused requests are not counted, so a wait always ends. Override with `limits.codeRequests` and `limits.passwordAttempts`. A successful sign-in stops counting that network's tries against the address, and a password reset all of them; the network and the site keep counting every one, successes included.
 
-**Code mail has a ceiling over an hour**: one address is sent at most 5 codes in 60 minutes, both purposes (`limits.codesPerHour`), so nobody can mail an inbox more than 120 times a day, and what one burst takes is back within the hour. A browser that signed in before has as much again.
+**Code mail has a ceiling over an hour**: one address is sent at most 5 codes in 60 minutes, both purposes (`limits.codesPerHour`), so nobody can mail an inbox more than 120 times a day, and what one burst takes is back within the hour. A browser that signed in before has as much again. One network may use all of that hour unless you give it a share with `limits.codesPerHourPerNetwork`: with 60 an hour and 10 per network, a single sender leaves the rest to everybody else.
 
 **Failed guesses have a budget over a day**, per address. The first try of each code mailed is outside it, so a code just asked for is always compared, whatever strangers did. Every later try takes from 30 wrong codes (across codes, purposes and networks), and every wrong password from 100; one network may spend a third. A later code try the budget refuses answers `invalid_code`, like a spent code: asking for a new one is the way on. Change it with `limits.failedGuesses: { windowMs, codes, passwords }`. Boot adds the first tries the mail ceiling allows to the budget, and refuses more than 1 chance in 1,000 of guessing a code within 30 days: with the defaults that is 9,000 wrong codes against 8 digits, under 1 in 10,000. The count is twice the ceilings, for the reason below. With the default budget, 7 digits allow `codesPerHour` up to 5, 8 up to 68, 9 up to 693 and 10 up to 6,943.
 
@@ -193,7 +193,7 @@ Every `POST` needs an `Origin` from `origins`. Errors answer `{ error: { code, m
 
 ### Without the adapter
 
-`defineAuth` returns plain async functions (`requestCode`, `verifyCode`, `signInWithPassword`, `verifyPassword`, `openSession`, `setPassword`, `requestPasswordReset`, `resetPassword`, `authenticate`, `signOut`, `endAllSessions`, `forgetLimits`) that throw `AuthError`. Use them behind any transport, and keep each issued `knownBrowser.token` in the client to send back as `knownBrowser`.
+`defineAuth` returns plain async functions (`requestCode`, `verifyCode`, `signInWithPassword`, `verifyPassword`, `openSession`, `setPassword`, `requestPasswordReset`, `resetPassword`, `authenticate`, `signOut`, `signOutSession`, `endAllSessions`, `forgetLimits`) that throw `AuthError`. Use them behind any transport, and keep each issued `knownBrowser.token` in the client to send back as `knownBrowser`.
 
 ## 🧪 Testing and fakes
 

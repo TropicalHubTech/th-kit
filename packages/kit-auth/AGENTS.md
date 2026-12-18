@@ -1,6 +1,6 @@
 # @tropicalhub/kit-auth
 
-Login and session mechanics declared once: one-time codes by e-mail, argon2id passwords, revocable sessions, request limits, `Bun.serve` routes, a framework-free browser client, React hooks, memory and Postgres stores and the conformance suite that proves them. Users, roles, registration, invitations, second factor and profiles stay in the application. The core has no dependency; mail and queue are the application's choice (`deliverCode`).
+Login and session mechanics declared once: one-time codes by e-mail, argon2id passwords, revocable sessions, request limits, `Bun.serve` routes, a framework-free browser client, React hooks, memory and Postgres stores and the conformance suite that proves them. Users, roles, registration, second factor and profiles stay in the application; the invitation token is an optional piece of its own (`/invitations`). The core has no dependency; mail and queue are the application's choice (`deliverCode`).
 
 ## Declare
 
@@ -29,6 +29,7 @@ A wrong declaration throws `AuthDeclarationError` at boot, and the message says 
 
 ### What the application provides
 
+- The directory may answer more than the kit reads (name, role): `defineAuth` infers it and `authenticate` and the sign-ins give it back typed, so no second lookup and no cast.
 - `AccountRef` is `{ id, email, active, epoch }`. `email` is unique and stored as `normalizeEmail` answers it (trimmed, Unicode NFC, lower case); `findByEmail` receives that form, and an account whose address differs from it is treated as no account. `epoch` is an integer column that starts at 0; `bumpEpoch` raises it by one and is committed when it resolves.
 - `PasswordStorage.findByEmail` returns the stored hash or `null`. Return `null` for every "no usable password" marker (an invited account that never chose one), or the person can never set the first one.
 - `deliverCode` runs after the answer. Queue the message there, use `codeId` as the idempotency key and never log the code.
@@ -36,16 +37,34 @@ A wrong declaration throws `AuthDeclarationError` at boot, and the message says 
 
 ## Rules the kit enforces
 
-- **Sessions.** A random 256-bit token, stored only as a hash. Sliding expiry (7 days) capped by an absolute one (30 days). Twenty live per account; opening another ends the least recently used. `signOut` ends one. `endAllSessions` raises the account epoch first: a session counts only while the epoch its sign-in was checked against holds, so a sign-in still in flight cannot survive it.
+- **Sessions.** A random 256-bit token, stored only as a hash. Sliding expiry (7 days) capped by an absolute one (30 days). Twenty live per account; opening another ends the least recently used. `signOut` ends one by its token, `signOutSession` by the id `authenticate` answered (never one a visitor sent). `endAllSessions` raises the account epoch first: a session counts only while the epoch its sign-in was checked against holds, so a sign-in still in flight cannot survive it.
 - **Codes.** 8 digits, 10 minutes, 5 tries, one use, stored as an HMAC under `secret`. Attempt cap and single use are atomic in the store. Redeemed only from the browser that asked, only for its purpose, only while the address is still the account's, and not after its sessions were all ended or its password reset. Asking is the same work and the same answer with or without an account.
 - **Passwords.** `Bun.password` with argon2id. Unknown address, no password, inactive account and wrong password answer the same after one verification. A reset or a change saves the new hash, ends every other session and opens one for this browser, one at a time per account. A change needs the current password; a first password needs a reset code (`code_required`). Hashing runs four at once per process with a bounded queue, known browsers first, at most 4 waiting places per site of strangers; a full queue takes nothing from the daily guess budget.
-- **Limits.** Counted per address and network, per network (IPv4 address or IPv6 /64), per IPv6 /48, and per address from everybody. Refused requests are not counted. Past the repeats ceiling a site that had not asked is still served. Every sign-in leaves a signed proof in the browser (`knownBrowser`, 180 days): with it, or with a session, a request is measured against twice the address ceiling, which strangers cannot fill, so they cannot shut the owner out of a browser that signed in before. Password limits never block the code or the reset path. A success stops counting against the address only. One address is mailed at most 5 codes an hour (`limits.codesPerHour`, twice that for a known browser). Failed guesses also have a budget per address over 24 hours (30 codes, 100 passwords, one network a third of it). The first try of each mailed code is outside it; a later try it refuses answers `invalid_code`. Boot adds those first tries to the budget and refuses more than 1 chance in 1,000 of guessing a code in 30 days.
+- **Limits.** Counted per address and network, per network (IPv4 address or IPv6 /64), per IPv6 /48, and per address from everybody. Refused requests are not counted. Past the repeats ceiling a site that had not asked is still served. Every sign-in leaves a signed proof in the browser (`knownBrowser`, 180 days): with it, or with a session, a request is measured against twice the address ceiling, which strangers cannot fill, so they cannot shut the owner out of a browser that signed in before. Password limits never block the code or the reset path. A success stops counting against the address only. One address is mailed at most 5 codes an hour (`limits.codesPerHour`, twice that for a known browser), of which one network may take `limits.codesPerHourPerNetwork` (default all). Failed guesses also have a budget per address over 24 hours (30 codes, 100 passwords, one network a third of it). The first try of each mailed code is outside it; a later try it refuses answers `invalid_code`. Boot adds those first tries to the budget and refuses more than 1 chance in 1,000 of guessing a code in 30 days.
 - **What the limits leave open.** Of the 5 codes an hour, the last is kept for a site that has not asked for the address in 24 hours, so against one or two places asking, a new browser gets a first code and then only a few a day (2 to 6 trying hourly against one address). Two places asking all day plus one new one every hour (about 26 addresses a day) keep a browser that never signed in from getting any. A larger crowd can also spend the password budget, which stays spent up to a day after they stop. A known browser is not affected, and its proof outlives `endAllSessions`: a former session holder keeps up to twice a stranger's room, which boot counts. `auth.forgetLimits(email)` frees the address, for an operator behind your own admin check.
 - **Routes.** `__Host-` cookies (session, asking browser, known browser) with `HttpOnly`, `Secure`, `SameSite=Lax`; every POST requires an allowed `Origin`; 16 KB bodies; `no-store`; an unexpected failure answers `unavailable` and reaches `onError` only.
 
 ## A second step of your own
 
 The sign-ins of the engine and of the routes open a session after one proof. With a second factor, pass `signInRoutes: false` and write those routes with `http.route(handler)` and `http.signedIn(issued)`: `verifyPassword(input)` (same limits and answers, no session), your step, then `openSession(account)` with the account `verifyPassword` returned, which is refused if it was disabled or signed out everywhere meanwhile. After `resetPassword` or `verifyCode`, call `signOut(issued.token)` and never hand that token out. `openSession` also serves single sign-on and accepted invitations.
+
+## Invitations
+
+`@tropicalhub/kit-auth/invitations` keeps the part of an invitation that is the same everywhere: a 256-bit token stored only as a hash, its life (`validityMs`, 7 days), spending it for exactly one caller and retiring what a new one replaces. Who may invite, what the account carries (role, access) and the mail are yours; the invitation names the account by `accountId`.
+
+```ts
+import { defineInvitations } from "@tropicalhub/kit-auth/invitations";
+import { createPostgresInvitationStore } from "@tropicalhub/kit-auth/invitations/postgres"; // table in sql/auth.sql
+
+const invitations = defineInvitations({ store: createPostgresInvitationStore(sql) });
+const { token, id } = await invitations.issue({ accountId, createdBy: admin.id }); // retires the pending ones of the account
+const link = `https://app.example.com/#invite=${token}`; // the token goes into the link once
+const usable = await invitations.find(tokenFromVisitor); // null when unknown, spent, retired or expired
+if (!usable || !(await invitations.spend(usable.id))) refuse(); // exactly one caller wins
+// activate the account, then auth.openSession(account)
+```
+
+Call `invitations.retire(accountId)` when you disable an account, and `invitations.purge()` from a job now and then. A store of your own passes `runInvitationConformance` from `/invitations/testing`.
 
 ## Routes (mounted under `/auth`)
 
@@ -105,7 +124,7 @@ The fakes never go to a deployed environment: `defineAuth` takes the fake hasher
 
 ### `@tropicalhub/kit-auth`
 
-- `interface AccountDirectory`: The application's accounts.
+- `interface AccountDirectory<Account extends AccountRef`: The application's accounts.
 - `interface AccountRef`: What signing in needs to know about an account.
 - `interface AccountView`
 - `const argon2idHasher: PasswordHasher`
@@ -113,15 +132,15 @@ The fakes never go to a deployed environment: `defineAuth` takes the fake hasher
 - `interface AttemptCounts`: Requests already accepted inside the window, as a store counts them.
 - `interface AttemptKeys`: What a limit counts for one request.
 - `interface AttemptQuota`: What bounds a new request, counting the accepted ones made since `since`.
-- `interface Auth`
+- `interface Auth<Account extends AccountRef`
 - `const AUTH_ERRORS: Record<AuthErrorCode,`: HTTP status and default (English) message of each code.
-- `interface AuthDeclaration`
+- `interface AuthDeclaration<Account extends AccountRef`
 - `class AuthDeclarationError extends Error`: A wrong declaration, found at boot.
 - `class AuthError extends Error`: A rule of signing in that was not met.
 - `type AuthErrorCode`: Why a request was refused.
 - `type AuthField`: The field of the form the refusal belongs to, when there is one.
 - `interface AuthLimits`
-- `interface AuthSession`
+- `interface AuthSession<Account extends AccountRef`
 - `interface AuthStore`: Persistence of codes, request counters and sessions.
 - `function clientAddress(input:`: The visitor's address.
 - `interface CodeDelivery`: One code to hand to the person.
@@ -140,13 +159,13 @@ The fakes never go to a deployed environment: `defineAuth` takes the fake hasher
 - `const DEFAULT_LIMITS: AuthLimits`
 - `const DEFAULT_MIN_PASSWORD_LENGTH`
 - `const DEFAULT_SESSION_POLICY: SessionPolicy`
-- `function defineAuth(declaration: AuthDeclaration): Auth`: Declares how people sign in.
+- `function defineAuth<Account extends AccountRef`: Declares how people sign in.
 - `interface ErrorView`
 - `interface FakeDelivery`
 - `interface FakeHasher extends PasswordHasher`
 - `interface GatePolicy`
 - `interface GuessBudget`: Wrong codes and wrong passwords one address takes over a long window, across every code asked and every network.
-- `interface IssuedSession`
+- `interface IssuedSession<Account extends AccountRef`
 - `const isWithinQuota`: Whether one more request fits: the one decision every store shares.
 - `interface KnownBrowser`: Signed proof that a browser signed in to an address.
 - `interface MemoryAccounts`
@@ -170,9 +189,9 @@ The fakes never go to a deployed environment: `defineAuth` takes the fake hasher
 ### `@tropicalhub/kit-auth/http`
 
 - `type AuthHandler`
-- `interface AuthRoutes`
+- `interface AuthRoutes<Account extends AccountRef`
 - `interface AuthRoutesOptions`
-- `function createAuthRoutes(auth: Auth, options: AuthRoutesOptions): AuthRoutes`
+- `function createAuthRoutes<Account extends AccountRef`
 - `interface PeerSource`: What a handler needs from the Bun server: the address of the connection.
 - `interface Visit`: What `route` hands to your own handler.
 
@@ -196,6 +215,26 @@ The fakes never go to a deployed environment: `defineAuth` takes the fake hasher
 - `function AuthProvider(props:`: Makes the client available and asks the server once who is signed in.
 - `function useAuth(): AuthSnapshot`: The current state, pending action and latest refusal; the actions are on `useAuthClient()`.
 - `function useAuthClient(): AuthClient`
+
+### `@tropicalhub/kit-auth/invitations`
+
+- `function createMemoryInvitationStore(): InvitationStore`: The in-memory store: tests and local development.
+- `function defineInvitations(declaration: InvitationsDeclaration): Invitations`: Declares how invitations live.
+- `interface InvitationRecord`
+- `interface Invitations`
+- `interface InvitationsDeclaration`
+- `interface InvitationStore`: Persistence of invitations.
+- `interface IssuedInvitation`
+- `interface UsableInvitation`: An invitation that can still be spent.
+
+### `@tropicalhub/kit-auth/invitations/postgres`
+
+- `function createPostgresInvitationStore(sql: SQL): InvitationStore`: The invitation store on Postgres.
+
+### `@tropicalhub/kit-auth/invitations/testing`
+
+- `interface InvitationConformanceSetup`
+- `function runInvitationConformance(`: Declares the rules of the invitations against `setup`, in the file of the test that calls it.
 
 ### `@tropicalhub/kit-auth/testing`
 

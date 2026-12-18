@@ -59,6 +59,21 @@
       "bun": "./src/react.ts",
       "import": "./dist/react.js"
     },
+    "./invitations": {
+      "types": "./dist/invitations.d.ts",
+      "bun": "./src/invitations.ts",
+      "import": "./dist/invitations.js"
+    },
+    "./invitations/postgres": {
+      "types": "./dist/invitations-postgres.d.ts",
+      "bun": "./src/invitations-postgres.ts",
+      "import": "./dist/invitations-postgres.js"
+    },
+    "./invitations/testing": {
+      "types": "./dist/invitations-testing.d.ts",
+      "bun": "./src/invitations-testing.ts",
+      "import": "./dist/invitations-testing.js"
+    },
     "./testing": {
       "types": "./dist/testing.d.ts",
       "bun": "./src/testing.ts",

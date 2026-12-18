@@ -1221,6 +1221,26 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
           }
         }));
 
+      test("a share of the hourly mail per network leaves a person who asked room to ask again", () =>
+        withStore(async (store) => {
+          const h = harness(store, { limits: { codesPerHour: 9, codesPerHourPerNetwork: 3 } });
+          const email = newEmail();
+          h.directory.add(email);
+          const person = newIpv4();
+          const other = newIpv4();
+          const mine = await askForCode(h, email, { ip: person });
+          let accepted = 0;
+          for (let time = 0; time < 9; time++) {
+            const asked = h.auth.requestCode({ email, ip: other, browserToken: null });
+            await asked.then(
+              () => accepted++,
+              () => {},
+            );
+          }
+          expect(accepted).toBe(3);
+          await askForCode(h, email, { ip: person, browserToken: mine.browserToken });
+        }));
+
       test("a guess budget longer than a day is kept that long", () =>
         withStore(async (store) => {
           const h = harness(store, {
@@ -1788,6 +1808,16 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
           expect(await h.auth.authenticate(second.token)).toBeNull();
           expect(await h.auth.authenticate(third.token)).toBeNull();
           expect(await h.auth.authenticate(stranger.token)).not.toBeNull();
+        }));
+
+      test("a session ended by the id authenticate answered leaves the others of the account", () =>
+        withAuth(async (h) => {
+          const first = await signIn(h);
+          const second = await signIn(h, first.email);
+          const session = await h.auth.authenticate(first.token);
+          await h.auth.signOutSession(session?.sessionId ?? "");
+          expect(await h.auth.authenticate(first.token)).toBeNull();
+          expect(await h.auth.authenticate(second.token)).not.toBeNull();
         }));
 
       test("an epoch raised by the application, or an inactive account, ends the session at once", () =>

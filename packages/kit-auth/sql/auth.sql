@@ -50,3 +50,18 @@ CREATE TABLE IF NOT EXISTS kit_auth_locks (
   holder text NOT NULL,
   expires_at timestamptz NOT NULL
 );
+
+-- Invitations (`@tropicalhub/kit-auth/invitations`). The token is only a hash. `account_id` names an account of yours: no foreign
+-- key, so the table stands apart from how you keep accounts.
+CREATE TABLE IF NOT EXISTS kit_auth_invitations (
+  id text PRIMARY KEY,
+  account_id text NOT NULL,
+  token_hash text NOT NULL UNIQUE,
+  expires_at timestamptz NOT NULL,
+  accepted_at timestamptz,
+  retired_at timestamptz,
+  created_by text NOT NULL,
+  created_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS kit_auth_invitations_account_idx ON kit_auth_invitations (account_id) WHERE accepted_at IS NULL AND retired_at IS NULL;
+CREATE INDEX IF NOT EXISTS kit_auth_invitations_expires_idx ON kit_auth_invitations (expires_at);
