@@ -166,18 +166,19 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
     const outputTokens = completion.outputTokens ?? request.maxOutputTokens;
     usage.inputTokens += inputTokens;
     usage.outputTokens += outputTokens;
-    const callCost = reported
-      ? pricing.costMicros(request.model, inputTokens, outputTokens)
-      : estimate;
+    const callCost =
+      completion.costMicros ??
+      (reported ? pricing.costMicros(request.model, inputTokens, outputTokens) : estimate);
+    const isEstimated = completion.costMicros === undefined && !reported;
     usage.costMicros += callCost;
-    usage.isEstimated ||= !reported;
+    usage.isEstimated ||= isEstimated;
     input.onCall?.({
       step,
       model: completion.model,
       inputTokens,
       outputTokens,
       costMicros: callCost,
-      isEstimated: !reported,
+      isEstimated,
     });
 
     const asked = completion.toolCalls ?? [];
