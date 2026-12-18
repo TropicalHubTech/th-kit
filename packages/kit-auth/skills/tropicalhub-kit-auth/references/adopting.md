@@ -16,6 +16,7 @@ The placeholder checked for an unknown address is made by the declared hasher. I
 - Lockout of an account after wrong passwords is replaced by request limits. An account is never locked: a browser that signed in before keeps its own room. A browser that never did can be refused for as long as a wide crowd of networks keeps asking for that address, so keep alerting on `rate_limited`.
 - "Forgot password" by link becomes a code typed on the same browser that asked.
 - Registration stays yours. Invitations: `defineInvitations` from `/invitations` keeps the hashed token, its life and its single use; a table of your own with a token hash, an expiry and an accepted-at moves into `kit_auth_invitations` the same way as sessions do (same hash, pending rows only, one migration step that also drops the old table). After you verify the person your way, call `openSession(account)` in your own route, or send them to sign in with a code.
+- Single sign-on by SAML: `/saml` replaces a hand-written ACS. Keep the registered entity ID and ACS address, so that nothing changes at the provider.
 - A second factor stays yours: `verifyPassword`, your step, `openSession`, with `signInRoutes: false` so that no route of the kit skips it.
 - A first password set by a signed-in person with no code is gone: send them a reset code (`setPassword` answers `code_required`).
 - Code that redeems without the routes passes the client's `ip` to `verifyCode` and `resetPassword`.

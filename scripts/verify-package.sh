@@ -20,6 +20,8 @@ const files = Object.fromEntries(readdirSync(dir).map((file) => [`@tropicalhub/$
 await Bun.write("package.json", JSON.stringify({ name: "consumer", type: "module", private: true, dependencies: files, overrides: files }));
 ' "$work/tarballs"
 bun install >/dev/null
+# The optional peers of kit-auth/saml, at the versions this repository tests with.
+bun add "@node-saml/node-saml@$(bun -p 'require(process.argv[1]).version' "$root/packages/kit-auth/node_modules/@node-saml/node-saml/package.json")" "@xmldom/xmldom@$(bun -p 'require(process.argv[1]).version' "$root/packages/kit-auth/node_modules/@xmldom/xmldom/package.json")" >/dev/null
 cat > check.ts <<'TS'
 import { defineTool } from "@tropicalhub/kit-tools";
 import { defineAssistant } from "@tropicalhub/kit-ai";
@@ -38,9 +40,12 @@ import { createAuthRoutes } from "@tropicalhub/kit-auth/http";
 import { createAuthClient } from "@tropicalhub/kit-auth/client";
 import { AuthProvider } from "@tropicalhub/kit-auth/react";
 import { runAuthConformance } from "@tropicalhub/kit-auth/testing";
+import { createSamlRoutes, defineSaml } from "@tropicalhub/kit-auth/saml";
+import { createPostgresSamlStore } from "@tropicalhub/kit-auth/saml/postgres";
+import { createFakeIdentityProvider } from "@tropicalhub/kit-auth/saml/testing";
 import { createHubspot, createFakeHubspot, verifyWebhookSignature } from "@tropicalhub/kit-hubspot";
 import { runHubspotConformance } from "@tropicalhub/kit-hubspot/testing";
-for (const value of [defineTool, defineAssistant, createMcpServer, createChannelRegistry, defineChannelFormat, createRealtimeClient, RealtimeProvider, defineJob, createPostgresDriver, defineMailTemplate, createHubspotTransactionalProvider, createMailer, defineAuth, createPostgresAuthStore, createAuthRoutes, createAuthClient, AuthProvider, runAuthConformance, createHubspot, createFakeHubspot, verifyWebhookSignature, runHubspotConformance]) {
+for (const value of [defineTool, defineAssistant, createMcpServer, createChannelRegistry, defineChannelFormat, createRealtimeClient, RealtimeProvider, defineJob, createPostgresDriver, defineMailTemplate, createHubspotTransactionalProvider, createMailer, defineAuth, createPostgresAuthStore, createAuthRoutes, createAuthClient, AuthProvider, runAuthConformance, createSamlRoutes, defineSaml, createPostgresSamlStore, createFakeIdentityProvider, createHubspot, createFakeHubspot, verifyWebhookSignature, runHubspotConformance]) {
   if (typeof value !== "function") throw new Error("export missing");
 }
 console.log("verify-package: all exports resolve from the tarballs");

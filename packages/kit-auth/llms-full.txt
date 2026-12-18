@@ -1,10 +1,10 @@
 # @tropicalhub/kit-auth 0.1.1
 
-> Declarative login and sessions: e-mailed one-time codes, argon2id passwords, revocable sessions, request limits, Bun.serve routes, browser client and React hooks, memory and Postgres stores, conformance suite.
+> Declarative login and sessions: e-mailed one-time codes, argon2id passwords, revocable sessions, request limits, SAML single sign-on, Bun.serve routes, browser client and React hooks, memory and Postgres stores, conformance suite.
 
 # @tropicalhub/kit-auth
 
-Login and session mechanics declared once: one-time codes by e-mail, argon2id passwords, revocable sessions, request limits, `Bun.serve` routes, a framework-free browser client, React hooks, memory and Postgres stores and the conformance suite that proves them. Users, roles, registration, second factor and profiles stay in the application; the invitation token is an optional piece of its own (`/invitations`). The core has no dependency; mail and queue are the application's choice (`deliverCode`).
+Login and session mechanics declared once: one-time codes by e-mail, argon2id passwords, revocable sessions, request limits, `Bun.serve` routes, a framework-free browser client, React hooks, memory and Postgres stores and the conformance suite that proves them. Users, roles, registration, second factor and profiles stay in the application; the invitation token (`/invitations`) and SAML single sign-on (`/saml`) are optional pieces of their own. The core has no dependency (`/saml` needs `@node-saml/node-saml` and `@xmldom/xmldom`); mail and queue are the application's choice (`deliverCode`).
 
 ## Declare
 
@@ -69,6 +69,51 @@ if (!usable || !(await invitations.spend(usable.id))) refuse(); // exactly one c
 ```
 
 Call `invitations.retire(accountId)` when you disable an account, and `invitations.purge()` from a job now and then. A store of your own passes `runInvitationConformance` from `/invitations/testing`.
+
+## Single sign-on (SAML 2.0)
+
+`bun add @node-saml/node-saml@^5.2.0 @xmldom/xmldom@^0.8.15`, then:
+
+```ts
+import {
+  createSamlRoutes,
+  defineSaml,
+  readIdentityProviderMetadata,
+  SamlError,
+} from "@tropicalhub/kit-auth/saml";
+import { createPostgresSamlStore } from "@tropicalhub/kit-auth/saml/postgres"; // table in sql/auth.sql
+
+const saml = defineSaml({
+  entityId: "https://app.example.com/auth/saml/metadata", // registered at the provider, exactly
+  acsUrl: "https://app.example.com/auth/saml/acs", // likewise
+  identityProvider: readIdentityProviderMetadata(metadataXml), // the file their administrator exports
+  emailDomains: ["example.com"], // who this provider may answer for
+  store: createPostgresSamlStore(sql),
+});
+
+const sso = createSamlRoutes(saml, {
+  signIn: async ({ email }) => {
+    const account = await users.byEmail(email);
+    if (!account) throw new SamlError("no_account"); // or create it: your rule
+    return { setCookies: http.signedIn(await auth.openSession(account)).headers.getSetCookie() };
+  },
+  failurePage: (code) => `/login?sso=${code}`,
+  allow: (request) => limiter.take(networkOf(request)), // your limiter: both routes are open to anybody
+  onError: (error) => console.warn("sso refused", error),
+});
+
+Bun.serve({ routes: { ...http.routes, ...sso.routes } }); // the button links to sso.loginPath
+```
+
+- Register `entityId` and `acsUrl` at the provider exactly as declared; `acsUrl` ends in `/acs`, and `/login?next=/path` and `/metadata` are mounted beside it. Ask for the e-mail as the Name ID (or declare `emailAttribute`) and for the provider's metadata file.
+- `emailDomains` is required: whoever runs the provider can otherwise sign in as anybody of yours.
+- The kit accepts an answer only when the declared provider signed it, for this audience and this address, in time, replying to an open request of this same browser, once. It never creates an account: `signIn` decides, and throws `new SamlError("no_account")` to refuse.
+- `failurePage(code)` gets a `SamlErrorCode` or `unavailable`; `error.cause` is for the log only.
+- Declare `allow` with your own limiter (by network, generous: an office shares one address). `false` answers `too_many`.
+- `createMemorySamlStore` is for tests and one local process; anything published needs `createPostgresSamlStore`.
+- On another transport use `saml.start({ returnTo, browserToken })` and `saml.finish({ samlResponse, browserToken })`, and keep `browserToken` in a `SameSite=None; Secure; HttpOnly` cookie: the answer is a cross-site POST.
+- Not covered: encrypted assertions, signed requests, single logout.
+- Test with `createFakeIdentityProvider({ acsUrl, audience })` from `/saml/testing`: `config` for the declaration, `answer({ nameId, signInUrl })` for what the browser posts. A store of your own passes `runSamlStoreConformance`.
 
 ## Routes (mounted under `/auth`)
 
@@ -239,6 +284,36 @@ The fakes never go to a deployed environment: `defineAuth` takes the fake hasher
 
 - `interface InvitationConformanceSetup`
 - `function runInvitationConformance(`: Declares the rules of the invitations against `setup`, in the file of the test that calls it.
+
+### `@tropicalhub/kit-auth/saml`
+
+- `function createMemorySamlStore(): SamlRequestStore`: The in-memory store: tests and local development.
+- `function createSamlRoutes(saml: Saml, options: SamlRoutesOptions): SamlRoutes`: The routes of one identity provider, mounted beside `saml.acsUrl`.
+- `function defineSaml(declaration: SamlDeclaration): Saml`: Declares single sign-on with one identity provider.
+- `function readIdentityProviderMetadata(xml: string): SamlIdentityProvider`: Reads the metadata XML the identity provider exports.
+- `interface Saml`
+- `interface SamlDeclaration`
+- `class SamlError extends Error`: A sign-in that was refused.
+- `type SamlErrorCode`: Why a sign-in was refused.
+- `interface SamlIdentity`: Who the provider says the person is, already verified.
+- `interface SamlIdentityProvider`: The identity provider (Microsoft Entra ID, Google Workspace, Okta, ADFS) whose answers are trusted.
+- `interface SamlRequestRecord`
+- `interface SamlRequestStore`: Persistence of sign-ins under way.
+- `interface SamlRoutes`
+- `interface SamlRoutesOptions`
+- `interface SamlStart`
+
+### `@tropicalhub/kit-auth/saml/postgres`
+
+- `function createPostgresSamlStore(sql: SQL): SamlRequestStore`: The store of sign-ins under way on Postgres.
+
+### `@tropicalhub/kit-auth/saml/testing`
+
+- `function createFakeIdentityProvider(options:`: An identity provider for tests and local development.
+- `interface FakeIdentityProvider`
+- `interface FakeSamlAnswer`
+- `function runSamlStoreConformance(`: Declares the rules of the store against `setup`, in the file of the test that calls it.
+- `interface SamlStoreConformanceSetup`
 
 ### `@tropicalhub/kit-auth/testing`
 

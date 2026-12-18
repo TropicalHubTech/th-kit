@@ -1,7 +1,7 @@
 {
   "name": "@tropicalhub/kit-auth",
   "version": "0.1.1",
-  "description": "Declarative login and sessions: e-mailed one-time codes, argon2id passwords, revocable sessions, request limits, Bun.serve routes, browser client and React hooks, memory and Postgres stores, conformance suite.",
+  "description": "Declarative login and sessions: e-mailed one-time codes, argon2id passwords, revocable sessions, request limits, SAML single sign-on, Bun.serve routes, browser client and React hooks, memory and Postgres stores, conformance suite.",
   "keywords": [
     "auth",
     "bun",
@@ -9,7 +9,9 @@
     "otp",
     "password",
     "rate-limit",
+    "saml",
     "sessions",
+    "sso",
     "tropicalhub"
   ],
   "license": "MIT",
@@ -74,6 +76,21 @@
       "bun": "./src/invitations-testing.ts",
       "import": "./dist/invitations-testing.js"
     },
+    "./saml": {
+      "types": "./dist/saml.d.ts",
+      "bun": "./src/saml.ts",
+      "import": "./dist/saml.js"
+    },
+    "./saml/postgres": {
+      "types": "./dist/saml-postgres.d.ts",
+      "bun": "./src/saml-postgres.ts",
+      "import": "./dist/saml-postgres.js"
+    },
+    "./saml/testing": {
+      "types": "./dist/saml-testing.d.ts",
+      "bun": "./src/saml-testing.ts",
+      "import": "./dist/saml-testing.js"
+    },
     "./testing": {
       "types": "./dist/testing.d.ts",
       "bun": "./src/testing.ts",
@@ -85,10 +102,22 @@
     "access": "public",
     "registry": "https://registry.npmjs.org/"
   },
+  "devDependencies": {
+    "@node-saml/node-saml": "^5.2.0",
+    "@xmldom/xmldom": "^0.8.15"
+  },
   "peerDependencies": {
+    "@node-saml/node-saml": "^5.2.0",
+    "@xmldom/xmldom": "^0.8.15",
     "react": "^19"
   },
   "peerDependenciesMeta": {
+    "@node-saml/node-saml": {
+      "optional": true
+    },
+    "@xmldom/xmldom": {
+      "optional": true
+    },
     "react": {
       "optional": true
     }
