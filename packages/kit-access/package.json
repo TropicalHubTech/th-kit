@@ -1,0 +1,61 @@
+{
+  "name": "@tropicalhub/kit-access",
+  "version": "0.0.0",
+  "description": "Roles and permissions: permissions declared in code, roles edited by people, grants limited to a scope, escalation and last-owner protection, history, memory and Postgres stores, conformance suite.",
+  "keywords": [
+    "access-control",
+    "authorization",
+    "bun",
+    "permissions",
+    "rbac",
+    "roles",
+    "tropicalhub"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TropicalHubTech/th-kit.git",
+    "directory": "packages/kit-access"
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "skills",
+    "AGENTS.md",
+    "llms.txt",
+    "llms-full.txt",
+    "sql",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "import": "./dist/index.js"
+    },
+    "./policy": {
+      "types": "./dist/policy.d.ts",
+      "bun": "./src/policy.ts",
+      "import": "./dist/policy.js"
+    },
+    "./postgres": {
+      "types": "./dist/postgres.d.ts",
+      "bun": "./src/postgres.ts",
+      "import": "./dist/postgres.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "bun": "./src/testing.ts",
+      "import": "./dist/testing.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}

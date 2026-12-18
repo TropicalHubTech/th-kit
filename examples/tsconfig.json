@@ -22,6 +22,9 @@
       "path": "../packages/kit-auth"
     },
     {
+      "path": "../packages/kit-access"
+    },
+    {
       "path": "../packages/kit-mcp"
     },
     {

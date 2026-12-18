@@ -1,2 +1,19 @@
-{ "files": [], "references": [{ "path": "packages/kit-tools" }, { "path": "packages/kit-ai" }, { "path": "packages/kit-mcp" }, { "path": "packages/kit-realtime" }, { "path": "packages/kit-realtime-client" }, { "path": "packages/kit-queue" }, { "path": "packages/kit-auth" }, { "path": "packages/kit-mail" }, { "path": "packages/kit-workflow" }, { "path": "packages/kit-react" }, { "path": "packages/kit-eval" },
- { "path": "packages/kit-hubspot" }, { "path": "packages/skills" }] }
+{
+  "files": [],
+  "references": [
+    { "path": "packages/kit-tools" },
+    { "path": "packages/kit-ai" },
+    { "path": "packages/kit-mcp" },
+    { "path": "packages/kit-realtime" },
+    { "path": "packages/kit-realtime-client" },
+    { "path": "packages/kit-queue" },
+    { "path": "packages/kit-auth" },
+    { "path": "packages/kit-access" },
+    { "path": "packages/kit-mail" },
+    { "path": "packages/kit-workflow" },
+    { "path": "packages/kit-react" },
+    { "path": "packages/kit-eval" },
+    { "path": "packages/kit-hubspot" },
+    { "path": "packages/skills" }
+  ]
+}

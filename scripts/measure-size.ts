@@ -142,6 +142,25 @@ export const budgets: Budget[] = [
     forbidden: ["defineAuth", "node:crypto", "argon2id"],
   },
   {
+    name: "kit-access (server)",
+    entry: "packages/kit-access/dist/index.js",
+    target: "bun",
+    maxGzipBytes: 3_700,
+  },
+  {
+    name: "kit-access/postgres (server)",
+    entry: "packages/kit-access/dist/postgres.js",
+    target: "bun",
+    maxGzipBytes: 1_950,
+  },
+  {
+    name: "kit-access/policy (client-safe)",
+    entry: "packages/kit-access/dist/policy.js",
+    target: "browser",
+    maxGzipBytes: 900,
+    forbidden: ["pg_advisory_xact_lock", "createMemoryAccessStore", "last_owner"],
+  },
+  {
     name: "kit-workflow (server)",
     entry: "packages/kit-workflow/dist/index.js",
     target: "bun",

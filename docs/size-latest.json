@@ -80,6 +80,18 @@
       "gzipBytes": 328,
       "budgetBytes": 450
     },
+    "kit-access": {
+      "gzipBytes": 3508,
+      "budgetBytes": 3700
+    },
+    "kit-access/postgres": {
+      "gzipBytes": 1829,
+      "budgetBytes": 1950
+    },
+    "kit-access/policy": {
+      "gzipBytes": 851,
+      "budgetBytes": 900
+    },
     "kit-workflow": {
       "gzipBytes": 17782,
       "budgetBytes": 17850
