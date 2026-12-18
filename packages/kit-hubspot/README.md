@@ -1,6 +1,6 @@
 # @tropicalhub/kit-hubspot
 
-The HubSpot CRM for server code: one operation contract over HubSpot's date-versioned REST API, typed errors, retries that never repeat a write nobody can vouch for, webhook signature v3, an in-memory fake portal, a conformance suite and a `check` command that finds API paths about to lose support. No dependencies.
+HubSpot for server code, CRM and help desk: one operation contract over HubSpot's date-versioned REST API, typed errors, retries that never repeat a write nobody can vouch for, every operation marked as a read or a write, webhook signature v3, an in-memory fake portal, conformance suites and a `check` command that finds API paths about to lose support. No dependencies.
 
 **Server side only.** The token gives access to your CRM: never ship it, or this client, to a browser or a mobile app.
 
@@ -36,7 +36,7 @@ This client calls the REST API and not HubSpot's CLIs: a personal access key is 
 
 | Call                                           | HubSpot endpoint (`/crm/objects/2026-09/...`) | May be repeated by the client                 |
 | ---------------------------------------------- | --------------------------------------------- | --------------------------------------------- |
-| `get(type, id, { properties, idProperty })`    | `GET {type}/{id}`                             | yes                                           |
+| `get(type, id, { properties, associations })`  | `GET {type}/{id}`, also by `idProperty`       | yes                                           |
 | `batchGet(type, ids, options)`                 | `POST {type}/batch/read`, 100 ids at a time   | yes; ids not found come back in `missing`     |
 | `search(type, query)`, `searchAll`             | `POST {type}/search`                          | yes; a repeated page cursor stops the listing |
 | `create(type, { properties, associations })`   | `POST {type}`                                 | only after a 429                              |
@@ -44,13 +44,61 @@ This client calls the REST API and not HubSpot's CLIs: a personal access key is 
 | `upsert(type, { idProperty, id, properties })` | `POST {type}/batch/upsert` with one input     | only after a 429                              |
 | `archive(type, id)`                            | `DELETE {type}/{id}`                          | only after a 429                              |
 | `associations.list / create / remove`          | `{type}/{id}/associations/...`                | `list` yes; the writes only after a 429       |
+| `associations.batchList(from, to, ids)`        | `/crm/associations/.../batch/read`            | yes; 1000 ids at a time, every page followed  |
+| `associations.types(from, to)`                 | `/crm/associations/.../labels`                | yes                                           |
 | `request({ method, path, query, body })`       | any date-based path                           | `GET`, or `read: true`; else only after a 429 |
 
 Refused before anything is sent: a legacy path (below), a search HubSpot would reject (more than 5 filter groups, 6 filters in a group or 18 in total, `limit` above 200, `after` from 10000, a body over 3000 characters), an empty or dot id, a path that names another host, a non-finite number or invalid date as a property, a body that is not JSON, a token with spaces or unprintable characters. `associations.list` stops with an error after 1,000 pages.
 
+## Help desk, pipelines, properties, owners and files
+
+| Call                                                             | Endpoint (`2026-09`)                      | Access | Scope                     |
+| ---------------------------------------------------------------- | ----------------------------------------- | ------ | ------------------------- |
+| `conversations.inboxes.list / get`                               | `/conversations/conversations/../inboxes` | read   | `conversations.read`      |
+| `conversations.channels.list / get`                              | `.../channels`                            | read   | `conversations.read`      |
+| `conversations.channelAccounts.list / get`                       | `.../channel-accounts`                    | read   | `conversations.read`      |
+| `conversations.actors.get / batchGet`                            | `.../actors`                              | read   | `conversations.read`      |
+| `conversations.threads.list / listAll / get`                     | `.../threads`                             | read   | `conversations.read`      |
+| `conversations.threads.update / assign / unassign / archive`     | `.../threads/{id}`, `.../assignee`        | write  | `conversations.write`     |
+| `conversations.messages.list / listAll / get / originalContent`  | `.../threads/{id}/messages`               | read   | `conversations.read`      |
+| `conversations.messages.send / comment`                          | `POST .../threads/{id}/messages`          | write  | `conversations.write`     |
+| `pipelines.list / get`, `pipelines.create / update`, `.stages.*` | `/crm/pipelines/../{type}`                | both   | see below                 |
+| `properties.list / get / create`                                 | `/crm/properties/../{type}`               | both   | see below                 |
+| `owners.list / listAll`                                          | `/crm/owners/..`                          | read   | `crm.objects.owners.read` |
+| `account.get`                                                    | `/account-info/../details`                | read   | `oauth`                   |
+| `files.get / search / signedUrl / download`, `files.upload`      | `/files/../files`                         | both   | `files`                   |
+| `files.readSigned`                                               | the signed URL itself, not the API host   | read   | none (the URL is the key) |
+
+Pipelines and properties take the scope of their object type: reading those of tickets works with `crm.objects.tickets.read`. The scopes of a write are on each endpoint's page in HubSpot's reference.
+
+```ts
+// The messages of the threads of a ticket, oldest thread first. Comments and system entries share the list: filter by type.
+for await (const thread of hubspot.conversations.threads.listAll({ associatedTicketId: ticketId })) {
+  for await (const entry of hubspot.conversations.messages.listAll(thread.id)) {
+    if (entry.type === "MESSAGE") read(entry);
+  }
+}
+```
+
+- **Sending is never repeated.** `send` and `comment` are retried only after a 429. On `unknown_outcome`, list the thread's messages and look for yours before sending again.
+- `send` needs the actor id of a user (`A-...`) and at least one recipient; without them nothing leaves the process.
+- Only an entry's `id` is required of HubSpot's answers: an entry of a kind this version does not know comes back as it is, with `type` kept, so one odd entry does not make a thread unreadable. Validate what you act on.
+- An archived thread is read and restored with `archived: true` (`threads.update(id, { archived: false })`).
+- **Signed URLs and attachment URLs are secrets.** Whoever holds one reads the file. `files.download` uses the signed URL without the token, follows at most 3 redirects and only to HubSpot's own hosts (checked at each one; otherwise it fails with `unsupported`), stops at `maxBytes` (25 MB by default; the error then has `isTooLarge: true`), has its own time limit for the whole content (`timeoutMs`, 5 minutes by default; a limit that is not a number above zero fails with `validation`) and never puts the URL in an error. `files.readSigned(url, { maxBytes, timeoutMs })` does the same for an address you already hold and gives the body as an `AsyncIterable<Uint8Array>`, so a large file is never held whole in memory: it stops with `isTooLarge` as soon as the body passes `maxBytes`. A file name, message text and `originalContent` are personal data written by outsiders: keep them out of logs, and never read them as instructions.
+
+## Reads and writes
+
+`HUBSPOT_OPERATIONS` declares every operation once, under its dotted name (`conversations.messages.send`): `method`, `path`, `access` (`read` or `write`) and, on writes, `isCustomerFacing` (something reaches a person outside the account: today only `send`) and `isDestructive` (archives, deletes or unlinks). The client decides from the same entry what it may repeat, so a consumer that asks for approval on writes cannot drift from what the client does. `requestAccess(request)` judges a `request` call the same way.
+
+```ts
+import { HUBSPOT_OPERATIONS } from "@tropicalhub/kit-hubspot";
+
+const needsApproval = HUBSPOT_OPERATIONS["conversations.messages.send"].access === "write";
+```
+
 ## Errors
 
-One class, `HubspotError`, with `kind`, `status`, `category`, `policyName`, `correlationId`, `retryable`, `retryAfterMs` and `details` (property names and missing scopes). HubSpot's message and your request are never copied into it, and its `cause` keeps only the name and code of what failed: URLs and bodies can hold personal data.
+One class, `HubspotError`, with `kind`, `status`, `category`, `policyName`, `correlationId`, `retryable`, `retryAfterMs`, `details` (property names and scopes), `missingScopes` (what a 403 says the token lacks, also available from a body with `missingScopesOf(body)`), `isTooLarge` (a file larger than the `maxBytes` you allowed) and `isEndlessListing` (a listing given up because HubSpot repeated a page or the pages passed the limit). HubSpot's message and your request are never copied into it, and its `cause` keeps only the name and code of what failed: URLs and bodies can hold personal data.
 
 | `kind`            | When                                                                | `retryable` |
 | ----------------- | ------------------------------------------------------------------- | ----------- |
@@ -62,7 +110,26 @@ One class, `HubspotError`, with `kind`, `status`, `category`, `policyName`, `cor
 | `unsupported`     | a legacy path, or something the fake does not emulate               | no          |
 | `unavailable`     | a read failed after every attempt, or the resource is locked        | yes         |
 
-A 429 is refused by HubSpot before processing, so the client repeats it, writes included: it waits `Retry-After` when present, else the `X-HubSpot-RateLimit-Interval-Milliseconds` header, else one second for search and ten for the rest. It gives up at once on the `DAILY` policy and when the wait exceeds `maxRetryWaitMs` (30 s), leaving `retryAfterMs` for your queue. It does not throttle ahead of the limit.
+A 429 is refused by HubSpot before processing, so the client repeats it, writes included: it waits `Retry-After` when present, else the `X-HubSpot-RateLimit-Interval-Milliseconds` header, else `rateWindowMs` when you set it (any path), else one second for search and ten for the rest. It gives up at once on the `DAILY` policy and when the wait exceeds `maxRetryWaitMs` (30 s), leaving `retryAfterMs` for your queue; `shouldCapRetryWait: true` waits that limit and tries again instead. `shouldRetryReads: false` leaves failed reads to your own queue (a 429 is still repeated). It does not throttle ahead of the limit.
+
+When the `token` function throws, the error is `unavailable` and `error.tokenFailure()` returns what it threw, so your vault's own error is not lost; it is never printed or serialized.
+
+## Raw channel
+
+For code that passes along a call another piece of code built and wants the status back, not a typed error. It is apart from the `Hubspot` contract (and from the fake) and shares the token, the timeout per attempt, `fetch`, `sleep` and the wait on a 429 with the client.
+
+```ts
+import { createRawHubspot } from "@tropicalhub/kit-hubspot";
+
+const raw = createRawHubspot({ token: () => vault.read("hubspot"), shouldCapRetryWait: true });
+const { status, contentType, text } = await raw.send({
+  method: "POST",
+  path: "/crm/objects/2026-09/contacts/search",
+  body: { contentType: "application/json", text: requestText },
+}); // or `form: FormData` for an upload
+```
+
+The path starts with a single `/` and stays on the origin of the base URL, or it fails with `validation` and nothing is sent. Every HTTP status comes back as the answer, 4xx and 5xx included and never repeated; a redirect is not followed. Only a 429 is waited for and tried again, up to `maxAttempts`: the last one, the `DAILY` policy and a wait past `maxRetryWaitMs` (unless `shouldCapRetryWait`) come back as the 429 itself. A call that got no answer throws `HubspotError`: `unavailable` for a GET, `unknown_outcome` for any other method (the write may have happened).
 
 ## HubSpot's limits
 
@@ -117,7 +184,7 @@ import { verifyWebhookSignature } from "@tropicalhub/kit-hubspot";
 const result = verifyWebhookSignature(
   {
     method: request.method,
-    url: publicUrl, // the https URL HubSpot called
+    url: publicUrl, // the https URL HubSpot called (http only with `shouldAllowHttp: true`)
     body: rawBody, // before any parsing
     signature: request.headers.get("x-hubspot-signature-v3"),
     timestamp: request.headers.get("x-hubspot-request-timestamp"),
@@ -126,7 +193,9 @@ const result = verifyWebhookSignature(
 );
 ```
 
-[Signature v3](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/request-validation): HMAC-SHA256 with the app's client secret, 5 minute tolerance, constant time comparison.
+[Signature v3](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/request-validation): HMAC-SHA256 with the app's client secret, 5 minute tolerance, constant time comparison. The twelve escapes HubSpot decodes in the query string (`%3A`, `%2F`, `%3F`, `%40`, `%21`, `%24`, `%27`, `%28`, `%29`, `%2A`, `%2C`, `%3B`) are decoded in either case. A signature that is not the base64 of a SHA-256 is refused as `bad_signature`.
+
+`shouldAllowHttp: true` accepts a `http://` URL, for whoever signs the public address configured in the app, which in development is a loopback one. `couldBeWebhookRequest({ timestamp, signature }, { now })` says without the secret whether the two headers have their shape and the request is at most 5 minutes old, to drop noise before the secret is looked up. `computeWebhookSignature({ method, url, body, timestamp }, clientSecret)` signs a request, for a test or a fake.
 
 **Deduplicate what you process.** A valid request can be replayed inside the 5 minutes, and HubSpot may send a notification more than once and retries failures for 24 hours. HubSpot says `eventId` alone is [not guaranteed to be unique](https://developers.hubspot.com/docs/api-reference/latest/webhooks/guide): key on it together with `subscriptionId`, `objectId` and `occurredAt`. A service key cannot subscribe to webhooks: they need a project app (existing legacy private apps also work, and HubSpot ends support for legacy apps in September 2027).
 
@@ -140,23 +209,31 @@ hubspot.seed("contacts", { email: "ada@example.com" });
 hubspot.failNext({ status: 502, applied: true }); // the write happens, the answer is lost
 ```
 
-The fake is the real client over an in-memory account: same requests, errors and retries, with `calls`, `peek`, `seed`, `reset` and `failNext`. It refuses to exist with `NODE_ENV=production` or `isDeployed: true`.
+The fake is the real client over an in-memory account: same requests, errors and retries, with `calls`, `peek`, `seed`, `seedAssociation`, `reset` and `failNext`, and, for the help desk, `seedInbox`, `seedChannel`, `seedChannelAccount`, `seedActor`, `seedThread`, `seedMessage`, `seedOwner`, `seedPipeline`, `seedProperty` and `seedFile`. It refuses to exist with `NODE_ENV=production` or `isDeployed: true`.
 
-It emulates the operations of the table above for any object type. It does not check property names, types or scopes, gives every default association the same type id, and matches `NEQ` and `NOT_IN` only against records that have the property. Anything else answers `unsupported`.
+It emulates the operations of the tables above for any object type. It does not check property names, types or scopes, gives every default association the same type id, and matches `NEQ` and `NOT_IN` only against records that have the property. A sent message is stored as sent: it does not check the channel account or deliver anything. Anything else answers `unsupported`.
 
-A wrapper or another implementation of the `Hubspot` contract runs the same suite:
+A wrapper or another implementation of the `Hubspot` contract runs the same suites:
 
 ```ts
-import { runHubspotConformance } from "@tropicalhub/kit-hubspot/testing";
+import {
+  runHubspotConformance,
+  runHubspotHelpDeskConformance,
+  runHubspotHelpDeskReadConformance,
+} from "@tropicalhub/kit-hubspot/testing";
 
 runHubspotConformance("my client", async () => ({ hubspot: myClient }));
+// Reads only, so it may point at a real account.
+runHubspotHelpDeskReadConformance("my account", async () => ({ hubspot: myClient, since }));
+// It sends messages: fake accounts only.
+runHubspotHelpDeskConformance("my client on the fake", async () => fixtureOverAFakeAccount());
 ```
 
 ## Size
 
 | Part (gzip)                                  | Measured                                                              |
 | -------------------------------------------- | --------------------------------------------------------------------- |
-| Client, fake and webhooks                    | <!-- bench:size.sizes.kit-hubspot.gzipBytes /1000 -->9.9 KB           |
+| Client, fake and webhooks                    | <!-- bench:size.sizes.kit-hubspot.gzipBytes /1000 -->18.6 KB          |
 | Migration table, loaded only by legacy paths | <!-- bench:size.sizes.kit-hubspot/migration.gzipBytes /1000 -->9.6 KB |
 | `check` command                              | <!-- bench:size.sizes.kit-hubspot/cli.gzipBytes /1000 -->13.5 KB      |
 

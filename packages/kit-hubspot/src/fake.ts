@@ -2,7 +2,17 @@
 // retries and errors, with no network.
 import { createHubspot, type HubspotFetch, type HubspotOptions } from "./client.ts";
 import { HubspotDeclarationError } from "./errors.ts";
+import { createFakeHelpDesk, SIGNED_PATH, type HelpDeskSeeds } from "./fake-help-desk.ts";
+import { notFound, ok, refusal, unsupported, type Reply } from "./fake-reply.ts";
 import type { CrmRecord, Hubspot } from "./types.ts";
+
+export type {
+  HelpDeskSeeds,
+  SeedFile,
+  SeedMessage,
+  SeedPipeline,
+  SeedThread,
+} from "./fake-help-desk.ts";
 
 /**
  * What the next call meets. `applied: true` performs the request before failing, like an answer lost on the way back (a 429 is
@@ -25,7 +35,7 @@ export interface FakeCall {
   body: unknown;
 }
 
-export interface FakeHubspot extends Hubspot {
+export interface FakeHubspot extends Hubspot, HelpDeskSeeds {
   /** The fake account as a `fetch`, to give to `createHubspot` or to serve with `Bun.serve`. */
   fetch: HubspotFetch;
   /** Every request received, in order. */
@@ -34,6 +44,8 @@ export interface FakeHubspot extends Hubspot {
   failNext(failure: FakeFailure, times?: number): void;
   /** Creates a record without a request and returns its id. */
   seed(objectType: string, properties: Record<string, string>): string;
+  /** Associates two records without a request. */
+  seedAssociation(from: { type: string; id: string }, to: { type: string; id: string }): void;
   /** The stored record, archived or not. */
   peek(objectType: string, id: string): CrmRecord | null;
   reset(): void;
@@ -60,11 +72,6 @@ interface Link {
   typeId: number;
 }
 
-interface Reply {
-  status: number;
-  body?: unknown;
-}
-
 interface Filter {
   propertyName: string;
   operator: string;
@@ -77,17 +84,13 @@ const RATE_CATEGORY = "RATE_LIMITS";
 /** The fake knows no real association type ids: every default association has this one. */
 const DEFAULT_LINK: Link = { category: "HUBSPOT_DEFINED", typeId: 1 };
 
-const refusal = (status: number, category: string, extra: Record<string, unknown> = {}): Reply => ({
-  status,
-  body: {
-    status: "error",
-    category,
-    message: "emulated error",
-    correlationId: "fake-correlation",
-    ...extra,
-  },
-});
-const notFound = () => refusal(404, "OBJECT_NOT_FOUND");
+/** `associations.<type>` in a search filters by the records associated with each one. */
+const ASSOCIATED: Record<string, string> = {
+  company: "companies",
+  contact: "contacts",
+  ticket: "tickets",
+  deal: "deals",
+};
 
 function compareValues(a: string, b: string): number {
   const [left, right] = [Number(a), Number(b)];
@@ -154,6 +157,7 @@ export function createFakeHubspot(options: FakeHubspotOptions = {}): FakeHubspot
   let tick = 0;
 
   const stamp = () => new Date(Date.UTC(2026, 0, 1) + ++tick * 1000).toISOString();
+  const helpDesk = createFakeHelpDesk({ stamp, nextId: () => String(++lastId) });
   const storeOf = (type: string): Map<string, Stored> => {
     let store = stores.get(type);
     if (!store) stores.set(type, (store = new Map()));
@@ -243,6 +247,14 @@ export function createFakeHubspot(options: FakeHubspotOptions = {}): FakeHubspot
     const offset = Number(body.after ?? 0);
     if (offset >= 10_000) return refusal(400, "VALIDATION_ERROR");
     const text = typeof body.query === "string" ? body.query.toLowerCase() : "";
+    const holds = (record: Stored, filter: Filter): boolean => {
+      const associated = /^associations\.(\w+)$/.exec(filter.propertyName)?.[1];
+      if (!associated) return matches(value(record, filter.propertyName), filter);
+      const ids = [...linksOf(`${type}:${record.id}`, ASSOCIATED[associated] ?? associated).keys()];
+      if (filter.operator === "NOT_HAS_PROPERTY" || filter.operator === "NEQ")
+        return !ids.some((id) => matches(id, { ...filter, operator: "EQ" }));
+      return ids.some((id) => matches(id, filter));
+    };
     const value = (record: Stored, name: string) =>
       name === "hs_object_id"
         ? record.id
@@ -252,9 +264,7 @@ export function createFakeHubspot(options: FakeHubspotOptions = {}): FakeHubspot
     const found = live(type).filter(
       (record) =>
         (groups.length === 0 ||
-          groups.some((group) =>
-            group.filters.every((filter) => matches(value(record, filter.propertyName), filter)),
-          )) &&
+          groups.some((group) => group.filters.every((filter) => holds(record, filter)))) &&
         (!text || [...record.properties.values()].some((v) => v.toLowerCase().includes(text))),
     );
     const [sort] = (body.sorts ?? []) as { propertyName: string; direction: string }[];
@@ -380,10 +390,47 @@ export function createFakeHubspot(options: FakeHubspotOptions = {}): FakeHubspot
     return { status: 200, body: { status: "COMPLETE" } };
   }
 
+  function associationsRoute(method: string, url: URL, body: unknown): Reply | null {
+    const match = /^\/crm\/associations\/\d{4}-\d{2}\/([^/]+)\/([^/]+)\/(labels|batch\/read)$/.exec(
+      url.pathname,
+    );
+    if (!match) return null;
+    const [, fromType = "", toType = "", action] = match;
+    if (action === "labels") return ok({ results: [{ ...DEFAULT_LINK, label: null }] });
+    if (method !== "POST") return unsupported();
+    const inputs = (body as { inputs?: { id: string }[] } | undefined)?.inputs ?? [];
+    const results: unknown[] = [];
+    const missing: string[] = [];
+    for (const { id } of inputs) {
+      const linked = [...linksOf(`${fromType}:${id}`, toType)];
+      if (linked.length === 0) missing.push(id);
+      else
+        results.push({
+          from: { id },
+          to: linked.map(([toId, types]) => ({
+            toObjectId: toId,
+            associationTypes: types.map((t) => ({ ...t, label: null })),
+          })),
+        });
+    }
+    return missing.length === 0
+      ? ok({ status: "COMPLETE", results })
+      : ok(
+          {
+            status: "COMPLETE",
+            results,
+            numErrors: 1,
+            errors: [{ status: "error", category: "OBJECT_NOT_FOUND", context: { ids: missing } }],
+          },
+          207,
+        );
+  }
+
   function route(method: string, url: URL, body: unknown): Reply {
+    const associations = associationsRoute(method, url, body);
+    if (associations) return associations;
     const match = /^\/crm\/objects\/\d{4}-\d{2}\/([^/]+)(?:\/(.*))?$/.exec(url.pathname);
-    const unsupported = refusal(501, "NOT_EMULATED");
-    if (!match) return unsupported;
+    if (!match) return unsupported();
     const type = match[1] as string;
     const rest = (match[2] ?? "").split("/").filter(Boolean).map(decodeURIComponent);
     const input = (body ?? {}) as Record<string, unknown>;
@@ -392,15 +439,23 @@ export function createFakeHubspot(options: FakeHubspotOptions = {}): FakeHubspot
     if (method === "POST" && id === "search" && !second) return search(type, input);
     if (method === "POST" && id === "batch" && second === "read") return batchRead(type, input);
     if (method === "POST" && id === "batch" && second === "upsert") return upsert(type, input);
-    if (!id) return unsupported;
+    if (!id) return unsupported();
     if (second === "associations")
-      return associationRoute(method, type, id, rest.slice(2), body) ?? unsupported;
-    if (second || third) return unsupported;
+      return associationRoute(method, type, id, rest.slice(2), body) ?? unsupported();
+    if (second || third) return unsupported();
     const idProperty = url.searchParams.get("idProperty") ?? undefined;
     const record = find(type, id, idProperty);
     if (method === "GET") {
+      if (!record) return notFound();
       const wanted = url.searchParams.get("properties")?.split(",");
-      return record ? { status: 200, body: view(record, wanted) } : notFound();
+      const asked = url.searchParams.get("associations")?.split(",") ?? [];
+      const linked = Object.fromEntries(
+        asked.map((toType) => [
+          toType,
+          { results: [...linksOf(`${type}:${id}`, toType).keys()].map((to) => ({ id: to })) },
+        ]),
+      );
+      return ok({ ...view(record, wanted), ...(asked.length ? { associations: linked } : {}) });
     }
     if (method === "PATCH") {
       if (!record) return notFound();
@@ -413,28 +468,72 @@ export function createFakeHubspot(options: FakeHubspotOptions = {}): FakeHubspot
       if (record) record.archived = true;
       return { status: 204 };
     }
-    return unsupported;
+    return unsupported();
   }
 
-  const respond = (reply: Reply, headers: Record<string, string> = {}): Response =>
-    reply.status === 204 || reply.body === undefined
+  const respond = (reply: Reply, headers: Record<string, string> = {}): Response => {
+    if (reply.content)
+      return new Response(reply.content, {
+        status: reply.status,
+        headers: { ...headers, "content-type": reply.contentType ?? "application/octet-stream" },
+      });
+    return reply.status === 204 || reply.body === undefined
       ? new Response(null, { status: reply.status, headers })
       : Response.json(reply.body, { status: reply.status, headers });
+  };
+
+  /** The request's body as the client sent it: JSON, or the multipart form of an upload. */
+  async function readBody(init: RequestInit): Promise<{ body: unknown; form?: FormData }> {
+    const { body } = init;
+    if (body instanceof FormData) return { body: Object.fromEntries(body.entries()), form: body };
+    const type = new Headers(init.headers).get("content-type") ?? "";
+    if (type.startsWith("multipart/")) {
+      const received = new Response(body, { headers: { "content-type": type } });
+      // The platform's FormData and the one of the types are the same object under two names.
+      const form = (await received.formData()) as unknown as FormData;
+      return { body: Object.fromEntries(form.entries()), form };
+    }
+    const text =
+      typeof body === "string"
+        ? body
+        : body instanceof ArrayBuffer
+          ? new TextDecoder().decode(body)
+          : "";
+    return { body: text ? (JSON.parse(text) as unknown) : undefined };
+  }
+
+  async function answer(method: string, url: URL, request: { body: unknown; form?: FormData }) {
+    const found = await helpDesk.route({
+      method,
+      url,
+      body: (request.body ?? {}) as Record<string, unknown>,
+      form: request.form,
+    });
+    return found ?? route(method, url, request.body);
+  }
 
   const fakeFetch: HubspotFetch = async (input, init) => {
     const url = new URL(input);
     const method = init.method ?? "GET";
-    const body = typeof init.body === "string" ? (JSON.parse(init.body) as unknown) : undefined;
-    calls.push({ method, path: url.pathname, query: Object.fromEntries(url.searchParams), body });
-    if (!new Headers(init.headers).get("authorization"))
-      return respond(refusal(401, "INVALID_AUTHENTICATION"));
+    const request = await readBody(init);
+    calls.push({
+      method,
+      path: url.pathname,
+      query: Object.fromEntries(url.searchParams),
+      body: request.body,
+    });
+    const hasToken = new Headers(init.headers).has("authorization");
+    const isDownload = url.pathname.includes(SIGNED_PATH);
+    // A signed URL is its own credential: a token sent to it has leaked.
+    if (isDownload ? hasToken : !hasToken) return respond(refusal(401, "INVALID_AUTHENTICATION"));
     const failure = failures.shift();
-    if (!failure) return respond(route(method, url, body));
+    if (!failure)
+      return respond(isDownload ? helpDesk.signed(url) : await answer(method, url, request));
     if ("network" in failure) {
-      if (failure.applied) route(method, url, body);
+      if (failure.applied) await answer(method, url, request);
       throw new TypeError("fake network failure");
     }
-    if (failure.applied && failure.status !== 429) route(method, url, body);
+    if (failure.applied && failure.status !== 429) await answer(method, url, request);
     return respond(
       refusal(
         failure.status,
@@ -459,12 +558,15 @@ export function createFakeHubspot(options: FakeHubspotOptions = {}): FakeHubspot
     failNext(failure, times = 1) {
       for (let index = 0; index < times; index++) failures.push(failure);
     },
+    ...helpDesk.seeds,
     seed: (type, properties) => insert(type, normalized(properties)).id,
+    seedAssociation: (from, to) => link(from.type, from.id, to.type, to.id, [DEFAULT_LINK]),
     peek(type, id) {
       const record = storeOf(type).get(id);
       return record ? echo(record) : null;
     },
     reset() {
+      helpDesk.reset();
       stores.clear();
       links.clear();
       calls.length = 0;
