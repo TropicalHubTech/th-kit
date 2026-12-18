@@ -115,6 +115,11 @@ export interface ClaudeSubscriptionOptions {
   thinkingBudget?: ((request: CompletionRequest) => number | null | undefined) | undefined;
   /** Whether the model that served an answer is the one asked for. Default: the same name, whatever window the program adds. */
   isSameModel?: ((served: string, asked: string) => boolean) | undefined;
+  /**
+   * Further variables for the child, for what the binary reads from its environment (how long it keeps a prompt in the cache, for
+   * one). The fixed ones below, the token and the isolation of the directory among them, are never replaced by these.
+   */
+  environment?: ((request: CompletionRequest) => Record<string, string>) | undefined;
   /** What is written to the binary. Default the prompt as plain text; `isStreamJson` sends a `stream-json` user message (images). */
   input?: ((request: CompletionRequest) => { text: string; isStreamJson?: boolean }) | undefined;
   /**
@@ -131,6 +136,7 @@ function childEnvironment(
 ): Record<string, string> {
   const budget = options.thinkingBudget?.(request) ?? null;
   return {
+    ...options.environment?.(request),
     CLAUDE_CODE_OAUTH_TOKEN: options.token,
     HOME: join(directory, "home"),
     CLAUDE_CONFIG_DIR: join(directory, "config"),
