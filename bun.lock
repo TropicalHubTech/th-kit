@@ -22,6 +22,7 @@
       "dependencies": {
         "@tropicalhub/kit-ai": "workspace:*",
         "@tropicalhub/kit-auth": "workspace:*",
+        "@tropicalhub/kit-eval": "workspace:*",
         "@tropicalhub/kit-hubspot": "workspace:*",
         "@tropicalhub/kit-mail": "workspace:*",
         "@tropicalhub/kit-mcp": "workspace:*",
@@ -49,6 +50,15 @@
       "optionalPeers": [
         "react",
       ],
+    },
+    "packages/kit-eval": {
+      "name": "@tropicalhub/kit-eval",
+      "version": "0.0.0",
+      "dependencies": {
+        "@tropicalhub/kit-ai": "workspace:*",
+        "@tropicalhub/kit-tools": "workspace:*",
+        "@tropicalhub/kit-workflow": "workspace:*",
+      },
     },
     "packages/kit-hubspot": {
       "name": "@tropicalhub/kit-hubspot",
@@ -210,6 +220,8 @@
     "@tropicalhub/kit-ai": ["@tropicalhub/kit-ai@workspace:packages/kit-ai"],
 
     "@tropicalhub/kit-auth": ["@tropicalhub/kit-auth@workspace:packages/kit-auth"],
+
+    "@tropicalhub/kit-eval": ["@tropicalhub/kit-eval@workspace:packages/kit-eval"],
 
     "@tropicalhub/kit-examples": ["@tropicalhub/kit-examples@workspace:examples"],
 

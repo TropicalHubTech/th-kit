@@ -2,11 +2,17 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { ConcurrencyError } from "./errors.ts";
 import {
   createPostgresEventStore,
+  createPostgresTranscriptStore,
   fromBunSql,
   isUniqueViolation,
   migrateWorkflowEvents,
+  migrateWorkflowTranscript,
 } from "./postgres.ts";
-import { runEventStoreConformance, runWorkflowConformance } from "./testing.ts";
+import {
+  runEventStoreConformance,
+  runTranscriptStoreConformance,
+  runWorkflowConformance,
+} from "./testing.ts";
 
 const url = Bun.env.TEST_DATABASE_URL;
 const sql = url ? new Bun.SQL(url) : undefined;
@@ -20,9 +26,35 @@ async function freshStore() {
 }
 
 runEventStoreConformance("postgres", freshStore, !url);
+runTranscriptStoreConformance(
+  "postgres",
+  async () => {
+    const db = fromBunSql(sql as Bun.SQL);
+    await migrateWorkflowTranscript(db);
+    return { store: createPostgresTranscriptStore(db) };
+  },
+  !url,
+);
 runWorkflowConformance("postgres", freshStore, !url);
 
 describe.skipIf(!url)("postgres specifics", () => {
+  test("the transcript is immutable at the database: update, delete and truncate are refused", async () => {
+    const db = fromBunSql(sql as Bun.SQL);
+    await migrateWorkflowTranscript(db);
+    await migrateWorkflowTranscript(db);
+    const store = createPostgresTranscriptStore(db);
+    const runId = `transcript-immutable-${crypto.randomUUID()}`;
+    await store.append("scope", runId, [{ type: "context", context: {} }]);
+    await expect(
+      sql?.unsafe("UPDATE workflow_transcript SET type = 'x' WHERE run_id = $1", [runId]),
+    ).rejects.toThrow(/append-only/);
+    await expect(
+      sql?.unsafe("DELETE FROM workflow_transcript WHERE run_id = $1", [runId]),
+    ).rejects.toThrow(/append-only/);
+    await expect(sql?.unsafe("TRUNCATE workflow_transcript")).rejects.toThrow(/append-only/);
+    expect(await store.load("scope", runId)).toHaveLength(1);
+  });
+
   test("the migration is idempotent", async () => {
     const db = fromBunSql(sql as Bun.SQL);
     await migrateWorkflowEvents(db);

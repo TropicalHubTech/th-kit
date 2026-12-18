@@ -196,3 +196,13 @@ export class SignalInvalidError extends WorkflowError {
     super("signal_invalid", `Signal "${name}" has an invalid payload: ${reason}`);
   }
 }
+
+/** A transcript write for a run that already belongs to another scope. Nothing was written: a run never changes scope. */
+export class TranscriptScopeError extends WorkflowError {
+  constructor(readonly runId: string) {
+    super(
+      "transcript_scope",
+      `Run "${runId}" already belongs to another scope: its transcript is never written or read through a different one.`,
+    );
+  }
+}

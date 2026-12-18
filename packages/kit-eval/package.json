@@ -1,0 +1,54 @@
+{
+  "name": "@tropicalhub/kit-eval",
+  "version": "0.0.0",
+  "description": "Declarative evals for agent steps: cases from run transcripts, a runner that repeats one step with its context locked, a fixed train and held-out split, binary-checklist and closed-enum graders, judge stability, per-case JSONL reports and a hillclimb loop that only proposes.",
+  "keywords": [
+    "agent",
+    "bun",
+    "eval",
+    "hillclimbing",
+    "llm-judge",
+    "tropicalhub"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TropicalHubTech/th-kit.git",
+    "directory": "packages/kit-eval"
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "skills",
+    "AGENTS.md",
+    "llms.txt",
+    "llms-full.txt",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "import": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "bun": "./src/testing.ts",
+      "import": "./dist/testing.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "dependencies": {
+    "@tropicalhub/kit-ai": "workspace:*",
+    "@tropicalhub/kit-tools": "workspace:*",
+    "@tropicalhub/kit-workflow": "workspace:*"
+  }
+}

@@ -17,7 +17,7 @@
       "budgetBytes": 1550
     },
     "kit-ai": {
-      "gzipBytes": 9279,
+      "gzipBytes": 9345,
       "budgetBytes": 9400
     },
     "kit-mcp": {
@@ -73,16 +73,20 @@
       "budgetBytes": 450
     },
     "kit-workflow": {
-      "gzipBytes": 15047,
-      "budgetBytes": 15050
+      "gzipBytes": 17782,
+      "budgetBytes": 17850
     },
     "kit-workflow/postgres": {
-      "gzipBytes": 994,
-      "budgetBytes": 1200
+      "gzipBytes": 1386,
+      "budgetBytes": 1400
     },
     "kit-workflow/queue": {
-      "gzipBytes": 994,
+      "gzipBytes": 993,
       "budgetBytes": 1030
+    },
+    "kit-eval": {
+      "gzipBytes": 9346,
+      "budgetBytes": 9400
     },
     "kit-hubspot": {
       "gzipBytes": 18565,

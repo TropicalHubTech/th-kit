@@ -40,7 +40,7 @@ A step starts <!-- bench:workflow.wake.wakeP50Ms -->4.9 ms (p50) after the run i
 | Engine overhead per step, in-memory store: check / mixed agent | <!-- bench:workflow.engine.memory.checksStepMicros -->31.4 µs / <!-- bench:workflow.engine.memory.agentsStepMicros -->44.1 µs                                                                              |
 | Same step on the Postgres store                                | <!-- bench:workflow.engine.postgres.checksStepMs -->2.4 ms (mostly the commits)                                                                                                                            |
 | Memory per run paused at a gate (in-memory store)              | <!-- bench:workflow.memory.bytesPerPausedRun -->1,130 bytes                                                                                                                                                |
-| Size, core / `/postgres` / `/queue` (gzip)                     | <!-- bench:size.sizes.kit-workflow.gzipBytes /1000 -->15.0 KB / <!-- bench:size.sizes.kit-workflow/postgres.gzipBytes /1000 -->1.0 KB / <!-- bench:size.sizes.kit-workflow/queue.gzipBytes /1000 -->1.0 KB |
+| Size, core / `/postgres` / `/queue` (gzip)                     | <!-- bench:size.sizes.kit-workflow.gzipBytes /1000 -->17.8 KB / <!-- bench:size.sizes.kit-workflow/postgres.gzipBytes /1000 -->1.4 KB / <!-- bench:size.sizes.kit-workflow/queue.gzipBytes /1000 -->1.0 KB |
 
 The model is a fake that answers instantly: these are the engine's own costs. A run whose worker is killed resumes about one lease later, because the lease has to expire first. Sibling kit packages are not counted in the sizes.
 
@@ -421,6 +421,42 @@ Every event that hands a run to somebody else (a new attempt, a decision, an ans
 - **Across processes, only the queue drives.** With `autoAdvance: false` and the queue adapter, `decide`, `answer`, `resume` and `deliverSignal` record and enqueue, one job per run. Calling `engine.signal` yourself under a queue records only: follow it with `queue.kick(runId)`. `advance`, `step` and `executeAction` run in the calling process, outside the queue: keep them for recovery and tooling.
 - **`autoAdvance` (the default) is for a single process.** The caller drives from its own write. A signal drives only when it sent the run back; any other one records and returns. Recover an interrupted run with `advance`, or `resume` without `heldSignal`.
 - **Engines that share a log without a queue are not coordinated.** A signal that sends a run back hands it to its sender, so a sender built with `autoAdvance: false` leaves it `running` until somebody calls `advance`. Taking over (`advance`, `step`, `executeAction`, or `resume` of a `running` run) may run beside the call a live executor already has in flight: nothing tells a live one from a dead one.
+
+## 📝 Transcript for evals
+
+A run can keep a **transcript**: what went into each model call and each tool, what came out, the output of every stage, how the run ended and what it cost. It is the source of eval cases (`@tropicalhub/kit-eval`) and it is not telemetry: it keeps content, spans keep timing.
+
+```ts
+const transcripts = createMemoryTranscriptStore(); // or createPostgresTranscriptStore (`/postgres`, table from `migrateWorkflowTranscript`)
+const engine = createWorkflowEngine({
+  workflow,
+  store,
+  provider,
+  models,
+  transcript: {
+    store: transcripts,
+    scope: (input) => input.accountId, // isolation: a run is read only through the scope it was written under
+    context: (input) => ({ rules: input.rulesVersion }), // what you lock for the run when it starts
+    redact: createRedactor({ values: vaultSecrets }), // masks secrets before anything is stored
+  },
+});
+const transcript = await readTranscript(
+  { workflow, events: store, transcripts, scopeOf: (input) => input.account },
+  "acme",
+  "run-1",
+); // frozen, or null
+await labelTranscript({ store: transcripts }, "acme", "run-1", {
+  name: "message_sent",
+  value: true,
+}); // a later fact: a new record
+```
+
+- Nothing is stored twice: the input, the stage outputs, the gate decisions and the cost come from the event log; the transcript store holds only the model calls, the tool runs, the locked context and the labels. Content stays out of the event log on purpose, because the engine reads that log again before every model and tool call.
+- Secrets never enter. Keys named like secrets and credentials shaped like those of common services are masked by default; `values` adds exact secrets you hold. The redactor never changes its input.
+- A run belongs to the scope of its first write for good: another scope writes and reads nothing (`TranscriptScopeError`). The kit does not know what a scope means.
+- Append-only: the Postgres table refuses `UPDATE`, `DELETE` and `TRUNCATE` at the database. A write that fails is reported to `onError` and never fails the run.
+- Calls a stage makes outside its own tool loop (for example, a verifier it runs inside `enrich`) are not recorded; the transcript replays the stage's own call.
+- Check a store of your own with `runTranscriptStoreConformance`.
 
 ## 🧪 Testing
 

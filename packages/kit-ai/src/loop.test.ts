@@ -107,6 +107,48 @@ describe("tool loop", () => {
     expect(calls.map((call) => call.costMicros)).toEqual([7]);
   });
 
+  test("the exchange of each call and the input of each tool run are told as they happen, so a log can keep the content", async () => {
+    const provider = createFakeProvider();
+    provider.script(askForTools({ name: "lookup_item", input: { id: 7 } }), { reply: "done" });
+    const exchanges: { step: number; messages: number; content: string; failure?: string }[] = [];
+    const runs: { step: number; name: string; input: unknown; outcome: unknown }[] = [];
+    await runToolLoop({
+      ...base,
+      provider,
+      onExchange: (exchange) =>
+        exchanges.push({
+          step: exchange.step,
+          messages: exchange.request.messages.length,
+          content: exchange.completion?.content ?? "",
+          ...(exchange.failure ? { failure: exchange.failure } : {}),
+        }),
+      onToolRun: (run) =>
+        runs.push({ step: run.step, name: run.name, input: run.input, outcome: run.outcome }),
+    });
+    expect(exchanges.map((entry) => [entry.step, entry.messages])).toEqual([
+      [1, 1],
+      [2, 3],
+    ]);
+    expect(exchanges[1]?.content).toContain("done");
+    expect(runs).toEqual([{ step: 1, name: "lookup_item", input: { id: 7 }, outcome: "ok" }]);
+  });
+
+  test("a provider that fails is told as a failed exchange with its code", async () => {
+    const provider: AiProvider = {
+      defaultModel: "vendor/priced",
+      complete: async () => {
+        throw new AiProviderError("timeout", "slow");
+      },
+    };
+    const failures: (string | undefined)[] = [];
+    await runToolLoop({
+      ...base,
+      provider,
+      onExchange: (exchange) => failures.push(exchange.failure),
+    });
+    expect(failures).toEqual(["timeout"]);
+  });
+
   test("stops before the call that would pass the budget", async () => {
     const provider = createFakeProvider();
     expect(await runToolLoop({ ...base, provider, budgetMicros: 1 })).toMatchObject({
