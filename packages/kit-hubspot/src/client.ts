@@ -1,6 +1,23 @@
-// The client of the HubSpot REST API: date-versioned paths only, bearer token, typed errors, and retries that never repeat a
-// write nobody can vouch for.
-import { HubspotDeclarationError, HubspotError } from "./errors.ts";
+// The client of the HubSpot REST API: date-versioned paths only. The CRM records, their associations and `request` are here;
+// the help desk, pipelines, properties, owners and files are composed from their modules over the same transport.
+import { createConversations } from "./conversations.ts";
+import { createSetup } from "./crm-setup.ts";
+import { HubspotError } from "./errors.ts";
+import { createFiles } from "./files.ts";
+import { requestAccess } from "./operations.ts";
+import {
+  createTransport,
+  cursorGuard,
+  failure,
+  invalid,
+  isObject,
+  label,
+  nextCursor,
+  redactedPath,
+  unreadable,
+  type Call,
+  type HubspotOptions,
+} from "./transport.ts";
 import type {
   Association,
   AssociationType,
@@ -14,40 +31,10 @@ import type {
   SearchPage,
   SearchQuery,
 } from "./types.ts";
-import {
-  describeEnd,
-  endsWithin,
-  PINNED_API_VERSION,
-  versionEnd,
-  WARN_MONTHS,
-} from "./versions.ts";
+import { describeEnd, PINNED_API_VERSION, versionEnd } from "./versions.ts";
 
-export type HubspotFetch = (url: string, init: RequestInit) => Promise<Response>;
+export type { HubspotFetch, HubspotOptions } from "./transport.ts";
 
-export interface HubspotOptions {
-  /**
-   * A service key (recommended), or any other HubSpot bearer token. Pass a function to read it at each call, so a rotated key
-   * needs no restart.
-   */
-  token: string | (() => string | Promise<string>);
-  /** Default: the global `fetch`. */
-  fetch?: HubspotFetch;
-  /** Default `https://api.hubapi.com`. Plain http is accepted for a loopback host only. */
-  baseUrl?: string;
-  /** Per attempt. Default 10000. */
-  timeoutMs?: number;
-  /** Total attempts of a call that may be repeated. Default 4. */
-  maxAttempts?: number;
-  /** A longer wait than this ends the call with `rate_limited` and `retryAfterMs`, for a queue to reschedule. Default 30000. */
-  maxRetryWaitMs?: number;
-  /** Where deprecation warnings go, once per boot each. Default `console`. */
-  logger?: { warn(message: string): void };
-  sleep?: (ms: number) => Promise<void>;
-  now?: () => number;
-}
-
-const DEFAULT_BASE = "https://api.hubapi.com";
-const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 /** Limits of the CRM search and batch endpoints. */
 const SEARCH_PAGE_MAX = 200;
 const SEARCH_RESULTS_MAX = 10_000;
@@ -56,167 +43,9 @@ const SEARCH_GROUPS_MAX = 5;
 const SEARCH_GROUP_FILTERS_MAX = 6;
 const SEARCH_FILTERS_MAX = 18;
 const BATCH_MAX = 100;
+/** The batch read of associations takes more inputs than the batch read of records. */
+const ASSOCIATION_BATCH_MAX = 1_000;
 const ASSOCIATION_PAGE = 500;
-/** A listing this long (500000 associations) never ends for practical purposes. */
-const PAGES_MAX = 1_000;
-/** The window of the search limit is one second and it sends no header; the others roll over ten seconds. */
-const SEARCH_WINDOW_MS = 1_000;
-const RATE_WINDOW_MS = 10_000;
-
-interface Call {
-  operation: string;
-  method: RawRequest["method"];
-  url: URL;
-  body?: unknown;
-  /** A read may be repeated after a network or server failure; a write may not. */
-  read: boolean;
-}
-
-interface Answer {
-  status: number;
-  /** Parsed JSON; undefined when there is no body or it is not JSON. */
-  body: unknown;
-  text: string;
-}
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
-
-/** Fixed codes and identifiers only: anything else from HubSpot may carry personal data. */
-const code = (value: unknown): string | null =>
-  typeof value === "string" && /^[A-Za-z0-9_.-]{1,80}$/.test(value) ? value : null;
-
-function parseJson(text: string): unknown {
-  if (!text) return undefined;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Property names of a rejected write and the scopes a 403 asks for. */
-function detailsOf(body: unknown): string[] {
-  const found = new Set<string>();
-  const add = (value: unknown) => {
-    const list = Array.isArray(value) ? value : [value];
-    for (const item of list) {
-      const safe = code(item);
-      if (safe) found.add(safe);
-    }
-  };
-  if (!isObject(body)) return [];
-  if (Array.isArray(body.errors))
-    for (const error of body.errors) {
-      if (!isObject(error) || !isObject(error.context)) continue;
-      add(error.context.propertyName);
-      add(error.context.requiredGranularScopes);
-      add(error.context.requiredScopes);
-    }
-  // Property validation also arrives as a JSON list inside the message; only the property names are read from it.
-  const list = typeof body.message === "string" ? /\[\{.*\}\]/s.exec(body.message)?.[0] : null;
-  const entries = list ? parseJson(list) : null;
-  if (Array.isArray(entries)) for (const entry of entries) if (isObject(entry)) add(entry.name);
-  return [...found].slice(0, 20);
-}
-
-function failure(call: Call, answer: Answer): HubspotError {
-  const body = isObject(answer.body) ? answer.body : {};
-  const category = code(body.category);
-  const details = detailsOf(answer.body);
-  const base = {
-    operation: call.operation,
-    status: answer.status,
-    category,
-    correlationId: code(body.correlationId),
-    details,
-  };
-  const listed = details.length > 0 ? ` (${details.join(", ")})` : "";
-  if (answer.status === 401)
-    return new HubspotError({
-      ...base,
-      kind: "auth",
-      hint: "the token was rejected: check that the service key is the current one of this account",
-    });
-  if (answer.status === 403)
-    return new HubspotError({
-      ...base,
-      kind: "auth",
-      hint: `the token may not do this: add the missing scope to the service key${listed}`,
-    });
-  if (answer.status === 404)
-    return new HubspotError({
-      ...base,
-      kind: "not_found",
-      hint: "no record with that id (or idProperty value) in this account",
-    });
-  if (answer.status === 423)
-    return new HubspotError({
-      ...base,
-      kind: "unavailable",
-      hint: "the resource is locked: try again later",
-    });
-  if (answer.status === 501)
-    return new HubspotError({ ...base, kind: "unsupported", hint: "the endpoint is not served" });
-  if (category === "CONFLICT")
-    return new HubspotError({
-      ...base,
-      kind: "validation",
-      hint: "a record with that unique value already exists: use upsert or update",
-    });
-  return new HubspotError({
-    ...base,
-    kind: "validation",
-    hint: `HubSpot rejected the request${listed}`,
-  });
-}
-
-function retryAfterMs(headers: Headers, now: number): number | null {
-  const header = headers.get("retry-after");
-  if (!header) return null;
-  const seconds = Number(header);
-  const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - now;
-  return Number.isFinite(ms) && ms >= 0 ? ms : null;
-}
-
-function rateWaitMs(call: Call, headers: Headers, now: number): number {
-  const asked = retryAfterMs(headers, now);
-  if (asked !== null) return asked;
-  const window = Number(headers.get("x-hubspot-ratelimit-interval-milliseconds"));
-  if (window > 0) return window;
-  return call.url.pathname.endsWith("/search") ? SEARCH_WINDOW_MS : RATE_WINDOW_MS;
-}
-
-/** `get contacts`: the object type is repeated only when it looks like one. */
-const label = (operation: string, ...types: string[]): string =>
-  [operation, ...types.map((type) => (/^[\w-]{1,60}$/.test(type) ? type : "?"))].join(" ");
-
-/** A path with only its fixed words: ids and e-mail addresses become `{}`. */
-const redactedPath = (segments: readonly string[]): string =>
-  `/${segments.map((part) => (/^([a-z_-]+|v\d+|\d{4}-\d\d)$/i.test(part) ? part : "{}")).join("/")}`;
-
-/** Only the name and code of what failed: a runtime keeps the whole URL, which can hold an e-mail, on its errors. */
-function causeOf(error: unknown): { name: string; code: string | null } {
-  const thrown = isObject(error) ? error : {};
-  const nested = isObject(thrown.cause) ? thrown.cause : {};
-  return { name: code(thrown.name) ?? "Error", code: code(thrown.code) ?? code(nested.code) };
-}
-
-const invalid = (operation: string, hint: string, details: string[] = []) =>
-  new HubspotError({ kind: "validation", operation, hint, details });
-
-function segment(value: string, operation: string): string {
-  // "." and ".." would be folded by URL parsing into another endpoint.
-  if (!value || value === "." || value === "..")
-    throw invalid(operation, "an id must be a non-empty value other than . and ..");
-  return encodeURIComponent(value);
-}
-
-function objectType(value: string, operation: string): string {
-  if (!/^[\w-]+$/.test(value))
-    throw invalid(operation, "an object type has letters, digits, _ and - only");
-  return value;
-}
 
 function serialize(properties: PropertiesInput, operation: string): Record<string, string> {
   const result: Record<string, string> = {};
@@ -286,18 +115,6 @@ function searchBody(query: SearchQuery, operation: string): Record<string, unkno
   return body;
 }
 
-/** A response that is not the shape of its endpoint: a read may be repeated, a write already happened or did not. */
-function unreadable(call: Call, status: number): HubspotError {
-  return new HubspotError({
-    kind: call.read ? "unavailable" : "unknown_outcome",
-    operation: call.operation,
-    status,
-    hint: call.read
-      ? "HubSpot answered something this client cannot read"
-      : "HubSpot answered something this client cannot read: check the record before repeating the write",
-  });
-}
-
 function toRecord(value: unknown, call: Call, status: number): CrmRecord {
   if (!isObject(value) || typeof value.id !== "string" || !isObject(value.properties))
     throw unreadable(call, status);
@@ -310,197 +127,47 @@ function toRecord(value: unknown, call: Call, status: number): CrmRecord {
   };
 }
 
-const nextCursor = (body: unknown): string | null => {
-  if (!isObject(body) || !isObject(body.paging) || !isObject(body.paging.next)) return null;
-  const { after } = body.paging.next;
-  return typeof after === "string" || typeof after === "number" ? String(after) : null;
-};
+/** Ids of the associations of a record read with `associations`, by object type. */
+function associatedIds(value: unknown): Record<string, string[]> | undefined {
+  if (!isObject(value)) return undefined;
+  const found: Record<string, string[]> = {};
+  for (const [type, list] of Object.entries(value)) {
+    const results = isObject(list) && Array.isArray(list.results) ? list.results : [];
+    found[type] = [
+      ...new Set(
+        results.flatMap((entry) =>
+          isObject(entry) && typeof entry.id === "string" ? [entry.id] : [],
+        ),
+      ),
+    ];
+  }
+  return found;
+}
 
-/** Stops a listing whose next page is one already read, or that goes on for too many pages. */
-function cursorGuard(operation: string, maxPages: number): (after: string) => void {
-  const seen = new Set<string>();
-  return (after) => {
-    if (seen.size + 1 >= maxPages)
-      throw invalid(operation, `the listing passed ${maxPages} pages: use request()`);
-    if (seen.has(after))
-      throw new HubspotError({
-        kind: "unavailable",
-        operation,
-        hint: "HubSpot repeated a page cursor, so the listing would never end",
-      });
-    seen.add(after);
+/** One association of a listing: the record it points at and its types. */
+function toAssociation(entry: unknown, call: Call, status: number): Association {
+  if (!isObject(entry) || entry.toObjectId === undefined) throw unreadable(call, status);
+  const types = Array.isArray(entry.associationTypes) ? entry.associationTypes : [];
+  return {
+    id: String(entry.toObjectId),
+    types: types.filter(isObject).map((type) => ({
+      category: type.category as AssociationType["category"],
+      typeId: Number(type.typeId),
+      label: typeof type.label === "string" ? type.label : null,
+    })),
   };
 }
 
-function baseOf(value: string): URL {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    throw new HubspotDeclarationError(`createHubspot: baseUrl is not a URL`);
-  }
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && LOOPBACK.has(url.hostname)))
-    throw new HubspotDeclarationError(
-      "createHubspot: baseUrl must be https (http only for localhost): the token travels in a header",
-    );
-  return url;
-}
-
-/** The HubSpot CRM over its REST API. Create one per process: warnings are once per client. */
+/** The HubSpot CRM and help desk over its REST API. Create one per process: warnings are once per client. */
 export function createHubspot(options: HubspotOptions): Hubspot {
-  if (typeof options.token !== "function" && !options.token?.trim())
-    throw new HubspotDeclarationError(
-      "createHubspot: token is missing. Pass a HubSpot service key (or a function that reads it).",
-    );
-  const base = baseOf(options.baseUrl ?? DEFAULT_BASE);
-  const prefix = base.pathname.replace(/\/+$/, "");
-  const doFetch: HubspotFetch = options.fetch ?? ((url, init) => fetch(url, init));
-  const sleep =
-    options.sleep ?? ((ms: number) => new Promise<void>((done) => void setTimeout(done, ms)));
-  const now = options.now ?? Date.now;
-  const logger = options.logger ?? console;
-  const timeoutMs = options.timeoutMs ?? 10_000;
-  const maxAttempts = options.maxAttempts ?? 4;
-  const maxRetryWaitMs = options.maxRetryWaitMs ?? 30_000;
-  const warned = new Set<string>();
-
-  function warnOnce(key: string, message: () => string): void {
-    if (warned.has(key)) return;
-    warned.add(key);
-    logger.warn(`kit-hubspot: ${message()}`);
-  }
-
-  function warnIfEnding(version: string, what: string, fix: string): void {
-    const end = versionEnd(version);
-    if (end && endsWithin(end, WARN_MONTHS, now()))
-      warnOnce(`ending:${version}`, () => `${what}. ${describeEnd(end, now())}. Fix: ${fix}.`);
-  }
+  const transport = createTransport(options);
+  const { base, prefix, now, urlOf, prepare, send, object, warnOnce, warnIfEnding } = transport;
 
   warnIfEnding(
     PINNED_API_VERSION,
     `the typed operations use HubSpot API ${PINNED_API_VERSION}`,
     "upgrade @tropicalhub/kit-hubspot to a release pinned on a newer date version",
   );
-
-  const urlOf = (path: string, query: Record<string, string | undefined> = {}): URL => {
-    const url = new URL(`${prefix}${path}`, base.origin);
-    for (const [name, value] of Object.entries(query))
-      if (value !== undefined) url.searchParams.set(name, value);
-    return url;
-  };
-
-  async function token(operation: string): Promise<string> {
-    let value: string;
-    try {
-      value = typeof options.token === "function" ? await options.token() : options.token;
-    } catch (error) {
-      throw new HubspotError({
-        kind: "unavailable",
-        operation,
-        hint: "the token function failed: nothing was sent",
-        cause: causeOf(error),
-      });
-    }
-    const trimmed = value?.trim() ?? "";
-    if (!/^[\x21-\x7e]+$/.test(trimmed))
-      throw new HubspotError({
-        kind: "auth",
-        operation,
-        hint: "the token is empty or has spaces or odd characters: nothing was sent",
-      });
-    return trimmed;
-  }
-
-  /** The failure of a call that reached the network and got no usable verdict. */
-  const lost = (call: Call, status: number | null, cause?: unknown): HubspotError =>
-    new HubspotError({
-      kind: call.read ? "unavailable" : "unknown_outcome",
-      operation: call.operation,
-      status,
-      ...(cause === undefined ? {} : { cause: causeOf(cause) }),
-      hint: call.read
-        ? "HubSpot did not answer"
-        : "the write may or may not have happened: read the record before repeating it",
-    });
-
-  /** Serialized before the first attempt: a body that cannot be is a mistake of the caller, not a lost write. */
-  function serialized(call: Call): string | undefined {
-    if (call.body === undefined) return undefined;
-    try {
-      return JSON.stringify(call.body);
-    } catch {
-      throw invalid(call.operation, "the body is not JSON: nothing was sent");
-    }
-  }
-
-  async function send(call: Call): Promise<Answer> {
-    const payload = serialized(call);
-    for (let attempt = 1; ; attempt++) {
-      const bearer = await token(call.operation);
-      const backoff = () => sleep(Math.min(5_000, 250 * 2 ** (attempt - 1)));
-      let response: Response;
-      let text: string;
-      try {
-        response = await doFetch(call.url.href, {
-          method: call.method,
-          headers: {
-            authorization: `Bearer ${bearer}`,
-            accept: "application/json",
-            ...(payload === undefined ? {} : { "content-type": "application/json" }),
-          },
-          ...(payload === undefined ? {} : { body: payload }),
-          // Following a redirect could hand the token to another host.
-          redirect: "error",
-          signal: AbortSignal.timeout(timeoutMs),
-        });
-        text = await response.text();
-      } catch (error) {
-        if (call.read && attempt < maxAttempts) {
-          await backoff();
-          continue;
-        }
-        throw lost(call, null, error);
-      }
-      const answer: Answer = { status: response.status, body: parseJson(text), text };
-      // A 429 is refused before being processed, so repeating it is safe for a write too.
-      if (answer.status === 429) {
-        const policy = isObject(answer.body) ? code(answer.body.policyName) : null;
-        const daily = policy === "DAILY";
-        const waitMs = rateWaitMs(call, response.headers, now());
-        if (!daily && attempt < maxAttempts && waitMs <= maxRetryWaitMs) {
-          await sleep(waitMs);
-          continue;
-        }
-        throw new HubspotError({
-          kind: "rate_limited",
-          operation: call.operation,
-          status: 429,
-          policyName: policy,
-          correlationId: isObject(answer.body) ? code(answer.body.correlationId) : null,
-          retryAfterMs: daily ? null : waitMs,
-          hint: daily
-            ? "the daily limit of the account is spent: try again after it resets"
-            : "rate limit: wait retryAfterMs before repeating",
-        });
-      }
-      if (response.ok) return answer;
-      const hasCategory = isObject(answer.body) && code(answer.body.category) !== null;
-      const unsure =
-        (answer.status >= 500 && answer.status !== 501) ||
-        answer.status === 408 ||
-        (answer.status === 409 && !hasCategory);
-      if (!unsure) throw failure(call, answer);
-      if (call.read && attempt < maxAttempts) {
-        const asked = retryAfterMs(response.headers, now());
-        if (asked !== null && asked <= maxRetryWaitMs) await sleep(asked);
-        else await backoff();
-        continue;
-      }
-      throw lost(call, answer.status);
-    }
-  }
-
-  const objects = `/crm/objects/${PINNED_API_VERSION}`;
 
   async function record(call: Call): Promise<CrmRecord> {
     const answer = await send(call);
@@ -512,15 +179,17 @@ export function createHubspot(options: HubspotOptions): Hubspot {
     idProperty: read.idProperty,
   });
 
-  async function search(type: string, query: SearchQuery = {}): Promise<SearchPage> {
+  async function search(
+    type: string,
+    query: SearchQuery = {},
+    name: "search" | "searchAll" = "search",
+  ): Promise<SearchPage> {
     const operation = label("search", type);
-    const call: Call = {
-      operation,
-      method: "POST",
-      url: urlOf(`${objects}/${objectType(type, operation)}/search`),
+    const call = prepare(name, {
+      label: operation,
+      params: { objectType: type },
       body: searchBody(query, operation),
-      read: true,
-    };
+    });
     const answer = await send(call);
     const { body } = answer;
     if (!isObject(body) || !Array.isArray(body.results)) throw unreadable(call, answer.status);
@@ -531,8 +200,7 @@ export function createHubspot(options: HubspotOptions): Hubspot {
     };
   }
 
-  const recordPath = (ref: ObjectRef, operation: string) =>
-    `${objects}/${objectType(ref.type, operation)}/${segment(ref.id, operation)}`;
+  const recordParams = (ref: ObjectRef) => ({ objectType: ref.type, id: ref.id });
 
   /** Refuses legacy paths (unless HubSpot has no replacement and the caller says why) and warns about ending ones. */
   async function guard(request: RawRequest, url: URL): Promise<void> {
@@ -582,17 +250,22 @@ export function createHubspot(options: HubspotOptions): Hubspot {
   return {
     async get(type, id, read = {}) {
       const operation = label("get", type);
-      return record({
-        operation,
-        method: "GET",
-        url: urlOf(recordPath({ type, id }, operation), readQuery(read)),
-        read: true,
+      const call = prepare("get", {
+        label: operation,
+        params: { objectType: type, id },
+        query: {
+          ...readQuery(read),
+          associations: read.associations?.length ? read.associations.join(",") : undefined,
+        },
       });
+      const answer = await send(call);
+      const found = toRecord(answer.body, call, answer.status);
+      const linked = associatedIds(isObject(answer.body) ? answer.body.associations : undefined);
+      return read.associations?.length ? { ...found, associations: linked ?? {} } : found;
     },
 
     async batchGet(type, ids, read = {}) {
       const operation = label("batchGet", type);
-      const url = urlOf(`${objects}/${objectType(type, operation)}/batch/read`);
       const wanted = [...new Set(ids)];
       const { idProperty } = read;
       const properties = [
@@ -600,17 +273,15 @@ export function createHubspot(options: HubspotOptions): Hubspot {
       ];
       const records: CrmRecord[] = [];
       for (let start = 0; start < wanted.length; start += BATCH_MAX) {
-        const call: Call = {
-          operation,
-          method: "POST",
-          url,
-          read: true,
+        const call = prepare("batchGet", {
+          label: operation,
+          params: { objectType: type },
           body: {
             inputs: wanted.slice(start, start + BATCH_MAX).map((id) => ({ id })),
             ...(properties.length > 0 ? { properties } : {}),
             ...(idProperty ? { idProperty } : {}),
           },
-        };
+        });
         const answer = await send(call);
         const { body } = answer;
         if (!isObject(body) || !Array.isArray(body.results)) throw unreadable(call, answer.status);
@@ -632,18 +303,18 @@ export function createHubspot(options: HubspotOptions): Hubspot {
       };
     },
 
-    search,
+    search: (type, query) => search(type, query),
 
     async *searchAll(type, query = {}) {
       // A search returns 10000 results at most, so it cannot need more pages than that.
       const guardCursor = cursorGuard(label("search", type), SEARCH_RESULTS_MAX);
       let after = query.after;
       do {
-        const page = await search(type, {
-          limit: SEARCH_PAGE_MAX,
-          ...query,
-          ...(after === undefined ? {} : { after }),
-        });
+        const page = await search(
+          type,
+          { limit: SEARCH_PAGE_MAX, ...query, ...(after === undefined ? {} : { after }) },
+          "searchAll",
+        );
         yield* page.records;
         after = page.nextAfter ?? undefined;
         if (after !== undefined) guardCursor(after);
@@ -652,43 +323,42 @@ export function createHubspot(options: HubspotOptions): Hubspot {
 
     async create(type, input) {
       const operation = label("create", type);
-      return record({
-        operation,
-        method: "POST",
-        url: urlOf(`${objects}/${objectType(type, operation)}`),
-        read: false,
-        body: {
-          properties: serialize(input.properties, operation),
-          ...(input.associations?.length
-            ? {
-                associations: input.associations.map((association) => ({
-                  to: { id: association.id },
-                  types: association.types.map(wireType),
-                })),
-              }
-            : {}),
-        },
-      });
+      return record(
+        prepare("create", {
+          label: operation,
+          params: { objectType: type },
+          body: {
+            properties: serialize(input.properties, operation),
+            ...(input.associations?.length
+              ? {
+                  associations: input.associations.map((association) => ({
+                    to: { id: association.id },
+                    types: association.types.map(wireType),
+                  })),
+                }
+              : {}),
+          },
+        }),
+      );
     },
 
     async update(type, id, properties, update = {}) {
       const operation = label("update", type);
-      return record({
-        operation,
-        method: "PATCH",
-        url: urlOf(recordPath({ type, id }, operation), { idProperty: update.idProperty }),
-        read: false,
-        body: { properties: serialize(properties, operation) },
-      });
+      return record(
+        prepare("update", {
+          label: operation,
+          params: { objectType: type, id },
+          query: { idProperty: update.idProperty },
+          body: { properties: serialize(properties, operation) },
+        }),
+      );
     },
 
     async upsert(type, input) {
       const operation = label("upsert", type);
-      const call: Call = {
-        operation,
-        method: "POST",
-        url: urlOf(`${objects}/${objectType(type, operation)}/batch/upsert`),
-        read: false,
+      const call = prepare("upsert", {
+        label: operation,
+        params: { objectType: type },
         body: {
           inputs: [
             {
@@ -698,7 +368,7 @@ export function createHubspot(options: HubspotOptions): Hubspot {
             },
           ],
         },
-      };
+      });
       const answer = await send(call);
       const { body } = answer;
       const results = isObject(body) && Array.isArray(body.results) ? body.results : [];
@@ -720,79 +390,116 @@ export function createHubspot(options: HubspotOptions): Hubspot {
 
     async archive(type, id) {
       const operation = label("archive", type);
-      await send({
-        operation,
-        method: "DELETE",
-        url: urlOf(recordPath({ type, id }, operation)),
-        read: false,
-      });
+      await send(prepare("archive", { label: operation, params: { objectType: type, id } }));
     },
 
     associations: {
       async list(from, toType) {
         const operation = label("associations.list", from.type, toType);
-        const path = `${recordPath(from, operation)}/associations/${objectType(toType, operation)}`;
-        const guardCursor = cursorGuard(operation, PAGES_MAX);
+        const guardCursor = cursorGuard(operation);
         const found: Association[] = [];
         let after: string | undefined;
         do {
-          const call: Call = {
-            operation,
-            method: "GET",
-            url: urlOf(path, { limit: String(ASSOCIATION_PAGE), after }),
-            read: true,
-          };
+          const call = prepare("associations.list", {
+            label: operation,
+            params: { ...recordParams(from), toType },
+            query: { limit: ASSOCIATION_PAGE, after },
+          });
           const answer = await send(call);
           const { body } = answer;
           if (!isObject(body) || !Array.isArray(body.results))
             throw unreadable(call, answer.status);
-          for (const entry of body.results) {
-            if (!isObject(entry) || entry.toObjectId === undefined)
-              throw unreadable(call, answer.status);
-            const types = Array.isArray(entry.associationTypes) ? entry.associationTypes : [];
-            found.push({
-              id: String(entry.toObjectId),
-              types: types.filter(isObject).map((type) => ({
-                category: type.category as AssociationType["category"],
-                typeId: Number(type.typeId),
-                label: typeof type.label === "string" ? type.label : null,
-              })),
-            });
-          }
+          found.push(...body.results.map((entry) => toAssociation(entry, call, answer.status)));
           after = nextCursor(body) ?? undefined;
           if (after !== undefined) guardCursor(after);
         } while (after !== undefined);
         return found;
       },
 
+      async batchList(fromType, toType, ids) {
+        const operation = label("associations.batchList", fromType, toType);
+        const found = new Map<string, Association[]>();
+        const guardCursor = cursorGuard(operation);
+        // A record with more associations than one answer holds comes back with its own cursor.
+        let pending: { id: string; after?: string }[] = [...new Set(ids)].map((id) => ({ id }));
+        while (pending.length > 0) {
+          const call = prepare("associations.batchList", {
+            label: operation,
+            params: { fromType, toType },
+            body: { inputs: pending.slice(0, ASSOCIATION_BATCH_MAX) },
+          });
+          const answer = await send(call);
+          const { body } = answer;
+          if (!isObject(body) || !Array.isArray(body.results))
+            throw unreadable(call, answer.status);
+          // A record without associations arrives as an OBJECT_NOT_FOUND error; any other error fails the call.
+          const other = (Array.isArray(body.errors) ? body.errors : []).find(
+            (error) => !isObject(error) || error.category !== "OBJECT_NOT_FOUND",
+          );
+          if (other !== undefined) throw failure(call, { ...answer, body: other });
+          pending = pending.slice(ASSOCIATION_BATCH_MAX);
+          for (const result of body.results) {
+            if (!isObject(result) || !isObject(result.from) || !Array.isArray(result.to))
+              throw unreadable(call, answer.status);
+            const id = String(result.from.id);
+            found.set(id, [
+              ...(found.get(id) ?? []),
+              ...result.to.map((entry) => toAssociation(entry, call, answer.status)),
+            ]);
+            const after = nextCursor(result);
+            if (after !== null) {
+              guardCursor(`${id} ${after}`);
+              pending.push({ id, after });
+            }
+          }
+        }
+        return found;
+      },
+
+      async types(fromType, toType) {
+        const operation = label("associations.types", fromType, toType);
+        const { call, status, body } = await object("associations.types", {
+          label: operation,
+          params: { fromType, toType },
+        });
+        if (!Array.isArray(body.results)) throw unreadable(call, status);
+        return body.results.filter(isObject).map((type) => ({
+          category: type.category as AssociationType["category"],
+          typeId: Number(type.typeId),
+          label: typeof type.label === "string" ? type.label : null,
+        }));
+      },
+
       async create(from, to, types) {
         const operation = label("associations.create", from.type, to.type);
-        const source = recordPath(from, operation);
-        const target = `${objectType(to.type, operation)}/${segment(to.id, operation)}`;
-        await send({
-          operation,
-          method: "PUT",
-          url: urlOf(
-            types?.length
-              ? `${source}/associations/${target}`
-              : `${source}/associations/default/${target}`,
-          ),
-          read: false,
-          ...(types?.length ? { body: types.map(wireType) } : {}),
-        });
+        const params = { ...recordParams(from), toType: to.type, toId: to.id };
+        await send(
+          prepare("associations.create", {
+            label: operation,
+            params,
+            ...(types?.length
+              ? { body: types.map(wireType) }
+              : {
+                  path: `/crm/objects/${PINNED_API_VERSION}/{objectType}/{id}/associations/default/{toType}/{toId}`,
+                }),
+          }),
+        );
       },
 
       async remove(from, to) {
         const operation = label("associations.remove", from.type, to.type);
-        const target = `${objectType(to.type, operation)}/${segment(to.id, operation)}`;
-        await send({
-          operation,
-          method: "DELETE",
-          url: urlOf(`${recordPath(from, operation)}/associations/${target}`),
-          read: false,
-        });
+        await send(
+          prepare("associations.remove", {
+            label: operation,
+            params: { ...recordParams(from), toType: to.type, toId: to.id },
+          }),
+        );
       },
     },
+
+    ...createConversations(transport),
+    ...createSetup(transport),
+    ...createFiles(transport),
 
     async request<T>(request: RawRequest): Promise<T> {
       const operation = `request ${request.method}`;
@@ -810,7 +517,7 @@ export function createHubspot(options: HubspotOptions): Hubspot {
         operation: `request ${request.method} ${redactedPath(url.pathname.split("/").filter(Boolean).slice(0, 3))}`,
         method: request.method,
         url,
-        read: request.method === "GET" || request.read === true,
+        read: requestAccess(request) === "read",
         ...(request.body === undefined ? {} : { body: request.body }),
       };
       const answer = await send(call);

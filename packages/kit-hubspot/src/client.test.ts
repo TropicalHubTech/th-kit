@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { createHubspot, type HubspotOptions } from "./client.ts";
-import { HubspotDeclarationError, HubspotError } from "./errors.ts";
+import { HubspotDeclarationError, HubspotError, type HubspotErrorKind } from "./errors.ts";
 import { createFakeHubspot } from "./fake.ts";
+import { missingScopesOf } from "./index.ts";
 
 const NOW = Date.parse("2026-10-01T00:00:00Z");
 
@@ -403,4 +404,198 @@ test("the fake refuses to exist in a published environment", () => {
     HubspotDeclarationError,
   );
   expect(() => createFakeHubspot({ env: {}, isDeployed: true })).toThrow(HubspotDeclarationError);
+});
+
+describe("the scopes a 403 lacks", () => {
+  const scoped = (context: unknown) => ({ errors: [{ context }] });
+
+  test("come from missingScopes, then requiredGranularScopes, then requiredScopes, one error at a time", () => {
+    expect(
+      missingScopesOf(
+        scoped({
+          missingScopes: ["a.read"],
+          requiredGranularScopes: ["b.read"],
+          requiredScopes: ["c"],
+        }),
+      ),
+    ).toEqual(["a.read"]);
+    expect(
+      missingScopesOf(scoped({ requiredGranularScopes: ["b.read"], requiredScopes: ["c"] })),
+    ).toEqual(["b.read"]);
+    expect(missingScopesOf(scoped({ requiredScopes: ["c"] }))).toEqual(["c"]);
+    expect(
+      missingScopesOf({
+        errors: [
+          { context: { requiredScopes: ["c"] } },
+          { context: { missingScopes: ["a.read"] } },
+        ],
+      }),
+    ).toEqual(["c", "a.read"]);
+  });
+
+  test("are listed once each, in the order HubSpot gave them", () => {
+    expect(
+      missingScopesOf({
+        errors: [
+          { context: { missingScopes: ["b", "a", "b"] } },
+          { context: { requiredScopes: ["a", "c"] } },
+        ],
+      }),
+    ).toEqual(["b", "a", "c"]);
+  });
+
+  test("keep strings of a safe shape only, and an odd body gives an empty list without throwing", () => {
+    expect(
+      missingScopesOf(scoped({ missingScopes: ["ok.scope", 7, "has space", "", null, {}] })),
+    ).toEqual(["ok.scope"]);
+    for (const body of [
+      undefined,
+      null,
+      "text",
+      42,
+      [],
+      {},
+      { errors: "none" },
+      {
+        errors: [
+          null,
+          7,
+          "x",
+          [],
+          {},
+          { context: null },
+          { context: "x" },
+          { context: { missingScopes: "a" } },
+        ],
+      },
+    ])
+      expect(missingScopesOf(body)).toEqual([]);
+  });
+
+  test("a 403 carries them in missingScopes, and details stays as it was", async () => {
+    const forbidden = answering(() =>
+      Response.json(
+        {
+          errors: [
+            { context: { missingScopes: ["crm.objects.contacts.write"], propertyName: "email" } },
+          ],
+        },
+        { status: 403 },
+      ),
+    );
+    const error = await failureOf(forbidden.hubspot.create("contacts", contact));
+    expect([error.kind, error.missingScopes, error.details]).toEqual([
+      "auth",
+      ["crm.objects.contacts.write"],
+      ["email"],
+    ]);
+    const unauthorized = answering(() =>
+      Response.json({ errors: [{ context: { missingScopes: ["x.y"] } }] }, { status: 401 }),
+    );
+    expect(
+      (await failureOf(unauthorized.hubspot.create("contacts", contact))).missingScopes,
+    ).toEqual([]);
+  });
+});
+
+describe("rateWindowMs", () => {
+  test("is the wait of a 429 without headers, on any path, and the headers still come first", async () => {
+    const { fake, waits } = setup({ rateWindowMs: 2_500 });
+    fake.failNext({ status: 429 });
+    await fake.create("contacts", contact);
+    fake.failNext({ status: 429 });
+    await fake.search("contacts");
+    fake.failNext({ status: 429, headers: { "retry-after": "2" } });
+    await fake.search("contacts");
+    fake.failNext({
+      status: 429,
+      headers: { "x-hubspot-ratelimit-interval-milliseconds": "4000" },
+    });
+    await fake.search("contacts");
+    expect(waits).toEqual([2_500, 2_500, 2_000, 4_000]);
+  });
+
+  test("is cut to maxRetryWaitMs like any other wait", async () => {
+    const { fake, waits } = setup({ rateWindowMs: 60_000, shouldCapRetryWait: true });
+    fake.failNext({ status: 429 });
+    await fake.search("contacts");
+    expect(waits).toEqual([30_000]);
+  });
+
+  test.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY, "1000" as unknown as number])(
+    "%p is refused when the client is created",
+    (value) => {
+      expect(() => createHubspot({ token: "t", rateWindowMs: value })).toThrow(
+        HubspotDeclarationError,
+      );
+    },
+  );
+});
+
+describe("what a failed status becomes", () => {
+  const conflict = JSON.stringify({ category: "CONFLICT" });
+  /** A read ends at the first failure with `shouldRetryReads: false`; a write ends there by itself. */
+  const readOf = (status: number, body = "") =>
+    failureOf(
+      answering(() => new Response(body, { status }), { shouldRetryReads: false }).hubspot.get(
+        "contacts",
+        "1",
+      ),
+    );
+  const writeOf = (status: number, body = "") =>
+    failureOf(answering(() => new Response(body, { status })).hubspot.create("contacts", contact));
+
+  test.each([
+    [
+      401,
+      "auth",
+      "hubspot get contacts: auth (HTTP 401): the token was rejected: check that the service key is the current one of this account",
+    ],
+    [
+      403,
+      "auth",
+      "hubspot get contacts: auth (HTTP 403): the token may not do this: add the missing scope to the service key",
+    ],
+    [
+      404,
+      "not_found",
+      "hubspot get contacts: not_found (HTTP 404): no record with that id (or idProperty value) in this account",
+    ],
+    [408, "unavailable", "hubspot get contacts: unavailable (HTTP 408): HubSpot did not answer"],
+    [409, "unavailable", "hubspot get contacts: unavailable (HTTP 409): HubSpot did not answer"],
+    [500, "unavailable", "hubspot get contacts: unavailable (HTTP 500): HubSpot did not answer"],
+    [503, "unavailable", "hubspot get contacts: unavailable (HTTP 503): HubSpot did not answer"],
+  ])(
+    "a read that gets a %p fails as %s with its status and hint",
+    async (status, kind, message) => {
+      const error = await readOf(status);
+      expect([error.kind, error.status, error.message]).toEqual([kind, status, message]);
+    },
+  );
+
+  test.each<[number, HubspotErrorKind]>([
+    [401, "auth"],
+    [403, "auth"],
+    [404, "not_found"],
+    [408, "unknown_outcome"],
+    [409, "unknown_outcome"],
+    [500, "unknown_outcome"],
+    [503, "unknown_outcome"],
+  ])(
+    "a write that gets a %p fails as %s, with the status, and is sent once",
+    async (status, kind) => {
+      const sent = answering(() => new Response("", { status }));
+      const error = await failureOf(sent.hubspot.create("contacts", contact));
+      expect([error.kind, error.status, sent.sent.length]).toEqual([kind, status, 1]);
+    },
+  );
+
+  test("a 409 that names its category is a decision of HubSpot, not a lost answer", async () => {
+    for (const error of [await readOf(409, conflict), await writeOf(409, conflict)]) {
+      expect([error.kind, error.status, error.category]).toEqual(["validation", 409, "CONFLICT"]);
+      expect(error.message).toEndWith(
+        "validation (HTTP 409, CONFLICT): a record with that unique value already exists: use upsert or update",
+      );
+    }
+  });
 });
