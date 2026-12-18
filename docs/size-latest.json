@@ -81,7 +81,7 @@
       "budgetBytes": 450
     },
     "kit-access": {
-      "gzipBytes": 3689,
+      "gzipBytes": 3698,
       "budgetBytes": 3700
     },
     "kit-access/postgres": {

@@ -5,6 +5,7 @@ export {
   type Affected,
   type ChangeOptions,
   createAccess,
+  type RoleChanges,
   type RoleView,
   SYSTEM,
 } from "./access.ts";

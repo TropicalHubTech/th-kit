@@ -35,6 +35,15 @@ export interface AccessOptions<Permission extends string, Transaction> {
   now?: () => Date;
 }
 
+/**
+ * `permissions` is the whole list, for a form that saves everything together. A switch for each permission sends `add` or `remove`:
+ * they apply to what the role has at that moment, so two people who change it at once do not undo each other.
+ */
+export type RoleChanges<Permission extends string> = { name?: string } & (
+  | { permissions?: readonly Permission[]; add?: never; remove?: never }
+  | { permissions?: never; add?: readonly Permission[]; remove?: readonly Permission[] }
+);
+
 /** A person whose access may have changed: tell their screen, in the same transaction. */
 export interface Affected {
   subjectId: string;
@@ -71,7 +80,7 @@ export interface AccessManager<Permission extends string, Kind extends string, T
   ): Promise<{ role: RoleView<Permission> }>;
   updateRole(
     roleId: string,
-    changes: { name?: string; permissions?: readonly Permission[] },
+    changes: RoleChanges<Permission>,
     options: ChangeOptions<Transaction>,
   ): Promise<{ role: RoleView<Permission>; affected: Affected[] }>;
   deleteRole(roleId: string, options: ChangeOptions<Transaction>): Promise<void>;
@@ -141,7 +150,7 @@ export function createAccess<Permission extends string, Kind extends string, Tra
     checkId("subjectId", subjectId);
     if (options.subjectIds === "uuid" && !UUID.test(subjectId))
       throw new TypeError(
-        "subjectId must be a UUID in lower case. Pass the id your database returned, not the one the request brought.",
+        "subjectId must be a UUID in lower case: pass the id your database returned, not the request's.",
       );
   }
 
@@ -344,7 +353,9 @@ export function createAccess<Permission extends string, Kind extends string, Tra
         const role = await findRole(writer, roleId);
         if (role.id === OWNER_ROLE_ID) throw new AccessError("owner_is_fixed");
         const before = policy.effective(role.permissions, null);
-        const after = changes.permissions ? readPermissions(changes.permissions) : before;
+        const after = readPermissions(
+          changes.permissions ?? [...before, ...(changes.add ?? [])],
+        ).filter((permission) => !changes.remove?.includes(permission));
         const added = after.filter((permission) => !before.includes(permission));
         const removed = before.filter((permission) => !after.includes(permission));
         requireAll(actor, [...added, ...removed], null);
