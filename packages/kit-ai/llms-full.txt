@@ -1,4 +1,4 @@
-# @tropicalhub/kit-ai 0.3.0
+# @tropicalhub/kit-ai 0.4.0
 
 > Declarative AI assistants: provider, gateway, fake, cost ledger, tool-use loop, defineAssistant, abuse suite.
 

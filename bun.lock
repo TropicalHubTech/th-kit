@@ -36,14 +36,14 @@
     },
     "packages/kit-ai": {
       "name": "@tropicalhub/kit-ai",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "dependencies": {
         "@tropicalhub/kit-tools": "workspace:*",
       },
     },
     "packages/kit-auth": {
       "name": "@tropicalhub/kit-auth",
-      "version": "0.1.1",
+      "version": "0.2.0",
       "devDependencies": {
         "@node-saml/node-saml": "^5.2.0",
         "@xmldom/xmldom": "^0.8.15",
@@ -61,7 +61,7 @@
     },
     "packages/kit-eval": {
       "name": "@tropicalhub/kit-eval",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "dependencies": {
         "@tropicalhub/kit-ai": "workspace:*",
         "@tropicalhub/kit-tools": "workspace:*",
@@ -70,7 +70,7 @@
     },
     "packages/kit-hubspot": {
       "name": "@tropicalhub/kit-hubspot",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "bin": {
         "kit-hubspot": "./dist/cli.js",
       },
@@ -121,7 +121,7 @@
     },
     "packages/kit-workflow": {
       "name": "@tropicalhub/kit-workflow",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "dependencies": {
         "@tropicalhub/kit-ai": "workspace:*",
         "@tropicalhub/kit-queue": "workspace:*",
