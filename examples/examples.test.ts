@@ -1,3 +1,4 @@
+import { createMemoryAccessStore, SYSTEM } from "@tropicalhub/kit-access";
 import { afterAll, describe, expect, test } from "bun:test";
 import {
   answer,
@@ -26,6 +27,7 @@ import { syncContact } from "./crm-sync.ts";
 import { registry, startMcp } from "./mcp-server.ts";
 import { createNoteEngine, sent } from "./approval-flow.ts";
 import { createCodeMailer, createShopAuth } from "./login.ts";
+import { createShopAccess, listOrders } from "./shop-access.ts";
 import { checkStock, myOrders } from "./stock-tool.ts";
 import { stockHelper } from "./stock-assistant.ts";
 import { improveNotes } from "./eval-loop.ts";
@@ -235,4 +237,23 @@ describe("eval loop", () => {
     });
     expect(result.proposal?.scores.after.heldOut.score).toBe(1);
   });
+});
+
+test("a list shows only the stores of the person, and the margin only where they may see it", async () => {
+  const access = createShopAccess(createMemoryAccessStore());
+  const system = { by: SYSTEM } as const;
+  const create = (id: string, permissions: ("orders.read" | "margins.read")[]) =>
+    access.createRole({ id, name: id, permissions }, system);
+  await create("seller", ["orders.read"]);
+  await create("manager", ["orders.read", "margins.read"]);
+  const give = (roleId: string, id: string) =>
+    access.assign({ subjectId: "sam", roleId, scope: { kind: "store", id } }, system);
+  await give("seller", "north");
+  await give("manager", "south");
+  const order = (id: string, storeId: string) => ({ id, storeId, totalCents: 10, marginCents: 3 });
+  const orders = [order("1", "north"), order("2", "south"), order("3", "west")];
+  expect(await listOrders(access, "sam", orders)).toEqual([
+    { id: "1", storeId: "north", totalCents: 10 },
+    { id: "2", storeId: "south", totalCents: 10, marginCents: 3 },
+  ]);
 });

@@ -43,15 +43,19 @@ import { runAuthConformance } from "@tropicalhub/kit-auth/testing";
 import { createSamlRoutes, defineSaml } from "@tropicalhub/kit-auth/saml";
 import { createPostgresSamlStore } from "@tropicalhub/kit-auth/saml/postgres";
 import { createFakeIdentityProvider } from "@tropicalhub/kit-auth/saml/testing";
+import { createAccess } from "@tropicalhub/kit-access";
+import { defineAccess } from "@tropicalhub/kit-access/policy";
+import { createPostgresAccessStore } from "@tropicalhub/kit-access/postgres";
+import { runAccessConformance } from "@tropicalhub/kit-access/testing";
 import { createHubspot, createFakeHubspot, verifyWebhookSignature } from "@tropicalhub/kit-hubspot";
 import { runHubspotConformance } from "@tropicalhub/kit-hubspot/testing";
-for (const value of [defineTool, defineAssistant, createMcpServer, createChannelRegistry, defineChannelFormat, createRealtimeClient, RealtimeProvider, defineJob, createPostgresDriver, defineMailTemplate, createHubspotTransactionalProvider, createMailer, defineAuth, createPostgresAuthStore, createAuthRoutes, createAuthClient, AuthProvider, runAuthConformance, createSamlRoutes, defineSaml, createPostgresSamlStore, createFakeIdentityProvider, createHubspot, createFakeHubspot, verifyWebhookSignature, runHubspotConformance]) {
+for (const value of [defineTool, defineAssistant, createMcpServer, createChannelRegistry, defineChannelFormat, createRealtimeClient, RealtimeProvider, defineJob, createPostgresDriver, defineMailTemplate, createHubspotTransactionalProvider, createMailer, defineAuth, createPostgresAuthStore, createAuthRoutes, createAuthClient, AuthProvider, runAuthConformance, createSamlRoutes, defineSaml, createPostgresSamlStore, createFakeIdentityProvider, createAccess, defineAccess, createPostgresAccessStore, runAccessConformance, createHubspot, createFakeHubspot, verifyWebhookSignature, runHubspotConformance]) {
   if (typeof value !== "function") throw new Error("export missing");
 }
 console.log("verify-package: all exports resolve from the tarballs");
 TS
 bun check.ts
-for pkg in kit-ai kit-realtime kit-tools kit-mcp kit-react kit-realtime-client kit-queue kit-mail kit-auth kit-hubspot skills; do
+for pkg in kit-ai kit-realtime kit-tools kit-mcp kit-react kit-realtime-client kit-queue kit-mail kit-auth kit-access kit-hubspot skills; do
   test -f "node_modules/@tropicalhub/$pkg/AGENTS.md" || { echo "missing AGENTS.md in $pkg"; exit 1; }
   test -f "node_modules/@tropicalhub/$pkg/llms.txt" || { echo "missing llms.txt in $pkg"; exit 1; }
   test -f "node_modules/@tropicalhub/$pkg/LICENSE" || { echo "missing LICENSE in $pkg"; exit 1; }
@@ -61,6 +65,7 @@ test -f node_modules/@tropicalhub/kit-ai/sql/ai-ledger.sql
 test -f node_modules/@tropicalhub/kit-realtime/sql/realtime-outbox.sql
 test -f node_modules/@tropicalhub/kit-queue/sql/queue.sql
 test -f node_modules/@tropicalhub/kit-auth/sql/auth.sql
+test -f node_modules/@tropicalhub/kit-access/sql/access.sql
 # The CLI runs from the tarball under Node and Bun against a node_modules fixture (a skill inside a scoped package).
 fixture="$work/fixture"
 mkdir -p "$fixture/node_modules/@tropicalhub/demo/skills/demo-skill"

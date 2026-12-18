@@ -20,6 +20,7 @@
     "examples": {
       "name": "@tropicalhub/kit-examples",
       "dependencies": {
+        "@tropicalhub/kit-access": "workspace:*",
         "@tropicalhub/kit-ai": "workspace:*",
         "@tropicalhub/kit-auth": "workspace:*",
         "@tropicalhub/kit-eval": "workspace:*",
@@ -33,6 +34,10 @@
         "@tropicalhub/kit-tools": "workspace:*",
         "@tropicalhub/kit-workflow": "workspace:*",
       },
+    },
+    "packages/kit-access": {
+      "name": "@tropicalhub/kit-access",
+      "version": "0.0.0",
     },
     "packages/kit-ai": {
       "name": "@tropicalhub/kit-ai",
@@ -226,6 +231,8 @@
     "@oxlint/binding-win32-ia32-msvc": ["@oxlint/binding-win32-ia32-msvc@1.97.0", "", { "os": "win32", "cpu": "ia32" }, "sha512-uSAHZTXDi9/PWAdXmzcChAb+3LzJmj3PVAH5BS5atfAbPl5aElUHPoSUVppNi43uhDZnfDuM4klF0aZ2RBX65A=="],
 
     "@oxlint/binding-win32-x64-msvc": ["@oxlint/binding-win32-x64-msvc@1.97.0", "", { "os": "win32", "cpu": "x64" }, "sha512-zLJxu29XS+qosbfcKiwCap8tuHmSpGAWY3HYKSg60rd4xaEOucVqqlJaU6Ee60zPivahQGOHrfKxro5n5p59ww=="],
+
+    "@tropicalhub/kit-access": ["@tropicalhub/kit-access@workspace:packages/kit-access"],
 
     "@tropicalhub/kit-ai": ["@tropicalhub/kit-ai@workspace:packages/kit-ai"],
 
