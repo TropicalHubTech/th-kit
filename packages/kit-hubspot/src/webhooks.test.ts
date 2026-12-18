@@ -88,6 +88,15 @@ describe("the URI a webhook signature covers", () => {
   });
 });
 
+describe("the timestamp of a webhook", () => {
+  test("may be zero padded past 16 digits, as couldBeWebhookRequest also reads it", () => {
+    const timestamp = `0000${TIMESTAMP}`;
+    const signature = computeWebhookSignature({ ...signed, timestamp }, secret.clientSecret);
+    expect(reasonOf({ timestamp, signature })).toBe("valid");
+    expect(couldBeWebhookRequest({ timestamp, signature }, { now: secret.now })).toBe(true);
+  });
+});
+
 describe("computeWebhookSignature", () => {
   test("is the signature verifyWebhookSignature accepts", () => {
     expect(computeWebhookSignature({ ...signed, timestamp: TIMESTAMP }, secret.clientSecret)).toBe(

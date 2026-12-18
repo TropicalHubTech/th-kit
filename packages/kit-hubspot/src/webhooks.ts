@@ -102,7 +102,7 @@ export function verifyWebhookSignature(
   },
 ): WebhookVerification {
   if (!request.signature) return { valid: false, reason: "missing_signature" };
-  if (!request.timestamp || !/^\d{1,16}$/.test(request.timestamp))
+  if (!request.timestamp || !/^\d+$/.test(request.timestamp))
     return { valid: false, reason: "missing_timestamp" };
   const age = (options.now ?? Date.now()) - Number(request.timestamp);
   if (Math.abs(age) > WEBHOOK_TOLERANCE_MS) return { valid: false, reason: "stale_timestamp" };
