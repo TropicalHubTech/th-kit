@@ -536,6 +536,8 @@ export interface EngineDeps<Input = any> {
   policy?: (state: WorkflowState<Input>) => Partial<WorkflowPolicy>;
   now?: () => Date;
   maxOutputTokens?: number;
+  /** Records the content of every model call and tool run, with the context locked at the start, for evals (`readTranscript`). Off by default. */
+  transcript?: import("./transcript.ts").TranscriptConfig<Input>;
   /** After `start`, `decide`, `resume` and `signal`, keep running until the next pause. Default true; false hands each step to a queue. */
   autoAdvance?: boolean;
 }

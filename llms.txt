@@ -6,6 +6,7 @@
 
 - [@tropicalhub/kit-ai](packages/kit-ai/AGENTS.md) 0.3.0: Declarative AI assistants: provider, gateway, fake, cost ledger, tool-use loop, defineAssistant, abuse suite.
 - [@tropicalhub/kit-auth](packages/kit-auth/AGENTS.md) 0.1.1: Declarative login and sessions: e-mailed one-time codes, argon2id passwords, revocable sessions, request limits, Bun.serve routes, browser client and React hooks, memory and Postgres stores, conformance suite.
+- [@tropicalhub/kit-eval](packages/kit-eval/AGENTS.md) 0.0.0: Declarative evals for agent steps: cases from run transcripts, a runner that repeats one step with its context locked, a fixed train and held-out split, binary-checklist and closed-enum graders, judge stability, per-case JSONL reports and a hillclimb loop that only proposes.
 - [@tropicalhub/kit-hubspot](packages/kit-hubspot/AGENTS.md) 0.1.0: Server-side HubSpot CRM client over the date-versioned REST API: one operation contract, typed errors, safe retries, webhook signature v3, an in-memory fake portal, a conformance suite and a `check` command for legacy API paths.
 - [@tropicalhub/kit-mail](packages/kit-mail/AGENTS.md) 0.3.4: Mail providers (Resend-compatible HTTP, dev SMTP forwarder, in-memory fake), declared templates with a safe email layout, and a queue-backed mailer with suppression, unsubscribe headers and payload scrub.
 - [@tropicalhub/kit-mcp](packages/kit-mcp/AGENTS.md) 0.1.3: MCP server over HTTP (Bun.serve) from the same tool registry the assistants use.

@@ -28,6 +28,7 @@ import { createNoteEngine, sent } from "./approval-flow.ts";
 import { createCodeMailer, createShopAuth } from "./login.ts";
 import { checkStock, myOrders } from "./stock-tool.ts";
 import { stockHelper } from "./stock-assistant.ts";
+import { improveNotes } from "./eval-loop.ts";
 
 // The conformance suites run on the examples: the same few lines a project writes to prove its own declarations.
 runAbuseSuite({
@@ -220,5 +221,18 @@ describe("a contact kept in the CRM", () => {
     expect(await syncContact(hubspot, profile)).toBe("retry");
     expect(await syncContact(hubspot, profile)).toBe("updated");
     expect((await hubspot.search("contacts")).total).toBe(1);
+  });
+});
+
+describe("eval loop", () => {
+  test("the hillclimb finds the change that lifts the held-out score and proposes it, without applying it", async () => {
+    const result = await improveNotes("acme", ["a", "b", "c", "d", "e", "f"]);
+    expect(result.baseline.heldOut.score).toBe(0);
+    expect(result.proposal).toMatchObject({
+      surface: "instruction",
+      before: "Write a short note.",
+      after: "Write a short note and cite the source.",
+    });
+    expect(result.proposal?.scores.after.heldOut.score).toBe(1);
   });
 });

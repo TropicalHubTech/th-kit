@@ -7,6 +7,8 @@ import {
   type AiProvider,
   type CompletionRequest,
   type LoopCall,
+  type LoopExchange,
+  type LoopToolRun,
 } from "@tropicalhub/kit-ai";
 import {
   ActionNotPerformedError,
@@ -32,6 +34,7 @@ import {
 } from "./errors.ts";
 import { actionIdempotencyKey, appliesHeldRewind, applyEvent, reduceEvents } from "./reducer.ts";
 import { appendValidated } from "./store.ts";
+import { createTranscriptRecorder, exchangeEntries } from "./transcript.ts";
 import {
   DONE,
   parseWith,
@@ -314,6 +317,7 @@ export function createWorkflowEngine<Input = unknown>(
   const now = deps.now ?? (() => new Date());
   const pricing = deps.pricing ?? defaultPricing;
   const autoAdvance = deps.autoAdvance ?? true;
+  const transcripts = deps.transcript ? createTranscriptRecorder(deps.transcript) : undefined;
   const hasAgent = workflow.stages.some((stage) => stage.kind === "agent");
   if (hasAgent && !deps.provider)
     throw new WorkflowDeclarationError(
@@ -638,6 +642,8 @@ export function createWorkflowEngine<Input = unknown>(
     }
 
     const calls: LoopCall[] = [];
+    const exchanges: LoopExchange[] = [];
+    const toolRuns: LoopToolRun[] = [];
     const result = await runToolLoop({
       provider,
       request,
@@ -647,7 +653,40 @@ export function createWorkflowEngine<Input = unknown>(
       budgetMicros,
       pricing,
       onCall: (call) => calls.push(call),
+      ...(transcripts
+        ? {
+            // The loop's request keeps growing: what is kept is copied now.
+            // A copy that cannot be made loses that line of the record, never the run (or a tool call run twice).
+            onExchange: (exchange: LoopExchange) => {
+              try {
+                exchanges.push({ ...exchange, request: structuredClone(exchange.request) });
+              } catch (error) {
+                transcripts.report(error, state.runId);
+              }
+            },
+            onToolRun: (run: LoopToolRun) => {
+              try {
+                toolRuns.push(structuredClone(run));
+              } catch (error) {
+                transcripts.report(error, state.runId);
+              }
+            },
+          }
+        : {}),
     });
+    // What was asked and answered is kept even when the run has moved on meanwhile: the call happened.
+    if (transcripts)
+      await transcripts.write(
+        state.runId,
+        state.input,
+        exchangeEntries(
+          { stage, stageSeq: current.stageStartSeq, attempt },
+          transcripts.extrasOf(current, stage),
+          exchanges,
+          calls,
+          toolRuns,
+        ),
+      );
     try {
       // The money is spent: these reach the log even if the run has moved on meanwhile.
       current = await record(driver, current, (_fresh, isDriving) =>
@@ -1066,6 +1105,7 @@ export function createWorkflowEngine<Input = unknown>(
           if (error instanceof ConcurrencyError) throw new RunAlreadyExistsError(runId);
           throw error;
         }
+        await transcripts?.begin(runId, parsed);
         return continueFrom(state);
       });
     },

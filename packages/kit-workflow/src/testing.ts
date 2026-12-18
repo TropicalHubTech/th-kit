@@ -31,6 +31,7 @@ import {
   UnknownSignalError,
 } from "./errors.ts";
 import { applyEvent, reduceEvents } from "./reducer.ts";
+import { createMemoryTranscriptStore, type TranscriptStore } from "./transcript.ts";
 import { appendValidated, createMemoryEventStore, type EventStore } from "./store.ts";
 import type {
   EventPayload,
@@ -41,7 +42,7 @@ import type {
   WorkflowState,
 } from "./types.ts";
 
-export { createFakeProvider, createMemoryEventStore };
+export { createFakeProvider, createMemoryEventStore, createMemoryTranscriptStore };
 
 // Conformance suites exported for stores and consumers. `runEventStoreConformance` checks the log contract of any EventStore;
 // `runWorkflowConformance` checks the guarantees of the engine (order, approvals, pauses, isolation, budgets, retries,
@@ -2706,3 +2707,103 @@ const stripEnvelope = (event: WorkflowEvent): EventPayload => {
   const { runId: _run, seq: _seq, at: _at, ...payload } = event;
   return payload as EventPayload;
 };
+
+export interface TranscriptStoreConformanceSetup {
+  /** A store (empty or not: every test uses run ids and scopes of its own). Called once per test. */
+  (): Promise<{ store: TranscriptStore; cleanup?(): Promise<void> }>;
+}
+
+/** The contract of a `TranscriptStore`: order, copies, one scope per run for good, and no reading across scopes. */
+export function runTranscriptStoreConformance(
+  name: string,
+  setup: TranscriptStoreConformanceSetup,
+  skip = false,
+): void {
+  const suite = skip ? describe.skip : describe;
+  suite(`transcript store conformance: ${name}`, () => {
+    async function withStore(body: (store: TranscriptStore) => Promise<void>) {
+      const { store, cleanup } = await setup();
+      try {
+        await body(store);
+      } finally {
+        await cleanup?.();
+      }
+    }
+    const context = { type: "context", context: { rules: "v1" } } as const;
+    const label = { type: "label", name: "sent", value: true } as const;
+
+    test("numbers the records from 1 in the order written and loads them back unchanged", () =>
+      withStore(async (store) => {
+        const scope = uniqueRun("scope");
+        const runId = uniqueRun("order");
+        const first = await store.append(scope, runId, [context, label]);
+        expect(first.map((record) => record.seq)).toEqual([1, 2]);
+        await store.append(scope, runId, [
+          { type: "label", name: "later", value: { a: [1, null] } },
+        ]);
+        const loaded = await store.load(scope, runId);
+        expect(loaded.map((record) => record.seq)).toEqual([1, 2, 3]);
+        expect(loaded.map((record) => record.type)).toEqual(["context", "label", "label"]);
+        expect(loaded[2]).toMatchObject({ runId, name: "later", value: { a: [1, null] } });
+      }));
+
+    test("what it returns are copies: changing them never changes the record", () =>
+      withStore(async (store) => {
+        const scope = uniqueRun("scope");
+        const runId = uniqueRun("copy");
+        const given = { type: "context", context: { rules: "v1" } } as const;
+        const [written] = await store.append(scope, runId, [given]);
+        (written as { context: { rules: string } }).context.rules = "changed";
+        const [loaded] = await store.load(scope, runId);
+        (loaded as { context: { rules: string } }).context.rules = "changed again";
+        expect(((await store.load(scope, runId))[0] as { context: unknown }).context).toEqual({
+          rules: "v1",
+        });
+      }));
+
+    test("a run belongs to the scope of its first write for good: another scope writes and reads nothing", () =>
+      withStore(async (store) => {
+        const owner = uniqueRun("owner");
+        const other = uniqueRun("other");
+        const runId = uniqueRun("owned");
+        await store.append(owner, runId, [context]);
+        await expect(store.append(other, runId, [label])).rejects.toThrow(/another scope/);
+        expect(await store.load(other, runId)).toEqual([]);
+        expect(await store.load(owner, runId)).toHaveLength(1);
+      }));
+
+    test("lists the runs of one scope and never another's", () =>
+      withStore(async (store) => {
+        const mine = uniqueRun("mine");
+        const theirs = uniqueRun("theirs");
+        const a = uniqueRun("run");
+        const b = uniqueRun("run");
+        await store.append(mine, a, [context]);
+        await store.append(theirs, b, [context]);
+        expect(await store.listRunIds(mine)).toEqual([a]);
+        expect(await store.listRunIds(theirs)).toEqual([b]);
+      }));
+
+    test("an empty write writes nothing", () =>
+      withStore(async (store) => {
+        const scope = uniqueRun("scope");
+        const runId = uniqueRun("empty");
+        expect(await store.append(scope, runId, [])).toEqual([]);
+        expect(await store.load(scope, runId)).toEqual([]);
+      }));
+
+    test("concurrent writers to one run never lose or repeat a seq", () =>
+      withStore(async (store) => {
+        const scope = uniqueRun("scope");
+        const runId = uniqueRun("race");
+        await store.append(scope, runId, [context]);
+        await Promise.all(
+          Array.from({ length: 8 }, (_, index) =>
+            store.append(scope, runId, [{ type: "label", name: `l${index}`, value: index }]),
+          ),
+        );
+        const seqs = (await store.load(scope, runId)).map((record) => record.seq);
+        expect(seqs).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+      }));
+  });
+}

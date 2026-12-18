@@ -14,6 +14,7 @@ import {
   type CallOptions,
   type ChatMessage,
   type CompletionRequest,
+  type CompletionResult,
 } from "./types.ts";
 
 // The tool-use loop, written once for every assistant. The model either answers or asks for tools; each ask is validated and
@@ -42,6 +43,33 @@ export interface ToolLoopInput {
   onText?: ((text: string) => void) | undefined;
   /** Told about each model call as it finishes (its own tokens and cost), so a log can record calls one by one. */
   onCall?: (call: LoopCall) => void;
+  /**
+   * Told about what each model call was asked and answered (or how it failed), for a record that keeps the content. The
+   * request's `messages` is the loop's own array and keeps growing: copy what you keep before returning.
+   */
+  onExchange?: (exchange: LoopExchange) => void;
+  /** Told about each tool the model asked for, with the input it gave and how the run ended. */
+  onToolRun?: (run: LoopToolRun) => void;
+}
+
+/** What one model call was asked and what it answered. Exactly one of `completion` and `failure` is set. */
+export interface LoopExchange {
+  step: number;
+  request: CompletionRequest;
+  completion?: CompletionResult;
+  /** The provider's error code when the call failed. */
+  failure?: AiErrorCode;
+}
+
+/** One tool the model asked for in a step. */
+export interface LoopToolRun {
+  step: number;
+  callId: string;
+  name: string;
+  /** What the model gave, parsed and not yet trusted. */
+  input: unknown;
+  outcome: ToolRun["outcome"];
+  output?: unknown;
 }
 
 /** One finished model call of the loop. */
@@ -155,6 +183,7 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
     } catch (error) {
       takeBack();
       const code = error instanceof AiProviderError ? error.code : "unavailable";
+      input.onExchange?.({ step, request, failure: code });
       if (MAYBE_CHARGED.includes(code)) {
         usage.costMicros += estimate;
         usage.isEstimated = true;
@@ -181,6 +210,7 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
       isEstimated,
     });
 
+    input.onExchange?.({ step, request, completion });
     const asked = completion.toolCalls ?? [];
     if (asked.length === 0)
       return { ok: true, content: completion.content, model: completion.model, toolRuns, ...usage };
@@ -200,14 +230,21 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
       let content: string;
       if (!tool) {
         toolRuns.push({ name: call.name, outcome: "unknown" });
+        input.onToolRun?.({
+          step,
+          callId: call.id,
+          name: call.name,
+          input: call.input,
+          outcome: "unknown",
+        });
         content = toolResultText(call.name, { error: "failed" });
       } else {
         const outcome = await runTool(tool, call.input, toolContext);
-        toolRuns.push(
-          outcome.ok
-            ? { name: tool.name, outcome: "ok", output: outcome.output }
-            : { name: tool.name, outcome: outcome.reason },
-        );
+        const run: ToolRun = outcome.ok
+          ? { name: tool.name, outcome: "ok", output: outcome.output }
+          : { name: tool.name, outcome: outcome.reason };
+        toolRuns.push(run);
+        input.onToolRun?.({ step, callId: call.id, input: call.input, ...run });
         content = toolResultText(
           tool.name,
           outcome.ok ? { result: outcome.output } : { error: outcome.reason },

@@ -91,6 +91,19 @@ With `outcomes`, the agent answers `{ outcome: "resolved", output }`, `{ outcome
 - **Run owner:** `state.owner` (`string | null`, `null` at the start) only changes through the `owner_changed` event (`from`, `to`, `by`), accepted in any status and stage (including `done` and `discarded`) and which never touches stage, status or approvals. `engine.assign(runId, { to, by, expectedOwner? })` writes the event: `to: null` releases the owner; a `to` equal to the current owner writes nothing; an `expectedOwner` different from the current owner throws `OwnerConflictError` (`owner_conflict`, with `currentOwner`) without writing (claiming is `expectedOwner: null`, and only one of two simultaneous claims wins). It retries on `ConcurrencyError`, rereading the owner. It never executes or enqueues a step.
 - **Observation:** `engine.subscribe(listener)` receives each event right after it is written (to publish on a realtime channel); a listener that throws never brings the run down.
 
+## Transcript (for evals)
+
+`createWorkflowEngine({ ..., transcript: { store, scope, context?, requestExtras?, redact?, onError? } })` records, per run, the locked `context` (once, at `start`), every model call (`exchange`: the request as sent, the answer, tokens, cost) and every tool run (`tool_run`: input, outcome, output) of the agent stages. `readTranscript({ workflow, events, transcripts, scopeOf }, scope, runId)` joins that with the event log (input, stage outputs, gate decisions, cost, how it ended) into one frozen `Transcript`, or `null` when the run is not in that scope. `labelTranscript` adds a later fact (a new record, never an edit).
+
+- Two records, nothing twice: the log has the input, outputs, decisions and cost; the `TranscriptStore` has the content. Never put prompts in the event log: the engine reloads it before every model and tool call.
+- `scope(input)` is an opaque isolation key that must never change for a run; a run is read and written only through its first scope.
+- `requestExtras(state, stage)` merges fields your provider adds outside the loop (an effort level) into the recorded request, so a replay sends the same.
+- Everything passes the redactor first (`createRedactor`: text under secret-like keys, credential shapes and `"password": "x"` pairs inside text by default, `values` for exact secrets; numbers and schema property names are not masked). Never record around it.
+- Pass the same `scope` function as `scopeOf` when reading: a run is then read only if its input says it belongs to the scope, whoever claimed its record first.
+- Exchanges are keyed by the `seq` of the `stage_started` event, because the attempt number comes back after a rework.
+- A stage's calls outside its tool loop (an `enrich` that asks a model) are not recorded. A transcript write that fails goes to `onError` and never fails the run.
+- Postgres: `migrateWorkflowTranscript(db)` then `createPostgresTranscriptStore(db)` (`@tropicalhub/kit-workflow/postgres`); the table is append-only at the database. Test a store with `runTranscriptStoreConformance`.
+
 ## Storage
 
 `createMemoryEventStore()` for tests and development. `createPostgresEventStore(fromBunSql(sql))` (`@tropicalhub/kit-workflow/postgres`) with `migrateWorkflowEvents(db)` at boot (idempotent SQL in `sql/workflow-events.sql`): the write is a single command that only inserts if the tail of the log is exactly `expectedLastSeq` (no gap), the `(run_id, seq)` key blocks a concurrent writer (SQLSTATE 23505 in `errno`) and triggers refuse UPDATE, DELETE and TRUNCATE. Optimistic concurrency: `ConcurrencyError`.
@@ -133,7 +146,9 @@ Errors tell you the fix and carry a stable `code` (`approval_required`, `gate_no
 - `async function appendValidated<Input>(`: The only way the engine writes.
 - `function applyEvent<Input>(`: Applies one event to a state (null before the run starts).
 - `class ApprovalRequiredError extends WorkflowError`
+- `function assembleTranscript<Input>(`: Joins the event log and the transcript records of one run into one immutable transcript.
 - `interface AttemptRecord`: One failed attempt of a stage, kept so a person who takes over sees what was already tried.
+- `interface AttemptTranscript`
 - `interface BlockedExternal`: The way out of an agent stage that cannot go on: what was tried and the exact question for whoever can answer.
 - `class BudgetStillExceededError extends WorkflowError`
 - `const checkStage`
@@ -145,6 +160,8 @@ Errors tell you the fix and carry a stable `code` (`approval_required`, `gate_no
 - `class ConcurrencyError extends WorkflowError`: Another writer appended first (or the caller's `expectedLastSeq` is wrong).
 - `interface CostSummary`
 - `function createMemoryEventStore(options:`: An in-process store: same rules as the Postgres one, single process only.
+- `function createMemoryTranscriptStore(options:`: An in-process store: same rules as the Postgres one, single process only.
+- `function createRedactor(options: RedactorOptions`: The redactor every transcript uses.
 - `function createWorkflowEngine<Input`: Builds the engine: the runner that moves a run through its declared stages, writing only validated events.
 - `const criticalActionDecisionSpec`
 - `function criticalActionGate<Input`: A gate for an action that is hard to undo.
@@ -156,6 +173,8 @@ Errors tell you the fix and carry a stable `code` (`approval_required`, `gate_no
 - `class DecisionNotOpenError extends WorkflowError`: The question is not open: the run is not waiting for an answer, or it waits for another question than the one named.
 - `interface DecisionSpec<R`: A typed question a person answers: the request and the answer both pass a schema, and the log keeps both.
 - `const DEFAULT_POLICY: WorkflowPolicy`
+- `const DEFAULT_SECRET_KEYS`: Object keys whose text value is masked whatever it says (numbers are never masked: a token count is not a token).
+- `const DEFAULT_SECRET_PATTERNS: readonly RegExp[]`: Strings shaped like the credentials of common services, masked inside any text.
 - `function defineWorkflow<Input`: Declares a workflow and checks the declaration now: a wrong one throws with the fix, at boot instead of at the first run.
 - `const DONE`
 - `interface EngineDeps<Input`
@@ -163,16 +182,20 @@ Errors tell you the fix and carry a stable `code` (`approval_required`, `gate_no
 - `type EventPayload`
 - `interface EventStore`: The append-only log, one per run.
 - `type EventType`
+- `interface ExchangeTranscript`
 - `type FailureKind`
 - `function findBudgetBreach(`: The budget the run has run past before the next call, or null.
 - `interface GateApproval`
 - `class GateNotOpenError extends WorkflowError`
+- `interface GateOutcome`
 - `interface GateSpec<Input`
 - `const gateStage`
 - `type GateTransition`: What a gate does with a decision.
 - `class HeldSignalError extends WorkflowError`: A signal is waiting on an action that might have run: `resume` must say what to do with the one the person saw.
 - `type InterventionCause`
 - `class InvariantError extends WorkflowError`: An event sequence that would break the state machine (a skipped or reordered stage, a wrong attempt number, ...).
+- `async function labelTranscript(`: A later fact about a run (the consumer knows it, the engine does not): a new record, never an edit of an old one.
+- `async function listTranscripts<Input>(`: Every transcript of one scope that can be read, in run order.
 - `function messagePreviewGate<Input`: A gate that previews a text: approve sends it as shown, edit replaces it, request_changes sends the run back with the instruction, reject discards.
 - `interface MessagePreviewRequest`: (a) A text that will go out as shown: the person can edit it and send it.
 - `class NotResumableError extends WorkflowError`
@@ -185,7 +208,14 @@ Errors tell you the fix and carry a stable `code` (`approval_required`, `gate_no
 - `function parseMessagePreviewRequest(value: unknown): MessagePreviewRequest`
 - `function parseRecommendation(value: unknown): Recommendation`
 - `const parseWith`
+- `async function readTranscript<Input>(`: The transcript of a run, or null when the run has none in this scope (unknown, or another scope's).
+- `interface ReadTranscriptDeps<Input>`
 - `interface Recommendation`: What the author of a request advises.
+- `interface RecordedCompletion`
+- `type RecordedRequest`: The request of a call as it was sent, without what only the provider needs back (`replay`).
+- `const REDACTED`
+- `type Redactor`: Returns a copy of any JSON-like value with everything sensitive masked.
+- `interface RedactorOptions`
 - `function reduceEvents<Input>(`
 - `interface ResumeInput`
 - `class RunAlreadyExistsError extends WorkflowError`
@@ -202,6 +232,14 @@ Errors tell you the fix and carry a stable `code` (`approval_required`, `gate_no
 - `interface StageContext<Input`
 - `type StageDeclaration`
 - `type StageKind`
+- `interface StageTranscript`
+- `interface ToolRunTranscript`
+- `interface Transcript<Input`
+- `interface TranscriptConfig<Input`: How a workflow engine records transcripts: `createWorkflowEngine({ ..., transcript })`.
+- `type TranscriptEntry`: The record a run keeps besides its event log.
+- `type TranscriptRecord`
+- `class TranscriptScopeError extends WorkflowError`: A transcript write for a run that already belongs to another scope.
+- `interface TranscriptStore`: Where the content of runs is kept, append only, one record per entry.
 - `class UnknownSignalError extends WorkflowError`
 - `class VersionChangeNotAllowedError extends WorkflowError`: A run only changes version while paused (gate, decision, budget, intervention): a step in flight would run half under each version.
 - `interface Violation`: What a deterministic check found wrong.
@@ -217,9 +255,11 @@ Errors tell you the fix and carry a stable `code` (`approval_required`, `gate_no
 ### `@tropicalhub/kit-workflow/postgres`
 
 - `function createPostgresEventStore(`
+- `function createPostgresTranscriptStore(`
 - `const fromBunSql`
 - `function isUniqueViolation(error: unknown): boolean`: True for the duplicate-key error (SQLSTATE 23505).
 - `async function migrateWorkflowEvents(db: SqlRunner): Promise<void>`: Applies the table and triggers (idempotent).
+- `async function migrateWorkflowTranscript(db: SqlRunner): Promise<void>`: Applies the transcript table and its immutability triggers (idempotent).
 - `interface SqlRunner`: The smallest SQL surface the store needs.
 
 ### `@tropicalhub/kit-workflow/queue`
@@ -234,9 +274,11 @@ Errors tell you the fix and carry a stable `code` (`approval_required`, `gate_no
 
 - `function createReferenceWorkflow(`: The workflow the conformance suite drives: analyze (agent) -> draft (agent, with a check) -> legal (gate) -> review (gate with edit and rework) -> publish (action behind review) -> release (gate) -> ship (action behind r
 - `function runEventStoreConformance(`
+- `function runTranscriptStoreConformance(`: The contract of a `TranscriptStore`: order, copies, one scope per run for good, and no reading across scopes.
 - `function runWorkflowConformance(`
 - `const SECRET_MARKER`
 - `interface StoreConformanceSetup`
+- `interface TranscriptStoreConformanceSetup`
 - `interface WorkflowConformanceSetup`
 
 <!-- exports:end -->

@@ -134,6 +134,8 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `interface HistoryTurn<Data`: One past turn.
 - `function loadAiProvider(`: Provider from the environment.
 - `interface LoopCall`: One finished model call of the loop.
+- `interface LoopExchange`: What one model call was asked and what it answered.
+- `interface LoopToolRun`: One tool the model asked for in a step.
 - `interface LoopUsage`
 - `const MAX_TOOL_CALLS_PER_STEP`: Tool asks the base honours in one model turn (the rest are ignored): a model that asks for fifty is misbehaving.
 - `const MAYBE_CHARGED: readonly AiErrorCode[]`: After these the provider may have run the model: the reserved cost is kept instead of released.

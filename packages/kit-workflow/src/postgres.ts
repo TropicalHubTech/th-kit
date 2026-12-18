@@ -1,6 +1,7 @@
 import type { SQL } from "bun";
-import { ConcurrencyError } from "./errors.ts";
+import { ConcurrencyError, TranscriptScopeError } from "./errors.ts";
 import type { EventStore } from "./store.ts";
+import type { TranscriptEntry, TranscriptRecord, TranscriptStore } from "./transcript.ts";
 import type { EventPayload, WorkflowEvent } from "./types.ts";
 
 // The Postgres event store. Table, primary key and the immutability triggers: `sql/workflow-events.sql` (shipped, idempotent).
@@ -94,6 +95,79 @@ export function createPostgresEventStore(
     async listRunIds() {
       const rows = await db.query<{ run_id: string }>(
         "SELECT DISTINCT run_id FROM workflow_events ORDER BY run_id",
+      );
+      return rows.map((row) => row.run_id);
+    },
+  };
+}
+
+/** Applies the transcript table and its immutability triggers (idempotent). Call once at boot. */
+export async function migrateWorkflowTranscript(db: SqlRunner): Promise<void> {
+  await db.query(await Bun.file(new URL("../sql/workflow-transcript.sql", import.meta.url)).text());
+}
+
+interface TranscriptRow {
+  run_id: string;
+  seq: number;
+  at: string;
+  entry: string | object;
+}
+
+const toRecord = (row: TranscriptRow): TranscriptRecord => ({
+  ...((typeof row.entry === "string" ? JSON.parse(row.entry) : row.entry) as TranscriptEntry),
+  runId: row.run_id,
+  seq: Number(row.seq),
+  at: new Date(row.at).toISOString(),
+});
+
+/** Writers of one run are few, but each loser of a race tries again on the new tail: enough room for a burst. */
+const TRANSCRIPT_WRITE_ATTEMPTS = 30;
+
+export function createPostgresTranscriptStore(
+  db: SqlRunner,
+  options: { now?: () => Date } = {},
+): TranscriptStore {
+  const now = options.now ?? (() => new Date());
+  return {
+    async append(scope, runId, entries) {
+      if (entries.length === 0) return [];
+      const at = now().toISOString();
+      for (let attempt = 1; ; attempt++) {
+        // One statement: the rows go in after the run's tail, and only when no row of the run belongs to another scope. The primary
+        // key rejects a writer that raced to the same seq, which is tried again on the new tail.
+        let inserted: TranscriptRow[];
+        try {
+          inserted = await db.query<TranscriptRow>(
+            `INSERT INTO workflow_transcript (run_id, seq, scope, type, at, entry)
+             SELECT $1, tail.last + item.ordinality::int, $2, item.value->>'type', $4::timestamptz, item.value
+               FROM (SELECT COALESCE(MAX(seq), 0)::int AS last FROM workflow_transcript WHERE run_id = $1) AS tail,
+                    jsonb_array_elements(($3::text)::jsonb) WITH ORDINALITY AS item(value, ordinality)
+              WHERE NOT EXISTS (SELECT 1 FROM workflow_transcript WHERE run_id = $1 AND scope <> $2)
+             RETURNING run_id, seq, at::text AS at, entry::text AS entry`,
+            [runId, scope, JSON.stringify(entries), at],
+          );
+        } catch (error) {
+          if (!isUniqueViolation(error) || attempt >= TRANSCRIPT_WRITE_ATTEMPTS) throw error;
+          await Bun.sleep(Math.random() * attempt * 2);
+          continue;
+        }
+        if (inserted.length !== entries.length) throw new TranscriptScopeError(runId);
+        return inserted.map(toRecord).sort((left, right) => left.seq - right.seq);
+      }
+    },
+
+    async load(scope, runId) {
+      const rows = await db.query<TranscriptRow>(
+        "SELECT run_id, seq, at::text AS at, entry::text AS entry FROM workflow_transcript WHERE run_id = $1 AND scope = $2 ORDER BY seq",
+        [runId, scope],
+      );
+      return rows.map(toRecord);
+    },
+
+    async listRunIds(scope) {
+      const rows = await db.query<{ run_id: string }>(
+        "SELECT DISTINCT run_id FROM workflow_transcript WHERE scope = $1 ORDER BY run_id",
+        [scope],
       );
       return rows.map((row) => row.run_id);
     },

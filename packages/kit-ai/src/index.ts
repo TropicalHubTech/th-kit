@@ -78,6 +78,8 @@ export {
   runToolLoop,
   MAX_TOOL_CALLS_PER_STEP,
   type LoopCall,
+  type LoopExchange,
+  type LoopToolRun,
   type LoopUsage,
   type ToolLoopInput,
   type ToolLoopResult,
