@@ -241,4 +241,18 @@ describe("reading a Messages API response for a project that builds its own requ
     expect(calls).toBe(2);
     expect(message.content).toEqual([{ type: "text", text: "Hello" }]);
   });
+
+  test("text written on a block that is not a text block is still the answer, and the block stays as it came", async () => {
+    const message = await readAnthropicMessage(
+      streamed(
+        sse([
+          start,
+          { type: "content_block_start", content_block: { type: "thinking" } },
+          delta("Hello"),
+          ...end(),
+        ]),
+      ),
+    );
+    expect(message.content).toEqual([{ type: "thinking" }, { type: "text", text: "Hello" }]);
+  });
 });

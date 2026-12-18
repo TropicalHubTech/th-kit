@@ -71,6 +71,8 @@ async function readStream(
   /** The JSON of each tool input, which arrives in pieces. */
   const inputs: string[] = [];
   let text = "";
+  /** Text that belongs to no text block. */
+  let stray = "";
   // Whoever listens never breaks the call that is read: what is written reaches the result all the same.
   const tell = (shown: string) => {
     try {
@@ -95,15 +97,15 @@ async function readStream(
       blocks[index] = { ...(record(event.content_block) as AnthropicBlock) };
     } else if (event.type === "content_block_delta") {
       const delta = record(event.delta);
-      // Text that arrives with no block announced (a proxy or a test double left it out) is still the answer.
-      if (!blocks[index] && delta.type === "text_delta") blocks[index] = { type: "text" };
       const block = blocks[index];
-      if (!block) continue;
       if (delta.type === "text_delta" && typeof delta.text === "string") {
-        block.text = (block.text ?? "") + delta.text;
+        // Text that arrives with no text block announced (a proxy or a test double left it out) is still the answer.
+        if (block?.type === "text") block.text = (block.text ?? "") + delta.text;
+        else stray += delta.text;
         text += delta.text;
         if (delta.text !== "") tell(text);
-      } else if (delta.type === "input_json_delta" && typeof delta.partial_json === "string")
+      } else if (!block) continue;
+      else if (delta.type === "input_json_delta" && typeof delta.partial_json === "string")
         inputs[index] = (inputs[index] ?? "") + delta.partial_json;
       else if (delta.type === "thinking_delta" && typeof delta.thinking === "string")
         block.thinking = `${(block.thinking as string | undefined) ?? ""}${delta.thinking}`;
@@ -122,7 +124,10 @@ async function readStream(
       if (typeof delta.stop_reason === "string") message.stop_reason = delta.stop_reason;
       message.usage = withUsage(message.usage, event.usage);
     } else if (event.type === "message_stop") {
-      message.content = blocks.filter(Boolean);
+      message.content = [
+        ...blocks.filter(Boolean),
+        ...(stray ? [{ type: "text", text: stray }] : []),
+      ];
       return message;
     } else if (event.type === "error") {
       const type = record(event.error).type;
