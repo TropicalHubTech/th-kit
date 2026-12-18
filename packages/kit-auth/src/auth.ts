@@ -54,7 +54,7 @@ export interface KnownBrowser {
   expiresAt: Date;
 }
 
-export interface IssuedSession {
+export interface IssuedSession<Account extends AccountRef = AccountRef> {
   /** Keep it apart from the session and past sign-out; send it back as `knownBrowser`. */
   knownBrowser: KnownBrowser;
   /** The secret the browser keeps. The store has only its hash. */
@@ -62,12 +62,12 @@ export interface IssuedSession {
   sessionId: string;
   /** The absolute limit of the session. */
   expiresAt: Date;
-  account: AccountRef;
+  account: Account;
 }
 
-export interface AuthSession {
+export interface AuthSession<Account extends AccountRef = AccountRef> {
   sessionId: string;
-  account: AccountRef;
+  account: Account;
   expiresAt: Date;
 }
 
@@ -115,31 +115,36 @@ export interface PasswordReset extends CodeRedemption {
   newPassword: string;
 }
 
-export interface Auth {
+export interface Auth<Account extends AccountRef = AccountRef> {
   readonly methods: MethodsView;
   /** Sends a sign-in code when an active account has the address; the answer is the same when none does. */
   requestCode(input: CodeRequest): Promise<CodeRequested>;
   /** Trades a sign-in code for a session, only from the browser that asked. */
-  verifyCode(input: CodeRedemption): Promise<IssuedSession>;
-  signInWithPassword(input: PasswordSignIn): Promise<IssuedSession>;
+  verifyCode(input: CodeRedemption): Promise<IssuedSession<Account>>;
+  signInWithPassword(input: PasswordSignIn): Promise<IssuedSession<Account>>;
   /** The password rules of signing in with no session: for an application that has a second step of its own. */
-  verifyPassword(input: PasswordSignIn): Promise<AccountRef>;
+  verifyPassword(input: PasswordSignIn): Promise<Account>;
   /**
    * Opens a session after your own proof (second step, single sign-on, accepted invitation). Pass the account as it was read
    * when that proof started: `unauthenticated` if it was disabled or signed out everywhere since.
    */
-  openSession(account: AccountRef): Promise<IssuedSession>;
+  openSession(account: AccountRef): Promise<IssuedSession<Account>>;
   /**
    * Changes the password of the signed-in person, who proves the current one. Ends every other session and answers a fresh
    * one. An account without a password gets `code_required`: its first one is set with a reset code.
    */
-  setPassword(input: PasswordChange): Promise<IssuedSession>;
+  setPassword(input: PasswordChange): Promise<IssuedSession<Account>>;
   requestPasswordReset(input: CodeRequest): Promise<CodeRequested>;
   /** Sets a new password with a reset code. Ends every other session and signs this browser in. */
-  resetPassword(input: PasswordReset): Promise<IssuedSession>;
+  resetPassword(input: PasswordReset): Promise<IssuedSession<Account>>;
   /** The account behind a session token, or null when it no longer counts. Extends a used session. */
-  authenticate(token: string | null | undefined): Promise<AuthSession | null>;
+  authenticate(token: string | null | undefined): Promise<AuthSession<Account> | null>;
   signOut(token: string | null | undefined): Promise<void>;
+  /**
+   * Ends one session by its id, for a request already authenticated (`authenticate` answers the id and you no longer hold the
+   * token). Never pass an id a visitor sent: whoever names it ends it.
+   */
+  signOutSession(sessionId: string): Promise<void>;
   /** Ends every session of the account (and every sign-in still in flight). Call it when you disable an account. */
   endAllSessions(accountId: string): Promise<number>;
   /**
@@ -152,7 +157,9 @@ export interface Auth {
 }
 
 /** Declares how people sign in. Validates the declaration now: a wrong one fails at boot with the fix in the message. */
-export function defineAuth(declaration: AuthDeclaration): Auth {
+export function defineAuth<Account extends AccountRef = AccountRef>(
+  declaration: AuthDeclaration<Account>,
+): Auth<Account> {
   const { codes, sessions, limits, hashing, hasCode, password } = readDeclaration(declaration);
   const { secret, store, accounts, deliverCode } = declaration;
   const now = declaration.now ?? (() => new Date());
@@ -184,7 +191,7 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
   // One network is already bounded by the code requests' own limit; a site that asked gets only the first two thirds.
   const codeMailLimit: RequestLimit = {
     ...budgetLimit(limits.codesPerHour, HOUR),
-    maxPerEmailFromNetwork: limits.codesPerHour,
+    maxPerEmailFromNetwork: limits.codesPerHourPerNetwork,
   };
   let lastPurgeAt = 0;
   let decoy: Promise<string> | undefined;
@@ -393,7 +400,7 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     purpose: CodePurpose,
     email: string,
     input: CodeRedemption,
-  ): Promise<{ account: AccountRef; spend: () => Promise<void> }> {
+  ): Promise<{ account: Account; spend: () => Promise<void> }> {
     const refused = refusedCode();
     const code = typeof input.code === "string" ? input.code.replace(/\s/g, "") : "";
     const browserToken = tokenOrNull(input.browserToken);
@@ -437,7 +444,7 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
    * Opens a session for the account as `checked`, the read that showed the sign-in was allowed. Null, with no session left, when
    * the account was disabled or signed out everywhere since. The token leaves only after that second read.
    */
-  async function writeSession(checked: AccountRef): Promise<IssuedSession | null> {
+  async function writeSession(checked: AccountRef): Promise<IssuedSession<Account> | null> {
     const at = now();
     const token = generateToken();
     const absoluteExpiresAt = new Date(at.getTime() + sessions.absoluteMs);
@@ -471,7 +478,9 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     };
   }
 
-  async function authenticate(token: string | null | undefined): Promise<AuthSession | null> {
+  async function authenticate(
+    token: string | null | undefined,
+  ): Promise<AuthSession<Account> | null> {
     const known = tokenOrNull(token);
     if (!known) return null;
     const session = await store.findSession(hashToken(known));
@@ -532,7 +541,7 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
     });
 
   /** The password rules of signing in, without opening a session. */
-  async function checkCredentials(input: PasswordSignIn): Promise<AccountRef> {
+  async function checkCredentials(input: PasswordSignIn): Promise<Account> {
     requirePassword();
     const email = parseEmail(input.email);
     const keys = await takeAttempt("password", limits.passwordAttempts, email, input.ip, input);
@@ -605,7 +614,7 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
   }
 
   /** Writes the new password, ends every session and opens one for this browser. Only while holding the account's lease. */
-  async function replacePassword(accountId: string, hash: string): Promise<IssuedSession> {
+  async function replacePassword(accountId: string, hash: string): Promise<IssuedSession<Account>> {
     // Before the epoch moves: a sign-in that reads the new epoch must also read the new password.
     await requirePassword().storage.save(accountId, hash);
     await bumpAndRevoke(accountId);
@@ -726,6 +735,10 @@ export function defineAuth(declaration: AuthDeclaration): Auth {
       if (!known) return;
       const session = await store.findSession(hashToken(known));
       if (session) await store.revokeSession(session.id, now());
+    },
+
+    async signOutSession(sessionId) {
+      if (sessionId) await store.revokeSession(sessionId, now());
     },
 
     endAllSessions,

@@ -5,6 +5,7 @@ import type { GatePolicy } from "./gate.ts";
 import { SITE_PREFIX } from "./network.ts";
 import type {
   AccountDirectory,
+  AccountRef,
   AttemptQuota,
   AuthStore,
   CodeDelivery,
@@ -53,6 +54,11 @@ export interface AuthLimits {
    * code brings one try of its own, so boot counts this in the chance of guessing one.
    */
   codesPerHour: number;
+  /**
+   * How much of that hour's mail one network may ask for, so that one sender cannot use an address's hour up. Default: all of
+   * it (`codesPerHour`).
+   */
+  codesPerHourPerNetwork: number;
   failedGuesses: GuessBudget;
 }
 
@@ -82,11 +88,11 @@ export interface PasswordMethod {
   hashing?: Partial<GatePolicy>;
 }
 
-export interface AuthDeclaration {
+export interface AuthDeclaration<Account extends AccountRef = AccountRef> {
   /** At least 32 random characters; keys the hashes of codes, addresses and networks. Changing it drops pending codes and counters. */
   secret: string;
   store: AuthStore;
-  accounts: AccountDirectory;
+  accounts: AccountDirectory<Account>;
   /** Which ways of signing in are on: `code: true`, `password: { storage }`, or both. */
   methods: { code?: boolean; password?: PasswordMethod };
   /** Hands a code to the person. Runs after the answer; queue the message here instead of sending it inline. */
@@ -99,6 +105,7 @@ export interface AuthDeclaration {
     passwordAttempts?: Partial<RequestLimit>;
     secondStepsPerAccount?: number;
     codesPerHour?: number;
+    codesPerHourPerNetwork?: number;
     failedGuesses?: Partial<GuessBudget>;
   };
   /** Tests only: accept the fake hasher and the fake delivery. Refused whenever `NODE_ENV` is `production`. */
@@ -145,6 +152,7 @@ export const DEFAULT_LIMITS: AuthLimits = {
   },
   secondStepsPerAccount: 10,
   codesPerHour: 5,
+  codesPerHourPerNetwork: 5,
   failedGuesses: { windowMs: DAY, codes: 30, passwords: 100 },
 };
 
@@ -327,6 +335,12 @@ export function readDeclaration(declaration: AuthDeclaration) {
   integer("sessions.maxPerAccount", sessions.maxPerAccount, 1, 1_000);
 
   assertKeys("limits", declaration.limits ?? {}, Object.keys(DEFAULT_LIMITS));
+  const codesPerHour = integer(
+    "limits.codesPerHour",
+    declaration.limits?.codesPerHour ?? DEFAULT_LIMITS.codesPerHour,
+    1,
+    100_000,
+  );
   const limits: AuthLimits = {
     ipv6NetworkPrefix: integer(
       "limits.ipv6NetworkPrefix",
@@ -350,11 +364,12 @@ export function readDeclaration(declaration: AuthDeclaration) {
       1,
       10_000,
     ),
-    codesPerHour: integer(
-      "limits.codesPerHour",
-      declaration.limits?.codesPerHour ?? DEFAULT_LIMITS.codesPerHour,
+    codesPerHour,
+    codesPerHourPerNetwork: integer(
+      "limits.codesPerHourPerNetwork",
+      declaration.limits?.codesPerHourPerNetwork ?? codesPerHour,
       1,
-      100_000,
+      codesPerHour,
     ),
     failedGuesses: readGuessBudget(declaration.limits?.failedGuesses),
   };
