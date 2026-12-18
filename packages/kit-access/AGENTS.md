@@ -64,7 +64,7 @@ await sql.begin("ISOLATION LEVEL READ COMMITTED", async (transaction) => {
 - `by` comes from the session. `SYSTEM` is for seeds and migrations: it skips every check.
 - Disable and enable people with `suspend` and `restore`, in the transaction of your own change. The roles are kept.
 - Call the kit before touching your own rows in that transaction. Two transactions that lock in opposite orders end in a deadlock.
-- One change at a time inside a transaction: wait for each before starting the next.
+- One change at a time inside a transaction: `await` each one before starting the next, and before opening or rolling back a savepoint. A savepoint rolled back under a running change undoes part of it in silence.
 - Inside your transaction, always pass it. Without it the change waits for the lock your own transaction holds, and fails after 10 seconds (`lockTimeoutMs`).
 - An invited person who has not arrived yet: `suspend` first, then `assign`, so that they never count as the last owner. When they accept, `restore` by `SYSTEM`: they hold nothing yet to ask with.
 - Deleting a person for good: `forget`, or they go on counting as an owner.

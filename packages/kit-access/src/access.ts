@@ -293,7 +293,7 @@ export function createAccess<Permission extends string, Kind extends string, Tra
     of: (subjectId) => accessOf(store, subjectId),
     roles: async () => (await store.roles()).map(toView),
     assignments: (filter = {}) => store.assignments(filter),
-    history: (limit = 100) => store.log(Math.max(0, Math.trunc(limit))),
+    history: (limit = 100) => store.log(Math.max(0, Math.trunc(limit) || 0)),
     async undeclared() {
       return (await store.roles()).flatMap((role) => {
         const permissions = undeclaredIn(role);

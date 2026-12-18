@@ -157,10 +157,11 @@ async function takeTurn(tx: SQL): Promise<void> {
     throw new Error(
       "kit-access: another change is still running in this transaction. Wait for it before starting the next.",
     );
-  if (row.level !== "read committed")
-    throw new Error(
-      `kit-access: the transaction must be READ COMMITTED, got ${String(row.level)}. Open it with sql.begin("ISOLATION LEVEL READ COMMITTED", ...).`,
-    );
+  if (row.level === "read committed") return;
+  await endTurn(tx);
+  throw new Error(
+    `kit-access: the transaction must be READ COMMITTED, got ${String(row.level)}. Open it with sql.begin("ISOLATION LEVEL READ COMMITTED", ...).`,
+  );
 }
 
 const endTurn = (tx: SQL) => tx`SELECT set_config('kit_access.turn', '', true)`;
