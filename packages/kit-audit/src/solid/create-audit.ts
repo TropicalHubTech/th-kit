@@ -1,7 +1,7 @@
 /**
  * Solid wiring of the audit: one session per open object (and per opening of
  * the screen). Reopening opens another session and never erases the previous
- * one. The sending loop lives in `audit-core` (outside Solid, tested with a
+ * one. The sending loop lives in the core (outside Solid, tested with a
  * fake clock); here the recorder is only tied to the open object and torn
  * down on exit.
  *

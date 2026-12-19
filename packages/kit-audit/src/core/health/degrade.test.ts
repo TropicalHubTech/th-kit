@@ -3,7 +3,7 @@ import { HEALTH_DROP_ORDER, degradeHealthSummary } from "./degrade.ts";
 import { applyRecordingMode } from "./aggregator.ts";
 import { formatHealthLine, parseHealthLine } from "./lines.ts";
 import { deviceHealthPtBR } from "../locale/pt-br.ts";
-import { fullHealthSummary } from "./fixtures.ts";
+import { fullHealthSummary } from "./test-kit/fixtures.ts";
 
 describe("degradeHealthSummary hard cut", () => {
   it("a summary with absurd 9-digit values still fits the line", () => {

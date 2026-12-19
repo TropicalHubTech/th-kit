@@ -1,6 +1,6 @@
 /**
  * Every sentence the core writes comes from a locale: the core itself has no
- * language. `ptBR` (subpath `@tropicalhub/audit-core/locale/pt-br`) is the
+ * language. `ptBR` (subpath `@tropicalhub/kit-audit/locale/pt-br`) is the
  * default of the adapters.
  */
 export type AuditLocale = {

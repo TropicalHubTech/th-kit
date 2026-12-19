@@ -104,7 +104,7 @@ const redact = createTextRedactor({
   custom: [{ pattern: /order-\d+/, replacement: "[order]" }],
   placeholders: { email: "[email]" },
 });
-redact("Write to ana@example.com about order-123"); // "Write to [email] about [order]"
+redact("Write to someone@example.com about order-123"); // "Write to [email] about [order]"
 
 createAuditRecorder({
   sessionId: "sess-abc123",

@@ -1,9 +1,11 @@
 // `bun run check:generic`: the kit is generic. No product name, no store-specific word and no Portuguese identifier or accent in
 // code (`.ts`, `.tsx`, `.sql`) under packages, examples and scripts. Prose docs may be Portuguese; code may not.
 // kit-audit is the one place where Portuguese text is the contract: the labels of the record already stored in CRM objects, the
-// `pt-br` locale and what the `th-audit` command prints. The other rules still hold there.
+// `pt-br` locale and what the `th-audit` command prints. There the two Portuguese rules look at the names of the code, not at its
+// text; the other rules hold as everywhere.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import ts from "typescript";
 
 const root = new URL("..", import.meta.url).pathname;
 const SKIP = new Set(["node_modules", "dist", "coverage"]);
@@ -44,6 +46,22 @@ const FORBIDDEN: { name: string; pattern: RegExp; isPortuguese?: boolean }[] = [
   },
 ];
 
+/** The names written in a source file, one line for each line of the file. */
+function namesByLine(path: string, text: string): string[] {
+  const lines = text.split("\n").map(() => "");
+  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+  const visit = (node: ts.Node): void => {
+    if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) {
+      const { line } = source.getLineAndCharacterOfPosition(node.getStart());
+      // Split `erroTotal` and `total_erro`, so that a word inside a name counts.
+      lines[line] += ` ${node.text.replace(/([a-z\d])([A-Z])/g, "$1 $2").replaceAll("_", " ")}`;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return lines;
+}
+
 const hits: string[] = [];
 function walk(dir: string): void {
   for (const entry of readdirSync(dir)) {
@@ -51,18 +69,18 @@ function walk(dir: string): void {
     const path = join(dir, entry);
     if (statSync(path).isDirectory()) walk(path);
     else if (/\.(ts|tsx|sql)$/.test(entry) && !EXEMPT.has(relative(root, path))) {
-      const rules = relative(root, path).startsWith(PORTUGUESE_TEXT)
-        ? FORBIDDEN.filter((rule) => !rule.isPortuguese)
-        : FORBIDDEN;
-      readFileSync(path, "utf8")
-        .split("\n")
-        .forEach((line, index) => {
-          for (const { name, pattern } of rules)
-            if (pattern.test(line))
-              hits.push(
-                `${relative(root, path)}:${index + 1}: ${name}: ${line.trim().slice(0, 100)}`,
-              );
-        });
+      const text = readFileSync(path, "utf8");
+      const lines = text.split("\n");
+      const names = relative(root, path).startsWith(PORTUGUESE_TEXT)
+        ? namesByLine(path, text)
+        : lines;
+      lines.forEach((line, index) => {
+        for (const { name, pattern, isPortuguese } of FORBIDDEN)
+          if (pattern.test(isPortuguese ? (names[index] as string) : line))
+            hits.push(
+              `${relative(root, path)}:${index + 1}: ${name}: ${line.trim().slice(0, 100)}`,
+            );
+      });
     }
   }
 }

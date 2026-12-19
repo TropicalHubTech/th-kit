@@ -27,8 +27,8 @@ describe("device block of the config", () => {
       'device.thresholds.bottleneck.stalledPctHigh" deve ser um número',
     ],
     [
-      { thresholds: { bottleneck: { naoExiste: 1 } } },
-      'campo desconhecido "device.thresholds.bottleneck.naoExiste"',
+      { thresholds: { bottleneck: { doesNotExist: 1 } } },
+      'campo desconhecido "device.thresholds.bottleneck.doesNotExist"',
     ],
     [
       { thresholds: { deviationZ: 0 } },

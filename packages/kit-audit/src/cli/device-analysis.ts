@@ -1,6 +1,6 @@
 /**
  * Per-user health report and the fleet ranking, built only from the pure
- * analyses of `@tropicalhub/audit-core`. A missing signal is `null`
+ * analyses of `@tropicalhub/kit-audit`. A missing signal is `null`
  * ("indisponível"), never zero, and nothing here throws on bad data.
  */
 import {

@@ -6,7 +6,7 @@
  * - `createAuditRouteHandler`: the route that receives the client's batch
  *   (`POST /api/audit`) and writes it through an injected transport.
  * - `withServerAudit`: wraps another route handler so its request is recorded
- *   by `audit-node` under the sibling `-srv` session.
+ *   by `@tropicalhub/kit-audit/node` under the sibling `-srv` session.
  *
  * Neither ever throws into the route: a bad body is a 400, a failing
  * transport is a status the client's recorder knows how to retry.

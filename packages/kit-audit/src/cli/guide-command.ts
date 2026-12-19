@@ -63,7 +63,8 @@ export async function resolveGuides(context: ProjectContext): Promise<GuideRoot>
   for (const folder of ancestors(context.cwd)) {
     const root = joinPath(folder, "node_modules", PACKAGE_NAME);
     const packageVersion = await versionAt(context.fs, root);
-    if (packageVersion !== undefined) return { source: "installed", root, packageVersion };
+    if (packageVersion === undefined || (await guideNames(context.fs, root)).length === 0) continue;
+    return { source: "installed", root, packageVersion };
   }
   return {
     source: "bundled",

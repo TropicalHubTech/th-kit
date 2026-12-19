@@ -25,6 +25,7 @@
   },
   "files": [
     "dist",
+    "!dist/*.tsbuildinfo",
     "src",
     "!src/**/*.test.ts",
     "!src/**/test-kit.ts",
@@ -152,5 +153,8 @@
     "solid-js": {
       "optional": true
     }
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

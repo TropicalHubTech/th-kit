@@ -311,7 +311,7 @@ const { status, json } = await handle(objectId, body);
 - `const DEFAULT_SESSION_HEADER`: Default name of the header that carries the audit session id.
 - `function describeClick(target: unknown, options: ClickOptions): string | null`: Returns the text of a click (the control's accessible name, never field content), or `null` when there is nothing to say.
 - `function describeSessionOpen(info: SessionOpenInfo, locale: BrowserLocale): string`: Builds the text of the "opened the screen" line from `info`, in the given locale.
-- `const DEVICE_GROUPS`: Names of the switchable groups of signals; see the table in the README of `audit-browser`.
+- `const DEVICE_GROUPS`: Names of the switchable groups of signals; see the table in the `device-health` guide.
 - `type DeviceAudit`: What the page can ask of a running collector.
 - `type DeviceEnv`: Everything the collector reads from the host.
 - `type DeviceGroup`: One group of signals.

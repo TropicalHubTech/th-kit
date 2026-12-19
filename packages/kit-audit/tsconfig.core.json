@@ -5,7 +5,9 @@
     "outDir": "dist",
     "tsBuildInfoFile": "dist/core.tsbuildinfo",
     "lib": ["ES2023"],
-    "types": []
+    "types": [],
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true
   },
   "include": ["src/core"],
   "exclude": ["src/**/*.test.ts", "src/**/test-kit.ts", "src/**/test-kit"]

@@ -15,7 +15,7 @@ const argv = process.argv.slice(2);
 const cacheFile = join(
   process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"),
   "th-audit",
-  "update.json",
+  "kit-audit-update.json",
 );
 
 async function lookup(name: string): Promise<VersionInfo> {

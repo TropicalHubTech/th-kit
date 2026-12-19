@@ -25,7 +25,8 @@ From the ten `@tropicalhub/audit-*` packages to `@tropicalhub/kit-audit`.
 1. Remove every `@tropicalhub/audit-*` from `package.json` and add `@tropicalhub/kit-audit` once. Do not keep both: the active mutation auditor and the event bus live in the module, and two copies do not see each other.
 2. Rewrite the imports, also in `transpilePackages`, aliases, `optimizeDeps` and mocks of tests.
 3. Clear the cache of the development server (`vite --force`).
-4. Run the tests of the project, then open a screen and read the record with `th-audit read`.
+4. Where the command was installed globally, run `npm rm -g @tropicalhub/audit-cli` before `npm i -g @tropicalhub/kit-audit`: both own the name `th-audit`, and npm refuses to overwrite it.
+5. Run the tests of the project, then open a screen and read the record with `th-audit read`.
 
 ## What else changed
 
@@ -34,7 +35,9 @@ From the ten `@tropicalhub/audit-*` packages to `@tropicalhub/kit-audit`.
 - `th-audit init --skill` writes `.claude/skills/tropicalhub-kit-audit`. Delete `.claude/skills/th-audit`.
 - `react`, `solid-js`, `next` and the OpenTelemetry packages are optional peers: install the one your subpath needs.
 
-Nothing else changed: options, the batch that travels, the stored record and the configuration file of the command are the same as in the last version of those packages. A screen may move before its server, or the other way around. Stored records need no migration.
+Node 22 or later is declared in `engines`, as before.
+
+Nothing else changed but the wording of one message of `th-audit alerts`: options, the batch that travels, the stored record and the configuration file of the command are the same as in the last version of those packages. A screen may move before its server, or the other way around. Stored records need no migration.
 
 ## Coming from an older version
 

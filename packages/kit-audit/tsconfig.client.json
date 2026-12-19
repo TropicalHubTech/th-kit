@@ -5,7 +5,9 @@
     "outDir": "dist",
     "tsBuildInfoFile": "dist/client.tsbuildinfo",
     "lib": ["ES2023", "DOM"],
-    "types": []
+    "types": [],
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true
   },
   "include": ["src/browser", "src/react", "src/solid"],
   "exclude": ["src/**/*.test.ts", "src/**/test-kit.ts", "src/**/test-kit"],

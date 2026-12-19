@@ -175,7 +175,7 @@ const LANGUAGE = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})?$/;
  * values dropped. Never throws.
  *
  * @example
- * sanitizeDeviceSignals({ cpu: 8, scrW: 1923, hostname: 'pc-ana' }).rejected // ['hostname']
+ * sanitizeDeviceSignals({ cpu: 8, scrW: 1923, hostname: 'pc-42' }).rejected // ['hostname']
  */
 export function sanitizeDeviceSignals(raw: unknown): SanitizedDeviceSignals {
   const result: SanitizedDeviceSignals = {
@@ -457,7 +457,7 @@ function hasTooManyDigits(name: string): boolean {
  * @example
  * sanitizeScriptName('https://cdn.example.com/assets/index-a1b2c3d4.js?v=1') // 'index-[hash].js'
  * sanitizeScriptName('/static/js/main.8f3a1c2d.chunk.js') // 'main.[hash].chunk.js'
- * sanitizeScriptName('/files/ana@acme.com.js') // ''
+ * sanitizeScriptName('/files/someone@acme.com.js') // ''
  */
 export function sanitizeScriptName(value: unknown, maxChars = 40): string {
   if (typeof value !== "string") return "";

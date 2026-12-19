@@ -57,11 +57,11 @@ export type RemovalMode = "removed" | "deleted";
 /** Deprecated spellings of `RemovalMode`, still accepted and normalized (a dev-only warning names the new value). */
 export type DeprecatedRemovalMode = "removida" | "excluida" | "excluída";
 
-const DEPRECATED_REMOVAL_MODES: Readonly<Record<string, RemovalMode>> = {
-  removida: "removed",
-  excluida: "deleted",
-  excluída: "deleted",
-};
+const DEPRECATED_REMOVAL_MODES: ReadonlyMap<string, RemovalMode> = new Map([
+  ["removida", "removed"],
+  ["excluida", "deleted"],
+  ["excluída", "deleted"],
+]);
 const warnedRemovalModes = new Set<string>();
 
 function isDevelopment(): boolean {
@@ -75,7 +75,7 @@ function isDevelopment(): boolean {
 
 /** Maps a deprecated `how` to the current value; warns once per value, only outside production. */
 export function normalizeRemovalMode(how: RemovalMode | DeprecatedRemovalMode): RemovalMode {
-  const mapped = DEPRECATED_REMOVAL_MODES[how];
+  const mapped = DEPRECATED_REMOVAL_MODES.get(how);
   if (!mapped) return how === "deleted" ? "deleted" : "removed";
   if (isDevelopment() && !warnedRemovalModes.has(how)) {
     warnedRemovalModes.add(how);

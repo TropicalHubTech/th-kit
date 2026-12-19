@@ -396,7 +396,7 @@ const LONG_DIGIT_RUN = /\d{5}/;
  *
  * @example
  * safeLabel('save order') // 'save_order'
- * safeLabel('ana@acme.com') // ''
+ * safeLabel('someone@acme.com') // ''
  */
 export function safeLabel(value: unknown, max: number = DEFAULT_TOKEN_MAX): string {
   if (typeof value !== "string" || value.includes("@")) return "";

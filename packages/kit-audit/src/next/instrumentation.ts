@@ -1,7 +1,7 @@
 /**
  * Helper for Next's `instrumentation.ts`: builds the server audit once and
  * hooks the outgoing `fetch` of the Node runtime. Kept out of the main entry
- * because it imports `audit-node` (Node only): route handlers that run on the
+ * because it imports `@tropicalhub/kit-audit/node` (Node only): route handlers that run on the
  * edge import the main entry instead.
  */
 import { createServerAudit, type ServerAudit, type ServerAuditOptions } from "../node/index.ts";

@@ -36,11 +36,13 @@ if (problems.length > 0) {
 }
 console.log(`sync-versions: ${manifests.length} packages consistent`);
 
+const auditRelease = versions.get("@tropicalhub/kit-audit");
+if (!auditRelease) throw new Error("kit-audit is not in the workspace");
 const auditVersion = join(packagesDir, "kit-audit/src/core/version.ts");
 writeFileSync(
   auditVersion,
   readFileSync(auditVersion, "utf8").replace(
     /(AUDIT_VERSION = ")[^"]*/,
-    (_match, start: string) => start + versions.get("@tropicalhub/kit-audit"),
+    (_match, start: string) => start + auditRelease,
   ),
 );

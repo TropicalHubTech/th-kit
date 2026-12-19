@@ -3,7 +3,7 @@ import { describe, expect, it } from "bun:test";
 import { deviceHealthPtBR } from "../locale/pt-br.ts";
 import { HEALTH_LINE_MAX_CHARS } from "./degrade.ts";
 import { expandCollection } from "./schema.ts";
-import { fullDeviceProfile, fullHealthSummary } from "./fixtures.ts";
+import { fullDeviceProfile, fullHealthSummary } from "./test-kit/fixtures.ts";
 import {
   DEVICE_LINE_MAX_CHARS,
   formatBenchLine,

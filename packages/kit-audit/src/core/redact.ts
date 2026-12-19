@@ -91,7 +91,7 @@ const PUNCTUATION = /[.\-/]/;
  *
  * @example
  * const redact = createTextRedactor({ phone: false })
- * redact('write to ana@example.com') // 'write to [e-mail]'
+ * redact('write to someone@example.com') // 'write to [e-mail]'
  */
 export function createTextRedactor(options: RedactOptions = {}): (text: string) => string {
   const on = (key: "email" | "cpf" | "cnpj" | "phone") => options[key] !== false;

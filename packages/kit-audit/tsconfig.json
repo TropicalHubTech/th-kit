@@ -5,7 +5,9 @@
     "outDir": "dist",
     "tsBuildInfoFile": "dist/server.tsbuildinfo",
     "lib": ["ES2023"],
-    "types": ["node"]
+    "types": ["node"],
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true
   },
   "include": ["src/cli", "src/file", "src/hubspot", "src/next", "src/node", "src/otel"],
   "exclude": ["src/**/*.test.ts", "src/**/test-kit.ts", "src/**/test-kit"],

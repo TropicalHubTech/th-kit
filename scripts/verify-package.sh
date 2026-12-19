@@ -5,7 +5,8 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 cd "$root"
-bunx tsc -b
+rm -rf packages/*/dist # what no source makes any more must not be packed
+bunx tsc -b --force
 mkdir -p "$work/tarballs"
 for dir in packages/*; do
   (cd "$dir" && bun pm pack --destination "$work/tarballs" --quiet >/dev/null)

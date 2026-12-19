@@ -1,4 +1,4 @@
-import type { DeviceProfile, HealthSummary } from "./schema.ts";
+import type { DeviceProfile, HealthSummary } from "../schema.ts";
 
 /** Test helper: a summary with every field filled, used to prove the size budget. */
 export const fullHealthSummary: HealthSummary = {

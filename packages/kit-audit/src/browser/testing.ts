@@ -3,7 +3,7 @@
  * audit over an in-memory transport and a fake clock, so a test can assert
  * "this action produced this line" without a network or real timers.
  *
- * Import from `@tropicalhub/audit-browser/testing`; never from app code.
+ * Import from `@tropicalhub/kit-audit/browser/testing`; never from app code.
  */
 import type { AuditEvent, AuditKind } from "../core/index.ts";
 import {

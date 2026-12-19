@@ -100,7 +100,7 @@ export async function runInit(
 
   if (parsed.booleans.has("--skill")) {
     const files = await skillFiles(context);
-    if (files === undefined) return io.fail("A skill não veio empacotada nesta versão da CLI.");
+    if (files === undefined) return io.fail("A skill não veio empacotada nesta versão do pacote.");
     const actions = new Set<InitAction>();
     for (const [name, source] of files) {
       const path = joinPath(context.cwd, SKILL_FOLDER, name);

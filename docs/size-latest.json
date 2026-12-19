@@ -1,7 +1,7 @@
 {
   "sizes": {
     "kit-audit/core": {
-      "gzipBytes": 19314,
+      "gzipBytes": 19320,
       "budgetBytes": 20000
     },
     "kit-audit/core/recorder": {
@@ -21,7 +21,7 @@
       "budgetBytes": 9500
     },
     "kit-audit/solid": {
-      "gzipBytes": 11225,
+      "gzipBytes": 11232,
       "budgetBytes": 11700
     },
     "kit-audit/node": {
@@ -45,7 +45,7 @@
       "budgetBytes": 3750
     },
     "kit-audit/cli": {
-      "gzipBytes": 34344,
+      "gzipBytes": 34358,
       "budgetBytes": 35800
     },
     "kit-realtime/protocol": {

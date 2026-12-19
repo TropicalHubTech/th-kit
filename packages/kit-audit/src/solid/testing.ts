@@ -1,9 +1,9 @@
 /**
  * Test helper for Solid code that CONSUMES the audit: a provider that works
  * with `useAudit()` over an in-memory transport and a fake clock, plus the
- * readers of `@tropicalhub/audit-browser/testing`.
+ * readers of `@tropicalhub/kit-audit/browser/testing`.
  *
- * Import from `@tropicalhub/audit-solid/testing`; never from app code.
+ * Import from `@tropicalhub/kit-audit/solid/testing`; never from app code.
  */
 import { createComponent, type JSX } from "solid-js";
 import type { BrowserAudit } from "../browser/index.ts";

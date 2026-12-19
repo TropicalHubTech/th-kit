@@ -77,7 +77,7 @@ Default profile; the labels and words are Portuguese by contract. Quote and sear
 ```text
 Registro de auditoria (formato 2)
 
-## sess-abc123 · 01/12/2026 12:00:00 · usuário 7 (Ana) · produção · v1.0.0 · 1280x720 · eventos 4 · erros 1
+## sess-abc123 · 01/12/2026 12:00:00 · usuário 7 (Bia) · produção · v1.0.0 · 1280x720 · eventos 4 · erros 1
 12:00:00 clique clicou em "Salvar"
 12:00:01 api    POST /api/orders → 500 (840 ms)
 12:00:01 ERRO   TypeError: x is undefined

@@ -10,7 +10,7 @@ import type {
 import type { DeviceEnv } from "./env.ts";
 import type { CollectLocale } from "./locale.ts";
 
-/** Names of the switchable groups of signals; see the table in the README of `audit-browser`. */
+/** Names of the switchable groups of signals; see the table in the `device-health` guide. */
 export const DEVICE_GROUPS = [
   "profile",
   "benchmark",
