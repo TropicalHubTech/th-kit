@@ -32,6 +32,7 @@
         "@tropicalhub/kit-realtime": "workspace:*",
         "@tropicalhub/kit-realtime-client": "workspace:*",
         "@tropicalhub/kit-tools": "workspace:*",
+        "@tropicalhub/kit-upload": "workspace:*",
         "@tropicalhub/kit-workflow": "workspace:*",
       },
     },

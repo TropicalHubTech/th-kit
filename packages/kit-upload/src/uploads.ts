@@ -50,8 +50,8 @@ export interface UploadDefinition<Input = any, Viewer extends Uploader = any> {
   }) => boolean | Promise<boolean>;
   /**
    * The file is whole: write your row. What it answers goes to the browser, as JSON. It may run again for the same upload when the
-   * answer was lost: use `uploadId` as the key, and when the row exists answer it before asking anything else. An `UploadError` refuses the file and removes it; any other error keeps it, and
-   * the browser tries again.
+   * answer was lost: use `uploadId` as the key, and when the row exists answer it before asking anything else. An `UploadError`
+   * refuses the file and removes it; any other error keeps it, and the browser tries again.
    */
   onComplete: (context: { file: ReceivedFile; input: Input; ownerId: string }) => unknown;
 }
