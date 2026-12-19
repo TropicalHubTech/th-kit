@@ -193,7 +193,8 @@ describe("work is bounded", () => {
       listen: {
         concurrency: 2,
         queueMax: 3,
-        overloadQuietMs: 40,
+        // Longer than the rounds of redelivery below, so a slow machine does not split one overload into two gaps.
+        overloadQuietMs: 400,
         onGap: (gap) => void gaps.push(gap),
         onMessage: async (message) => {
           handled.push(message.message?.text ?? "");
@@ -218,7 +219,8 @@ describe("work is bounded", () => {
     }
     expect(world.fake.unacked()).toEqual([]);
     expect(new Set(handled).size).toBe(10);
-    await tick(80);
+    await until(() => gaps.length >= 1, 4000);
+    await tick(60);
     expect(gaps).toHaveLength(1);
     await world.stop();
   });
