@@ -426,6 +426,27 @@ export function createListener(options: ListenerOptions): Listener {
   }
 
   // ----- telling the project what did not reach it -----
+  /**
+   * Of connections that could not be asked, the ones that still listen as stored now: a paused or removed one is told nothing.
+   * A store that cannot answer leaves the connection in, told by id alone.
+   */
+  async function stillListening(
+    ids: readonly string[],
+    channelId: string,
+    kind: ConversationKind | null,
+  ): Promise<string[]> {
+    const kept: string[] = [];
+    for (const id of ids) {
+      try {
+        const current = await store.get(id);
+        if (current && listenRefusal(current, { id: channelId, kind }) === null) kept.push(id);
+      } catch {
+        kept.push(id);
+      }
+    }
+    return kept;
+  }
+
   /** Who of the connections that listen to a conversation is confirmed to be in it, with their own token. */
   async function participation(pending: Pending): Promise<Known> {
     const known: Known = { confirmed: [], unknown: [] };
@@ -904,27 +925,27 @@ export function createListener(options: ListenerOptions): Listener {
       if ("drop" in verdict) {
         log({ event: "dropped", reason: verdict.drop, ...where });
         // A public conversation that somebody listens to, and a list that does not name them, is a doubt the project must close.
+        // So is somebody who listens and could not be asked, whatever the reason the rest of the audience was dropped.
         const tellsProject =
           TRANSIENT_DROPS.has(verdict.drop) ||
+          (verdict.known?.unknown.length ?? 0) > 0 ||
           (verdict.drop === "no_authorization_matches" && verdict.kind === "public_channel");
         if (tellsProject) {
           await release();
-          await fail(verdict.drop, verdict.known);
+          const known = verdict.known
+            ? {
+                confirmed: verdict.known.confirmed,
+                unknown: await stillListening(verdict.known.unknown, event.channelId, verdict.kind),
+              }
+            : undefined;
+          await fail(verdict.drop, known);
         }
         return { status: "dropped", reason: verdict.drop };
       }
       let audience: SlackConnection[] = verdict.audience;
       // Somebody who listens and could not be asked is not left out in silence: told by connection, never with the conversation.
       if (verdict.audienceKnown && verdict.unverified.ids.length > 0) {
-        const still: string[] = [];
-        for (const id of verdict.unverified.ids) {
-          const current = await store.get(id).catch(() => null);
-          if (
-            current === null ||
-            listenRefusal(current, { id: event.channelId, kind: verdict.kind }) === null
-          )
-            still.push(id);
-        }
+        const still = await stillListening(verdict.unverified.ids, event.channelId, verdict.kind);
         if (still.length > 0)
           await fail(verdict.unverified.reason as UndeliveredReason, {
             confirmed: [],
@@ -1149,6 +1170,7 @@ export function createListener(options: ListenerOptions): Listener {
     if (closing || maintaining) return { recovered: 0 };
     maintaining = true;
     let recovered = 0;
+    let claimedNow: DeliveryJournalEntry[] = [];
     try {
       await renewLeases();
       for (const id of unsettled) await settleEntry(id);
@@ -1160,15 +1182,20 @@ export function createListener(options: ListenerOptions): Listener {
           journalTimeoutMs,
           "journal_claim",
         );
+        claimedNow = taken;
       } catch {
         log({ event: "journal_claim_failed" });
         return { recovered };
       }
+      // The whole batch is held from the moment it is claimed: telling the project about the first must not let the lease of the last run out.
+      for (const entry of taken) reporting.add(entry.id);
       for (const entry of taken) {
         // Still being handled here, or already told and waiting to be settled: not a loss.
-        if (inflight.has(entry.id) || unsettled.has(entry.id)) continue;
+        if (inflight.has(entry.id) || unsettled.has(entry.id)) {
+          reporting.delete(entry.id);
+          continue;
+        }
         // Telling the project can take a while: what this process handles keeps its lease meanwhile.
-        reporting.add(entry.id);
         void renewLeases();
         // Owned here with a lease now: when the project cannot take the notice it comes round again when the lease ends.
         let told: boolean;
@@ -1182,6 +1209,7 @@ export function createListener(options: ListenerOptions): Listener {
         await settleEntry(entry.id);
       }
     } finally {
+      for (const entry of claimedNow) reporting.delete(entry.id);
       maintaining = false;
     }
     return { recovered };

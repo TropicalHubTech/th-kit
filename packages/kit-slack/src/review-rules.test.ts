@@ -2,8 +2,13 @@
 // a store or a callback that hangs or throws at once never freezes a message, a handler that ran too long is not started again by a
 // repeat, a notice reaches only who still listens, and a read judges the owner's decision again at its end.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { createSlack } from "./client.ts";
 import type { Undelivered } from "./listener.ts";
-import { createMemoryConnectionStore, createMemoryJournal } from "./memory.ts";
+import {
+  createMemoryConnectionStore,
+  createMemoryJournal,
+  createMemoryStateStore,
+} from "./memory.ts";
 import { emptyMarker } from "./reading.ts";
 import { createTestWorld, type FakeSlack, type TestWorld } from "./testing.ts";
 import type { ConnectionStore, DeliveryJournal, DeliveryJournalEntry } from "./types.ts";
@@ -919,5 +924,144 @@ describe("a read judges the peers chosen while it runs", () => {
       kind: "forbidden",
     });
     await world.stop();
+  });
+});
+
+describe("somebody who could not be asked is told, once, and only while they listen", () => {
+  test("a listener whose membership cannot be read is told even when another one refuses the peers of the chat", async () => {
+    const undelivered: Undelivered[] = [];
+    const { world } = await aliceWorld({
+      listen: { onUndelivered: (item) => void undelivered.push(item) },
+    });
+    await world.slack.connections.setListening("A1:T1:UALICE", "owner-alice", {
+      kinds: ["mpim"],
+      directPeers: ["UZZZZZ"],
+    });
+    const bob = await world.connect({
+      appId: "A1",
+      userId: "UBOB",
+      ownerId: "owner-bob",
+      hears: { kinds: ["mpim"] },
+    });
+    world.fake.failNext({ method: "conversations.info", status: 500, after: 1, times: 3 });
+    world.fake.say({ channel: "MPAC1", user: "UCAROL", text: "group hello" });
+    await world.settle();
+    await tick(30);
+    expect(world.delivered).toHaveLength(0);
+    expect(undelivered).toMatchObject([{ identity: null, connectionIds: [bob.id] }]);
+    await world.stop();
+  });
+
+  for (const change of ["paused", "removed"] as const) {
+    test(`a connection ${change} while Slack was asked is not named in the notice about it`, async () => {
+      let fake: FakeSlack | null = null;
+      let act: () => Promise<unknown> = async () => undefined;
+      const store = createMemoryConnectionStore();
+      const undelivered: Undelivered[] = [];
+      const world = await createTestWorld({
+        listen: { maintainEveryMs: 0, onUndelivered: (item) => void undelivered.push(item) },
+        onFake: (created) => void (fake = created),
+        slackOptions: {
+          store,
+          fetch: async (url, init) => {
+            if (String(url).includes("conversations.info")) {
+              const run = act;
+              act = async () => undefined;
+              await run();
+              return new Response(JSON.stringify({ ok: false, error: "fatal_error" }), {
+                status: 200,
+              });
+            }
+            return (fake as FakeSlack).fetch(url, init);
+          },
+        },
+      });
+      const alice = await world.connect({
+        appId: "A1",
+        userId: "UALICE",
+        ownerId: "owner-alice",
+        hears: { kinds: ["private_channel"] },
+      });
+      act = () =>
+        change === "paused"
+          ? world.slack.connections.pause(alice.id, "owner-alice")
+          : store.remove(alice.id);
+      world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "private" });
+      await world.settle();
+      await tick(30);
+      expect(undelivered.flatMap((item) => item.connectionIds)).not.toContain(alice.id);
+      await world.stop();
+    });
+  }
+
+  test("every entry of a claimed batch keeps its lease while the project is told about the first one", async () => {
+    const store = createMemoryConnectionStore();
+    const journal = createMemoryJournal();
+    const reports: string[] = [];
+    const clock = { at: 1_000_000 };
+    const world = await createTestWorld({
+      slackOptions: { store, journal, now: () => clock.at, sleep: async () => undefined },
+      listen: {
+        socket: false,
+        maintainEveryMs: 20,
+        journalLeaseMs: 150,
+        callbackTimeoutMs: 5000,
+        onUndelivered: async (item) => {
+          reports.push(`first:${item.identity?.ts}`);
+          await tick(400);
+        },
+      },
+    });
+    const other = createSlack({
+      apps: [
+        {
+          appId: "A1",
+          teamId: "T1",
+          clientId: "cid1",
+          clientSecret: "secret1",
+          appToken: "xapp-1",
+        },
+        {
+          appId: "A2",
+          teamId: "T2",
+          clientId: "cid2",
+          clientSecret: "secret2",
+          appToken: "xapp-2",
+        },
+      ],
+      store,
+      states: createMemoryStateStore(),
+      journal,
+      fetch: world.fake.fetch,
+      now: () => clock.at,
+    });
+    const otherListening = await other.listen({
+      onMessage: async () => undefined,
+      onUndelivered: (item) => void reports.push(`second:${item.identity?.ts}`),
+      socket: false,
+      maintainEveryMs: 0,
+      journalLeaseMs: 150,
+    });
+    const alice = await world.connect({ appId: "A1", userId: "UALICE", ownerId: "owner-alice" });
+    for (const ts of ["1.000001", "2.000002"])
+      await journal.record(
+        leftEntry({
+          id: `gone|${ts}`,
+          channelId: "CGEN1",
+          ts,
+          kind: "public_channel",
+          connectionIds: [alice.id],
+        }),
+      );
+    const clockTimer = setInterval(() => (clock.at += 10), 10);
+    const firstUpkeep = world.slack.listener.maintain();
+    await tick(250);
+    await other.listener.maintain();
+    await firstUpkeep;
+    clearInterval(clockTimer);
+    // Each entry is told once: the other live process never took the second one while the first was being reported.
+    expect(new Set(reports.map((line) => line.split(":")[1])).size).toBe(reports.length);
+    await world.listening.stop({ timeoutMs: 20 });
+    await otherListening.stop({ timeoutMs: 20 });
   });
 });
