@@ -4,7 +4,7 @@ import { createHmac } from "node:crypto";
 import { describe, expect, test } from "bun:test";
 import { runTool } from "@tropicalhub/kit-tools";
 import { createSlack } from "./client.ts";
-import { runConnectionStoreConformance } from "./conformance.ts";
+import { runConnectionStoreConformance, runDeliveryJournalConformance } from "./conformance.ts";
 import { SlackDeclarationError } from "./errors.ts";
 import type { AccessChanged } from "./listener.ts";
 import {
@@ -205,6 +205,7 @@ describe("connecting again and changing a connection", () => {
   });
 
   runConnectionStoreConformance("the memory store", () => createMemoryConnectionStore());
+  runDeliveryJournalConformance("the memory journal", () => createMemoryJournal());
 
   test("a connection that is not there and one that belongs to somebody else get the same answer", async () => {
     const { world, alice } = await aliceWorld();

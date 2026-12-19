@@ -384,3 +384,110 @@ export function runConnectionStoreConformance(
     });
   });
 }
+
+const entry = (id: string, instance: string, leaseUntil: number) => ({
+  id,
+  appId: "A1",
+  teamId: "T1",
+  channelId: "C1",
+  ts: "1700000000.000100",
+  eventId: null,
+  change: "created" as const,
+  kind: "public_channel" as const,
+  connectionIds: ["A1:T1:UALICE"],
+  instance,
+  leaseUntil,
+  recordedAt: 1,
+});
+
+/**
+ * What every `DeliveryJournal` must keep for two processes on one journal to work: an entry has one owner for as long as its lease
+ * holds, an expired one is taken by exactly one process, a clean stop gives back what it did not finish, and a settled entry is gone.
+ * Run it against your own journal, with a database that two connections share.
+ */
+export function runDeliveryJournalConformance(
+  name: string,
+  makeJournal: () =>
+    | Promise<import("./types.ts").DeliveryJournal>
+    | import("./types.ts").DeliveryJournal,
+): void {
+  describe(`delivery journal conformance: ${name}`, () => {
+    test("an entry whose lease holds is nobody else's, and one whose lease ended is taken with a new lease", async () => {
+      const journal = await makeJournal();
+      await journal.record(entry("e1", "old", 1_000));
+      expect(await journal.claimExpired("new", 999, 2_000, 10)).toEqual([]);
+      const taken = await journal.claimExpired("new", 1_000, 2_000, 10);
+      expect(taken.map((item) => item.id)).toEqual(["e1"]);
+      expect(taken[0]).toMatchObject({ instance: "new", leaseUntil: 2_000, channelId: "C1" });
+      // Now it is the new one's: not taken again while its lease holds.
+      expect(await journal.claimExpired("third", 1_500, 3_000, 10)).toEqual([]);
+    });
+
+    test("two processes asking at once never get the same entry", async () => {
+      const journal = await makeJournal();
+      for (let index = 0; index < 6; index++) await journal.record(entry(`e${index}`, "old", 1));
+      const [left, right] = await Promise.all([
+        journal.claimExpired("p1", 10, 100, 10),
+        journal.claimExpired("p2", 10, 100, 10),
+      ]);
+      const ids = [...left, ...right].map((item) => item.id).sort();
+      expect(ids).toEqual(["e0", "e1", "e2", "e3", "e4", "e5"]);
+    });
+
+    test("the limit is honored", async () => {
+      const journal = await makeJournal();
+      for (let index = 0; index < 5; index++) await journal.record(entry(`l${index}`, "old", 1));
+      expect(await journal.claimExpired("p", 10, 100, 2)).toHaveLength(2);
+    });
+
+    test("a renewal extends only what the instance still owns", async () => {
+      const journal = await makeJournal();
+      await journal.record(entry("r1", "a", 100));
+      await journal.record(entry("r2", "a", 100));
+      await journal.renew("a", ["r1"], 500);
+      // r2 was not renewed and ends; r1 holds.
+      expect((await journal.claimExpired("b", 200, 900, 10)).map((item) => item.id)).toEqual(["r2"]);
+      // `a` lost r2: renewing it does nothing for `a`, and does not take it back.
+      await journal.renew("a", ["r2"], 5_000);
+      expect(await journal.claimExpired("c", 1_000, 2_000, 10).then((items) => items.map((i) => i.id).sort())).toEqual(
+        ["r1", "r2"],
+      );
+    });
+
+    test("a release ends the leases of what the instance owns, and only of that", async () => {
+      const journal = await makeJournal();
+      await journal.record(entry("s1", "a", 10_000));
+      await journal.record(entry("s2", "b", 10_000));
+      await journal.release("a");
+      expect((await journal.claimExpired("c", 1, 20_000, 10)).map((item) => item.id)).toEqual(["s1"]);
+    });
+
+    test("a settled entry is gone, and settling what is not there is not an error", async () => {
+      const journal = await makeJournal();
+      await journal.record(entry("d1", "a", 1));
+      await journal.settle("d1");
+      await journal.settle("never-there");
+      expect(await journal.claimExpired("b", 10, 100, 10)).toEqual([]);
+    });
+
+    test("the last frame of an app is remembered per app", async () => {
+      const journal = await makeJournal();
+      expect(await journal.lastFrame("A1")).toBeNull();
+      await journal.saveLastFrame("A1", 123);
+      await journal.saveLastFrame("A2", 456);
+      expect(await journal.lastFrame("A1")).toBe(123);
+      expect(await journal.lastFrame("A2")).toBe(456);
+    });
+
+    test("what was read is a copy", async () => {
+      const journal = await makeJournal();
+      await journal.record(entry("k1", "a", 1));
+      const [taken] = await journal.claimExpired("b", 10, 100, 1);
+      if (!taken) throw new Error("missing");
+      taken.connectionIds.push("A1:T1:UBOB");
+      await journal.release("b");
+      const [again] = await journal.claimExpired("c", 10, 100, 1);
+      expect(again?.connectionIds).toEqual(["A1:T1:UALICE"]);
+    });
+  });
+}
