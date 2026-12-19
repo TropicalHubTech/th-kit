@@ -591,8 +591,6 @@ export function createListener(options: ListenerOptions): Listener {
           },
         }));
       }
-      infos.forget(oldId);
-      peerLists.forget(oldId);
     }
     // Who lost access: the connections of the person the event names, whatever their status and listening (a paused one that left
     // must not show its old copy when it is resumed). With no person named, everybody who may have heard it.
@@ -652,7 +650,6 @@ export function createListener(options: ListenerOptions): Listener {
       if (kind === null) return { drop: "kind_unknown", kind: null };
     }
     const heard = heardBy(named.visibleTo, { id: event.channelId, kind });
-    if (heard.length === 0) return { drop: "not_listened", kind };
     // Each person is asked with their OWN token. A private conversation needs a confirmed member; a public one is asked about only
     // for a person who excluded channels (the id of an excluded channel may have changed: its name says which it is).
     const verified: SlackConnection[] = [];
