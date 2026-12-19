@@ -16,6 +16,7 @@
     { "path": "packages/kit-react" },
     { "path": "packages/kit-eval" },
     { "path": "packages/kit-hubspot" },
+    { "path": "packages/kit-slack" },
     { "path": "packages/skills" }
   ]
 }

@@ -319,6 +319,48 @@ export const budgets: Budget[] = [
     maxGzipBytes: 13_500,
   },
   {
+    name: "kit-slack (server)",
+    entry: "packages/kit-slack/dist/index.js",
+    target: "bun",
+    // 18_700 before the hardening rounds; the delivery journal, the version-checked store, the read guard, the access-loss events,
+    // the silent-socket watchdog and the ordering of edits are behavior the kit promises, not bloat. 22_600 after the first round;
+    // 26_300 after the second: journal leases for two processes, the deadline on every call to the journal and the project's callbacks,
+    // the abort of a handler, files judged by Slack's own answer, the short membership memory, the limit and splitting of text,
+    // thread rotation with a ceiling of calls, and request verification bound to the app. Each is a promise the review asked for.
+    // 27_000 after the review of the second round: the audience is judged again before every retry, stores and the dedupe have a
+    // deadline, the lease renews on its own timer, and a read or a download is judged again at its end.
+    // 27_400 after the third review (27_200 first): a notice names only who still listens (names and direct peers judged), who could not be asked is
+    // told by connection, a claimed entry keeps its lease while it is reported, and a retry that cannot read the audience fails loudly.
+    // 26_700 after the fourth review (lowered): who is in a private conversation is read from Slack at the decision, by one rule shared
+    // by delivery, notices, the recheck and the reads, so the memory of membership, its option and the per-person reads are gone.
+    // 27_400 after the fifth review (+610 B over 26_700): every reopening of a socket waits longer than the one before and one gap covers
+    // an episode, a stop cancels every wait, the stop and the upkeep work a few entries at a time and always give the journal back, a
+    // logger that fails changes nothing, handlers that never end give back what waits behind them, the journal keeps the lease on its own
+    // clock, and the loser of a token refresh waits for the winner. The mechanisms they replace (the flags of the loops, the unbounded
+    // callback timer, the fixed pause) are gone.
+    // 27_900 after the sixth review (+500 B over 27_400): listing what the person's token sees to choose what to hear
+    // (`session.conversations`: one Slack method, the kinds the token has the scope for, a page ceiling and the cursor out, about
+    // +350 B), and the owner paired with each connection in `onUndelivered` and `onGap` so the project needs no lookup (about +150 B).
+    // Four fields of the conversation that nothing read were removed (-65 B).
+    // 28_000 after the seventh review (+100 B): the channels a person chose bind an event of unknown kind unless they hear direct
+    // chats, only the two answers Slack gives a non-member count as "not in it", and an id somebody chose that changes is told.
+    // 28_400 after the eighth review (+400 B): one deadline at the boundary for everything the project provides (stores, journal,
+    // secrets, fetch) replaces the per-site ones, a token that stopped working is told once and its listeners are told, and a stop ends the
+    // deadlines of the work still running.
+    maxGzipBytes: 28_400,
+    external: ["@tropicalhub/kit-tools"],
+  },
+  {
+    name: "kit-slack/tools (AI tools)",
+    entry: "packages/kit-slack/dist/tools.js",
+    target: "bun",
+    // 3_550 (+250 B): a failed call answers why (a fixed reason and sentence per kind, the same text for a conversation that does not
+    // exist and one the person may not read), so the model is not left with a bare "failed"; `slack_read_recent` says apart that
+    // thread replies were not read. Listing conversations is not a tool.
+    maxGzipBytes: 3_550,
+    external: ["@tropicalhub/kit-tools", "*/index.js"],
+  },
+  {
     name: "skills (th-skills CLI)",
     entry: "packages/skills/dist/cli.js",
     target: "bun",

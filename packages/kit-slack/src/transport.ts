@@ -1,0 +1,339 @@
+// The one way out to Slack: bearer token in the header, typed errors, a limiter shared by every connection of the same app and
+// workspace, and retries that never repeat a write nobody can vouch for. Nothing here logs a parameter, a text or a token.
+import { within } from "./deadline.ts";
+import { SlackError, type SlackErrorKind } from "./errors.ts";
+
+export type SlackFetch = (url: string, init: RequestInit) => Promise<Response>;
+
+export interface TransportOptions {
+  /** Default: the global `fetch`. */
+  fetch?: SlackFetch;
+  /** Default `https://slack.com/api`. Plain http only for a loopback host. */
+  baseUrl?: string;
+  timeoutMs?: number;
+  /** Total attempts of a read. Default 3. */
+  maxAttempts?: number;
+  /** A longer Retry-After than this ends the call with `rate_limited` and `retryAfterMs`. Default 30000. */
+  maxRetryWaitMs?: number;
+  sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
+}
+
+/** Waits `ms`; a signal that is aborted ends the wait at once (and clears its timer), so a stop leaves nothing pending. */
+export type Sleep = (ms: number, signal?: AbortSignal) => Promise<void>;
+
+export interface MethodCall {
+  /** The Slack method, such as `conversations.history`. */
+  method: string;
+  /** A bearer token. Not needed when `authorization` is given. */
+  token?: string;
+  /** The whole Authorization header, for the OAuth methods that take the client secret as Basic. */
+  authorization?: string;
+  params?: Record<string, unknown>;
+  /** Reads may be repeated after a network or server failure. A write never is (after a 429 only). */
+  access: "read" | "write";
+  /** Aborting it ends the call, and every wait it makes, at once. */
+  signal?: AbortSignal;
+  /** Rate limits are per method and per workspace: the calls of one app in one workspace share a window. */
+  limiterKey: string;
+}
+
+export type SlackBody = Record<string, unknown> & { ok?: boolean };
+
+/** The methods whose page documents HTTP GET (the rest are POST). A GET carries its arguments in the query string, never a body. */
+export const GET_METHODS: ReadonlySet<string> = new Set([
+  "auth.revoke",
+  "conversations.history",
+  "conversations.replies",
+  "conversations.info",
+  "conversations.members",
+  "users.info",
+  "chat.getPermalink",
+  "files.info",
+]);
+
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const CODE = /^[a-z0-9_.:-]{1,80}$/;
+
+const FORBIDDEN = new Set([
+  "not_in_channel",
+  "restricted_action",
+  "restricted_action_read_only_channel",
+  "restricted_action_thread_locked",
+  "restricted_action_thread_only_channel",
+  "posting_to_channel_denied",
+  "cant_update_message",
+  "cant_delete_message",
+  "edit_window_closed",
+  "channel_is_limited_access",
+  "access_denied",
+  "no_permission",
+  "user_not_visible",
+  "not_visible",
+  "thread_locked",
+  "not_reactable",
+  "is_archived",
+  "team_access_not_granted",
+]);
+const NOT_FOUND = new Set([
+  "channel_not_found",
+  "message_not_found",
+  "thread_not_found",
+  "user_not_found",
+  "file_not_found",
+  "file_deleted",
+  "users_not_found",
+]);
+const AUTH = new Set([
+  "not_authed",
+  "invalid_auth",
+  "token_revoked",
+  "token_expired",
+  "account_inactive",
+  "invalid_refresh_token",
+]);
+const TRANSIENT = new Set([
+  "internal_error",
+  "fatal_error",
+  "service_unavailable",
+  "request_timeout",
+  "accesslimited",
+]);
+
+/** The project's logger never reaches what it logs about: a throw, or a rejected promise, is swallowed. */
+export function safeLog<Entry>(log: ((entry: Entry) => unknown) | undefined) {
+  return log
+    ? (entry: Entry) => {
+        try {
+          void Promise.resolve(log(entry)).catch(() => undefined);
+        } catch {
+          /* a broken sink */
+        }
+      }
+    : undefined;
+}
+
+export const isObject = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+export interface Transport {
+  call(call: MethodCall): Promise<SlackBody>;
+  /** Waits and calls again after a 429 only when the wait is short enough. Exposed for the other fetches (files, upload). */
+  readonly sleep: Sleep;
+  readonly now: () => number;
+  readonly fetch: SlackFetch;
+}
+
+export function classify(
+  code: string | null,
+  status: number,
+  access: "read" | "write",
+): SlackErrorKind {
+  if (code === "ratelimited" || code === "rate_limited" || status === 429) return "rate_limited";
+  if (code === "missing_scope") return "missing_scope";
+  if (code === "invalid_team_for_non_distributed_app") return "not_distributed";
+  if (code && AUTH.has(code)) return "auth";
+  if (code && NOT_FOUND.has(code)) return "not_found";
+  if (code && FORBIDDEN.has(code)) return "forbidden";
+  if ((code && TRANSIENT.has(code)) || status >= 500)
+    return access === "write" ? "unknown_outcome" : "unavailable";
+  return "validation";
+}
+
+const HINTS: Record<SlackErrorKind, string> = {
+  not_found: "Slack found no such conversation, message, thread, user or file for this person.",
+  forbidden: "Slack refuses this person that action here.",
+  auth: "The token is no longer valid: the person has to connect again.",
+  missing_scope: "The token lacks a scope: the person has to connect again and accept it.",
+  validation: "Slack rejected the request: check the arguments.",
+  rate_limited: "Slack asked to slow down: try again after retryAfterMs.",
+  unknown_outcome:
+    "The write may have happened. Read before sending again: Slack has no documented idempotency key.",
+  unavailable: "Slack did not answer in time or failed: try again later.",
+  unsupported: "This client does not do that.",
+  not_distributed:
+    "The app is not distributed and was created in another workspace: use the app of that workspace, or activate distribution.",
+};
+
+export const hintFor = (kind: SlackErrorKind): string => HINTS[kind];
+
+/** Retry-After in seconds or as an HTTP date; with none, a wait that doubles with every attempt. */
+function retryAfterMsOf(response: Response, fallbackMs: number, at: number): number {
+  const header = response.headers.get("retry-after");
+  if (header !== null && header.trim() !== "") {
+    const seconds = Number(header);
+    if (Number.isFinite(seconds) && seconds > 0) return Math.ceil(seconds * 1000);
+    const date = Date.parse(header);
+    if (Number.isFinite(date) && date > at) return date - at;
+  }
+  return fallbackMs;
+}
+
+function encode(params: Record<string, unknown>): string {
+  const body = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null) continue;
+    if (typeof value === "string") body.set(key, value);
+    else if (typeof value === "number" || typeof value === "boolean") body.set(key, String(value));
+    else body.set(key, JSON.stringify(value));
+  }
+  return body.toString();
+}
+
+export function createTransport(options: TransportOptions = {}): Transport {
+  const base = (options.baseUrl ?? "https://slack.com/api").replace(/\/+$/, "");
+  const url = new URL(base);
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && LOOPBACK.has(url.hostname)))
+    throw new SlackError({
+      kind: "validation",
+      operation: "createTransport",
+      hint: "baseUrl must be https (plain http only for a loopback host)",
+    });
+  const timeoutMs = options.timeoutMs ?? 15_000;
+  // A fetch of the project that ignores the abort signal is cut here too: the answer to a write that was cut is `unknown_outcome`.
+  const send: SlackFetch = options.fetch
+    ? (target, init) =>
+        within(() => options.fetch?.(target, init) as Promise<Response>, timeoutMs, "fetch")
+    : (target, init) => fetch(target, init);
+  const sleep: Sleep = options.sleep
+    ? (ms) => (options.sleep as (ms: number) => Promise<void>)(ms)
+    : (ms, signal) =>
+        new Promise<void>((done) => {
+          const finish = () => {
+            clearTimeout(timer);
+            signal?.removeEventListener("abort", finish);
+            done();
+          };
+          const timer = setTimeout(finish, ms);
+          if (signal?.aborted) finish();
+          else signal?.addEventListener("abort", finish, { once: true });
+        });
+  const now = options.now ?? Date.now;
+  const maxAttempts = options.maxAttempts ?? 3;
+  const maxRetryWaitMs = options.maxRetryWaitMs ?? 30_000;
+  /** When each limiter key may be used again, from the last Retry-After. */
+  const blockedUntil = new Map<string, number>();
+
+  async function call(request: MethodCall): Promise<SlackBody> {
+    const { method, access } = request;
+    if (!/^[a-zA-Z0-9_.]+$/.test(method))
+      throw new SlackError({ kind: "validation", operation: method, hint: "bad method name" });
+    const stopped = () =>
+      new SlackError({ kind: "unavailable", operation: method, hint: "The call was stopped." });
+    let attempt = 0;
+    for (;;) {
+      attempt += 1;
+      if (request.signal?.aborted) throw stopped();
+      const wait = (blockedUntil.get(request.limiterKey) ?? 0) - now();
+      if (wait > 0) {
+        if (wait > maxRetryWaitMs)
+          throw new SlackError({
+            kind: "rate_limited",
+            operation: method,
+            hint: hintFor("rate_limited"),
+            retryAfterMs: wait,
+          });
+        await sleep(wait, request.signal);
+      }
+      let response: Response;
+      try {
+        const isGet = GET_METHODS.has(method);
+        const query = encode(request.params ?? {});
+        response = await send(
+          isGet && query !== "" ? `${base}/${method}?${query}` : `${base}/${method}`,
+          {
+            method: isGet ? "GET" : "POST",
+            headers: {
+              authorization: request.authorization ?? `Bearer ${request.token ?? ""}`,
+              ...(isGet
+                ? {}
+                : { "content-type": "application/x-www-form-urlencoded; charset=utf-8" }),
+            },
+            ...(isGet ? {} : { body: query }),
+            redirect: "error",
+            signal: request.signal
+              ? AbortSignal.any([AbortSignal.timeout(timeoutMs), request.signal])
+              : AbortSignal.timeout(timeoutMs),
+          },
+        );
+      } catch (cause) {
+        if (access === "write")
+          throw new SlackError({
+            kind: "unknown_outcome",
+            operation: method,
+            hint: hintFor("unknown_outcome"),
+            cause,
+          });
+        if (attempt < maxAttempts) {
+          await sleep(200 * 2 ** (attempt - 1), request.signal);
+          continue;
+        }
+        throw new SlackError({
+          kind: "unavailable",
+          operation: method,
+          hint: hintFor("unavailable"),
+          cause,
+        });
+      }
+      const text = await response.text().catch(() => "");
+      let body: SlackBody = {};
+      try {
+        const parsed: unknown = text ? JSON.parse(text) : {};
+        if (isObject(parsed)) body = parsed;
+      } catch {
+        body = {};
+      }
+      if (response.status === 429 || body.error === "ratelimited") {
+        const waitMs = retryAfterMsOf(response, 1_000 * 2 ** (attempt - 1), now());
+        blockedUntil.set(request.limiterKey, now() + waitMs);
+        if (waitMs > maxRetryWaitMs || attempt >= Math.max(maxAttempts, 3))
+          throw new SlackError({
+            kind: "rate_limited",
+            operation: method,
+            status: 429,
+            code: "ratelimited",
+            hint: hintFor("rate_limited"),
+            retryAfterMs: waitMs,
+          });
+        continue;
+      }
+      if (response.status < 400 && body.ok === true) return body;
+      // A write answered 2xx with a body that says nothing: it may have been applied, so it is not "rejected".
+      if (
+        access === "write" &&
+        response.status >= 200 &&
+        response.status < 300 &&
+        body.ok === undefined
+      )
+        throw new SlackError({
+          kind: "unknown_outcome",
+          operation: method,
+          status: response.status,
+          hint: hintFor("unknown_outcome"),
+        });
+      const rawCode = typeof body.error === "string" && CODE.test(body.error) ? body.error : null;
+      // A read answered 2xx with something that is not a Slack answer (a proxy page, an empty object) says nothing about the
+      // request: it is Slack being unavailable, retried like a 5xx. A write in that case is `unknown_outcome` (above).
+      const notSlack =
+        access === "read" &&
+        response.status >= 200 &&
+        response.status < 300 &&
+        body.ok === undefined &&
+        body.error === undefined;
+      const kind = notSlack ? "unavailable" : classify(rawCode, response.status, access);
+      if (kind === "unavailable" && attempt < maxAttempts) {
+        await sleep(200 * 2 ** (attempt - 1), request.signal);
+        continue;
+      }
+      throw new SlackError({
+        kind,
+        operation: method,
+        status: response.status,
+        code: rawCode,
+        hint: hintFor(kind),
+      });
+    }
+  }
+
+  return { call, sleep, now, fetch: send };
+}
