@@ -31,7 +31,14 @@ export type SlackRequestVerification =
  */
 export type VerifiedSlackRequest =
   | { valid: true; appId: string; payload: unknown }
-  | { valid: false; reason: Exclude<SlackRequestVerification, { valid: true }>["reason"] | "unknown_app" | "bad_body" | "wrong_app" };
+  | {
+      valid: false;
+      reason:
+        | Exclude<SlackRequestVerification, { valid: true }>["reason"]
+        | "unknown_app"
+        | "bad_body"
+        | "wrong_app";
+    };
 
 /** The `X-Slack-Signature` value of a request. For a test or a fake that signs what it sends. */
 export function computeSlackSignature(

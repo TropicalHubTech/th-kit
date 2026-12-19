@@ -3,8 +3,12 @@
 // private message costs a bounded number of questions to Slack.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createSlack, type Listening, type Slack } from "./client.ts";
-import type { DeliveredMessage, Undelivered } from "./listener.ts";
-import { createMemoryConnectionStore, createMemoryJournal, createMemoryStateStore } from "./memory.ts";
+import type { Undelivered } from "./listener.ts";
+import {
+  createMemoryConnectionStore,
+  createMemoryJournal,
+  createMemoryStateStore,
+} from "./memory.ts";
 import { createTestWorld, type TestWorld } from "./testing.ts";
 import type { ConnectionStore, DeliveryJournal } from "./types.ts";
 
@@ -161,7 +165,10 @@ describe("a journal that is slow or down holds nobody up", () => {
       ...inner,
       record: (entry) => (hang ? new Promise<void>(() => undefined) : inner.record(entry)),
     };
-    const { world } = await sharedWorld({ journalTimeoutMs: 30, queueMax: 1, concurrency: 1 }, journal);
+    const { world } = await sharedWorld(
+      { journalTimeoutMs: 30, queueMax: 1, concurrency: 1 },
+      journal,
+    );
     for (let index = 0; index < 4; index++)
       world.fake.say({ channel: "CGEN1", user: "UCAROL", text: `hung ${index}` });
     await until(() => world.fake.unacked().length === 4, 3000);
@@ -367,7 +374,12 @@ describe("a callback of the project never ends the process", () => {
       deliveryAttempts: 1,
     });
     void undelivered;
-    await world.connect({ appId: "A1", userId: "UCAROL", ownerId: "owner-carol", hears: everything });
+    await world.connect({
+      appId: "A1",
+      userId: "UCAROL",
+      ownerId: "owner-carol",
+      hears: everything,
+    });
     world.fake.say({ channel: "CGEN1", user: "UBOB", text: "fails everywhere" });
     world.fake.leaveWithEvent("GPRIV1", "UCAROL");
     await world.settle();
@@ -422,7 +434,10 @@ describe("what Slack did not name is told only when it is a public conversation"
     world.fake.say({ channel: "CGEN1", user: "UCAROL", text: "public, Dave is not named" });
     await world.settle();
     expect(undelivered).toEqual([
-      expect.objectContaining({ reason: "no_authorization_matches", connectionIds: ["A1:T1:UDAVE"] }),
+      expect.objectContaining({
+        reason: "no_authorization_matches",
+        connectionIds: ["A1:T1:UDAVE"],
+      }),
     ]);
     undelivered.length = 0;
     world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "private, Dave is not in it" });

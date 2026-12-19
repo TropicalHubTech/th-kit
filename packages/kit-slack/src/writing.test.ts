@@ -50,9 +50,9 @@ describe("sending", () => {
 
   test("a text Slack would split or refuse, or an empty one, is refused before anything is sent", async () => {
     const { world, session } = await alice();
-    await expect(
-      session.send({ channel: "CGEN1", text: "x".repeat(4_001) }),
-    ).rejects.toMatchObject({ kind: "validation" });
+    await expect(session.send({ channel: "CGEN1", text: "x".repeat(4_001) })).rejects.toMatchObject(
+      { kind: "validation" },
+    );
     await expect(session.send({ channel: "CGEN1", text: "   " })).rejects.toMatchObject({
       kind: "validation",
     });
@@ -146,7 +146,6 @@ describe("files", () => {
     urlPrivate: "https://files.slack.com/files-pri/F1/doc.txt",
     urlPrivateDownload: null,
     permalink: null,
-    channelId: "CGEN1",
   };
   const callerWith = (fetchStub: (url: string, init: RequestInit) => Promise<Response>) =>
     ({

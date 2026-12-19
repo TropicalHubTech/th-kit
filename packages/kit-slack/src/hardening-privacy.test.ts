@@ -48,19 +48,7 @@ describe("a read obeys what its owner decided", () => {
       () => session.person("UBOB"),
       () => session.resolveText("<@UBOB>"),
       () => session.findOwnMessage({ channel: "CGEN1", text: "x", afterTs: "1.000000" }),
-      () =>
-        session.download({
-          id: "F1",
-          name: "a",
-          mimeType: null,
-          size: 1,
-          isExternal: false,
-          isUnavailable: false,
-          urlPrivate: "https://files.slack.com/files-pri/T1-F1/a",
-          urlPrivateDownload: null,
-          permalink: null,
-          channelId: "CGEN1",
-        }),
+      () => session.download("F1"),
     ];
     for (const attempt of refusals)
       await expect(attempt()).rejects.toMatchObject({ kind: "forbidden" });

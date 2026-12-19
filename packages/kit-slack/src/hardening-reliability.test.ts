@@ -187,7 +187,7 @@ describe("work is bounded", () => {
     let most = 0;
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => (release = resolve));
-    const gaps: { from: number; to: number }[] = [];
+    const gaps: { from: number | null; to: number }[] = [];
     const handled: string[] = [];
     const { world } = await aliceWorld({
       listen: {
@@ -576,7 +576,11 @@ describe("sending and settling", () => {
     await session.send({ channel: "CGEN1", text: "hello once" });
     const base = await session.latestTs({ channel: "CGEN1" });
     // Rule changed from epoch seconds with a margin: the base is Slack's own ts, so no clock is involved.
-    const none = await session.findOwnMessage({ channel: "CGEN1", text: "hello once", afterTs: base });
+    const none = await session.findOwnMessage({
+      channel: "CGEN1",
+      text: "hello once",
+      afterTs: base,
+    });
     expect(none).toMatchObject({ status: "unknown", reason: "not_seen" });
     world.fake.failNext({ method: "chat.postMessage", network: true, applied: true });
     await expect(session.send({ channel: "CGEN1", text: "hello once" })).rejects.toMatchObject({
@@ -584,15 +588,23 @@ describe("sending and settling", () => {
     });
     for (let index = 0; index < 150; index++)
       world.fake.say({ channel: "CGEN1", user: "UCAROL", text: `noise${index}` });
-    const found = await session.findOwnMessage({ channel: "CGEN1", text: "hello once", afterTs: base });
+    const found = await session.findOwnMessage({
+      channel: "CGEN1",
+      text: "hello once",
+      afterTs: base,
+    });
     expect(found.status).toBe("found");
     if (found.status === "found") {
       expect(found.messages).toHaveLength(1);
-      expect(found.messages[0]?.ts > base).toBe(true);
+      expect((found.messages[0]?.ts ?? "") > base).toBe(true);
     }
     // Sent twice since the base, with pages in between: both are listed, the search does not stop at the first page that has one.
     await session.send({ channel: "CGEN1", text: "hello once" });
-    const both = await session.findOwnMessage({ channel: "CGEN1", text: "hello once", afterTs: base });
+    const both = await session.findOwnMessage({
+      channel: "CGEN1",
+      text: "hello once",
+      afterTs: base,
+    });
     expect(both.status === "found" && both.messages.length).toBe(2);
     const never = await session.findOwnMessage({
       channel: "CGEN1",
@@ -670,7 +682,7 @@ describe("sending and settling", () => {
     const posted = await call("chat.postMessage", { channel: "CGEN1", text: "w".repeat(9_000) });
     expect(posted.ok).toBe(true);
     expect(posted.split_message_timestamps).toHaveLength(3);
-    expect((posted.split_message_timestamps as string[]).at(-1)).toBe(posted.ts);
+    expect((posted.split_message_timestamps as string[]).at(-1)).toBe(posted.ts as string);
     const refused = await call("chat.update", {
       channel: "CGEN1",
       ts: String(posted.ts),
@@ -704,7 +716,9 @@ describe("threads are checked in turn", () => {
     const session = await world.slack.session(alice.id, "owner-alice");
     const parents: string[] = [];
     for (let index = 0; index < count; index++)
-      parents.push(world.fake.backdate({ channel: "CGEN1", user: "UBOB", text: `thread ${index}` }));
+      parents.push(
+        world.fake.backdate({ channel: "CGEN1", user: "UBOB", text: `thread ${index}` }),
+      );
     return { world, session, parents };
   }
 
@@ -712,13 +726,19 @@ describe("threads are checked in turn", () => {
     const { world, session, parents } = await manyThreads(5);
     // A reply in each thread, to see which ones were looked at.
     for (const [index, parent] of parents.entries())
-      world.fake.backdate({ channel: "CGEN1", user: "UBOB", text: `reply ${index}`, threadTs: parent });
+      world.fake.backdate({
+        channel: "CGEN1",
+        user: "UBOB",
+        text: `reply ${index}`,
+        threadTs: parent,
+      });
     let marker = emptyMarker();
     const seen = new Set<string>();
     const missing: string[] = [];
     for (let round = 0; round < 3; round++) {
       const read = await session.read("CGEN1", { marker, maxThreads: 2 });
-      for (const message of read.messages) if (message.text.startsWith("reply")) seen.add(message.text);
+      for (const message of read.messages)
+        if (message.text.startsWith("reply")) seen.add(message.text);
       missing.push(read.cuts.map((cut) => `${cut.reason}:${cut.detail}`).join(","));
       marker = read.marker;
     }
@@ -731,11 +751,19 @@ describe("threads are checked in turn", () => {
   test("a read has a ceiling of calls to Slack, says how many threads it did not check, and goes on from them", async () => {
     const { world, session, parents } = await manyThreads(6);
     for (const [index, parent] of parents.entries())
-      world.fake.backdate({ channel: "CGEN1", user: "UBOB", text: `reply ${index}`, threadTs: parent });
+      world.fake.backdate({
+        channel: "CGEN1",
+        user: "UBOB",
+        text: `reply ${index}`,
+        threadTs: parent,
+      });
     const reads = () =>
       world.fake
         .calls()
-        .filter((call) => call.method === "conversations.history" || call.method === "conversations.replies").length;
+        .filter(
+          (call) =>
+            call.method === "conversations.history" || call.method === "conversations.replies",
+        ).length;
     const before = reads();
     const first = await session.read("CGEN1", { marker: emptyMarker(), maxCalls: 4 });
     const used = reads() - before;

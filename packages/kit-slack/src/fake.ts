@@ -721,7 +721,9 @@ export function createFakeSlack(options: FakeSlackOptions) {
           channel: conversation.id,
           ts: message.ts,
           message: toWire(conversation, message),
-          ...(messages.length > 1 ? { split_message_timestamps: messages.map((item) => item.ts) } : {}),
+          ...(messages.length > 1
+            ? { split_message_timestamps: messages.map((item) => item.ts) }
+            : {}),
           ...(truncated ? { warning: "message_truncated" } : {}),
         });
       }
@@ -849,7 +851,9 @@ export function createFakeSlack(options: FakeSlackOptions) {
           file: {
             ...fileWire(file),
             channels: shown.filter((c) => c.kind === "public_channel").map((c) => c.id),
-            groups: shown.filter((c) => c.kind === "private_channel" || c.kind === "mpim").map((c) => c.id),
+            groups: shown
+              .filter((c) => c.kind === "private_channel" || c.kind === "mpim")
+              .map((c) => c.id),
             ims: shown.filter((c) => c.kind === "im").map((c) => c.id),
           },
         });

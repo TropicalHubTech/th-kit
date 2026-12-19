@@ -212,9 +212,12 @@ export const budgets: Budget[] = [
     name: "kit-slack (server)",
     entry: "packages/kit-slack/dist/index.js",
     target: "bun",
-    // 18_700 before the hardening round; the delivery journal, the version-checked store, the read guard, the access-loss events,
-    // the silent-socket watchdog and the ordering of edits are behavior the kit promises, not bloat.
-    maxGzipBytes: 22_600,
+    // 18_700 before the hardening rounds; the delivery journal, the version-checked store, the read guard, the access-loss events,
+    // the silent-socket watchdog and the ordering of edits are behavior the kit promises, not bloat. 22_600 after the first round;
+    // 26_300 after the second: journal leases for two processes, the deadline on every call to the journal and the project's callbacks,
+    // the abort of a handler, files judged by Slack's own answer, the short membership memory, the limit and splitting of text,
+    // thread rotation with a ceiling of calls, and request verification bound to the app. Each is a promise the review asked for.
+    maxGzipBytes: 26_300,
     external: ["@tropicalhub/kit-tools"],
   },
   {

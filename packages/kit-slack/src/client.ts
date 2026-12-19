@@ -46,7 +46,11 @@ import {
   type Sent,
 } from "./send.ts";
 import { createSocketRunner, type SocketLike, type SocketStatus } from "./socket.ts";
-import { verifySlackRequest, type SlackRequestToVerify, type VerifiedSlackRequest } from "./signature.ts";
+import {
+  verifySlackRequest,
+  type SlackRequestToVerify,
+  type VerifiedSlackRequest,
+} from "./signature.ts";
 import type { Mrkdwn } from "./text.ts";
 import type { ResolvedText } from "./text.ts";
 import { createTransport, type TransportOptions } from "./transport.ts";
@@ -99,11 +103,7 @@ export interface ListenOptions {
    * A socket was down, or envelopes were refused: events may have been missed between `from` and `to`. Run a backfill. `from` is
    * null when the kit cannot tell since when (the record of the last frame could not be read): backfill as far back as you need.
    */
-  onGap?: (gap: {
-    appId: string;
-    from: number | null;
-    to: number;
-  }) => void | Promise<void>;
+  onGap?: (gap: { appId: string; from: number | null; to: number }) => void | Promise<void>;
   /** An app can no longer connect (Socket Mode off, app token refused). */
   onFatal?: (appId: string, reason: string) => void | Promise<void>;
   dedupe?: DedupeStore;
@@ -326,7 +326,8 @@ export function createSlack(options: SlackOptions): Slack {
   ): Promise<SlackConversation> {
     const first = await store.get(caller.connection.id);
     // The cheap part of the listening first (status, exclusions): a paused connection or an excluded conversation is not even asked about.
-    if (!first || listenRefusal(first, { id: channelId, kind: null }) !== null) throw refused(operation);
+    if (!first || listenRefusal(first, { id: channelId, kind: null }) !== null)
+      throw refused(operation);
     const info = await getConversation(caller, channelId);
     const judged = { id: info.id, kind: info.kind, names: namesOf(info) };
     if (listenRefusal(first, judged) !== null || membershipOf(info) !== "member")
@@ -415,7 +416,8 @@ export function createSlack(options: SlackOptions): Slack {
           const verdict = await readable(caller, channelId, "download").then(
             () => true,
             (error: unknown) => {
-              if (isSlackError(error, "forbidden") || isSlackError(error, "not_found")) return false;
+              if (isSlackError(error, "forbidden") || isSlackError(error, "not_found"))
+                return false;
               throw error;
             },
           );
@@ -438,9 +440,7 @@ export function createSlack(options: SlackOptions): Slack {
       latestTs: (input) =>
         reading(caller, input.channel, "latestTs", (scoped) => latestTs(scoped, input)),
       findOwnMessage: (input) =>
-        reading(caller, input.channel, "findOwnMessage", (scoped) =>
-          findOwnMessage(scoped, input),
-        ),
+        reading(caller, input.channel, "findOwnMessage", (scoped) => findOwnMessage(scoped, input)),
     };
   }
 
@@ -531,7 +531,10 @@ export function createSlack(options: SlackOptions): Slack {
         void Promise.race([
           Promise.resolve().then(call),
           new Promise<void>((_, reject) =>
-            setTimeout(() => reject(new Error(`${name}_timeout`)), listenOptions.callbackTimeoutMs ?? 10_000),
+            setTimeout(
+              () => reject(new Error(`${name}_timeout`)),
+              listenOptions.callbackTimeoutMs ?? 10_000,
+            ),
           ),
         ]).catch(() => options.log?.({ event: "callback_failed", name }));
       };

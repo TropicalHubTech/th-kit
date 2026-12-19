@@ -975,7 +975,7 @@ export function createListener(options: ListenerOptions): Listener {
     maintaining = true;
     let recovered = 0;
     try {
-      for (const id of [...unsettled]) await settleEntry(id);
+      for (const id of unsettled) await settleEntry(id);
       const now = transport.now();
       const mine = [...inflight.keys()];
       if (mine.length > 0)
@@ -1111,7 +1111,7 @@ export function createListener(options: ListenerOptions): Listener {
       timer = null;
       const unfinished = running + waiting.length + reserved;
       waiting.length = 0;
-      for (const id of [...unsettled]) await settleEntry(id);
+      for (const id of unsettled) await settleEntry(id);
       // What was queued and never started, and what was still running, goes back: another process takes it over at once.
       await within(journal.release(instance), journalTimeoutMs, "journal_release").catch(() =>
         log({ event: "journal_release_failed" }),

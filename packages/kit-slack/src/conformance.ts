@@ -330,7 +330,10 @@ export function runConnectionStoreConformance(
       await store.remove("c3b");
       const created = await store.put({ ...sample("c3b", 1), ownerId: "owner-bob" }, null);
       expect(created?.version).toBeGreaterThan(2);
-      await store.put({ ...sample("c3b", (created?.version ?? 0) + 1), ownerId: "owner-bob" }, created?.version ?? 0);
+      await store.put(
+        { ...sample("c3b", (created?.version ?? 0) + 1), ownerId: "owner-bob" },
+        created?.version ?? 0,
+      );
       expect(await store.put(sample("c3b", 3, "paused"), 2)).toBeNull();
       expect((await store.get("c3b"))?.ownerId).toBe("owner-bob");
     });
@@ -401,9 +404,10 @@ const entry = (id: string, instance: string, leaseUntil: number) => ({
 });
 
 /**
- * What every `DeliveryJournal` must keep for two processes on one journal to work: an entry has one owner for as long as its lease
- * holds, an expired one is taken by exactly one process, a clean stop gives back what it did not finish, and a settled entry is gone.
- * Run it against your own journal, with a database that two connections share.
+ * What every `DeliveryJournal` must keep for two processes to share it: one owner per live lease, an expired entry taken by one process only.
+ *
+ * A clean stop gives back what it did not finish, and a settled entry is gone. Run it against your own journal, with a database that
+ * two connections share.
  */
 export function runDeliveryJournalConformance(
   name: string,
@@ -446,12 +450,16 @@ export function runDeliveryJournalConformance(
       await journal.record(entry("r2", "a", 100));
       await journal.renew("a", ["r1"], 500);
       // r2 was not renewed and ends; r1 holds.
-      expect((await journal.claimExpired("b", 200, 900, 10)).map((item) => item.id)).toEqual(["r2"]);
+      expect((await journal.claimExpired("b", 200, 900, 10)).map((item) => item.id)).toEqual([
+        "r2",
+      ]);
       // `a` lost r2: renewing it does nothing for `a`, and does not take it back.
       await journal.renew("a", ["r2"], 5_000);
-      expect(await journal.claimExpired("c", 1_000, 2_000, 10).then((items) => items.map((i) => i.id).sort())).toEqual(
-        ["r1", "r2"],
-      );
+      expect(
+        await journal
+          .claimExpired("c", 1_000, 2_000, 10)
+          .then((items) => items.map((i) => i.id).sort()),
+      ).toEqual(["r1", "r2"]);
     });
 
     test("a release ends the leases of what the instance owns, and only of that", async () => {
@@ -459,7 +467,9 @@ export function runDeliveryJournalConformance(
       await journal.record(entry("s1", "a", 10_000));
       await journal.record(entry("s2", "b", 10_000));
       await journal.release("a");
-      expect((await journal.claimExpired("c", 1, 20_000, 10)).map((item) => item.id)).toEqual(["s1"]);
+      expect((await journal.claimExpired("c", 1, 20_000, 10)).map((item) => item.id)).toEqual([
+        "s1",
+      ]);
     });
 
     test("a settled entry is gone, and settling what is not there is not an error", async () => {

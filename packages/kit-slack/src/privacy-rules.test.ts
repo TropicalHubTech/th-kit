@@ -77,7 +77,9 @@ describe("a person is a non-blank owner", () => {
         () => world.slack.oauth.disconnect(alice.id, owner),
       ])
         await expect(call()).rejects.toMatchObject({ kind: "not_found" });
-      const tool = createSlackReadTools(world.slack).find((item) => item.name === "slack_list_workspaces");
+      const tool = createSlackReadTools(world.slack).find(
+        (item) => item.name === "slack_list_workspaces",
+      );
       if (!tool) throw new Error("no such tool");
       const result = await runTool(tool, {}, { principal: owner });
       expect(result.ok).toBe(false);
@@ -470,7 +472,9 @@ describe("a read that is refused asks Slack nothing it did not have to", () => {
     });
     const session = await world.slack.session(alice.id, "owner-alice");
     await expect(session.read("MPAC1")).rejects.toMatchObject({ kind: "forbidden" });
-    expect(world.fake.calls().filter((call) => call.method === "conversations.members")).toEqual([]);
+    expect(world.fake.calls().filter((call) => call.method === "conversations.members")).toEqual(
+      [],
+    );
     await world.stop();
   });
 });
@@ -638,7 +642,9 @@ describe("a scope the person did not grant is not heard", () => {
       version: 1,
     };
     expect(listenRefusal(connection, { id: "CGEN1", kind: "public_channel" })).toBeNull();
-    expect(listenRefusal(connection, { id: "GPRIV1", kind: "private_channel" })).toBe("scope_missing");
+    expect(listenRefusal(connection, { id: "GPRIV1", kind: "private_channel" })).toBe(
+      "scope_missing",
+    );
   });
 });
 
@@ -727,7 +733,12 @@ describe("the event of a person's own leaving names them", () => {
       ownerId: "owner-alice",
       hears: everything,
     });
-    await world.connect({ appId: "A1", userId: "UCAROL", ownerId: "owner-carol", hears: everything });
+    await world.connect({
+      appId: "A1",
+      userId: "UCAROL",
+      ownerId: "owner-carol",
+      hears: everything,
+    });
     await world.slack.listener.receive("A1", {
       type: "event_callback",
       api_app_id: "A1",
@@ -813,9 +824,9 @@ describe("an excluded channel whose id changed without its event is still exclud
       ownerId: "owner-alice",
       hears: { kinds: ["private_channel", "public_channel"], excludeChannels: ["GPRIV1"] },
     });
-    expect((await world.slack.connections.get(alice.id, "owner-alice")).listening.excludedNames).toEqual(
-      ["secret"],
-    );
+    expect(
+      (await world.slack.connections.get(alice.id, "owner-alice")).listening.excludedNames,
+    ).toEqual(["secret"]);
     // The id changes and the event is lost.
     world.fake.dropNextEvent();
     world.fake.changeChannelId("GPRIV1", "GNEW1");
