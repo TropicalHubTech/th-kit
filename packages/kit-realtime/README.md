@@ -220,7 +220,9 @@ const authedHub = createRealtimeHub({
 The client sends `after` with the last event id it saw on that channel. The hub then:
 
 1. replays the rows it missed and continues live, with no gap and no reordering; or
-2. answers `resync: true` when the history cannot be trusted (first subscription, trimmed rows, too many rows). The screen then reads the full state over HTTP.
+2. answers `resync: true` when the history cannot be trusted (first subscription, trimmed rows, too many rows or bytes). The screen then reads the full state over HTTP.
+
+Rows that commit after others with a higher id are kept for two minutes and sent on resume too. One case is left: with more than one instance, one whose notifications are late may read two such rows already in the order of their ids, and somebody who resumes there with the higher one misses the other. Put what cannot be missed in the state that the screen reads over HTTP.
 
 Events carry little: what a screen needs to reconcile, never sensitive data. Payloads above `maxPayloadBytes` (8 KB by default) go out empty.
 
