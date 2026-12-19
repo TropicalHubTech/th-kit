@@ -153,7 +153,8 @@ describe("a store or a callback that hangs or throws at once freezes nothing", (
     world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "store hangs" });
     await until(() => undelivered.length === 1);
     expect(undelivered[0]).toMatchObject({ reason: "error", identity: null });
-    expect(undelivered[0]?.connectionIds).toEqual(["A1:T1:UALICE"]);
+    // The store that cannot be read cannot say whose connection it is: the owner is null there, and nowhere else.
+    expect(undelivered[0]?.connections).toEqual([{ connectionId: "A1:T1:UALICE", ownerId: null }]);
     await world.stop();
   });
 
@@ -315,9 +316,10 @@ describe("a notice reaches only who still listens", () => {
     expect(undelivered).toEqual([
       {
         appId: "A1",
+        teamId: "T1",
         change: "created",
         identity: null,
-        connectionIds: [bob.id],
+        connections: [{ connectionId: bob.id, ownerId: "owner-bob" }],
         reason: "recovered",
       },
     ]);
@@ -736,9 +738,10 @@ describe("what the project hears is never more than who listens, and never less"
     expect(undelivered).toEqual([
       {
         appId: "A1",
+        teamId: "T1",
         change: "created",
         identity: null,
-        connectionIds: [carol.id],
+        connections: [{ connectionId: carol.id, ownerId: "owner-carol" }],
         reason: "membership_unverified",
       },
     ]);
@@ -836,9 +839,10 @@ describe("what the project hears is never more than who listens, and never less"
     expect(undelivered).toEqual([
       {
         appId: "A1",
+        teamId: "T1",
         change: "created",
         identity: null,
-        connectionIds: [alice.id],
+        connections: [{ connectionId: alice.id, ownerId: "owner-alice" }],
         reason: "recovered",
       },
     ]);
@@ -862,7 +866,9 @@ describe("what the project hears is never more than who listens, and never less"
       0,
     );
     await world.slack.listener.maintain();
-    expect(undelivered).toMatchObject([{ identity: null, connectionIds: [alice.id] }]);
+    expect(undelivered).toMatchObject([
+      { identity: null, connections: [{ connectionId: alice.id, ownerId: "owner-alice" }] },
+    ]);
     await world.stop();
   });
 
@@ -956,7 +962,9 @@ describe("somebody who could not be asked is told, once, and only while they lis
     await world.settle();
     await tick(30);
     expect(world.delivered).toHaveLength(0);
-    expect(undelivered).toMatchObject([{ identity: null, connectionIds: [bob.id] }]);
+    expect(undelivered).toMatchObject([
+      { identity: null, connections: [{ connectionId: bob.id, ownerId: "owner-bob" }] },
+    ]);
     await world.stop();
   });
 
@@ -997,7 +1005,9 @@ describe("somebody who could not be asked is told, once, and only while they lis
       world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "private" });
       await world.settle();
       await tick(30);
-      expect(undelivered.flatMap((item) => item.connectionIds)).not.toContain(alice.id);
+      expect(
+        undelivered.flatMap((item) => item.connections.map((pair) => pair.connectionId)),
+      ).not.toContain(alice.id);
       await world.stop();
     });
   }

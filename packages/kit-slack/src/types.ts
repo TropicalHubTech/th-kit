@@ -132,7 +132,12 @@ export interface DeliveryJournalEntry {
  * message text, a file or a token. Run `runDeliveryJournalConformance` (from `@tropicalhub/kit-slack/conformance`) against yours.
  */
 export interface DeliveryJournal {
-  /** Durable when it resolves, with a lease of `leaseMs` from now. A failure means the envelope is not acknowledged, so Slack sends it again. */
+  /**
+   * Durable when it resolves, with a lease of `leaseMs` from now. A failure means the envelope is not acknowledged, so Slack sends it
+   * again. Recording an id again is idempotent: while the stored lease holds, the entry, its owner and its lease stay as they are
+   * (a repeated write never takes an entry from the process that holds it nor shortens its lease); once the lease has ended the
+   * new record replaces the entry and its owner.
+   */
   record(entry: DeliveryJournalEntry, leaseMs: number): Promise<void>;
   /** The event was delivered, or its outcome was reported to the project. Removing an unknown id is not an error. */
   settle(id: string): Promise<void>;
@@ -157,9 +162,13 @@ export interface OAuthState {
   expiresAt: number;
 }
 
+/**
+ * Run `runOAuthStateStoreConformance` against yours. The store keeps what it was given exactly and hands it out once: that a state
+ * has expired, or belongs to another person, is judged by `oauth.complete` from the value `take` returns (never by the store).
+ */
 export interface OAuthStateStore {
   put(state: string, value: OAuthState): Promise<void>;
-  /** Returns the value and deletes it in one step (atomic): a state works once. */
+  /** Returns the value and deletes it in one step (atomic): of two takes at the same time exactly one gets it. */
   take(state: string): Promise<OAuthState | null>;
 }
 

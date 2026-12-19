@@ -787,9 +787,10 @@ describe("a private conversation nobody is confirmed in is not named", () => {
     expect(undelivered).toEqual([
       {
         appId: "A1",
+        teamId: "T1",
         change: "created",
         identity: null,
-        connectionIds: [bob.id],
+        connections: [{ connectionId: bob.id, ownerId: "owner-bob" }],
         reason: "membership_unverified",
       },
     ]);
@@ -831,7 +832,7 @@ describe("a private conversation nobody is confirmed in is not named", () => {
       expect.objectContaining({
         reason: "error",
         identity: expect.objectContaining({ channelId: "GPRIV1" }),
-        connectionIds: [alice.id],
+        connections: [{ connectionId: alice.id, ownerId: "owner-alice" }],
       }),
     ]);
     expect(journal.entries()).toEqual([]);

@@ -99,7 +99,13 @@ export {
   type ReadResult,
 } from "./reading.ts";
 export type { ContextResult } from "./context.ts";
-export type { SlackConversation, SlackPerson } from "./conversations.ts";
+export type {
+  ConversationsOptions,
+  ConversationsPage,
+  ConversationSummary,
+  SlackConversation,
+  SlackPerson,
+} from "./conversations.ts";
 export {
   escapeMrkdwn,
   Mrkdwn,

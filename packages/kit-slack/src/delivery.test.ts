@@ -1,6 +1,7 @@
 // What the project receives and when: acknowledged at once, at least once, deduplicated, in whatever order Slack sent it, and the
 // socket that carries it: reconnection, refresh, the end of Socket Mode.
 import { describe, expect, test } from "bun:test";
+import { createMemoryConnectionStore } from "./memory.ts";
 import { emptyMarker } from "./reading.ts";
 import { createTestWorld, type FakeSlack, type TestWorld } from "./testing.ts";
 import type { DeletionWithoutAudience, DeliveredMessage } from "./listener.ts";
@@ -282,6 +283,75 @@ describe("the socket", () => {
     world.fake.say({ channel: "CGEN1", user: "UCAROL", text: "after the drop" });
     await world.settle();
     expect(texts(world)).toEqual(["after the drop"]);
+    await world.stop();
+  });
+
+  test("a gap says which workspace and which connections (with their owners) to backfill: active ones that listen, of that app only", async () => {
+    const gaps: { appId: string; teamId: string; connections: unknown }[] = [];
+    const { world, alice, bob } = await oneWorkspace({
+      listen: { onGap: (gap) => void gaps.push(gap) },
+    });
+    await world.connect({
+      appId: "A1",
+      userId: "UCAROL",
+      ownerId: "owner-carol",
+      hears: { kinds: [] },
+    });
+    await world.connect({ appId: "A2", userId: "UBOB", ownerId: "owner-bob", hears: hearsAll });
+    await world.slack.connections.pause(bob.id, "owner-bob");
+    world.fake.dropConnections("A1");
+    await world.settle();
+    expect(gaps).toHaveLength(1);
+    expect(gaps[0]).toMatchObject({
+      appId: "A1",
+      teamId: "T1",
+      connections: [{ connectionId: alice.id, ownerId: "owner-alice" }],
+    });
+    await world.stop();
+  });
+
+  test("a store that cannot be read still delivers the gap, saying the connections are not known", async () => {
+    const gaps: { connections: unknown }[] = [];
+    const store = createMemoryConnectionStore();
+    let down = false;
+    const { world } = await oneWorkspace({
+      slackOptions: {
+        store: {
+          ...store,
+          listByTeam: async (appId, teamId) => {
+            if (down) throw new Error("store down");
+            return store.listByTeam(appId, teamId);
+          },
+        },
+      },
+      listen: { onGap: (gap) => void gaps.push(gap) },
+    });
+    down = true;
+    world.fake.dropConnections("A1");
+    await world.settle();
+    expect(gaps).toEqual([expect.objectContaining({ connections: null })]);
+    await world.stop();
+  });
+
+  test("a store that hangs does not hold the gap back: it is delivered with the connections not known", async () => {
+    const gaps: { connections: unknown }[] = [];
+    const store = createMemoryConnectionStore();
+    let hang = false;
+    const { world } = await oneWorkspace({
+      slackOptions: {
+        store: {
+          ...store,
+          listByTeam: (appId, teamId) =>
+            hang ? new Promise(() => undefined) : store.listByTeam(appId, teamId),
+        },
+      },
+      listen: { onGap: (gap) => void gaps.push(gap), journalTimeoutMs: 20, callbackTimeoutMs: 400 },
+    });
+    hang = true;
+    world.fake.dropConnections("A1");
+    await world.settle();
+    await Bun.sleep(100);
+    expect(gaps).toEqual([expect.objectContaining({ connections: null })]);
     await world.stop();
   });
 

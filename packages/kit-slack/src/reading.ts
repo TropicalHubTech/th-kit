@@ -111,7 +111,7 @@ export interface Paged {
   limited: boolean;
 }
 
-function cutOf(error: unknown): Cut | null {
+export function cutOf(error: unknown): Cut | null {
   if (!isSlackError(error)) return null;
   if (error.kind === "rate_limited")
     return {

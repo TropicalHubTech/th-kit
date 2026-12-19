@@ -95,6 +95,8 @@ export function createMemoryJournal(options: { now?: () => number } = {}): Memor
   return {
     entries: () => [...entries.values()].map(copy),
     async record(entry, leaseMs) {
+      // A repeat of an id whose lease holds changes nothing: neither its owner nor its lease. Once the lease ended the recorder takes it.
+      if (entries.has(entry.id) && (leases.get(entry.id) ?? 0) > now()) return;
       entries.set(entry.id, copy(entry));
       leases.set(entry.id, now() + leaseMs);
     },

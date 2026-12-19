@@ -274,6 +274,10 @@ const sample = (id: string, version: number, status: "active" | "paused" = "acti
  * What every `ConnectionStore` must keep for the kit's privacy rules to hold when two processes (or two requests) change one
  * connection at the same time. Run it against your own store: a store that fails one of these loses a pause, a narrowing of the
  * listening or a revocation without a sound.
+ *
+ * `makeStore` is called once per test and must return an EMPTY store (a new table, schema or database): a test that finds what
+ * another left behind fails for the wrong reason. The suite needs no clock and no other capability; it does need a store on which
+ * two calls can run at the same time (a pool of connections, not one serialized connection), or its races prove nothing.
  */
 export function runConnectionStoreConformance(
   name: string,
@@ -412,6 +416,11 @@ const HOLDS = 3_600_000;
  *
  * A clean stop gives back what it did not finish, and a settled entry is gone. Run it against your own journal, with a database that
  * two connections share.
+ *
+ * `makeJournal` is called once per test and must return an EMPTY journal. No clock is injected: the suite relies on the journal's
+ * own clock only, so a lease of 0 must already have ended when it is asked about next (it ends at or before `now`, never after: a
+ * clock frozen inside a transaction, or a test clock that never moves, fails it), and a lease of an hour must hold. Recording an id
+ * again while its lease holds changes nothing; once it ended, the new record takes the entry.
  */
 export function runDeliveryJournalConformance(
   name: string,
@@ -487,6 +496,31 @@ export function runDeliveryJournalConformance(
       expect(await journal.lastFrame("A2")).toBe(456);
     });
 
+    test("recording an id again while its lease holds changes neither its owner nor its lease", async () => {
+      const journal = await makeJournal();
+      await journal.record(entry("x1", "a"), HOLDS);
+      // The repeat is from another process and asks for a lease that has already ended: it takes nothing and shortens nothing.
+      await journal.record(entry("x1", "b"), ENDED);
+      expect(await journal.claimExpired("c", HOLDS, 10)).toEqual([]);
+      await journal.renew("a", ["x1"], HOLDS);
+      await journal.release("b");
+      expect(await journal.claimExpired("c", HOLDS, 10)).toEqual([]);
+      await journal.release("a");
+      expect((await journal.claimExpired("c", HOLDS, 10)).map((item) => item.instance)).toEqual([
+        "c",
+      ]);
+    });
+
+    test("recording an id whose lease ended gives the entry to the recorder, once", async () => {
+      const journal = await makeJournal();
+      await journal.record(entry("x2", "a"), ENDED);
+      await journal.record(entry("x2", "b"), HOLDS);
+      expect(await journal.claimExpired("c", HOLDS, 10)).toEqual([]);
+      await journal.release("b");
+      const taken = await journal.claimExpired("c", HOLDS, 10);
+      expect(taken.map((item) => item.id)).toEqual(["x2"]);
+    });
+
     test("what was read is a copy", async () => {
       const journal = await makeJournal();
       await journal.record(entry("k1", "a"), ENDED);
@@ -495,6 +529,93 @@ export function runDeliveryJournalConformance(
       taken.connectionIds.push("A1:T1:UBOB");
       const [again] = await journal.claimExpired("c", HOLDS, 1);
       expect(again?.connectionIds).toEqual(["A1:T1:UALICE"]);
+    });
+  });
+}
+
+/**
+ * What every `DedupeStore` must keep for a message that Slack sends twice to be handled once, in this process or in two: a key is
+ * claimed by exactly one caller until it is released.
+ *
+ * `makeDedupe` is called once per test and must return an EMPTY store. No clock is needed (a key that expires after a while is the
+ * store's own business: the suite never waits for it). It needs a store on which two claims can run at the same time.
+ */
+export function runDedupeStoreConformance(
+  name: string,
+  makeDedupe: () =>
+    | Promise<import("./listener.ts").DedupeStore>
+    | import("./listener.ts").DedupeStore,
+): void {
+  describe(`dedupe store conformance: ${name}`, () => {
+    test("a free key is taken once, and a second claim finds it taken", async () => {
+      const dedupe = await makeDedupe();
+      expect(await dedupe.claim("k1")).toBe(true);
+      expect(await dedupe.claim("k1")).toBe(false);
+      expect(await dedupe.claim("k2")).toBe(true);
+    });
+
+    test("of many claims of one key at the same time exactly one wins", async () => {
+      const dedupe = await makeDedupe();
+      const results = await Promise.all(Array.from({ length: 12 }, () => dedupe.claim("same")));
+      expect(results.filter(Boolean)).toHaveLength(1);
+    });
+
+    test("a released key can be claimed again, and releasing a key nobody holds is not an error", async () => {
+      const dedupe = await makeDedupe();
+      await dedupe.claim("r1");
+      await dedupe.release("r1");
+      expect(await dedupe.claim("r1")).toBe(true);
+      await dedupe.release("never-claimed");
+      expect(await dedupe.claim("never-claimed")).toBe(true);
+    });
+  });
+}
+
+/**
+ * What every `OAuthStateStore` must keep for a connection to be made only by the person who started it, once: a state is handed
+ * out ONCE, atomically, and comes back exactly as it was put. That it has expired or belongs to another person is judged by
+ * `oauth.complete` from what `take` returns (the store has no clock and no person to compare), so a store that loses or changes
+ * `expiresAt`, `ownerId` or `appId` defeats those checks without a sound.
+ *
+ * `makeStore` is called once per test and must return an EMPTY store. It needs a store on which two takes can run at the same time.
+ */
+export function runOAuthStateStoreConformance(
+  name: string,
+  makeStore: () =>
+    | Promise<import("./types.ts").OAuthStateStore>
+    | import("./types.ts").OAuthStateStore,
+): void {
+  const value = { appId: "A1", ownerId: "owner-alice", expiresAt: 1_700_000_600_000 };
+  describe(`oauth state store conformance: ${name}`, () => {
+    test("a state is taken once, with what was put in it unchanged", async () => {
+      const states = await makeStore();
+      await states.put("s1", value);
+      expect(await states.take("s1")).toEqual(value);
+      expect(await states.take("s1")).toBeNull();
+    });
+
+    test("of two takes at the same time exactly one gets the state", async () => {
+      const states = await makeStore();
+      await states.put("s2", value);
+      const taken = await Promise.all(Array.from({ length: 8 }, () => states.take("s2")));
+      expect(taken.filter((item) => item !== null)).toHaveLength(1);
+    });
+
+    test("a state nobody put is not there, and each state is its own", async () => {
+      const states = await makeStore();
+      expect(await states.take("unknown")).toBeNull();
+      await states.put("s3", value);
+      await states.put("s4", { ...value, ownerId: "owner-bob", expiresAt: 5 });
+      expect(await states.take("s4")).toEqual({ ...value, ownerId: "owner-bob", expiresAt: 5 });
+      expect(await states.take("s3")).toEqual(value);
+    });
+
+    test("what was put is a copy: changing it afterwards changes nothing stored", async () => {
+      const states = await makeStore();
+      const mine = { ...value };
+      await states.put("s5", mine);
+      mine.ownerId = "owner-mallory";
+      expect(await states.take("s5")).toEqual(value);
     });
   });
 }

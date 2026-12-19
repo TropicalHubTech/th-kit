@@ -99,6 +99,7 @@ export type UndeliveredReason = DropReason | "error" | "recovered" | "handlers_s
 
 export interface Undelivered {
   appId: string;
+  teamId: string;
   /** Whether it was a new message, an edit or a deletion: an edit or a deletion is not found by reading the conversation again. */
   change: MessageChange;
   /**
@@ -107,8 +108,11 @@ export interface Undelivered {
    * connections in `connectionIds` listen to.
    */
   identity: { channelId: string; ts: string } | null;
-  /** The connections to backfill for: never somebody who is not in the conversation. */
-  connectionIds: string[];
+  /**
+   * The connections to backfill for, each with the owner it belongs to (no lookup needed), never somebody who is not in the
+   * conversation. `ownerId` is null only for a connection the store could not be read for at that moment.
+   */
+  connections: { connectionId: string; ownerId: string | null }[];
   reason: UndeliveredReason;
 }
 
@@ -504,22 +508,33 @@ export function createListener(options: ListenerOptions): Listener {
     known?: Known,
   ): Promise<boolean> {
     const { confirmed, unknown } = known ?? (await participation(pending));
+    const paired = (ids: string[]) =>
+      Promise.all(
+        ids.map(async (connectionId) => ({
+          connectionId,
+          ownerId:
+            (await currentOf(connectionId, pending.appId, pending.teamId).catch(() => null))
+              ?.ownerId ?? null,
+        })),
+      );
     const notices: Undelivered[] = [];
     if (confirmed.length > 0)
       notices.push({
         appId: pending.appId,
+        teamId: pending.teamId,
         change: pending.change,
         identity: { channelId: pending.channelId, ts: pending.ts },
-        connectionIds: confirmed,
+        connections: await paired(confirmed),
         reason,
       });
     // Who could not be asked is told by connection, without naming the conversation: they backfill what they listen to.
     if (unknown.length > 0)
       notices.push({
         appId: pending.appId,
+        teamId: pending.teamId,
         change: pending.change,
         identity: null,
-        connectionIds: unknown,
+        connections: await paired(unknown),
         reason,
       });
     if (!options.onUndelivered) return true;

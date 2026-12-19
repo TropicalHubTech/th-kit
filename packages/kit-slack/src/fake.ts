@@ -562,6 +562,43 @@ export function createFakeSlack(options: FakeSlackOptions) {
     return { messages: within, isLimited };
   }
 
+  /**
+   * One conversation as Slack words it for the asking token. A direct message is the short object of the documentation: no name,
+   * no `is_member`, no `is_private`, and `user` is the OTHER person (the asker's own id in a conversation with oneself).
+   */
+  function conversationWire(
+    conversation: FakeConversation,
+    who: FakeToken,
+  ): Record<string, unknown> {
+    const external = (conversation.externalTeams ?? []).length > 0;
+    if (conversation.kind === "im")
+      return {
+        id: conversation.id,
+        is_im: true,
+        is_org_shared: false,
+        user: conversation.members.find((member) => member !== who.userId) ?? who.userId,
+        is_user_deleted: false,
+        num_members: conversation.members.length,
+      };
+    return {
+      id: conversation.id,
+      name: conversation.name,
+      is_channel: conversation.kind === "public_channel",
+      is_group: false,
+      is_im: false,
+      is_mpim: conversation.kind === "mpim",
+      is_private: conversation.kind !== "public_channel",
+      is_archived: conversation.archived,
+      is_member: isMember(conversation, who.userId),
+      is_shared: external,
+      is_ext_shared: external,
+      is_org_shared: false,
+      is_pending_ext_shared: false,
+      shared_team_ids: external ? teamsOf(conversation) : [],
+      num_members: conversation.members.length,
+    };
+  }
+
   async function call(
     method: string,
     token: FakeToken | undefined,
@@ -614,30 +651,26 @@ export function createFakeSlack(options: FakeSlackOptions) {
       case "conversations.info": {
         const conversation = visible(params.channel);
         if (conversation instanceof Response) return conversation;
-        const other =
-          conversation.kind === "im"
-            ? conversation.members.find((member) => member !== who.userId)
-            : undefined;
+        return json(200, { ok: true, channel: conversationWire(conversation, who) });
+      }
+      case "conversations.list": {
+        const wanted = (params.types ?? "public_channel").split(",");
+        if (wanted.some((type) => !(type in READ_SCOPE))) return fail("invalid_types");
+        if (wanted.some((type) => !who.scopes.has(READ_SCOPE[type as FakeKind])))
+          return fail("missing_scope");
+        const limit = Number(params.limit ?? 100);
+        if (!Number.isInteger(limit) || limit < 1 || limit > 999) return fail("invalid_limit");
+        const listed = [...conversations.values()].filter(
+          (conversation) => wanted.includes(conversation.kind) && canSee(who, conversation),
+        );
+        // Like Slack, the archived ones are dropped AFTER the page is cut: a page may come back empty with a cursor.
+        const { slice, next } = page(listed, params.cursor, limit);
         return json(200, {
           ok: true,
-          channel: {
-            id: conversation.id,
-            name: conversation.name,
-            is_channel: conversation.kind === "public_channel",
-            is_group: false,
-            is_im: conversation.kind === "im",
-            is_mpim: conversation.kind === "mpim",
-            is_private: conversation.kind !== "public_channel",
-            is_archived: conversation.archived,
-            is_member: isMember(conversation, who.userId),
-            is_shared: (conversation.externalTeams ?? []).length > 0,
-            is_ext_shared: (conversation.externalTeams ?? []).length > 0,
-            is_org_shared: false,
-            is_pending_ext_shared: false,
-            shared_team_ids: conversation.externalTeams ? teamsOf(conversation) : [],
-            num_members: conversation.members.length,
-            ...(other ? { user: other } : {}),
-          },
+          channels: slice
+            .filter((conversation) => params.exclude_archived !== "true" || !conversation.archived)
+            .map((conversation) => conversationWire(conversation, who)),
+          response_metadata: { next_cursor: next },
         });
       }
       case "conversations.members": {
@@ -1171,6 +1204,11 @@ export function createFakeSlack(options: FakeSlackOptions) {
       };
       conversation.messages.push(message);
       return message.ts;
+    },
+    /** The channel is archived: Slack's lists leave it out when asked to. */
+    archive(channel: string) {
+      const conversation = conversations.get(channel);
+      if (conversation) conversation.archived = true;
     },
     join(channel: string, userId: string) {
       const conversation = conversations.get(channel);

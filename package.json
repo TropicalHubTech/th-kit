@@ -22,6 +22,7 @@
     "bench:queue": "bun scripts/bench/queue.ts",
     "bench:workflow": "bun scripts/bench/workflow.ts",
     "bench:auth": "bun scripts/bench/auth.ts",
+    "bench:slack": "bun scripts/bench/slack.ts",
     "bench:compare": "bun scripts/bench/compare.ts",
     "docs:agents": "bun scripts/generate-agent-docs.ts",
     "docs:check": "bun scripts/generate-agent-docs.ts --check",

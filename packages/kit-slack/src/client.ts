@@ -14,12 +14,15 @@ import { SlackDeclarationError, SlackError, isSlackError } from "./errors.ts";
 import {
   getConversation,
   getPerson,
+  listConversations,
   membersOf,
   namesOf,
+  type ConversationsOptions,
+  type ConversationsPage,
   type SlackConversation,
   type SlackPerson,
 } from "./conversations.ts";
-import { isOwnerId } from "./ids.ts";
+import { checkId, isOwnerId } from "./ids.ts";
 import { readAround, readThread, resolveMessageText, type ContextResult } from "./context.ts";
 import { createMemoryJournal } from "./memory.ts";
 import {
@@ -112,7 +115,17 @@ export interface ListenOptions {
    * A socket was down, or envelopes were refused: events may have been missed between `from` and `to`. Run a backfill. `from` is
    * null when the kit cannot tell since when (the record of the last frame could not be read): backfill as far back as you need.
    */
-  onGap?: (gap: { appId: string; from: number | null; to: number }) => void | Promise<void>;
+  onGap?: (gap: {
+    appId: string;
+    teamId: string;
+    from: number | null;
+    to: number;
+    /**
+     * The connections of that app and workspace that were active and listening to something when the gap closed, each with its
+     * owner: the ones to backfill for. Null when the store could not be read: backfill every connection of the app.
+     */
+    connections: { connectionId: string; ownerId: string }[] | null;
+  }) => void | Promise<void>;
   /** An app can no longer connect (Socket Mode off, app token refused). */
   onFatal?: (appId: string, reason: string) => void | Promise<void>;
   dedupe?: DedupeStore;
@@ -166,6 +179,12 @@ export interface SlackSession {
   readonly connection: SlackConnection;
   conversation(channelId: string, options?: { checkGuests?: boolean }): Promise<SlackConversation>;
   person(userId: string): Promise<SlackPerson>;
+  /**
+   * The conversations the person's own token sees (channel data, never a message), so the person can CHOOSE what to hear: it works
+   * before any listening exists and is not limited by it. A paused or revoked connection reads nothing (`forbidden`). One call
+   * reads up to `maxPages` pages; go on from `nextCursor`. A page that failed is in `cuts` and `complete` is false.
+   */
+  conversations(options?: ConversationsOptions): Promise<ConversationsPage>;
   members(channelId: string): Promise<string[] | null>;
   /** Catch-up read from a marker: see `ReadResult`. */
   read(channelId: string, options?: ReadOptions): Promise<ReadResult>;
@@ -419,8 +438,23 @@ export function createSlack(options: SlackOptions): Slack {
           opts?.checkGuests ? getConversation(scoped, id, opts) : Promise.resolve(info),
         ),
       async person(id) {
+        checkId(id, "a person");
         await active(caller, "person");
         return getPerson(caller, id);
+      },
+      async conversations(opts) {
+        // The owner's pause binds this read, not the listening: it is how the listening is chosen. Judged before every page and once
+        // more before the result is handed over.
+        const gated: Caller = {
+          ...caller,
+          async call(method, params, access) {
+            await active(caller, "conversations");
+            return caller.call(method, params, access);
+          },
+        };
+        const page = await listConversations(gated, opts);
+        await active(caller, "conversations");
+        return page;
       },
       members: (id) => reading(caller, id, "members", (scoped) => membersOf(scoped, id)),
       read: (id, opts) =>
@@ -596,7 +630,30 @@ export function createSlack(options: SlackOptions): Slack {
                     log?.({ event: "journal_last_frame_failed", appId: app.appId });
                   }),
               ...(listenOptions.onGap
-                ? { onGap: (gap) => callProject("onGap", () => listenOptions.onGap?.(gap)) }
+                ? {
+                    onGap: (gap) =>
+                      callProject("onGap", async () =>
+                        listenOptions.onGap?.({
+                          ...gap,
+                          teamId: app.teamId,
+                          connections: await within(
+                            () => store.listByTeam(app.appId, app.teamId),
+                            listenOptions.journalTimeoutMs ?? 5_000,
+                            "gap_connections",
+                          ).then(
+                            (found) =>
+                              found
+                                .filter(
+                                  (connection) =>
+                                    connection.status === "active" &&
+                                    connection.listening.kinds.length > 0,
+                                )
+                                .map(({ id, ownerId }) => ({ connectionId: id, ownerId })),
+                            () => null,
+                          ),
+                        }),
+                      ),
+                  }
                 : {}),
               onFatal: (reason) =>
                 callProject("onFatal", () => listenOptions.onFatal?.(app.appId, reason)),

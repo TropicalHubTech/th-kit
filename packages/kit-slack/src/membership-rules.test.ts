@@ -684,7 +684,9 @@ describe("a person who excluded channels is asked about the conversation, once t
     world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "second" });
     await world.settle();
     expect(world.delivered.at(-1)?.visibleTo).toEqual([alice.id]);
-    expect(undelivered.map((item) => item.connectionIds)).toEqual([[excluding.id]]);
+    expect(undelivered.map((item) => item.connections.map((pair) => pair.connectionId))).toEqual([
+      [excluding.id],
+    ]);
     await world.stop();
   });
 

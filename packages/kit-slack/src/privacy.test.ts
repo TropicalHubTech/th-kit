@@ -271,7 +271,7 @@ describe("what the list says is checked again for what is not public", () => {
           void undelivered.push({
             reason: drop.reason,
             identity: drop.identity,
-            connectionIds: drop.connectionIds,
+            connectionIds: drop.connections.map((pair) => pair.connectionId),
           }),
       },
     });
@@ -533,7 +533,7 @@ describe("what a person can read and send", () => {
       { channel: "GPRIV1", workspace: "T1" },
       { principal: "owner-bob" },
     );
-    expect(asBob).toMatchObject({ ok: false });
+    expect(asBob).toMatchObject({ ok: true, output: { error: { reason: "not_readable" } } });
     expect(JSON.stringify(asBob)).not.toContain("alice's secret");
     // Alice reads her own.
     const asAlice = await runTool(

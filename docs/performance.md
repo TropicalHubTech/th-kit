@@ -35,6 +35,8 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 | `kit-auth/saml` (server)         | <!-- bench:size.sizes.kit-auth/saml.gzipBytes -->4,608 B         | <!-- bench:size.sizes.kit-auth/saml.budgetBytes -->4,800 B         | SAML single sign-on, routes included (its two optional peers are external)                                                  |
 | `kit-auth/client` (client)       | <!-- bench:size.sizes.kit-auth/client.gzipBytes -->2,090 B       | <!-- bench:size.sizes.kit-auth/client.budgetBytes -->2,200 B       | no server code (checked), with the fake client                                                                              |
 | `kit-auth/react`                 | <!-- bench:size.sizes.kit-auth/react.gzipBytes -->328 B          | <!-- bench:size.sizes.kit-auth/react.budgetBytes -->450 B          | with `react` external                                                                                                       |
+| `kit-slack` (server)             | <!-- bench:size.sizes.kit-slack.gzipBytes -->27,817 B            | <!-- bench:size.sizes.kit-slack.budgetBytes -->27,900 B            | connection, listening with an audience, journal, reads, sends, fake not included (kit-tools is external)                    |
+| `kit-slack/tools` (server)       | <!-- bench:size.sizes.kit-slack/tools.gzipBytes -->3,478 B       | <!-- bench:size.sizes.kit-slack/tools.budgetBytes -->3,550 B       | AI tools, reads apart from writes                                                                                           |
 | `kit-access` (server)            | <!-- bench:size.sizes.kit-access.gzipBytes -->3,687 B            | <!-- bench:size.sizes.kit-access.budgetBytes -->3,700 B            | declaration, decision, roles and holders, memory store                                                                      |
 | `kit-access/postgres` (server)   | <!-- bench:size.sizes.kit-access/postgres.gzipBytes -->1,875 B   | <!-- bench:size.sizes.kit-access/postgres.budgetBytes -->1,950 B   | Postgres store                                                                                                              |
 | `kit-access/policy` (client)     | <!-- bench:size.sizes.kit-access/policy.gzipBytes -->851 B       | <!-- bench:size.sizes.kit-access/policy.budgetBytes -->900 B       | declaration and decision; no server code                                                                                    |
@@ -188,6 +190,20 @@ Honest reading: nothing leaves the process. A real enqueue adds a Postgres inser
 | Code request, Postgres 17    | <!-- bench:auth.postgres.requestCode.p50Micros /1000 -->5.1 ms | <!-- bench:auth.postgres.requestCode.p99Micros /1000 -->6.5 ms | <!-- bench:auth.postgres.requestCode.perSecond -->194    |
 
 Honest reading: compared with the figures published before the security fixes, a code request got slower and `authenticate` did not change beyond run-to-run noise. A code request is now three committed transactions instead of two (two request counts, each under two advisory locks, the second one for the hourly mail ceiling, then the code write), so its time goes into disk commits and database round trips. Every request of this benchmark comes from one site, so each count also reads that site's earlier requests: the time grows with how busy one site has been. It is rare next to `authenticate`. Password sign-in is not measured here: argon2id dominates it on purpose.
+
+## Slack: calls per message and delivery on the fake
+
+`bun run bench:slack` runs the real kit against the in-memory fake Slack (no network, so these are the kit's own cost, not Slack's latency): <!-- bench:slack.people -->31 connected people who all listen, two active private channels, and one more person saying <!-- bench:slack.messages -->300 messages in turn, alternating between the channels.
+
+| What                                                                                           | Measured                                                            |
+| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `conversations.members` calls per message in a private channel                                 | <!-- bench:slack.callsPerPrivateMessage.conversationsMembers -->1   |
+| `conversations.info` calls per message                                                         | <!-- bench:slack.callsPerPrivateMessage.conversationsInfo -->0      |
+| Authorization list calls per message                                                           | <!-- bench:slack.callsPerPrivateMessage.authorizationsList -->0     |
+| Messages decided and delivered to 31 people, one process                                       | <!-- bench:slack.messagesPerSecond -->981 per second                |
+| Slack calls to list <!-- bench:slack.listing.conversations -->1,000 conversations (200 a page) | <!-- bench:slack.listing.slackCalls -->5 `conversations.list` calls |
+
+The fake answers at once: a real workspace adds Slack's latency to every call, and `conversations.members` (Tier 4) and `conversations.list` (Tier 2) have their own rate limits.
 
 ## MCP over `Bun.serve`
 

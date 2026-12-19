@@ -4,9 +4,14 @@ import { createHmac } from "node:crypto";
 import { describe, expect, test } from "bun:test";
 import { runTool } from "@tropicalhub/kit-tools";
 import { createSlack } from "./client.ts";
-import { runConnectionStoreConformance, runDeliveryJournalConformance } from "./conformance.ts";
+import {
+  runConnectionStoreConformance,
+  runDedupeStoreConformance,
+  runDeliveryJournalConformance,
+  runOAuthStateStoreConformance,
+} from "./conformance.ts";
 import { SlackDeclarationError } from "./errors.ts";
-import type { AccessChanged } from "./listener.ts";
+import { createMemoryDedupe, type AccessChanged } from "./listener.ts";
 import {
   createMemoryConnectionStore,
   createMemoryJournal,
@@ -106,8 +111,9 @@ describe("a read obeys what its owner decided", () => {
       { channel: "GPRIV1", ts: "1700000000.000100" },
       context,
     );
-    expect(recent).toMatchObject({ ok: false });
-    expect(around).toMatchObject({ ok: false });
+    const refused = { ok: true, output: { error: { reason: "not_readable" } } };
+    expect(recent).toMatchObject(refused);
+    expect(around).toMatchObject(refused);
     expect(JSON.stringify([recent, around])).not.toContain("EXCLUDED-SECRET");
     await world.stop();
   });
@@ -194,6 +200,8 @@ describe("connecting again and changing a connection", () => {
 
   runConnectionStoreConformance("the memory store", () => createMemoryConnectionStore());
   runDeliveryJournalConformance("the memory journal", () => createMemoryJournal());
+  runDedupeStoreConformance("the memory dedupe", () => createMemoryDedupe());
+  runOAuthStateStoreConformance("the memory state store", () => createMemoryStateStore());
 
   test("a connection that is not there and one that belongs to somebody else get the same answer", async () => {
     const { world, alice } = await aliceWorld();

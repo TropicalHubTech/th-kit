@@ -455,7 +455,7 @@ describe("what Slack did not name is told by name only when it is a public conve
     expect(undelivered).toEqual([
       expect.objectContaining({
         reason: "no_authorization_matches",
-        connectionIds: ["A1:T1:UDAVE"],
+        connections: [{ connectionId: "A1:T1:UDAVE", ownerId: "owner-dave" }],
       }),
     ]);
     undelivered.length = 0;
@@ -466,9 +466,10 @@ describe("what Slack did not name is told by name only when it is a public conve
     expect(undelivered).toEqual([
       {
         appId: "A1",
+        teamId: "T1",
         change: "created",
         identity: null,
-        connectionIds: ["A1:T1:UDAVE"],
+        connections: [{ connectionId: "A1:T1:UDAVE", ownerId: "owner-dave" }],
         reason: "membership_unverified",
       },
     ]);
@@ -650,9 +651,10 @@ describe("who is in a private conversation is read when the message is decided",
     expect(undelivered).toEqual([
       {
         appId: "A1",
+        teamId: "T1",
         change: "created",
         identity: { channelId: "GPRIV1", ts: "1700000000.000100" },
-        connectionIds: ["A1:T1:UP03"],
+        connections: [{ connectionId: "A1:T1:UP03", ownerId: "owner-UP03" }],
         reason: "recovered",
       },
     ]);

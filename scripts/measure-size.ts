@@ -228,14 +228,21 @@ export const budgets: Budget[] = [
     // logger that fails changes nothing, handlers that never end give back what waits behind them, the journal keeps the lease on its own
     // clock, and the loser of a token refresh waits for the winner. The mechanisms they replace (the flags of the loops, the unbounded
     // callback timer, the fixed pause) are gone.
-    maxGzipBytes: 27_400,
+    // 27_900 after the sixth review (+500 B over 27_400): listing what the person's token sees to choose what to hear
+    // (`session.conversations`: one Slack method, the kinds the token has the scope for, a page ceiling and the cursor out, about
+    // +350 B), and the owner paired with each connection in `onUndelivered` and `onGap` so the project needs no lookup (about +150 B).
+    // Four fields of the conversation that nothing read were removed (-65 B).
+    maxGzipBytes: 27_900,
     external: ["@tropicalhub/kit-tools"],
   },
   {
     name: "kit-slack/tools (AI tools)",
     entry: "packages/kit-slack/dist/tools.js",
     target: "bun",
-    maxGzipBytes: 3_300,
+    // 3_550 (+250 B): a failed call answers why (a fixed reason and sentence per kind, the same text for a conversation that does not
+    // exist and one the person may not read), so the model is not left with a bare "failed"; `slack_read_recent` says apart that
+    // thread replies were not read. Listing conversations is not a tool.
+    maxGzipBytes: 3_550,
     external: ["@tropicalhub/kit-tools", "*/index.js"],
   },
   {

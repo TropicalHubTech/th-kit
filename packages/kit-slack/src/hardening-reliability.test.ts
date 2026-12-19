@@ -87,7 +87,7 @@ describe("what was acknowledged is not lost in silence", () => {
       reason: "error",
       change: "created",
       identity: { channelId: "CGEN1" },
-      connectionIds: ["A1:T1:UALICE"],
+      connections: [{ connectionId: "A1:T1:UALICE", ownerId: "owner-alice" }],
     });
     expect(JSON.stringify(undelivered)).not.toContain("SECRET-TEXT");
     expect(JSON.stringify(world.logs)).not.toContain("SECRET-TEXT");
@@ -141,10 +141,11 @@ describe("what was acknowledged is not lost in silence", () => {
     expect(undelivered).toEqual([
       {
         appId: "A1",
+        teamId: "T1",
         change: "edited",
         identity: { channelId: "CGEN1", ts: "1700000000.000100" },
         // The connection that is gone is not named.
-        connectionIds: ["A1:T1:UALICE"],
+        connections: [{ connectionId: "A1:T1:UALICE", ownerId: "owner-alice" }],
         reason: "recovered",
       },
     ]);

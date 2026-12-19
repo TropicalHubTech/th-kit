@@ -75,13 +75,56 @@ const cutsSchema: JsonSchema = {
 const readOutput: JsonSchema = {
   type: "object",
   additionalProperties: false,
-  required: ["messages", "complete", "cuts"],
   properties: {
     messages: { type: "array", items: messageSchema },
     complete: { type: "boolean" },
     cuts: cutsSchema,
+    threadsRead: {
+      type: "boolean",
+      description:
+        "False: the replies of threads were not read, so a thread may have more messages than shown.",
+    },
   },
 };
+
+/**
+ * What a model is told when a call fails: a fixed reason and sentence per kind, never Slack's text, an id or a name. A conversation
+ * that does not exist, one the person is not in, a paused connection and one outside what the person chose to hear all read the
+ * same, so a model cannot tell another person's conversation from one that is not there.
+ */
+const NOT_READABLE =
+  "Not available for this person: it may not exist, they may not be in it, the connection may be paused, or it is not among what they chose to hear.";
+const REASONS: Record<string, [string, string]> = {
+  not_found: ["not_readable", NOT_READABLE],
+  forbidden: ["not_readable", NOT_READABLE],
+  missing_scope: ["not_readable", NOT_READABLE],
+  auth: ["reconnect", "The person must connect Slack again."],
+  rate_limited: ["rate_limited", "Slack asked to wait: try later."],
+  validation: ["invalid_input", "An id is not valid, or a workspace must be named."],
+};
+function explain(error: unknown): { reason: string; message: string; retryAfterMs?: number } {
+  if (!isSlackError(error)) throw error;
+  const [reason, message] = (error.operation === "connection" && error.kind === "not_found"
+    ? ["not_connected", "No Slack connection for this person (or workspace)."]
+    : REASONS[error.kind]) ?? ["unavailable", "Slack did not answer: try later."];
+  return { reason, message, ...(error.retryAfterMs ? { retryAfterMs: error.retryAfterMs } : {}) };
+}
+const errorSchema: JsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["reason", "message"],
+  properties: {
+    reason: { type: "string" },
+    message: { type: "string" },
+    retryAfterMs: { type: "number" },
+  },
+};
+/** A call that fails answers `error` instead of the fields below it, so none of them is required here. */
+const orError = (schema: JsonSchema): JsonSchema => ({
+  ...schema,
+  required: [],
+  properties: { ...schema.properties, error: errorSchema },
+});
 
 const toMessage = (message: SlackMessage) => ({
   ts: message.ts,
@@ -135,9 +178,14 @@ export function createSlackReadTools(slack: Slack): ToolDefinition[] {
         required: definition.required,
         properties: { workspace, ...definition.properties },
       },
-      outputSchema: definition.outputSchema,
-      execute: async (input, context) =>
-        definition.run(await sessionOf(slack, context, input), input),
+      outputSchema: orError(definition.outputSchema),
+      execute: async (input, context) => {
+        try {
+          return await definition.run(await sessionOf(slack, context, input), input);
+        } catch (error) {
+          return { error: explain(error) } as Output;
+        }
+      },
     });
 
   return [
@@ -212,7 +260,7 @@ export function createSlackReadTools(slack: Slack): ToolDefinition[] {
     read<WorkspaceInput & { channel: string; limit?: number }, unknown>({
       name: "slack_read_recent",
       description:
-        "The most recent messages of a conversation the person can see, oldest first. It is a window, not the history: `complete` says whether it reached the start.",
+        "The most recent messages of a conversation the person can see, oldest first. It is a window, not the history: `complete` says whether it reached the start. Replies of threads are not read (`threadsRead` is false): use slack_read_thread for a thread.",
       properties: {
         channel: id("The conversation id."),
         limit: { type: "integer", minimum: 1, maximum: 100 },
@@ -226,10 +274,13 @@ export function createSlackReadTools(slack: Slack): ToolDefinition[] {
           maxPages: 1,
           maxThreads: 0,
         });
+        // Not reading threads is what was asked, so it is no reason to call the window incomplete: it is said apart.
+        const cuts = toCuts(result.cuts.filter((cut) => cut.reason !== "thread_cap"));
         return {
           messages: result.messages.map(toMessage),
-          complete: result.complete,
-          cuts: toCuts(result.cuts),
+          complete: cuts.length === 0,
+          cuts,
+          threadsRead: false,
         };
       },
     }),
@@ -333,7 +384,10 @@ export function createSlackWriteTools(slack: Slack): ToolDefinition[] {
       input: Input,
     ) => Promise<{ channel: string | null; ts: string | null }>;
   }) =>
-    defineTool<Input, { status: string; channel: string | null; ts: string | null }>({
+    defineTool<
+      Input,
+      { status: string; channel: string | null; ts: string | null; error?: object }
+    >({
       name: definition.name,
       description: definition.description,
       access: "authenticated",
@@ -348,9 +402,10 @@ export function createSlackWriteTools(slack: Slack): ToolDefinition[] {
         additionalProperties: false,
         required: ["status", "channel", "ts"],
         properties: {
-          status: { type: "string", enum: ["done", "unknown_outcome"] },
+          status: { type: "string", enum: ["done", "unknown_outcome", "failed"] },
           channel: { type: ["string", "null"] },
           ts: { type: ["string", "null"] },
+          error: errorSchema,
         },
       },
       execute: async (input, context) => {
@@ -360,7 +415,7 @@ export function createSlackWriteTools(slack: Slack): ToolDefinition[] {
         } catch (error) {
           if (isSlackError(error, "unknown_outcome"))
             return { status: "unknown_outcome", channel: null, ts: null };
-          throw error;
+          return { status: "failed", channel: null, ts: null, error: explain(error) };
         }
       },
     });

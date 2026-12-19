@@ -137,6 +137,7 @@ export const METHOD_SCOPES: Readonly<Record<string, readonly string[]>> = {
   "conversations.replies": ["channels:history", "groups:history", "im:history", "mpim:history"],
   "conversations.info": ["channels:read", "groups:read", "im:read", "mpim:read"],
   "conversations.members": ["channels:read", "groups:read", "im:read", "mpim:read"],
+  "conversations.list": ["channels:read", "groups:read", "im:read", "mpim:read"],
   "conversations.open": ["im:write", "mpim:write"],
   "users.info": ["users:read"],
   "chat.postMessage": ["chat:write"],

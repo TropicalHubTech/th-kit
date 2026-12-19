@@ -3,6 +3,8 @@ import type { Caller } from "./caller.ts";
 import { SlackError } from "./errors.ts";
 import type { ConversationKind } from "./types.ts";
 import { kindOfConversation } from "./messages.ts";
+import { cutOf, type Cut } from "./reading.ts";
+import { CAPABILITY_OF_KIND, SLACK_CAPABILITIES } from "./scopes.ts";
 import { isObject } from "./transport.ts";
 
 export interface SlackConversation {
@@ -18,12 +20,8 @@ export interface SlackConversation {
   isExternal: boolean;
   /** Shared between workspaces in some way (`is_shared`): external, or inside one organization. */
   isShared: boolean;
-  isOrgShared: boolean;
-  isPendingExternal: boolean;
-  sharedTeamIds: string[];
   /** For a direct message: the other person. */
   peerId: string | null;
-  memberCount: number | null;
   /**
    * Whether the conversation has guests. Slack has no channel-level field for it: this is derived from the members and their
    * `is_restricted` flag, so `"unknown"` is the honest answer when the members were not all read.
@@ -142,11 +140,7 @@ export async function getConversation(
   channelId: string,
   options: { checkGuests?: boolean } = {},
 ): Promise<SlackConversation> {
-  const body = await caller.call(
-    "conversations.info",
-    { channel: channelId, include_num_members: true },
-    "read",
-  );
+  const body = await caller.call("conversations.info", { channel: channelId }, "read");
   const raw = isObject(body.channel) ? body.channel : null;
   const kind = raw ? kindOfConversation(raw) : null;
   if (!raw || !kind)
@@ -168,13 +162,7 @@ export async function getConversation(
       : [],
     isExternal: raw.is_ext_shared === true,
     isShared: raw.is_shared === true,
-    isOrgShared: raw.is_org_shared === true,
-    isPendingExternal: raw.is_pending_ext_shared === true,
-    sharedTeamIds: Array.isArray(raw.shared_team_ids)
-      ? raw.shared_team_ids.filter((id): id is string => typeof id === "string")
-      : [],
     peerId: kind === "im" ? str(raw.user) : null,
-    memberCount: typeof raw.num_members === "number" ? raw.num_members : null,
     hasGuests: guests,
   };
 }
@@ -182,3 +170,105 @@ export async function getConversation(
 /** The names a conversation is known by, to recognize an excluded one whose id changed. */
 export const namesOf = (info: SlackConversation): string[] =>
   [info.name, ...info.previousNames].filter((name): name is string => name !== null);
+
+/** What `conversations.list` says of one conversation the asking token sees: channel data, never a message. */
+export interface ConversationSummary {
+  id: string;
+  kind: ConversationKind;
+  /** Null for a direct message (Slack gives it no name). */
+  name: string | null;
+  isPrivate: boolean;
+  isExternallyShared: boolean;
+  /** Whether the person is in it. Slack lists public channels the person has not joined too. */
+  isMember: boolean;
+  /** For a direct message: the other person's id (`user`). */
+  peerId: string | null;
+}
+
+export interface ConversationsPage {
+  items: ConversationSummary[];
+  /** Give it back as `cursor` to go on; null: the end of the list. After a failed page it is that page's cursor. */
+  nextCursor: string | null;
+  /** True only when nothing was cut: a failed page or the page ceiling is a cut, never silence. */
+  complete: boolean;
+  cuts: Cut[];
+}
+
+export interface ConversationsOptions {
+  /** Default: the kinds whose `:read` scope the token holds. */
+  types?: readonly ConversationKind[];
+  cursor?: string;
+  /** Asked of Slack per page: 1 to 999 (Slack wants under 1000 and recommends 200). Default 200. */
+  pageSize?: number;
+  /** Pages one call reads. Default 5. */
+  maxPages?: number;
+}
+
+/**
+ * The conversations the person's own token sees, with `conversations.list` (Tier 2; `channels:read`, `groups:read`, `im:read`,
+ * `mpim:read`): unlike `users.conversations` it also lists the public channels the person has not joined, which is what choosing
+ * what to hear needs. Archived ones are left out. Slack applies that filter after cutting the page, so a page may come back empty
+ * with a cursor: only an empty `next_cursor` is the end. A page that fails ends the call with what was read and its cursor.
+ */
+export async function listConversations(
+  caller: Caller,
+  options: ConversationsOptions = {},
+): Promise<ConversationsPage> {
+  const known = Object.keys(CAPABILITY_OF_KIND) as ConversationKind[];
+  // A kind is listed with its `:read` scope (the other scope of its capability is for history).
+  const kinds =
+    options.types ??
+    known.filter((kind) =>
+      SLACK_CAPABILITIES[CAPABILITY_OF_KIND[kind]].userScopes.some(
+        (scope) => scope.endsWith(":read") && caller.connection.scopes.includes(scope),
+      ),
+    );
+  if (options.types?.length === 0 || kinds.some((kind) => !known.includes(kind)))
+    throw new SlackError({
+      kind: "validation",
+      operation: "input",
+      hint: "types lists public_channel, private_channel, im or mpim.",
+    });
+  const size = Math.min(999, Math.max(1, Math.floor(options.pageSize ?? 200)));
+  const items: ConversationSummary[] = [];
+  const cuts: Cut[] = [];
+  let cursor = options.cursor ?? "";
+  for (let page = 0; page < (options.maxPages ?? 5); page++) {
+    let body;
+    try {
+      body = await caller.call(
+        "conversations.list",
+        {
+          types: kinds.join(","),
+          exclude_archived: true,
+          limit: size,
+          ...(cursor ? { cursor } : {}),
+        },
+        "read",
+      );
+    } catch (error) {
+      const cut = cutOf(error);
+      if (cut === null) throw error;
+      return { items, nextCursor: cursor || null, complete: false, cuts: [cut] };
+    }
+    for (const raw of Array.isArray(body.channels) ? body.channels : []) {
+      const kind = isObject(raw) ? kindOfConversation(raw) : null;
+      if (!isObject(raw) || !kind || !str(raw.id)) continue;
+      items.push({
+        id: raw.id as string,
+        kind,
+        name: str(raw.name),
+        isPrivate: kind !== "public_channel",
+        isExternallyShared: raw.is_ext_shared === true,
+        // A private conversation the token lists is one the person is in; Slack leaves the flag out of a direct message.
+        isMember: kind === "public_channel" ? raw.is_member === true : raw.is_member !== false,
+        peerId: kind === "im" ? str(raw.user) : null,
+      });
+    }
+    const meta = isObject(body.response_metadata) ? body.response_metadata : {};
+    cursor = typeof meta.next_cursor === "string" ? meta.next_cursor : "";
+    if (cursor === "") return { items, nextCursor: null, complete: true, cuts };
+  }
+  cuts.push({ reason: "page_cap", detail: String(options.maxPages ?? 5) });
+  return { items, nextCursor: cursor || null, complete: false, cuts };
+}
