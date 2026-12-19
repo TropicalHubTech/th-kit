@@ -127,9 +127,9 @@
     },
     "packages/kit-upload": {
       "name": "@tropicalhub/kit-upload",
-      "version": "0.0.0",
+      "version": "1.0.0",
       "peerDependencies": {
-        "react": ">=18",
+        "react": "^19",
       },
       "optionalPeers": [
         "react",
