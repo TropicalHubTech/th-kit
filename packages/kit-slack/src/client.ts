@@ -355,9 +355,8 @@ export function createSlack(options: SlackOptions): Slack {
   ): Promise<{ info: SlackConversation; people: readonly string[] | null }> {
     const first = await store.get(caller.connection.id);
     // The cheap part of the listening first (status, exclusions): a paused connection or an excluded conversation is not even asked about.
-    // The channels the person chose are judged once the kind is known: the id may be a direct conversation.
-    const early = first && listenRefusal(first, { id: channelId, kind: null });
-    if (!first || (early !== null && early !== "channel_not_heard")) throw refused(operation);
+    if (!first || listenRefusal(first, { id: channelId, kind: null }) !== null)
+      throw refused(operation);
     const info = await getConversation(caller, channelId);
     const judged = { id: info.id, kind: info.kind, names: namesOf(info) };
     if (listenRefusal(first, judged) !== null) throw refused(operation);

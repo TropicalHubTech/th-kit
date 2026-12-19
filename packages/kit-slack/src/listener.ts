@@ -628,6 +628,12 @@ export function createListener(options: ListenerOptions): Listener {
   async function access(app: SlackAppConfig, event: ParsedAccessEvent): Promise<ReceiveOutcome> {
     if (event.teamId !== null && event.teamId !== app.teamId) return { status: "ignored" };
     const connections = await store.listByTeam(app.appId, app.teamId);
+    // A conversation somebody chose by its id is not a secret from the project: the id they named changed.
+    const chosen = connections.some(
+      ({ listening }) =>
+        listening.channels?.includes(event.channelId) ||
+        listening.excludeChannels?.includes(event.channelId),
+    );
     if (event.reason === "channel_id_changed" && event.newChannelId !== null) {
       // The listening names conversations by id: it follows the new id, so a conversation that was excluded stays excluded and
       // one that was chosen stays chosen.
@@ -655,7 +661,7 @@ export function createListener(options: ListenerOptions): Listener {
     // An event that names a person tells that person's owner. One that names nobody and is about a conversation that is not known to
     // be public names it to the project only when somebody who listens to it is confirmed in it: a private conversation nobody here
     // is in is not named. Not known (Slack could not answer): not acknowledged, so Slack sends it again.
-    if (event.userId === null && event.private) {
+    if (event.userId === null && event.private && !chosen) {
       const { confirmed, unknown } = await participation({
         appId: app.appId,
         teamId: app.teamId,
@@ -916,6 +922,11 @@ export function createListener(options: ListenerOptions): Listener {
         // A deletion nobody can be placed in: the project removes the copy it may hold. Never through `onMessage`.
         if (
           event.change === "deleted" &&
+          // The kind not known: the conversation is named only to somebody who chose it by its id.
+          (verdict.kind !== null ||
+            interested.some((connection) =>
+              connection.listening.channels?.includes(event.channelId),
+            )) &&
           TRANSIENT_DROPS.has(verdict.drop) &&
           !(await tellDeletion(pendingOf(app, event, interested)))
         ) {
@@ -1238,6 +1249,7 @@ export function createListener(options: ListenerOptions): Listener {
             // A deletion that was not settled: the project gets what it needs to remove its copy, as many times as it takes.
             told =
               (entry.change !== "deleted" ||
+                entry.kind === null ||
                 known.confirmed.length + known.unknown.length === 0 ||
                 (await tellDeletion(entry))) &&
               (await report(entry, "recovered", known));

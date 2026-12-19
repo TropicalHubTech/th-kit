@@ -232,7 +232,9 @@ export const budgets: Budget[] = [
     // (`session.conversations`: one Slack method, the kinds the token has the scope for, a page ceiling and the cursor out, about
     // +350 B), and the owner paired with each connection in `onUndelivered` and `onGap` so the project needs no lookup (about +150 B).
     // Four fields of the conversation that nothing read were removed (-65 B).
-    maxGzipBytes: 27_900,
+    // 28_000 after the seventh review (+100 B): the channels a person chose bind an event of unknown kind unless they hear direct
+    // chats, only the two answers Slack gives a non-member count as "not in it", and an id somebody chose that changes is told.
+    maxGzipBytes: 28_000,
     external: ["@tropicalhub/kit-tools"],
   },
   {

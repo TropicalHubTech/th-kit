@@ -177,9 +177,9 @@ export async function peopleIn(input: {
   return unanswered ? null : [];
 }
 
-/** Slack answers a conversation the person is not in with not_found or forbidden: an answer, not a failure. */
+/** Slack answers a conversation the person is not in with these two codes: an answer, not a failure. Any other refusal says nothing about it. */
 export const isNotMember = (error: unknown): boolean =>
-  isSlackError(error, "not_found") || isSlackError(error, "forbidden");
+  isSlackError(error) && (error.code === "channel_not_found" || error.code === "not_in_channel");
 
 export type Standing =
   | "in"

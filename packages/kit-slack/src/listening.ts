@@ -65,13 +65,13 @@ export function listenRefusal(
     if (!listening.kinds.includes(kind)) return "kind_not_heard";
     if (!connection.scopes.includes(historyScopeOf(kind))) return "scope_missing";
   } else if (listening.kinds.length === 0) return "kind_not_heard";
-  // The channels the person chose apply to everything but a direct conversation, a conversation of unknown kind included.
-  if (
-    kind !== "im" &&
-    kind !== "mpim" &&
-    listening.channels &&
-    !listening.channels.includes(conversation.id)
-  )
+  // The channels the person chose apply to everything but a direct conversation. A conversation of unknown kind may be a direct
+  // one only for somebody who hears direct conversations: for anybody else its id is judged like a channel's.
+  const direct =
+    kind === null
+      ? listening.kinds.some((k) => k === "im" || k === "mpim")
+      : kind === "im" || kind === "mpim";
+  if (!direct && listening.channels && !listening.channels.includes(conversation.id))
     return "channel_not_heard";
   return null;
 }

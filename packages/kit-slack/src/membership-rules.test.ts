@@ -44,6 +44,9 @@ describe("who asks, and what an answer means", () => {
               kind: answer as SlackErrorKind,
               operation: "conversations.members",
               hint: "no",
+              // The two answers Slack gives to somebody who is not in the conversation.
+              ...(answer === "not_found" ? { code: "channel_not_found" } : {}),
+              ...(answer === "forbidden" ? { code: "not_in_channel" } : {}),
             });
           return {
             ok: true,
@@ -87,6 +90,28 @@ describe("who asks, and what an answer means", () => {
     const { callers, asked } = askers({ UA: ["not_found"], UB: ["forbidden"] });
     expect(await read(callers, ["UA", "UB"])).toEqual([]);
     expect(asked).toEqual(["UA", "UB"]);
+  });
+
+  test("a refusal that is about the token or the policy and not about the conversation is not an answer that nobody is in it", async () => {
+    for (const code of [
+      "access_denied",
+      "team_access_not_granted",
+      "no_permission",
+      "restricted_action",
+    ]) {
+      const callers = async (): Promise<Caller> =>
+        ({
+          call: async () => {
+            throw new SlackError({
+              kind: "forbidden",
+              operation: "conversations.members",
+              hint: "no",
+              code,
+            });
+          },
+        }) as unknown as Caller;
+      expect(await read(callers, ["UA"])).toBeNull();
+    }
   });
 
   test("a person who could not answer, a list that contradicts itself or nobody to ask is not known, never an empty list", async () => {

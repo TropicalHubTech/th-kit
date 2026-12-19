@@ -225,8 +225,12 @@ describe("the channels a person chose bind an event whose kind is not known", ()
   test("a list that does not hold the id refuses, whatever the person hears, and a conversation known to be direct is not bound by it", () => {
     const only = connection({ kinds: ["private_channel"], channels: ["GOTHER1"] });
     expect(listenRefusal(only, unknown)).toBe("channel_not_heard");
+    // Somebody who hears direct conversations may be hearing this one: its id is judged once Slack says what it is.
     const direct = connection({ kinds: ["private_channel", "im"], channels: ["GOTHER1"] });
-    expect(listenRefusal(direct, unknown)).toBe("channel_not_heard");
+    expect(listenRefusal(direct, unknown)).toBeNull();
+    expect(listenRefusal(direct, { id: "GPRIV1", kind: "private_channel" })).toBe(
+      "channel_not_heard",
+    );
     expect(listenRefusal(direct, { id: "DAC1", kind: "im" })).toBeNull();
     expect(
       listenRefusal(connection({ kinds: ["mpim"], channels: ["GOTHER1"] }), {
@@ -280,8 +284,10 @@ describe("the channels a person chose bind an event whose kind is not known", ()
       kinds: ["private_channel", "im"],
       channels: ["GOTHER1"],
     });
+    // The kind is not known and the person may hear direct chats: the conversation is not named, the connection is told.
     await world.slack.listener.receive("A1", deleted("GPRIV1", "1700000000.000011"));
-    expect([lost, notices]).toEqual([[], []]);
+    expect(lost).toEqual([]);
+    expect(notices).toMatchObject([{ identity: null, reason: "kind_unknown" }]);
     await world.slack.connections.setListening(bob.id, "o-b", {
       kinds: ["private_channel"],
       channels: ["GPRIV1"],
@@ -428,6 +434,126 @@ describe("a deletion the project could not take is told again by the upkeep", ()
     // Alice left the private conversation and Bob never was in it: only the public one is told.
     expect(calls.map((call) => call.identity.channelId)).toEqual(["CGEN1"]);
     expect(journal.entries()).toEqual([]);
+    await world.stop();
+  });
+});
+
+describe("what a person who chose channels and hears direct chats is owed", () => {
+  test("a person who hears only some channels is asked nothing about another conversation, and a direct chat is still readable and rechecked", async () => {
+    const world = await createTestWorld();
+    const alice = await world.connect({
+      appId: "A1",
+      userId: "UALICE",
+      ownerId: "o-a",
+      hears: { kinds: ["public_channel"], channels: ["CGEN1"] },
+    });
+    const session = await world.slack.session(alice.id, "o-a");
+    const before = world.fake.calls().length;
+    await expect(session.read("GPRIV1")).rejects.toMatchObject({ kind: "forbidden" });
+    expect(world.fake.calls().slice(before)).toEqual([]);
+    await world.slack.connections.setListening(alice.id, "o-a", {
+      kinds: ["im", "public_channel"],
+      channels: ["CGEN1"],
+    });
+    await expect(session.read("DAC1")).resolves.toBeDefined();
+    expect(await world.slack.recheckAudience({ appId: "A1", channelId: "DAC1" })).toMatchObject({
+      canSee: [alice.id],
+      cannotSee: [],
+    });
+    await world.stop();
+  });
+
+  test("a message with no channel_type for such a person is not dropped in silence: the connection is told, without the conversation", async () => {
+    const notices: Undelivered[] = [];
+    const world = await createTestWorld({
+      listen: { onUndelivered: (notice) => void notices.push(notice) },
+    });
+    const alice = await world.connect({
+      appId: "A1",
+      userId: "UALICE",
+      ownerId: "o-a",
+      hears: { kinds: ["im", "public_channel"], channels: ["CGEN1"] },
+    });
+    await world.slack.listener.receive("A1", {
+      type: "event_callback",
+      api_app_id: "A1",
+      team_id: "T1",
+      event_id: "EvNoType",
+      event: {
+        type: "message",
+        channel: "DAC1",
+        user: "UCAROL",
+        text: "hi",
+        ts: "1700000000.000200",
+      },
+    });
+    expect(notices.map((notice) => notice.identity)).toEqual([null]);
+    expect(notices[0]?.connections.map((c) => c.connectionId)).toEqual([alice.id]);
+    await world.stop();
+  });
+
+  test("an id the person chose that changes is told to the project, whatever the person hears", async () => {
+    const told: { channelId: string; newChannelId?: string }[] = [];
+    const world = await createTestWorld({
+      listen: { onAccessChanged: (change) => void told.push(change) },
+    });
+    await world.connect({
+      appId: "A1",
+      userId: "UBOB",
+      ownerId: "o-b",
+      hears: { kinds: ["public_channel"], channels: ["CGEN1"] },
+    });
+    await world.slack.listener.receive("A1", {
+      type: "event_callback",
+      api_app_id: "A1",
+      team_id: "T1",
+      event_id: "EvIdc",
+      event: { type: "channel_id_changed", old_channel_id: "CGEN1", new_channel_id: "CNEW1" },
+    });
+    expect(told).toMatchObject([{ channelId: "CGEN1", newChannelId: "CNEW1" }]);
+    await world.stop();
+  });
+});
+
+describe("a deletion a dead process left, of a conversation whose kind was not known", () => {
+  const left = (journal: ReturnType<typeof createMemoryJournal>) =>
+    journal.record(
+      {
+        id: "gone|1",
+        appId: "A1",
+        teamId: "T1",
+        channelId: "GPRIV1",
+        ts: "1700000000.000300",
+        eventId: "Ev1",
+        change: "deleted",
+        kind: null,
+        connectionIds: ["A1:T1:UALICE"],
+        instance: "gone",
+      },
+      0,
+    );
+
+  test("is not named, whatever Slack would say: the connection is told, the conversation is not", async () => {
+    const journal = createMemoryJournal();
+    const lost: DeletionWithoutAudience[] = [];
+    const notices: Undelivered[] = [];
+    const world = await createTestWorld({
+      slackOptions: { journal },
+      listen: {
+        onDeletionWithoutAudience: (deletion) => void lost.push(deletion),
+        onUndelivered: (notice) => void notices.push(notice),
+      },
+    });
+    await world.connect({
+      appId: "A1",
+      userId: "UALICE",
+      ownerId: "o-a",
+      hears: { kinds: ["private_channel"] },
+    });
+    await left(journal);
+    await world.slack.listener.maintain();
+    expect(lost).toEqual([]);
+    expect(notices.map((notice) => notice.identity)).toEqual([null]);
     await world.stop();
   });
 });
