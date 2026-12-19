@@ -130,6 +130,14 @@ export function runOutboxConformance(
       expect(await outbox.trim(3600)).toBe(0);
       expect((await outbox.readRecent(60)).length).toBeGreaterThanOrEqual(1);
     });
+    test("readRecent goes on from where a page ended", async () => {
+      const outbox = await make();
+      const first = await outbox.append({ channel: "a:1", event: "e" });
+      const second = await outbox.append({ channel: "a:1", event: "e" });
+      const page = await outbox.readRecent(60, first.id);
+      expect(page.map((row) => row.id)).toEqual([second.id]);
+      expect(await outbox.readRecent(60, second.id)).toEqual([]);
+    });
     test("listen is told the id of a committed row", async () => {
       const outbox = await make();
       if (!outbox.listen) return;
