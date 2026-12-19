@@ -14,6 +14,7 @@
     "typecheck": "tsc -b && tsc -p tsconfig.check.json",
     "test": "bun test --timeout 30000 packages examples",
     "test:pg": "bun scripts/with-postgres.ts bun test --timeout 30000 packages examples",
+    "test:browser": "bunx tsc -b && bun test --timeout 45000 ./packages/kit-audit/e2e/*.e2e.ts",
     "lint": "oxlint packages examples scripts benchmarks --deny-warnings",
     "format": "bun fmt packages examples scripts benchmarks docs",
     "format:check": "bun fmt --check packages examples scripts benchmarks docs",

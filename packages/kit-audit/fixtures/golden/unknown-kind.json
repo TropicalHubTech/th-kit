@@ -1,0 +1,100 @@
+{
+  "name": "unknown-kind",
+  "steps": [
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1792170151000,
+            "kind": "hack",
+            "text": "tipo desconhecido"
+          },
+          {
+            "n": 2,
+            "at": 1792170152000,
+            "kind": ["error"],
+            "text": "tipo que não é texto"
+          },
+          { "n": 3, "at": 1792170153000, "text": "sem tipo" },
+          {
+            "n": 4,
+            "at": 1792170154000,
+            "kind": "toString",
+            "text": "nome de método"
+          },
+          {
+            "n": 5,
+            "at": 1792170155000,
+            "kind": "error",
+            "text": "este é erro de verdade"
+          }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "normalized": {
+        "sessionId": "sess-aaaa1111",
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1792170151000,
+            "kind": "info",
+            "text": "tipo desconhecido"
+          },
+          {
+            "n": 2,
+            "at": 1792170152000,
+            "kind": "info",
+            "text": "tipo que não é texto"
+          },
+          { "n": 3, "at": 1792170153000, "kind": "info", "text": "sem tipo" },
+          {
+            "n": 4,
+            "at": 1792170154000,
+            "kind": "info",
+            "text": "nome de método"
+          },
+          {
+            "n": 5,
+            "at": 1792170155000,
+            "kind": "error",
+            "text": "este é erro de verdade"
+          }
+        ]
+      },
+      "expected": {
+        "appended": 5,
+        "duplicate": false,
+        "pruned": false,
+        "compressed": false,
+        "value": {
+          "length": 333,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 5 · erros 1",
+            "14:02:31 info   tipo desconhecido",
+            "14:02:32 info   tipo que não é texto",
+            "14:02:33 info   sem tipo",
+            "14:02:34 info   nome de método",
+            "14:02:35 ERRO   este é erro de verdade"
+          ]
+        }
+      }
+    }
+  ]
+}

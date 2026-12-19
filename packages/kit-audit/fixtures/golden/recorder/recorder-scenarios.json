@@ -1,0 +1,4050 @@
+{
+  "config": {
+    "derivedField": "^markup|Estimada$",
+    "redactedScopes": ["cliente"]
+  },
+  "scenarios": [
+    {
+      "name": "basics: repeats fold into (xN), kinds that never fold, late events in time order",
+      "steps": [
+        {
+          "op": "record",
+          "kind": "click",
+          "text": "clicou em \"Save\"",
+          "at": 1000100
+        },
+        {
+          "op": "record",
+          "kind": "click",
+          "text": "clicou em \"Save\"",
+          "at": 1000900
+        },
+        {
+          "op": "record",
+          "kind": "click",
+          "text": "clicou em \"Save\"",
+          "at": 1001000
+        },
+        {
+          "op": "record",
+          "kind": "click",
+          "text": "clicou em \"Save\"",
+          "at": 1005000
+        },
+        {
+          "op": "record",
+          "kind": "edit",
+          "text": "line 1 alpha 1 → 2",
+          "at": 1005100
+        },
+        {
+          "op": "record",
+          "kind": "edit",
+          "text": "line 1 alpha 1 → 2",
+          "at": 1005200
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "late event",
+          "at": 1000050
+        },
+        {
+          "op": "record",
+          "kind": "nav",
+          "text": "navegou para /a",
+          "at": 1005300
+        },
+        {
+          "op": "record",
+          "kind": "nav",
+          "text": "navegou para /a",
+          "at": 1005400
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "text with\ncontrol\tchars and   spaces"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "   "
+        },
+        {
+          "op": "advance",
+          "ms": 12000
+        },
+        {
+          "op": "flush"
+        }
+      ]
+    },
+    {
+      "name": "error goes soon and a storm of errors writes at most once per 5s",
+      "steps": [
+        {
+          "op": "record",
+          "kind": "error",
+          "text": "boom 1"
+        },
+        {
+          "op": "advance",
+          "ms": 1500
+        },
+        {
+          "op": "record",
+          "kind": "error",
+          "text": "boom 2"
+        },
+        {
+          "op": "record",
+          "kind": "error",
+          "text": "boom 3"
+        },
+        {
+          "op": "advance",
+          "ms": 1500
+        },
+        {
+          "op": "advance",
+          "ms": 3600
+        },
+        {
+          "op": "record",
+          "kind": "error",
+          "text": "boom 4"
+        },
+        {
+          "op": "advance",
+          "ms": 1500
+        },
+        {
+          "op": "advance",
+          "ms": 12000
+        }
+      ]
+    },
+    {
+      "name": "busy buffer brings the send forward to 1s",
+      "steps": [
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 0"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 1"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 2"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 3"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 4"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 5"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 6"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 7"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 8"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 9"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 10"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 11"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 12"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 13"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 14"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 15"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 16"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 17"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 18"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 19"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 20"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 21"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 22"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 23"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 24"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 25"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 26"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 27"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 28"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 29"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 30"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 31"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 32"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 33"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 34"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 35"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 36"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 37"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 38"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 39"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 40"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 41"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 42"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 43"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 44"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 45"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 46"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 47"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 48"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 49"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 50"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 51"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 52"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 53"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 54"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 55"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 56"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 57"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 58"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 59"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "busy 60"
+        },
+        {
+          "op": "advance",
+          "ms": 1000
+        },
+        {
+          "op": "advance",
+          "ms": 12000
+        }
+      ]
+    },
+    {
+      "name": "overflow of the buffer says how many events were dropped, errors survive",
+      "steps": [
+        {
+          "op": "record",
+          "kind": "error",
+          "text": "keep me"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 0"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 1"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 2"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 3"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 4"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 5"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 6"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 7"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 8"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 9"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 10"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 11"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 12"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 13"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 14"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 15"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 16"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 17"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 18"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 19"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 20"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 21"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 22"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 23"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 24"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 25"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 26"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 27"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 28"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 29"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 30"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 31"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 32"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 33"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 34"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 35"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 36"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 37"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 38"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 39"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 40"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 41"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 42"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 43"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 44"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 45"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 46"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 47"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 48"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 49"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 50"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 51"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 52"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 53"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 54"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 55"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 56"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 57"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 58"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 59"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 60"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 61"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 62"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 63"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 64"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 65"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 66"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 67"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 68"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 69"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 70"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 71"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 72"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 73"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 74"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 75"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 76"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 77"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 78"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 79"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 80"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 81"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 82"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 83"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 84"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 85"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 86"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 87"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 88"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 89"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 90"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 91"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 92"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 93"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 94"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 95"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 96"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 97"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 98"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 99"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 100"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 101"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 102"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 103"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 104"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 105"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 106"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 107"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 108"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 109"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 110"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 111"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 112"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 113"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 114"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 115"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 116"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 117"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 118"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 119"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 120"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 121"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 122"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 123"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 124"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 125"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 126"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 127"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 128"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 129"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 130"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 131"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 132"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 133"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 134"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 135"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 136"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 137"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 138"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 139"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 140"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 141"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 142"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 143"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 144"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 145"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 146"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 147"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 148"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 149"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 150"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 151"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 152"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 153"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 154"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 155"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 156"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 157"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 158"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 159"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 160"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 161"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 162"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 163"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 164"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 165"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 166"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 167"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 168"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 169"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 170"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 171"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 172"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 173"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 174"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 175"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 176"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 177"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 178"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 179"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 180"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 181"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 182"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 183"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 184"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 185"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 186"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 187"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 188"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 189"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 190"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 191"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 192"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 193"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 194"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 195"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 196"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 197"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 198"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 199"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 200"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 201"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 202"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 203"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 204"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 205"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 206"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 207"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 208"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 209"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 210"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 211"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 212"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 213"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 214"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 215"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 216"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 217"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 218"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 219"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 220"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 221"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 222"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 223"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 224"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 225"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 226"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 227"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 228"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 229"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 230"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 231"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 232"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 233"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 234"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 235"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 236"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 237"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 238"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 239"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 240"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 241"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 242"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 243"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 244"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 245"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 246"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 247"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 248"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 249"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 250"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 251"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 252"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 253"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 254"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 255"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 256"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 257"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 258"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 259"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 260"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 261"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 262"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 263"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 264"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 265"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 266"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 267"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 268"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 269"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 270"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 271"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 272"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 273"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 274"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 275"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 276"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 277"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 278"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 279"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 280"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 281"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 282"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 283"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 284"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 285"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 286"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 287"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 288"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 289"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 290"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 291"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 292"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 293"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 294"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 295"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 296"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 297"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 298"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 299"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 300"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 301"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 302"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 303"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 304"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 305"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 306"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 307"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 308"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 309"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 310"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 311"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 312"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 313"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 314"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 315"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 316"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 317"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 318"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 319"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 320"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 321"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 322"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 323"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 324"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 325"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 326"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 327"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 328"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 329"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 330"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 331"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 332"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 333"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 334"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 335"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 336"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 337"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 338"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 339"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 340"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 341"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 342"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 343"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 344"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 345"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 346"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 347"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 348"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 349"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 350"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 351"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 352"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 353"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 354"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 355"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 356"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 357"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 358"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 359"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 360"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 361"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 362"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 363"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 364"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 365"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 366"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 367"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 368"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 369"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 370"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 371"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 372"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 373"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 374"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 375"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 376"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 377"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 378"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 379"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 380"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 381"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 382"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 383"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 384"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 385"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 386"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 387"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 388"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 389"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 390"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 391"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 392"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 393"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 394"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 395"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 396"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 397"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 398"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 399"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 400"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 401"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 402"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 403"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 404"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 405"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 406"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 407"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 408"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 409"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 410"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 411"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 412"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 413"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 414"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 415"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 416"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 417"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 418"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 419"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 420"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 421"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 422"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 423"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 424"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 425"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 426"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 427"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 428"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 429"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 430"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 431"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 432"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 433"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 434"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 435"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 436"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 437"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 438"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 439"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 440"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 441"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 442"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 443"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 444"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 445"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 446"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 447"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 448"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "event 449"
+        },
+        {
+          "op": "flush"
+        },
+        {
+          "op": "advance",
+          "ms": 12000
+        },
+        {
+          "op": "flush"
+        },
+        {
+          "op": "advance",
+          "ms": 12000
+        }
+      ]
+    },
+    {
+      "name": "transient failures resend the exact same batch with backoff; new events wait",
+      "steps": [
+        {
+          "op": "results",
+          "values": [
+            {
+              "ok": false,
+              "retry": true
+            },
+            {
+              "ok": false,
+              "retry": true
+            },
+            {
+              "ok": true
+            }
+          ]
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "first"
+        },
+        {
+          "op": "advance",
+          "ms": 12000
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "second"
+        },
+        {
+          "op": "advance",
+          "ms": 5000
+        },
+        {
+          "op": "advance",
+          "ms": 10000
+        },
+        {
+          "op": "advance",
+          "ms": 12000
+        },
+        {
+          "op": "advance",
+          "ms": 12000
+        }
+      ]
+    },
+    {
+      "name": "six transient failures abandon the in-flight batch (the destination shows the gap)",
+      "steps": [
+        {
+          "op": "results",
+          "values": [
+            {
+              "ok": false,
+              "retry": true
+            }
+          ]
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "doomed"
+        },
+        {
+          "op": "advance",
+          "ms": 12000
+        },
+        {
+          "op": "advance",
+          "ms": 5000
+        },
+        {
+          "op": "advance",
+          "ms": 10000
+        },
+        {
+          "op": "advance",
+          "ms": 20000
+        },
+        {
+          "op": "advance",
+          "ms": 40000
+        },
+        {
+          "op": "advance",
+          "ms": 60000
+        },
+        {
+          "op": "results",
+          "values": [
+            {
+              "ok": true
+            }
+          ]
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "after"
+        },
+        {
+          "op": "advance",
+          "ms": 60000
+        },
+        {
+          "op": "advance",
+          "ms": 12000
+        }
+      ]
+    },
+    {
+      "name": "three refusals in a row end the session, a fatal one ends it at once",
+      "steps": [
+        {
+          "op": "results",
+          "values": [
+            {
+              "ok": false,
+              "retry": false
+            }
+          ]
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "a"
+        },
+        {
+          "op": "advance",
+          "ms": 12000
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "b"
+        },
+        {
+          "op": "advance",
+          "ms": 12000
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "c"
+        },
+        {
+          "op": "advance",
+          "ms": 12000
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "never sent"
+        },
+        {
+          "op": "advance",
+          "ms": 12000
+        }
+      ]
+    },
+    {
+      "name": "finalize delivers through the beacon and keeps the batch only when not final",
+      "beacon": true,
+      "steps": [
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "one"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "two"
+        },
+        {
+          "op": "finalize"
+        },
+        {
+          "op": "advance",
+          "ms": 500
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "three"
+        },
+        {
+          "op": "finalize"
+        },
+        {
+          "op": "advance",
+          "ms": 2500
+        },
+        {
+          "op": "finalize"
+        },
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "bye"
+        },
+        {
+          "op": "finalize",
+          "force": true
+        },
+        {
+          "op": "advance",
+          "ms": 12000
+        }
+      ]
+    },
+    {
+      "name": "finalize falls back to a keepalive send when the beacon refuses",
+      "beacon": false,
+      "steps": [
+        {
+          "op": "record",
+          "kind": "info",
+          "text": "one"
+        },
+        {
+          "op": "finalize",
+          "force": true
+        },
+        {
+          "op": "advance",
+          "ms": 12000
+        }
+      ]
+    },
+    {
+      "name": "typing in a field becomes one edit; returning to the original value emits nothing",
+      "steps": [
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "a",
+            "code": "100",
+            "alpha": 1
+          },
+          "index": 0,
+          "patch": {
+            "alpha": 10
+          }
+        },
+        {
+          "op": "advance",
+          "ms": 300
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "a",
+            "code": "100",
+            "alpha": 10
+          },
+          "index": 0,
+          "patch": {
+            "alpha": 105
+          }
+        },
+        {
+          "op": "advance",
+          "ms": 1300
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "b",
+            "code": "",
+            "alpha": 5
+          },
+          "index": 1,
+          "patch": {
+            "alpha": 6,
+            "markupX": 9,
+            "fooEstimada": 1
+          }
+        },
+        {
+          "op": "advance",
+          "ms": 300
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "b",
+            "code": "",
+            "alpha": 6
+          },
+          "index": 1,
+          "patch": {
+            "alpha": 5
+          }
+        },
+        {
+          "op": "advance",
+          "ms": 1300
+        },
+        {
+          "op": "flush"
+        }
+      ]
+    },
+    {
+      "name": "personal data scopes say only filled or empty, others show values",
+      "steps": [
+        {
+          "op": "fieldsUpdate",
+          "scope": "cliente",
+          "before": {
+            "nome": "",
+            "email": "a@b.co"
+          },
+          "patch": {
+            "nome": "Jane Doe",
+            "email": ""
+          }
+        },
+        {
+          "op": "fieldsUpdate",
+          "scope": "header",
+          "before": {
+            "stage": "a",
+            "total": 10.5
+          },
+          "patch": {
+            "stage": "b",
+            "total": 11.25,
+            "ok": true
+          }
+        },
+        {
+          "op": "advance",
+          "ms": 1300
+        },
+        {
+          "op": "flush"
+        }
+      ]
+    },
+    {
+      "name": "server returns become one summary after quiet",
+      "steps": [
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "a",
+            "code": "1",
+            "alpha": 1
+          },
+          "index": 0,
+          "patch": {
+            "alpha": 2
+          },
+          "source": "remote"
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "b",
+            "code": "2",
+            "alpha": 1
+          },
+          "index": 1,
+          "patch": {
+            "alpha": 3,
+            "beta": "x"
+          },
+          "source": "remote"
+        },
+        {
+          "op": "advance",
+          "ms": 900
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "r0",
+            "code": "0",
+            "alpha": 1
+          },
+          "index": 0,
+          "patch": {
+            "alpha": 2,
+            "beta": "y"
+          },
+          "source": "remote"
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "r1",
+            "code": "1",
+            "alpha": 1
+          },
+          "index": 1,
+          "patch": {
+            "alpha": 2,
+            "beta": "y"
+          },
+          "source": "remote"
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "r2",
+            "code": "2",
+            "alpha": 1
+          },
+          "index": 2,
+          "patch": {
+            "alpha": 2,
+            "beta": "y"
+          },
+          "source": "remote"
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "r3",
+            "code": "3",
+            "alpha": 1
+          },
+          "index": 3,
+          "patch": {
+            "alpha": 2,
+            "beta": "y"
+          },
+          "source": "remote"
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "r4",
+            "code": "4",
+            "alpha": 1
+          },
+          "index": 4,
+          "patch": {
+            "alpha": 2,
+            "beta": "y"
+          },
+          "source": "remote"
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "r5",
+            "code": "5",
+            "alpha": 1
+          },
+          "index": 5,
+          "patch": {
+            "alpha": 2,
+            "beta": "y"
+          },
+          "source": "remote"
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "r6",
+            "code": "6",
+            "alpha": 1
+          },
+          "index": 6,
+          "patch": {
+            "alpha": 2,
+            "beta": "y"
+          },
+          "source": "remote"
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "r7",
+            "code": "7",
+            "alpha": 1
+          },
+          "index": 7,
+          "patch": {
+            "alpha": 2,
+            "beta": "y"
+          },
+          "source": "remote"
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "r8",
+            "code": "8",
+            "alpha": 1
+          },
+          "index": 8,
+          "patch": {
+            "alpha": 2,
+            "beta": "y"
+          },
+          "source": "remote"
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "r9",
+            "code": "9",
+            "alpha": 1
+          },
+          "index": 9,
+          "patch": {
+            "alpha": 2,
+            "beta": "y"
+          },
+          "source": "remote"
+        },
+        {
+          "op": "advance",
+          "ms": 900
+        },
+        {
+          "op": "flush"
+        }
+      ]
+    },
+    {
+      "name": "a flood of user edits turns into one bulk summary after 40 open edits",
+      "steps": [
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i0",
+            "code": "0",
+            "alpha": 1
+          },
+          "index": 0,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i1",
+            "code": "1",
+            "alpha": 1
+          },
+          "index": 1,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i2",
+            "code": "2",
+            "alpha": 1
+          },
+          "index": 2,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i3",
+            "code": "3",
+            "alpha": 1
+          },
+          "index": 3,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i4",
+            "code": "4",
+            "alpha": 1
+          },
+          "index": 4,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i5",
+            "code": "5",
+            "alpha": 1
+          },
+          "index": 5,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i6",
+            "code": "6",
+            "alpha": 1
+          },
+          "index": 6,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i7",
+            "code": "7",
+            "alpha": 1
+          },
+          "index": 7,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i8",
+            "code": "8",
+            "alpha": 1
+          },
+          "index": 8,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i9",
+            "code": "9",
+            "alpha": 1
+          },
+          "index": 9,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i10",
+            "code": "10",
+            "alpha": 1
+          },
+          "index": 10,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i11",
+            "code": "11",
+            "alpha": 1
+          },
+          "index": 11,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i12",
+            "code": "12",
+            "alpha": 1
+          },
+          "index": 12,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i13",
+            "code": "13",
+            "alpha": 1
+          },
+          "index": 13,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i14",
+            "code": "14",
+            "alpha": 1
+          },
+          "index": 14,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i15",
+            "code": "15",
+            "alpha": 1
+          },
+          "index": 15,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i16",
+            "code": "16",
+            "alpha": 1
+          },
+          "index": 16,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i17",
+            "code": "17",
+            "alpha": 1
+          },
+          "index": 17,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i18",
+            "code": "18",
+            "alpha": 1
+          },
+          "index": 18,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i19",
+            "code": "19",
+            "alpha": 1
+          },
+          "index": 19,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i20",
+            "code": "20",
+            "alpha": 1
+          },
+          "index": 20,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i21",
+            "code": "21",
+            "alpha": 1
+          },
+          "index": 21,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i22",
+            "code": "22",
+            "alpha": 1
+          },
+          "index": 22,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i23",
+            "code": "23",
+            "alpha": 1
+          },
+          "index": 23,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i24",
+            "code": "24",
+            "alpha": 1
+          },
+          "index": 24,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i25",
+            "code": "25",
+            "alpha": 1
+          },
+          "index": 25,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i26",
+            "code": "26",
+            "alpha": 1
+          },
+          "index": 26,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i27",
+            "code": "27",
+            "alpha": 1
+          },
+          "index": 27,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i28",
+            "code": "28",
+            "alpha": 1
+          },
+          "index": 28,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i29",
+            "code": "29",
+            "alpha": 1
+          },
+          "index": 29,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i30",
+            "code": "30",
+            "alpha": 1
+          },
+          "index": 30,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i31",
+            "code": "31",
+            "alpha": 1
+          },
+          "index": 31,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i32",
+            "code": "32",
+            "alpha": 1
+          },
+          "index": 32,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i33",
+            "code": "33",
+            "alpha": 1
+          },
+          "index": 33,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i34",
+            "code": "34",
+            "alpha": 1
+          },
+          "index": 34,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i35",
+            "code": "35",
+            "alpha": 1
+          },
+          "index": 35,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i36",
+            "code": "36",
+            "alpha": 1
+          },
+          "index": 36,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i37",
+            "code": "37",
+            "alpha": 1
+          },
+          "index": 37,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i38",
+            "code": "38",
+            "alpha": 1
+          },
+          "index": 38,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i39",
+            "code": "39",
+            "alpha": 1
+          },
+          "index": 39,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i40",
+            "code": "40",
+            "alpha": 1
+          },
+          "index": 40,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i41",
+            "code": "41",
+            "alpha": 1
+          },
+          "index": 41,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i42",
+            "code": "42",
+            "alpha": 1
+          },
+          "index": 42,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i43",
+            "code": "43",
+            "alpha": 1
+          },
+          "index": 43,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i44",
+            "code": "44",
+            "alpha": 1
+          },
+          "index": 44,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i45",
+            "code": "45",
+            "alpha": 1
+          },
+          "index": 45,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i46",
+            "code": "46",
+            "alpha": 1
+          },
+          "index": 46,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i47",
+            "code": "47",
+            "alpha": 1
+          },
+          "index": 47,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i48",
+            "code": "48",
+            "alpha": 1
+          },
+          "index": 48,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i49",
+            "code": "49",
+            "alpha": 1
+          },
+          "index": 49,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i50",
+            "code": "50",
+            "alpha": 1
+          },
+          "index": 50,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i51",
+            "code": "51",
+            "alpha": 1
+          },
+          "index": 51,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i52",
+            "code": "52",
+            "alpha": 1
+          },
+          "index": 52,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i53",
+            "code": "53",
+            "alpha": 1
+          },
+          "index": 53,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "itemUpdate",
+          "item": {
+            "id": "i54",
+            "code": "54",
+            "alpha": 1
+          },
+          "index": 54,
+          "patch": {
+            "alpha": 2
+          }
+        },
+        {
+          "op": "flush"
+        },
+        {
+          "op": "advance",
+          "ms": 1300
+        },
+        {
+          "op": "flush"
+        }
+      ]
+    },
+    {
+      "name": "lines added, inserted, removed, deleted and the document replaced",
+      "steps": [
+        {
+          "op": "linesAppended",
+          "items": [
+            {
+              "code": "9"
+            }
+          ],
+          "existing": [1, 2]
+        },
+        {
+          "op": "lineInsertedAfter",
+          "afterId": "a",
+          "item": {
+            "code": "5"
+          },
+          "existing": [
+            {
+              "id": "a",
+              "code": "1"
+            },
+            {
+              "id": "b",
+              "code": "2"
+            }
+          ]
+        },
+        {
+          "op": "lineInsertedAfter",
+          "afterId": "zz",
+          "item": {
+            "code": "6"
+          },
+          "existing": [
+            {
+              "id": "a",
+              "code": "1"
+            }
+          ]
+        },
+        {
+          "op": "linesInsertedBefore",
+          "targetId": "b",
+          "items": [
+            {
+              "code": "7"
+            },
+            {
+              "code": "8"
+            }
+          ],
+          "existing": [
+            {
+              "id": "a",
+              "code": "1"
+            },
+            {
+              "id": "b",
+              "code": "2"
+            }
+          ]
+        },
+        {
+          "op": "lineRemoved",
+          "itemId": "a",
+          "existing": [
+            {
+              "id": "a",
+              "code": "1"
+            }
+          ]
+        },
+        {
+          "op": "linesRemoved",
+          "lines": [
+            {
+              "item": {
+                "code": "1"
+              },
+              "index": 0
+            },
+            {
+              "item": {
+                "code": "2"
+              },
+              "index": 1
+            },
+            {
+              "item": {
+                "code": "3"
+              },
+              "index": 2
+            },
+            {
+              "item": {
+                "code": "4"
+              },
+              "index": 3
+            },
+            {
+              "item": {
+                "code": "5"
+              },
+              "index": 4
+            }
+          ],
+          "how": "deleted",
+          "reason": "a very long reason that goes past the forty characters limit of the record"
+        },
+        {
+          "op": "documentReplaced",
+          "lineCount": 1
+        },
+        {
+          "op": "documentReplaced",
+          "lineCount": 3,
+          "source": "remote"
+        },
+        {
+          "op": "flush"
+        }
+      ]
+    }
+  ]
+}

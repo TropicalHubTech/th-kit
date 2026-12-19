@@ -1,0 +1,388 @@
+{
+  "name": "invalid-batches",
+  "steps": [
+    {
+      "op": "append",
+      "body": null,
+      "now": 1792170211000,
+      "env": "homologação",
+      "expected": { "rejected": true }
+    },
+    {
+      "op": "append",
+      "body": {},
+      "now": 1792170211000,
+      "env": "homologação",
+      "expected": { "rejected": true }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "x",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1792170151000,
+            "kind": "open",
+            "text": "abriu a tela"
+          }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "expected": { "rejected": true }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "has space here",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1792170151000,
+            "kind": "open",
+            "text": "abriu a tela"
+          }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "expected": { "rejected": true }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": []
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "expected": { "rejected": true }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": "not a list"
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "expected": { "rejected": true }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          { "n": 1, "at": 1792170151000, "kind": "edit", "text": "  " }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "expected": { "rejected": true }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [null, 5, "x", { "n": 1, "at": 1792170151000, "text": "ok" }]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "normalized": {
+        "sessionId": "sess-aaaa1111",
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          { "n": 1, "at": 1792170151000, "kind": "info", "text": "ok" }
+        ]
+      },
+      "expected": {
+        "appended": 1,
+        "duplicate": false,
+        "pruned": false,
+        "compressed": false,
+        "value": {
+          "length": 186,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 0",
+            "14:02:31 info   ok"
+          ]
+        }
+      }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [{ "n": 0, "at": 1792170151000, "kind": "edit", "text": "a" }]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "expected": { "rejected": true }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          { "n": -1, "at": 1792170151000, "kind": "edit", "text": "a" }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "expected": { "rejected": true }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          { "n": 1.5, "at": 1792170151000, "kind": "edit", "text": "a" }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "expected": { "rejected": true }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          { "n": "5", "at": 1792170151000, "kind": "edit", "text": "a" }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "expected": { "rejected": true }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          { "n": 1000001, "at": 1792170151000, "kind": "edit", "text": "a" }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "expected": { "rejected": true }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          { "n": 1e21, "at": 1792170151000, "kind": "edit", "text": "a" }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "expected": { "rejected": true }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          { "n": null, "at": 1792170151000, "kind": "edit", "text": "a" }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "expected": { "rejected": true }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          { "n": 1, "at": 1792170151000, "text": "a" },
+          { "n": 1, "at": 1792170151000, "text": "again" },
+          { "n": 2, "at": 1792170151000, "text": { "a": 1 } },
+          { "n": 3, "at": 1792170151000, "text": "c" }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "normalized": {
+        "sessionId": "sess-aaaa1111",
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          { "n": 1, "at": 1792170151000, "kind": "info", "text": "a" },
+          { "n": 3, "at": 1792170151000, "kind": "info", "text": "c" }
+        ]
+      },
+      "expected": {
+        "appended": 1,
+        "duplicate": false,
+        "pruned": false,
+        "compressed": false,
+        "value": {
+          "length": 297,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 3 · erros 0",
+            "14:02:31 info   ok",
+            "14:02:31 aviso  1 evento não chegou (limite da tela, falha de envio ou omitidos por tamanho)",
+            "14:02:31 info   c"
+          ]
+        }
+      }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1792170151000,
+            "kind": "edit",
+            "text": "extra fields are ignored",
+            "other": 1
+          }
+        ],
+        "schemaVersion": 1,
+        "source": "browser",
+        "extra": { "ignored": true }
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "normalized": {
+        "sessionId": "sess-aaaa1111",
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1792170151000,
+            "kind": "edit",
+            "text": "extra fields are ignored"
+          }
+        ]
+      },
+      "expected": {
+        "appended": 0,
+        "duplicate": true,
+        "pruned": false,
+        "compressed": false,
+        "value": {
+          "length": 297,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 3 · erros 0",
+            "14:02:31 info   ok",
+            "14:02:31 aviso  1 evento não chegou (limite da tela, falha de envio ou omitidos por tamanho)",
+            "14:02:31 info   c"
+          ]
+        }
+      }
+    }
+  ]
+}

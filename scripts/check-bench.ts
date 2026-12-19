@@ -35,6 +35,7 @@ const REQUIRED_MARKERS = [
     "kit-auth",
     "kit-access",
     "kit-upload",
+    "kit-audit",
     "kit-hubspot",
     "kit-eval",
   ].map((name) => `packages/${name}/README.md`),

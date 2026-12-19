@@ -1,0 +1,198 @@
+{
+  "name": "gap-in-order-number",
+  "steps": [
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          { "n": 1, "at": 1792170151000, "kind": "edit", "text": "f3re9slk07" },
+          { "n": 2, "at": 1792170152000, "kind": "edit", "text": "326rr49joj" }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "normalized": {
+        "sessionId": "sess-aaaa1111",
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          { "n": 1, "at": 1792170151000, "kind": "edit", "text": "f3re9slk07" },
+          { "n": 2, "at": 1792170152000, "kind": "edit", "text": "326rr49joj" }
+        ]
+      },
+      "expected": {
+        "appended": 2,
+        "duplicate": false,
+        "pruned": false,
+        "compressed": false,
+        "value": {
+          "length": 221,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 2 · erros 0",
+            "14:02:31 edita  f3re9slk07",
+            "14:02:32 edita  326rr49joj"
+          ]
+        }
+      }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          { "n": 5, "at": 1792170251000, "kind": "edit", "text": "f3re9slk07" }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "normalized": {
+        "sessionId": "sess-aaaa1111",
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          { "n": 5, "at": 1792170251000, "kind": "edit", "text": "f3re9slk07" }
+        ]
+      },
+      "expected": {
+        "appended": 1,
+        "duplicate": false,
+        "pruned": false,
+        "compressed": false,
+        "value": {
+          "length": 344,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 5 · erros 0",
+            "14:02:31 edita  f3re9slk07",
+            "14:02:32 edita  326rr49joj",
+            "14:04:11 aviso  2 eventos não chegaram (limite da tela, falha de envio ou omitidos por tamanho)",
+            "14:04:11 edita  f3re9slk07"
+          ]
+        }
+      }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          { "n": 9, "at": 1792170351000, "kind": "edit", "text": "f3re9slk07" },
+          { "n": 10, "at": 1792170352000, "kind": "edit", "text": "326rr49joj" }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "normalized": {
+        "sessionId": "sess-aaaa1111",
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          { "n": 9, "at": 1792170271000, "kind": "edit", "text": "f3re9slk07" },
+          { "n": 10, "at": 1792170271000, "kind": "edit", "text": "326rr49joj" }
+        ]
+      },
+      "expected": {
+        "appended": 2,
+        "duplicate": false,
+        "pruned": false,
+        "compressed": false,
+        "value": {
+          "length": 495,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 10 · erros 0",
+            "14:02:31 edita  f3re9slk07",
+            "14:02:32 edita  326rr49joj",
+            "14:04:11 aviso  2 eventos não chegaram (limite da tela, falha de envio ou omitidos por tamanho)",
+            "14:04:11 edita  f3re9slk07",
+            "14:04:31 aviso  3 eventos não chegaram (limite da tela, falha de envio ou omitidos por tamanho)",
+            "14:04:31 edita  f3re9slk07",
+            "14:04:31 edita  326rr49joj"
+          ]
+        }
+      }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          { "n": 11, "at": 1792170451000, "kind": "edit", "text": "f3re9slk07" }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "normalized": {
+        "sessionId": "sess-aaaa1111",
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          { "n": 11, "at": 1792170271000, "kind": "edit", "text": "f3re9slk07" }
+        ]
+      },
+      "expected": {
+        "appended": 1,
+        "duplicate": false,
+        "pruned": false,
+        "compressed": false,
+        "value": {
+          "length": 522,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 11 · erros 0",
+            "14:02:31 edita  f3re9slk07",
+            "14:02:32 edita  326rr49joj",
+            "14:04:11 aviso  2 eventos não chegaram (limite da tela, falha de envio ou omitidos por tamanho)",
+            "14:04:11 edita  f3re9slk07",
+            "14:04:31 aviso  3 eventos não chegaram (limite da tela, falha de envio ou omitidos por tamanho)",
+            "14:04:31 edita  f3re9slk07",
+            "14:04:31 edita  326rr49joj",
+            "14:04:31 edita  f3re9slk07"
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -43,3 +43,15 @@ jobs:
       - run: bun run size
       - run: bun run check:bench
       - run: bun run verify:package
+
+  # kit-audit in a real Chrome: capture, delivery when the page closes, and web vitals against the library of Google.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bun run test:browser

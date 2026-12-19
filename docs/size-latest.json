@@ -1,5 +1,53 @@
 {
   "sizes": {
+    "kit-audit/core": {
+      "gzipBytes": 19320,
+      "budgetBytes": 20000
+    },
+    "kit-audit/core/recorder": {
+      "gzipBytes": 3323,
+      "budgetBytes": 3500
+    },
+    "kit-audit/browser": {
+      "gzipBytes": 9920,
+      "budgetBytes": 10000
+    },
+    "kit-audit/browser/device/collector": {
+      "gzipBytes": 23477,
+      "budgetBytes": 24000
+    },
+    "kit-audit/react": {
+      "gzipBytes": 9075,
+      "budgetBytes": 9500
+    },
+    "kit-audit/solid": {
+      "gzipBytes": 11232,
+      "budgetBytes": 11700
+    },
+    "kit-audit/node": {
+      "gzipBytes": 5718,
+      "budgetBytes": 6000
+    },
+    "kit-audit/next": {
+      "gzipBytes": 874,
+      "budgetBytes": 950
+    },
+    "kit-audit/hubspot": {
+      "gzipBytes": 13132,
+      "budgetBytes": 13700
+    },
+    "kit-audit/file": {
+      "gzipBytes": 647,
+      "budgetBytes": 700
+    },
+    "kit-audit/otel": {
+      "gzipBytes": 3562,
+      "budgetBytes": 3750
+    },
+    "kit-audit/cli": {
+      "gzipBytes": 34358,
+      "budgetBytes": 35800
+    },
     "kit-realtime/protocol": {
       "gzipBytes": 1335,
       "budgetBytes": 1450

@@ -1,7 +1,8 @@
 // After `changeset version`, keep the `workspace:*` ranges and the generated agent docs in step with the new versions.
 // Workspace ranges are resolved to real versions by `bun pm pack`, so there is nothing to rewrite in package.json;
-// this script only fails loudly if a package still points at a version that does not exist in the workspace.
-import { readdirSync, readFileSync } from "node:fs";
+// this script fails loudly if a package still points at a version that does not exist in the workspace, and writes the version of
+// kit-audit in its source, where the browser bundle carries it.
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const packagesDir = new URL("../packages", import.meta.url).pathname;
@@ -34,3 +35,14 @@ if (problems.length > 0) {
   process.exit(1);
 }
 console.log(`sync-versions: ${manifests.length} packages consistent`);
+
+const auditRelease = versions.get("@tropicalhub/kit-audit");
+if (!auditRelease) throw new Error("kit-audit is not in the workspace");
+const auditVersion = join(packagesDir, "kit-audit/src/core/version.ts");
+writeFileSync(
+  auditVersion,
+  readFileSync(auditVersion, "utf8").replace(
+    /(AUDIT_VERSION = ")[^"]*/,
+    (_match, start: string) => start + auditRelease,
+  ),
+);

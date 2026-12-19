@@ -19,6 +19,9 @@
       "path": "../packages/kit-ai"
     },
     {
+      "path": "../packages/kit-audit"
+    },
+    {
       "path": "../packages/kit-auth"
     },
     {

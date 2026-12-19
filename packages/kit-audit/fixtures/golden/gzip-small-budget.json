@@ -1,0 +1,661 @@
+{
+  "name": "gzip-small-budget",
+  "steps": [
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1792170151000,
+            "kind": "edit",
+            "text": "f3re9slk07wgrdbg8wt39m9su3jv9cuy9logfcui9ss1s35s6wsu80vmnvb4"
+          },
+          {
+            "n": 2,
+            "at": 1792170152000,
+            "kind": "edit",
+            "text": "326rr49jojlswwaolc49pekgt8cy0wc2vv9cj4u60wov337k94zx1cf4uqkg"
+          },
+          {
+            "n": 3,
+            "at": 1792170153000,
+            "kind": "edit",
+            "text": "qj6680x1ww74awv18gjx0jk0xhaf40hr6eww6e34lciljf40bk93pc4kvny8"
+          },
+          {
+            "n": 4,
+            "at": 1792170154000,
+            "kind": "edit",
+            "text": "ehljpcl1l7uokfwu80fbw074z65p1cb5mtj41wpfr4dvf328xnaj9cixheyo"
+          },
+          {
+            "n": 5,
+            "at": 1792170155000,
+            "kind": "edit",
+            "text": "2g0x6o919jk0pyw2kgq0vthcyayrr4vsvoqopx4ruod8sa9scmrq4gtouyo0"
+          },
+          {
+            "n": 6,
+            "at": 1792170156000,
+            "kind": "edit",
+            "text": "px0bnkwjhw5c3zgf7k65mxj4yjtocg58iubk4xu9tsw5ezr4tdzb40osc1se"
+          },
+          {
+            "n": 7,
+            "at": 1792170157000,
+            "kind": "edit",
+            "text": "dvfp4wkj67swdii8741kie4g4q7hvkmvhhtsv93ls0boyakgt34gzkmiagw0"
+          },
+          {
+            "n": 8,
+            "at": 1792170158000,
+            "kind": "edit",
+            "text": "1tv2m88iuji8j1hgn449d2bkieyzi8chp0qoakz7k0jsb5kwh0fjlswnlts0"
+          },
+          {
+            "n": 9,
+            "at": 1792170159000,
+            "kind": "edit",
+            "text": "pauh34w12w3kwklu68rwtce883y1ogdogvnkb0afwg5ixreo3g9ykgrlzngg"
+          },
+          {
+            "n": 10,
+            "at": 1792170160000,
+            "kind": "edit",
+            "text": "d9l340giyku8toz1tsg0jr407q7ls0pd8rwgo803r47i3v9cnlpgzk4c6pds"
+          },
+          {
+            "n": 11,
+            "at": 1792170161000,
+            "kind": "edit",
+            "text": "180glc4imwjkz7ya9sipefb4lez3eoezgav4z2d62oevasjkiklfk09l7cw0"
+          },
+          {
+            "n": 12,
+            "at": 1792170162000,
+            "kind": "edit",
+            "text": "oozv28s0v94wd8imtc6uaoe8b3y5og8630g0yjfneobq63nk6b39j47v48w1"
+          },
+          {
+            "n": 13,
+            "at": 1792170163000,
+            "kind": "edit",
+            "text": "cnf8jkg0jksgmrkfsw29651ccstfls1kjf28u21ykg701rlsse4p4wakeakg"
+          },
+          {
+            "n": 14,
+            "at": 1792170164000,
+            "kind": "edit",
+            "text": "lum0w407whkocqhpc3199mofhnz288s1ips2c7if4wwvx34o0fw1sga3mrky"
+          },
+          {
+            "n": 15,
+            "at": 1792170165000,
+            "kind": "edit",
+            "text": "o2u0hsrig9346b40sgslh3cwc6herk7nn5kw39411crcnreouaiy9sdx1jwg"
+          },
+          {
+            "n": 16,
+            "at": 1792170166000,
+            "kind": "edit",
+            "text": "c19dz4fi4kqofu5ts0o0cjy8hvf9c0laj8jk1bsjcwywdkcgclpl34uydcsg"
+          },
+          {
+            "n": 17,
+            "at": 1792170167000,
+            "kind": "edit",
+            "text": "zi8sg03hswe8pd7mtcff5fy8yuevwgc4xg5c82x0qowr5bgg2n2t4wg0imo0"
+          },
+          {
+            "n": 18,
+            "at": 1792170168000,
+            "kind": "edit",
+            "text": "ngo5xcr0191cyw9fr4eu3h8gl95t6o83g1s0rvl6pslg2bk050vbb4mb4ke8"
+          },
+          {
+            "n": 19,
+            "at": 1792170169000,
+            "kind": "edit",
+            "text": "bf3jeoezpkow8wr7r4a8yxvkmy13401hwge8ne7hvkgpxzi8r3wqv4156adc"
+          },
+          {
+            "n": 20,
+            "at": 1792170170000,
+            "kind": "edit",
+            "text": "ywe6f4z05af4614feoxv9dmoik82kgsgspa8y1uygweff3lsoygwlck1h3wg"
+          }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "budget": 1500,
+      "expected": {
+        "appended": 20,
+        "duplicate": false,
+        "pruned": false,
+        "compressed": true,
+        "value": {
+          "length": 1419,
+          "value": "th-gzip-v1:H4sIAAAAAAAAAz3UP9KmJhzA8X5P8cxss1tkA/ITIW3aVLkBIiB/FB9QEG+TSZEjpM9eLPNuop0yzkcQvv6ujM17iq9JvcQx2T0mK15fdEyL2OOr+/rp0+fPr6xy/kkIITDG+PXP3y9Mf8bo5w519IXhF9T9Qn4MH/n4/key8dVjThH06PXlt0OK/PpVFBFmlezXj8fmuMQQjfj+1/c/48dAwd8w/4Z+yITSk/Y/rlVR6x7zq/vvLqWYX+jT80I12V28XpokxXPwaKgmTaNhdSd84fkgrnB5NB6i0fKwPGecSZ9pzQdDZVnLCDfW3RjpaErAXXQh1ypikMA35c3OZENVdqVw6eCgqMZCyOA5XCeWGo63NzdGbuztKGXoxLUOIGrBzLgTOY/OWWhAc6KqVqoIBGmD04BGz8kmwZe1sRuDG1NzcJsMOAxH9LoeDOmxogEu2m9Yjv2yO8B10wmmoknHzlU4Lu05qxZvrL+xzqCTRo6582hrtfPmjco+yyZaSlByie+4nZCOOLEseJZLeoPZ49HiswH0xrYTjauvbq69JJfRg6f9cjpobo/S9Mweo4fz4HuuvboS7NM1AopZ4qxubLixqegNqnd0yHWylg2AvVVg4D3MxS9lnvdcOAkZjbEJb3YC5vKLFaY+M2M3hvfSLYzZw1nm8GxWAD51o7eqXZbJeUPvKPw1eOTy2Ps6I/2x72vY84PxZ5nimAlU3FXiqw8HZanuUjFGGo5miqasfkRCV9PbM6lIDG/epHCt5j4agJ5l8kAAGdv8wfZ44T0b5BKg4T2EjLaJpWoiQyTBYEnhcg2buTxIuk35xp4CMEMmSLBLdf4amuDZbkqPENRFVFSXEQWubqJdVEVk560P2iMeBvl8M3gKiPEqHcuocKgTs8su6SGiYiNpfTSMEmRQc3pVcXxTsno6Eu5gKMAqvrGnALlq5rxBzmezJK9z7TjtsZR51yFj73THjg43bwaEU8hZwQZVeCWenOApIBwLqoCGOvso3/MmCeZ8iXper46xjO2WOzlYDbWWk0BEuuJsBFmSbzf2FBC7A805WcMJ0BFQNjnMRFZJZ5X8sK69r4QDxjLJNal4CNt4nk7s6jOzpwCJ+XSBtuDfUR/9nlFE0jU2F80lCsIx5/GYnaytTl4aGbZA4GiTzA/2FHBZlg0ic66KbdOw7FLrXjfWDlWqkXCaXrLuRO9YUz8a063dDtUguzxtwlPAamJ/yoQwx7JVrhOog8zMBN7vNDJicEapBLrlYLrRox6VcYRlBK/uXxA8BYyauI/ztPlYWU1DAsHaWfzSMAGE52oUW9VHp2Y7L8sSqe8CuKdikv9j/VNAq4pquFAvNFAMWsWz8GmJ1rPOm2zyJljDRzNVaU1Cjs3UID2eSTX/ApPVBDW2BgAA",
+          "decodedLines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 20 · erros 0",
+            "14:02:31 edita  f3re9slk07wgrdbg8wt39m9su3jv9cuy9logfcui9ss1s35s6wsu80vmnvb4",
+            "14:02:32 edita  326rr49jojlswwaolc49pekgt8cy0wc2vv9cj4u60wov337k94zx1cf4uqkg",
+            "14:02:33 edita  qj6680x1ww74awv18gjx0jk0xhaf40hr6eww6e34lciljf40bk93pc4kvny8",
+            "14:02:34 edita  ehljpcl1l7uokfwu80fbw074z65p1cb5mtj41wpfr4dvf328xnaj9cixheyo",
+            "14:02:35 edita  2g0x6o919jk0pyw2kgq0vthcyayrr4vsvoqopx4ruod8sa9scmrq4gtouyo0",
+            "14:02:36 edita  px0bnkwjhw5c3zgf7k65mxj4yjtocg58iubk4xu9tsw5ezr4tdzb40osc1se",
+            "14:02:37 edita  dvfp4wkj67swdii8741kie4g4q7hvkmvhhtsv93ls0boyakgt34gzkmiagw0",
+            "14:02:38 edita  1tv2m88iuji8j1hgn449d2bkieyzi8chp0qoakz7k0jsb5kwh0fjlswnlts0",
+            "14:02:39 edita  pauh34w12w3kwklu68rwtce883y1ogdogvnkb0afwg5ixreo3g9ykgrlzngg",
+            "14:02:40 edita  d9l340giyku8toz1tsg0jr407q7ls0pd8rwgo803r47i3v9cnlpgzk4c6pds",
+            "14:02:41 edita  180glc4imwjkz7ya9sipefb4lez3eoezgav4z2d62oevasjkiklfk09l7cw0",
+            "14:02:42 edita  oozv28s0v94wd8imtc6uaoe8b3y5og8630g0yjfneobq63nk6b39j47v48w1",
+            "14:02:43 edita  cnf8jkg0jksgmrkfsw29651ccstfls1kjf28u21ykg701rlsse4p4wakeakg",
+            "14:02:44 edita  lum0w407whkocqhpc3199mofhnz288s1ips2c7if4wwvx34o0fw1sga3mrky",
+            "14:02:45 edita  o2u0hsrig9346b40sgslh3cwc6herk7nn5kw39411crcnreouaiy9sdx1jwg",
+            "14:02:46 edita  c19dz4fi4kqofu5ts0o0cjy8hvf9c0laj8jk1bsjcwywdkcgclpl34uydcsg",
+            "14:02:47 edita  zi8sg03hswe8pd7mtcff5fy8yuevwgc4xg5c82x0qowr5bgg2n2t4wg0imo0",
+            "14:02:48 edita  ngo5xcr0191cyw9fr4eu3h8gl95t6o83g1s0rvl6pslg2bk050vbb4mb4ke8",
+            "14:02:49 edita  bf3jeoezpkow8wr7r4a8yxvkmy13401hwge8ne7hvkgpxzi8r3wqv4156adc",
+            "14:02:50 edita  ywe6f4z05af4614feoxv9dmoik82kgsgspa8y1uygweff3lsoygwlck1h3wg"
+          ]
+        }
+      }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1792170151000,
+            "kind": "edit",
+            "text": "f3re9slk07wgrdbg8wt39m9su3jv9cuy9logfcui9ss1s35s6wsu80vmnvb4"
+          },
+          {
+            "n": 2,
+            "at": 1792170152000,
+            "kind": "edit",
+            "text": "326rr49jojlswwaolc49pekgt8cy0wc2vv9cj4u60wov337k94zx1cf4uqkg"
+          },
+          {
+            "n": 3,
+            "at": 1792170153000,
+            "kind": "edit",
+            "text": "qj6680x1ww74awv18gjx0jk0xhaf40hr6eww6e34lciljf40bk93pc4kvny8"
+          },
+          {
+            "n": 4,
+            "at": 1792170154000,
+            "kind": "edit",
+            "text": "ehljpcl1l7uokfwu80fbw074z65p1cb5mtj41wpfr4dvf328xnaj9cixheyo"
+          },
+          {
+            "n": 5,
+            "at": 1792170155000,
+            "kind": "edit",
+            "text": "2g0x6o919jk0pyw2kgq0vthcyayrr4vsvoqopx4ruod8sa9scmrq4gtouyo0"
+          },
+          {
+            "n": 6,
+            "at": 1792170156000,
+            "kind": "edit",
+            "text": "px0bnkwjhw5c3zgf7k65mxj4yjtocg58iubk4xu9tsw5ezr4tdzb40osc1se"
+          },
+          {
+            "n": 7,
+            "at": 1792170157000,
+            "kind": "edit",
+            "text": "dvfp4wkj67swdii8741kie4g4q7hvkmvhhtsv93ls0boyakgt34gzkmiagw0"
+          },
+          {
+            "n": 8,
+            "at": 1792170158000,
+            "kind": "edit",
+            "text": "1tv2m88iuji8j1hgn449d2bkieyzi8chp0qoakz7k0jsb5kwh0fjlswnlts0"
+          },
+          {
+            "n": 9,
+            "at": 1792170159000,
+            "kind": "edit",
+            "text": "pauh34w12w3kwklu68rwtce883y1ogdogvnkb0afwg5ixreo3g9ykgrlzngg"
+          },
+          {
+            "n": 10,
+            "at": 1792170160000,
+            "kind": "edit",
+            "text": "d9l340giyku8toz1tsg0jr407q7ls0pd8rwgo803r47i3v9cnlpgzk4c6pds"
+          },
+          {
+            "n": 11,
+            "at": 1792170161000,
+            "kind": "edit",
+            "text": "180glc4imwjkz7ya9sipefb4lez3eoezgav4z2d62oevasjkiklfk09l7cw0"
+          },
+          {
+            "n": 12,
+            "at": 1792170162000,
+            "kind": "edit",
+            "text": "oozv28s0v94wd8imtc6uaoe8b3y5og8630g0yjfneobq63nk6b39j47v48w1"
+          },
+          {
+            "n": 13,
+            "at": 1792170163000,
+            "kind": "edit",
+            "text": "cnf8jkg0jksgmrkfsw29651ccstfls1kjf28u21ykg701rlsse4p4wakeakg"
+          },
+          {
+            "n": 14,
+            "at": 1792170164000,
+            "kind": "edit",
+            "text": "lum0w407whkocqhpc3199mofhnz288s1ips2c7if4wwvx34o0fw1sga3mrky"
+          },
+          {
+            "n": 15,
+            "at": 1792170165000,
+            "kind": "edit",
+            "text": "o2u0hsrig9346b40sgslh3cwc6herk7nn5kw39411crcnreouaiy9sdx1jwg"
+          },
+          {
+            "n": 16,
+            "at": 1792170166000,
+            "kind": "edit",
+            "text": "c19dz4fi4kqofu5ts0o0cjy8hvf9c0laj8jk1bsjcwywdkcgclpl34uydcsg"
+          },
+          {
+            "n": 17,
+            "at": 1792170167000,
+            "kind": "edit",
+            "text": "zi8sg03hswe8pd7mtcff5fy8yuevwgc4xg5c82x0qowr5bgg2n2t4wg0imo0"
+          },
+          {
+            "n": 18,
+            "at": 1792170168000,
+            "kind": "edit",
+            "text": "ngo5xcr0191cyw9fr4eu3h8gl95t6o83g1s0rvl6pslg2bk050vbb4mb4ke8"
+          },
+          {
+            "n": 19,
+            "at": 1792170169000,
+            "kind": "edit",
+            "text": "bf3jeoezpkow8wr7r4a8yxvkmy13401hwge8ne7hvkgpxzi8r3wqv4156adc"
+          },
+          {
+            "n": 20,
+            "at": 1792170170000,
+            "kind": "edit",
+            "text": "ywe6f4z05af4614feoxv9dmoik82kgsgspa8y1uygweff3lsoygwlck1h3wg"
+          },
+          {
+            "n": 21,
+            "at": 1792170171000,
+            "kind": "edit",
+            "text": "mutjwgmztm2ofk68e8ta4u80o95x4w6l4r9cw4jgw0dyzrb4xttnuorqj4e8"
+          },
+          {
+            "n": 22,
+            "at": 1792170172000,
+            "kind": "edit",
+            "text": "at8xdsazhxq8p381dsop0av4py1728zi56v4rn5s00d8xzwg546ps094n1og"
+          },
+          {
+            "n": 23,
+            "at": 1792170173000,
+            "kind": "edit",
+            "text": "ya8buoyhqadcym9udck3vri8rmwgzkswllhcn5s35s8itnuor785dsjh6800"
+          },
+          {
+            "n": 24,
+            "at": 1792170174000,
+            "kind": "edit",
+            "text": "m8npc0mhem0w8mrmdcfir874pbp69s22mbr4g4c75sr1f7r4m12whs3upurk"
+          },
+          {
+            "n": 25,
+            "at": 1792170175000,
+            "kind": "edit",
+            "text": "a732tcah2xogi5tfcwaxmosgv0n0u8fpiepse70phcyl50qoc6ygwgnw9q04"
+          },
+          {
+            "n": 26,
+            "at": 1792170176000,
+            "kind": "edit",
+            "text": "xo2ha8xzbabkrov8cg6ci5fkwpiatc53w8owozrdc0navwu8tfl69slfotfk"
+          }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "budget": 1500,
+      "expected": {
+        "appended": 6,
+        "duplicate": false,
+        "pruned": true,
+        "compressed": true,
+        "value": {
+          "length": 1455,
+          "value": "th-gzip-v1:H4sIAAAAAAAAAz3UMfKnJhQH8P5/Cme22S2yC/JA2HbbVLkBIqAi4g9ExCvkFJkUKVOmz94kJ8nsf1Y7ZZwP8L6+95u2U9pjaAbdyDxMe4iTbD6aEL3cQ9N+env78KFJOqVfpJQSY4ybf/9pMPuC0ZcWtazB8BW1X8n7ck75+x9xCg3FgiGgqPn4a1YyNd/kIZdRx+nTj8/G4MMSrPz+1/c/w4+FA3/G4jN6lwljJ6Pvz/rQ6x5S07L3txhDatDbs6Eepl02jSFRi7Q41BUbh97yshPhRcpkPoTKVSzBGpUnkRJOhCZWUubo8OvRw421N0ZaFiOIOcxLKkWGRYHYtLM7VxUV1R6HUDNkhko4COmcgOvEykB+OXtj5MZeM2McnbiUDmQ5MLfziWaHzlEaQGNkuhSmCSxqWmYDqHeCbArcsVZ+Y3BjelzmTS146XJwpmSOTF9QBxejG1Y99fsMuGwmwnAY0vJzlbNQ0znqGm6M3lhr0cmCwGJ2aKuldfaFjn1UVdYY4UhHeIXthJjDwJMUSfn4AruHXMMTALux7UT96so8FqrIZU3nGPXnDHXeg7KUT7l3cGaxp0L1FWEfrh5QSAon/fbf73837Ek6+GmfhpB+7gFPKdVq+Owsml2yPjqTSisYxUql3SwJu9m0PLe4OtshHJeUNGxQpNPyyQWeUi7ZowKoK6ML6jVuimAhfDDjerWcJzxtqVXdZKCU4yQQkCk4WUl8dPXGnlKGNqMxxckKAqwHlGxaRqKKYqOOrltX6goRgLGKao06ZDlVkYYTz+U52VNKhcVwgZnAvYLJdE8oIDVXPh5GKLTImc8O92lWpZbBKauWbSGQ66DSg3U3dk08WUTGVDTfhs7vyhhqKq9ZH8UqOC1VvD3RK5RIe2vbtd2hWDT5J2TgN7baQE8VERZY1SJMBJ3JyO0i6M4CJxYnFI+FbWmxbe8QRUffg+/B6ftfBnFjvSGzDvraXCi8xC6C5PU8nK+YAMJjsZqvuhsPZ7fzmngk5XUApkwO6idG0Y3VopmBC1FpgGEwOpyHGHyYHG+dTTZtklecqy3aGLKkUG1ZlMMjeQKgzzDxeZ+L9dfu22Ac45rvEjJHQdATClsgClVgtgUN9Yo9nPu+5hBfMzzXpM8wkTs/hySv8XzxjXA8pLAhecBWcdfya6LsgLjShNDAz6tYCmxLSMCKw3OypwOq5H0OdXzJQVUv8qAcOeLEoy/2cqksy6hW+mPA8en9TB2nQ5pHxtGdJn06wPN1U8iP2qPCffSDMlPkHWz9xkRqW99HsKA6miI2XQSP2zImkrcc3Y09HSA70u5Kju0Z7ER3o4o8fUj2QCvK3GyT3pLu0DaqulD0CopVW+xaxAvdA5g+HXCGdpT8vHrZuxgOrixTEzWubJPcFSWFhxKuOCi0yqNkvpuFibSYsBv3P0W8JO7NBgAA",
+          "decodedLines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 26 · erros 0",
+            "14:02:31 edita  f3re9slk07wgrdbg8wt39m9su3jv9cuy9logfcui9ss1s35s6wsu80vmnvb4",
+            "14:02:32 edita  326rr49jojlswwaolc49pekgt8cy0wc2vv9cj4u60wov337k94zx1cf4uqkg",
+            "14:02:33 edita  qj6680x1ww74awv18gjx0jk0xhaf40hr6eww6e34lciljf40bk93pc4kvny8",
+            "14:02:34 edita  ehljpcl1l7uokfwu80fbw074z65p1cb5mtj41wpfr4dvf328xnaj9cixheyo",
+            "14:02:35 edita  2g0x6o919jk0pyw2kgq0vthcyayrr4vsvoqopx4ruod8sa9scmrq4gtouyo0",
+            "14:02:36 edita  px0bnkwjhw5c3zgf7k65mxj4yjtocg58iubk4xu9tsw5ezr4tdzb40osc1se",
+            "⋯ 6 eventos omitidos",
+            "14:02:43 edita  cnf8jkg0jksgmrkfsw29651ccstfls1kjf28u21ykg701rlsse4p4wakeakg",
+            "14:02:44 edita  lum0w407whkocqhpc3199mofhnz288s1ips2c7if4wwvx34o0fw1sga3mrky",
+            "14:02:45 edita  o2u0hsrig9346b40sgslh3cwc6herk7nn5kw39411crcnreouaiy9sdx1jwg",
+            "14:02:46 edita  c19dz4fi4kqofu5ts0o0cjy8hvf9c0laj8jk1bsjcwywdkcgclpl34uydcsg",
+            "14:02:47 edita  zi8sg03hswe8pd7mtcff5fy8yuevwgc4xg5c82x0qowr5bgg2n2t4wg0imo0",
+            "14:02:48 edita  ngo5xcr0191cyw9fr4eu3h8gl95t6o83g1s0rvl6pslg2bk050vbb4mb4ke8",
+            "14:02:49 edita  bf3jeoezpkow8wr7r4a8yxvkmy13401hwge8ne7hvkgpxzi8r3wqv4156adc",
+            "14:02:50 edita  ywe6f4z05af4614feoxv9dmoik82kgsgspa8y1uygweff3lsoygwlck1h3wg",
+            "14:02:51 edita  mutjwgmztm2ofk68e8ta4u80o95x4w6l4r9cw4jgw0dyzrb4xttnuorqj4e8",
+            "14:02:52 edita  at8xdsazhxq8p381dsop0av4py1728zi56v4rn5s00d8xzwg546ps094n1og",
+            "14:02:53 edita  ya8buoyhqadcym9udck3vri8rmwgzkswllhcn5s35s8itnuor785dsjh6800",
+            "14:02:54 edita  m8npc0mhem0w8mrmdcfir874pbp69s22mbr4g4c75sr1f7r4m12whs3upurk",
+            "14:02:55 edita  a732tcah2xogi5tfcwaxmosgv0n0u8fpiepse70phcyl50qoc6ygwgnw9q04",
+            "14:02:56 edita  xo2ha8xzbabkrov8cg6ci5fkwpiatc53w8owozrdc0navwu8tfl69slfotfk"
+          ]
+        }
+      }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1792170151000,
+            "kind": "edit",
+            "text": "f3re9slk07wgrdbg8wt39m9su3jv9cuy9logfcui9ss1s35s6wsu80vmnvb4"
+          },
+          {
+            "n": 2,
+            "at": 1792170152000,
+            "kind": "edit",
+            "text": "326rr49jojlswwaolc49pekgt8cy0wc2vv9cj4u60wov337k94zx1cf4uqkg"
+          },
+          {
+            "n": 3,
+            "at": 1792170153000,
+            "kind": "edit",
+            "text": "qj6680x1ww74awv18gjx0jk0xhaf40hr6eww6e34lciljf40bk93pc4kvny8"
+          },
+          {
+            "n": 4,
+            "at": 1792170154000,
+            "kind": "edit",
+            "text": "ehljpcl1l7uokfwu80fbw074z65p1cb5mtj41wpfr4dvf328xnaj9cixheyo"
+          },
+          {
+            "n": 5,
+            "at": 1792170155000,
+            "kind": "edit",
+            "text": "2g0x6o919jk0pyw2kgq0vthcyayrr4vsvoqopx4ruod8sa9scmrq4gtouyo0"
+          },
+          {
+            "n": 6,
+            "at": 1792170156000,
+            "kind": "edit",
+            "text": "px0bnkwjhw5c3zgf7k65mxj4yjtocg58iubk4xu9tsw5ezr4tdzb40osc1se"
+          },
+          {
+            "n": 7,
+            "at": 1792170157000,
+            "kind": "edit",
+            "text": "dvfp4wkj67swdii8741kie4g4q7hvkmvhhtsv93ls0boyakgt34gzkmiagw0"
+          },
+          {
+            "n": 8,
+            "at": 1792170158000,
+            "kind": "edit",
+            "text": "1tv2m88iuji8j1hgn449d2bkieyzi8chp0qoakz7k0jsb5kwh0fjlswnlts0"
+          },
+          {
+            "n": 9,
+            "at": 1792170159000,
+            "kind": "edit",
+            "text": "pauh34w12w3kwklu68rwtce883y1ogdogvnkb0afwg5ixreo3g9ykgrlzngg"
+          },
+          {
+            "n": 10,
+            "at": 1792170160000,
+            "kind": "edit",
+            "text": "d9l340giyku8toz1tsg0jr407q7ls0pd8rwgo803r47i3v9cnlpgzk4c6pds"
+          },
+          {
+            "n": 11,
+            "at": 1792170161000,
+            "kind": "edit",
+            "text": "180glc4imwjkz7ya9sipefb4lez3eoezgav4z2d62oevasjkiklfk09l7cw0"
+          },
+          {
+            "n": 12,
+            "at": 1792170162000,
+            "kind": "edit",
+            "text": "oozv28s0v94wd8imtc6uaoe8b3y5og8630g0yjfneobq63nk6b39j47v48w1"
+          },
+          {
+            "n": 13,
+            "at": 1792170163000,
+            "kind": "edit",
+            "text": "cnf8jkg0jksgmrkfsw29651ccstfls1kjf28u21ykg701rlsse4p4wakeakg"
+          },
+          {
+            "n": 14,
+            "at": 1792170164000,
+            "kind": "edit",
+            "text": "lum0w407whkocqhpc3199mofhnz288s1ips2c7if4wwvx34o0fw1sga3mrky"
+          },
+          {
+            "n": 15,
+            "at": 1792170165000,
+            "kind": "edit",
+            "text": "o2u0hsrig9346b40sgslh3cwc6herk7nn5kw39411crcnreouaiy9sdx1jwg"
+          },
+          {
+            "n": 16,
+            "at": 1792170166000,
+            "kind": "edit",
+            "text": "c19dz4fi4kqofu5ts0o0cjy8hvf9c0laj8jk1bsjcwywdkcgclpl34uydcsg"
+          },
+          {
+            "n": 17,
+            "at": 1792170167000,
+            "kind": "edit",
+            "text": "zi8sg03hswe8pd7mtcff5fy8yuevwgc4xg5c82x0qowr5bgg2n2t4wg0imo0"
+          },
+          {
+            "n": 18,
+            "at": 1792170168000,
+            "kind": "edit",
+            "text": "ngo5xcr0191cyw9fr4eu3h8gl95t6o83g1s0rvl6pslg2bk050vbb4mb4ke8"
+          },
+          {
+            "n": 19,
+            "at": 1792170169000,
+            "kind": "edit",
+            "text": "bf3jeoezpkow8wr7r4a8yxvkmy13401hwge8ne7hvkgpxzi8r3wqv4156adc"
+          },
+          {
+            "n": 20,
+            "at": 1792170170000,
+            "kind": "edit",
+            "text": "ywe6f4z05af4614feoxv9dmoik82kgsgspa8y1uygweff3lsoygwlck1h3wg"
+          },
+          {
+            "n": 21,
+            "at": 1792170171000,
+            "kind": "edit",
+            "text": "mutjwgmztm2ofk68e8ta4u80o95x4w6l4r9cw4jgw0dyzrb4xttnuorqj4e8"
+          },
+          {
+            "n": 22,
+            "at": 1792170172000,
+            "kind": "edit",
+            "text": "at8xdsazhxq8p381dsop0av4py1728zi56v4rn5s00d8xzwg546ps094n1og"
+          },
+          {
+            "n": 23,
+            "at": 1792170173000,
+            "kind": "edit",
+            "text": "ya8buoyhqadcym9udck3vri8rmwgzkswllhcn5s35s8itnuor785dsjh6800"
+          },
+          {
+            "n": 24,
+            "at": 1792170174000,
+            "kind": "edit",
+            "text": "m8npc0mhem0w8mrmdcfir874pbp69s22mbr4g4c75sr1f7r4m12whs3upurk"
+          },
+          {
+            "n": 25,
+            "at": 1792170175000,
+            "kind": "edit",
+            "text": "a732tcah2xogi5tfcwaxmosgv0n0u8fpiepse70phcyl50qoc6ygwgnw9q04"
+          },
+          {
+            "n": 26,
+            "at": 1792170176000,
+            "kind": "edit",
+            "text": "xo2ha8xzbabkrov8cg6ci5fkwpiatc53w8owozrdc0navwu8tfl69slfotfk"
+          }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "budget": 1500,
+      "expected": {
+        "appended": 0,
+        "duplicate": true,
+        "pruned": false,
+        "compressed": true,
+        "value": {
+          "length": 1455,
+          "value": "th-gzip-v1:H4sIAAAAAAAAAz3UMfKnJhQH8P5/Cme22S2yC/JA2HbbVLkBIqAi4g9ExCvkFJkUKVOmz94kJ8nsf1Y7ZZwP8L6+95u2U9pjaAbdyDxMe4iTbD6aEL3cQ9N+env78KFJOqVfpJQSY4ybf/9pMPuC0ZcWtazB8BW1X8n7ck75+x9xCg3FgiGgqPn4a1YyNd/kIZdRx+nTj8/G4MMSrPz+1/c/w4+FA3/G4jN6lwljJ6Pvz/rQ6x5S07L3txhDatDbs6Eepl02jSFRi7Q41BUbh97yshPhRcpkPoTKVSzBGpUnkRJOhCZWUubo8OvRw421N0ZaFiOIOcxLKkWGRYHYtLM7VxUV1R6HUDNkhko4COmcgOvEykB+OXtj5MZeM2McnbiUDmQ5MLfziWaHzlEaQGNkuhSmCSxqWmYDqHeCbArcsVZ+Y3BjelzmTS146XJwpmSOTF9QBxejG1Y99fsMuGwmwnAY0vJzlbNQ0znqGm6M3lhr0cmCwGJ2aKuldfaFjn1UVdYY4UhHeIXthJjDwJMUSfn4AruHXMMTALux7UT96so8FqrIZU3nGPXnDHXeg7KUT7l3cGaxp0L1FWEfrh5QSAon/fbf73837Ek6+GmfhpB+7gFPKdVq+Owsml2yPjqTSisYxUql3SwJu9m0PLe4OtshHJeUNGxQpNPyyQWeUi7ZowKoK6ML6jVuimAhfDDjerWcJzxtqVXdZKCU4yQQkCk4WUl8dPXGnlKGNqMxxckKAqwHlGxaRqKKYqOOrltX6goRgLGKao06ZDlVkYYTz+U52VNKhcVwgZnAvYLJdE8oIDVXPh5GKLTImc8O92lWpZbBKauWbSGQ66DSg3U3dk08WUTGVDTfhs7vyhhqKq9ZH8UqOC1VvD3RK5RIe2vbtd2hWDT5J2TgN7baQE8VERZY1SJMBJ3JyO0i6M4CJxYnFI+FbWmxbe8QRUffg+/B6ftfBnFjvSGzDvraXCi8xC6C5PU8nK+YAMJjsZqvuhsPZ7fzmngk5XUApkwO6idG0Y3VopmBC1FpgGEwOpyHGHyYHG+dTTZtklecqy3aGLKkUG1ZlMMjeQKgzzDxeZ+L9dfu22Ac45rvEjJHQdATClsgClVgtgUN9Yo9nPu+5hBfMzzXpM8wkTs/hySv8XzxjXA8pLAhecBWcdfya6LsgLjShNDAz6tYCmxLSMCKw3OypwOq5H0OdXzJQVUv8qAcOeLEoy/2cqksy6hW+mPA8en9TB2nQ5pHxtGdJn06wPN1U8iP2qPCffSDMlPkHWz9xkRqW99HsKA6miI2XQSP2zImkrcc3Y09HSA70u5Kju0Z7ER3o4o8fUj2QCvK3GyT3pLu0DaqulD0CopVW+xaxAvdA5g+HXCGdpT8vHrZuxgOrixTEzWubJPcFSWFhxKuOCi0yqNkvpuFibSYsBv3P0W8JO7NBgAA",
+          "decodedLines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 26 · erros 0",
+            "14:02:31 edita  f3re9slk07wgrdbg8wt39m9su3jv9cuy9logfcui9ss1s35s6wsu80vmnvb4",
+            "14:02:32 edita  326rr49jojlswwaolc49pekgt8cy0wc2vv9cj4u60wov337k94zx1cf4uqkg",
+            "14:02:33 edita  qj6680x1ww74awv18gjx0jk0xhaf40hr6eww6e34lciljf40bk93pc4kvny8",
+            "14:02:34 edita  ehljpcl1l7uokfwu80fbw074z65p1cb5mtj41wpfr4dvf328xnaj9cixheyo",
+            "14:02:35 edita  2g0x6o919jk0pyw2kgq0vthcyayrr4vsvoqopx4ruod8sa9scmrq4gtouyo0",
+            "14:02:36 edita  px0bnkwjhw5c3zgf7k65mxj4yjtocg58iubk4xu9tsw5ezr4tdzb40osc1se",
+            "⋯ 6 eventos omitidos",
+            "14:02:43 edita  cnf8jkg0jksgmrkfsw29651ccstfls1kjf28u21ykg701rlsse4p4wakeakg",
+            "14:02:44 edita  lum0w407whkocqhpc3199mofhnz288s1ips2c7if4wwvx34o0fw1sga3mrky",
+            "14:02:45 edita  o2u0hsrig9346b40sgslh3cwc6herk7nn5kw39411crcnreouaiy9sdx1jwg",
+            "14:02:46 edita  c19dz4fi4kqofu5ts0o0cjy8hvf9c0laj8jk1bsjcwywdkcgclpl34uydcsg",
+            "14:02:47 edita  zi8sg03hswe8pd7mtcff5fy8yuevwgc4xg5c82x0qowr5bgg2n2t4wg0imo0",
+            "14:02:48 edita  ngo5xcr0191cyw9fr4eu3h8gl95t6o83g1s0rvl6pslg2bk050vbb4mb4ke8",
+            "14:02:49 edita  bf3jeoezpkow8wr7r4a8yxvkmy13401hwge8ne7hvkgpxzi8r3wqv4156adc",
+            "14:02:50 edita  ywe6f4z05af4614feoxv9dmoik82kgsgspa8y1uygweff3lsoygwlck1h3wg",
+            "14:02:51 edita  mutjwgmztm2ofk68e8ta4u80o95x4w6l4r9cw4jgw0dyzrb4xttnuorqj4e8",
+            "14:02:52 edita  at8xdsazhxq8p381dsop0av4py1728zi56v4rn5s00d8xzwg546ps094n1og",
+            "14:02:53 edita  ya8buoyhqadcym9udck3vri8rmwgzkswllhcn5s35s8itnuor785dsjh6800",
+            "14:02:54 edita  m8npc0mhem0w8mrmdcfir874pbp69s22mbr4g4c75sr1f7r4m12whs3upurk",
+            "14:02:55 edita  a732tcah2xogi5tfcwaxmosgv0n0u8fpiepse70phcyl50qoc6ygwgnw9q04",
+            "14:02:56 edita  xo2ha8xzbabkrov8cg6ci5fkwpiatc53w8owozrdc0navwu8tfl69slfotfk"
+          ]
+        }
+      }
+    },
+    {
+      "op": "read",
+      "filter": {},
+      "expected": {
+        "length": 1729,
+        "lines": [
+          "Registro de auditoria (formato 2)",
+          "",
+          "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 26 · erros 0",
+          "14:02:31 edita  f3re9slk07wgrdbg8wt39m9su3jv9cuy9logfcui9ss1s35s6wsu80vmnvb4",
+          "14:02:32 edita  326rr49jojlswwaolc49pekgt8cy0wc2vv9cj4u60wov337k94zx1cf4uqkg",
+          "14:02:33 edita  qj6680x1ww74awv18gjx0jk0xhaf40hr6eww6e34lciljf40bk93pc4kvny8",
+          "14:02:34 edita  ehljpcl1l7uokfwu80fbw074z65p1cb5mtj41wpfr4dvf328xnaj9cixheyo",
+          "14:02:35 edita  2g0x6o919jk0pyw2kgq0vthcyayrr4vsvoqopx4ruod8sa9scmrq4gtouyo0",
+          "14:02:36 edita  px0bnkwjhw5c3zgf7k65mxj4yjtocg58iubk4xu9tsw5ezr4tdzb40osc1se",
+          "⋯ 6 eventos omitidos",
+          "14:02:43 edita  cnf8jkg0jksgmrkfsw29651ccstfls1kjf28u21ykg701rlsse4p4wakeakg",
+          "14:02:44 edita  lum0w407whkocqhpc3199mofhnz288s1ips2c7if4wwvx34o0fw1sga3mrky",
+          "14:02:45 edita  o2u0hsrig9346b40sgslh3cwc6herk7nn5kw39411crcnreouaiy9sdx1jwg",
+          "14:02:46 edita  c19dz4fi4kqofu5ts0o0cjy8hvf9c0laj8jk1bsjcwywdkcgclpl34uydcsg",
+          "14:02:47 edita  zi8sg03hswe8pd7mtcff5fy8yuevwgc4xg5c82x0qowr5bgg2n2t4wg0imo0",
+          "14:02:48 edita  ngo5xcr0191cyw9fr4eu3h8gl95t6o83g1s0rvl6pslg2bk050vbb4mb4ke8",
+          "14:02:49 edita  bf3jeoezpkow8wr7r4a8yxvkmy13401hwge8ne7hvkgpxzi8r3wqv4156adc",
+          "14:02:50 edita  ywe6f4z05af4614feoxv9dmoik82kgsgspa8y1uygweff3lsoygwlck1h3wg",
+          "14:02:51 edita  mutjwgmztm2ofk68e8ta4u80o95x4w6l4r9cw4jgw0dyzrb4xttnuorqj4e8",
+          "14:02:52 edita  at8xdsazhxq8p381dsop0av4py1728zi56v4rn5s00d8xzwg546ps094n1og",
+          "14:02:53 edita  ya8buoyhqadcym9udck3vri8rmwgzkswllhcn5s35s8itnuor785dsjh6800",
+          "14:02:54 edita  m8npc0mhem0w8mrmdcfir874pbp69s22mbr4g4c75sr1f7r4m12whs3upurk",
+          "14:02:55 edita  a732tcah2xogi5tfcwaxmosgv0n0u8fpiepse70phcyl50qoc6ygwgnw9q04",
+          "14:02:56 edita  xo2ha8xzbabkrov8cg6ci5fkwpiatc53w8owozrdc0navwu8tfl69slfotfk"
+        ]
+      }
+    },
+    {
+      "op": "read",
+      "filter": { "last": 1 },
+      "expected": {
+        "length": 1729,
+        "lines": [
+          "Registro de auditoria (formato 2)",
+          "",
+          "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 26 · erros 0",
+          "14:02:31 edita  f3re9slk07wgrdbg8wt39m9su3jv9cuy9logfcui9ss1s35s6wsu80vmnvb4",
+          "14:02:32 edita  326rr49jojlswwaolc49pekgt8cy0wc2vv9cj4u60wov337k94zx1cf4uqkg",
+          "14:02:33 edita  qj6680x1ww74awv18gjx0jk0xhaf40hr6eww6e34lciljf40bk93pc4kvny8",
+          "14:02:34 edita  ehljpcl1l7uokfwu80fbw074z65p1cb5mtj41wpfr4dvf328xnaj9cixheyo",
+          "14:02:35 edita  2g0x6o919jk0pyw2kgq0vthcyayrr4vsvoqopx4ruod8sa9scmrq4gtouyo0",
+          "14:02:36 edita  px0bnkwjhw5c3zgf7k65mxj4yjtocg58iubk4xu9tsw5ezr4tdzb40osc1se",
+          "⋯ 6 eventos omitidos",
+          "14:02:43 edita  cnf8jkg0jksgmrkfsw29651ccstfls1kjf28u21ykg701rlsse4p4wakeakg",
+          "14:02:44 edita  lum0w407whkocqhpc3199mofhnz288s1ips2c7if4wwvx34o0fw1sga3mrky",
+          "14:02:45 edita  o2u0hsrig9346b40sgslh3cwc6herk7nn5kw39411crcnreouaiy9sdx1jwg",
+          "14:02:46 edita  c19dz4fi4kqofu5ts0o0cjy8hvf9c0laj8jk1bsjcwywdkcgclpl34uydcsg",
+          "14:02:47 edita  zi8sg03hswe8pd7mtcff5fy8yuevwgc4xg5c82x0qowr5bgg2n2t4wg0imo0",
+          "14:02:48 edita  ngo5xcr0191cyw9fr4eu3h8gl95t6o83g1s0rvl6pslg2bk050vbb4mb4ke8",
+          "14:02:49 edita  bf3jeoezpkow8wr7r4a8yxvkmy13401hwge8ne7hvkgpxzi8r3wqv4156adc",
+          "14:02:50 edita  ywe6f4z05af4614feoxv9dmoik82kgsgspa8y1uygweff3lsoygwlck1h3wg",
+          "14:02:51 edita  mutjwgmztm2ofk68e8ta4u80o95x4w6l4r9cw4jgw0dyzrb4xttnuorqj4e8",
+          "14:02:52 edita  at8xdsazhxq8p381dsop0av4py1728zi56v4rn5s00d8xzwg546ps094n1og",
+          "14:02:53 edita  ya8buoyhqadcym9udck3vri8rmwgzkswllhcn5s35s8itnuor785dsjh6800",
+          "14:02:54 edita  m8npc0mhem0w8mrmdcfir874pbp69s22mbr4g4c75sr1f7r4m12whs3upurk",
+          "14:02:55 edita  a732tcah2xogi5tfcwaxmosgv0n0u8fpiepse70phcyl50qoc6ygwgnw9q04",
+          "14:02:56 edita  xo2ha8xzbabkrov8cg6ci5fkwpiatc53w8owozrdc0navwu8tfl69slfotfk"
+        ]
+      }
+    }
+  ]
+}
