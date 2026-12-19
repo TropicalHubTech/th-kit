@@ -83,6 +83,11 @@ export interface UploadsOptions {
   keepDoneMs?: number;
   /** A connection that sends nothing for this long is taken as lost. Default 30 seconds. */
   idleMs?: number;
+  /**
+   * How long an upload stays held by an instance that died: until then nobody else can continue it. It is renewed while bytes
+   * arrive. Default 15 seconds.
+   */
+  leaseMs?: number;
   now?: () => Date;
   /** What failed and the sender was only told `unavailable`. */
   onError?: (error: unknown, context: { kind: string; step: string }) => void;
@@ -102,8 +107,6 @@ export interface NewUpload {
 
 export type ByteSource = ReadableStream<Uint8Array> | AsyncIterable<Uint8Array> | Uint8Array;
 
-const LEASE_MS = 60_000;
-const RENEW_MS = 15_000;
 /** A part with a checksum is held whole, to be refused before anything is written. */
 export const MAX_CHECKED_BYTES = 32 * 1024 * 1024;
 const MAX_NAME = 255;
@@ -123,6 +126,7 @@ export function createUploads(options: UploadsOptions) {
   const expiresInMs = options.expiresInMs ?? 86_400_000;
   const keepDoneMs = options.keepDoneMs ?? 86_400_000;
   const idleMs = options.idleMs ?? 30_000;
+  const leaseMs = options.leaseMs ?? 15_000;
   const maxCount = options.limits?.unfinishedPerOwner ?? 200;
   const maxBytes = options.limits?.unfinishedBytesPerOwner ?? 20 * 1024 ** 3;
   const definitions = new Map<string, UploadDefinition>();
@@ -207,7 +211,7 @@ export function createUploads(options: UploadsOptions) {
     writing.set(id, { stop, ended });
     const token = crypto.randomUUID();
     try {
-      const held = await store.claim(id, token, now(), later(LEASE_MS));
+      const held = await store.claim(id, token, now(), later(leaseMs));
       if (!held) {
         const current = await store.find(id);
         throw new UploadError(current ? "busy" : "not_found");
@@ -233,20 +237,25 @@ export function createUploads(options: UploadsOptions) {
         return;
       }
       const iterator = source[Symbol.asyncIterator]();
-      const stopped = new Promise<"stopped">((resolve) => {
-        if (signal.aborted) resolve("stopped");
-        signal.addEventListener("abort", () => resolve("stopped"), { once: true });
-      });
+      type Step = IteratorResult<Uint8Array> | "lost" | "idle" | "stopped";
+      // Not a race against one promise that lives as long as the upload: that one would keep every piece in memory.
+      let interrupt: (step: Step) => void = () => {};
+      const onStop = () => interrupt("stopped");
+      signal.addEventListener("abort", onStop);
       let left = room;
       try {
         for (;;) {
-          let timer: ReturnType<typeof setTimeout> | undefined;
-          const idle = new Promise<"idle">((resolve) => {
-            timer = setTimeout(() => resolve("idle"), idleMs);
-          });
+          const { promise, resolve } = Promise.withResolvers<Step>();
+          interrupt = resolve;
+          const timer = setTimeout(() => resolve("idle"), idleMs);
+          if (signal.aborted) resolve("stopped");
           // What breaks on the way is not a failure of ours: what arrived before it counts.
-          const next = iterator.next().catch(() => "lost" as const);
-          const step = await Promise.race([next, idle, stopped]);
+          else
+            iterator.next().then(
+              (step) => resolve(step),
+              () => resolve("lost"),
+            );
+          const step = await promise;
           clearTimeout(timer);
           if (typeof step === "string") {
             state.isBroken = true;
@@ -262,6 +271,7 @@ export function createUploads(options: UploadsOptions) {
           if (chunk.byteLength > 0) yield chunk;
         }
       } finally {
+        signal.removeEventListener("abort", onStop);
         // Not awaited: a connection that is gone may never answer.
         if (state.isBroken || state.isTooLong) void iterator.return?.()?.catch(() => undefined);
       }
@@ -438,7 +448,7 @@ export function createUploads(options: UploadsOptions) {
         const lost = new AbortController();
         const signal = AbortSignal.any([stopped, lost.signal]);
         const renewal = setInterval(() => {
-          void store.advance(id, token, saved, later(LEASE_MS)).then(
+          void store.advance(id, token, saved, later(leaseMs)).then(
             (isStill) => {
               if (isStill) return;
               isHeld = false;
@@ -446,7 +456,7 @@ export function createUploads(options: UploadsOptions) {
             },
             (error: unknown) => options.onError?.(error, { kind: held.kind, step: "renew" }),
           );
-        }, RENEW_MS);
+        }, leaseMs / 3);
         try {
           const body = extra.checksum
             ? await checked(source, room, extra.checksum, signal)
@@ -457,7 +467,7 @@ export function createUploads(options: UploadsOptions) {
           });
           clearInterval(renewal);
           if (state.isTooLong) throw new UploadError("invalid_request");
-          if (!isHeld || !(await store.advance(id, token, end, later(LEASE_MS))))
+          if (!isHeld || !(await store.advance(id, token, end, later(leaseMs))))
             throw new UploadError("busy");
           const record = { ...held, offset: end };
           return viewOf(end === held.size ? await settle(record, token, offset === end) : record);
@@ -524,7 +534,7 @@ export function createUploads(options: UploadsOptions) {
         if (parts.reduce((sum, part) => sum + part.size, 0) !== held.size)
           throw new UploadError("offset_mismatch");
         const isSecondAttempt = held.offset === held.size;
-        if (!(await store.advance(id, token, held.size, later(LEASE_MS))))
+        if (!(await store.advance(id, token, held.size, later(leaseMs))))
           throw new UploadError("busy");
         return settle({ ...held, offset: held.size }, token, isSecondAttempt);
       });
@@ -595,7 +605,7 @@ export function createUploads(options: UploadsOptions) {
         // Somebody may have come back to it at this moment.
         if (
           record.status === "receiving" &&
-          !(await store.claim(record.id, token, now(), later(LEASE_MS)))
+          !(await store.claim(record.id, token, now(), later(leaseMs)))
         )
           continue;
         await drop(record);

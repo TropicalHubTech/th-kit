@@ -282,6 +282,28 @@ describe("a file through the client", () => {
     expect(app.rows.has(gone)).toBe(false);
   });
 
+  test("what the server lost in the middle goes again from the start", async () => {
+    const app = startApp();
+    const bytes = patternedBytes(300 * KIB, 12);
+    let isLost = false;
+    const transport = createTestTransport(async (request) => {
+      if (request.method === "PATCH" && !isLost) {
+        isLost = true;
+        const id = request.url.split("/").at(-1) as string;
+        await app.store.remove(id);
+      }
+      return app.http.fetch(request);
+    });
+    const client = app.client({ transport });
+    const [id = ""] = client.add({
+      kind: "note.file",
+      file: fileOf(bytes),
+      input: { noteId: "1" },
+    });
+    await client.finished(id);
+    expect(await app.contentOf(id)).toEqual(bytes);
+  });
+
   test("sends only so many at a time, and refuses before sending what the rule already refuses", async () => {
     const app = startApp();
     const transport = createTestTransport(app.http.fetch);
@@ -502,6 +524,46 @@ describe("the server decides", () => {
     expect(await codeOf(receive("note.file", PNG, {}))).toBe("invalid_input");
     expect(files.size).toBe(1);
   });
+});
+
+test("a large file goes through without staying in memory", async () => {
+  let alive = 0;
+  let most = 0;
+  const registry = new FinalizationRegistry(() => {
+    alive -= 1;
+  });
+  const pieces = 400;
+  let sent = 0;
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      if (sent === pieces) return controller.close();
+      sent += 1;
+      const piece = new Uint8Array(KIB);
+      registry.register(piece, null);
+      alive += 1;
+      controller.enqueue(piece);
+      if (sent % 50 !== 0) return;
+      await Bun.sleep(0);
+      Bun.gc(true);
+      await Bun.sleep(0);
+      most = Math.max(most, alive);
+    },
+  });
+  const files = createMemoryFileStore();
+  const app = startApp({
+    files: {
+      ...files,
+      append: async (_target, offset, chunks) => {
+        let end = offset;
+        for await (const chunk of chunks) end += chunk.byteLength;
+        return end;
+      },
+      finish: (target) => files.put(target.fileId, new Uint8Array(target.size)),
+    },
+  });
+  const { upload } = await create(app, pieces * KIB);
+  expect((await app.uploads.write({ id: "ann" }, upload.id, 0, body)).status).toBe("done");
+  expect(most).toBeLessThan(pieces / 2);
 });
 
 describe("over a real socket, to a folder", () => {

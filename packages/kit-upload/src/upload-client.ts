@@ -142,12 +142,15 @@ interface Job {
   run: AbortController | null;
   cancelWait: (() => void) | null;
   failures: number;
+  /** How many times the server lost it and it went again from the first byte. */
+  restarts: number;
   /** When and how much, for the speed of the last seconds. */
   samples: { at: number; bytes: number }[];
   settle: PromiseWithResolvers<unknown>;
 }
 
 const SPEED_WINDOW_MS = 5_000;
+const MAX_RESTARTS = 3;
 const ACTIVE = new Set<UploadStatus>(["sending", "finishing"]);
 
 const defaultStorage = (): ResumeStorage | null => {
@@ -396,13 +399,26 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
   }
 
   async function transfer(job: Job, signal: AbortSignal): Promise<UploadView> {
-    const { id, size } = job.view;
+    const { id } = job.view;
     // Asked first only when there may be something: after a failure or a reload.
     const isKnown = job.failures > 0 || job.view.sentBytes > 0 || remembered(job) === id;
-    let view = (isKnown ? await look(job, signal) : null) ?? (await create(job, signal));
+    const view = (isKnown ? await look(job, signal) : null) ?? (await create(job, signal));
     remember(job);
     if (view.status === "done") return view;
-    if (view.parts) return sendParts(job, view, signal);
+    try {
+      return await (view.parts ? sendParts(job, view, signal) : sendChunks(job, view, signal));
+    } catch (error) {
+      // It was there a moment ago, so it was lost or its time was over: from the start, with the same id.
+      const isGone = error instanceof UploadFailure && error.code === "not_found";
+      if (!isGone || job.restarts >= MAX_RESTARTS) throw error;
+      job.restarts += 1;
+      throw new Passing();
+    }
+  }
+
+  async function sendChunks(job: Job, from: UploadView, signal: AbortSignal): Promise<UploadView> {
+    const { id, size } = job.view;
+    let view = from;
     while (view.offset < size) {
       const { offset } = view;
       report(job, offset);
@@ -587,6 +603,7 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
       run: null,
       cancelWait: null,
       failures: 0,
+      restarts: 0,
       samples: [],
       settle: Promise.withResolvers<unknown>(),
     };
