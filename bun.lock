@@ -124,6 +124,16 @@
       "name": "@tropicalhub/kit-tools",
       "version": "0.1.3",
     },
+    "packages/kit-upload": {
+      "name": "@tropicalhub/kit-upload",
+      "version": "0.0.0",
+      "peerDependencies": {
+        "react": ">=18",
+      },
+      "optionalPeers": [
+        "react",
+      ],
+    },
     "packages/kit-workflow": {
       "name": "@tropicalhub/kit-workflow",
       "version": "0.3.0",
@@ -257,6 +267,8 @@
     "@tropicalhub/kit-realtime-client": ["@tropicalhub/kit-realtime-client@workspace:packages/kit-realtime-client"],
 
     "@tropicalhub/kit-tools": ["@tropicalhub/kit-tools@workspace:packages/kit-tools"],
+
+    "@tropicalhub/kit-upload": ["@tropicalhub/kit-upload@workspace:packages/kit-upload"],
 
     "@tropicalhub/kit-workflow": ["@tropicalhub/kit-workflow@workspace:packages/kit-workflow"],
 

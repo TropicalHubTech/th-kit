@@ -9,6 +9,7 @@
     { "path": "packages/kit-queue" },
     { "path": "packages/kit-auth" },
     { "path": "packages/kit-access" },
+    { "path": "packages/kit-upload" },
     { "path": "packages/kit-mail" },
     { "path": "packages/kit-workflow" },
     { "path": "packages/kit-react" },
