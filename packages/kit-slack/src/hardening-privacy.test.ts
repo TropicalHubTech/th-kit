@@ -322,7 +322,7 @@ describe("losing access is an event", () => {
         reason: "member_left",
         channelId: "GPRIV1",
         userId: "UALICE",
-        connectionIds: [alice.id],
+        affected: [{ connectionId: alice.id, ownerId: "owner-alice" }],
       }),
     ]);
     const audience = await world.slack.recheckAudience({ appId: "A1", channelId: "GPRIV1" });
@@ -599,33 +599,6 @@ describe("what the review of the hardening found", () => {
     await world.stop();
   });
 
-  test("a file is downloaded only from the conversation its message was read in", async () => {
-    const { world, alice } = await aliceWorld();
-    await world.slack.connections.setListening(alice.id, "owner-alice", {
-      kinds: ["public_channel", "private_channel"],
-      excludeChannels: ["GPRIV1"],
-    });
-    const session = await world.slack.session(alice.id, "owner-alice");
-    const file = {
-      id: "F1",
-      name: "a",
-      mimeType: null,
-      size: 1,
-      isExternal: false,
-      isUnavailable: false,
-      urlPrivate: "https://files.slack.com/files-pri/T1-F1/a",
-      urlPrivateDownload: null,
-      permalink: null,
-    };
-    await expect(session.download({ ...file, channelId: null })).rejects.toMatchObject({
-      kind: "forbidden",
-    });
-    await expect(session.download({ ...file, channelId: "GPRIV1" })).rejects.toMatchObject({
-      kind: "forbidden",
-    });
-    await world.stop();
-  });
-
   test("the recheck judges direct peers too, and a direct message the person is in counts as seen", async () => {
     const { world, alice } = await aliceWorld();
     await world.slack.connections.setListening(alice.id, "owner-alice", {
@@ -689,17 +662,27 @@ describe("what the review of the hardening found", () => {
     await world.stop();
   });
 
-  test("a callback that throws on a lost connection does not keep the others from being removed", async () => {
+  test("a callback that fails on a lost connection keeps it, and the event comes again until the project took it", async () => {
+    let failing = true;
+    const lost: string[] = [];
     const { world } = await aliceWorld({
       listen: {
-        onConnectionLost: () => {
-          throw new Error("the project's callback fails");
+        onConnectionLost: (connection) => {
+          if (failing) throw new Error("the project's callback fails");
+          lost.push(connection.id);
         },
       },
     });
     await world.connect({ appId: "A1", userId: "UBOB", ownerId: "owner-bob", hears: everything });
     world.fake.uninstall("A1");
     await world.settle();
+    // Nothing was forgotten and nothing was acknowledged: the project has not heard about it.
+    expect(await world.slack.connections.listByOwner("owner-alice")).toHaveLength(1);
+    expect(world.fake.unacked().length).toBeGreaterThan(0);
+    failing = false;
+    world.fake.redeliverUnacked();
+    await world.settle();
+    expect(lost.sort()).toEqual(["A1:T1:UALICE", "A1:T1:UBOB"]);
     expect(await world.slack.connections.listByOwner("owner-alice")).toEqual([]);
     expect(await world.slack.connections.listByOwner("owner-bob")).toEqual([]);
     await world.stop();

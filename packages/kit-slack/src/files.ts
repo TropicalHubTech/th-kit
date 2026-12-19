@@ -3,7 +3,7 @@ import { wireText, type Mrkdwn } from "./text.ts";
 import type { Caller } from "./caller.ts";
 import { SlackDeclarationError, SlackError, isSlackError } from "./errors.ts";
 import { checkId, checkTs } from "./ids.ts";
-import type { SlackFileRef } from "./messages.ts";
+import { normalizeFile, type SlackFileRef } from "./messages.ts";
 import { hintFor, isObject } from "./transport.ts";
 
 /** Hosts a file URL may point to before a token is sent to it. Extend through `createSlack({ fileHosts })`. */
@@ -36,6 +36,41 @@ const tooLarge = (maxBytes: number): SlackError =>
     isTooLarge: true,
     hint: `The file is larger than the ${maxBytes} bytes allowed.`,
   });
+
+/** At most this many of the conversations a file was shared in are judged before the download is refused. */
+export const FILE_SHARES_MAX = 10;
+
+/**
+ * What Slack says about a file to the person who asks (their own token): the file as Slack describes it now, with its addresses,
+ * and the conversations it was shared in that the person can see. Nothing here comes from a caller: a download is judged against
+ * these conversations and uses these addresses.
+ */
+export async function fileInfo(
+  caller: Caller,
+  fileId: string,
+): Promise<{ file: SlackFileRef; conversations: string[] }> {
+  checkId(fileId, "the file");
+  const body = await caller.call("files.info", { file: fileId }, "read");
+  const raw = isObject(body.file) ? body.file : null;
+  const file = normalizeFile(raw);
+  if (!raw || !file || file.id !== fileId)
+    throw new SlackError({
+      kind: "not_found",
+      operation: "files.info",
+      hint: "Slack returned no such file for this person.",
+    });
+  const ids = new Set<string>();
+  for (const key of ["channels", "groups", "ims"] as const) {
+    const list = raw[key];
+    if (Array.isArray(list)) for (const id of list) if (typeof id === "string") ids.add(id);
+  }
+  if (isObject(raw.shares))
+    for (const kind of ["public", "private"] as const) {
+      const shared = raw.shares[kind];
+      if (isObject(shared)) for (const id of Object.keys(shared)) ids.add(id);
+    }
+  return { file, conversations: [...ids].slice(0, FILE_SHARES_MAX) };
+}
 
 /**
  * Downloads a file the person can see. The token goes only to the first host (a redirect is followed by hand, to an allowed https

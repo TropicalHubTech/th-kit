@@ -93,7 +93,8 @@ interface FakeFile {
   name: string;
   bytes: Uint8Array;
   ownerId: string;
-  channelId: string | null;
+  /** The conversations the file was shared in. */
+  channels: Set<string>;
   mimetype: string;
   external: boolean;
 }
@@ -420,6 +421,15 @@ export function createFakeSlack(options: FakeSlackOptions) {
     };
   }
 
+  /** A file is seen by the person who owns it and by whoever can see a conversation it was shared in. */
+  function fileVisibleTo(file: FakeFile, token: FakeToken): boolean {
+    if (file.ownerId === token.userId) return true;
+    return [...file.channels].some((id) => {
+      const conversation = conversations.get(id);
+      return conversation !== undefined && canSee(token, conversation);
+    });
+  }
+
   function fileWire(file: FakeFile) {
     return {
       id: file.id,
@@ -456,6 +466,7 @@ export function createFakeSlack(options: FakeSlackOptions) {
       reactions: [],
     };
     conversation.messages.push(message);
+    for (const id of message.files) files.get(id)?.channels.add(conversation.id);
     emitMessage(conversation, toWire(conversation, message));
     return message;
   }
@@ -780,7 +791,7 @@ export function createFakeSlack(options: FakeSlackOptions) {
           name: params.filename ?? "file",
           bytes: new Uint8Array(),
           ownerId: who.userId,
-          channelId: null,
+          channels: new Set(),
           mimetype: "application/octet-stream",
           external: false,
         });
@@ -815,8 +826,20 @@ export function createFakeSlack(options: FakeSlackOptions) {
       }
       case "files.info": {
         const file = files.get(params.file ?? "");
-        if (!file) return fail("file_not_found");
-        return json(200, { ok: true, file: fileWire(file) });
+        if (!file || !fileVisibleTo(file, who)) return fail("file_not_found");
+        // Only the conversations this token can see are named, as Slack does for `shares`.
+        const shown = [...file.channels]
+          .map((id) => conversations.get(id))
+          .filter((c): c is FakeConversation => c !== undefined && canSee(who, c));
+        return json(200, {
+          ok: true,
+          file: {
+            ...fileWire(file),
+            channels: shown.filter((c) => c.kind === "public_channel").map((c) => c.id),
+            groups: shown.filter((c) => c.kind === "private_channel" || c.kind === "mpim").map((c) => c.id),
+            ims: shown.filter((c) => c.kind === "im").map((c) => c.id),
+          },
+        });
       }
       default:
         return fail("unknown_method");
@@ -926,8 +949,7 @@ export function createFakeSlack(options: FakeSlackOptions) {
           status: 200,
           headers: { "content-type": "text/html" },
         });
-      const conversation = file.channelId ? conversations.get(file.channelId) : null;
-      if (conversation && !canSee(token, conversation)) return new Response("no", { status: 403 });
+      if (!fileVisibleTo(file, token)) return new Response("no", { status: 403 });
       return new Response(new Uint8Array(file.bytes), {
         status: 200,
         headers: { "content-type": file.mimetype, "content-length": String(file.bytes.byteLength) },
@@ -1156,13 +1178,13 @@ export function createFakeSlack(options: FakeSlackOptions) {
       }));
     },
     fileBytes: (id: string) => files.get(id)?.bytes ?? null,
-    addRemoteFile(id: string) {
+    addRemoteFile(id: string, channel?: string) {
       files.set(id, {
         id,
         name: "remote",
         bytes: new Uint8Array(),
         ownerId: "U0",
-        channelId: null,
+        channels: new Set(channel ? [channel] : []),
         mimetype: "text/plain",
         external: true,
       });

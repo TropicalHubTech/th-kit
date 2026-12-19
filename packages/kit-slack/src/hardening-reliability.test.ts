@@ -54,17 +54,20 @@ describe("what was acknowledged is not lost in silence", () => {
     await world.settle();
     expect(world.fake.unacked()).toEqual([]);
     expect(world.delivered.map((item) => item.message?.text)).toEqual(["needs the journal"]);
-    expect(await inner.pending()).toEqual([]);
+    expect(inner.entries()).toEqual([]);
     await world.stop();
   });
 
   test("a failure of the store after the acknowledgement reaches the project, with the identity and no text", async () => {
     const base = createMemoryConnectionStore();
     let broken = false;
+    let reads = 0;
+    // The database answers while the envelope is taken, and is down when the message is decided.
     const store = {
       ...base,
       listByTeam: async (appId: string, teamId: string) => {
-        if (broken) throw new Error("database down");
+        reads += 1;
+        if (broken && reads > 1) throw new Error("database down");
         return base.listByTeam(appId, teamId);
       },
     };
@@ -74,10 +77,17 @@ describe("what was acknowledged is not lost in silence", () => {
       listen: { onUndelivered: (item) => void undelivered.push(item) },
     });
     broken = true;
+    reads = 0;
     world.fake.say({ channel: "CGEN1", user: "UCAROL", text: "SECRET-TEXT" });
     await world.settle();
     expect(undelivered).toHaveLength(1);
-    expect(undelivered[0]).toMatchObject({ appId: "A1", reason: "error" });
+    expect(undelivered[0]).toMatchObject({
+      appId: "A1",
+      reason: "error",
+      change: "created",
+      identity: { channelId: "CGEN1" },
+      connectionIds: ["A1:T1:UALICE"],
+    });
     expect(JSON.stringify(undelivered)).not.toContain("SECRET-TEXT");
     expect(JSON.stringify(world.logs)).not.toContain("SECRET-TEXT");
     await world.stop();
@@ -90,6 +100,7 @@ describe("what was acknowledged is not lost in silence", () => {
       listen: {
         onMessage: () => new Promise<void>(() => undefined),
         handlerTimeoutMs: 20,
+        handlerAbortGraceMs: 20,
         deliveryAttempts: 1,
         onUndelivered: (item) => void undelivered.push(item.reason),
         onDeliveryFailed: (id) => void failed.push(id),
@@ -103,7 +114,7 @@ describe("what was acknowledged is not lost in silence", () => {
     await world.stop();
   });
 
-  test("what a restart finds in the journal is reported as undelivered, once", async () => {
+  test("what a process that is gone left in the journal is reported as undelivered, once", async () => {
     const journal = createMemoryJournal();
     await journal.record({
       id: "left-over",
@@ -112,6 +123,11 @@ describe("what was acknowledged is not lost in silence", () => {
       channelId: "CGEN1",
       ts: "1700000000.000100",
       eventId: "Ev1",
+      change: "edited",
+      kind: "public_channel",
+      connectionIds: ["A1:T1:UALICE"],
+      instance: "a-process-that-died",
+      leaseUntil: 1,
       recordedAt: 1,
     });
     const undelivered: unknown[] = [];
@@ -120,13 +136,19 @@ describe("what was acknowledged is not lost in silence", () => {
       listen: { onUndelivered: (item) => void undelivered.push(item) },
     });
     expect(undelivered).toEqual([
-      { appId: "A1", identity: { channelId: "CGEN1", ts: "1700000000.000100" }, reason: "restart" },
+      {
+        appId: "A1",
+        change: "edited",
+        identity: { channelId: "CGEN1", ts: "1700000000.000100" },
+        connectionIds: ["A1:T1:UALICE"],
+        reason: "recovered",
+      },
     ]);
-    expect(await journal.pending()).toEqual([]);
+    expect(journal.entries()).toEqual([]);
     await world.stop();
   });
 
-  test("stopping waits for the work in hand up to a deadline, says what is left, and leaves it in the journal", async () => {
+  test("stopping waits for the work in hand up to a deadline, says what is left, and gives it back to the journal", async () => {
     const journal = createMemoryJournal();
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => (release = resolve));
@@ -143,7 +165,10 @@ describe("what was acknowledged is not lost in silence", () => {
     expect(waited).toBeGreaterThanOrEqual(35);
     expect(waited).toBeLessThan(2000);
     expect(result.unfinished).toBeGreaterThanOrEqual(2);
-    expect((await journal.pending()).length).toBeGreaterThanOrEqual(2);
+    const left = journal.entries();
+    expect(left.length).toBeGreaterThanOrEqual(2);
+    // Given back: any live process may take them over at once.
+    expect(left.every((entry) => entry.leaseUntil === 0)).toBe(true);
     release();
   });
 
@@ -618,26 +643,6 @@ describe("sending and settling", () => {
     await expect(
       session.send({ channel: "CGEN1", text: "\u{1F600}".repeat(40_000) }),
     ).resolves.toBeDefined();
-    await world.stop();
-  });
-
-  test("a download from a host on another port is refused", async () => {
-    const { world, alice } = await aliceWorld();
-    const session = await world.slack.session(alice.id, "owner-alice");
-    await expect(
-      session.download({
-        id: "F1",
-        name: "a",
-        mimeType: null,
-        size: 1,
-        isExternal: false,
-        isUnavailable: false,
-        urlPrivate: "https://files.slack.com:8443/files-pri/T1-F1/a",
-        urlPrivateDownload: null,
-        permalink: null,
-        channelId: "CGEN1",
-      }),
-    ).rejects.toMatchObject({ kind: "unsupported" });
     await world.stop();
   });
 });

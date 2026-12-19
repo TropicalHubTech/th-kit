@@ -27,3 +27,7 @@ export function checkTs(value: string, what = "a timestamp"): string {
     hint: `${what} is not a Slack timestamp such as 1700000000.000100.`,
   });
 }
+
+/** An owner (or principal) is a non-blank string: an empty one is a value that did not arrive, never a person. */
+export const isOwnerId = (value: unknown): value is string =>
+  typeof value === "string" && value.trim() !== "";

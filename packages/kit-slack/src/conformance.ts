@@ -284,11 +284,11 @@ export function runConnectionStoreConformance(
   describe(`connection store conformance: ${name}`, () => {
     test("put creates only when nothing is stored, and then only from the version that is stored", async () => {
       const store = await makeStore();
-      expect(await store.put(sample("c1", 1), null)).toBe(true);
-      expect(await store.put(sample("c1", 1), null)).toBe(false);
-      expect(await store.put(sample("c1", 2, "paused"), 1)).toBe(true);
+      expect((await store.put(sample("c1", 1), null))?.version).toBe(1);
+      expect(await store.put(sample("c1", 1), null)).toBeNull();
+      expect((await store.put(sample("c1", 2, "paused"), 1))?.version).toBe(2);
       // Writing from a copy that is no longer current changes nothing.
-      expect(await store.put(sample("c1", 2), 1)).toBe(false);
+      expect(await store.put(sample("c1", 2), 1)).toBeNull();
       expect((await store.get("c1"))?.status).toBe("paused");
       expect((await store.get("c1"))?.version).toBe(2);
     });
@@ -304,19 +304,41 @@ export function runConnectionStoreConformance(
       expect(results.filter(Boolean)).toHaveLength(1);
     });
 
+    test("two creations of one id at the same time: exactly one wins", async () => {
+      const store = await makeStore();
+      const results = await Promise.all([
+        store.put(sample("c2b", 1), null),
+        store.put({ ...sample("c2b", 1), ownerId: "owner-bob" }, null),
+      ]);
+      expect(results.filter(Boolean)).toHaveLength(1);
+    });
+
     test("a removed connection does not come back from a write that was in flight", async () => {
       const store = await makeStore();
       await store.put(sample("c3", 1), null);
       await store.remove("c3");
-      expect(await store.put(sample("c3", 2, "paused"), 1)).toBe(false);
+      expect(await store.put(sample("c3", 2, "paused"), 1)).toBeNull();
       expect(await store.get("c3")).toBeNull();
       expect(await store.loadCredentials("c3")).toBeNull();
+    });
+
+    test("a version is never reused: a write from before a removal never matches what was created after it", async () => {
+      const store = await makeStore();
+      await store.put(sample("c3b", 1), null);
+      await store.put(sample("c3b", 2), 1);
+      // A writer read version 2, then the connection was removed and created again by somebody else.
+      await store.remove("c3b");
+      const created = await store.put({ ...sample("c3b", 1), ownerId: "owner-bob" }, null);
+      expect(created?.version).toBeGreaterThan(2);
+      await store.put({ ...sample("c3b", (created?.version ?? 0) + 1), ownerId: "owner-bob" }, created?.version ?? 0);
+      expect(await store.put(sample("c3b", 3, "paused"), 2)).toBeNull();
+      expect((await store.get("c3b"))?.ownerId).toBe("owner-bob");
     });
 
     test("remove takes the credentials with it, and an unknown id is not an error", async () => {
       const store = await makeStore();
       await store.put(sample("c4", 1), null);
-      expect(await store.saveCredentials("c4", { userToken: "t", version: 1 }, null)).toBe(true);
+      expect(await store.saveCredentials("c4", { userToken: "t", version: 1 }, null)).toBeTruthy();
       await store.remove("c4");
       await store.remove("never-there");
       expect(await store.loadCredentials("c4")).toBeNull();
@@ -324,11 +346,21 @@ export function runConnectionStoreConformance(
 
     test("credentials are written from the version that is stored, once", async () => {
       const store = await makeStore();
-      expect(await store.saveCredentials("c5", { userToken: "a", version: 1 }, null)).toBe(true);
-      expect(await store.saveCredentials("c5", { userToken: "b", version: 1 }, null)).toBe(false);
-      expect(await store.saveCredentials("c5", { userToken: "c", version: 2 }, 1)).toBe(true);
-      expect(await store.saveCredentials("c5", { userToken: "d", version: 2 }, 1)).toBe(false);
+      expect(await store.saveCredentials("c5", { userToken: "a", version: 1 }, null)).toBeTruthy();
+      expect(await store.saveCredentials("c5", { userToken: "b", version: 1 }, null)).toBeNull();
+      expect(await store.saveCredentials("c5", { userToken: "c", version: 2 }, 1)).toBeTruthy();
+      expect(await store.saveCredentials("c5", { userToken: "d", version: 2 }, 1)).toBeNull();
       expect((await store.loadCredentials("c5"))?.userToken).toBe("c");
+    });
+
+    test("credentials of a removed connection are not overwritten by a refresh that began before the removal", async () => {
+      const store = await makeStore();
+      await store.saveCredentials("c5b", { userToken: "old", version: 1 }, null);
+      await store.remove("c5b");
+      const created = await store.saveCredentials("c5b", { userToken: "new", version: 1 }, null);
+      expect(created?.version).toBeGreaterThan(1);
+      expect(await store.saveCredentials("c5b", { userToken: "stale", version: 2 }, 1)).toBeNull();
+      expect((await store.loadCredentials("c5b"))?.userToken).toBe("new");
     });
 
     test("the lists name the connections of a workspace and of an owner", async () => {

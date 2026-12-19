@@ -2,8 +2,16 @@
 // nothing lost without the project being told. An envelope is accepted only after the project's journal holds its identity; what
 // happens after that ends in one of three ways: delivered, dropped for a final reason, or reported through `onUndelivered`.
 import { audienceOf, fetchAuthorizations, heardBy, type DropReason } from "./audience.ts";
+import { createExpiringCache } from "./cache.ts";
 import type { Caller } from "./caller.ts";
-import { directPeers, getConversation } from "./conversations.ts";
+import {
+  directPeers,
+  getConversation,
+  membershipOf,
+  namesOf,
+  type Membership,
+  type SlackConversation,
+} from "./conversations.ts";
 import { isSlackError } from "./errors.ts";
 import {
   parseEvent,
@@ -22,6 +30,7 @@ import type {
   ConnectionStore,
   ConversationKind,
   DeliveryJournal,
+  DeliveryJournalEntry,
   SlackAppConfig,
   SlackConnection,
   SlackLogger,
@@ -60,6 +69,14 @@ export interface DeliveredMessage {
   eventId: string | null;
 }
 
+/** What `onMessage` is given besides the message. */
+export interface DeliveryContext {
+  /** Aborted when the attempt ran out of time: stop working. The same delivery is not started again while this one still runs. */
+  signal: AbortSignal;
+  /** 1 for the first try. The `deliveryId` is the same in every attempt. */
+  attempt: number;
+}
+
 export type ReceiveOutcome =
   | { status: "delivered"; deliveryId: string; visibleTo: string[] }
   | { status: "dropped"; reason: DropReason | "deleted_already" | "stale_edit" }
@@ -69,12 +86,24 @@ export type ReceiveOutcome =
 
 export type ConnectionLostReason = "tokens_revoked" | "app_uninstalled";
 
-/** Why an acknowledged message did not reach the project: Slack will not send it again, so backfill that conversation. */
-export type UndeliveredReason = DropReason | "error" | "restart" | "overloaded" | "stopped";
+/**
+ * Why an acknowledged message did not reach the project: Slack will not send it again, so backfill. `recovered` is an entry whose
+ * process died, hung or stopped before it finished.
+ */
+export type UndeliveredReason = DropReason | "error" | "recovered";
 
 export interface Undelivered {
   appId: string;
-  identity: { channelId: string; ts: string };
+  /** Whether it was a new message, an edit or a deletion: an edit or a deletion is not found by reading the conversation again. */
+  change: MessageChange;
+  /**
+   * Where to backfill, said only for a conversation somebody who listens to it is confirmed to be in (a private one is not named
+   * to the project otherwise). Null: nobody could be confirmed in the conversation, so nothing identifies it: backfill what the
+   * connections in `connectionIds` listen to.
+   */
+  identity: { channelId: string; ts: string } | null;
+  /** The connections to backfill for: never somebody who is not in the conversation. */
+  connectionIds: string[];
   reason: UndeliveredReason;
 }
 
@@ -86,8 +115,12 @@ export interface AccessChanged {
   reason: AccessReason;
   /** Who left, when the event says. */
   userId: string | null;
-  /** The connections that lost access; null: everybody who heard the conversation may have, so recheck. */
-  connectionIds: string[] | null;
+  /**
+   * The connections of that person, whatever their status and listening (a paused connection that left must not show its old copy
+   * once resumed), each with the owner to tell, and nobody else's. Null when the event names no person: everybody who heard the
+   * conversation may have lost it, so recheck.
+   */
+  affected: { connectionId: string; ownerId: string }[] | null;
   /** For `channel_id_changed`: the new id (the listening of every connection was updated to follow it). */
   newChannelId?: string;
 }
@@ -126,30 +159,48 @@ export function createMemoryDedupe(
   };
 }
 
+/** A callback of the project may return a promise: it is awaited, with a deadline, and its failure is never a crash. */
+type Callback<Args extends unknown[]> = (...args: Args) => void | Promise<void>;
+
 export interface ListenerOptions {
   apps: ReadonlyMap<string, SlackAppConfig>;
   store: ConnectionStore;
   transport: Transport;
   callers: (connectionId: string) => Promise<Caller>;
   journal: DeliveryJournal;
-  /** Called once per message with the audience. A rejection or a timeout is retried, then reported to `onDeliveryFailed`. */
-  onMessage: (message: DeliveredMessage) => Promise<void>;
-  onDeliveryFailed?: (deliveryId: string, error: unknown) => void;
-  /** A connection whose tokens Slack revoked (or whose app was uninstalled) was forgotten. */
-  onConnectionLost?: (
-    connection: SlackConnection,
-    reason: ConnectionLostReason,
-  ) => Promise<void> | void;
+  /** Called once per message with the audience. A rejection, a timeout or an abort is retried, then reported to `onDeliveryFailed`. */
+  onMessage: (message: DeliveredMessage, context: DeliveryContext) => void | Promise<void>;
+  onDeliveryFailed?: Callback<[deliveryId: string, error: unknown]>;
+  /**
+   * A connection whose tokens Slack revoked (or whose app was uninstalled) is forgotten once this resolved: when it fails the
+   * connection is kept and Slack sends the event again.
+   */
+  onConnectionLost?: Callback<[connection: SlackConnection, reason: ConnectionLostReason]>;
   /** An acknowledged message that did not reach the project, and why. Never carries the text. */
-  onUndelivered?: (drop: Undelivered) => void;
-  onAccessChanged?: (change: AccessChanged) => void;
+  onUndelivered?: Callback<[drop: Undelivered]>;
+  onAccessChanged?: Callback<[change: AccessChanged]>;
   dedupe?: DedupeStore;
   /** Fixed keys only: reason, app, team, event id. Never a text, a file URL, a token or the id of a conversation. */
   log?: SlackLogger;
   /** Attempts of `onMessage` before the delivery is given up (the backfill then closes the gap). Default 3. */
   deliveryAttempts?: number;
-  /** A handler that takes longer than this fails the attempt. Default 30000. */
+  /** A handler that takes longer than this has its signal aborted and fails the attempt. Default 30000. */
   handlerTimeoutMs?: number;
+  /** After the abort, how long the handler is waited for before the delivery is given up. Default 5000. */
+  handlerAbortGraceMs?: number;
+  /** A callback of the project that takes longer than this has failed. Default 10000. */
+  callbackTimeoutMs?: number;
+  /** A call to the journal that takes longer than this has failed. Default 5000. */
+  journalTimeoutMs?: number;
+  /** How long a process holds the entries it handles before another may take them over. Default 30000. */
+  journalLeaseMs?: number;
+  /** How often the lease is renewed and expired entries are taken over. Default a third of the lease; 0: only `maintain()`. */
+  maintainEveryMs?: number;
+  /**
+   * How long "this person is in this private conversation" is trusted before Slack is asked again (default 60000). It is a second
+   * check on top of the list of who may see the event, which is never kept. 0: ask every time. A leave event forgets it at once.
+   */
+  membershipCacheMs?: number;
   /** Messages handled at the same time. Default 16. */
   concurrency?: number;
   /** Messages waiting for a place; beyond it an envelope is not accepted (so not acknowledged). Default 1000. */
@@ -161,16 +212,25 @@ export interface Listener {
   receive(appId: string, payload: unknown): Promise<ReceiveOutcome>;
   /**
    * For HTTP and for the socket: writes the identity of a message event into the journal and queues it. True means "in hand":
-   * answer Slack 200 (or acknowledge the envelope). False means it could not be taken (journal failure, a full queue): answer
-   * a failure, so Slack sends it again. Events that are not messages are queued without a journal entry.
+   * answer Slack 200 (or acknowledge the envelope). False means it could not be taken (journal failure or delay, a full queue):
+   * answer a failure, so Slack sends it again. Events that are not messages are applied before the answer.
    */
   accept(appId: string, payload: unknown): Promise<boolean>;
   /** Resolves when nothing is queued or running. */
   idle(): Promise<void>;
-  /** Waits for what is queued or running up to `timeoutMs`, stops taking work, and says how much was left (it stays in the journal). */
+  /**
+   * Waits for what is queued or running up to `timeoutMs`, stops taking work, hands the journal back what was not finished (another
+   * process takes it over at once) and says how much that was.
+   */
   drain(timeoutMs: number): Promise<{ unfinished: number }>;
-  /** Reports what the journal still holds from a previous run through `onUndelivered`, then clears it. */
-  reportPending(): Promise<number>;
+  /**
+   * One round of upkeep: renews the lease of what this process is handling, settles what could not be settled, and takes over every
+   * entry whose process let its lease end (died, hung, stopped), reporting it through `onUndelivered`. Runs by itself at the
+   * interval of `maintainEveryMs`, and once at the start.
+   */
+  maintain(): Promise<{ recovered: number }>;
+  /** Does the first round of upkeep and starts the periodic one. */
+  start(): Promise<void>;
 }
 
 /** Reasons that may pass: another delivery of the same event may find Slack able to answer. */
@@ -183,30 +243,86 @@ const TRANSIENT_DROPS = new Set<DropReason>([
 
 const STATE_MAX = 50_000;
 
+interface Pending {
+  appId: string;
+  teamId: string;
+  channelId: string;
+  ts: string;
+  change: MessageChange;
+  kind: ConversationKind | null;
+  connectionIds: string[];
+}
+
+interface Handled {
+  keep: boolean;
+  pending: Pending | null;
+}
+
+/** Who of the connections that listen to a conversation is confirmed in it, and who could not be asked. */
+interface Known {
+  confirmed: string[];
+  unknown: string[];
+}
+
+type Decision =
+  | {
+      audience: SlackConnection[];
+      kind: ConversationKind | null;
+      audienceKnown: true;
+      peers: Map<string, readonly string[]>;
+      names: Map<string, string[]>;
+    }
+  | {
+      audience: [];
+      kind: ConversationKind | null;
+      audienceKnown: false;
+      reason: DropReason;
+    }
+  | { drop: DropReason; kind: ConversationKind | null; known?: Known };
+
+/** Waits for work, but not longer than `ms`: a call that never answers has failed. Real time, never the injected clock. */
+function within<T>(work: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label}_timeout`)), ms);
+    work.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
 export function createListener(options: ListenerOptions): Listener {
   const { apps, store, transport, callers, journal } = options;
   const dedupe = options.dedupe ?? createMemoryDedupe({ now: transport.now });
   const attempts = options.deliveryAttempts ?? 3;
   const handlerTimeoutMs = options.handlerTimeoutMs ?? 30_000;
+  const abortGraceMs = options.handlerAbortGraceMs ?? 5_000;
+  const callbackTimeoutMs = options.callbackTimeoutMs ?? 10_000;
+  const journalTimeoutMs = options.journalTimeoutMs ?? 5_000;
+  const leaseMs = options.journalLeaseMs ?? 30_000;
+  const maintainEveryMs = options.maintainEveryMs ?? Math.max(1, Math.floor(leaseMs / 3));
   const concurrency = options.concurrency ?? 16;
   const queueMax = options.queueMax ?? 1_000;
+  const instance = crypto.randomUUID();
 
   const log = (entry: Record<string, string | number | boolean | null>) => options.log?.(entry);
-  const undelivered = (
-    app: SlackAppConfig,
-    event: ParsedMessageEvent,
-    reason: UndeliveredReason,
-  ) => {
+
+  /** Calls a callback of the project and says whether it worked: a rejection, a throw or a silence is a failure, never a crash. */
+  async function tell(name: string, call: () => void | Promise<void>): Promise<boolean> {
     try {
-      options.onUndelivered?.({
-        appId: app.appId,
-        identity: { channelId: event.channelId, ts: event.ts },
-        reason,
-      });
+      await within(Promise.resolve().then(call), callbackTimeoutMs, name);
+      return true;
     } catch {
-      /* a failing callback must not stop the listener */
+      log({ event: "callback_failed", name });
+      return false;
     }
-  };
+  }
 
   // What was delivered about a message, to refuse what arrives late: a creation or an edit after the deletion, an edit older than
   // the one delivered. In memory and bounded: it does not survive a restart, and `eventTs` is there for the project to order.
@@ -223,6 +339,118 @@ export function createListener(options: ListenerOptions): Listener {
     }
   };
 
+  // ----- who is in a conversation: a short memory of confirmed answers, and identical questions joined -----
+  const membershipMs = options.membershipCacheMs ?? 60_000;
+  const infos = createExpiringCache<SlackConversation>({ ttlMs: membershipMs, now: transport.now });
+  const peerLists = createExpiringCache<readonly string[] | null>({
+    ttlMs: membershipMs,
+    now: transport.now,
+  });
+
+  /** The conversation as the person's OWN token sees it, and whether they are in it. Only a confirmed member is remembered. */
+  async function infoOf(
+    connection: SlackConnection,
+    channelId: string,
+  ): Promise<{ status: Membership; info: SlackConversation | null }> {
+    try {
+      const info = await infos.get(
+        channelId,
+        connection.id,
+        async () => getConversation(await callers(connection.id), channelId),
+        (value) => membershipOf(value) === "member",
+      );
+      return { status: membershipOf(info), info };
+    } catch (error) {
+      return {
+        status:
+          isSlackError(error) && (error.kind === "not_found" || error.kind === "forbidden")
+            ? "not_member"
+            : "unknown",
+        info: null,
+      };
+    }
+  }
+
+  async function peersOf(
+    connection: SlackConnection,
+    info: SlackConversation,
+  ): Promise<readonly string[] | null> {
+    if (info.kind === "im") return info.peerId === null ? null : [info.peerId];
+    try {
+      return await peerLists.get(
+        info.id,
+        connection.id,
+        async () => directPeers(await callers(connection.id), info.id, info.kind),
+        (value) => value !== null,
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  // ----- telling the project what did not reach it -----
+  /** Who of the connections that listen to a conversation is confirmed to be in it, with their own token. */
+  async function participation(pending: Pending): Promise<Known> {
+    if (pending.kind === "public_channel") return { confirmed: pending.connectionIds, unknown: [] };
+    const known: Known = { confirmed: [], unknown: [] };
+    await Promise.all(
+      pending.connectionIds.map(async (id) => {
+        const connection = await store.get(id).catch(() => null);
+        if (!connection) return;
+        const { status } = await infoOf(connection, pending.channelId);
+        if (status === "member") known.confirmed.push(id);
+        else if (status === "unknown") known.unknown.push(id);
+      }),
+    );
+    return known;
+  }
+
+  /**
+   * Tells the project an acknowledged message did not reach it. A private conversation is named only when somebody who listens to it
+   * is confirmed to be in it; when nobody is, there is nothing to tell. True when the project took the notice (or there was none).
+   */
+  async function report(
+    pending: Pending,
+    reason: UndeliveredReason,
+    known?: Known,
+  ): Promise<boolean> {
+    const { confirmed, unknown } = known ?? (await participation(pending));
+    if (confirmed.length === 0 && unknown.length === 0) return true;
+    const notice: Undelivered =
+      confirmed.length > 0
+        ? {
+            appId: pending.appId,
+            change: pending.change,
+            identity: { channelId: pending.channelId, ts: pending.ts },
+            connectionIds: confirmed,
+            reason,
+          }
+        : {
+            appId: pending.appId,
+            change: pending.change,
+            identity: null,
+            connectionIds: unknown,
+            reason,
+          };
+    if (!options.onUndelivered) return true;
+    return tell("onUndelivered", () => options.onUndelivered?.(notice));
+  }
+
+  const pendingOf = (
+    app: SlackAppConfig,
+    event: ParsedMessageEvent,
+    interested: readonly SlackConnection[],
+  ): Pending => ({
+    appId: app.appId,
+    teamId: app.teamId,
+    channelId: event.channelId,
+    ts: event.ts,
+    change: event.change,
+    kind: event.kind,
+    connectionIds: interested.map((connection) => connection.id),
+  });
+
+  // ----- events that are not messages -----
   async function lifecycle(
     app: SlackAppConfig,
     event: ParsedLifecycleEvent,
@@ -234,27 +462,26 @@ export function createListener(options: ListenerOptions): Listener {
     }
     if (event.teamId !== null && event.teamId !== app.teamId) return { status: "ignored" };
     const connections = await store.listByTeam(app.appId, app.teamId);
+    // The project is told first and the connection forgotten after: when the project cannot take the news the connection stays, the
+    // event is not acknowledged and Slack sends it again.
     const lost = async (connection: SlackConnection, reason: ConnectionLostReason) => {
-      try {
-        await options.onConnectionLost?.(connection, reason);
-      } catch {
-        log({ event: "connection_lost_callback_failed", appId: app.appId, teamId: app.teamId });
-      }
+      const told = options.onConnectionLost
+        ? await tell("onConnectionLost", () => options.onConnectionLost?.(connection, reason))
+        : true;
+      if (!told) throw new Error("connection_lost_callback_failed");
+      await store.remove(connection.id);
+      log({ event: reason, appId: app.appId, teamId: app.teamId });
     };
     for (const connection of connections) {
       if (event.type === "app_uninstalled") {
-        await store.remove(connection.id);
         await lost(connection, event.type);
-        log({ event: event.type, appId: app.appId, teamId: app.teamId });
       } else if (event.userIds.includes(connection.slackUserId)) {
         // A revocation event is checked before a connection is forgotten: the token is asked whether it still works.
         const verdict = await tokenVerdict(app, connection);
         if (verdict === "alive") {
           log({ event: "tokens_revoked_not_confirmed", appId: app.appId, teamId: app.teamId });
         } else if (verdict === "dead") {
-          await store.remove(connection.id);
           await lost(connection, event.type);
-          log({ event: event.type, appId: app.appId, teamId: app.teamId });
         } else {
           // Could not be checked: it stops hearing (the person connects again) but nothing is deleted on an unchecked word.
           await patchConnection(store, connection.id, (current) => ({
@@ -288,6 +515,9 @@ export function createListener(options: ListenerOptions): Listener {
     }
   }
 
+  const swap = (list: readonly string[], from: string, to: string) =>
+    list.map((id) => (id === from ? to : id));
+
   async function access(app: SlackAppConfig, event: ParsedAccessEvent): Promise<ReceiveOutcome> {
     if (event.teamId !== null && event.teamId !== app.teamId) return { status: "ignored" };
     const connections = await store.listByTeam(app.appId, app.teamId);
@@ -311,117 +541,109 @@ export function createListener(options: ListenerOptions): Listener {
           },
         }));
       }
+      infos.forget(oldId);
+      peerLists.forget(oldId);
     }
+    // Who lost access: the connections of the person the event names, whatever their status and listening (a paused one that left
+    // must not show its old copy when it is resumed). With no person named, everybody who may have heard it.
     const concerned =
       event.userId === null
         ? connections
         : connections.filter((connection) => connection.slackUserId === event.userId);
-    // Only a conversation somebody here hears (or heard) is worth telling the project about.
-    const relevant = concerned.filter(
-      (connection) =>
-        connection.status === "active" &&
-        listenRefusal(connection, { id: event.channelId, kind: null }) === null &&
-        (connection.listening.channels === undefined ||
-          connection.listening.channels.includes(event.channelId) ||
-          event.newChannelId !== null),
-    );
-    if (event.reason !== "channel_id_changed" && relevant.length === 0)
-      return { status: "ignored" };
-    try {
-      options.onAccessChanged?.({
-        appId: app.appId,
-        teamId: app.teamId,
-        channelId: event.channelId,
-        reason: event.reason,
-        userId: event.userId,
-        connectionIds: event.userId === null ? null : relevant.map((connection) => connection.id),
-        ...(event.newChannelId !== null ? { newChannelId: event.newChannelId } : {}),
-      });
-    } catch {
-      /* a failing callback must not stop the listener */
-    }
+    const concernedIds = event.userId === null ? undefined : concerned.map((c) => c.id);
+    infos.forget(event.channelId, concernedIds);
+    peerLists.forget(event.channelId, concernedIds);
+    if (concerned.length === 0) return { status: "ignored" };
+    const told = options.onAccessChanged
+      ? await tell("onAccessChanged", () =>
+          options.onAccessChanged?.({
+            appId: app.appId,
+            teamId: app.teamId,
+            channelId: event.channelId,
+            reason: event.reason,
+            userId: event.userId,
+            affected:
+              event.userId === null
+                ? null
+                : concerned.map((connection) => ({
+                    connectionId: connection.id,
+                    ownerId: connection.ownerId,
+                  })),
+            ...(event.newChannelId !== null ? { newChannelId: event.newChannelId } : {}),
+          }),
+        )
+      : true;
+    if (!told) throw new Error("access_callback_failed");
     return { status: "ignored" };
   }
 
-  const swap = (list: readonly string[], from: string, to: string) =>
-    list.map((id) => (id === from ? to : id));
-
-  type Decision =
-    | {
-        audience: SlackConnection[];
-        kind: ConversationKind | null;
-        audienceKnown: true;
-        peers: Map<string, readonly string[]>;
-      }
-    | {
-        audience: [];
-        kind: ConversationKind | null;
-        audienceKnown: false;
-        reason: DropReason;
-      }
-    | { drop: DropReason };
-
-  async function decide(app: SlackAppConfig, event: ParsedMessageEvent): Promise<Decision> {
-    const candidates = (await store.listByTeam(app.appId, app.teamId)).filter(
-      (connection) => connection.status === "active",
-    );
-    // Cheap rules first, with no network: nobody who hears this conversation, nothing to ask Slack.
-    const interested = candidates.filter(
-      (connection) => listenRefusal(connection, { id: event.channelId, kind: event.kind }) === null,
-    );
-    if (interested.length === 0) return { drop: "no_connection_listening" };
+  // ----- who may have a message -----
+  async function decide(
+    app: SlackAppConfig,
+    event: ParsedMessageEvent,
+    interested: SlackConnection[],
+  ): Promise<Decision> {
     const authorizations = await fetchAuthorizations(transport, app, event.eventContext);
     const named = audienceOf({ appId: app.appId, authorizations, candidates: interested });
     if (named.dropped === "visibility_unknown")
       return event.change === "deleted"
         ? { audience: [], kind: event.kind, audienceKnown: false, reason: "visibility_unknown" }
-        : { drop: "visibility_unknown" };
-    if (named.dropped !== null) return { drop: named.dropped };
+        : { drop: "visibility_unknown", kind: event.kind };
+    if (named.dropped !== null) return { drop: named.dropped, kind: event.kind };
     let kind = event.kind;
     if (kind === null) {
       for (const connection of named.visibleTo) {
-        try {
-          kind = (await getConversation(await callers(connection.id), event.channelId)).kind;
+        const { info } = await infoOf(connection, event.channelId);
+        if (info) {
+          kind = info.kind;
           break;
-        } catch {
-          kind = null;
         }
       }
-      if (kind === null) return { drop: "kind_unknown" };
+      if (kind === null) return { drop: "kind_unknown", kind: null };
     }
-    let heard = heardBy(named.visibleTo, { id: event.channelId, kind });
-    if (heard.length === 0) return { drop: "not_listened" };
-    if (kind === "private_channel" || kind === "im" || kind === "mpim") {
-      // The list says who can see the event; for a conversation that is not public each person is asked with their OWN token too,
-      // and what cannot be confirmed is not delivered.
-      const checks = await Promise.all(
-        heard.map(async (connection) => {
-          try {
-            await getConversation(await callers(connection.id), event.channelId);
-            return "member" as const;
-          } catch (error) {
-            return isSlackError(error) && (error.kind === "not_found" || error.kind === "forbidden")
-              ? ("not_member" as const)
-              : ("unknown" as const);
-          }
-        }),
-      );
-      const members = heard.filter((_, index) => checks[index] === "member");
-      if (members.length === 0)
-        return { drop: checks.includes("unknown") ? "membership_unverified" : "not_a_member" };
-      heard = members;
+    const heard = heardBy(named.visibleTo, { id: event.channelId, kind });
+    if (heard.length === 0) return { drop: "not_listened", kind };
+    // Each person is asked with their OWN token. A private conversation needs a confirmed member; a public one is asked about only
+    // for a person who excluded channels (the id of an excluded channel may have changed: its name says which it is).
+    const verified: SlackConnection[] = [];
+    const names = new Map<string, string[]>();
+    const unknown: SlackConnection[] = [];
+    const infoById = new Map<string, SlackConversation>();
+    let notAMember = 0;
+    await Promise.all(
+      heard.map(async (connection) => {
+        const exclusions =
+          (connection.listening.excludeChannels?.length ?? 0) > 0 ||
+          (connection.listening.excludedNames?.length ?? 0) > 0;
+        if (kind === "public_channel" && !exclusions) {
+          verified.push(connection);
+          return;
+        }
+        const { status, info } = await infoOf(connection, event.channelId);
+        if (status === "not_member") notAMember += 1;
+        else if (status === "unknown" || info === null) unknown.push(connection);
+        else if (
+          listenRefusal(connection, { id: event.channelId, kind, names: namesOf(info) }) === null
+        ) {
+          verified.push(connection);
+          names.set(connection.id, namesOf(info));
+          infoById.set(connection.id, info);
+        }
+      }),
+    );
+    if (verified.length === 0) {
+      const known: Known = { confirmed: [], unknown: unknown.map((connection) => connection.id) };
+      if (unknown.length > 0) return { drop: "membership_unverified", kind, known };
+      return { drop: notAMember > 0 ? "not_a_member" : "not_listened", kind, known };
     }
+    let audience = verified;
     const peers = new Map<string, readonly string[]>();
     if (kind === "im" || kind === "mpim") {
       const allowed: SlackConnection[] = [];
       let dropped: DropReason | null = null;
-      for (const connection of heard) {
-        let others: readonly string[] | null = null;
-        try {
-          others = await directPeers(await callers(connection.id), event.channelId, kind);
-        } catch {
-          others = null;
-        }
+      for (const connection of verified) {
+        const info = infoById.get(connection.id);
+        const others = info ? await peersOf(connection, info) : null;
         if (others === null) {
           dropped = "direct_lookup_failed";
           continue;
@@ -430,48 +652,73 @@ export function createListener(options: ListenerOptions): Listener {
         if (directPeersAllow(connection, others)) allowed.push(connection);
         else dropped ??= "direct_peer_not_allowed";
       }
-      if (allowed.length === 0) return { drop: dropped ?? "direct_peer_not_allowed" };
-      heard = allowed;
+      if (allowed.length === 0)
+        return {
+          drop: dropped ?? "direct_peer_not_allowed",
+          kind,
+          known: { confirmed: verified.map((connection) => connection.id), unknown: [] },
+        };
+      audience = allowed;
     }
-    return { audience: heard, kind, audienceKnown: true, peers };
+    return { audience, kind, audienceKnown: true, peers, names };
   }
 
-  const withTimeout = <T>(work: Promise<T>): Promise<T> =>
-    new Promise<T>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("handler_timeout")), handlerTimeoutMs);
-      work.then(
-        (value) => {
-          clearTimeout(timer);
-          resolve(value);
-        },
-        (error: unknown) => {
-          clearTimeout(timer);
-          reject(error);
-        },
-      );
-    });
+  // ----- delivering to the project -----
+  /** Handlers that were given up while they still run: they keep their place against the concurrency limit. */
+  let orphans = 0;
+  let wake: () => void = () => undefined;
 
   async function deliver(message: DeliveredMessage): Promise<boolean> {
     for (let attempt = 1; attempt <= attempts; attempt++) {
+      const controller = new AbortController();
+      const settled = Promise.resolve()
+        .then(() => options.onMessage(message, { signal: controller.signal, attempt }))
+        .then(
+          () => ({ ok: true as const }),
+          (error: unknown) => ({ ok: false as const, error }),
+        );
+      let verdict: { ok: true } | { ok: false; error: unknown };
+      let abandoned = false;
       try {
-        await withTimeout(Promise.resolve().then(() => options.onMessage(message)));
-        return true;
+        verdict = await within(settled, handlerTimeoutMs, "handler");
       } catch (error) {
-        if (attempt === attempts) {
-          try {
-            options.onDeliveryFailed?.(message.deliveryId, error);
-          } catch {
-            /* a failing callback must not stop the listener */
-          }
-          return false;
+        // Out of time. The handler is told to stop, and the delivery is not started again while it still runs: it is waited for.
+        controller.abort();
+        try {
+          const later = await within(settled, abortGraceMs, "handler_abort");
+          verdict = later.ok ? { ok: true } : { ok: false, error };
+        } catch {
+          // It does not stop: its place stays taken (it still runs) and the delivery is given up.
+          abandoned = true;
+          orphans += 1;
+          void settled.then(() => {
+            orphans -= 1;
+            wake();
+          });
+          verdict = { ok: false, error };
         }
-        await transport.sleep(100 * 2 ** (attempt - 1));
       }
+      if (verdict.ok) return true;
+      if (abandoned || attempt >= attempts) {
+        await tell("onDeliveryFailed", () =>
+          options.onDeliveryFailed?.(message.deliveryId, (verdict as { error: unknown }).error),
+        );
+        return false;
+      }
+      await transport.sleep(100 * 2 ** (attempt - 1));
     }
     return false;
   }
 
-  async function message(app: SlackAppConfig, event: ParsedMessageEvent): Promise<ReceiveOutcome> {
+  /**
+   * What happens to one message event. `handled.keep` says its journal entry must stay for a later take-over; `handled.pending` is
+   * who listened to it when it was journaled, so a failure of the store later still tells the project who to backfill for.
+   */
+  async function message(
+    app: SlackAppConfig,
+    event: ParsedMessageEvent,
+    handled: Handled,
+  ): Promise<ReceiveOutcome> {
     const deliveryId = `${app.appId}|${event.key}`;
     const keys = [event.eventId ? `${app.appId}|event|${event.eventId}` : null, deliveryId].filter(
       (key): key is string => key !== null,
@@ -480,6 +727,17 @@ export function createListener(options: ListenerOptions): Listener {
     // A store of keys that fails must not end in silence: it is reported like any other failure after the acknowledgement.
     const release = async () => {
       for (const key of claimed.splice(0)) await dedupe.release(key).catch(() => undefined);
+    };
+    // Whoever listens to this conversation, by the cheap rules: the connections a notice may concern.
+    let interested: SlackConnection[] = [];
+    const fail = async (reason: UndeliveredReason, known?: Known) => {
+      const now = pendingOf(app, event, interested);
+      const told = await report(
+        handled.pending && now.connectionIds.length === 0 ? handled.pending : now,
+        reason,
+        known,
+      );
+      if (!told) handled.keep = true;
     };
     try {
       for (const key of keys) {
@@ -498,7 +756,8 @@ export function createListener(options: ListenerOptions): Listener {
         teamId: app.teamId,
         eventId: event.eventId,
       });
-      undelivered(app, event, "error");
+      interested = await interestedOf(app, event).catch(() => []);
+      await fail("error");
       return { status: "failed", deliveryId };
     }
     // Never the conversation or the ts: a private conversation nobody here is in must not be named in a log.
@@ -520,12 +779,21 @@ export function createListener(options: ListenerOptions): Listener {
         log({ event: "dropped", reason: "stale_edit", ...where });
         return { status: "dropped", reason: "stale_edit" };
       }
-      const verdict = await decide(app, event);
+      interested = await interestedOf(app, event);
+      // Cheap rules first, with no network: nobody who hears this conversation, nothing to ask Slack.
+      const verdict: Decision =
+        interested.length === 0
+          ? { drop: "no_connection_listening", kind: event.kind }
+          : await decide(app, event, interested);
       if ("drop" in verdict) {
         log({ event: "dropped", reason: verdict.drop, ...where });
-        if (TRANSIENT_DROPS.has(verdict.drop)) {
+        // A public conversation that somebody listens to, and a list that does not name them, is a doubt the project must close.
+        const tellsProject =
+          TRANSIENT_DROPS.has(verdict.drop) ||
+          (verdict.drop === "no_authorization_matches" && verdict.kind === "public_channel");
+        if (tellsProject) {
           await release();
-          undelivered(app, event, verdict.drop);
+          await fail(verdict.drop, verdict.known);
         }
         return { status: "dropped", reason: verdict.drop };
       }
@@ -536,9 +804,14 @@ export function createListener(options: ListenerOptions): Listener {
         const fresh: SlackConnection[] = [];
         for (const connection of verdict.audience) {
           const current = await store.get(connection.id);
+          if (!current) continue;
+          const names = verdict.names.get(connection.id);
           if (
-            !current ||
-            listenRefusal(current, { id: event.channelId, kind: verdict.kind }) !== null
+            listenRefusal(current, {
+              id: event.channelId,
+              kind: verdict.kind,
+              ...(names ? { names } : {}),
+            }) !== null
           )
             continue;
           const others = verdict.peers.get(connection.id);
@@ -575,7 +848,7 @@ export function createListener(options: ListenerOptions): Listener {
       }
       await release();
       // The identity goes to `onUndelivered` too: one place for everything that must be backfilled.
-      undelivered(app, event, "error");
+      await fail("error", { confirmed: audience.map((connection) => connection.id), unknown: [] });
       return { status: "failed", deliveryId };
     } catch (error) {
       await release();
@@ -584,7 +857,7 @@ export function createListener(options: ListenerOptions): Listener {
         reason: error instanceof Error ? error.name : "unknown",
         ...where,
       });
-      undelivered(app, event, "error");
+      await fail("error");
       return { status: "failed", deliveryId };
     }
   }
@@ -605,29 +878,51 @@ export function createListener(options: ListenerOptions): Listener {
     return run;
   }
 
-  async function process(appId: string, payload: unknown): Promise<ReceiveOutcome> {
+  async function process(
+    appId: string,
+    payload: unknown,
+    handled: Handled = { keep: false, pending: null },
+  ): Promise<ReceiveOutcome> {
     const app = apps.get(appId);
     if (!app) return { status: "ignored" };
     const event = parseEvent(payload);
     if (event === null) return { status: "ignored" };
     if (event.type === "message") {
-      if (event.apiAppId !== null && event.apiAppId !== appId) return { status: "ignored" };
-      return inOrder(`${appId}|${event.channelId}|${event.ts}`, () => message(app, event));
+      // An event is for the app that says so: one that names no app, or another, is not taken for this one.
+      if (event.apiAppId !== appId) return { status: "ignored" };
+      return inOrder(`${appId}|${event.channelId}|${event.ts}`, () => message(app, event, handled));
     }
     return event.type === "access" ? access(app, event) : lifecycle(app, event);
+  }
+
+  async function interestedOf(
+    app: SlackAppConfig,
+    event: ParsedMessageEvent,
+  ): Promise<SlackConnection[]> {
+    const candidates = await store.listByTeam(app.appId, app.teamId);
+    return candidates.filter(
+      (connection) => listenRefusal(connection, { id: event.channelId, kind: event.kind }) === null,
+    );
   }
 
   // ----- the work queue: a real limit on what runs at once and on what waits -----
   const waiting: (() => Promise<void>)[] = [];
   let running = 0;
+  let reserved = 0;
   let closing = false;
   const idleWaiters: (() => void)[] = [];
+  /** Entries this process handles now: their lease is renewed. */
+  const inflight = new Map<string, Pending>();
+  /** Settlings under way, so that `idle` waits for them. */
+  const settling = new Set<Promise<void>>();
+  /** Entries whose project was told (or the message delivered) and whose journal would not settle: tried again. */
+  const unsettled = new Set<string>();
   const settleIdle = () => {
-    if (running === 0 && waiting.length === 0 && reserved === 0)
-      for (const wake of idleWaiters.splice(0)) wake();
+    if (running === 0 && waiting.length === 0 && reserved === 0 && settling.size === 0)
+      for (const waker of idleWaiters.splice(0)) waker();
   };
   function pump() {
-    while (!closing && running < concurrency && waiting.length > 0) {
+    while (!closing && running + orphans < concurrency && waiting.length > 0) {
       const job = waiting.shift() as () => Promise<void>;
       running += 1;
       job()
@@ -640,20 +935,84 @@ export function createListener(options: ListenerOptions): Listener {
     }
     settleIdle();
   }
+  wake = pump;
 
-  let sequence = 0;
-  let reserved = 0;
-  const instance = Math.random().toString(36).slice(2, 8);
-
-  async function anybodyListens(app: SlackAppConfig, event: ParsedMessageEvent): Promise<boolean> {
-    const candidates = await store.listByTeam(app.appId, app.teamId);
-    return candidates.some(
-      (connection) => listenRefusal(connection, { id: event.channelId, kind: event.kind }) === null,
-    );
+  /** Takes an entry off the journal, off the slot of the work: a journal that is slow or down holds nobody up. */
+  function settleEntry(id: string): Promise<void> {
+    const work = (async () => {
+      try {
+        await within(journal.settle(id), journalTimeoutMs, "journal_settle");
+        unsettled.delete(id);
+      } catch {
+        // Not lost: tried again at the next upkeep, and if it stays, the lease ends and the entry is taken over.
+        unsettled.add(id);
+        log({ event: "journal_settle_failed" });
+      }
+    })();
+    settling.add(work);
+    void work.finally(() => {
+      settling.delete(work);
+      settleIdle();
+    });
+    return work;
   }
 
+  let sequence = 0;
+
+  const pendingOfEntry = (entry: DeliveryJournalEntry): Pending => ({
+    appId: entry.appId,
+    teamId: entry.teamId,
+    channelId: entry.channelId,
+    ts: entry.ts,
+    change: entry.change,
+    kind: entry.kind,
+    connectionIds: entry.connectionIds,
+  });
+
+  let maintaining = false;
+  async function maintain(): Promise<{ recovered: number }> {
+    if (closing || maintaining) return { recovered: 0 };
+    maintaining = true;
+    let recovered = 0;
+    try {
+      for (const id of [...unsettled]) await settleEntry(id);
+      const now = transport.now();
+      const mine = [...inflight.keys()];
+      if (mine.length > 0)
+        await within(
+          journal.renew(instance, mine, now + leaseMs),
+          journalTimeoutMs,
+          "journal_renew",
+        ).catch(() => log({ event: "journal_renew_failed" }));
+      let taken: DeliveryJournalEntry[] = [];
+      try {
+        taken = await within(
+          journal.claimExpired(instance, now, now + leaseMs, 100),
+          journalTimeoutMs,
+          "journal_claim",
+        );
+      } catch {
+        log({ event: "journal_claim_failed" });
+        return { recovered };
+      }
+      for (const entry of taken) {
+        // Still being handled here, or already told and waiting to be settled: not a loss.
+        if (inflight.has(entry.id) || unsettled.has(entry.id)) continue;
+        // Owned here with a lease now: when the project cannot take the notice it comes round again when the lease ends.
+        if (!(await report(pendingOfEntry(entry), "recovered"))) continue;
+        recovered += 1;
+        await settleEntry(entry.id);
+      }
+    } finally {
+      maintaining = false;
+    }
+    return { recovered };
+  }
+
+  let timer: ReturnType<typeof setInterval> | null = null;
+
   return {
-    receive: process,
+    receive: (appId, payload) => process(appId, payload),
     async accept(appId, payload) {
       const app = apps.get(appId);
       if (!app || closing) return false;
@@ -670,6 +1029,7 @@ export function createListener(options: ListenerOptions): Listener {
           return false;
         }
       }
+      if (event.apiAppId !== appId) return true;
       // Places are taken before anything is awaited: many envelopes arriving together cannot all pass the same check.
       if (waiting.length + reserved >= queueMax) {
         log({ event: "queue_full", appId });
@@ -678,74 +1038,93 @@ export function createListener(options: ListenerOptions): Listener {
       sequence += 1;
       const id = `${instance}|${appId}|${event.eventId ?? event.key}|${sequence}`;
       reserved += 1;
-      let journaled = true;
+      let pending: Pending | null = null;
       try {
         // A conversation nobody here listens to is not written down: the journal holds what could have to be backfilled.
-        journaled = await anybodyListens(app, event).catch(() => true);
-        if (journaled)
-          await journal.record({
-            id,
-            appId,
-            teamId: app.teamId,
-            channelId: event.channelId,
-            ts: event.ts,
-            eventId: event.eventId,
-            recordedAt: transport.now(),
-          });
+        const interested = await interestedOf(app, event);
+        if (interested.length > 0) {
+          pending = pendingOf(app, event, interested);
+          const now = transport.now();
+          await within(
+            journal.record({
+              id,
+              appId,
+              teamId: app.teamId,
+              channelId: event.channelId,
+              ts: event.ts,
+              eventId: event.eventId,
+              change: event.change,
+              kind: event.kind,
+              connectionIds: pending.connectionIds,
+              instance,
+              leaseUntil: now + leaseMs,
+              recordedAt: now,
+            }),
+            journalTimeoutMs,
+            "journal_record",
+          );
+        }
       } catch {
         log({ event: "journal_failed", appId });
+        // It may have been written after the deadline: Slack sends the event again, so this copy is taken off.
+        if (pending !== null) void settleEntry(id);
         return false;
       } finally {
         reserved -= 1;
         settleIdle();
       }
+      if (pending !== null) inflight.set(id, pending);
+      const journaled = pending !== null;
       waiting.push(async () => {
+        const handled: Handled = { keep: false, pending };
         try {
-          await process(appId, payload);
+          await process(appId, payload, handled);
         } finally {
-          // Whatever the outcome, the project was told (delivered, dropped for a final reason, or `onUndelivered`).
-          if (journaled)
-            await journal.settle(id).catch(() => log({ event: "journal_settle_failed", appId }));
+          // Whatever the outcome, the project was told (delivered, dropped for a final reason, or `onUndelivered`): the entry goes,
+          // unless the project could not be told: then it stays, and the lease decides who tries again.
+          if (journaled) {
+            inflight.delete(id);
+            if (!handled.keep) void settleEntry(id);
+          }
         }
       });
       pump();
       return true;
     },
     idle() {
-      if (running === 0 && waiting.length === 0 && reserved === 0) return Promise.resolve();
+      if (running === 0 && waiting.length === 0 && reserved === 0 && settling.size === 0)
+        return Promise.resolve();
       return new Promise<void>((resolve) => idleWaiters.push(resolve));
     },
     async drain(timeoutMs) {
       // A deadline is real time, not the injected clock.
-      let timer: ReturnType<typeof setTimeout> | null = null;
+      let deadline: ReturnType<typeof setTimeout> | null = null;
       await Promise.race([
         this.idle(),
         new Promise<void>((resolve) => {
-          timer = setTimeout(resolve, timeoutMs);
+          deadline = setTimeout(resolve, timeoutMs);
         }),
       ]);
-      if (timer !== null) clearTimeout(timer);
+      if (deadline !== null) clearTimeout(deadline);
       closing = true;
+      if (timer !== null) clearInterval(timer);
+      timer = null;
       const unfinished = running + waiting.length + reserved;
-      // What was queued and never started, and what was still running, stays in the journal: the next start reports it.
       waiting.length = 0;
+      for (const id of [...unsettled]) await settleEntry(id);
+      // What was queued and never started, and what was still running, goes back: another process takes it over at once.
+      await within(journal.release(instance), journalTimeoutMs, "journal_release").catch(() =>
+        log({ event: "journal_release_failed" }),
+      );
       return { unfinished };
     },
-    async reportPending() {
-      const entries = await journal.pending();
-      for (const entry of entries) {
-        try {
-          options.onUndelivered?.({
-            appId: entry.appId,
-            identity: { channelId: entry.channelId, ts: entry.ts },
-            reason: "restart",
-          });
-        } catch {
-          /* a failing callback must not stop the start */
-        }
-        await journal.settle(entry.id).catch(() => undefined);
+    maintain,
+    async start() {
+      if (maintainEveryMs > 0 && timer === null) {
+        timer = setInterval(() => void maintain(), maintainEveryMs);
+        (timer as { unref?: () => void }).unref?.();
       }
-      return entries.length;
+      await maintain();
     },
   };
 }

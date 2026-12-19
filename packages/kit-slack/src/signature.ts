@@ -25,6 +25,14 @@ export type SlackRequestVerification =
         | "bad_signature";
     };
 
+/**
+ * What `slack.verifyRequest` answers: the app whose own signing secret confirmed the request travels with the payload, so what is
+ * accepted afterwards is accepted for that app and no other.
+ */
+export type VerifiedSlackRequest =
+  | { valid: true; appId: string; payload: unknown }
+  | { valid: false; reason: Exclude<SlackRequestVerification, { valid: true }>["reason"] | "unknown_app" | "bad_body" | "wrong_app" };
+
 /** The `X-Slack-Signature` value of a request. For a test or a fake that signs what it sends. */
 export function computeSlackSignature(
   request: Pick<SlackRequestToVerify, "body"> & { timestamp: string },

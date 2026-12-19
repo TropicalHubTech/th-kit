@@ -10,7 +10,10 @@ export interface SlackConversation {
   kind: ConversationKind;
   name: string | null;
   isArchived: boolean;
-  isMember: boolean;
+  /** Null when Slack did not say: for a private conversation that is "not known", never "a member". */
+  isMember: boolean | null;
+  /** Earlier names (`previous_names`): a renamed conversation is still recognized by them. */
+  previousNames: string[];
   /** A Slack Connect channel shared with another organization (`is_ext_shared`). */
   isExternal: boolean;
   /** Shared between workspaces in some way (`is_shared`): external, or inside one organization. */
@@ -153,7 +156,10 @@ export async function getConversation(
     kind,
     name: str(raw.name),
     isArchived: raw.is_archived === true,
-    isMember: raw.is_member === true,
+    isMember: typeof raw.is_member === "boolean" ? raw.is_member : null,
+    previousNames: Array.isArray(raw.previous_names)
+      ? raw.previous_names.filter((name): name is string => typeof name === "string")
+      : [],
     isExternal: raw.is_ext_shared === true,
     isShared: raw.is_shared === true,
     isOrgShared: raw.is_org_shared === true,
@@ -166,6 +172,22 @@ export async function getConversation(
     hasGuests: guests,
   };
 }
+
+export type Membership = "member" | "not_member" | "unknown";
+
+/**
+ * Whether the person is in the conversation, from what Slack answered about it with the person's own token. A private channel or a
+ * group direct message needs `is_member: true`: an answer without the field is "not known", not "a member". A one-to-one message is
+ * answered only to its two people.
+ */
+export function membershipOf(info: SlackConversation): Membership {
+  if (info.kind !== "private_channel" && info.kind !== "mpim") return "member";
+  return info.isMember === true ? "member" : info.isMember === false ? "not_member" : "unknown";
+}
+
+/** The names a conversation is known by, to recognize an excluded one whose id changed. */
+export const namesOf = (info: SlackConversation): string[] =>
+  [info.name, ...info.previousNames].filter((name): name is string => name !== null);
 
 /** The members of a direct conversation that are not the person, for the direct-peers filter. Null when unreadable. */
 export async function directPeers(

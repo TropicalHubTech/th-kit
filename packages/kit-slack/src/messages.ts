@@ -14,8 +14,6 @@ export interface SlackFileRef {
   urlPrivate: string | null;
   urlPrivateDownload: string | null;
   permalink: string | null;
-  /** The conversation the message with this file was read in: a download is judged against it, not against what a caller says. */
-  channelId: string | null;
 }
 
 export interface SlackMessage {
@@ -41,7 +39,7 @@ const text = (value: unknown): string | null =>
 const num = (value: unknown): number | null =>
   typeof value === "number" && Number.isFinite(value) ? value : null;
 
-export function normalizeFile(raw: unknown, channelId: string | null = null): SlackFileRef | null {
+export function normalizeFile(raw: unknown): SlackFileRef | null {
   if (!isObject(raw)) return null;
   const id = text(raw.id);
   if (!id) return null;
@@ -62,7 +60,6 @@ export function normalizeFile(raw: unknown, channelId: string | null = null): Sl
     urlPrivate: text(raw.url_private),
     urlPrivateDownload: text(raw.url_private_download),
     permalink: text(raw.permalink),
-    channelId,
   };
 }
 
@@ -74,7 +71,7 @@ export function normalizeMessage(raw: unknown, channelId: string): SlackMessage 
   const edited = isObject(raw.edited) ? text(raw.edited.ts) : null;
   const files = Array.isArray(raw.files)
     ? raw.files
-        .map((file) => normalizeFile(file, channelId))
+        .map((file) => normalizeFile(file))
         .filter((file): file is SlackFileRef => file !== null)
     : [];
   return {

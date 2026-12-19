@@ -13,6 +13,10 @@ import type {
 export function createMemoryConnectionStore(): ConnectionStore {
   const connections = new Map<string, SlackConnection>();
   const credentials = new Map<string, SlackCredentials>();
+  // The highest version an id ever had, kept after a removal: a version is never reused, so a write from before the removal never
+  // matches what was created after it.
+  const connectionFloor = new Map<string, number>();
+  const credentialsFloor = new Map<string, number>();
   const copy = <T>(value: T): T => structuredClone(value);
   return {
     async get(id) {
@@ -29,9 +33,12 @@ export function createMemoryConnectionStore(): ConnectionStore {
     },
     async put(connection, expectedVersion) {
       const current = connections.get(connection.id)?.version ?? null;
-      if (current !== expectedVersion) return false;
-      connections.set(connection.id, copy(connection));
-      return true;
+      if (current !== expectedVersion) return null;
+      const version = Math.max(connection.version, (connectionFloor.get(connection.id) ?? 0) + 1);
+      const stored = { ...copy(connection), version };
+      connections.set(connection.id, stored);
+      connectionFloor.set(connection.id, version);
+      return copy(stored);
     },
     async remove(id) {
       connections.delete(id);
@@ -43,9 +50,12 @@ export function createMemoryConnectionStore(): ConnectionStore {
     },
     async saveCredentials(id, next, expectedVersion) {
       const current = credentials.get(id)?.version ?? null;
-      if (current !== expectedVersion) return false;
-      credentials.set(id, copy(next));
-      return true;
+      if (current !== expectedVersion) return null;
+      const version = Math.max(next.version, (credentialsFloor.get(id) ?? 0) + 1);
+      const stored = { ...copy(next), version };
+      credentials.set(id, stored);
+      credentialsFloor.set(id, version);
+      return copy(stored);
     },
   };
 }
@@ -64,19 +74,46 @@ export function createMemoryStateStore(): OAuthStateStore {
   };
 }
 
+/** The journal in memory also shows what it holds, for a test. */
+export interface MemoryDeliveryJournal extends DeliveryJournal {
+  entries(): DeliveryJournalEntry[];
+}
+
 /** A journal in memory: it survives nothing, so it only makes the order right. Production needs one on a database. */
-export function createMemoryJournal(): DeliveryJournal {
+export function createMemoryJournal(): MemoryDeliveryJournal {
   const entries = new Map<string, DeliveryJournalEntry>();
   const frames = new Map<string, number>();
+  const copy = (entry: DeliveryJournalEntry): DeliveryJournalEntry => ({
+    ...entry,
+    connectionIds: [...entry.connectionIds],
+  });
   return {
+    entries: () => [...entries.values()].map(copy),
     async record(entry) {
-      entries.set(entry.id, { ...entry });
+      entries.set(entry.id, copy(entry));
     },
     async settle(id) {
       entries.delete(id);
     },
-    async pending() {
-      return [...entries.values()].map((entry) => ({ ...entry }));
+    async renew(instance, ids, leaseUntil) {
+      for (const id of ids) {
+        const entry = entries.get(id);
+        if (entry && entry.instance === instance) entry.leaseUntil = leaseUntil;
+      }
+    },
+    async claimExpired(instance, now, leaseUntil, limit) {
+      const taken: DeliveryJournalEntry[] = [];
+      for (const entry of entries.values()) {
+        if (taken.length >= limit) break;
+        if (entry.leaseUntil > now) continue;
+        entry.instance = instance;
+        entry.leaseUntil = leaseUntil;
+        taken.push(copy(entry));
+      }
+      return taken;
+    },
+    async release(instance) {
+      for (const entry of entries.values()) if (entry.instance === instance) entry.leaseUntil = 0;
     },
     async lastFrame(appId) {
       return frames.get(appId) ?? null;

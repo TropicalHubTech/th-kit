@@ -3,6 +3,7 @@
 // another person already connected.
 import { basicAuth, limiterKeyOf, resolveSecret } from "./credentials.ts";
 import { SlackDeclarationError, SlackError } from "./errors.ts";
+import { isOwnerId } from "./ids.ts";
 import { scopesFor, checkScopes, type ScopeCheck } from "./scopes.ts";
 import type { Transport } from "./transport.ts";
 import { isObject } from "./transport.ts";
@@ -96,6 +97,8 @@ export function createOAuth(options: {
   return {
     async authorizeUrl(input) {
       const app = appOf(input.appId);
+      if (!isOwnerId(input.ownerId))
+        throw new SlackDeclarationError("ownerId is empty: say which person is connecting");
       requireHttps(input.redirectUri);
       if (input.capabilities.length === 0)
         throw new SlackDeclarationError("declare at least one capability to ask for");
@@ -120,6 +123,8 @@ export function createOAuth(options: {
       const refuse = (kind: SlackError["kind"], hint: string): never => {
         throw new SlackError({ kind, operation: "oauth.complete", hint });
       };
+      if (!isOwnerId(input.ownerId))
+        return refuse("forbidden", "The person who is connecting is not named: ownerId is empty.");
       const taken: OAuthState | null = await states.take(input.state);
       // The state is spent whatever happens next.
       if (!taken || taken.expiresAt <= transport.now() || taken.appId !== app.appId)
@@ -192,9 +197,10 @@ export function createOAuth(options: {
           createdAt: existing?.createdAt ?? transport.now(),
           version: (existing?.version ?? 0) + 1,
         };
-        if (await store.put(connection, existing?.version ?? null)) {
+        const stored = await store.put(connection, existing?.version ?? null);
+        if (stored) {
           options.log?.({ event: "connected", appId: app.appId, teamId: app.teamId });
-          return { connection, scopeCheck: checkScopes(scopes, input.capabilities ?? []) };
+          return { connection: stored, scopeCheck: checkScopes(scopes, input.capabilities ?? []) };
         }
       }
       return refuse("unavailable", "Another request is connecting this account: try again.");
@@ -203,7 +209,7 @@ export function createOAuth(options: {
     async disconnect(connectionId, ownerId) {
       const connection = await store.get(connectionId);
       // The same answer for a connection that is not there and one that is somebody else's.
-      if (!connection || ownerId === "" || connection.ownerId !== ownerId)
+      if (!connection || !isOwnerId(ownerId) || connection.ownerId !== ownerId)
         throw new SlackError({
           kind: "not_found",
           operation: "disconnect",

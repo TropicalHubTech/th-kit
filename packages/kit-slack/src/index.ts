@@ -51,6 +51,7 @@ export {
 export {
   createMemoryConnectionStore,
   createMemoryJournal,
+  type MemoryDeliveryJournal,
   createMemoryStateStore,
 } from "./memory.ts";
 export { createAppManifest, type AppManifest, type ManifestOptions } from "./manifest.ts";
@@ -124,5 +125,6 @@ export {
   verifySlackRequest,
   type SlackRequestToVerify,
   type SlackRequestVerification,
+  type VerifiedSlackRequest,
 } from "./signature.ts";
 export type { SlackFetch, TransportOptions } from "./transport.ts";

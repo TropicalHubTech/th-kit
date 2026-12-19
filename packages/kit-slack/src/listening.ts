@@ -25,6 +25,7 @@ export function defineListening(spec: ListeningSpec): ListeningSpec {
     for (const id of ids ?? [])
       if (!ID.test(id))
         throw new SlackDeclarationError(`listening.${name} has "${id}", which is not a Slack id`);
+  // `excludedNames` is the kit's own note: it is never taken from the declaration.
   return {
     kinds: [...new Set(spec.kinds)],
     ...(spec.channels ? { channels: [...spec.channels] } : {}),
@@ -46,11 +47,18 @@ export type ListenRefusal =
  */
 export function listenRefusal(
   connection: SlackConnection,
-  conversation: { id: string; kind: ConversationKind | null },
+  conversation: {
+    id: string;
+    kind: ConversationKind | null;
+    /** The names the conversation is known by, once it was read: an excluded one is recognized by name when its id changed. */
+    names?: readonly string[];
+  },
 ): ListenRefusal | null {
   if (connection.status !== "active") return "not_active";
   const { listening } = connection;
   if (listening.excludeChannels?.includes(conversation.id)) return "channel_excluded";
+  if (conversation.names?.some((name) => listening.excludedNames?.includes(name)))
+    return "channel_excluded";
   if (conversation.kind !== null) {
     if (!listening.kinds.includes(conversation.kind)) return "kind_not_heard";
     const needed = historyScopeOf(conversation.kind);

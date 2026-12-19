@@ -264,18 +264,25 @@ describe("what the list says is checked again for what is not public", () => {
   });
 
   test("when the person's own token cannot confirm it, nobody gets the message, and the project is told to backfill", async () => {
-    const undelivered: { reason: string; channelId: string }[] = [];
+    const undelivered: { reason: string; identity: unknown; connectionIds: string[] }[] = [];
     const { world } = await twoWorkspaces({
       listen: {
         onUndelivered: (drop) =>
-          void undelivered.push({ reason: drop.reason, channelId: drop.identity.channelId }),
+          void undelivered.push({
+            reason: drop.reason,
+            identity: drop.identity,
+            connectionIds: drop.connectionIds,
+          }),
       },
     });
     world.fake.failNext({ method: "conversations.info", status: 500, times: 100 });
     world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "cannot confirm" });
     await world.settle();
     expect(idsOf(world, "cannot confirm")).toHaveLength(0);
-    expect(undelivered).toEqual([{ reason: "membership_unverified", channelId: "GPRIV1" }]);
+    // Nobody could be confirmed in the conversation, so it is not named: only who to backfill for.
+    expect(undelivered).toEqual([
+      { reason: "membership_unverified", identity: null, connectionIds: ["A1:T1:UALICE"] },
+    ]);
     expect(JSON.stringify(undelivered)).not.toContain("cannot confirm");
     await world.stop();
   });

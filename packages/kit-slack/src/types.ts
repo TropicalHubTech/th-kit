@@ -24,8 +24,13 @@ export interface ListeningSpec {
   kinds: readonly ConversationKind[];
   /** Public and private channels only: when set, only these channel ids are heard. Empty or absent: every channel of a heard kind. */
   channels?: readonly string[];
-  /** Channels never heard, whatever else says. */
+  /**
+   * Channels never heard, whatever else says. Named by id, which Slack can change (`channel_id_changed`): the kit follows the event,
+   * and also remembers the names of these channels (`excludedNames`) to recognize one whose id changed without the event.
+   */
   excludeChannels?: readonly string[];
+  /** Filled in by the kit when the listening is declared (the names of `excludeChannels` it could read); ignored on input. */
+  excludedNames?: readonly string[];
   /**
    * Direct messages and group direct messages are heard only with these people (Slack user ids). A group direct message is
    * heard only when EVERY other member is listed. Absent: any person. An empty list: nobody.
@@ -68,28 +73,36 @@ export interface ConnectionStore {
   listByTeam(appId: string, teamId: string): Promise<SlackConnection[]>;
   listByOwner(ownerId: string): Promise<SlackConnection[]>;
   /**
-   * Writes the connection only when the stored one has `expectedVersion` (null: nothing is stored under this id). `connection.version`
-   * is already the new one (`expectedVersion + 1`, or 1). Returns false, changing nothing, when somebody else wrote first or the
-   * connection is gone: the caller reads again and decides. This is how a pause, a listening change, a revocation and a removal
-   * that happen together never undo each other, and a removed connection never comes back.
-   * Run `runConnectionStoreConformance` (from `@tropicalhub/kit-slack/testing`) against your implementation.
+   * Writes the connection only when the stored one has `expectedVersion` (null: nothing is stored under this id) and returns what
+   * is stored now, or null, changing nothing, when somebody else wrote first or the connection is gone: the caller reads again and
+   * decides. This is how a pause, a listening change, a revocation and a removal that happen together never undo each other, and a
+   * removed connection never comes back.
+   *
+   * Versions of one id never go back, not even across a removal: `connection.version` is `expectedVersion + 1`, and a store that
+   * creates (expected null) after a removal stores a version above every version the id ever had and returns that one. A write that
+   * carries a version of the removed incarnation therefore never matches the new one.
+   * Run `runConnectionStoreConformance` (from `@tropicalhub/kit-slack/conformance`) against your implementation.
    */
-  put(connection: SlackConnection, expectedVersion: number | null): Promise<boolean>;
+  put(connection: SlackConnection, expectedVersion: number | null): Promise<SlackConnection | null>;
   /** Always removes, with its credentials: a removal wins over any write racing it. */
   remove(id: string): Promise<void>;
   loadCredentials(id: string): Promise<SlackCredentials | null>;
   /**
-   * Stores the credentials when the stored version is `expectedVersion` (null: nothing stored yet). Returns false, changing
-   * nothing, when another writer got there first: the caller reloads.
+   * Stores the credentials when the stored version is `expectedVersion` (null: nothing stored yet) and returns what is stored, or
+   * null, changing nothing, when another writer got there first: the caller reloads. Like `put`, the version of an id never goes
+   * back across a removal.
    */
   saveCredentials(
     id: string,
     credentials: SlackCredentials,
     expectedVersion: number | null,
-  ): Promise<boolean>;
+  ): Promise<SlackCredentials | null>;
 }
 
-/** What the project's journal keeps about an event it acknowledged: who and where, never the text. */
+/**
+ * What the project's journal keeps about an event it acknowledged: who and where, never the text. An entry belongs to the process
+ * that is handling it (`instance`) for as long as its lease (`leaseUntil`) holds; that process renews it while it works.
+ */
 export interface DeliveryJournalEntry {
   /** Stable for the same event (a repeat has the same id). */
   id: string;
@@ -98,21 +111,47 @@ export interface DeliveryJournalEntry {
   channelId: string;
   ts: string;
   eventId: string | null;
+  /** A new message, an edit or a deletion. */
+  change: "created" | "edited" | "deleted";
+  /** What the event said the conversation is, when it said: null is treated as private. */
+  kind: ConversationKind | null;
+  /** The connections that listen to this conversation: who the project is told it concerns. */
+  connectionIds: string[];
+  /** The process handling the entry. */
+  instance: string;
+  /** Epoch ms until which `instance` holds the entry. After it, any live process may take the entry over. */
+  leaseUntil: number;
   /** Epoch ms. */
   recordedAt: number;
 }
 
 /**
  * The project's note of what Slack was told "received" and is not delivered yet. An envelope is acknowledged only after `record`
- * resolved, so a crash between the acknowledgement and the delivery leaves an entry here, which `listen` reports through
- * `onUndelivered` at the next start. Entries hold identities only: never a message text, a file or a token.
+ * resolved, so a crash between the acknowledgement and the delivery leaves an entry here. Two processes may share one journal at
+ * the same time: each entry has one owner and a lease it renews, and whatever an owner leaves (it died, it hung, it stopped) is
+ * taken over by a live process once the lease is over, and reported through `onUndelivered`. Entries hold identities only: never a
+ * message text, a file or a token. Run `runDeliveryJournalConformance` (from `@tropicalhub/kit-slack/conformance`) against yours.
  */
 export interface DeliveryJournal {
   /** Durable when it resolves. A failure means the envelope is not acknowledged, so Slack sends it again. */
   record(entry: DeliveryJournalEntry): Promise<void>;
   /** The event was delivered, or its outcome was reported to the project. Removing an unknown id is not an error. */
   settle(id: string): Promise<void>;
-  pending(): Promise<DeliveryJournalEntry[]>;
+  /** Extends the lease of these entries to `leaseUntil`, only the ones `instance` still owns (one that was taken over is left). */
+  renew(instance: string, ids: readonly string[], leaseUntil: number): Promise<void>;
+  /**
+   * Atomically gives `instance` every entry (at most `limit`) whose lease ended at or before `now`, with a new lease until
+   * `leaseUntil`, and returns them. Two processes asking at the same time never get the same entry. Entries whose lease holds are
+   * never returned.
+   */
+  claimExpired(
+    instance: string,
+    now: number,
+    leaseUntil: number,
+    limit: number,
+  ): Promise<DeliveryJournalEntry[]>;
+  /** Ends the lease of every entry `instance` still owns (a clean stop gives back what it did not finish). */
+  release(instance: string): Promise<void>;
   /** The time of the last frame a socket of the app received (epoch ms), or null. Written at most every 30 seconds and at stop. */
   lastFrame(appId: string): Promise<number | null>;
   saveLastFrame(appId: string, at: number): Promise<void>;

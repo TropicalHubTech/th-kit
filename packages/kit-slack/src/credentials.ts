@@ -109,7 +109,8 @@ export function createCredentialManager(options: {
     const [connection, credentials] = await load(connectionId);
     try {
       const next = { ...(await redeem(connection, credentials)), version: credentials.version + 1 };
-      if (await store.saveCredentials(connectionId, next, credentials.version)) return next;
+      const saved = await store.saveCredentials(connectionId, next, credentials.version);
+      if (saved) return saved;
       // Another process refreshed first: its tokens are the ones that live now.
       const [, current] = await load(connectionId);
       return current;

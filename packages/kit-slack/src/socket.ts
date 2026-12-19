@@ -87,14 +87,19 @@ export interface SocketOptions {
    * (written down). False or a failure leaves the envelope unacknowledged, so Slack sends it again, and counts as overload.
    */
   accept: (appId: string, payload: unknown) => Promise<boolean>;
-  /** The connection was down, or the kit refused envelopes: events may have been missed between these two moments (epoch ms). */
-  onGap?: (gap: { appId: string; from: number; to: number }) => void;
+  /**
+   * The connection was down, or the kit refused envelopes: events may have been missed between these two moments (epoch ms). `from`
+   * is null when the last frame of the previous run is not known (its record could not be read).
+   */
+  onGap?: (gap: { appId: string; from: number | null; to: number }) => void;
   /** The app can no longer connect (Socket Mode turned off, the app token refused). Nothing is retried. */
   onFatal?: (reason: string) => void;
   /** Called with the time of the last frame, at most every `frameReportMs` and once when the runner stops. */
   onFrame?: (at: number) => void;
   /** The last frame of the previous run (from the project's store): the first connection reports a gap since then. */
   lastFrameAt?: number | null;
+  /** False when the record of the last frame could not be read: the first connection then reports a gap with no start. */
+  lastFrameKnown?: boolean;
   log?: SlackLogger | undefined;
   createSocket?: (url: string) => SocketLike;
   random?: () => number;
@@ -167,6 +172,7 @@ export function createSocketRunner(options: SocketOptions): SocketRunner {
   let failures = 0;
   let downSince: number | null = null;
   let reconnecting = false;
+  const startUnknown = options.lastFrameKnown === false;
   let everReady = false;
   let lastFrameAt: number | null = options.lastFrameAt ?? null;
   let lastReportedAt = 0;
@@ -437,7 +443,9 @@ export function createSocketRunner(options: SocketOptions): SocketRunner {
           state = "ready";
           const from = downSince;
           downSince = null;
-          if (from !== null && (everReady || options.lastFrameAt != null))
+          if (!everReady && startUnknown)
+            options.onGap?.({ appId: app.appId, from: null, to: transport.now() });
+          else if (from !== null && (everReady || options.lastFrameAt != null))
             options.onGap?.({ appId: app.appId, from, to: transport.now() });
           everReady = true;
           log({ event: "socket_ready", connections: live.size });
