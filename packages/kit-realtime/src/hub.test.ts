@@ -252,6 +252,35 @@ describe("hub over a real socket", () => {
     expect(client.messages.filter(eventOf(missed.id))).toHaveLength(1);
   });
 
+  test("what was written while nobody was connected is not news to who arrives, but who resumes does not miss it", async () => {
+    const { open, outbox, hub } = await rig();
+    const channel = `order:${TOKEN}`;
+    const late = await outbox.append({ channel, event: "order.paid" });
+    const last = await outbox.append({ channel, event: "order.paid" });
+    await outbox.append(accessChanged(["7"]));
+    const isEvent = (message: ServerMessage) => message.type === "event";
+
+    const fresh = await open({ "x-user": "7" });
+    fresh.send({ type: "subscribe", channel });
+    await fresh.next((message) => message.type === "subscribed");
+    // It saw the last one, and the one before it committed later: nobody told it.
+    const back = await open();
+    back.send({ type: "subscribe", channel, after: last.id });
+    await back.next(eventOf(late.id));
+    hub.sweep();
+    await hub.idle();
+    const live = await outbox.append({ channel, event: "order.paid" });
+    for (const client of [fresh, back]) await client.next(eventOf(live.id));
+
+    const idsOf = (client: Client) =>
+      client.messages
+        .filter(isEvent)
+        .map((message) => (message.type === "event" ? message.id : ""));
+    expect(idsOf(fresh)).toEqual([live.id]);
+    expect(idsOf(back)).toEqual([late.id, live.id]);
+    expect(fresh.ws.readyState).toBe(WebSocket.OPEN);
+  });
+
   test("a numeric session id is accepted and checked as text", async () => {
     const checked: string[][] = [];
     const { open } = await rig({

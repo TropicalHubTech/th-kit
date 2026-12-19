@@ -16,7 +16,8 @@ import {
 //
 // Delivery. Two paths feed one `ingest`: the outbox's push (Postgres LISTEN/NOTIFY: the row is read by its exact id) and a
 // sweep that re-reads recent rows (lost notification, dropped LISTEN, late commit). A row is delivered once: `seen` remembers ids.
-// Nothing is read while nobody is connected.
+// Nothing is read while nobody is connected: whoever arrives first waits for one read of what was written meanwhile. That is not news
+// to who reads the state now, so it is not published; who resumes gets the part older than its last id, which it may have missed.
 //
 // Hot path. An event is serialised ONCE into a frame string and handed to Bun's native pub/sub (`server.publish`), which fans it
 // out to every subscribed socket in native code: the JavaScript cost of an event is independent of how many sockets listen, and
@@ -163,6 +164,10 @@ export function createRealtimeHub(options: HubOptions) {
   /** The last access change of each person: a handshake that was being authenticated at that moment is already out of date. */
   const accessChanges = new Map<string, { seq: number; at: number }>();
   let accessSeq = 0;
+  /** Written while nobody was connected, with ids the hub never delivered. */
+  const unheard = new Map<string, OutboxRow>();
+  /** Every handshake waits for it before it is authenticated, so an access change it leaves out is one the answer already knows. */
+  let caughtUp: Promise<void> = Promise.resolve();
   /** Open sockets and handshakes still being answered: both count toward the caps. */
   let places = 0;
   let nextConnectionId = 1;
@@ -189,6 +194,10 @@ export function createRealtimeHub(options: HubOptions) {
 
   function takePlace(ip: string): void {
     places += 1;
+    if (places === 1) {
+      enqueue(catchUp);
+      caughtUp = relayChain;
+    }
     perIp.set(ip, (perIp.get(ip) ?? 0) + 1);
   }
 
@@ -231,6 +240,14 @@ export function createRealtimeHub(options: HubOptions) {
       .catch((error: unknown) => report("realtime_relay_failed", error));
   };
 
+  async function catchUp(): Promise<void> {
+    for (const row of await outbox.readRecent(sweepWindowSeconds)) {
+      if (seen.has(row.id)) continue;
+      seen.set(row.id, now());
+      unheard.set(row.id, row);
+    }
+  }
+
   const onNotify = (id: string) => {
     if (places === 0 || !/^\d{1,19}$/.test(id)) return;
     enqueue(async () => {
@@ -241,7 +258,11 @@ export function createRealtimeHub(options: HubOptions) {
 
   const sweep = () => {
     const cutoff = now() - SEEN_KEPT_MS;
-    for (const [id, at] of seen) if (at < cutoff) seen.delete(id);
+    for (const [id, at] of seen)
+      if (at < cutoff) {
+        seen.delete(id);
+        unheard.delete(id);
+      }
     for (const [userId, { at }] of accessChanges) if (at < cutoff) accessChanges.delete(userId);
     if (places === 0) return;
     enqueue(async () => {
@@ -320,6 +341,9 @@ export function createRealtimeHub(options: HubOptions) {
       if (arrived > state.ring.length) resync = true;
       const replayIds = new Set(position.replay.map((row) => row.id));
       send(ws, { type: "subscribed", channel, cursor: position.cursor, resync });
+      if (!resync && after !== undefined)
+        for (const row of unheard.values())
+          if (row.channel === channel && BigInt(row.id) < BigInt(after)) ws.send(frameOf(row));
       if (!resync)
         for (const row of position.replay) {
           ws.send(frameOf(row));
@@ -427,6 +451,7 @@ export function createRealtimeHub(options: HubOptions) {
       });
     // Taken before the wait below: handshakes that arrive together would all find the same free place.
     takePlace(ip);
+    await caughtUp;
     const seqBefore = accessSeq;
     let principal: Principal | null = null;
     if (options.authenticate) {
