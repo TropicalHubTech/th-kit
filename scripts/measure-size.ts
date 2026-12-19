@@ -219,7 +219,9 @@ export const budgets: Budget[] = [
     // thread rotation with a ceiling of calls, and request verification bound to the app. Each is a promise the review asked for.
     // 27_000 after the review of the second round: the audience is judged again before every retry, stores and the dedupe have a
     // deadline, the lease renews on its own timer, and a read or a download is judged again at its end.
-    maxGzipBytes: 27_000,
+    // 27_200 after the third review: a notice names only who still listens (names and direct peers judged), who could not be asked is
+    // told by connection, a claimed entry keeps its lease while it is reported, and a retry that cannot read the audience fails loudly.
+    maxGzipBytes: 27_200,
     external: ["@tropicalhub/kit-tools"],
   },
   {

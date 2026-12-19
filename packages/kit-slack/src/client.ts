@@ -370,10 +370,18 @@ export function createSlack(options: SlackOptions): Slack {
       kind: judged.info.kind,
       names: namesOf(judged.info),
     };
+    let others = judged.others;
     return async () => {
       const current = await store.get(caller.connection.id);
       if (!current || listenRefusal(current, conversation) !== null) throw refused(operation);
-      if (judged.others !== undefined && !directPeersAllow(current, judged.others ?? []))
+      // Peers chosen while the read ran: the people of the conversation are asked once, then judged on every check.
+      if (
+        others === undefined &&
+        current.listening.directPeers !== undefined &&
+        (judged.info.kind === "im" || judged.info.kind === "mpim")
+      )
+        others = await directPeers(caller, judged.info.id, judged.info.kind);
+      if (others !== undefined && !directPeersAllow(current, others ?? []))
         throw refused(operation);
     };
   }

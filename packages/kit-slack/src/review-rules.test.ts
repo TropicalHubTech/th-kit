@@ -4,8 +4,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Undelivered } from "./listener.ts";
 import { createMemoryConnectionStore, createMemoryJournal } from "./memory.ts";
+import { emptyMarker } from "./reading.ts";
 import { createTestWorld, type FakeSlack, type TestWorld } from "./testing.ts";
-import type { ConnectionStore, DeliveryJournal } from "./types.ts";
+import type { ConnectionStore, DeliveryJournal, DeliveryJournalEntry } from "./types.ts";
 
 const tick = (ms = 0) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const everything = { kinds: ["public_channel", "private_channel", "im", "mpim"] } as const;
@@ -669,5 +670,254 @@ describe("a person who left is not remembered as a member", () => {
       () => true,
     );
     expect(asked).toBe(1);
+  });
+});
+
+const leftEntry = (over: Partial<DeliveryJournalEntry>): DeliveryJournalEntry => ({
+  id: "gone|A1|e1|1",
+  appId: "A1",
+  teamId: "T1",
+  channelId: "DAC1",
+  ts: "1.000001",
+  eventId: "Ev1",
+  change: "created",
+  kind: "im",
+  connectionIds: [],
+  instance: "gone",
+  leaseUntil: 0,
+  recordedAt: 0,
+  ...over,
+});
+
+describe("what the project hears is never more than who listens, and never less", () => {
+  test("a retry whose audience cannot be read is a failure the project hears of, not a silent drop", async () => {
+    const inner = createMemoryConnectionStore();
+    let broken = false;
+    const store: ConnectionStore = {
+      ...inner,
+      get: async (id) => {
+        if (broken) throw new Error("the store is down");
+        return inner.get(id);
+      },
+    };
+    const failed: string[] = [];
+    const undelivered: Undelivered[] = [];
+    const { world } = await aliceWorld({
+      slackOptions: { store },
+      listen: {
+        onMessage: async () => {
+          broken = true;
+          throw new Error("the handler fails");
+        },
+        onDeliveryFailed: (id) => void failed.push(id),
+        onUndelivered: (item) => void undelivered.push(item),
+      },
+    });
+    broken = false;
+    world.fake.say({ channel: "CGEN1", user: "UCAROL", text: "hello" });
+    await until(() => failed.length > 0);
+    expect(failed).toHaveLength(1);
+    await until(() => undelivered.length > 0);
+    expect(undelivered).toHaveLength(1);
+    await world.stop();
+  });
+
+  test("a listener who could not be asked is told by connection when another one is handed the message", async () => {
+    const undelivered: Undelivered[] = [];
+    const { world, alice } = await aliceWorld({
+      listen: { onUndelivered: (item) => void undelivered.push(item) },
+    });
+    const carol = await world.connect({
+      appId: "A1",
+      userId: "UCAROL",
+      ownerId: "owner-carol",
+      hears: everything,
+    });
+    world.fake.failNext({ method: "conversations.info", status: 500, after: 1, times: 3 });
+    world.fake.say({ channel: "GPRIV1", user: "UALICE", text: "for the ones who can be asked" });
+    await world.settle();
+    await tick(30);
+    const receivers = world.delivered.flatMap((item) => item.visibleTo);
+    const missing = [alice.id, carol.id].filter((id) => !receivers.includes(id));
+    expect(missing).toHaveLength(1);
+    expect(undelivered).toMatchObject([{ identity: null, reason: "membership_unverified" }]);
+    expect(undelivered[0]?.connectionIds).toEqual(missing);
+    await world.stop();
+  });
+
+  test("a person who chose other peers is not named for a group chat because somebody else could not be asked", async () => {
+    const undelivered: Undelivered[] = [];
+    const { world, alice } = await aliceWorld({
+      listen: { onUndelivered: (item) => void undelivered.push(item) },
+    });
+    await world.slack.connections.setListening(alice.id, "owner-alice", {
+      kinds: ["mpim"],
+      directPeers: ["UBOB"],
+    });
+    const bob = await world.connect({
+      appId: "A1",
+      userId: "UBOB",
+      ownerId: "owner-bob",
+      hears: { kinds: ["mpim"] },
+    });
+    world.fake.failNext({ method: "conversations.members", status: 500, after: 1, times: 3 });
+    world.fake.say({ channel: "MPAC1", user: "UCAROL", text: "hi" });
+    await world.settle();
+    await tick(30);
+    expect(undelivered.flatMap((item) => item.connectionIds)).not.toContain(alice.id);
+    expect(undelivered.flatMap((item) => item.connectionIds)).toContain(bob.id);
+    await world.stop();
+  });
+
+  test("a notice for what a dead process left does not name a direct chat with people the person did not choose", async () => {
+    const journal = createMemoryJournal();
+    const undelivered: Undelivered[] = [];
+    const { world, alice } = await aliceWorld({
+      slackOptions: { journal },
+      listen: { onUndelivered: (item) => void undelivered.push(item) },
+    });
+    await world.slack.connections.setListening(alice.id, "owner-alice", {
+      kinds: ["im"],
+      directPeers: ["UBOB"],
+    });
+    // The DM of Alice with Carol: she only hears DMs with Bob.
+    await journal.record(leftEntry({ id: "g|1", connectionIds: [alice.id] }));
+    await world.slack.listener.maintain();
+    expect(undelivered).toEqual([]);
+    await world.stop();
+  });
+
+  test("a notice names neither a channel that carries the name of an excluded one, public or private", async () => {
+    const journal = createMemoryJournal();
+    const undelivered: Undelivered[] = [];
+    const { world, alice } = await aliceWorld({
+      slackOptions: { journal },
+      listen: { onUndelivered: (item) => void undelivered.push(item) },
+    });
+    await world.slack.connections.setListening(alice.id, "owner-alice", {
+      kinds: ["public_channel", "private_channel"],
+      excludeChannels: ["CGEN1", "GPRIV1"],
+    });
+    for (const [id, kind, name, members] of [
+      ["CGEN9", "public_channel", "general", ["UALICE", "UCAROL"]],
+      ["GPRIV9", "private_channel", "secret", ["UALICE", "UCAROL"]],
+    ] as const) {
+      world.fake.addConversation({ id, teamId: "T1", kind, name, members: [...members] });
+    }
+    const names = (await world.slack.connections.get(alice.id, "owner-alice")).listening
+      .excludedNames;
+    expect(names?.length).toBeGreaterThan(0);
+    // The ids changed with no event: the exclusion is told by the names Slack gave them.
+    for (const [id, channelId, kind] of [
+      ["g|1", "CGEN9", "public_channel"],
+      ["g|2", "GPRIV9", "private_channel"],
+    ] as const) {
+      await journal.record(leftEntry({ id, channelId, kind, connectionIds: [alice.id] }));
+    }
+    await world.slack.listener.maintain();
+    expect(undelivered).toEqual([]);
+    await world.stop();
+  });
+
+  test("a notice does not name a conversation of a kind the person does not hear when the event carried no kind", async () => {
+    const journal = createMemoryJournal();
+    const undelivered: Undelivered[] = [];
+    const { world, alice } = await aliceWorld({
+      slackOptions: { journal },
+      listen: { onUndelivered: (item) => void undelivered.push(item) },
+    });
+    await world.slack.connections.setListening(alice.id, "owner-alice", { kinds: ["im"] });
+    await journal.record(
+      leftEntry({ id: "g|1", channelId: "GPRIV1", kind: null, connectionIds: [alice.id] }),
+    );
+    await world.slack.listener.maintain();
+    expect(undelivered).toEqual([]);
+    await world.stop();
+  });
+
+  test("a direct chat whose people cannot be read is told by connection, without the conversation", async () => {
+    const journal = createMemoryJournal();
+    const undelivered: Undelivered[] = [];
+    const { world, alice } = await aliceWorld({
+      slackOptions: { journal },
+      listen: { onUndelivered: (item) => void undelivered.push(item) },
+    });
+    await world.slack.connections.setListening(alice.id, "owner-alice", {
+      kinds: ["mpim"],
+      directPeers: ["UBOB", "UCAROL"],
+    });
+    world.fake.failNext({ method: "conversations.members", status: 500, times: 3 });
+    await journal.record(
+      leftEntry({ id: "g|1", channelId: "MPAC1", kind: "mpim", connectionIds: [alice.id] }),
+    );
+    await world.slack.listener.maintain();
+    expect(undelivered).toMatchObject([{ identity: null, connectionIds: [alice.id] }]);
+    await world.stop();
+  });
+
+  test("an entry the upkeep is telling the project about keeps its lease for as long as that takes", async () => {
+    const inner = createMemoryJournal();
+    const renewed: string[][] = [];
+    const journal: DeliveryJournal = {
+      ...inner,
+      renew: async (instance, ids, until) => {
+        renewed.push([...ids]);
+        return inner.renew(instance, ids, until);
+      },
+    };
+    const { world, alice } = await aliceWorld({
+      slackOptions: { journal },
+      listen: { maintainEveryMs: 20, onUndelivered: () => tick(250) },
+    });
+    await journal.record(
+      leftEntry({
+        id: "left|1",
+        channelId: "CGEN1",
+        kind: "public_channel",
+        connectionIds: [alice.id],
+      }),
+    );
+    renewed.length = 0;
+    await until(() => renewed.filter((ids) => ids.includes("left|1")).length >= 3);
+    expect(renewed.filter((ids) => ids.includes("left|1")).length).toBeGreaterThanOrEqual(3);
+    await world.listening.stop({ timeoutMs: 20 });
+  });
+});
+
+describe("a read judges the peers chosen while it runs", () => {
+  test("peers chosen between two pages of a direct chat end the read", async () => {
+    let fake: FakeSlack | null = null;
+    let historyCalls = 0;
+    let restrict: () => Promise<unknown> = async () => undefined;
+    const world = await createTestWorld({
+      historyPageMax: 1,
+      listen: { socket: false, maintainEveryMs: 0 },
+      onFake: (created) => void (fake = created),
+      slackOptions: {
+        fetch: async (url, init) => {
+          if (String(url).includes("conversations.history") && ++historyCalls === 2)
+            await restrict();
+          return (fake as FakeSlack).fetch(url, init);
+        },
+      },
+    });
+    const alice = await world.connect({
+      appId: "A1",
+      userId: "UALICE",
+      ownerId: "owner-alice",
+      hears: { kinds: ["im"] },
+    });
+    for (const text of ["one", "two", "three"])
+      world.fake.say({ channel: "DAC1", user: "UCAROL", text });
+    restrict = () =>
+      world.slack.connections.setListening(alice.id, "owner-alice", {
+        kinds: ["im"],
+        directPeers: ["UBOB"],
+      });
+    const session = await world.slack.session(alice.id, "owner-alice");
+    await expect(session.read("DAC1", { marker: emptyMarker() })).rejects.toMatchObject({
+      kind: "forbidden",
+    });
+    await world.stop();
   });
 });

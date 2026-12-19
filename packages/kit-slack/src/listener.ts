@@ -271,6 +271,8 @@ type Decision =
       audienceKnown: true;
       peers: Map<string, readonly string[]>;
       names: Map<string, string[]>;
+      /** Listening connections that could not be asked (their membership or the people of a direct chat): told, never named. */
+      unverified: { ids: string[]; reason: DropReason };
     }
   | {
       audience: [];
@@ -443,13 +445,40 @@ export function createListener(options: ListenerOptions): Listener {
           listenRefusal(connection, { id: pending.channelId, kind: pending.kind }) !== null
         )
           return;
-        if (pending.kind === "public_channel") {
+        const excluding =
+          (connection.listening.excludeChannels?.length ?? 0) > 0 ||
+          (connection.listening.excludedNames?.length ?? 0) > 0;
+        if (pending.kind === "public_channel" && !excluding) {
           known.confirmed.push(id);
           return;
         }
-        const { status } = await infoOf(connection, pending.channelId);
-        if (status === "member") known.confirmed.push(id);
-        else if (status === "unknown") known.unknown.push(id);
+        const { status, info } = await infoOf(connection, pending.channelId);
+        if (status === "not_member") return;
+        if (status === "unknown" || info === null) {
+          known.unknown.push(id);
+          return;
+        }
+        // The name of the conversation counts like in the decision: a channel excluded by name is not told to who excluded it.
+        if (
+          listenRefusal(connection, {
+            id: pending.channelId,
+            kind: pending.kind ?? info.kind,
+            names: namesOf(info),
+          }) !== null
+        )
+          return;
+        if (
+          (info.kind === "im" || info.kind === "mpim") &&
+          connection.listening.directPeers !== undefined
+        ) {
+          const others = await peersOf(connection, info);
+          if (others === null) {
+            known.unknown.push(id);
+            return;
+          }
+          if (!directPeersAllow(connection, others)) return;
+        }
+        known.confirmed.push(id);
       }),
     );
     return known;
@@ -465,25 +494,29 @@ export function createListener(options: ListenerOptions): Listener {
     known?: Known,
   ): Promise<boolean> {
     const { confirmed, unknown } = known ?? (await participation(pending));
-    if (confirmed.length === 0 && unknown.length === 0) return true;
-    const notice: Undelivered =
-      confirmed.length > 0
-        ? {
-            appId: pending.appId,
-            change: pending.change,
-            identity: { channelId: pending.channelId, ts: pending.ts },
-            connectionIds: confirmed,
-            reason,
-          }
-        : {
-            appId: pending.appId,
-            change: pending.change,
-            identity: null,
-            connectionIds: unknown,
-            reason,
-          };
+    const notices: Undelivered[] = [];
+    if (confirmed.length > 0)
+      notices.push({
+        appId: pending.appId,
+        change: pending.change,
+        identity: { channelId: pending.channelId, ts: pending.ts },
+        connectionIds: confirmed,
+        reason,
+      });
+    // Who could not be asked is told by connection, without naming the conversation: they backfill what they listen to.
+    if (unknown.length > 0)
+      notices.push({
+        appId: pending.appId,
+        change: pending.change,
+        identity: null,
+        connectionIds: unknown,
+        reason,
+      });
     if (!options.onUndelivered) return true;
-    return tell("onUndelivered", () => options.onUndelivered?.(notice));
+    let taken = true;
+    for (const notice of notices)
+      if (!(await tell("onUndelivered", () => options.onUndelivered?.(notice)))) taken = false;
+    return taken;
   }
 
   const pendingOf = (
@@ -685,14 +718,20 @@ export function createListener(options: ListenerOptions): Listener {
     }
     let audience = verified;
     const peers = new Map<string, readonly string[]>();
+    const unverified = {
+      ids: unknown.map((connection) => connection.id),
+      reason: "membership_unverified" as DropReason,
+    };
     if (kind === "im" || kind === "mpim") {
       const allowed: SlackConnection[] = [];
       let dropped: DropReason | null = null;
+      const lookupFailed: string[] = [];
       for (const connection of verified) {
         const info = infoById.get(connection.id);
         const others = info ? await peersOf(connection, info) : null;
         if (others === null) {
           dropped = "direct_lookup_failed";
+          lookupFailed.push(connection.id);
           continue;
         }
         peers.set(connection.id, others);
@@ -703,11 +742,16 @@ export function createListener(options: ListenerOptions): Listener {
         return {
           drop: dropped ?? "direct_peer_not_allowed",
           kind,
-          known: { confirmed: verified.map((connection) => connection.id), unknown: [] },
+          // Somebody who refuses these peers is not told about the conversation; only who could not be asked is, by connection.
+          known: { confirmed: [], unknown: [...unverified.ids, ...lookupFailed] },
         };
       audience = allowed;
+      if (lookupFailed.length > 0) {
+        unverified.ids.push(...lookupFailed);
+        if (unknown.length === 0) unverified.reason = "direct_lookup_failed";
+      }
     }
-    return { audience, kind, audienceKnown: true, peers, names };
+    return { audience, kind, audienceKnown: true, peers, names, unverified };
   }
 
   // ----- delivering to the project -----
@@ -730,8 +774,12 @@ export function createListener(options: ListenerOptions): Listener {
         let still: string[];
         try {
           still = await rejudge();
-        } catch {
-          still = [];
+        } catch (error) {
+          // Who may still have it cannot be read: not delivered blind, and not lost in silence either.
+          await tell("onDeliveryFailed", () =>
+            options.onDeliveryFailed?.(message.deliveryId, error),
+          );
+          return { result: "failed", orphan: null };
         }
         // Nobody who may have it is left: it is not delivered, and that is not a failure.
         if (still.length === 0) return { result: "withdrawn", orphan: null };
@@ -866,6 +914,23 @@ export function createListener(options: ListenerOptions): Listener {
         return { status: "dropped", reason: verdict.drop };
       }
       let audience: SlackConnection[] = verdict.audience;
+      // Somebody who listens and could not be asked is not left out in silence: told by connection, never with the conversation.
+      if (verdict.audienceKnown && verdict.unverified.ids.length > 0) {
+        const still: string[] = [];
+        for (const id of verdict.unverified.ids) {
+          const current = await store.get(id).catch(() => null);
+          if (
+            current === null ||
+            listenRefusal(current, { id: event.channelId, kind: verdict.kind }) === null
+          )
+            still.push(id);
+        }
+        if (still.length > 0)
+          await fail(verdict.unverified.reason as UndeliveredReason, {
+            confirmed: [],
+            unknown: still,
+          });
+      }
       // The decision took a few network calls, and a delivery may be tried again later: what the person decided meanwhile counts.
       // The WHOLE listening is judged again on the connection as it is now (status, kinds, channels, exclusions, scope, and the
       // direct peers against who is in it).
@@ -1063,11 +1128,13 @@ export function createListener(options: ListenerOptions): Listener {
 
   /** Extends the lease of what this process handles. Short and on its own timer: nothing else can make it late. */
   let renewing = false;
+  /** Entries this process took over and is telling the project about: they keep their lease like what is in hand. */
+  const reporting = new Set<string>();
   async function renewLeases(): Promise<void> {
-    if (renewing || inflight.size === 0) return;
+    if (renewing || (inflight.size === 0 && reporting.size === 0)) return;
     renewing = true;
     try {
-      const mine = [...inflight.keys()];
+      const mine = [...inflight.keys(), ...reporting];
       const until = transport.now() + leaseMs;
       await within(() => journal.renew(instance, mine, until), journalTimeoutMs, "journal_renew");
     } catch {
@@ -1101,9 +1168,16 @@ export function createListener(options: ListenerOptions): Listener {
         // Still being handled here, or already told and waiting to be settled: not a loss.
         if (inflight.has(entry.id) || unsettled.has(entry.id)) continue;
         // Telling the project can take a while: what this process handles keeps its lease meanwhile.
+        reporting.add(entry.id);
         void renewLeases();
         // Owned here with a lease now: when the project cannot take the notice it comes round again when the lease ends.
-        if (!(await report(pendingOfEntry(entry), "recovered"))) continue;
+        let told: boolean;
+        try {
+          told = await report(pendingOfEntry(entry), "recovered");
+        } finally {
+          reporting.delete(entry.id);
+        }
+        if (!told) continue;
         recovered += 1;
         await settleEntry(entry.id);
       }
