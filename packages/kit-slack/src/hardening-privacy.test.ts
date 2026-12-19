@@ -518,12 +518,11 @@ describe("direct peers narrowed while a message is being decided", () => {
     let fake: FakeSlack | undefined;
     let narrow: (() => Promise<unknown>) | null = null;
     const world = await createTestWorld({
-      authorizationPageSize: 1,
       onFake: (created) => void (fake = created),
       slackOptions: {
         fetch: async (url, init) => {
           const answer = await (fake as FakeSlack).fetch(url, init);
-          if (String(url).includes("apps.event.authorizations.list") && narrow) {
+          if (String(url).includes("conversations.members") && narrow) {
             const run = narrow;
             narrow = null;
             await run();

@@ -1,17 +1,16 @@
 // From an Events API payload to the project: who may see it, who chose to hear it, once, with an audience on every message, and
 // nothing lost without the project being told. An envelope is accepted only after the project's journal holds its identity; what
 // happens after that ends in one of three ways: delivered, dropped for a final reason, or reported through `onUndelivered`.
-import { audienceOf, fetchAuthorizations, heardBy, type DropReason } from "./audience.ts";
-import { createExpiringCache } from "./cache.ts";
-import type { Caller } from "./caller.ts";
 import {
-  directPeers,
-  getConversation,
-  membershipOf,
-  namesOf,
-  type Membership,
-  type SlackConversation,
-} from "./conversations.ts";
+  audienceOf,
+  fetchAuthorizations,
+  peopleIn,
+  standingOf,
+  type DropReason,
+  type Standing,
+} from "./audience.ts";
+import type { Caller } from "./caller.ts";
+import { getConversation, namesOf } from "./conversations.ts";
 import { isSlackError } from "./errors.ts";
 import {
   parseEvent,
@@ -21,7 +20,7 @@ import {
   type ParsedLifecycleEvent,
   type ParsedMessageEvent,
 } from "./events.ts";
-import { directPeersAllow, listenRefusal } from "./listening.ts";
+import { listenRefusal } from "./listening.ts";
 import { compareTs, type SlackMessage } from "./messages.ts";
 import { patchConnection } from "./patch.ts";
 import { limiterKeyOf } from "./credentials.ts";
@@ -60,13 +59,18 @@ export interface DeliveredMessage {
   eventTs: string | null;
   /** The connections that may see it AND chose to hear it. Never wider than that. */
   visibleTo: string[];
-  /**
-   * False only for a deletion whose audience could not be established: it carries the identity and nothing else, so the project
-   * can remove a copy it already holds. Never true for a created or edited message with an empty `visibleTo`.
-   */
-  audienceKnown: boolean;
   isExternallyShared: boolean;
   eventId: string | null;
+}
+
+/**
+ * A deletion whose audience could not be established (who is in the conversation could not be read, or the kind is not known). It
+ * carries the identity and nothing else. Use it only to remove a copy the project already holds: never show it, never store it.
+ */
+export interface DeletionWithoutAudience {
+  appId: string;
+  teamId: string;
+  identity: { channelId: string; ts: string };
 }
 
 /** What `onMessage` is given besides the message. */
@@ -179,6 +183,12 @@ export interface ListenerOptions {
   /** An acknowledged message that did not reach the project, and why. Never carries the text. */
   onUndelivered?: Callback<[drop: Undelivered]>;
   onAccessChanged?: Callback<[change: AccessChanged]>;
+  /**
+   * A deletion arrived and its audience could not be established. Called only when at least one connection of the workspace listens
+   * to that kind and channel. Remove a copy you already hold, never show it. A callback that fails leaves the journal entry for the
+   * next upkeep, like a notice that was not taken.
+   */
+  onDeletionWithoutAudience?: Callback<[deletion: DeletionWithoutAudience]>;
   dedupe?: DedupeStore;
   /** Fixed keys only: reason, app, team, event id. Never a text, a file URL, a token or the id of a conversation. */
   log?: SlackLogger;
@@ -196,11 +206,6 @@ export interface ListenerOptions {
   journalLeaseMs?: number;
   /** How often the lease is renewed and expired entries are taken over. Default a third of the lease; 0: only `maintain()`. */
   maintainEveryMs?: number;
-  /**
-   * How long "this person is in this private conversation" is trusted before Slack is asked again (default 60000). It is a second
-   * check on top of the list of who may see the event, which is never kept. 0: ask every time. A leave event forgets it at once.
-   */
-  membershipCacheMs?: number;
   /** Messages handled at the same time. Default 16. */
   concurrency?: number;
   /** Messages waiting for a place; beyond it an envelope is not accepted (so not acknowledged). Default 1000. */
@@ -237,7 +242,6 @@ export interface Listener {
 const TRANSIENT_DROPS = new Set<DropReason>([
   "visibility_unknown",
   "kind_unknown",
-  "direct_lookup_failed",
   "membership_unverified",
 ]);
 
@@ -267,18 +271,12 @@ interface Known {
 type Decision =
   | {
       audience: SlackConnection[];
-      kind: ConversationKind | null;
-      audienceKnown: true;
-      peers: Map<string, readonly string[]>;
+      kind: ConversationKind;
+      /** Everybody in the conversation when it was read; null for a public channel (nobody is listed). */
+      people: readonly string[] | null;
       names: Map<string, string[]>;
-      /** Listening connections that could not be asked (their membership or the people of a direct chat): told, never named. */
-      unverified: { ids: string[]; reason: DropReason };
-    }
-  | {
-      audience: [];
-      kind: ConversationKind | null;
-      audienceKnown: false;
-      reason: DropReason;
+      /** Listening connections that could not be asked: told, never named. */
+      unverified: string[];
     }
   | { drop: DropReason; kind: ConversationKind | null; known?: Known };
 
@@ -376,53 +374,64 @@ export function createListener(options: ListenerOptions): Listener {
     }
   };
 
-  // ----- who is in a conversation: a short memory of confirmed answers, and identical questions joined -----
-  const membershipMs = options.membershipCacheMs ?? 60_000;
-  const infos = createExpiringCache<SlackConversation>({ ttlMs: membershipMs, now: transport.now });
-  const peerLists = createExpiringCache<readonly string[] | null>({
-    ttlMs: membershipMs,
-    now: transport.now,
-  });
-
-  /** The conversation as the person's OWN token sees it, and whether they are in it. Only a confirmed member is remembered. */
-  async function infoOf(
-    connection: SlackConnection,
-    channelId: string,
-  ): Promise<{ status: Membership; info: SlackConversation | null }> {
-    try {
-      const info = await infos.get(
-        channelId,
-        connection.id,
-        async () => getConversation(await callers(connection.id), channelId),
-        (value) => membershipOf(value) === "member",
-      );
-      return { status: membershipOf(info), info };
-    } catch (error) {
-      return {
-        status:
-          isSlackError(error) && (error.kind === "not_found" || error.kind === "forbidden")
-            ? "not_member"
-            : "unknown",
-        info: null,
-      };
-    }
+  // ----- who is in a conversation, and who hears it: read now, never remembered -----
+  /** A connection as the store holds it now, only if it is the one asked for, in the workspace of the event. */
+  async function currentOf(
+    id: string,
+    appId: string,
+    teamId: string,
+  ): Promise<SlackConnection | null> {
+    const connection = await store.get(id);
+    return connection &&
+      connection.id === id &&
+      connection.appId === appId &&
+      connection.teamId === teamId
+      ? connection
+      : null;
   }
 
-  async function peersOf(
-    connection: SlackConnection,
-    info: SlackConversation,
-  ): Promise<readonly string[] | null> {
-    if (info.kind === "im") return info.peerId === null ? null : [info.peerId];
-    try {
-      return await peerLists.get(
-        info.id,
-        connection.id,
-        async () => directPeers(await callers(connection.id), info.id, info.kind),
-        (value) => value !== null,
-      );
-    } catch {
-      return null;
-    }
+  const hasExclusions = (connection: SlackConnection) =>
+    (connection.listening.excludeChannels?.length ?? 0) > 0 ||
+    (connection.listening.excludedNames?.length ?? 0) > 0;
+
+  /**
+   * Of connections that listen to a conversation by the cheap rules, who is in it and hears it: everybody in a private conversation
+   * is read from Slack now with one person's token (`hint` is asked first), and `standingOf` decides for each. Only a person who
+   * excluded channels is asked about the conversation itself (its names: an excluded one is recognized by name when its id changed),
+   * and only once they are known to be in it; one that cannot be asked is not known.
+   */
+  async function standings(
+    connections: readonly SlackConnection[],
+    channelId: string,
+    kind: ConversationKind,
+    hint: string | null,
+  ): Promise<{
+    judged: { connection: SlackConnection; standing: Standing; names: string[] }[];
+    people: string[] | null;
+  }> {
+    const people =
+      kind === "public_channel"
+        ? null
+        : await peopleIn({ callers, candidates: connections, channelId, hint });
+    const judged = await Promise.all(
+      connections.map(async (connection) => {
+        let names: string[] = [];
+        let standing = standingOf(connection, { id: channelId, kind }, people);
+        if (standing === "in" && hasExclusions(connection)) {
+          try {
+            names = namesOf(await getConversation(await callers(connection.id), channelId));
+            standing = standingOf(connection, { id: channelId, kind, names }, people);
+          } catch (error) {
+            standing =
+              isSlackError(error) && (error.kind === "not_found" || error.kind === "forbidden")
+                ? "not_a_member"
+                : "membership_unverified";
+          }
+        }
+        return { connection, standing, names };
+      }),
+    );
+    return { judged, people };
   }
 
   // ----- telling the project what did not reach it -----
@@ -432,13 +441,15 @@ export function createListener(options: ListenerOptions): Listener {
    */
   async function stillListening(
     ids: readonly string[],
+    appId: string,
+    teamId: string,
     channelId: string,
     kind: ConversationKind | null,
   ): Promise<string[]> {
     const kept: string[] = [];
     for (const id of ids) {
       try {
-        const current = await store.get(id);
+        const current = await currentOf(id, appId, teamId);
         if (current && listenRefusal(current, { id: channelId, kind }) === null) kept.push(id);
       } catch {
         kept.push(id);
@@ -447,61 +458,38 @@ export function createListener(options: ListenerOptions): Listener {
     return kept;
   }
 
-  /** Who of the connections that listen to a conversation is confirmed to be in it, with their own token. */
+  /** Who of the connections that listen to a conversation is confirmed to be in it (judged now, by the same rule as a delivery). */
   async function participation(pending: Pending): Promise<Known> {
     const known: Known = { confirmed: [], unknown: [] };
-    await Promise.all(
+    const listening: SlackConnection[] = [];
+    const looked = await Promise.all(
       pending.connectionIds.map(async (id) => {
-        let connection: SlackConnection | null;
         try {
-          connection = await store.get(id);
+          return await currentOf(id, pending.appId, pending.teamId);
         } catch {
           // Cannot even read who they are: told by id only, without the conversation.
           known.unknown.push(id);
-          return;
+          return null;
         }
-        // A connection that was paused, excluded the conversation or is gone since hears nothing, and is told nothing.
-        if (
-          !connection ||
-          listenRefusal(connection, { id: pending.channelId, kind: pending.kind }) !== null
-        )
-          return;
-        const excluding =
-          (connection.listening.excludeChannels?.length ?? 0) > 0 ||
-          (connection.listening.excludedNames?.length ?? 0) > 0;
-        if (pending.kind === "public_channel" && !excluding) {
-          known.confirmed.push(id);
-          return;
-        }
-        const { status, info } = await infoOf(connection, pending.channelId);
-        if (status === "not_member") return;
-        if (status === "unknown" || info === null) {
-          known.unknown.push(id);
-          return;
-        }
-        // The name of the conversation counts like in the decision: a channel excluded by name is not told to who excluded it.
-        if (
-          listenRefusal(connection, {
-            id: pending.channelId,
-            kind: pending.kind ?? info.kind,
-            names: namesOf(info),
-          }) !== null
-        )
-          return;
-        if (
-          (info.kind === "im" || info.kind === "mpim") &&
-          connection.listening.directPeers !== undefined
-        ) {
-          const others = await peersOf(connection, info);
-          if (others === null) {
-            known.unknown.push(id);
-            return;
-          }
-          if (!directPeersAllow(connection, others)) return;
-        }
-        known.confirmed.push(id);
       }),
     );
+    // A connection that was paused, excluded the conversation or is gone since hears nothing, and is told nothing.
+    for (const connection of looked)
+      if (
+        connection &&
+        listenRefusal(connection, { id: pending.channelId, kind: pending.kind }) === null
+      )
+        listening.push(connection);
+    if (listening.length === 0) return known;
+    // With no kind nobody can be placed in the conversation: they are told by connection, without it.
+    if (pending.kind === null) {
+      known.unknown.push(...listening.map((connection) => connection.id));
+      return known;
+    }
+    const { judged } = await standings(listening, pending.channelId, pending.kind, null);
+    for (const { connection, standing } of judged)
+      if (standing === "in") known.confirmed.push(connection.id);
+      else if (standing === "membership_unverified") known.unknown.push(connection.id);
     return known;
   }
 
@@ -652,9 +640,6 @@ export function createListener(options: ListenerOptions): Listener {
       event.userId === null
         ? connections
         : connections.filter((connection) => connection.slackUserId === event.userId);
-    const concernedIds = event.userId === null ? undefined : concerned.map((c) => c.id);
-    infos.forget(event.channelId, concernedIds);
-    peerLists.forget(event.channelId, concernedIds);
     if (concerned.length === 0) return { status: "ignored" };
     const told = options.onAccessChanged
       ? await tell("onAccessChanged", () =>
@@ -685,94 +670,49 @@ export function createListener(options: ListenerOptions): Listener {
     event: ParsedMessageEvent,
     interested: SlackConnection[],
   ): Promise<Decision> {
-    const authorizations = await fetchAuthorizations(transport, app, event.eventContext);
-    const named = audienceOf({ appId: app.appId, authorizations, candidates: interested });
-    if (named.dropped === "visibility_unknown")
-      return event.change === "deleted"
-        ? { audience: [], kind: event.kind, audienceKnown: false, reason: "visibility_unknown" }
-        : { drop: "visibility_unknown", kind: event.kind };
-    if (named.dropped !== null) return { drop: named.dropped, kind: event.kind };
-    let kind = event.kind;
-    if (kind === null) {
-      for (const connection of named.visibleTo) {
-        const { info } = await infoOf(connection, event.channelId);
-        if (info) {
-          kind = info.kind;
-          break;
-        }
-      }
-      if (kind === null) return { drop: "kind_unknown", kind: null };
+    const { kind } = event;
+    // Without the kind nobody can be placed in the conversation: the event says it, and a guess is not made.
+    if (kind === null) return { drop: "kind_unknown", kind: null };
+    let candidates = interested;
+    if (kind === "public_channel") {
+      // Everybody can read a public channel, but a guest in none of it cannot: Slack's list of who may see the event says who.
+      const named = audienceOf({
+        appId: app.appId,
+        authorizations: await fetchAuthorizations(transport, app, event.eventContext),
+        candidates: interested,
+      });
+      if (named.dropped !== null) return { drop: named.dropped, kind };
+      candidates = named.visibleTo;
     }
-    const heard = heardBy(named.visibleTo, { id: event.channelId, kind });
-    // Each person is asked with their OWN token. A private conversation needs a confirmed member; a public one is asked about only
-    // for a person who excluded channels (the id of an excluded channel may have changed: its name says which it is).
-    const verified: SlackConnection[] = [];
-    const names = new Map<string, string[]>();
-    const unknown: SlackConnection[] = [];
-    const infoById = new Map<string, SlackConversation>();
-    let notAMember = 0;
-    await Promise.all(
-      heard.map(async (connection) => {
-        const exclusions =
-          (connection.listening.excludeChannels?.length ?? 0) > 0 ||
-          (connection.listening.excludedNames?.length ?? 0) > 0;
-        if (kind === "public_channel" && !exclusions) {
-          verified.push(connection);
-          return;
-        }
-        const { status, info } = await infoOf(connection, event.channelId);
-        if (status === "not_member") notAMember += 1;
-        else if (status === "unknown" || info === null) unknown.push(connection);
-        else if (
-          listenRefusal(connection, { id: event.channelId, kind, names: namesOf(info) }) === null
-        ) {
-          verified.push(connection);
-          names.set(connection.id, namesOf(info));
-          infoById.set(connection.id, info);
-        }
-      }),
-    );
-    if (verified.length === 0) {
-      const known: Known = { confirmed: [], unknown: unknown.map((connection) => connection.id) };
-      if (unknown.length > 0) return { drop: "membership_unverified", kind, known };
-      return { drop: notAMember > 0 ? "not_a_member" : "not_listened", kind, known };
+    const hint = event.firstAuthorized?.teamId === app.teamId ? event.firstAuthorized.userId : null;
+    const { judged, people } = await standings(candidates, event.channelId, kind, hint);
+    const audience = judged.filter((item) => item.standing === "in");
+    const unverified = judged
+      .filter((item) => item.standing === "membership_unverified")
+      .map((item) => item.connection.id);
+    if (audience.length === 0) {
+      const has = (standing: Standing) => judged.some((item) => item.standing === standing);
+      return {
+        drop:
+          unverified.length > 0
+            ? "membership_unverified"
+            : has("not_a_member")
+              ? "not_a_member"
+              : has("direct_peer_not_allowed")
+                ? "direct_peer_not_allowed"
+                : "not_listened",
+        kind,
+        // Somebody who refuses these peers is not told about the conversation; only who could not be asked is, by connection.
+        known: { confirmed: [], unknown: unverified },
+      };
     }
-    let audience = verified;
-    const peers = new Map<string, readonly string[]>();
-    const unverified = {
-      ids: unknown.map((connection) => connection.id),
-      reason: "membership_unverified" as DropReason,
+    return {
+      audience: audience.map((item) => item.connection),
+      kind,
+      people,
+      names: new Map(audience.map((item) => [item.connection.id, item.names])),
+      unverified,
     };
-    if (kind === "im" || kind === "mpim") {
-      const allowed: SlackConnection[] = [];
-      let dropped: DropReason | null = null;
-      const lookupFailed: string[] = [];
-      for (const connection of verified) {
-        const info = infoById.get(connection.id);
-        const others = info ? await peersOf(connection, info) : null;
-        if (others === null) {
-          dropped = "direct_lookup_failed";
-          lookupFailed.push(connection.id);
-          continue;
-        }
-        peers.set(connection.id, others);
-        if (directPeersAllow(connection, others)) allowed.push(connection);
-        else dropped ??= "direct_peer_not_allowed";
-      }
-      if (allowed.length === 0)
-        return {
-          drop: dropped ?? "direct_peer_not_allowed",
-          kind,
-          // Somebody who refuses these peers is not told about the conversation; only who could not be asked is, by connection.
-          known: { confirmed: [], unknown: [...unverified.ids, ...lookupFailed] },
-        };
-      audience = allowed;
-      if (lookupFailed.length > 0) {
-        unverified.ids.push(...lookupFailed);
-        if (unknown.length === 0) unverified.reason = "direct_lookup_failed";
-      }
-    }
-    return { audience, kind, audienceKnown: true, peers, names, unverified };
   }
 
   // ----- delivering to the project -----
@@ -787,11 +727,11 @@ export function createListener(options: ListenerOptions): Listener {
    */
   async function deliver(
     message: DeliveredMessage,
-    rejudge: (() => Promise<string[]>) | null,
+    rejudge: () => Promise<string[]>,
   ): Promise<{ result: "delivered" | "failed" | "withdrawn"; orphan: Promise<unknown> | null }> {
     let current = message;
     for (let attempt = 1; attempt <= attempts; attempt++) {
-      if (attempt > 1 && rejudge !== null) {
+      if (attempt > 1) {
         let still: string[];
         try {
           still = await rejudge();
@@ -876,6 +816,26 @@ export function createListener(options: ListenerOptions): Listener {
       );
       if (!told) handled.keep = true;
     };
+    // Never the conversation or the ts: a private conversation nobody here is in must not be named in a log.
+    const where = { appId: app.appId, teamId: app.teamId, eventId: event.eventId };
+    const logError = (error: unknown) =>
+      log({
+        event: "listener_error",
+        reason: error instanceof Error ? error.name : "unknown",
+        ...where,
+      });
+    // Nothing about a conversation nobody here listens to is written anywhere, not even the key that tells a repeat.
+    try {
+      interested = await interestedOf(app, event);
+    } catch (error) {
+      logError(error);
+      await fail("error");
+      return { status: "failed", deliveryId };
+    }
+    if (interested.length === 0) {
+      log({ event: "dropped", reason: "no_connection_listening", ...where });
+      return { status: "dropped", reason: "no_connection_listening" };
+    }
     try {
       for (const key of keys) {
         if (await dedupe.claim(key)) claimed.push(key);
@@ -886,19 +846,10 @@ export function createListener(options: ListenerOptions): Listener {
       }
     } catch (error) {
       await release();
-      log({
-        event: "listener_error",
-        reason: error instanceof Error ? error.name : "unknown",
-        appId: app.appId,
-        teamId: app.teamId,
-        eventId: event.eventId,
-      });
-      interested = await interestedOf(app, event).catch(() => []);
+      logError(error);
       await fail("error");
       return { status: "failed", deliveryId };
     }
-    // Never the conversation or the ts: a private conversation nobody here is in must not be named in a log.
-    const where = { appId: app.appId, teamId: app.teamId, eventId: event.eventId };
     try {
       const key = stateKey(app.appId, event);
       const known = states.get(key);
@@ -916,75 +867,86 @@ export function createListener(options: ListenerOptions): Listener {
         log({ event: "dropped", reason: "stale_edit", ...where });
         return { status: "dropped", reason: "stale_edit" };
       }
-      interested = await interestedOf(app, event);
-      // Cheap rules first, with no network: nobody who hears this conversation, nothing to ask Slack.
-      const verdict: Decision =
-        interested.length === 0
-          ? { drop: "no_connection_listening", kind: event.kind }
-          : await decide(app, event, interested);
+      const verdict = await decide(app, event, interested);
       if ("drop" in verdict) {
         log({ event: "dropped", reason: verdict.drop, ...where });
         // A public conversation that somebody listens to, and a list that does not name them, is a doubt the project must close.
         // So is somebody who listens and could not be asked, whatever the reason the rest of the audience was dropped.
         const tellsProject =
-          TRANSIENT_DROPS.has(verdict.drop) ||
-          (verdict.known?.unknown.length ?? 0) > 0 ||
-          (verdict.drop === "no_authorization_matches" && verdict.kind === "public_channel");
+          TRANSIENT_DROPS.has(verdict.drop) || verdict.drop === "no_authorization_matches";
         if (tellsProject) {
           await release();
           const known = verdict.known
             ? {
                 confirmed: verdict.known.confirmed,
-                unknown: await stillListening(verdict.known.unknown, event.channelId, verdict.kind),
+                unknown: await stillListening(
+                  verdict.known.unknown,
+                  app.appId,
+                  app.teamId,
+                  event.channelId,
+                  verdict.kind,
+                ),
               }
             : undefined;
           await fail(verdict.drop, known);
         }
+        // A deletion nobody can be placed in: the project removes the copy it may hold. Never through `onMessage`.
+        if (event.change === "deleted" && TRANSIENT_DROPS.has(verdict.drop)) {
+          const deletion: DeletionWithoutAudience = {
+            appId: app.appId,
+            teamId: app.teamId,
+            identity: { channelId: event.channelId, ts: event.ts },
+          };
+          if (
+            options.onDeletionWithoutAudience &&
+            !(await tell("onDeletionWithoutAudience", () =>
+              options.onDeletionWithoutAudience?.(deletion),
+            ))
+          ) {
+            handled.keep = true;
+            return { status: "failed", deliveryId };
+          }
+        }
         return { status: "dropped", reason: verdict.drop };
       }
-      let audience: SlackConnection[] = verdict.audience;
       // Somebody who listens and could not be asked is not left out in silence: told by connection, never with the conversation.
-      if (verdict.audienceKnown && verdict.unverified.ids.length > 0) {
-        const still = await stillListening(verdict.unverified.ids, event.channelId, verdict.kind);
+      if (verdict.unverified.length > 0) {
+        const still = await stillListening(
+          verdict.unverified,
+          app.appId,
+          app.teamId,
+          event.channelId,
+          verdict.kind,
+        );
         if (still.length > 0)
-          await fail(verdict.unverified.reason as UndeliveredReason, {
-            confirmed: [],
-            unknown: still,
-          });
+          await fail("membership_unverified", { confirmed: [], unknown: still });
       }
       // The decision took a few network calls, and a delivery may be tried again later: what the person decided meanwhile counts.
-      // The WHOLE listening is judged again on the connection as it is now (status, kinds, channels, exclusions, scope, and the
-      // direct peers against who is in it).
+      // The WHOLE listening is judged again, by the same rule, on the connection as it is stored now (status, kinds, channels,
+      // exclusions, scope, and the direct peers against who is in the conversation).
       const judgeAgain = async (
         candidates: readonly SlackConnection[],
+        people: readonly string[] | null,
       ): Promise<SlackConnection[]> => {
-        if (!verdict.audienceKnown) return [...candidates];
         const fresh: SlackConnection[] = [];
         for (const connection of candidates) {
-          const current = await store.get(connection.id);
+          const current = await currentOf(connection.id, app.appId, app.teamId);
           if (!current) continue;
           const names = verdict.names.get(connection.id);
-          if (
-            listenRefusal(current, {
-              id: event.channelId,
-              kind: verdict.kind,
-              ...(names ? { names } : {}),
-            }) !== null
-          )
-            continue;
-          const others = verdict.peers.get(connection.id);
-          if (others !== undefined && !directPeersAllow(current, others)) continue;
-          fresh.push(current);
+          const conversation = {
+            id: event.channelId,
+            kind: verdict.kind,
+            ...(names ? { names } : {}),
+          };
+          if (standingOf(current, conversation, people) === "in") fresh.push(current);
         }
         return fresh;
       };
-      if (verdict.audienceKnown) {
-        audience = await judgeAgain(verdict.audience);
-        if (audience.length === 0) {
-          log({ event: "dropped", reason: "not_listened", ...where });
-          return { status: "dropped", reason: "not_listened" };
-        }
-      } else log({ event: "audience_unknown", reason: verdict.reason, ...where });
+      const audience = await judgeAgain(verdict.audience, verdict.people);
+      if (audience.length === 0) {
+        log({ event: "dropped", reason: "not_listened", ...where });
+        return { status: "dropped", reason: "not_listened" };
+      }
       const delivered: DeliveredMessage = {
         deliveryId,
         change: event.change,
@@ -995,16 +957,23 @@ export function createListener(options: ListenerOptions): Listener {
         message: event.message,
         eventTs: event.eventTs,
         visibleTo: audience.map((connection) => connection.id),
-        audienceKnown: verdict.audienceKnown,
         isExternallyShared: event.isExternallyShared,
         eventId: event.eventId,
       };
-      const outcome = await deliver(
-        delivered,
-        verdict.audienceKnown
-          ? async () => (await judgeAgain(audience)).map((connection) => connection.id)
-          : null,
-      );
+      // A delivery tried again reads who is in the conversation again: somebody who left during the first attempt is not handed it.
+      const outcome = await deliver(delivered, async () => {
+        const people =
+          verdict.kind === "public_channel"
+            ? null
+            : await peopleIn({
+                callers,
+                candidates: audience,
+                channelId: event.channelId,
+              });
+        if (people === null && verdict.kind !== "public_channel")
+          throw new Error("members_unreadable");
+        return (await judgeAgain(audience, people)).map((connection) => connection.id);
+      });
       if (outcome.result === "withdrawn") {
         log({ event: "dropped", reason: "not_listened", ...where });
         return { status: "dropped", reason: "not_listened" };
@@ -1030,11 +999,7 @@ export function createListener(options: ListenerOptions): Listener {
       return { status: "failed", deliveryId };
     } catch (error) {
       await release();
-      log({
-        event: "listener_error",
-        reason: error instanceof Error ? error.name : "unknown",
-        ...where,
-      });
+      logError(error);
       await fail("error");
       return { status: "failed", deliveryId };
     }
@@ -1078,8 +1043,12 @@ export function createListener(options: ListenerOptions): Listener {
     event: ParsedMessageEvent,
   ): Promise<SlackConnection[]> {
     const candidates = await store.listByTeam(app.appId, app.teamId);
+    // Only what is of this app and this workspace, whatever the store handed back: a person is matched by app, workspace and user.
     return candidates.filter(
-      (connection) => listenRefusal(connection, { id: event.channelId, kind: event.kind }) === null,
+      (connection) =>
+        connection.appId === app.appId &&
+        connection.teamId === app.teamId &&
+        listenRefusal(connection, { id: event.channelId, kind: event.kind }) === null,
     );
   }
 

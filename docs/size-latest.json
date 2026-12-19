@@ -121,8 +121,8 @@
       "budgetBytes": 13500
     },
     "kit-slack": {
-      "gzipBytes": 27190,
-      "budgetBytes": 27400
+      "gzipBytes": 26557,
+      "budgetBytes": 26700
     },
     "kit-slack/tools": {
       "gzipBytes": 2988,

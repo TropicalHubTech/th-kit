@@ -1,16 +1,16 @@
 // Conversations and people, read with the requester's own token: Slack decides what that person may see.
 import type { Caller } from "./caller.ts";
-import { SlackError, isSlackError } from "./errors.ts";
+import { SlackError } from "./errors.ts";
+import type { ConversationKind } from "./types.ts";
 import { kindOfConversation } from "./messages.ts";
 import { isObject } from "./transport.ts";
-import type { ConversationKind } from "./types.ts";
 
 export interface SlackConversation {
   id: string;
   kind: ConversationKind;
   name: string | null;
   isArchived: boolean;
-  /** Null when Slack did not say: for a private conversation that is "not known", never "a member". */
+  /** What Slack says to the asking token; null when it did not say. Membership is decided by `conversations.members`, never by this. */
   isMember: boolean | null;
   /** Earlier names (`previous_names`): a renamed conversation is still recognized by them. */
   previousNames: string[];
@@ -87,26 +87,32 @@ export async function getPerson(caller: Caller, userId: string): Promise<SlackPe
   return person;
 }
 
-/** Every member id, to the end, or null when it was cut at `limit` members. Never partial in silence. */
+/**
+ * Every member id, to the end, or null when it is not certain to be the end: more than `limit` members, too many pages, a repeated
+ * cursor, or an answer with no list. Never partial in silence: Slack may return fewer than asked without being at the end.
+ */
 export async function membersOf(
   caller: Caller,
   channelId: string,
   limit = 5_000,
 ): Promise<string[] | null> {
   const members: string[] = [];
-  let cursor: string | null = null;
+  const seenCursors = new Set<string>();
+  let cursor = "";
   for (let page = 0; page < MEMBER_PAGES_MAX; page++) {
     const body = await caller.call(
       "conversations.members",
       { channel: channelId, limit: 200, ...(cursor ? { cursor } : {}) },
       "read",
     );
-    if (Array.isArray(body.members))
-      for (const member of body.members) if (typeof member === "string") members.push(member);
+    if (!Array.isArray(body.members)) return null;
+    for (const member of body.members) if (typeof member === "string") members.push(member);
     if (members.length > limit) return null;
     const meta = isObject(body.response_metadata) ? body.response_metadata : {};
     const next = typeof meta.next_cursor === "string" ? meta.next_cursor : "";
     if (next === "") return members;
+    if (seenCursors.has(next)) return null;
+    seenCursors.add(next);
     cursor = next;
   }
   return null;
@@ -173,39 +179,6 @@ export async function getConversation(
   };
 }
 
-export type Membership = "member" | "not_member" | "unknown";
-
-/**
- * Whether the person is in the conversation, from what Slack answered about it with the person's own token. A private channel or a
- * group direct message needs `is_member: true`: an answer without the field is "not known", not "a member". A one-to-one message is
- * answered only to its two people.
- */
-export function membershipOf(info: SlackConversation): Membership {
-  if (info.kind !== "private_channel" && info.kind !== "mpim") return "member";
-  return info.isMember === true ? "member" : info.isMember === false ? "not_member" : "unknown";
-}
-
 /** The names a conversation is known by, to recognize an excluded one whose id changed. */
 export const namesOf = (info: SlackConversation): string[] =>
   [info.name, ...info.previousNames].filter((name): name is string => name !== null);
-
-/** The members of a direct conversation that are not the person, for the direct-peers filter. Null when unreadable. */
-export async function directPeers(
-  caller: Caller,
-  channelId: string,
-  kind: ConversationKind,
-): Promise<string[] | null> {
-  try {
-    if (kind === "im") {
-      const info = await getConversation(caller, channelId);
-      return info.peerId === null ? null : [info.peerId];
-    }
-    const members = await membersOf(caller, channelId);
-    return members === null
-      ? null
-      : members.filter((member) => member !== caller.connection.slackUserId);
-  } catch (error) {
-    if (isSlackError(error)) return null;
-    throw error;
-  }
-}

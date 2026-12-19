@@ -308,8 +308,17 @@ describe("a notice reaches only who still listens", () => {
     await left("public", "CGEN1");
     await left("private", "GPRIV1");
     await world.slack.listener.maintain();
-    // Alice is paused and Bob excluded the public channel: nobody is told about it. Bob is not in the private one: nor is he.
-    expect(undelivered).toEqual([]);
+    // Alice is paused and Bob excluded the public channel: nobody is told about it. Bob is not in the private one and cannot be placed
+    // in it: he is told by connection only, without the conversation.
+    expect(undelivered).toEqual([
+      {
+        appId: "A1",
+        change: "created",
+        identity: null,
+        connectionIds: [bob.id],
+        reason: "recovered",
+      },
+    ]);
     expect(journal.entries()).toEqual([]);
     await world.stop();
   });
@@ -590,7 +599,7 @@ describe("an event Slack must send again is not acknowledged", () => {
 
 describe("what the kit does not know it does not assume", () => {
   test("a conversation whose kind neither the event nor Slack gives is not taken for a public one", async () => {
-    const { world } = await aliceWorld({ listen: { membershipCacheMs: 0 } });
+    const { world } = await aliceWorld();
     world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "kind lost" });
     await world.settle();
     world.delivered.length = 0;
@@ -601,7 +610,6 @@ describe("what the kit does not know it does not assume", () => {
     delete payload.event.channel_type;
     payload.event_id = "EvOther";
     payload.event.ts = "1.000001";
-    world.fake.failNext({ method: "conversations.info", status: 500, times: 50 });
     expect(await world.slack.listener.receive("A1", payload)).toEqual({
       status: "dropped",
       reason: "kind_unknown",
@@ -630,7 +638,7 @@ describe("what the kit does not know it does not assume", () => {
   });
 });
 
-describe("a person who left is not remembered as a member", () => {
+describe("a person who left is not taken for a member", () => {
   test("with a list that names everybody, the next message does not reach the one who left", async () => {
     const world = await createTestWorld({ overbroadAudience: true });
     const ids: string[] = [];
@@ -651,30 +659,6 @@ describe("a person who left is not remembered as a member", () => {
     await world.settle();
     expect(world.delivered.at(-1)?.visibleTo).toEqual(["A1:T1:UP01"]);
     await world.stop();
-  });
-
-  test("an answer that was asked for before the person left is not kept after it", async () => {
-    const { createExpiringCache } = await import("./cache.ts");
-    const cache = createExpiringCache<string>({ ttlMs: 60_000, now: () => 0 });
-    let release: (value: string) => void = () => undefined;
-    const slow = new Promise<string>((resolve) => (release = resolve));
-    const first = cache.get(
-      "C1",
-      "conn",
-      () => slow,
-      () => true,
-    );
-    cache.forget("C1", ["conn"]);
-    release("member");
-    expect(await first).toBe("member");
-    let asked = 0;
-    await cache.get(
-      "C1",
-      "conn",
-      async () => ((asked += 1), "member"),
-      () => true,
-    );
-    expect(asked).toBe(1);
   });
 });
 
@@ -732,25 +716,31 @@ describe("what the project hears is never more than who listens, and never less"
     const { world, alice } = await aliceWorld({
       listen: { onUndelivered: (item) => void undelivered.push(item) },
     });
+    // Carol excluded a channel: her answer needs the names of this one, and Slack cannot give them.
     const carol = await world.connect({
       appId: "A1",
       userId: "UCAROL",
       ownerId: "owner-carol",
-      hears: everything,
+      hears: { ...everything, excludeChannels: ["CGEN1"] },
     });
-    world.fake.failNext({ method: "conversations.info", status: 500, after: 1, times: 3 });
+    world.fake.failNext({ method: "conversations.info", status: 500, times: 10 });
     world.fake.say({ channel: "GPRIV1", user: "UALICE", text: "for the ones who can be asked" });
     await world.settle();
     await tick(30);
-    const receivers = world.delivered.flatMap((item) => item.visibleTo);
-    const missing = [alice.id, carol.id].filter((id) => !receivers.includes(id));
-    expect(missing).toHaveLength(1);
-    expect(undelivered).toMatchObject([{ identity: null, reason: "membership_unverified" }]);
-    expect(undelivered[0]?.connectionIds).toEqual(missing);
+    expect(world.delivered.map((item) => item.visibleTo)).toEqual([[alice.id]]);
+    expect(undelivered).toEqual([
+      {
+        appId: "A1",
+        change: "created",
+        identity: null,
+        connectionIds: [carol.id],
+        reason: "membership_unverified",
+      },
+    ]);
     await world.stop();
   });
 
-  test("a person who chose other peers is not named for a group chat because somebody else could not be asked", async () => {
+  test("a person who chose other peers is not named for a group chat they refuse, whoever else is handed it", async () => {
     const undelivered: Undelivered[] = [];
     const { world, alice } = await aliceWorld({
       listen: { onUndelivered: (item) => void undelivered.push(item) },
@@ -765,12 +755,12 @@ describe("what the project hears is never more than who listens, and never less"
       ownerId: "owner-bob",
       hears: { kinds: ["mpim"] },
     });
-    world.fake.failNext({ method: "conversations.members", status: 500, after: 1, times: 3 });
+    // Carol is in the group chat and Alice did not choose her: the group is Bob's, not Alice's.
     world.fake.say({ channel: "MPAC1", user: "UCAROL", text: "hi" });
     await world.settle();
     await tick(30);
-    expect(undelivered.flatMap((item) => item.connectionIds)).not.toContain(alice.id);
-    expect(undelivered.flatMap((item) => item.connectionIds)).toContain(bob.id);
+    expect(world.delivered.map((item) => item.visibleTo)).toEqual([[bob.id]]);
+    expect(undelivered).toEqual([]);
     await world.stop();
   });
 
@@ -836,7 +826,16 @@ describe("what the project hears is never more than who listens, and never less"
       leftEntry({ id: "g|1", channelId: "GPRIV1", kind: null, connectionIds: [alice.id] }),
     );
     await world.slack.listener.maintain();
-    expect(undelivered).toEqual([]);
+    // Nobody can be placed in a conversation of no known kind: she is told by connection only, never with the conversation.
+    expect(undelivered).toEqual([
+      {
+        appId: "A1",
+        change: "created",
+        identity: null,
+        connectionIds: [alice.id],
+        reason: "recovered",
+      },
+    ]);
     await world.stop();
   });
 
@@ -937,13 +936,14 @@ describe("somebody who could not be asked is told, once, and only while they lis
       kinds: ["mpim"],
       directPeers: ["UZZZZZ"],
     });
+    // Bob excluded a channel: his answer needs the names of the group chat, and Slack cannot give them.
     const bob = await world.connect({
       appId: "A1",
       userId: "UBOB",
       ownerId: "owner-bob",
-      hears: { kinds: ["mpim"] },
+      hears: { kinds: ["mpim"], excludeChannels: ["CGEN1"] },
     });
-    world.fake.failNext({ method: "conversations.info", status: 500, after: 1, times: 3 });
+    world.fake.failNext({ method: "conversations.info", status: 500, times: 10 });
     world.fake.say({ channel: "MPAC1", user: "UCAROL", text: "group hello" });
     await world.settle();
     await tick(30);
@@ -964,7 +964,7 @@ describe("somebody who could not be asked is told, once, and only while they lis
         slackOptions: {
           store,
           fetch: async (url, init) => {
-            if (String(url).includes("conversations.info")) {
+            if (String(url).includes("conversations.members")) {
               const run = act;
               act = async () => undefined;
               await run();

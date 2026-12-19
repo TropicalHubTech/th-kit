@@ -17,6 +17,11 @@ export interface ParsedMessageEvent {
   /** The ts of the message the event is about. */
   ts: string;
   eventContext: string | null;
+  /**
+   * The person the first entry of the envelope's `authorizations` names (Slack names one installation, not everybody). Only a hint
+   * of whom to ask first who is in a private conversation: never believed, never a reason to deliver.
+   */
+  firstAuthorized: { teamId: string; userId: string } | null;
   /** The app the payload says it is for; null when it does not say. */
   apiAppId: string | null;
   /** The moment of the event on Slack's clock (`event_ts`), for ordering what arrives out of order. Null when absent. */
@@ -78,6 +83,14 @@ const text = (value: unknown): string | null =>
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 
+function firstAuthorized(value: unknown): ParsedMessageEvent["firstAuthorized"] {
+  const first = Array.isArray(value) ? value[0] : null;
+  if (!isObject(first) || first.is_bot === true) return null;
+  const teamId = text(first.team_id);
+  const userId = text(first.user_id);
+  return teamId && userId ? { teamId, userId } : null;
+}
+
 /** Null for anything the kit does not act on. */
 export function parseEvent(payload: unknown): ParsedEvent | null {
   if (!isObject(payload) || payload.type !== "event_callback" || !isObject(payload.event))
@@ -138,6 +151,7 @@ export function parseEvent(payload: unknown): ParsedEvent | null {
     channelId,
     kind,
     eventContext: text(payload.event_context),
+    firstAuthorized: firstAuthorized(payload.authorizations),
     apiAppId: text(payload.api_app_id),
     eventTs: text(inner.event_ts),
     isExternallyShared: payload.is_ext_shared_channel === true,

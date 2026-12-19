@@ -9,7 +9,7 @@ Slack for server code that listens and answers for people: one connection per pe
 ## Rules
 
 - Never deliver a message without its audience. Unknown audience means nobody, and the log carries a fixed reason, never the text.
-- Match a connection by app, workspace and Slack user together, never by user id alone. Do not cache the authorization list between events.
+- Match a connection by app, workspace and Slack user together, never by user id alone. Never remember who is in a private conversation, or the authorization list, between events: read it when the message is decided.
 - The owner's pause and listening bind every read, not only delivery; an empty secret is refused; two changes to one connection never undo each other (`ConnectionStore.put` is a compare-and-swap).
 - An envelope is acknowledged only after the `journal` holds its identity; whatever fails after that is reported by `onUndelivered`. The app acts only as people: there is no bot.
 - Every read uses the asking person's own token. A session comes from `slack.session(connectionId, ownerId)`; a tool takes the connection from `context.principal`, never from model input.
@@ -45,7 +45,7 @@ The package ships its own skill in `skills/tropicalhub-kit-slack/SKILL.md`, plus
 - `type AccessReason`
 - `const APP_LEVEL_SCOPES`: Scopes of the app-level token (`xapp-`), never of a person.
 - `interface AppManifest`
-- `function audienceOf(input:`: Rules 1 to 4: the connections an authorization list names.
+- `function audienceOf(input:`: The connections an authorization list names (a public channel).
 - `const AUTHORIZATION_PAGES_MAX`: The pages of the list that are followed before giving up.
 - `interface AuthorizationEntry`
 - `type Authorizations`
@@ -73,6 +73,7 @@ The package ships its own skill in `skills/tropicalhub-kit-slack/SKILL.md`, plus
 - `interface DedupeStore`
 - `const DEFAULT_FILE_HOSTS: readonly string[]`: Hosts a file URL may point to before a token is sent to it.
 - `function defineListening(spec: ListeningSpec): ListeningSpec`: Checks a listening declaration and says what to fix.
+- `interface DeletionWithoutAudience`: A deletion whose audience could not be established (who is in the conversation could not be read, or the kind is not known).
 - `interface DeliveredMessage`: What the project receives.
 - `interface DeliveryJournal`: The project's note of what Slack was told "received" and is not delivered yet.
 - `interface DeliveryJournalEntry`: What the project's journal keeps about an event it acknowledged: who and where, never the text.
@@ -86,8 +87,6 @@ The package ships its own skill in `skills/tropicalhub-kit-slack/SKILL.md`, plus
 - `const FILE_MAX_BYTES_DEFAULT`
 - `async function findOwnMessage(`: Settles an `unknown_outcome`: looks in the conversation (or the thread), page by page up to the end, for messages of this connection with the same text that Slack dated AFTER `afterTs`, a ts the project read with `latest
 - `type FindResult`
-- `function heardBy(`: Rule 5: of the connections that may see it, the ones that chose to hear this conversation.
-- `async function heardWithPeers(`: Rule 6: a direct conversation is heard only with the people the connection allows.
 - `function isSlackError(error: unknown, kind?: SlackErrorKind): error is SlackError`
 - `async function latestTs(`: The newest message of a conversation (or of a thread) as Slack dated it, or `0.000000` when there is none.
 - `const LIFECYCLE_EVENTS`: Lifecycle events every app of this kit wants.

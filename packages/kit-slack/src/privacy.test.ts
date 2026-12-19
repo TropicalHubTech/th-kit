@@ -1,7 +1,7 @@
 // The central rule: a person never receives, even indirectly, a conversation they are not in. Every test has two people and two
 // workspaces; each guard of the rule has a test that fails when the guard is removed.
 import { describe, expect, test } from "bun:test";
-import { audienceOf, heardBy, heardWithPeers, type Authorizations } from "./audience.ts";
+import { audienceOf, standingOf, type Authorizations } from "./audience.ts";
 import { createSlackReadTools } from "./tools.ts";
 import { runTool } from "@tropicalhub/kit-tools";
 import { createTestWorld, type FakeSlack, type TestWorld } from "./testing.ts";
@@ -199,7 +199,7 @@ describe("who receives a message", () => {
       ownerId: "owner-alice",
       hears: { kinds: ["im"], directPeers: ["UCAROL"] },
     });
-    world.fake.failNext({ method: "conversations.info", status: 500, times: 10 });
+    world.fake.failNext({ method: "conversations.members", status: 500, times: 10 });
     world.fake.say({ channel: "DAC1", user: "UCAROL", text: "peer unreadable" });
     await world.settle();
     expect(idsOf(world, "peer unreadable")).toHaveLength(0);
@@ -275,13 +275,18 @@ describe("what the list says is checked again for what is not public", () => {
           }),
       },
     });
-    world.fake.failNext({ method: "conversations.info", status: 500, times: 100 });
+    world.fake.failNext({ method: "conversations.members", status: 500, times: 100 });
     world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "cannot confirm" });
     await world.settle();
     expect(idsOf(world, "cannot confirm")).toHaveLength(0);
-    // Nobody could be confirmed in the conversation, so it is not named: only who to backfill for.
+    // Nobody could be confirmed in the conversation, so it is not named: only who to backfill for (Bob is not in it, and nobody can
+    // tell him from somebody Slack could not answer for).
     expect(undelivered).toEqual([
-      { reason: "membership_unverified", identity: null, connectionIds: ["A1:T1:UALICE"] },
+      {
+        reason: "membership_unverified",
+        identity: null,
+        connectionIds: ["A1:T1:UALICE", "A1:T1:UBOB"],
+      },
     ]);
     expect(JSON.stringify(undelivered)).not.toContain("cannot confirm");
     await world.stop();
@@ -290,11 +295,10 @@ describe("what the list says is checked again for what is not public", () => {
   test("a pause made while the audience is being decided is honored", async () => {
     let pauseNow: (() => Promise<unknown>) | null = null;
     const world = await createTestWorld({
-      authorizationPageSize: 1,
       slackOptions: {
         fetch: async (url, init) => {
           const answer = await current.fetch(url, init);
-          if (String(url).includes("apps.event.authorizations.list") && pauseNow) {
+          if (String(url).includes("conversations.members") && pauseNow) {
             const run = pauseNow;
             pauseNow = null;
             await run();
@@ -452,18 +456,45 @@ describe("the pure rules, one by one", () => {
       ...connection("A1:T1:UBOB"),
       listening: { kinds: ["public_channel" as const] },
     };
-    const heard = heardBy([connection("A1:T1:UALICE"), quiet], { id: "D1", kind: "im" });
-    expect(heard.map((item) => item.id)).toEqual(["A1:T1:UALICE"]);
+    const conversation = { id: "D1", kind: "im" as const };
+    expect(standingOf(connection("A1:T1:UALICE"), conversation, ["UALICE", "UCAROL"])).toBe("in");
+    expect(standingOf(quiet, conversation, ["UBOB", "UCAROL"])).toBe("not_listened");
   });
 
-  test("a direct conversation whose members cannot be read is not heard", async () => {
+  test("a private conversation needs the person in the list of who is in it, and the list whole", () => {
+    const alice = connection("A1:T1:UALICE");
+    const private_ = { id: "G1", kind: "private_channel" as const };
+    expect(standingOf(alice, private_, ["UALICE", "UBOB"])).toBe("in");
+    expect(standingOf(alice, private_, ["UBOB"])).toBe("not_a_member");
+    expect(standingOf(alice, private_, [])).toBe("not_a_member");
+    expect(standingOf(alice, private_, null)).toBe("membership_unverified");
+    // A public channel lists nobody: the list is not asked for and means nothing.
+    expect(standingOf(alice, { id: "C1", kind: "public_channel" }, null)).toBe("in");
+  });
+
+  test("chosen peers bind direct conversations only, never a private channel", () => {
     const strict = {
       ...connection("A1:T1:UALICE"),
-      listening: { kinds: ["im" as const], directPeers: ["UBOB"] },
+      listening: { kinds: ["private_channel" as const], directPeers: ["UBOB"] },
     };
-    const result = await heardWithPeers([strict], async () => null);
-    expect(result.allowed).toEqual([]);
-    expect(result.dropped).toBe("direct_lookup_failed");
+    expect(standingOf(strict, { id: "G1", kind: "private_channel" }, ["UALICE", "UCAROL"])).toBe(
+      "in",
+    );
+  });
+
+  test("a direct conversation is heard only with the people the connection allows, and not when its members cannot be read", () => {
+    const strict = {
+      ...connection("A1:T1:UALICE"),
+      listening: { kinds: ["im" as const, "mpim" as const], directPeers: ["UBOB"] },
+    };
+    const im = { id: "D1", kind: "im" as const };
+    expect(standingOf(strict, im, ["UALICE", "UBOB"])).toBe("in");
+    expect(standingOf(strict, im, ["UALICE", "UCAROL"])).toBe("direct_peer_not_allowed");
+    expect(standingOf(strict, im, ["UALICE"])).toBe("direct_peer_not_allowed");
+    expect(standingOf(strict, im, null)).toBe("membership_unverified");
+    const group = { id: "M1", kind: "mpim" as const };
+    expect(standingOf(strict, group, ["UALICE", "UBOB", "UCAROL"])).toBe("direct_peer_not_allowed");
+    expect(standingOf(strict, group, ["UBOB", "UCAROL"])).toBe("not_a_member");
   });
 });
 

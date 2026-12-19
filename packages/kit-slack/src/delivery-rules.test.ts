@@ -33,6 +33,7 @@ async function secondProcess(
   world: TestWorld,
   shared: { store: ConnectionStore; journal: DeliveryJournal },
   listen: Partial<Parameters<Slack["listen"]>[0]> = {},
+  now: () => number = world.fake.now,
 ): Promise<{ slack: Slack; listening: Listening; undelivered: Undelivered[] }> {
   const undelivered: Undelivered[] = [];
   const slack = createSlack({
@@ -44,7 +45,7 @@ async function secondProcess(
     states: createMemoryStateStore(),
     journal: shared.journal,
     fetch: world.fake.fetch,
-    now: world.fake.now,
+    now,
     sleep: async (ms) => world.fake.advance(ms),
   });
   const listening = await slack.listen({
@@ -423,8 +424,8 @@ describe("a callback of the project never ends the process", () => {
   });
 });
 
-describe("what Slack did not name is told only when it is a public conversation", () => {
-  test("a public channel nobody listening is named for is reported, and a private one stays silent", async () => {
+describe("what Slack did not name is told by name only when it is a public conversation", () => {
+  test("a public channel nobody listening is named for is reported, and a private one is told without its name", async () => {
     const undelivered: Undelivered[] = [];
     const world = await createTestWorld({
       listen: { onUndelivered: (item) => void undelivered.push(item) },
@@ -447,10 +448,20 @@ describe("what Slack did not name is told only when it is a public conversation"
       }),
     ]);
     undelivered.length = 0;
+    // Alice is in the private channel and hears only direct messages; Dave, who is not in it, is asked and cannot be placed: he is
+    // told by connection, without the conversation.
     world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "private, Dave is not in it" });
     await world.settle();
-    expect(undelivered).toEqual([]);
-    expect(JSON.stringify(world.logs)).not.toContain("GPRIV1");
+    expect(undelivered).toEqual([
+      {
+        appId: "A1",
+        change: "created",
+        identity: null,
+        connectionIds: ["A1:T1:UDAVE"],
+        reason: "membership_unverified",
+      },
+    ]);
+    expect(JSON.stringify([undelivered, world.logs])).not.toContain("GPRIV1");
     await world.stop();
   });
 });
@@ -478,108 +489,161 @@ describe("a gap says what it is", () => {
   });
 });
 
-describe("a private message costs a bounded number of questions", () => {
-  async function crowd(listen: { membershipCacheMs?: number } = {}) {
-    const world = await createTestWorld({ listen: { maintainEveryMs: 0, ...listen } });
+describe("who is in a private conversation is read when the message is decided", () => {
+  /** `count` connected people who hear private channels, all in GPRIV1 and in GPRIV9. */
+  async function crowd(count: number, options: Parameters<typeof createTestWorld>[0] = {}) {
+    const world = await createTestWorld({ listen: { maintainEveryMs: 0 }, ...options });
     const ids: string[] = [];
-    for (let index = 0; index < 30; index++) {
+    for (let index = 0; index < count; index++) {
       const id = `UP${String(index).padStart(2, "0")}`;
       world.fake.addUser({ id, teamId: "T1", name: id.toLowerCase() });
       world.fake.join("GPRIV1", id);
-      await world.connect({
-        appId: "A1",
-        userId: id,
-        ownerId: `owner-${id}`,
-        hears: { kinds: ["private_channel"] },
-      });
       ids.push(id);
     }
+    world.fake.addConversation({
+      id: "GPRIV9",
+      teamId: "T1",
+      kind: "private_channel",
+      name: "second",
+      members: [...ids, "UCAROL"],
+    });
+    for (const id of ids)
+      await world.connect({ appId: "A1", userId: id, ownerId: `owner-${id}`, hears: everything });
     return { world, ids };
   }
-  const infoCalls = (world: TestWorld) =>
-    world.fake.calls().filter((call) => call.method === "conversations.info").length;
+  const callsBy = (world: TestWorld, from: number) => {
+    const counts: Record<string, number> = {};
+    for (const call of world.fake.calls().slice(from))
+      counts[call.method] = (counts[call.method] ?? 0) + 1;
+    return counts;
+  };
 
-  test("thirty people in a channel: the first message asks once each, the next ones within the minute ask nobody", async () => {
-    const { world } = await crowd();
-    const before = infoCalls(world);
-    world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "m1" });
-    await world.settle();
-    const first = infoCalls(world) - before;
-    expect(world.delivered).toHaveLength(1);
-    expect(world.delivered[0]?.visibleTo).toHaveLength(30);
-    expect(first).toBeLessThanOrEqual(31);
-    world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "m2" });
-    world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "m3" });
-    await world.settle();
-    expect(infoCalls(world) - before).toBe(first);
-    expect(world.delivered).toHaveLength(3);
-    await world.stop();
-  });
-
-  test("after the time passes, or at once when the person left, Slack is asked again", async () => {
-    const { world } = await crowd();
-    world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "m1" });
-    await world.settle();
-    const asked = infoCalls(world);
-    world.fake.advance(61_000);
-    world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "m2" });
-    await world.settle();
-    expect(infoCalls(world)).toBeGreaterThan(asked);
-    // A person who left is not remembered as a member, and does not get the next message.
-    world.fake.leaveWithEvent("GPRIV1", "UP05");
-    await world.settle();
-    world.delivered.length = 0;
-    world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "m3" });
-    await world.settle();
-    expect(world.delivered[0]?.visibleTo).not.toContain("A1:T1:UP05");
-    await world.stop();
-  });
-
-  test("with the memory off every message asks again", async () => {
-    const { world } = await crowd({ membershipCacheMs: 0 });
-    world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "m1" });
-    await world.settle();
-    const first = infoCalls(world);
-    world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "m2" });
-    await world.settle();
-    expect(infoCalls(world)).toBeGreaterThanOrEqual(first + 30);
-    await world.stop();
-  });
-
-  test("a person who joined after being asked about is a member at the next message: only a confirmed member is remembered", async () => {
-    const { world } = await crowd();
-    world.fake.addUser({ id: "ULATE", teamId: "T1", name: "late" });
-    await world.connect({
-      appId: "A1",
-      userId: "ULATE",
-      ownerId: "owner-late",
-      hears: { kinds: ["private_channel"] },
-    });
-    world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "before joining" });
-    await world.settle();
-    expect(world.delivered.at(-1)?.visibleTo).not.toContain("A1:T1:ULATE");
-    // Slack's event for the join is not one the kit follows: the person is simply a member now.
-    world.fake.join("GPRIV1", "ULATE");
-    world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "after joining" });
-    await world.settle();
-    expect(world.delivered.at(-1)?.visibleTo).toContain("A1:T1:ULATE");
-    await world.stop();
-  });
-
-  test("a person who is not in the channel is never remembered as a member", async () => {
-    const { world } = await crowd();
-    world.fake.addUser({ id: "UOUT", teamId: "T1", name: "out" });
-    await world.connect({
-      appId: "A1",
-      userId: "UOUT",
-      ownerId: "owner-out",
-      hears: { kinds: ["private_channel"] },
-    });
-    for (let index = 0; index < 3; index++) {
-      world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: `m${index}` });
+  test("a message costs one read of the members: no authorization list, no read of the conversation, for 31 people in 2 channels", async () => {
+    const { world, ids } = await crowd(31);
+    for (const channel of ["GPRIV1", "GPRIV9", "GPRIV1", "GPRIV9"]) {
+      const from = world.fake.calls().length;
+      const delivered = world.delivered.length;
+      world.fake.say({ channel, user: "UCAROL", text: "m" });
       await world.settle();
+      expect(callsBy(world, from)).toEqual({ "conversations.members": 1 });
+      expect(world.delivered).toHaveLength(delivered + 1);
+      expect(world.delivered.at(-1)?.visibleTo).toHaveLength(ids.length);
     }
-    for (const item of world.delivered) expect(item.visibleTo).not.toContain("A1:T1:UOUT");
+    await world.stop();
+  });
+
+  /** A second process on the same store and journal that hears of nothing by itself: events are handed to it by hand. */
+  async function twoProcesses(options: { now?: () => number; wider?: boolean } = {}) {
+    const store = createMemoryConnectionStore();
+    const journal = createMemoryJournal();
+    const world = await createTestWorld({
+      overbroadAudience: options.wider === true,
+      slackOptions: { store, journal },
+      listen: { maintainEveryMs: 0 },
+    });
+    const got: string[][] = [];
+    const second = await secondProcess(
+      world,
+      { store, journal },
+      { onMessage: async (message) => void got.push(message.visibleTo) },
+      options.now,
+    );
+    for (const id of ["UP01", "UP02"]) {
+      world.fake.addUser({ id, teamId: "T1", name: id.toLowerCase() });
+      world.fake.join("GPRIV1", id);
+      await world.connect({ appId: "A1", userId: id, ownerId: `owner-${id}`, hears: everything });
+    }
+    let seen = world.fake.emitted().length;
+    const feedSecond = async () => {
+      for (const event of world.fake.emitted().slice(seen))
+        await second.slack.listener.receive(event.appId, event.payload);
+      seen = world.fake.emitted().length;
+    };
+    return { world, got, feedSecond };
+  }
+
+  test("somebody who left is not delivered the next message by a process that never heard of the leave", async () => {
+    const { world, got, feedSecond } = await twoProcesses();
+    world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "before" });
+    await feedSecond();
+    expect(got.at(-1)).toContain("A1:T1:UP02");
+    // The leave event reaches the first process only.
+    world.fake.leaveWithEvent("GPRIV1", "UP02");
+    await world.settle();
+    world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "after" });
+    await feedSecond();
+    expect(got.at(-1)).toEqual(["A1:T1:UP01"]);
+    await world.stop();
+  });
+
+  test("a clock that goes back keeps nobody who left", async () => {
+    let clock = 10_000_000;
+    const { world, got, feedSecond } = await twoProcesses({ now: () => clock });
+    world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "before" });
+    await feedSecond();
+    world.fake.leaveWithEvent("GPRIV1", "UP02");
+    await world.settle();
+    clock -= 3_600_000;
+    clock += 600_000;
+    world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "after" });
+    await feedSecond();
+    expect(got.at(-1)).toEqual(["A1:T1:UP01"]);
+    await world.stop();
+  });
+
+  test("a person the event names first is only asked first: a stale hint is not believed", async () => {
+    // Slack's list of who may see the event is wider than who is in the conversation, and names the person who left first.
+    const { world, got, feedSecond } = await twoProcesses({ wider: true });
+    world.fake.leaveWithEvent("GPRIV1", "UP01");
+    await world.settle();
+    world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "after" });
+    const payload = world.fake.emitted().at(-1)?.payload as {
+      authorizations: { user_id: string }[];
+    };
+    expect(payload.authorizations[0]?.user_id).toBe("UP01");
+    await feedSecond();
+    expect(got.at(-1)).toEqual(["A1:T1:UP02"]);
+    await world.stop();
+  });
+
+  test("an entry taken over names the conversation only to who is in it", async () => {
+    const undelivered: Undelivered[] = [];
+    const journal = createMemoryJournal();
+    const world = await createTestWorld({
+      slackOptions: { journal },
+      listen: { maintainEveryMs: 0, onUndelivered: (item) => void undelivered.push(item) },
+    });
+    for (const id of ["UP02", "UP03"]) {
+      world.fake.addUser({ id, teamId: "T1", name: id.toLowerCase() });
+      world.fake.join("GPRIV1", id);
+      await world.connect({ appId: "A1", userId: id, ownerId: `owner-${id}`, hears: everything });
+    }
+    world.fake.leaveWithEvent("GPRIV1", "UP02");
+    await world.settle();
+    await journal.record({
+      id: "gone-1",
+      appId: "A1",
+      teamId: "T1",
+      channelId: "GPRIV1",
+      ts: "1700000000.000100",
+      eventId: null,
+      change: "created",
+      kind: "private_channel",
+      connectionIds: ["A1:T1:UP02", "A1:T1:UP03"],
+      instance: "gone",
+      leaseUntil: 0,
+      recordedAt: 1,
+    });
+    await world.slack.listener.maintain();
+    expect(undelivered).toEqual([
+      {
+        appId: "A1",
+        change: "created",
+        identity: { channelId: "GPRIV1", ts: "1700000000.000100" },
+        connectionIds: ["A1:T1:UP03"],
+        reason: "recovered",
+      },
+    ]);
     await world.stop();
   });
 });

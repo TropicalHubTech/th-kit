@@ -221,7 +221,9 @@ export const budgets: Budget[] = [
     // deadline, the lease renews on its own timer, and a read or a download is judged again at its end.
     // 27_400 after the third review (27_200 first): a notice names only who still listens (names and direct peers judged), who could not be asked is
     // told by connection, a claimed entry keeps its lease while it is reported, and a retry that cannot read the audience fails loudly.
-    maxGzipBytes: 27_400,
+    // 26_700 after the fourth review (lowered): who is in a private conversation is read from Slack at the decision, by one rule shared
+    // by delivery, notices, the recheck and the reads, so the memory of membership, its option and the per-person reads are gone.
+    maxGzipBytes: 26_700,
     external: ["@tropicalhub/kit-tools"],
   },
   {

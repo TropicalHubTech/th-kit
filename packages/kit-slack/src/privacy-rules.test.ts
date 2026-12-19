@@ -282,46 +282,15 @@ describe("a pause ends a read in the middle", () => {
   });
 });
 
-describe("a private conversation needs a member that Slack said is a member", () => {
-  test("an answer without is_member is not a member: nothing is delivered and nothing is read", async () => {
-    let strip = false;
-    const { world } = await watched({}, async (url, answer) => {
-      if (!strip || !url.includes("conversations.info")) return answer;
-      const body = (await answer.json()) as { channel: Record<string, unknown> };
-      delete body.channel.is_member;
-      return new Response(JSON.stringify(body), { status: 200 });
-    });
-    const undelivered: Undelivered[] = [];
-    const alice = await world.connect({
-      appId: "A1",
-      userId: "UALICE",
-      ownerId: "owner-alice",
-      hears: everything,
-    });
-    void undelivered;
-    strip = true;
-    world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "no is_member" });
-    await world.settle();
-    expect(world.delivered).toHaveLength(0);
-    const session = await world.slack.session(alice.id, "owner-alice");
-    await expect(session.read("GPRIV1")).rejects.toMatchObject({ kind: "forbidden" });
-    // The same words, with the field, are delivered.
-    strip = false;
-    world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "with is_member" });
-    await world.settle();
-    expect(world.delivered.map((item) => item.message?.text)).toEqual(["with is_member"]);
-    await world.stop();
-  });
-});
-
-describe("is_member false is not a member either", () => {
-  test("nothing is delivered, the recheck says cannot see, and the one unknown stays unknown", async () => {
-    let mode: "false" | "absent" | "real" = "false";
-    const { world } = await watched({}, async (url, answer) => {
-      if (mode === "real" || !url.includes("conversations.info")) return answer;
-      const body = (await answer.json()) as { channel: Record<string, unknown> };
-      if (mode === "false") body.channel.is_member = false;
-      else delete body.channel.is_member;
+describe("who is in a private conversation is a list that is whole and holds the person", () => {
+  type Members = { members?: string[]; response_metadata?: { next_cursor?: string } };
+  /** Rewrites the answer of `conversations.members`; the real one when `change` is null. */
+  async function alicesWorld(change: () => ((body: Members) => void) | null) {
+    const { world, urls } = await watched({}, async (url, answer) => {
+      const mutate = url.includes("conversations.members") ? change() : null;
+      if (!mutate) return answer;
+      const body = (await answer.json()) as Members;
+      mutate(body);
       return new Response(JSON.stringify(body), { status: 200 });
     });
     const alice = await world.connect({
@@ -330,20 +299,53 @@ describe("is_member false is not a member either", () => {
       ownerId: "owner-alice",
       hears: { kinds: ["private_channel"] },
     });
-    world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "is_member false" });
+    return { world, urls, alice };
+  }
+  const membersCalls = (urls: string[]) =>
+    urls.filter((url) => url.includes("conversations.members")).length;
+
+  const broken: [string, (body: Members) => void][] = [
+    ["an answer with no list", (body) => void delete body.members],
+    ["a list without the person who asked", (body) => void (body.members = ["UCAROL"])],
+    [
+      "a continuation that repeats itself",
+      (body) => void (body.response_metadata = { next_cursor: "again" }),
+    ],
+  ];
+  for (const [name, mutate] of broken)
+    test(`${name} is not a membership: nothing is delivered, nothing is read, the recheck does not know`, async () => {
+      let mode: "broken" | "real" = "broken";
+      const { world, alice, urls } = await alicesWorld(() => (mode === "broken" ? mutate : null));
+      world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "no whole list" });
+      await world.settle();
+      expect(world.delivered).toHaveLength(0);
+      const session = await world.slack.session(alice.id, "owner-alice");
+      await expect(session.read("GPRIV1")).rejects.toMatchObject({ kind: "forbidden" });
+      expect(await world.slack.recheckAudience({ appId: "A1", channelId: "GPRIV1" })).toEqual({
+        canSee: [],
+        cannotSee: [],
+        unknown: [alice.id],
+      });
+      // A continuation that repeats stops at the repeat, not after a long walk.
+      expect(membersCalls(urls)).toBeLessThan(12);
+      // The same words, with the real list, are delivered.
+      mode = "real";
+      world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "with the list" });
+      await world.settle();
+      expect(world.delivered.map((item) => item.message?.text)).toEqual(["with the list"]);
+      await world.stop();
+    });
+
+  test("a list that goes on for ever is not whole: the walk ends and nobody is delivered", async () => {
+    let page = 0;
+    const { world, urls } = await alicesWorld(() => (body) => {
+      body.members = ["UALICE", "UCAROL"];
+      body.response_metadata = { next_cursor: `page-${page++}` };
+    });
+    world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "endless" });
     await world.settle();
     expect(world.delivered).toHaveLength(0);
-    expect(await world.slack.recheckAudience({ appId: "A1", channelId: "GPRIV1" })).toEqual({
-      canSee: [],
-      cannotSee: [alice.id],
-      unknown: [],
-    });
-    mode = "absent";
-    expect(await world.slack.recheckAudience({ appId: "A1", channelId: "GPRIV1" })).toEqual({
-      canSee: [],
-      cannotSee: [],
-      unknown: [alice.id],
-    });
+    expect(membersCalls(urls)).toBeLessThanOrEqual(60);
     await world.stop();
   });
 });
@@ -757,25 +759,39 @@ describe("the event of a person's own leaving names them", () => {
 });
 
 describe("a private conversation nobody is confirmed in is not named", () => {
-  test("a person who is not in it and listens to every private channel hears nothing about it, even when Slack could not say who may see it", async () => {
+  test("a person who is not in it and listens to every private channel is told by connection only, never the conversation", async () => {
     const undelivered: Undelivered[] = [];
     const world = await createTestWorld({
       listen: { onUndelivered: (item) => void undelivered.push(item) },
     });
-    // Bob is not in GPRIV1 (Alice and Carol are) and listens to every private channel.
+    // Alice is in GPRIV1 and paused: Slack sends the event for her, and she hears nothing. Bob is not in it and listens to every
+    // private channel: nobody could tell him apart from somebody Slack could not answer for, so he is told, without the conversation.
+    const alice = await world.connect({
+      appId: "A1",
+      userId: "UALICE",
+      ownerId: "owner-alice",
+      hears: everything,
+    });
+    await world.slack.connections.pause(alice.id, "owner-alice");
     const bob = await world.connect({
       appId: "A1",
       userId: "UBOB",
       ownerId: "owner-bob",
       hears: { kinds: ["private_channel", "im", "mpim"] },
     });
-    world.fake.failNext({ method: "apps.event.authorizations.list", status: 500, times: 3 });
-    world.fake.say({ channel: "GPRIV1", user: "UALICE", text: "ALICE-AND-CAROL-ONLY" });
+    world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "ALICE-AND-CAROL-ONLY" });
     await world.settle();
-    expect(undelivered).toEqual([]);
-    expect(JSON.stringify(world.logs)).not.toContain("GPRIV1");
+    expect(undelivered).toEqual([
+      {
+        appId: "A1",
+        change: "created",
+        identity: null,
+        connectionIds: [bob.id],
+        reason: "membership_unverified",
+      },
+    ]);
+    expect(JSON.stringify([undelivered, world.logs])).not.toContain("GPRIV1");
     expect(world.delivered).toHaveLength(0);
-    void bob;
     await world.stop();
   });
 
@@ -785,7 +801,13 @@ describe("a private conversation nobody is confirmed in is not named", () => {
     const journal = createMemoryJournal();
     const world = await createTestWorld({
       slackOptions: { journal },
-      listen: { onUndelivered: (item) => void undelivered.push(item) },
+      listen: {
+        deliveryAttempts: 1,
+        onMessage: async () => {
+          throw new Error("the project cannot take it");
+        },
+        onUndelivered: (item) => void undelivered.push(item),
+      },
     });
     const alice = await world.connect({
       appId: "A1",
@@ -800,12 +822,11 @@ describe("a private conversation nobody is confirmed in is not named", () => {
       ownerId: "owner-bob",
       hears: { kinds: ["private_channel"] },
     });
-    world.fake.failNext({ method: "apps.event.authorizations.list", status: 500, times: 3 });
-    world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "the list failed" });
+    world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "the project failed" });
     await world.settle();
     expect(undelivered).toEqual([
       expect.objectContaining({
-        reason: "visibility_unknown",
+        reason: "error",
         identity: expect.objectContaining({ channelId: "GPRIV1" }),
         connectionIds: [alice.id],
       }),

@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { emptyMarker } from "./reading.ts";
 import { createTestWorld, type FakeSlack, type TestWorld } from "./testing.ts";
-import type { DeliveredMessage } from "./listener.ts";
+import type { DeletionWithoutAudience, DeliveredMessage } from "./listener.ts";
 
 const hearsAll = { kinds: ["public_channel", "private_channel", "im", "mpim"] } as const;
 
@@ -111,8 +111,7 @@ describe("delivery", () => {
     await session.edit({ channel: "CGEN1", ts: sent.ts, text: "final" });
     await session.remove({ channel: "CGEN1", ts: sent.ts });
     await world.settle();
-    const changes = world.delivered.map((item) => `${item.change}:${item.audienceKnown}`);
-    expect(changes).toEqual(["created:true", "edited:true", "deleted:true"]);
+    expect(world.delivered.map((item) => item.change)).toEqual(["created", "edited", "deleted"]);
     const edited = world.delivered.find((item) => item.change === "edited");
     expect(edited?.message?.text).toBe("final");
     expect([...(edited?.visibleTo ?? [])].sort()).toEqual([alice.id, bob.id].sort());
@@ -120,23 +119,81 @@ describe("delivery", () => {
     await world.stop();
   });
 
-  test("a deletion whose audience cannot be known is passed on as an identity only; an edit is not", async () => {
-    const { world, alice } = await oneWorkspace();
+  test("a deletion whose audience cannot be known goes to its own callback, as an identity only; an edit is not passed on", async () => {
+    const lost: DeletionWithoutAudience[] = [];
+    const { world, alice } = await oneWorkspace({
+      listen: { onDeletionWithoutAudience: (deletion) => void lost.push(deletion) },
+    });
     const session = await world.slack.session(alice.id, "owner-alice");
-    const sent = await session.send({ channel: "CGEN1", text: "to be changed" });
+    const inPublic = await session.send({ channel: "CGEN1", text: "to be changed" });
+    const inPrivate = await session.send({ channel: "GPRIV1", text: "to be changed" });
     await world.settle();
     world.delivered.length = 0;
+    // Slack cannot say who may see a public message, nor who is in a private conversation.
     world.fake.failNext({ method: "apps.event.authorizations.list", status: 500, times: 100 });
-    await session.edit({ channel: "CGEN1", ts: sent.ts, text: "edited text" });
-    await session.remove({ channel: "CGEN1", ts: sent.ts });
+    world.fake.failNext({ method: "conversations.members", status: 500, times: 100 });
+    await session.edit({ channel: "CGEN1", ts: inPublic.ts, text: "edited text" });
+    await session.remove({ channel: "CGEN1", ts: inPublic.ts });
+    await session.remove({ channel: "GPRIV1", ts: inPrivate.ts });
     await world.settle();
-    expect(world.delivered).toHaveLength(1);
-    expect(world.delivered[0]).toMatchObject({
-      change: "deleted",
-      audienceKnown: false,
-      visibleTo: [],
-      message: null,
+    expect(world.delivered).toEqual([]);
+    // Two conversations are handled side by side: in no fixed order.
+    lost.sort((left, right) => left.identity.channelId.localeCompare(right.identity.channelId));
+    expect(lost).toEqual([
+      { appId: "A1", teamId: "T1", identity: { channelId: "CGEN1", ts: inPublic.ts } },
+      { appId: "A1", teamId: "T1", identity: { channelId: "GPRIV1", ts: inPrivate.ts } },
+    ]);
+    await world.stop();
+  });
+
+  test("a deletion nobody listens to is not passed on, and one the project cannot take stays in the journal", async () => {
+    const lost: unknown[] = [];
+    let takes = false;
+    const { createMemoryJournal } = await import("./memory.ts");
+    const journal = createMemoryJournal();
+    const world = await createTestWorld({
+      slackOptions: { journal },
+      listen: {
+        onDeletionWithoutAudience: (deletion) => {
+          lost.push(deletion);
+          if (!takes) throw new Error("the project cannot take it");
+        },
+      },
     });
+    const alice = await world.connect({
+      appId: "A1",
+      userId: "UALICE",
+      ownerId: "owner-alice",
+      hears: { kinds: ["im"] },
+    });
+    const session = await world.slack.session(alice.id, "owner-alice");
+    // Alice hears direct messages only with Bob: a deletion in her chat with Carol is no doubt about who may see it.
+    await world.slack.connections.setListening(alice.id, "owner-alice", {
+      kinds: ["im"],
+      directPeers: ["UBOB"],
+    });
+    const chat = await session.send({ channel: "DAC1", text: "with carol" });
+    await world.settle();
+    await session.remove({ channel: "DAC1", ts: chat.ts });
+    await world.settle();
+    expect(lost).toEqual([]);
+    // She hears no private channel: nobody listens to this kind, so nothing is said about the conversation, whatever Slack answers.
+    world.fake.failNext({ method: "conversations.members", status: 500, times: 100 });
+    const sent = await session.send({ channel: "GPRIV1", text: "private" });
+    await session.remove({ channel: "GPRIV1", ts: sent.ts });
+    await world.settle();
+    expect(lost).toEqual([]);
+    await world.slack.connections.setListening(alice.id, "owner-alice", {
+      kinds: ["private_channel"],
+    });
+    const second = await session.send({ channel: "GPRIV1", text: "private again" });
+    await world.settle();
+    await session.remove({ channel: "GPRIV1", ts: second.ts });
+    await world.settle();
+    expect(lost).toHaveLength(1);
+    // The project could not take it: the entry stays for the next upkeep, which reports it.
+    expect(journal.entries()).toHaveLength(1);
+    takes = true;
     await world.stop();
   });
 

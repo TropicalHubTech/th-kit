@@ -1,10 +1,13 @@
-// WHO MAY SEE A MESSAGE. The one place that decides it, as pure functions over what Slack said, so the rules can be read and
-// proved one by one.
+// WHO MAY SEE A MESSAGE. The one place that decides it, as functions over what Slack said, so the rules can be read and proved one by
+// one. Every rule fails closed: when it is not certain who may see a message, nobody receives it.
 //
-// Slack sends an event once per app, and its `authorizations` field names ONE installation the event is visible to. The full
-// list comes from `apps.event.authorizations.list`, with the app-level token, for that event. Every rule fails closed: when it
-// is not certain who may see a message, nobody receives it.
-import { isSlackError } from "./errors.ts";
+// A private channel, a direct message and a group direct message: who is in it is read from Slack when the decision is made
+// (`peopleIn`), never remembered, and crossed with the connections by `standingOf`. A public channel: Slack sends an event once per
+// app and names ONE installation in its `authorizations`; the full list of who may see it comes from `apps.event.authorizations.list`
+// with the app-level token (it is what keeps a guest who is not in a public channel from receiving it).
+import type { Caller } from "./caller.ts";
+import { membersOf } from "./conversations.ts";
+import { isSlackError, type SlackErrorKind } from "./errors.ts";
 import { directPeersAllow, listenRefusal } from "./listening.ts";
 import { isObject, type Transport } from "./transport.ts";
 import type { ConversationKind, SlackAppConfig, SlackConnection } from "./types.ts";
@@ -107,12 +110,11 @@ export type DropReason =
   | "kind_unknown"
   | "not_listened"
   | "direct_peer_not_allowed"
-  | "direct_lookup_failed"
   | "not_a_member"
   | "membership_unverified";
 
 /**
- * Rules 1 to 4: the connections an authorization list names. A connection is named only by the EXACT triple of the app that
+ * The connections an authorization list names (a public channel). A connection is named only by the EXACT triple of the app that
  * received the event, the workspace and the person (a user id alone repeats across workspaces); a bot authorization names no
  * person; and a connection that is not active hears nothing.
  */
@@ -135,38 +137,63 @@ export function audienceOf(input: {
   return { visibleTo, dropped: visibleTo.length === 0 ? "no_authorization_matches" : null };
 }
 
-/** Rule 5: of the connections that may see it, the ones that chose to hear this conversation. */
-export function heardBy(
-  connections: readonly SlackConnection[],
-  conversation: { id: string; kind: ConversationKind | null },
-): SlackConnection[] {
-  return connections.filter((connection) => listenRefusal(connection, conversation) === null);
+/**
+ * Everybody in a private channel, a direct message or a group direct message, read from Slack NOW, to the end, with the token of ONE
+ * connected person. `hint` (a Slack user id) only says whom to ask first and is never believed: the list is judged by who it holds.
+ * A person who cannot read it, or who is not in it, passes the question to the next; a list that is not whole, or a failure that is
+ * not about the person (Slack down, a limit), is "not known" (null), and nobody is delivered on it.
+ */
+export async function peopleIn(input: {
+  callers: (connectionId: string) => Promise<Caller>;
+  candidates: readonly SlackConnection[];
+  channelId: string;
+  hint?: string | null;
+}): Promise<string[] | null> {
+  const { candidates, hint } = input;
+  const ordered = [
+    ...candidates.filter((connection) => connection.slackUserId === hint),
+    ...candidates.filter((connection) => connection.slackUserId !== hint),
+  ];
+  for (const candidate of ordered) {
+    let people: string[] | null;
+    try {
+      people = await membersOf(await input.callers(candidate.id), input.channelId);
+    } catch (error) {
+      if (isSlackError(error) && ASKER_REFUSED.has(error.kind)) continue;
+      return null;
+    }
+    if (people === null) return null;
+    if (people.includes(candidate.slackUserId)) return people;
+  }
+  return null;
 }
 
+/** Answers that are about the person asking, not about Slack: another person may be asked. */
+const ASKER_REFUSED = new Set<SlackErrorKind>(["not_found", "forbidden", "auth", "missing_scope"]);
+
+export type Standing =
+  | "in"
+  | "not_listened"
+  | "not_a_member"
+  | "direct_peer_not_allowed"
+  | "membership_unverified";
+
 /**
- * Rule 6: a direct conversation is heard only with the people the connection allows. `lookup` returns the members that are not
- * the person, with the person's own token, or null when it cannot be read: then that connection hears nothing.
+ * The one rule for "this connection is in this conversation and what it chose allows it": used to deliver, to judge a delivery again,
+ * to tell who still listens, to recheck an audience and before every read. `people` is everybody in the conversation read now, and
+ * is needed (null: not known) for every kind but a public channel. A direct conversation is heard only with the people the connection
+ * allows: every member that is not the person must be listed.
  */
-export async function heardWithPeers(
-  connections: readonly SlackConnection[],
-  lookup: (connection: SlackConnection) => Promise<readonly string[] | null>,
-): Promise<{ allowed: SlackConnection[]; dropped: DropReason | null }> {
-  const allowed: SlackConnection[] = [];
-  let dropped: DropReason | null = null;
-  for (const connection of connections) {
-    if (connection.listening.directPeers === undefined) {
-      allowed.push(connection);
-      continue;
-    }
-    let others: readonly string[] | null = null;
-    try {
-      others = await lookup(connection);
-    } catch {
-      others = null;
-    }
-    if (others === null) dropped = "direct_lookup_failed";
-    else if (directPeersAllow(connection, others)) allowed.push(connection);
-    else dropped ??= "direct_peer_not_allowed";
-  }
-  return { allowed, dropped: allowed.length === 0 ? dropped : null };
+export function standingOf(
+  connection: SlackConnection,
+  conversation: { id: string; kind: ConversationKind; names?: readonly string[] },
+  people: readonly string[] | null,
+): Standing {
+  if (listenRefusal(connection, conversation) !== null) return "not_listened";
+  if (conversation.kind === "public_channel") return "in";
+  if (people === null) return "membership_unverified";
+  if (!people.includes(connection.slackUserId)) return "not_a_member";
+  const isDirect = conversation.kind === "im" || conversation.kind === "mpim";
+  const others = people.filter((member) => member !== connection.slackUserId);
+  return isDirect && !directPeersAllow(connection, others) ? "direct_peer_not_allowed" : "in";
 }

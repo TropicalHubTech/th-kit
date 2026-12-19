@@ -3,7 +3,6 @@
 // requests, what is sent and what is read. Nothing here asks for text, layout or the absence of a call for its own sake.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { fetchAuthorizations, AUTHORIZATION_PAGES_MAX } from "./audience.ts";
-import { createExpiringCache } from "./cache.ts";
 import { membersOf } from "./conversations.ts";
 import { isFileHost } from "./files.ts";
 import { directPeersAllow, listenRefusal } from "./listening.ts";
@@ -198,36 +197,49 @@ describe("a conversation is heard only as the person chose", () => {
     expect(directPeersAllow(connectionOf({ kinds: ["mpim"] }), [])).toBe(true);
   });
 
+  test("a list that is not certain to be whole is not a list: no members, a repeated cursor, too many pages", async () => {
+    const answering = (answer: (page: number) => Record<string, unknown>) => {
+      let page = 0;
+      return { call: async () => answer(page++) } as unknown as Parameters<typeof membersOf>[0];
+    };
+    expect(
+      await membersOf(
+        answering(() => ({ ok: true })),
+        "C1",
+      ),
+    ).toBeNull();
+    expect(
+      await membersOf(
+        answering(() => ({ members: ["U1"], response_metadata: { next_cursor: "same" } })),
+        "C1",
+      ),
+    ).toBeNull();
+    expect(
+      await membersOf(
+        answering((page) => ({
+          members: ["U1"],
+          response_metadata: { next_cursor: `p${page}` },
+        })),
+        "C1",
+      ),
+    ).toBeNull();
+    expect(
+      await membersOf(
+        answering((page) => ({
+          members: [`U${page}`],
+          response_metadata: { next_cursor: page < 2 ? `p${page}` : "" },
+        })),
+        "C1",
+      ),
+    ).toEqual(["U0", "U1", "U2"]);
+  });
+
   test("a list of members longer than the limit is not a list", async () => {
     const caller = {
       call: async () => ({ members: ["U1", "U2", "U3", "U4", "U5"] }),
     } as unknown as Parameters<typeof membersOf>[0];
     expect(await membersOf(caller, "C1", 3)).toBeNull();
     expect(await membersOf(caller, "C1", 5)).toHaveLength(5);
-  });
-});
-
-describe("the memory of who is in a conversation", () => {
-  test("a question that was in flight when the person left is not joined by the next one", async () => {
-    const cache = createExpiringCache<string>({ ttlMs: 60_000, now: () => 0 });
-    let release: (value: string) => void = () => undefined;
-    const slow = new Promise<string>((resolve) => (release = resolve));
-    const before = cache.get(
-      "C1",
-      "conn",
-      () => slow,
-      () => true,
-    );
-    cache.forget("C1", ["conn"]);
-    const after = await cache.get(
-      "C1",
-      "conn",
-      async () => "not_member",
-      () => true,
-    );
-    release("member");
-    expect(after).toBe("not_member");
-    expect(await before).toBe("member");
   });
 });
 
@@ -434,12 +446,12 @@ describe("an event that is not about this workspace or this person tells nobody"
   });
 });
 
-describe("a group conversation needs is_member true as a private channel does", () => {
-  test("an answer without it delivers nothing and reads nothing", async () => {
+describe("a group conversation needs a list of its members, as a private channel does", () => {
+  test("an answer with no list delivers nothing and reads nothing", async () => {
     let strip = false;
-    const { world } = await watched({ listen: { membershipCacheMs: 0 } }, async (url, answer) =>
-      strip && url.includes("conversations.info")
-        ? changed(answer, (body) => void delete body.channel.is_member)
+    const { world } = await watched({}, async (url, answer) =>
+      strip && url.includes("conversations.members")
+        ? changed(answer, (body) => void delete body.members)
         : answer,
     );
     const alice = await world.connect({
@@ -560,7 +572,7 @@ describe("a group conversation with chosen peers", () => {
     world.fake.say({ channel: "MPBC1", user: "UCAROL", text: "people unreadable" });
     await world.settle();
     expect(world.delivered).toEqual([]);
-    expect(undelivered.map((item) => item.reason)).toEqual(["direct_lookup_failed"]);
+    expect(undelivered.map((item) => item.reason)).toEqual(["membership_unverified"]);
     membersDown = false;
     world.fake.say({ channel: "MPBC1", user: "UCAROL", text: "people readable again" });
     await world.settle();
