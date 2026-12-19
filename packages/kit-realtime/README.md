@@ -227,19 +227,19 @@ Events carry little: what a screen needs to reconcile, never sensitive data. Pay
 <details>
 <summary>⚙️ <strong>Hub options and limits</strong></summary>
 
-| Option                                                                     | Meaning                                                                                                        |
-| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `outbox`                                                                   | Where events are read from (`createMemoryOutbox`, `createPostgresOutbox`)                                      |
-| `channels`                                                                 | The registry from `createChannelRegistry`                                                                      |
-| `allowedOrigins`                                                           | **Required.** Handshakes from other origins get `403`                                                          |
-| `authenticate`                                                             | Resolves the caller from the handshake; throwing answers `503`                                                 |
-| `checkSessions`                                                            | Batched session liveness check; dead sessions are closed with `SessionEnded` (4401)                            |
-| `clientIp`                                                                 | Where to read the client address (for example a proxy header)                                                  |
-| `path`                                                                     | Socket path, default `/realtime`                                                                               |
-| `limits`                                                                   | Partial override of `DEFAULT_HUB_LIMITS`                                                                       |
-| `sweepMs`, `tickMs`, `heartbeatMs`, `sessionCheckMs`, `sweepWindowSeconds` | Timers (the sweep is the safety net behind the push path)                                                      |
-| `catchUpMs`                                                                | How long the first handshakes wait for what was written while nobody was connected (default 5 s); past it, 503 |
-| `onError`                                                                  | Structured error sink, for example `realtime_relay_failed`                                                     |
+| Option                                                                     | Meaning                                                                                                                                                                                   |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `outbox`                                                                   | Where events are read from (`createMemoryOutbox`, `createPostgresOutbox`)                                                                                                                 |
+| `channels`                                                                 | The registry from `createChannelRegistry`                                                                                                                                                 |
+| `allowedOrigins`                                                           | **Required.** Handshakes from other origins get `403`                                                                                                                                     |
+| `authenticate`                                                             | Resolves the caller from the handshake; throwing answers `503`                                                                                                                            |
+| `checkSessions`                                                            | Batched session liveness check; dead sessions are closed with `SessionEnded` (4401)                                                                                                       |
+| `clientIp`                                                                 | Where to read the client address (for example a proxy header)                                                                                                                             |
+| `path`                                                                     | Socket path, default `/realtime`                                                                                                                                                          |
+| `limits`                                                                   | Partial override of `DEFAULT_HUB_LIMITS`                                                                                                                                                  |
+| `sweepMs`, `tickMs`, `heartbeatMs`, `sessionCheckMs`, `sweepWindowSeconds` | Timers (the sweep is the safety net behind the push path). Keep `sweepWindowSeconds` above the longest transaction that writes events: one that takes longer may be missed by who is away |
+| `readTimeoutMs`                                                            | How long the outbox may take to answer one read (default 5 s); a handshake that waits for a longer one gets a 503                                                                         |
+| `onError`                                                                  | Structured error sink, for example `realtime_relay_failed`                                                                                                                                |
 
 Default limits (`DEFAULT_HUB_LIMITS`):
 

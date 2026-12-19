@@ -104,8 +104,8 @@ export interface HubOptions {
   sessionCheckMs?: number;
   /** Seconds of history the sweep re-reads; must exceed how long a transaction may run. */
   sweepWindowSeconds?: number;
-  /** How long the first read of the outbox may take. Not answered by then: the handshakes waiting for it get a 503, and they retry. */
-  catchUpMs?: number;
+  /** How long the outbox may take to answer one read. A handshake that waits for a longer one gets a 503, and tries again. */
+  readTimeoutMs?: number;
   /** Structured error sink; keys are fixed (`realtime_relay_failed`, `realtime_subscribe_failed`, ...). */
   onError?: (event: string, error: unknown) => void;
   now?: () => number;
@@ -169,7 +169,7 @@ export function createRealtimeHub(options: HubOptions) {
   const heartbeatMs = options.heartbeatMs ?? HEARTBEAT_SECONDS * 1_000;
   const sessionCheckMs = options.sessionCheckMs ?? 60_000;
   const sweepWindowSeconds = options.sweepWindowSeconds ?? 30;
-  const catchUpMs = options.catchUpMs ?? 5_000;
+  const readTimeoutMs = options.readTimeoutMs ?? 5_000;
   const path = options.path ?? DEFAULT_REALTIME_PATH;
   const { outbox, channels: registry } = options;
   const report = (event: string, error: unknown) => options.onError?.(event, error);
@@ -282,37 +282,38 @@ export function createRealtimeHub(options: HubOptions) {
       .catch((error: unknown) => report("realtime_relay_failed", error));
   };
 
-  /** Every row of the last seconds, also when they are more than one page. */
-  async function eachRecent(take: (row: OutboxRow) => void): Promise<void> {
+  /** One that never answers would hold back all the others, and who waits for them. */
+  async function answerOf<T>(read: Promise<T>): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const expired = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("the outbox did not answer")), readTimeoutMs);
+    });
+    try {
+      return await Promise.race([read, expired]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Takes in every row of the last seconds, also when they are more than one page. */
+  async function readLastSeconds(): Promise<void> {
     let last = "0";
-    for (;;) {
-      const page = await outbox.readRecent(sweepWindowSeconds, last);
+    while (!isStopped) {
+      const page = await answerOf(outbox.readRecent(sweepWindowSeconds, last));
       const next = page.at(-1)?.id;
       // An outbox that knows no pages answers the same one again.
       if (next === undefined || !isAfter(next, last)) return;
-      for (const row of page) take(row);
+      page.forEach(ingest);
       last = next;
     }
   }
 
   /**
-   * Takes in the last seconds while nobody is connected to hear them. It ends before any handshake that waits for it is authenticated,
-   * so an access change it leaves out is one that the authentication already sees. False when the outbox fails or does not answer in
-   * time: that read is given up, whatever it brings later, and the next handshake starts another.
+   * Nobody is connected to hear what this takes in. It ends before any handshake that waits for it is authenticated, so an access
+   * change it leaves out is one that the authentication already sees. False when the outbox fails: the next handshake tries again.
    */
-  function startFollowing(): Promise<boolean> {
-    let isGivenUp = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const expired = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
-        isGivenUp = true;
-        reject(new Error("the outbox did not answer"));
-      }, catchUpMs);
-    });
-    const read = eachRecent((row) => {
-      if (!isGivenUp) ingest(row);
-    });
-    return Promise.race([read, expired])
+  const startFollowing = (): Promise<boolean> =>
+    readLastSeconds()
       .then(
         () => (isFollowing = true),
         (error: unknown) => {
@@ -320,16 +321,12 @@ export function createRealtimeHub(options: HubOptions) {
           return false;
         },
       )
-      .finally(() => {
-        clearTimeout(timer);
-        starting = null;
-      });
-  }
+      .finally(() => (starting = null));
 
   const onNotify = (id: string) => {
     if (!(isFollowing || starting) || !/^\d{1,19}$/.test(id)) return;
     enqueue(async () => {
-      const row = await outbox.readById(id);
+      const row = isStopped ? null : await answerOf(outbox.readById(id));
       if (row) ingest(row);
     });
   };
@@ -347,7 +344,7 @@ export function createRealtimeHub(options: HubOptions) {
     if (places === 0 && now() - emptyAt > sweepWindowSeconds * 1_000) isFollowing = false;
     // Not in the relay's queue, where a long one would hold back the events that are arriving.
     if (isFollowing)
-      sweeping ??= eachRecent(ingest)
+      sweeping ??= readLastSeconds()
         .catch((error: unknown) => report("realtime_relay_failed", error))
         .finally(() => (sweeping = null));
   };

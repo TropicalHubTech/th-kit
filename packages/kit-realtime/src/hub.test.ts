@@ -374,6 +374,35 @@ describe("hub over a real socket", () => {
     });
   });
 
+  test("a read that never answers does not stop the next ones, nor the hub from stopping", async () => {
+    const outbox = createMemoryOutbox();
+    let isHung = false;
+    const never = new Promise<never>(() => {});
+    const { open, hub } = await rig({
+      outbox: {
+        ...outbox,
+        listen: async () => ({ unlisten: () => undefined }),
+        readRecent: (...query) => (isHung ? never : outbox.readRecent(...query)),
+      },
+      sweepMs: 60_000,
+      readTimeoutMs: 20,
+    });
+    const channel = `order:${TOKEN}`;
+    const client = await open();
+    client.send({ type: "subscribe", channel });
+    await client.next((message) => message.type === "subscribed");
+    isHung = true;
+    hub.sweep();
+    await hub.idle();
+    isHung = false;
+    const event = await outbox.append({ channel, event: "order.paid" });
+    hub.sweep();
+    await client.next(eventOf(event.id));
+    isHung = true;
+    hub.sweep();
+    await hub.stop();
+  });
+
   test("more missed rows than a replay holds say resync, and no page of them is taken for news", async () => {
     const { open, outbox, hub } = await rig({ sweepMs: 60_000 });
     const channel = `order:${TOKEN}`;
@@ -404,7 +433,7 @@ describe("hub over a real socket", () => {
     const { url, hub } = await rig({
       outbox: { ...outbox, readRecent: () => read() },
       sweepMs: 60_000,
-      catchUpMs: 30,
+      readTimeoutMs: 30,
       limits: { maxConnectionsPerIp: 2 },
       onError: (event) => errors.push(event),
     });
