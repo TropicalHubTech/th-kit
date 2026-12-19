@@ -16,6 +16,7 @@
 - [@tropicalhub/kit-realtime](packages/kit-realtime/AGENTS.md) 0.2.3: Declarative realtime channels over WebSocket: protocol, channel registry with authorization, hub for Bun.serve fed by an outbox.
 - [@tropicalhub/kit-realtime-client](packages/kit-realtime-client/AGENTS.md) 0.1.4: Framework-free realtime client: one socket, reconnect with backoff, resume, polling fallback, fakes.
 - [@tropicalhub/kit-tools](packages/kit-tools/AGENTS.md) 0.1.3: Tool declaration shared by the AI loop and the MCP server: defineTool, registry, runTool, JSON-schema check.
+- [@tropicalhub/kit-upload](packages/kit-upload/AGENTS.md) 1.0.0: Uploads from end to end: declared rules, resumable transfers (tus 1.0), a folder or S3 behind one interface, straight to the storage, a client with a queue, pause and retry, React hooks and safe downloads.
 - [@tropicalhub/kit-workflow](packages/kit-workflow/AGENTS.md) 0.3.0: Declarative agentic workflows: ordered agent, action, gate and check stages, state rebuilt from an append-only event log, human gates, budgets, bounded retries, external signals, event store (memory and Postgres), conformance suites.
 - [@tropicalhub/skills](packages/skills/AGENTS.md) 0.1.2: th-skills CLI: installs the agent skills that ship inside @tropicalhub/* npm packages into .claude/skills and .agents/skills, keeps them in sync, and validates skills for authors.
 

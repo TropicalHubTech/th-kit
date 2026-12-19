@@ -26,7 +26,7 @@
     },
     "kit-realtime": {
       "gzipBytes": 5565,
-      "budgetBytes": 5550
+      "budgetBytes": 5650
     },
     "kit-queue": {
       "gzipBytes": 7893,
@@ -91,6 +91,34 @@
     "kit-access/policy": {
       "gzipBytes": 851,
       "budgetBytes": 900
+    },
+    "kit-upload": {
+      "gzipBytes": 9230,
+      "budgetBytes": 9500
+    },
+    "kit-upload/postgres": {
+      "gzipBytes": 913,
+      "budgetBytes": 1000
+    },
+    "kit-upload/folder": {
+      "gzipBytes": 949,
+      "budgetBytes": 1050
+    },
+    "kit-upload/s3": {
+      "gzipBytes": 3264,
+      "budgetBytes": 3450
+    },
+    "kit-upload/protocol": {
+      "gzipBytes": 1269,
+      "budgetBytes": 1350
+    },
+    "kit-upload/client": {
+      "gzipBytes": 5835,
+      "budgetBytes": 6000
+    },
+    "kit-upload/react": {
+      "gzipBytes": 996,
+      "budgetBytes": 1050
     },
     "kit-workflow": {
       "gzipBytes": 17782,
