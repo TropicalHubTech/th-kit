@@ -339,13 +339,14 @@ describe("the socket", () => {
     let hang = false;
     const { world } = await oneWorkspace({
       slackOptions: {
+        projectTimeoutMs: 20,
         store: {
           ...store,
           listByTeam: (appId, teamId) =>
             hang ? new Promise(() => undefined) : store.listByTeam(appId, teamId),
         },
       },
-      listen: { onGap: (gap) => void gaps.push(gap), journalTimeoutMs: 20, callbackTimeoutMs: 400 },
+      listen: { onGap: (gap) => void gaps.push(gap), callbackTimeoutMs: 400 },
     });
     hang = true;
     world.fake.dropConnections("A1");

@@ -53,7 +53,7 @@ The package ships its own skill in `skills/tropicalhub-kit-slack/SKILL.md`, plus
 - `interface CompleteInput`
 - `function computeSlackSignature(`: The `X-Slack-Signature` value of a request.
 - `interface Connected`
-- `type ConnectionLostReason`
+- `type ConnectionLostReason`: `needs_reauth`: the token stopped working.
 - `type ConnectionStatus`
 - `interface ConnectionStore`
 - `interface ContextResult`

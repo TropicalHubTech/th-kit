@@ -42,3 +42,20 @@ export async function patchConnection(
     hint: "The connection kept changing while it was being updated: try again.",
   });
 }
+
+/**
+ * A token that stopped working: an active connection becomes `needs_reauth` and `lost` is called ONCE, by the write that did it. A
+ * pause is the owner's decision and a revocation is final: neither is turned into something else, and neither calls `lost`.
+ */
+export async function markNeedsReauth(
+  store: ConnectionStore,
+  id: string,
+  lost?: (connection: SlackConnection) => void,
+): Promise<void> {
+  let moved = false;
+  const next = await patchConnection(store, id, (current) => {
+    moved = current.status === "active";
+    return moved ? { ...current, status: "needs_reauth" } : current;
+  });
+  if (moved && next) lost?.(next);
+}

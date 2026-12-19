@@ -21,6 +21,7 @@ import {
   type ParsedLifecycleEvent,
   type ParsedMessageEvent,
 } from "./events.ts";
+import { DeadlineError, within } from "./deadline.ts";
 import { listenRefusal } from "./listening.ts";
 import { compareTs, type SlackMessage } from "./messages.ts";
 import { patchConnection } from "./patch.ts";
@@ -89,7 +90,8 @@ export type ReceiveOutcome =
   | { status: "ignored" }
   | { status: "failed"; deliveryId: string };
 
-export type ConnectionLostReason = "tokens_revoked" | "app_uninstalled";
+/** `needs_reauth`: the token stopped working. The connection is kept (the person connects again); the others forget it. */
+export type ConnectionLostReason = "tokens_revoked" | "app_uninstalled" | "needs_reauth";
 
 /**
  * Why an acknowledged message did not reach the project: Slack will not send it again, so backfill. `recovered` is an entry whose
@@ -180,13 +182,18 @@ export interface ListenerOptions {
   store: ConnectionStore;
   transport: Transport;
   callers: (connectionId: string) => Promise<Caller>;
+  /** The user token of a connection, refreshed when it is expired. */
+  userToken: (connectionId: string) => Promise<string>;
+  /** Marks a connection `needs_reauth` (never one that is paused or revoked) and tells the project once. */
+  needsReauth: (connectionId: string) => Promise<void>;
   journal: DeliveryJournal;
   /** Called once per message with the audience. A rejection, a timeout or an abort is retried, then reported to `onDeliveryFailed`. */
   onMessage: (message: DeliveredMessage, context: DeliveryContext) => void | Promise<void>;
   onDeliveryFailed?: Callback<[deliveryId: string, error: unknown]>;
   /**
    * A connection whose tokens Slack revoked (or whose app was uninstalled) is forgotten once this resolved: when it fails the
-   * connection is kept and Slack sends the event again.
+   * connection is kept and Slack sends the event again. A connection whose token stopped working (`needs_reauth`) is kept, and this
+   * is called once, when it stopped.
    */
   onConnectionLost?: Callback<[connection: SlackConnection, reason: ConnectionLostReason]>;
   /** An acknowledged message that did not reach the project, and why. Never carries the text. */
@@ -210,8 +217,6 @@ export interface ListenerOptions {
   handlerAbortGraceMs?: number;
   /** A callback of the project that takes longer than this has failed. Default 10000. */
   callbackTimeoutMs?: number;
-  /** A call to the journal, to the connection store or to the dedupe store that takes longer than this has failed. Default 5000. */
-  journalTimeoutMs?: number;
   /** How long a process holds the entries it handles before another may take them over. Default 30000. */
   journalLeaseMs?: number;
   /** How often the lease is renewed and expired entries are taken over. Default a third of the lease; 0: only `maintain()`. */
@@ -291,54 +296,19 @@ type Decision =
   | { drop: DropReason; kind: ConversationKind | null; known?: Known };
 
 /**
- * Waits for work, but not longer than `ms`: a call that never answers has failed. Real time, never the injected clock. A call that
- * throws at once (not asynchronously) is a failure as well, never an exception that escapes.
+ * A connection whose token stopped working still listens to what it chose: it cannot be asked, but whoever it was to hear for is
+ * told. Judged as if it were active; paused, revoked and excluded ones are not.
  */
-export function within<T>(
-  work: Promise<T> | (() => Promise<T> | T),
-  ms: number,
-  label: string,
-): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`${label}_timeout`)), ms);
-    const started = typeof work === "function" ? Promise.resolve().then(work) : work;
-    started.then(resolve, reject).finally(() => clearTimeout(timer));
-  });
-}
+const asListening = (connection: SlackConnection): SlackConnection =>
+  connection.status === "needs_reauth" ? { ...connection, status: "active" } : connection;
 
 const hasStanding = (judged: readonly { standing: Standing }[], standing: Standing) =>
   judged.some((item) => item.standing === standing);
 
 export function createListener(options: ListenerOptions): Listener {
-  const { apps, transport, callers, journal } = options;
-  const journalTimeoutMs = options.journalTimeoutMs ?? 5_000;
-  // The project's stores answer within a deadline too: one that hangs is a failure that reaches the project, never a message that
-  // stays "in hand" for good (its lease would be renewed for as long as the process lives).
-  const bounded =
-    <Args extends unknown[], R>(
-      call: (...args: Args) => Promise<R>,
-      label: string,
-    ): ((...args: Args) => Promise<R>) =>
-    (...args) =>
-      within(() => call(...args), journalTimeoutMs, label);
-  const raw = options.store;
-  const store: ConnectionStore = {
-    get: bounded((id) => raw.get(id), "store_get"),
-    listByTeam: bounded((appId, teamId) => raw.listByTeam(appId, teamId), "store_list"),
-    listByOwner: bounded((ownerId) => raw.listByOwner(ownerId), "store_list"),
-    put: bounded((connection, expected) => raw.put(connection, expected), "store_put"),
-    remove: bounded((id) => raw.remove(id), "store_remove"),
-    loadCredentials: bounded((id) => raw.loadCredentials(id), "store_credentials"),
-    saveCredentials: bounded(
-      (id, credentials, expected) => raw.saveCredentials(id, credentials, expected),
-      "store_credentials",
-    ),
-  };
-  const rawDedupe = options.dedupe ?? createMemoryDedupe({ now: transport.now });
-  const dedupe: DedupeStore = {
-    claim: bounded((key) => rawDedupe.claim(key), "dedupe"),
-    release: bounded((key) => rawDedupe.release(key), "dedupe"),
-  };
+  const { apps, transport, callers } = options;
+  const { store, journal } = options;
+  const dedupe = options.dedupe ?? createMemoryDedupe({ now: transport.now });
   const attempts = options.deliveryAttempts ?? 3;
   const handlerTimeoutMs = options.handlerTimeoutMs ?? 30_000;
   const abortGraceMs = options.handlerAbortGraceMs ?? 5_000;
@@ -348,13 +318,15 @@ export function createListener(options: ListenerOptions): Listener {
   const concurrency = options.concurrency ?? 16;
   const queueMax = options.queueMax ?? 1_000;
   const instance = crypto.randomUUID();
+  // Ends the deadlines of the work still running when the listener stops (see `within`).
+  let stopping = new AbortController();
 
   const log = (entry: Record<string, string | number | boolean | null>) => options.log?.(entry);
 
   /** Calls a callback of the project and says whether it worked: a rejection, a throw or a silence is a failure, never a crash. */
   async function tell(name: string, call: () => void | Promise<void>): Promise<boolean> {
     try {
-      await within(call, callbackTimeoutMs, name);
+      await within(call, callbackTimeoutMs, name, "unavailable", stopping.signal);
       return true;
     } catch {
       log({ event: "callback_failed", name });
@@ -450,7 +422,8 @@ export function createListener(options: ListenerOptions): Listener {
     for (const id of ids) {
       try {
         const current = await currentOf(id, appId, teamId);
-        if (current && listenRefusal(current, { id: channelId, kind }) === null) kept.push(id);
+        if (current && listenRefusal(asListening(current), { id: channelId, kind }) === null)
+          kept.push(id);
       } catch {
         kept.push(id);
       }
@@ -479,9 +452,10 @@ export function createListener(options: ListenerOptions): Listener {
     for (const connection of looked)
       if (
         connection &&
-        listenRefusal(connection, { id: pending.channelId, kind: pending.kind }) === null
+        listenRefusal(asListening(connection), { id: pending.channelId, kind: pending.kind }) ===
+          null
       )
-        listening.push(connection);
+        listening.push(asListening(connection));
     if (listening.length === 0) return known;
     // With no kind nobody can be placed in the conversation: they are told by connection, without it.
     if (pending.kind === null) {
@@ -594,10 +568,7 @@ export function createListener(options: ListenerOptions): Listener {
           await lost(connection, event.type);
         } else {
           // Could not be checked: it stops hearing (the person connects again) but nothing is deleted on an unchecked word.
-          await patchConnection(store, connection.id, (current) => ({
-            ...current,
-            status: current.status === "paused" ? "paused" : "needs_reauth",
-          }));
+          await options.needsReauth(connection.id);
           log({ event: "tokens_revoked_unchecked", appId: app.appId, teamId: app.teamId });
         }
       }
@@ -610,11 +581,9 @@ export function createListener(options: ListenerOptions): Listener {
     connection: SlackConnection,
   ): Promise<"alive" | "dead" | "unknown"> {
     try {
-      const credentials = await store.loadCredentials(connection.id);
-      if (!credentials) return "dead";
       await transport.call({
         method: "auth.test",
-        token: credentials.userToken,
+        token: await options.userToken(connection.id),
         access: "read",
         limiterKey: limiterKeyOf(app, "auth.test"),
       });
@@ -785,12 +754,24 @@ export function createListener(options: ListenerOptions): Listener {
       let verdict: { ok: true } | { ok: false; error: unknown };
       let abandoned = false;
       try {
-        verdict = await within(settled, handlerTimeoutMs, "handler");
+        verdict = await within(
+          settled,
+          handlerTimeoutMs,
+          "handler",
+          "unavailable",
+          stopping.signal,
+        );
       } catch (error) {
         // Out of time. The handler is told to stop, and the delivery is not started again while it still runs: it is waited for.
         controller.abort();
         try {
-          const later = await within(settled, abortGraceMs, "handler_abort");
+          const later = await within(
+            settled,
+            abortGraceMs,
+            "handler_abort",
+            "unavailable",
+            stopping.signal,
+          );
           verdict = later.ok ? { ok: true } : { ok: false, error };
         } catch {
           // It does not stop: its place stays taken (it still runs) and the delivery is given up.
@@ -869,8 +850,10 @@ export function createListener(options: ListenerOptions): Listener {
     if (interested.length === 0) {
       return dropped("no_connection_listening");
     }
+    let claiming = "";
     try {
       for (const key of keys) {
+        claiming = key;
         if (await dedupe.claim(key)) claimed.push(key);
         else {
           await release();
@@ -878,6 +861,8 @@ export function createListener(options: ListenerOptions): Listener {
         }
       }
     } catch (error) {
+      // A claim that may have been taken is given back: nobody else would ever release it.
+      if (isSlackError(error, "unknown_outcome")) claimed.push(claiming);
       await release();
       return crashed(error);
     }
@@ -956,14 +941,20 @@ export function createListener(options: ListenerOptions): Listener {
       ): Promise<SlackConnection[]> => {
         // Who still hears it, as stored now: a connection paused or excluded meanwhile is not asked anything, with any token.
         const heard: SlackConnection[] = [];
+        const lost: string[] = [];
         for (const connection of candidates) {
           const current = await currentOf(connection.id, app.appId, app.teamId);
           if (
             current &&
-            listenRefusal(current, { id: event.channelId, kind: verdict.kind }) === null
-          )
-            heard.push(current);
+            listenRefusal(asListening(current), { id: event.channelId, kind: verdict.kind }) ===
+              null
+          ) {
+            // A token that stopped working meanwhile is not left out in silence: told by connection, never with the conversation.
+            if (current.status === "needs_reauth") lost.push(current.id);
+            else heard.push(current);
+          }
         }
+        if (lost.length > 0) await fail("membership_unverified", { confirmed: [], unknown: lost });
         if (heard.length === 0) return [];
         const people = await readPeople(heard);
         return heard.filter((current) => {
@@ -1168,7 +1159,7 @@ export function createListener(options: ListenerOptions): Listener {
   function settleEntry(id: string): Promise<void> {
     const work = (async () => {
       try {
-        await within(() => journal.settle(id), journalTimeoutMs, "journal_settle");
+        await journal.settle(id);
         unsettled.delete(id);
       } catch {
         // Not lost: tried again at the next upkeep, and if it stays, the lease ends and the entry is taken over.
@@ -1195,7 +1186,7 @@ export function createListener(options: ListenerOptions): Listener {
     renewing = true;
     try {
       const mine = [...inflight.keys(), ...reporting];
-      await within(() => journal.renew(instance, mine, leaseMs), journalTimeoutMs, "journal_renew");
+      await journal.renew(instance, mine, leaseMs);
     } catch {
       log({ event: "journal_renew_failed" });
     } finally {
@@ -1206,9 +1197,7 @@ export function createListener(options: ListenerOptions): Listener {
   let maintaining = false;
   /** Gives back what this process owns: another one takes it over at once. It always runs at a stop, whatever hung before it. */
   const handBack = () =>
-    within(() => journal.release(instance), journalTimeoutMs, "journal_release").catch(() =>
-      log({ event: "journal_release_failed" }),
-    );
+    journal.release(instance).catch(() => log({ event: "journal_release_failed" }));
 
   async function maintain(): Promise<{ recovered: number }> {
     if (closing || maintaining) return { recovered: 0 };
@@ -1220,11 +1209,7 @@ export function createListener(options: ListenerOptions): Listener {
       await inBatches([...unsettled], settleEntry, () => closing);
       let taken: DeliveryJournalEntry[] = [];
       try {
-        taken = await within(
-          () => journal.claimExpired(instance, leaseMs, 100),
-          journalTimeoutMs,
-          "journal_claim",
-        );
+        taken = await journal.claimExpired(instance, leaseMs, 100);
         claimedNow = taken;
       } catch {
         log({ event: "journal_claim_failed" });
@@ -1302,42 +1287,38 @@ export function createListener(options: ListenerOptions): Listener {
       const id = `${instance}|${appId}|${event.eventId ?? event.key}|${sequence}`;
       reserved += 1;
       let pending: Pending | null = null;
-      let writing: Promise<void> | null = null;
       try {
         // A conversation nobody here listens to is not written down: the journal holds what could have to be backfilled.
         const interested = await interestedOf(app, event);
         if (interested.length > 0) {
           pending = pendingOf(app, event, interested);
           const written = pending;
-          writing = Promise.resolve().then(() =>
-            journal.record(
-              {
-                id,
-                appId,
-                teamId: app.teamId,
-                channelId: event.channelId,
-                ts: event.ts,
-                eventId: event.eventId,
-                change: event.change,
-                kind: event.kind,
-                connectionIds: written.connectionIds,
-                instance,
-              },
-              leaseMs,
-            ),
+          await journal.record(
+            {
+              id,
+              appId,
+              teamId: app.teamId,
+              channelId: event.channelId,
+              ts: event.ts,
+              eventId: event.eventId,
+              change: event.change,
+              kind: event.kind,
+              connectionIds: written.connectionIds,
+              instance,
+            },
+            leaseMs,
           );
-          await within(writing, journalTimeoutMs, "journal_record");
         }
-      } catch {
+      } catch (error) {
         log({ event: "journal_failed", appId });
         // It may be written after the deadline: Slack sends the event again, so this copy is taken off now and once more when the
         // write lands, so that a late write does not bring back an entry nobody owns.
         if (pending !== null) {
           void settleEntry(id);
-          void writing?.then(
-            () => settleEntry(id),
-            () => undefined,
-          );
+          if (error instanceof DeadlineError)
+            void error.late.then((landed) => {
+              if (landed) void settleEntry(id);
+            });
         }
         return false;
       } finally {
@@ -1385,6 +1366,7 @@ export function createListener(options: ListenerOptions): Listener {
       try {
         await Promise.race([this.idle(), timeUp]);
         closing = true;
+        stopping.abort();
         for (const handle of [timer, renewTimer]) if (handle !== null) clearInterval(handle);
         timer = null;
         renewTimer = null;
@@ -1405,6 +1387,7 @@ export function createListener(options: ListenerOptions): Listener {
     maintain,
     async start() {
       closing = false;
+      if (stopping.signal.aborted) stopping = new AbortController();
       if (maintainEveryMs > 0 && timer === null) {
         timer = setInterval(() => void maintain(), maintainEveryMs);
         (timer as { unref?: () => void }).unref?.();

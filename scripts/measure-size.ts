@@ -344,7 +344,10 @@ export const budgets: Budget[] = [
     // Four fields of the conversation that nothing read were removed (-65 B).
     // 28_000 after the seventh review (+100 B): the channels a person chose bind an event of unknown kind unless they hear direct
     // chats, only the two answers Slack gives a non-member count as "not in it", and an id somebody chose that changes is told.
-    maxGzipBytes: 28_000,
+    // 28_400 after the eighth review (+400 B): one deadline at the boundary for everything the project provides (stores, journal,
+    // secrets, fetch) replaces the per-site ones, a token that stopped working is told once and its listeners are told, and a stop ends the
+    // deadlines of the work still running.
+    maxGzipBytes: 28_400,
     external: ["@tropicalhub/kit-tools"],
   },
   {

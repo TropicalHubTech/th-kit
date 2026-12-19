@@ -109,8 +109,8 @@ describe("a store or a callback that hangs or throws at once freezes nothing", (
     let hang = true;
     const undelivered: Undelivered[] = [];
     const { world } = await aliceWorld({
+      slackOptions: { projectTimeoutMs: 40 },
       listen: {
-        journalTimeoutMs: 40,
         concurrency: 1,
         onUndelivered: (item) => void undelivered.push(item),
         dedupe: {
@@ -145,8 +145,8 @@ describe("a store or a callback that hangs or throws at once freezes nothing", (
     };
     const undelivered: Undelivered[] = [];
     const { world } = await aliceWorld({
-      slackOptions: { store },
-      listen: { journalTimeoutMs: 40, onUndelivered: (item) => void undelivered.push(item) },
+      slackOptions: { store, projectTimeoutMs: 40 },
+      listen: { onUndelivered: (item) => void undelivered.push(item) },
     });
     reads = 0;
     hang = false;
@@ -464,8 +464,7 @@ describe("the upkeep and the callbacks answer within a deadline", () => {
       },
     };
     const { world } = await aliceWorld({
-      slackOptions: { journal },
-      listen: { journalTimeoutMs: 40 },
+      slackOptions: { journal, projectTimeoutMs: 40 },
     });
     // The recovery of the start runs in the background and gives up at its deadline: let it end.
     await tick(100);
@@ -558,8 +557,7 @@ describe("the upkeep and the callbacks answer within a deadline", () => {
       },
     };
     const { world } = await aliceWorld({
-      slackOptions: { journal },
-      listen: { journalTimeoutMs: 30 },
+      slackOptions: { journal, projectTimeoutMs: 30 },
     });
     world.fake.say({ channel: "CGEN1", user: "UCAROL", text: "late write" });
     await world.settle();

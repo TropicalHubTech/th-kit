@@ -1,5 +1,5 @@
 // createSlack: the apps, the stores and what hangs from them. Sessions are always bound to ONE connection and to its owner.
-import { patchConnection } from "./patch.ts";
+import { markNeedsReauth, patchConnection } from "./patch.ts";
 import { isNotMember, peopleIn, standingOf } from "./audience.ts";
 import { createCallers, type Caller } from "./caller.ts";
 import { createCredentialManager, resolveSecret } from "./credentials.ts";
@@ -26,8 +26,15 @@ import { checkId, isOwnerId } from "./ids.ts";
 import { readAround, readThread, resolveMessageText, type ContextResult } from "./context.ts";
 import { createMemoryJournal } from "./memory.ts";
 import {
-  createListener,
+  bounded,
+  DEDUPE_METHODS,
+  JOURNAL_METHODS,
+  STATES_METHODS,
+  STORE_METHODS,
   within,
+} from "./deadline.ts";
+import {
+  createListener,
   type DedupeStore,
   type Listener,
   type ListenerOptions,
@@ -78,6 +85,12 @@ export interface SlackOptions extends TransportOptions {
   log?: SlackLogger;
   /** Hosts a file download or upload address may point to (default: Slack's own). */
   fileHosts?: readonly string[];
+  /**
+   * A call to anything the project provides (the connection store, the journal, the OAuth state store, the dedupe store, a secret
+   * given as a function, `fetch`) that takes longer than this has failed, in real time. A write that ran out of time is
+   * `unknown_outcome`: it may have happened. Default 5000.
+   */
+  projectTimeoutMs?: number;
   /** How long a process whose token refresh was refused waits, in real time, for the tokens another process stored. Default 5000. */
   refreshWaitMs?: number;
   /**
@@ -95,7 +108,10 @@ export interface ListenOptions {
   onMessage: ListenerOptions["onMessage"];
   /** Every callback may return a promise: it is awaited, with `callbackTimeoutMs`, and a failure of it never stops the kit. */
   onDeliveryFailed?: ListenerOptions["onDeliveryFailed"];
-  /** The connection is forgotten after this resolved; when it fails the connection stays and Slack sends the event again. */
+  /**
+   * The connection is forgotten after this resolved; when it fails the connection stays and Slack sends the event again. A token
+   * that stopped working (`needs_reauth`) keeps the connection: this is called once, when it stopped, and nothing is forgotten.
+   */
   onConnectionLost?: ListenerOptions["onConnectionLost"];
   /**
    * A message was acknowledged and then not delivered (a failure of the store, of Slack, of the handler, a process that died).
@@ -142,8 +158,6 @@ export interface ListenOptions {
   handlerAbortGraceMs?: number;
   /** A callback that takes longer than this has failed. Default 10000. */
   callbackTimeoutMs?: number;
-  /** A call to the journal that takes longer than this has failed (nothing is acknowledged without a record). Default 5000. */
-  journalTimeoutMs?: number;
   /** How long a process holds what it is handling before another may take it over. Default 30000. */
   journalLeaseMs?: number;
   /** How often the lease is renewed and expired entries are taken over. Default a third of the lease; 0: never by itself. */
@@ -286,6 +300,10 @@ const nonEmpty = (value: unknown): boolean =>
 export function createSlack(options: SlackOptions): Slack {
   if (options.apps.length === 0)
     throw new SlackDeclarationError("declare at least one app: createSlack({ apps: [...] })");
+  // Everything the project provides answers within one deadline, set here once: no call site has to remember it.
+  const deadlineMs = options.projectTimeoutMs ?? 5_000;
+  const secretOf = <T extends string | (() => string | Promise<string>)>(value: T): T =>
+    (typeof value === "function" ? () => within(value, deadlineMs, "secret") : value) as T;
   const apps = new Map<string, SlackAppConfig>();
   for (const app of options.apps) {
     if (apps.has(app.appId))
@@ -303,20 +321,36 @@ export function createSlack(options: SlackOptions): Slack {
       ["signingSecret", app.signingSecret ?? "set"],
     ] as const)
       if (!nonEmpty(value)) throw new SlackDeclarationError(`app "${app.appId}": ${name} is empty`);
-    apps.set(app.appId, app);
+    apps.set(app.appId, {
+      ...app,
+      clientSecret: secretOf(app.clientSecret),
+      appToken: secretOf(app.appToken),
+      ...(app.signingSecret !== undefined ? { signingSecret: secretOf(app.signingSecret) } : {}),
+    });
   }
-  const { store, states } = options;
-  const journal = options.journal ?? createMemoryJournal(options.now ? { now: options.now } : {});
+  const store = bounded(options.store, STORE_METHODS, deadlineMs, "store");
+  const states = bounded(options.states, STATES_METHODS, deadlineMs, "states");
+  const journal = bounded(
+    options.journal ?? createMemoryJournal(options.now ? { now: options.now } : {}),
+    JOURNAL_METHODS,
+    deadlineMs,
+    "journal",
+  );
   const transport = createTransport(options);
+  // Told once, when a token stopped working; `listen` says where.
+  let connectionLost: ((connection: SlackConnection) => void) | null = null;
+  const needsReauth = (id: string) =>
+    markNeedsReauth(store, id, (connection) => connectionLost?.(connection));
   // Whatever the project's logger does, it never reaches delivery, the journal, the acknowledgement or a reconnection.
   const log = safeLog(options.log);
   const credentials = createCredentialManager({
     store,
     apps,
     transport,
+    needsReauth,
     ...(options.refreshWaitMs !== undefined ? { winnerWaitMs: options.refreshWaitMs } : {}),
   });
-  const callers = createCallers({ store, apps, transport, credentials, log });
+  const callers = createCallers({ store, apps, transport, credentials, needsReauth, log });
   const oauth = createOAuth({
     apps,
     store,
@@ -539,6 +573,8 @@ export function createSlack(options: SlackOptions): Slack {
       store,
       transport,
       callers,
+      userToken: credentials.userToken,
+      needsReauth,
       journal,
       onMessage: listen.onMessage,
       ...(listen.onDeliveryFailed ? { onDeliveryFailed: listen.onDeliveryFailed } : {}),
@@ -548,7 +584,9 @@ export function createSlack(options: SlackOptions): Slack {
       ...(listen.onDeletionWithoutAudience
         ? { onDeletionWithoutAudience: listen.onDeletionWithoutAudience }
         : {}),
-      ...(listen.dedupe ? { dedupe: listen.dedupe } : {}),
+      ...(listen.dedupe
+        ? { dedupe: bounded(listen.dedupe, DEDUPE_METHODS, deadlineMs, "dedupe") }
+        : {}),
       ...(listen.deliveryAttempts !== undefined
         ? { deliveryAttempts: listen.deliveryAttempts }
         : {}),
@@ -560,9 +598,6 @@ export function createSlack(options: SlackOptions): Slack {
         : {}),
       ...(listen.callbackTimeoutMs !== undefined
         ? { callbackTimeoutMs: listen.callbackTimeoutMs }
-        : {}),
-      ...(listen.journalTimeoutMs !== undefined
-        ? { journalTimeoutMs: listen.journalTimeoutMs }
         : {}),
       ...(listen.journalLeaseMs !== undefined ? { journalLeaseMs: listen.journalLeaseMs } : {}),
       ...(listen.maintainEveryMs !== undefined ? { maintainEveryMs: listen.maintainEveryMs } : {}),
@@ -600,16 +635,16 @@ export function createSlack(options: SlackOptions): Slack {
           log?.({ event: "callback_failed", name }),
         );
       };
+      connectionLost = (connection) =>
+        callProject("onConnectionLost", () =>
+          listenOptions.onConnectionLost?.(connection, "needs_reauth"),
+        );
       if (listenOptions.socket !== false) {
         for (const app of apps.values()) {
           let lastFrameAt: number | null = null;
           let lastFrameKnown = true;
           try {
-            lastFrameAt = await within(
-              () => journal.lastFrame(app.appId),
-              listenOptions.journalTimeoutMs ?? 5_000,
-              "journal_last_frame",
-            );
+            lastFrameAt = await journal.lastFrame(app.appId);
           } catch {
             // Without the record there is no telling since when events were missed: the gap is reported with no start.
             lastFrameKnown = false;
@@ -636,11 +671,7 @@ export function createSlack(options: SlackOptions): Slack {
                         listenOptions.onGap?.({
                           ...gap,
                           teamId: app.teamId,
-                          connections: await within(
-                            () => store.listByTeam(app.appId, app.teamId),
-                            listenOptions.journalTimeoutMs ?? 5_000,
-                            "gap_connections",
-                          ).then(
+                          connections: await store.listByTeam(app.appId, app.teamId).then(
                             (found) =>
                               found
                                 .filter(

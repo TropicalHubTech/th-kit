@@ -394,12 +394,15 @@ describe("an end of access that is only claimed", () => {
           return (fake as FakeSlack).fetch(url, init);
         },
       },
-      listen: { onConnectionLost: (connection) => void lost.push(connection.id) },
+      listen: {
+        onConnectionLost: (connection, reason) => void lost.push(`${connection.id}:${reason}`),
+      },
     });
     offline = true;
     world.fake.claimRevoked("A1", "UALICE");
     await world.settle();
-    expect(lost).toEqual([]);
+    // Told once that it stopped, and nothing is forgotten.
+    expect(lost).toEqual(["A1:T1:UALICE:needs_reauth"]);
     expect((await world.slack.connections.get(alice.id, "owner-alice")).status).toBe(
       "needs_reauth",
     );
@@ -686,17 +689,18 @@ describe("what the review of the hardening found", () => {
 
   test("a revocation event for a token that merely expired does not delete the connection", async () => {
     const lost: string[] = [];
-    const { world, alice } = await aliceWorld({
+    const { world } = await aliceWorld({
       rotation: true,
       listen: { onConnectionLost: (connection) => void lost.push(connection.id) },
     });
     world.fake.advance(13 * 3_600_000);
     world.fake.claimRevoked("A1", "UALICE");
     await world.settle();
+    // The refresh token is good: the token is renewed, so nothing stopped and nothing is told.
     expect(lost).toEqual([]);
-    expect((await world.slack.connections.listByOwner("owner-alice")).map((c) => c.id)).toEqual([
-      alice.id,
-    ]);
+    expect((await world.slack.connections.listByOwner("owner-alice")).map((c) => c.status)).toEqual(
+      ["active"],
+    );
     await world.stop();
   });
 

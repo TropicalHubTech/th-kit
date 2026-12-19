@@ -1,7 +1,6 @@
 // The token of a connection: handed out from the store, refreshed before it expires when rotation is on, and never copied anywhere
 // else. One refresh at a time per connection in this process; across processes the store's compare-and-swap decides, and a
 // process that lost the race uses the tokens of the winner instead of failing the connection.
-import { patchConnection } from "./patch.ts";
 import { SlackError, isSlackError } from "./errors.ts";
 import type { Transport } from "./transport.ts";
 import { isObject } from "./transport.ts";
@@ -47,6 +46,8 @@ export function createCredentialManager(options: {
   store: ConnectionStore;
   apps: ReadonlyMap<string, SlackAppConfig>;
   transport: Transport;
+  /** Marks the connection `needs_reauth` (see `markNeedsReauth`). */
+  needsReauth: (connectionId: string) => Promise<void>;
   /** Default `WINNER_WAIT_MS`. */
   winnerWaitMs?: number;
 }): CredentialManager {
@@ -154,11 +155,8 @@ export function createCredentialManager(options: {
       const refused = isSlackError(error) && (error.kind === "auth" || error.kind === "validation");
       const winner = await newerThan(connectionId, credentials.version, refused ? winnerWaitMs : 0);
       if (winner) return winner;
-      if (refused)
-        await patchConnection(store, connection.id, (current) => ({
-          ...current,
-          status: current.status === "paused" ? "paused" : "needs_reauth",
-        }));
+      // The refusal is what the caller is told, whatever happens to the store meanwhile.
+      if (refused) await options.needsReauth(connection.id).catch(() => undefined);
       throw error;
     }
   }

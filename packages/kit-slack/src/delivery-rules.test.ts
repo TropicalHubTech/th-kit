@@ -68,10 +68,11 @@ async function sharedWorld(
       : never
     : never,
   journal: DeliveryJournal = createMemoryJournal({ now: () => clock.now() }),
+  projectTimeoutMs?: number,
 ) {
   const store = createMemoryConnectionStore();
   const world = await createTestWorld({
-    slackOptions: { store, journal },
+    slackOptions: { store, journal, ...(projectTimeoutMs ? { projectTimeoutMs } : {}) },
     listen: { maintainEveryMs: 0, ...listen },
   });
   clock.now = world.fake.now;
@@ -174,10 +175,7 @@ describe("a journal that is slow or down holds nobody up", () => {
         return hang ? new Promise<void>(() => undefined) : inner.record(entry, leaseMs);
       },
     };
-    const { world } = await sharedWorld(
-      { journalTimeoutMs: 30, queueMax: 1, concurrency: 1 },
-      journal,
-    );
+    const { world } = await sharedWorld({ queueMax: 1, concurrency: 1 }, journal, 30);
     for (let index = 0; index < 4; index++)
       world.fake.say({ channel: "CGEN1", user: "UCAROL", text: `hung ${index}` });
     // One of them reached the journal and hung; after the deadline it let go of its place.
@@ -210,12 +208,9 @@ describe("a journal that is slow or down holds nobody up", () => {
     };
     const undelivered: Undelivered[] = [];
     const { world } = await sharedWorld(
-      {
-        journalTimeoutMs: 30,
-        concurrency: 1,
-        onUndelivered: (item) => void undelivered.push(item),
-      },
+      { concurrency: 1, onUndelivered: (item) => void undelivered.push(item) },
       journal,
+      30,
     );
     world.fake.say({ channel: "CGEN1", user: "UCAROL", text: "first" });
     world.fake.say({ channel: "CGEN1", user: "UCAROL", text: "second" });

@@ -1,6 +1,5 @@
 // A call made as one connection: its token (refreshed when rotation is on), the limiter of its app and workspace, and the
 // handling of what a dead token means. Every call uses the USER token of the person.
-import { patchConnection } from "./patch.ts";
 import type { CredentialManager } from "./credentials.ts";
 import { limiterKeyOf } from "./credentials.ts";
 import { SlackError, isSlackError } from "./errors.ts";
@@ -26,6 +25,8 @@ export function createCallers(options: {
   apps: ReadonlyMap<string, SlackAppConfig>;
   transport: Transport;
   credentials: CredentialManager;
+  /** Marks the connection `needs_reauth` (see `markNeedsReauth`). */
+  needsReauth: (connectionId: string) => Promise<void>;
   log?: SlackLogger | undefined;
 }): (connectionId: string) => Promise<Caller> {
   const { store, apps, transport, credentials } = options;
@@ -86,19 +87,16 @@ export function createCallers(options: {
             // this call used, the call is made again with it before anybody is told to connect again.
             const stored = await credentials.userToken(connectionId).catch(() => "");
             if (stored !== "" && usedToken !== "" && stored !== usedToken) return await once();
-            await patchConnection(store, connection.id, (current) => ({
-              ...current,
-              // A pause is the owner's decision and outlives the token: it is not turned into something else.
-              status:
-                current.status === "revoked" || current.status === "paused"
-                  ? current.status
-                  : "needs_reauth",
-            }));
-            options.log?.({
-              event: "connection_needs_reauth",
-              appId: app!.appId,
-              teamId: app!.teamId,
-            });
+            // The answer to the caller is the auth error, whatever happens to the store meanwhile.
+            await options.needsReauth(connection.id).then(
+              () =>
+                options.log?.({
+                  event: "connection_needs_reauth",
+                  appId: app!.appId,
+                  teamId: app!.teamId,
+                }),
+              () => options.log?.({ event: "connection_needs_reauth_failed", appId: app!.appId }),
+            );
           }
           if (error.kind === "missing_scope") {
             const scopes = METHOD_SCOPES[method] ?? [];

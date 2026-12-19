@@ -374,6 +374,26 @@ describe("a stop leaves nothing waiting", () => {
     }
   });
 
+  test("a stop while a handler is still within its deadline takes the deadline's timer away", async () => {
+    const watched = watchTimers();
+    try {
+      const world = await createTestWorld({
+        listen: {
+          maintainEveryMs: 0,
+          onMessage: () => new Promise<void>(() => undefined),
+        },
+      });
+      await world.connect({ appId: "A1", userId: "UALICE", ownerId: "o", hears: everything });
+      world.fake.say({ channel: "CGEN1", user: "UCAROL", text: "still running" });
+      await tick(30);
+      await world.listening.stop({ timeoutMs: 20 });
+      await tick(20);
+      expect([...watched.live]).toEqual([]);
+    } finally {
+      watched.restore();
+    }
+  });
+
   test("a start after a stop does not wake the loop of the run that was stopped", async () => {
     const fake = createFakeSlack({ apps: [app] });
     fake.refuseConnections("some_new_error");
@@ -444,8 +464,8 @@ describe("what the stop and the upkeep do is bounded", () => {
       },
     };
     const world = await createTestWorld({
-      slackOptions: { journal },
-      listen: { journalTimeoutMs: 500, maintainEveryMs: 0, concurrency: 16 },
+      slackOptions: { journal, projectTimeoutMs: 500 },
+      listen: { maintainEveryMs: 0, concurrency: 16 },
     });
     await world.connect({ appId: "A1", userId: "UALICE", ownerId: "o", hears: everything });
     hang = true;
@@ -476,8 +496,8 @@ describe("what the stop and the upkeep do is bounded", () => {
       },
     };
     const world = await createTestWorld({
-      slackOptions: { journal },
-      listen: { journalTimeoutMs: 100, maintainEveryMs: 0 },
+      slackOptions: { journal, projectTimeoutMs: 100 },
+      listen: { maintainEveryMs: 0 },
     });
     await world.connect({ appId: "A1", userId: "UALICE", ownerId: "o", hears: everything });
     world.fake.say({ channel: "CGEN1", user: "UCAROL", text: "one" });
@@ -579,8 +599,8 @@ describe("what the stop and the upkeep do is bounded", () => {
       },
     };
     const world = await createTestWorld({
-      slackOptions: { journal },
-      listen: { maintainEveryMs: 0, journalTimeoutMs: 5000 },
+      slackOptions: { journal, projectTimeoutMs: 5000 },
+      listen: { maintainEveryMs: 0 },
     });
     const alice = await world.connect({
       appId: "A1",
@@ -656,6 +676,7 @@ describe("what the stop and the upkeep do is bounded", () => {
       store,
       states: createMemoryStateStore(),
       journal,
+      projectTimeoutMs: 100,
       fetch: fake.fetch,
       now: fake.now,
     });
@@ -665,7 +686,6 @@ describe("what the stop and the upkeep do is bounded", () => {
     const listening = await slack.listen({
       createSocket: (url) => fake.createSocket(url),
       maintainEveryMs: 0,
-      journalTimeoutMs: 100,
       callbackTimeoutMs: 5000,
       onMessage: () => void (delivered += 1),
       onUndelivered: () => {

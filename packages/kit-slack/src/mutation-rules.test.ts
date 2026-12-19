@@ -708,9 +708,8 @@ describe("the lease of what a process handles", () => {
       },
     };
     const { world } = await aliceWorld({
-      slackOptions: { journal },
+      slackOptions: { journal, projectTimeoutMs: 30 },
       listen: {
-        journalTimeoutMs: 30,
         onMessage: () => new Promise<void>(() => undefined),
         handlerTimeoutMs: 60_000,
       },

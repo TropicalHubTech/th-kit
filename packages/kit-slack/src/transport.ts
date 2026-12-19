@@ -1,5 +1,6 @@
 // The one way out to Slack: bearer token in the header, typed errors, a limiter shared by every connection of the same app and
 // workspace, and retries that never repeat a write nobody can vouch for. Nothing here logs a parameter, a text or a token.
+import { within } from "./deadline.ts";
 import { SlackError, type SlackErrorKind } from "./errors.ts";
 
 export type SlackFetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -188,7 +189,12 @@ export function createTransport(options: TransportOptions = {}): Transport {
       operation: "createTransport",
       hint: "baseUrl must be https (plain http only for a loopback host)",
     });
-  const send: SlackFetch = options.fetch ?? ((target, init) => fetch(target, init));
+  const timeoutMs = options.timeoutMs ?? 15_000;
+  // A fetch of the project that ignores the abort signal is cut here too: the answer to a write that was cut is `unknown_outcome`.
+  const send: SlackFetch = options.fetch
+    ? (target, init) =>
+        within(() => options.fetch?.(target, init) as Promise<Response>, timeoutMs, "fetch")
+    : (target, init) => fetch(target, init);
   const sleep: Sleep = options.sleep
     ? (ms) => (options.sleep as (ms: number) => Promise<void>)(ms)
     : (ms, signal) =>
@@ -203,7 +209,6 @@ export function createTransport(options: TransportOptions = {}): Transport {
           else signal?.addEventListener("abort", finish, { once: true });
         });
   const now = options.now ?? Date.now;
-  const timeoutMs = options.timeoutMs ?? 15_000;
   const maxAttempts = options.maxAttempts ?? 3;
   const maxRetryWaitMs = options.maxRetryWaitMs ?? 30_000;
   /** When each limiter key may be used again, from the last Retry-After. */
