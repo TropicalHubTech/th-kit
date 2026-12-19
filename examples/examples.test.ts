@@ -29,6 +29,11 @@ import { createNoteEngine, sent } from "./approval-flow.ts";
 import { createCodeMailer, createShopAuth } from "./login.ts";
 import { createShopAccess, listOrders } from "./shop-access.ts";
 import { createNoteFiles, noteFilePolicy } from "./note-files.ts";
+import { auditScreen, serveAudit } from "./screen-audit.ts";
+import type { AuditBatch } from "@tropicalhub/kit-audit";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createUploadClient } from "@tropicalhub/kit-upload/client";
 import { createTestTransport } from "@tropicalhub/kit-upload/testing";
 import { checkStock, myOrders } from "./stock-tool.ts";
@@ -285,4 +290,29 @@ test("a list shows only the stores of the person, and the margin only where they
     { id: "1", storeId: "north", totalCents: 10 },
     { id: "2", storeId: "south", totalCents: 10, marginCents: 3 },
   ]);
+});
+
+test("what a screen records ends up as lines of the file, without the calls of the audit itself", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "kit-screen-audit-"));
+  const path = join(folder, "audit.ndjson");
+  const server = serveAudit(path);
+  const url = new URL("/audit", server.url).href;
+  const audit = auditScreen(url, "42");
+  try {
+    audit.record("click", "Save order");
+    await audit.recorder.flush();
+    audit.record("info", "order saved");
+    await audit.recorder.flush();
+  } finally {
+    audit.stop();
+    await server.stop(true);
+  }
+  const lines = (await Bun.file(path).text()).trim().split("\n");
+  rmSync(folder, { recursive: true });
+  const batches = lines.map((line) => JSON.parse(line) as AuditBatch);
+  expect(batches[0]).toMatchObject({ source: "browser", userId: "42" });
+  const texts = batches.flatMap((batch) => batch.events.map((event) => event.text));
+  expect(texts).toContain("Save order");
+  expect(texts).toContain("order saved");
+  expect(texts.some((text) => text.includes("/audit"))).toBe(false);
 });

@@ -49,7 +49,7 @@ export type CreateAuditOptions = Omit<
   subject?: (objectId: string) => string;
   /** Text of "document loaded" when the document arrives; empty until then. Default: nothing is written. */
   documentSummary?: Accessor<string>;
-  /** Domain configuration of the mutation auditor (field labels, redacted scopes and fields, names of the line fields). Values are never recorded, only field labels. Default: none. */
+  /** Domain configuration of the mutation auditor (field labels, redacted scopes and fields, names of the line fields). The value before and after is recorded, cut at 40 characters; a field in a redacted scope or list is only `filled` or `empty`. Default: none. */
   mutations?: Pick<
     MutationAuditorOptions,
     | "fieldLabels"

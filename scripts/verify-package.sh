@@ -63,7 +63,47 @@ for (const value of [defineTool, defineAssistant, createMcpServer, createChannel
 console.log("verify-package: all exports resolve from the tarballs");
 TS
 bun check.ts
-for pkg in kit-ai kit-realtime kit-tools kit-mcp kit-react kit-realtime-client kit-queue kit-mail kit-auth kit-access kit-upload kit-hubspot skills; do
+# kit-audit also runs on Node, where the servers of some projects are: every entry is imported there too.
+bun add solid-js@1.9.15 @opentelemetry/api-logs@0.223.0 >/dev/null
+cat > audit.mjs <<'JS'
+import { AUDIT_VERSION, createAuditRecorder } from "@tropicalhub/kit-audit";
+import { ptBR } from "@tropicalhub/kit-audit/locale/pt-br";
+import { createCollectingTransport } from "@tropicalhub/kit-audit/testing";
+import { startBrowserAudit } from "@tropicalhub/kit-audit/browser";
+import { createTestAudit } from "@tropicalhub/kit-audit/browser/testing";
+import { AuditProvider as ReactAuditProvider } from "@tropicalhub/kit-audit/react";
+import { createAudit } from "@tropicalhub/kit-audit/solid";
+import { createTestAudit as createSolidTestAudit } from "@tropicalhub/kit-audit/solid/testing";
+import { createServerAudit } from "@tropicalhub/kit-audit/node";
+import { createAuditRouteHandler } from "@tropicalhub/kit-audit/next";
+import { createAuditInstrumentation } from "@tropicalhub/kit-audit/next/instrumentation";
+import { createHubspotAuditAppender } from "@tropicalhub/kit-audit/hubspot";
+import { createNdjsonFileTransport } from "@tropicalhub/kit-audit/file";
+import { createOtelAuditTransport } from "@tropicalhub/kit-audit/otel";
+import { runCli } from "@tropicalhub/kit-audit/cli";
+for (const value of [createAuditRecorder, createCollectingTransport, startBrowserAudit, createTestAudit, ReactAuditProvider, createAudit, createSolidTestAudit, createServerAudit, createAuditRouteHandler, createAuditInstrumentation, createHubspotAuditAppender, createNdjsonFileTransport, createOtelAuditTransport, runCli]) {
+  if (typeof value !== "function") throw new Error("kit-audit: export missing");
+}
+if (typeof ptBR.repeated !== "function") throw new Error("kit-audit: locale missing");
+const { version } = JSON.parse(await (await import("node:fs/promises")).readFile("node_modules/@tropicalhub/kit-audit/package.json", "utf8"));
+if (AUDIT_VERSION !== version) throw new Error(`kit-audit: bundle says ${AUDIT_VERSION}, package is ${version}`);
+const test = createTestAudit();
+test.audit.record("click", "smoke");
+await test.flush();
+if (test.last()?.text !== "smoke") throw new Error("kit-audit: nothing recorded");
+test.audit.stop();
+JS
+node audit.mjs
+bun audit.mjs
+# The command, under Node: help, a guide of its own version, and the skill, which a second run leaves as it is.
+audit_cli() { node node_modules/@tropicalhub/kit-audit/dist/cli/bin.js "$@"; }
+audit_cli --help >/dev/null
+audit_cli guide audit-transport-hubspot > "$work/guide.md"
+grep -q "^# HubSpot" "$work/guide.md" || { echo "th-audit guide answered something else"; exit 1; }
+mkdir -p "$work/audited" && (cd "$work/audited" && audit="$work/consumer/node_modules/.bin/th-audit" && "$audit" init --skill >/dev/null && "$audit" init --skill > "$work/init.txt")
+test -f "$work/audited/.claude/skills/tropicalhub-kit-audit/references/browser.md"
+test "$(grep -c "sem mudanças" "$work/init.txt")" = 2 || { echo "th-audit init changed something the second time"; exit 1; }
+for pkg in kit-ai kit-realtime kit-tools kit-mcp kit-react kit-realtime-client kit-queue kit-mail kit-auth kit-access kit-audit kit-upload kit-hubspot skills; do
   test -f "node_modules/@tropicalhub/$pkg/AGENTS.md" || { echo "missing AGENTS.md in $pkg"; exit 1; }
   test -f "node_modules/@tropicalhub/$pkg/llms.txt" || { echo "missing llms.txt in $pkg"; exit 1; }
   test -f "node_modules/@tropicalhub/$pkg/LICENSE" || { echo "missing LICENSE in $pkg"; exit 1; }

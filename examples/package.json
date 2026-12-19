@@ -5,6 +5,7 @@
   "dependencies": {
     "@tropicalhub/kit-access": "workspace:*",
     "@tropicalhub/kit-ai": "workspace:*",
+    "@tropicalhub/kit-audit": "workspace:*",
     "@tropicalhub/kit-auth": "workspace:*",
     "@tropicalhub/kit-eval": "workspace:*",
     "@tropicalhub/kit-hubspot": "workspace:*",

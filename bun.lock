@@ -22,6 +22,7 @@
       "dependencies": {
         "@tropicalhub/kit-access": "workspace:*",
         "@tropicalhub/kit-ai": "workspace:*",
+        "@tropicalhub/kit-audit": "workspace:*",
         "@tropicalhub/kit-auth": "workspace:*",
         "@tropicalhub/kit-eval": "workspace:*",
         "@tropicalhub/kit-hubspot": "workspace:*",
@@ -49,7 +50,7 @@
     },
     "packages/kit-audit": {
       "name": "@tropicalhub/kit-audit",
-      "version": "0.0.0",
+      "version": "1.0.0",
       "bin": {
         "th-audit": "./dist/cli/bin.js",
       },
