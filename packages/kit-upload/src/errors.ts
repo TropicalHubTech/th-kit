@@ -1,22 +1,24 @@
 import type { UploadErrorCode } from "./protocol.ts";
 
-const STATUS: Record<UploadErrorCode, number> = {
-  unauthenticated: 401,
-  invalid_request: 400,
-  unknown_kind: 400,
-  invalid_input: 422,
-  invalid_name: 422,
-  empty_file: 422,
-  file_too_large: 413,
-  type_not_allowed: 415,
-  too_many_uploads: 429,
-  not_found: 404,
-  offset_mismatch: 409,
-  // The number the checksum extension of tus gives it.
-  checksum_mismatch: 460,
-  busy: 423,
-  unavailable: 503,
-};
+const STATUS = new Map<string, number>(
+  Object.entries({
+    unauthenticated: 401,
+    invalid_request: 400,
+    unknown_kind: 400,
+    invalid_input: 422,
+    invalid_name: 422,
+    empty_file: 422,
+    file_too_large: 413,
+    type_not_allowed: 415,
+    too_many_uploads: 429,
+    not_found: 404,
+    offset_mismatch: 409,
+    // The number the checksum extension of tus gives it.
+    checksum_mismatch: 460,
+    busy: 423,
+    unavailable: 503,
+  } satisfies Record<UploadErrorCode, number>),
+);
 
 /**
  * A refusal, with a stable code. Throw one from `authorize`, `parseInput` or `onComplete` to refuse with a code of your own:
@@ -32,7 +34,7 @@ export class UploadError extends Error {
     options: { status?: number; details?: Record<string, unknown> } = {},
   ) {
     super(code);
-    this.status = options.status ?? (STATUS as Record<string, number>)[code] ?? 422;
+    this.status = options.status ?? STATUS.get(code) ?? 422;
     this.details = options.details ?? {};
   }
 }

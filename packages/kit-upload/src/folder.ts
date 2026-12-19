@@ -1,4 +1,5 @@
 // Files in a folder of this machine, or of a disk that every instance mounts.
+import { constants } from "node:fs";
 import { mkdir, open, rename, rm, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { assertFileId, type FileStore, IncompleteFileError } from "./types.ts";
@@ -15,6 +16,16 @@ const sizeOf = (path: string): Promise<number | null> =>
     },
   );
 
+async function flush(path: string): Promise<void> {
+  const handle = await open(path, "r");
+  try {
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+}
+
+/** `dir` gets two folders: `files`, with what is whole, and `arriving`. */
 export function createFolderFileStore(dir: string): FileStore {
   // Both on the same disk: a file becomes whole by changing its name, which happens entirely or not at all.
   const arrivingPath = (fileId: string) => {
@@ -30,17 +41,29 @@ export function createFolderFileStore(dir: string): FileStore {
   async function place(from: string, to: string): Promise<void> {
     await mkdir(dirname(to), { recursive: true });
     await rename(from, to);
+    // The new name is only safe from a power cut when the folder is too.
+    await flush(dirname(to));
+  }
+
+  async function put(fileId: string, bytes: Uint8Array): Promise<void> {
+    const from = `${arrivingPath(fileId)}.${crypto.randomUUID()}`;
+    await mkdir(dirname(from), { recursive: true });
+    await Bun.write(from, bytes);
+    await flush(from);
+    await place(from, finalPath(fileId));
   }
 
   return {
     async begin({ fileId }) {
-      const path = arrivingPath(fileId);
-      await mkdir(dirname(path), { recursive: true });
-      await (await open(path, "w")).close();
+      // Nothing on the disk before the first byte: the process could end before the upload is written down.
+      assertFileId(fileId);
       return null;
     },
     async append({ fileId }, offset, chunks, onSaved) {
-      const file = await open(arrivingPath(fileId), "r+").catch((error: unknown) => {
+      const path = arrivingPath(fileId);
+      if (offset === 0) await mkdir(dirname(path), { recursive: true });
+      const flags = offset === 0 ? constants.O_RDWR | constants.O_CREAT : constants.O_RDWR;
+      const file = await open(path, flags).catch((error: unknown) => {
         throw isMissing(error) ? new IncompleteFileError(fileId) : error;
       });
       try {
@@ -76,6 +99,7 @@ export function createFolderFileStore(dir: string): FileStore {
       const arrived = await sizeOf(from);
       if (arrived === null) {
         if ((await sizeOf(finalPath(fileId))) === size) return;
+        if (size === 0) return put(fileId, new Uint8Array());
         throw new IncompleteFileError(fileId);
       }
       if (arrived < size) throw new IncompleteFileError(fileId);
@@ -91,12 +115,7 @@ export function createFolderFileStore(dir: string): FileStore {
       const file = Bun.file(finalPath(fileId));
       return (await file.exists()) ? file : null;
     },
-    async put(fileId, bytes) {
-      const from = `${arrivingPath(fileId)}.${crypto.randomUUID()}`;
-      await mkdir(dirname(from), { recursive: true });
-      await Bun.write(from, bytes);
-      await place(from, finalPath(fileId));
-    },
+    put,
     remove: (fileId) => rm(finalPath(fileId), { force: true }),
   };
 }

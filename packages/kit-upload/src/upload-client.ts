@@ -14,6 +14,7 @@ import {
 import {
   createFetchTransport,
   type Transport,
+  type TransportRequest,
   type TransportResponse,
   xhrTransport,
 } from "./transport.ts";
@@ -33,6 +34,9 @@ export type UploadStatus =
   /** Refused, or failed too many times. `retry` starts again from where it was. */
   | "failed";
 
+/** A refusal of the server, or `cancelled` by the person, or `closed` with the client. */
+export type UploadFailureCode = UploadErrorCode | "cancelled" | "closed" | (string & {});
+
 export interface ClientUpload<Result = unknown> {
   id: string;
   kind: string;
@@ -48,7 +52,7 @@ export interface ClientUpload<Result = unknown> {
   /** Null while it is too early to say. */
   bytesPerSecond: number | null;
   secondsLeft: number | null;
-  error: { code: UploadErrorCode | (string & {}); details: Record<string, unknown> } | null;
+  error: { code: UploadFailureCode; details: Record<string, unknown> } | null;
   /** What `onComplete` answered on the server. */
   result: Result | null;
 }
@@ -88,6 +92,15 @@ export interface UploadClientOptions {
   /** Continues after a reload when the same file is chosen again. Default `localStorage` when there is one; null turns it off. */
   storage?: ResumeStorage | null;
   transport?: Transport;
+  /** Sends the cookies when the server is another site, which must name this one in `origins`. Default false. */
+  withCredentials?: boolean;
+  /**
+   * Who is signed in, when a computer is shared: what one person left in the middle is not continued by the next one who chooses the
+   * same file.
+   */
+  resumeScope?: string;
+  /** A request without news for this long is taken as lost. Default 60 seconds. */
+  stallMs?: number;
   /** Sent with every request to your server, e.g. an authorization header. Never sent to the storage. */
   headers?: () => Record<string, string> | Promise<Record<string, string>>;
   /** Finished ones leave the list by themselves after this long. Without it they stay until `dismiss`. */
@@ -121,11 +134,46 @@ export interface UploadClient {
 export class UploadFailure extends Error {
   override name = "UploadFailure";
   constructor(
-    readonly code: UploadErrorCode | (string & {}),
+    readonly code: UploadFailureCode,
     readonly details: Record<string, unknown> = {},
   ) {
     super(code);
   }
+}
+
+/** `Promise.withResolvers`, `AbortSignal.any` and `crypto.randomUUID` are missing in browsers still in use, or outside https. */
+function createDeferred() {
+  let resolve: (value: unknown) => void = () => {};
+  let reject: (error: unknown) => void = () => {};
+  const promise = new Promise<unknown>((onResolve, onReject) => {
+    resolve = onResolve;
+    reject = onReject;
+  });
+  // Nobody is obliged to wait for it: the list shows the failure.
+  promise.catch(() => undefined);
+  return { promise, resolve, reject };
+}
+
+function createId(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = ((bytes[6] as number) & 0x0f) | 0x40;
+  bytes[8] = ((bytes[8] as number) & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return hex.replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
+}
+
+/** Stops with the one it comes from, or by itself. `release` when it is over, or the other one would keep it. */
+function childOf(parent: AbortSignal) {
+  const child = new AbortController();
+  const stop = () => child.abort(parent.reason);
+  if (parent.aborted) stop();
+  else parent.addEventListener("abort", stop);
+  return {
+    signal: child.signal,
+    stop: () => child.abort(),
+    release: () => parent.removeEventListener("abort", stop),
+  };
 }
 
 /** No answer, or one that says to come back: worth trying again. */
@@ -146,11 +194,13 @@ interface Job {
   restarts: number;
   /** When and how much, for the speed of the last seconds. */
   samples: { at: number; bytes: number }[];
-  settle: PromiseWithResolvers<unknown>;
+  settle: ReturnType<typeof createDeferred>;
 }
 
 const SPEED_WINDOW_MS = 5_000;
 const MAX_RESTARTS = 3;
+/** A smaller part than this is not what something on the way refuses. */
+const MIN_CHUNK_BYTES = 256 * 1024;
 const ACTIVE = new Set<UploadStatus>(["sending", "finishing"]);
 
 const defaultStorage = (): ResumeStorage | null => {
@@ -166,7 +216,8 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
   const endpoint = (options.endpoint ?? DEFAULT_UPLOAD_PATH).replace(/\/+$/, "");
   const policies = new Map(options.policies?.map((policy) => [policy.kind, policy]));
   const concurrency = options.concurrency ?? 2;
-  const chunkBytes = options.chunkBytes ?? 8 * MIB;
+  let chunkBytes = options.chunkBytes ?? 8 * MIB;
+  const stallMs = options.stallMs ?? 60_000;
   const partConcurrency = options.partConcurrency ?? 3;
   const attempts = options.attempts ?? 8;
   const now = options.now ?? Date.now;
@@ -233,21 +284,52 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
       ...(await options.headers?.()),
       ...request.headers,
     };
-    const response = await transport({
+    const { onProgress } = request;
+    const response = await transfer({
       method,
       url: `${endpoint}${path}`,
       headers,
       body: request.body ?? null,
+      withCredentials: options.withCredentials ?? false,
       signal,
-      ...(request.onProgress ? { onProgress: request.onProgress } : {}),
+      ...(onProgress ? { onProgress } : {}),
     }).catch((error: unknown) => {
       throw signal.aborted ? error : new Passing();
     });
     if (response.status < 400) return response;
-    throw refusalOf(response);
+    throw refusalOf(response, request.body?.size ?? 0);
   }
 
-  function refusalOf(response: TransportResponse): Error {
+  /** The request, given up when nothing is heard of it: a connection that died without saying so would hold its place for minutes. */
+  async function transfer(request: TransportRequest): Promise<TransportResponse> {
+    const { body, onProgress } = request;
+    const child = childOf(request.signal);
+    let cancelWatch: () => void = () => {};
+    const watch = () => {
+      cancelWatch();
+      cancelWatch = schedule(child.stop, stallMs);
+    };
+    // Not every transport says how a body is going: without a word of it there is nothing to judge by.
+    if (!body) watch();
+    try {
+      const response = await transport({
+        ...request,
+        signal: child.signal,
+        onProgress: (sent) => {
+          watch();
+          onProgress?.(sent);
+        },
+      });
+      // Stopped while the answer was coming: nothing goes on from here.
+      if (request.signal.aborted) throw request.signal.reason;
+      return response;
+    } finally {
+      cancelWatch();
+      child.release();
+    }
+  }
+
+  function refusalOf(response: TransportResponse, sentBytes: number): Error {
     const { status } = response;
     let error: { code?: unknown } & Record<string, unknown> = {};
     try {
@@ -257,8 +339,12 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
     }
     const { code, ...details } = error;
     const isOurs = typeof code === "string";
-    if ((isOurs && code === "too_many_uploads") || (!isOurs && status === 413))
-      return new UploadFailure(isOurs ? code : "file_too_large", details);
+    if (isOurs && code === "too_many_uploads") return new UploadFailure(code, details);
+    if (!isOurs && status === 413 && sentBytes > MIN_CHUNK_BYTES) {
+      // Something on the way takes less than this in one request.
+      chunkBytes = Math.max(MIN_CHUNK_BYTES, Math.floor(Math.min(sentBytes, chunkBytes) / 2));
+      return new Passing(0);
+    }
     // Somebody else holds it, the offset moved, a part changed on the way, or the server is out for a moment.
     if (status >= 500 || status === 460 || [408, 409, 423, 425, 429].includes(status)) {
       const after = Number(response.header("retry-after"));
@@ -331,8 +417,8 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
     let signed: SignedPart[] = [];
     let nextToSign: number | null = 1;
     let signing: Promise<void> | null = null;
-    const stop = new AbortController();
-    const all = AbortSignal.any([signal, stop.signal]);
+    const child = childOf(signal);
+    const all = child.signal;
 
     async function takePart(): Promise<SignedPart | null> {
       while (signed.length === 0) {
@@ -360,11 +446,12 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
     async function sendOne(part: SignedPart): Promise<void> {
       const body = job.file.slice(part.offset, part.offset + part.size);
       for (let failures = 0; ;) {
-        const response = await transport({
+        const response = await transfer({
           method: "PUT",
           url: part.url,
           headers: {},
           body,
+          withCredentials: false,
           signal: all,
           onProgress: (bytes) => {
             sent.set(part.number, Math.min(bytes, part.size));
@@ -390,15 +477,16 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
     };
     try {
       await Promise.all(Array.from({ length: Math.min(partConcurrency, count) }, worker));
-    } catch (error) {
-      stop.abort();
-      throw error;
+    } finally {
+      // One that failed stops the others.
+      child.stop();
+      child.release();
     }
     update(job, { status: "finishing" });
     return viewIn(await ask("POST", `/${id}/completion`, signal));
   }
 
-  async function transfer(job: Job, signal: AbortSignal): Promise<UploadView> {
+  async function deliver(job: Job, signal: AbortSignal): Promise<UploadView> {
     const { id } = job.view;
     // Asked first only when there may be something: after a failure or a reload.
     const isKnown = job.failures > 0 || job.view.sentBytes > 0 || remembered(job) === id;
@@ -454,15 +542,15 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
     Math.min(30_000, 500 * 2 ** (failures - 1)) * (0.5 + random() / 2);
   const sleep = (ms: number, signal: AbortSignal) =>
     new Promise<void>((resolve, reject) => {
-      const cancel = schedule(resolve, ms);
-      signal.addEventListener(
-        "abort",
-        () => {
-          cancel();
-          reject(signal.reason);
-        },
-        { once: true },
-      );
+      const stop = () => {
+        cancel();
+        reject(signal.reason);
+      };
+      const cancel = schedule(() => {
+        signal.removeEventListener("abort", stop);
+        resolve();
+      }, ms);
+      signal.addEventListener("abort", stop, { once: true });
     });
 
   async function run(job: Job): Promise<void> {
@@ -472,7 +560,7 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
     update(job, { status: "sending", error: null });
     const before = job.view.sentBytes;
     try {
-      const view = await transfer(job, stop.signal);
+      const view = await deliver(job, stop.signal);
       forget(job);
       const result = view.result ?? null;
       update(job, {
@@ -513,6 +601,8 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
 
   function fail(job: Job, failure: UploadFailure): void {
     const { code, details } = failure;
+    // A refusal leaves nothing on the server to continue from.
+    if (code !== "unavailable") forget(job);
     update(job, {
       status: "failed",
       error: { code, details },
@@ -543,6 +633,7 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
     if (!storage || !file.lastModified) return null;
     const parts = [
       endpoint,
+      options.resumeScope ?? null,
       input.kind,
       input.name ?? file.name,
       file.size,
@@ -581,7 +672,10 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
     const name = input.name ?? file.name ?? "";
     const resumeKey = resumeKeyOf(input);
     const earlier = stored(resumeKey);
-    const id = input.id ?? (earlier && !jobs.has(earlier) ? earlier : crypto.randomUUID());
+    const id = input.id ?? (earlier && !jobs.has(earlier) ? earlier : createId());
+    // Already on its way: asking twice is asking once.
+    const known = jobs.get(id);
+    if (known && known.view.status !== "failed") return id;
     const job: Job = {
       view: {
         id,
@@ -605,10 +699,8 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
       failures: 0,
       restarts: 0,
       samples: [],
-      settle: Promise.withResolvers<unknown>(),
+      settle: createDeferred(),
     };
-    // Nobody is obliged to wait for it: the list shows the failure.
-    job.settle.promise.catch(() => undefined);
     jobs.set(id, job);
     const policy = policies.get(kind);
     const refusal = policy && checkFile(policy, file);
@@ -623,6 +715,24 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
     job.cancelWait = null;
   };
 
+  /** Tells the server to forget it. If it is never heard, what arrived expires by itself. */
+  async function remove(id: string): Promise<void> {
+    const { signal } = new AbortController();
+    for (let failures = 1; failures <= 4; failures += 1) {
+      try {
+        await ask("DELETE", `/${id}`, signal);
+        return;
+      } catch (error) {
+        // Not there, but the request that creates it may still be on its way: asked once more.
+        const isGone = error instanceof UploadFailure;
+        if (isGone && failures > 1) return;
+      }
+      await sleep(delayOf(failures), signal);
+      // Added again meanwhile, with the same id.
+      if (isClosed || jobs.has(id)) return;
+    }
+  }
+
   function dismiss(id: string): void {
     const status = jobs.get(id)?.view.status;
     if (status !== "done" && status !== "failed") return;
@@ -634,10 +744,7 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
     const job = jobs.get(id);
     if (!job || !from.includes(job.view.status)) return;
     stopJob(job);
-    if (job.view.status === "failed") {
-      job.settle = Promise.withResolvers<unknown>();
-      job.settle.promise.catch(() => undefined);
-    }
+    if (job.view.status === "failed") job.settle = createDeferred();
     // Asks the server how far it got before sending anything.
     job.failures = 1;
     update(job, { status: "queued", error: null });
@@ -690,15 +797,17 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
       jobs.delete(id);
       job.settle.reject(new UploadFailure("cancelled"));
       publish();
-      // If it is not heard, what arrived expires by itself.
-      if (mayExist) ask("DELETE", `/${id}`, new AbortController().signal).catch(() => undefined);
+      if (mayExist) void remove(id);
       next();
     },
     dismiss,
     wake,
     close() {
       isClosed = true;
-      for (const job of jobs.values()) stopJob(job);
+      for (const job of jobs.values()) {
+        stopJob(job);
+        job.settle.reject(new UploadFailure("closed"));
+      }
       page.removeEventListener?.("online", wake);
       listeners.clear();
     },

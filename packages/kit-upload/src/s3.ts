@@ -1,7 +1,9 @@
 // Files in S3, or in anything that speaks it (R2, MinIO, Spaces). A large file is a multipart upload: it continues where it stopped,
 // also on another instance, and only one part is ever in memory.
 import { S3Client } from "bun";
+import { UNKNOWN_TYPE } from "./detect.ts";
 import { contentDisposition } from "./file-response.ts";
+import { fileKind } from "./protocol.ts";
 import { assertFileId, type FileStore, type FileTarget, IncompleteFileError } from "./types.ts";
 
 const MIB = 1024 * 1024;
@@ -33,7 +35,8 @@ export interface S3FileStore extends FileStore {
       expiresInSeconds: number;
       name?: string;
       contentType?: string;
-      disposition?: "inline" | "attachment";
+      /** `show` opens in the browser what is safe to open and downloads the rest. Default `download`. */
+      as?: "show" | "download";
     },
   ): string;
 }
@@ -72,7 +75,19 @@ export function createS3FileStore(options: S3FileStoreOptions): S3FileStore {
   };
 
   /** AWS Signature Version 4, in the address: the same one works for this server and for a browser. */
-  function sign(method: string, key: string, query: Query, expiresInSeconds: number): string {
+  function sign(
+    method: string,
+    key: string,
+    query: Query,
+    expiresInSeconds: number,
+    contentLength?: number,
+  ): string {
+    // With the length signed, the address takes a body of that size and no other.
+    const headers = [
+      ...(contentLength === undefined ? [] : [`content-length:${contentLength}`]),
+      `host:${base.host}`,
+    ];
+    const signed = headers.map((header) => header.split(":")[0]).join(";");
     const now = new Date().toISOString().replace(/[-:]|\.\d{3}/g, "");
     const scope = `${now.slice(0, 8)}/${region}/s3/aws4_request`;
     const path = `/${encode(bucket)}/${key.split("/").map(encode).join("/")}`;
@@ -82,7 +97,7 @@ export function createS3FileStore(options: S3FileStoreOptions): S3FileStore {
       "X-Amz-Credential": `${options.accessKeyId}/${scope}`,
       "X-Amz-Date": now,
       "X-Amz-Expires": String(expiresInSeconds),
-      "X-Amz-SignedHeaders": "host",
+      "X-Amz-SignedHeaders": signed,
       ...(options.sessionToken ? { "X-Amz-Security-Token": options.sessionToken } : {}),
     };
     const search = Object.entries(all)
@@ -90,7 +105,7 @@ export function createS3FileStore(options: S3FileStoreOptions): S3FileStore {
       .toSorted(([first], [second]) => (first < second ? -1 : 1))
       .map(([name, value]) => `${name}=${value}`)
       .join("&");
-    const canonical = [method, path, search, `host:${base.host}`, "", "host", "UNSIGNED-PAYLOAD"];
+    const canonical = [method, path, search, ...headers, "", signed, "UNSIGNED-PAYLOAD"];
     const text = ["AWS4-HMAC-SHA256", now, scope, sha256(canonical.join("\n"))].join("\n");
     const signingKey = [region, "s3", "aws4_request"].reduce<Uint8Array>(
       (previous, part) => hmac(previous, part),
@@ -140,8 +155,16 @@ export function createS3FileStore(options: S3FileStoreOptions): S3FileStore {
   const tailKey = (key: string, part: number) => `${key}.tail-${part}`;
   const removeKey = (key: string) => send("DELETE", key);
   async function removeTails(key: string): Promise<void> {
-    const { text } = await send("GET", "", { "list-type": "2", prefix: `${key}.tail-` });
-    for (const [, tail = ""] of text.matchAll(/<Key>([^<]*)<\/Key>/g)) await removeKey(tail);
+    for (;;) {
+      const { text } = await send("GET", "", { "list-type": "2", prefix: `${key}.tail-` });
+      // Rebuilt from the number: a name with `&` comes escaped in the list.
+      const tails = [...text.matchAll(/\.tail-(\d+)<\/Key>/g)].map(([, part]) => Number(part));
+      for (let from = 0; from < tails.length; from += 20)
+        await Promise.all(
+          tails.slice(from, from + 20).map((part) => removeKey(tailKey(key, part))),
+        );
+      if (tag(text, "IsTruncated") !== "true" || tails.length === 0) return;
+    }
   }
 
   async function sizeOf(key: string): Promise<number | null> {
@@ -153,9 +176,9 @@ export function createS3FileStore(options: S3FileStoreOptions): S3FileStore {
     }
   }
 
-  async function partsOf(key: string, uploadId: string) {
+  async function partsOf(key: string, uploadId: string, range = { from: 1, to: MAX_PARTS + 1 }) {
     const parts: { number: number; etag: string; size: number }[] = [];
-    let marker = "0";
+    let marker = String(range.from - 1);
     for (;;) {
       const query = { uploadId, "part-number-marker": marker };
       const { text } = await send("GET", key, query);
@@ -166,7 +189,8 @@ export function createS3FileStore(options: S3FileStoreOptions): S3FileStore {
           size: Number(tag(part, "Size")),
         });
       const next = tag(text, "NextPartNumberMarker");
-      if (tag(text, "IsTruncated") !== "true" || !next) return parts;
+      if (tag(text, "IsTruncated") !== "true" || !next || Number(next) >= range.to - 1)
+        return parts.filter((part) => part.number < range.to);
       marker = next;
     }
   }
@@ -180,8 +204,10 @@ export function createS3FileStore(options: S3FileStoreOptions): S3FileStore {
     parts.reduce((sum, part) => sum + part.size, 0);
 
   return {
-    async begin({ fileId, size }) {
-      if (isSingle(size)) return null;
+    async begin({ fileId, size, isDirect }) {
+      // One that comes from the browser is always in parts, also when it is small: once the upload is finished the addresses of its
+      // parts are worth nothing, and what was checked cannot be changed.
+      if (isSingle(size) && !isDirect) return null;
       const { text } = await send("POST", keyOf(fileId), { uploads: "" });
       const uploadId = tag(text, "UploadId");
       if (!uploadId) throw new S3Error("POST", 200, "no upload id");
@@ -189,6 +215,7 @@ export function createS3FileStore(options: S3FileStoreOptions): S3FileStore {
     },
 
     async append(target, offset, chunks, onSaved) {
+      if (offset === target.size) return offset;
       const key = keyOf(target.fileId);
       const partSize = partSizeOf(target.size);
       let part = Math.floor(offset / partSize) + 1;
@@ -271,8 +298,7 @@ export function createS3FileStore(options: S3FileStoreOptions): S3FileStore {
 
     async discard(target) {
       const key = keyOf(target.fileId);
-      if (target.handle === null) await removeKey(key);
-      else
+      if (target.handle !== null)
         await send("DELETE", key, { uploadId: target.handle }).catch((error: unknown) => {
           if (!(error instanceof S3Error && error.status === 404)) throw error;
         });
@@ -302,34 +328,22 @@ export function createS3FileStore(options: S3FileStoreOptions): S3FileStore {
         sign(
           "PUT",
           keyOf(fileId),
-          handle === null ? {} : { partNumber: String(part), uploadId: handle },
+          { partNumber: String(part.number), uploadId: handle ?? "" },
           expiresInSeconds,
+          part.size,
         ),
-      received: async ({ fileId, handle }) => {
-        const key = keyOf(fileId);
-        if (handle !== null) return partsOf(key, handle);
-        const size = await sizeOf(key);
-        return size === null ? [] : [{ number: 1, size }];
-      },
+      received: ({ fileId, handle }, range) => partsOf(keyOf(fileId), handle ?? "", range),
     },
 
-    signedUrl: (fileId, { expiresInSeconds, name, contentType, disposition }) =>
-      sign(
-        "GET",
-        keyOf(fileId),
-        {
-          ...(contentType ? { "response-content-type": contentType } : {}),
-          ...(name !== undefined || disposition
-            ? {
-                "response-content-disposition": contentDisposition(
-                  disposition ?? "attachment",
-                  name,
-                ),
-              }
-            : {}),
-        },
-        expiresInSeconds,
-      ),
+    signedUrl(fileId, { expiresInSeconds, name, contentType = UNKNOWN_TYPE, as = "download" }) {
+      // Always said: what is kept with the file could have come from who sent it.
+      const isShown = as === "show" && fileKind(contentType) !== "file";
+      const query = {
+        "response-content-type": contentType,
+        "response-content-disposition": contentDisposition(isShown ? "inline" : "attachment", name),
+      };
+      return sign("GET", keyOf(fileId), query, expiresInSeconds);
+    },
   };
 }
 

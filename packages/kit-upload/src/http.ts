@@ -69,7 +69,7 @@ export function createUploadRoutes<Viewer extends Uploader>(
   function refusal(error: unknown): Response {
     const known = error instanceof UploadError ? error : new UploadError("unavailable");
     if (known !== error) options.onError?.(error);
-    const body: UploadErrorBody = { error: { code: known.code, ...known.details } };
+    const body: UploadErrorBody = { error: { ...known.details, code: known.code } };
     return json(body, known.status, { "tus-resumable": TUS_VERSION });
   }
 
@@ -145,8 +145,14 @@ export function createUploadRoutes<Viewer extends Uploader>(
     if (hasBody) {
       requireOffsetType(request);
       // Asked again after a lost answer, the first bytes may be there already.
-      if (view.offset === 0 && view.status === "receiving" && !view.parts)
-        view = await write(request, viewer, view.id, 0);
+      if (view.offset === 0 && view.status === "receiving" && !view.parts) {
+        const { id } = view;
+        view = await write(request, viewer, id, 0).catch(async (error: unknown) => {
+          // Who did not choose the id never learns it: nobody could come back to this one.
+          if (!metadata.id) await uploads.cancel(viewer, id).catch(() => undefined);
+          throw error;
+        });
+      }
     } else if (view.size === 0 && view.status === "receiving" && !view.parts)
       view = await uploads.read(viewer, view.id);
     return json({ upload: view }, 201, { ...tusHeaders(view), location: `${path}/${view.id}` });
@@ -198,8 +204,9 @@ export function createUploadRoutes<Viewer extends Uploader>(
       isPreflight && origins.has(origin)
         ? {
             "access-control-allow-methods": "POST, GET, HEAD, PATCH, DELETE, OPTIONS",
+            // Also those of the application, such as the one that says who it is.
             "access-control-allow-headers":
-              "Tus-Resumable, Upload-Length, Upload-Offset, Upload-Metadata, Upload-Checksum, Content-Type, X-HTTP-Method-Override",
+              request.headers.get("access-control-request-headers") ?? "",
             "access-control-max-age": "7200",
           }
         : {};

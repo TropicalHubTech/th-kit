@@ -20,6 +20,7 @@ export const noteFilePolicy = defineUploadPolicy({
 export interface NoteFile {
   id: string;
   noteId: string;
+  ownerId: string;
   fileId: string;
   name: string;
   contentType: string;
@@ -45,10 +46,12 @@ export function createNoteFiles(options: {
         // The id of the upload is the id of the row: called twice, it writes once.
         onComplete: ({ file, input, ownerId }) => {
           const known = rows.get(file.uploadId);
-          if (known) return known;
+          if (known?.ownerId === ownerId) return known;
+          // The browser chooses the id: one of somebody else is refused, never answered.
+          if (known) throw new UploadError("invalid_request");
           if (!options.canEdit(ownerId, input.noteId)) throw new UploadError("not_found");
           const { uploadId: id, fileId, name, contentType } = file;
-          const row = { id, noteId: input.noteId, fileId, name, contentType };
+          const row = { id, noteId: input.noteId, ownerId, fileId, name, contentType };
           rows.set(id, row);
           return row;
         },

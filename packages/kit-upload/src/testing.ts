@@ -125,6 +125,13 @@ export function runFileStoreConformance(
         await store.append(target, 0, inPieces(patternedBytes(4), 4));
         await store.discard(target);
         await store.discard(target);
+        const whole = { ...(await start(store, 4)), size: 4 };
+        await store.append(whole, 0, inPieces(patternedBytes(4), 4));
+        // Nothing more to write: the end is where it already was.
+        expect(await store.append(whole, 4, inPieces(new Uint8Array(), 1))).toBe(4);
+        await store.finish(whole);
+        await store.discard(whole);
+        expect((await store.read(whole.fileId))?.size).toBe(4);
         await expect(store.finish(target)).rejects.toThrow(IncompleteFileError);
         const fileId = crypto.randomUUID();
         await store.put(fileId, patternedBytes(5));
@@ -168,6 +175,11 @@ export function runUploadStoreConformance(
   const now = new Date("2030-01-01T00:00:00.000Z");
   const later = (ms: number) => new Date(now.getTime() + ms);
   const token = () => crypto.randomUUID();
+  const at = (offset: number, ms: number) => ({
+    offset,
+    leaseUntil: later(ms),
+    expiresAt: later(90_000),
+  });
 
   suite(`upload store conformance: ${name}`, () => {
     test("keeps what it is given, and an id only once", async () => {
@@ -194,13 +206,15 @@ export function runUploadStoreConformance(
       );
       expect(claims.filter(Boolean)).toHaveLength(1);
       const first = tokens[claims.findIndex(Boolean)] as string;
-      expect(await store.advance(record.id, first, 40, later(2_000))).toBe(true);
+      expect(await store.advance(record.id, first, at(40, 2_000))).toBe(true);
+      // A renewal that was late does not undo it.
+      expect(await store.advance(record.id, first, at(10, 2_000))).toBe(true);
       const second = token();
       expect(await store.claim(record.id, second, later(1_500), later(9_000))).toBeNull();
       const taken = await store.claim(record.id, second, later(2_000), later(9_000));
-      expect(taken?.offset).toBe(40);
+      expect(taken).toMatchObject({ offset: 40, expiresAt: later(90_000) });
       // The one that lost it changes nothing any more.
-      expect(await store.advance(record.id, first, 90, later(9_000))).toBe(false);
+      expect(await store.advance(record.id, first, at(90, 9_000))).toBe(false);
       expect(await store.finish(record.id, first, "late", later(9_000))).toBe(false);
       expect(await store.remove(record.id, first)).toBe(false);
       await store.release(record.id, first);
@@ -215,15 +229,16 @@ export function runUploadStoreConformance(
       await store.create(one);
       await store.create(other);
       await store.create(recordOf({ ownerId: "person-2" }));
-      expect(await store.usage("person-1")).toEqual({ count: 2, bytes: 150 });
+      await store.create(recordOf({ expiresAt: now }));
+      expect(await store.usage("person-1", now)).toEqual({ count: 2, bytes: 150 });
       const holder = token();
       await store.claim(one.id, holder, now, later(1_000));
       const result = { row: { id: "r1" }, list: [] };
       expect(await store.finish(one.id, holder, result, later(5_000))).toBe(true);
       expect(await store.find(one.id)).toMatchObject({ status: "done", offset: 100, result });
       expect(await store.claim(one.id, token(), later(9_000), later(10_000))).toBeNull();
-      expect(await store.usage("person-1")).toEqual({ count: 1, bytes: 50 });
-      expect(await store.usage("nobody")).toEqual({ count: 0, bytes: 0 });
+      expect(await store.usage("person-1", now)).toEqual({ count: 1, bytes: 50 });
+      expect(await store.usage("nobody", now)).toEqual({ count: 0, bytes: 0 });
     });
 
     test("what is past its time is found, except what somebody holds", async () => {

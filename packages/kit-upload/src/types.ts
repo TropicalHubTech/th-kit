@@ -22,6 +22,12 @@ export interface UploadRecord {
   expiresAt: Date;
 }
 
+export interface UploadProgress {
+  offset: number;
+  leaseUntil: Date;
+  expiresAt: Date;
+}
+
 /**
  * The uploads in progress. One writer at a time holds an upload, by a token with a deadline: what another one writes after losing it
  * never counts. Every change says whether it still held it.
@@ -32,14 +38,14 @@ export interface UploadStore {
   find(id: string): Promise<UploadRecord | null>;
   /** Takes the upload for one writer. Null when somebody holds it, when it is done or when it is gone. */
   claim(id: string, token: string, now: Date, until: Date): Promise<UploadRecord | null>;
-  /** Saves how far it got and keeps holding it. */
-  advance(id: string, token: string, offset: number, until: Date): Promise<boolean>;
+  /** Saves how far it got and keeps holding it. The offset never goes back: a late renewal does not undo what came after it. */
+  advance(id: string, token: string, progress: UploadProgress): Promise<boolean>;
   release(id: string, token: string): Promise<void>;
   finish(id: string, token: string, result: unknown, expiresAt: Date): Promise<boolean>;
   /** With a token, only if that writer still holds it. */
   remove(id: string, token?: string): Promise<boolean>;
-  /** What this person has on the way. */
-  usage(ownerId: string): Promise<{ count: number; bytes: number }>;
+  /** What this person has on the way, without what is past its time. */
+  usage(ownerId: string, now: Date): Promise<{ count: number; bytes: number }>;
   /** Uploads past their time that nobody holds. */
   expired(now: Date, limit: number): Promise<UploadRecord[]>;
 }
@@ -68,7 +74,7 @@ export interface FileStore {
   ): Promise<number>;
   /** Makes the file whole. Asked twice, the second does nothing. Throws `IncompleteFileError` when bytes are missing. */
   finish(target: FileTarget & { size: number }): Promise<void>;
-  /** Throws away what arrived of an upload that will not finish. */
+  /** Throws away what arrived of an upload that will not finish. Never touches a finished file: that is `remove`. */
   discard(target: FileTarget): Promise<void>;
   /** A finished file, to read whole or in parts (`slice`). Null when there is none. */
   read(fileId: string): Promise<Blob | null>;
@@ -79,10 +85,16 @@ export interface FileStore {
   /** How a browser sends straight to the storage. Without it, everything passes through the server. */
   direct?: {
     parts(size: number): { size: number; count: number };
-    sign(target: FileTarget & { size: number }, part: number, expiresInSeconds: number): string;
-    /** The parts that arrived. */
+    /** An address that takes this part, of this size and nothing else, until the upload finishes or the time is over. */
+    sign(
+      target: FileTarget & { size: number },
+      part: { number: number; size: number },
+      expiresInSeconds: number,
+    ): string | Promise<string>;
+    /** The parts that arrived: all, or those numbered from `from` up to before `to`. */
     received(
       target: FileTarget & { size: number },
+      range?: { from: number; to: number },
     ): Promise<readonly { number: number; size: number }[]>;
   };
 }

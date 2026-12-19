@@ -25,6 +25,8 @@ export interface FileResponseOptions {
    * `public, max-age=31536000, immutable` only for what anybody may see.
    */
   cacheControl?: string;
+  /** Which pages may embed it. Default `same-origin`; `same-site` when the pages live in another subdomain. */
+  embeddedBy?: "same-origin" | "same-site" | "cross-origin";
 }
 
 /** One range, as browsers ask. Undefined when there is none to honour, null when it is outside the file. */
@@ -56,14 +58,14 @@ export function fileResponse(request: Request, file: Blob, options: FileResponse
     "content-disposition": contentDisposition(isShown ? "inline" : "attachment", name),
     // The browser never guesses a type of its own, and a page of another site never embeds the file.
     "x-content-type-options": "nosniff",
-    "cross-origin-resource-policy": "same-origin",
+    "cross-origin-resource-policy": options.embeddedBy ?? "same-origin",
     // The PDF viewer of the browser does not open inside a sandbox.
     "content-security-policy":
       kind === "pdf"
         ? "default-src 'none'; style-src 'unsafe-inline'"
         : "default-src 'none'; sandbox",
   });
-  const etag = options.etag === undefined ? null : `"${options.etag}"`;
+  const etag = options.etag === undefined ? null : `"${encode(options.etag)}"`;
   if (etag) headers.set("etag", etag);
   const known = request.headers.get("if-none-match");
   if (etag && known?.split(",").some((one) => one.trim().replace(/^W\//, "") === etag))

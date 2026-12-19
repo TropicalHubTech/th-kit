@@ -23,7 +23,7 @@
 - 📊 **A client with everything a screen needs.** Queue, progress, speed, time left, pause, resume, retry, cancel, drop, paste and folders.
 - 🤝 **An open protocol.** It speaks [tus 1.0.0](https://tus.io/protocols/resumable-upload), so clients for phones and other languages work too.
 - 🛡️ **Safe to open.** Downloads answer ranges for video, and nothing that could run a script opens in the browser.
-- 📦 **No dependency.** The client weighs <!-- bench:size.sizes.kit-upload/client.gzipBytes /1000 -->5.3 KB in the browser.
+- 📦 **No dependency.** The client weighs <!-- bench:size.sizes.kit-upload/client.gzipBytes /1000 -->5.8 KB in the browser.
 
 ## 📦 Install
 

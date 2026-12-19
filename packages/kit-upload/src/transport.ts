@@ -5,6 +5,8 @@ export interface TransportRequest {
   url: string;
   headers: Record<string, string>;
   body: Blob | null;
+  /** Sends the cookies also to another site. */
+  withCredentials: boolean;
   /** Bytes of this body that have gone. */
   onProgress?: (sent: number) => void;
   signal: AbortSignal;
@@ -18,11 +20,20 @@ export interface TransportResponse {
 export type Transport = (request: TransportRequest) => Promise<TransportResponse>;
 
 /** With XMLHttpRequest, in browsers and React Native: `fetch` does not say how much of a body has gone. */
-export const xhrTransport: Transport = ({ method, url, headers, body, onProgress, signal }) =>
+export const xhrTransport: Transport = ({
+  method,
+  url,
+  headers,
+  body,
+  withCredentials,
+  onProgress,
+  signal,
+}) =>
   new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
     const stop = () => request.abort();
     request.open(method, url);
+    request.withCredentials = withCredentials;
     for (const [name, value] of Object.entries(headers)) request.setRequestHeader(name, value);
     if (onProgress) request.upload.onprogress = (event) => onProgress(event.loaded);
     request.onload = () =>
@@ -42,8 +53,9 @@ export const xhrTransport: Transport = ({ method, url, headers, body, onProgress
 /** With `fetch`: progress only at the end of each part. For servers, scripts and tests. */
 export const createFetchTransport =
   (send: (url: string, init: RequestInit) => Promise<Response> = fetch): Transport =>
-  async ({ method, url, headers, body, onProgress, signal }) => {
-    const response = await send(url, { method, headers, body, signal });
+  async ({ method, url, headers, body, withCredentials, onProgress, signal }) => {
+    const credentials = withCredentials ? "include" : "same-origin";
+    const response = await send(url, { method, headers, body, signal, credentials });
     const text = await response.text();
     if (body && response.ok) onProgress?.(body.size);
     return { status: response.status, header: (name) => response.headers.get(name), text };

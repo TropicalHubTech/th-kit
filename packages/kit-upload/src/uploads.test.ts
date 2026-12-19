@@ -47,6 +47,8 @@ function startApp(options: Partial<UploadsOptions> & { isDirect?: boolean } = {}
         failures += 1;
         throw new Error("database away");
       }
+      const known = rows.get(file.uploadId);
+      if (known && known.ownerId !== ownerId) throw new UploadError("invalid_request");
       rows.set(file.uploadId, { ...file, ...input, ownerId });
       return { noteId: input.noteId, contentType: file.contentType };
     },
@@ -365,6 +367,117 @@ describe("a file through the client", () => {
   });
 });
 
+describe("what happens on the way", () => {
+  test("a proxy that takes less in one request gets smaller parts", async () => {
+    const app = startApp();
+    const limit = 700 * KIB;
+    let refused = 0;
+    const transport = createTestTransport(async (request) => {
+      if (Number((await request.clone().arrayBuffer()).byteLength) <= limit)
+        return app.http.fetch(request);
+      refused += 1;
+      return new Response("<html>too large</html>", { status: 413 });
+    });
+    const client = app.client({ transport, chunkBytes: 2 * KIB * KIB });
+    const bytes = patternedBytes(3 * KIB * KIB, 13);
+    const [id = ""] = client.add({
+      kind: "note.file",
+      file: fileOf(bytes),
+      input: { noteId: "1" },
+    });
+    await client.finished(id);
+    expect(refused).toBe(2);
+    expect(await app.contentOf(id)).toEqual(bytes);
+  });
+
+  test("a connection that dies without saying so is given up, and the file goes on", async () => {
+    const app = startApp();
+    const own = createTestTransport(app.http.fetch);
+    let hung = 0;
+    const transport: UploadClientOptions["transport"] = (request) => {
+      if (request.method !== "PATCH" || hung > 0) return own(request);
+      hung += 1;
+      request.onProgress?.(1);
+      return new Promise((_, reject) => {
+        request.signal.addEventListener("abort", () => reject(request.signal.reason));
+      });
+    };
+    const client = app.client({ transport });
+    const bytes = patternedBytes(200 * KIB, 14);
+    const [id = ""] = client.add({
+      kind: "note.file",
+      file: fileOf(bytes),
+      input: { noteId: "1" },
+    });
+    await client.finished(id);
+    expect(hung).toBe(1);
+    expect(await app.contentOf(id)).toEqual(bytes);
+  });
+
+  test("cancelled while it was being created, it is removed all the same", async () => {
+    const app = startApp();
+    const { promise: isCancelled, resolve: cancelled } = Promise.withResolvers<void>();
+    const { promise: isCreated, resolve: created } = Promise.withResolvers<void>();
+    let deletes = 0;
+    const transport = createTestTransport(async (request) => {
+      if (request.method === "POST") {
+        await isCancelled;
+        const response = await app.http.fetch(request);
+        created();
+        return response;
+      }
+      if (request.method !== "DELETE") return app.http.fetch(request);
+      deletes += 1;
+      // The first one gets there before what it wants to remove.
+      if (deletes === 1) {
+        const response = await app.http.fetch(request);
+        cancelled();
+        await isCreated;
+        return response;
+      }
+      return app.http.fetch(request);
+    });
+    const client = app.client({ transport, policies: [] });
+    const [id = ""] = client.add({
+      kind: "note.file",
+      file: fileOf(patternedBytes(10)),
+      input: { noteId: "1" },
+    });
+    while (transport.requests.length === 0) await Bun.sleep(0);
+    client.cancel(id);
+    await isCreated;
+    while (await app.store.find(id)) await Bun.sleep(0);
+    expect(deletes).toBe(2);
+  });
+
+  test("on a shared computer nobody continues the file of somebody else, and closing ends every wait", async () => {
+    const app = startApp();
+    const kept = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+      removeItem: (key: string) => void kept.delete(key),
+    };
+    const bytes = patternedBytes(400 * KIB, 15);
+    const input = { kind: "note.file", file: fileOf(bytes), input: { noteId: "1" } };
+    const ann = app.client({ storage, resumeScope: "ann" });
+    const [first = ""] = ann.add(input);
+    const ended = codeOf(ann.finished(first));
+    await new Promise<void>((resolve) => {
+      ann.subscribe(() => {
+        if ((ann.getSnapshot()[0]?.sentBytes ?? 0) > 100 * KIB) resolve();
+      });
+    });
+    ann.close();
+    expect(await ended).toBe("closed");
+    const bob = app.client({ storage, resumeScope: "bob" }, "bob");
+    const [second = ""] = bob.add(input);
+    expect(second).not.toBe(first);
+    await bob.finished(second);
+    expect(app.rows.get(second)?.ownerId).toBe("bob");
+  });
+});
+
 describe("the server decides", () => {
   test("by what is inside the file, whatever its name and the browser say", async () => {
     const app = startApp();
@@ -503,6 +616,106 @@ describe("the server decides", () => {
     expect(files.files.size).toBe(1);
   });
 
+  test("while the application works on a file nobody else hands it over, also from another instance", async () => {
+    const store = createMemoryUploadStore();
+    const files = createMemoryFileStore();
+    let calls = 0;
+    const { promise: isFree, resolve: free } = Promise.withResolvers<void>();
+    const start = () =>
+      createUploads({
+        store,
+        files,
+        leaseMs: 30,
+        definitions: [
+          defineUpload({
+            policy: { kind: "doc", maxBytes: 100 },
+            authorize: () => true,
+            onComplete: async () => {
+              calls += 1;
+              await isFree;
+              return calls;
+            },
+          }),
+        ],
+      });
+    const [one, other] = [start(), start()];
+    const viewer = { id: "ann" };
+    const { id } = await one.create(viewer, { kind: "doc", name: "a", size: 3 });
+    const writing = one.write(viewer, id, 0, Buffer.from("abc"));
+    while (calls === 0) await Bun.sleep(0);
+    // Longer than the lease, which is only over when the one that holds it is gone.
+    await Bun.sleep(80);
+    expect(await codeOf(other.read(viewer, id))).toBe("busy");
+    free();
+    expect((await writing).result).toBe(1);
+    expect((await other.read(viewer, id)).result).toBe(1);
+  });
+
+  test("a whole file left without an answer stays when a row needs it, and goes when none does", async () => {
+    for (const isInUse of [true, false]) {
+      let time = Date.parse("2030-01-01T00:00:00Z");
+      const files = createMemoryFileStore();
+      const uploads = createUploads({
+        store: createMemoryUploadStore(),
+        files,
+        now: () => new Date(time),
+        isInUse: () => isInUse,
+        definitions: [
+          defineUpload({
+            policy: { kind: "doc", maxBytes: 100 },
+            authorize: () => true,
+            onComplete: () => Promise.reject(new Error("answer lost")),
+          }),
+        ],
+      });
+      const { id } = await uploads.create({ id: "ann" }, { kind: "doc", name: "a", size: 3 });
+      expect(await codeOf(uploads.write({ id: "ann" }, id, 0, Buffer.from("abc")))).toBe(
+        "unavailable",
+      );
+      expect(files.files.size).toBe(1);
+      time += 86_400_001;
+      expect(await uploads.sweep()).toBe(1);
+      expect(files.files.size).toBe(isInUse ? 1 : 0);
+    }
+  });
+
+  test("time only runs out for what stopped arriving", async () => {
+    let time = Date.parse("2030-01-01T00:00:00Z");
+    const app = startApp({ now: () => new Date(time) });
+    const { upload } = await create(app, 3);
+    for (const offset of [0, 1, 2]) {
+      time += 80_000_000;
+      expect((await patch(app, upload.id, offset, "x")).status).toBe(204);
+      expect(await app.uploads.sweep()).toBe(0);
+    }
+    expect(app.rows.size).toBe(1);
+  });
+
+  test("another site only gets in when it is named, and then with the headers it needs", async () => {
+    const uploads = startApp().uploads;
+    const http = createUploadRoutes(uploads, {
+      authenticate: () => ({ id: "ann" }),
+      origins: ["https://app.example.com"],
+    });
+    const preflight = async (origin: string) => {
+      const headers = {
+        origin,
+        "access-control-request-method": "PATCH",
+        "access-control-request-headers": "authorization,tus-resumable",
+      };
+      const request = new Request("http://localhost/uploads/x", { method: "OPTIONS", headers });
+      const response = (await http.fetch(request)) as Response;
+      return ["access-control-allow-origin", "access-control-allow-headers"].map((name) =>
+        response.headers.get(name),
+      );
+    };
+    expect(await preflight("https://app.example.com")).toEqual([
+      "https://app.example.com",
+      "authorization,tus-resumable",
+    ]);
+    expect(await preflight("https://evil.example.com")).toEqual([null, null]);
+  });
+
   test("receives a whole file from any stream, and one that is too large or breaks leaves nothing", async () => {
     const app = startApp();
     const files = (app.files as ReturnType<typeof createMemoryFileStore>).files;
@@ -629,12 +842,14 @@ describe.skipIf(!endpoint)("straight to the storage", () => {
     const app = startApp({ files, isDirect: true });
     const bytes = patternedBytes(23 * KIB * KIB, 10);
     let puts = 0;
+    const sentTo: string[] = [];
     let isDown = false;
     const own = createTestTransport(app.http.fetch, () => (isDown ? "before" : null));
     const transport: UploadClientOptions["transport"] = async (request) => {
       if (request.method !== "PUT") return own(request);
       if (isDown) throw new TypeError("network");
       puts += 1;
+      sentTo.push(request.url);
       if (puts === 3) isDown = true;
       const response = await fetch(request.url, { method: "PUT", body: request.body });
       request.onProgress?.(request.body?.size ?? 0);
@@ -665,15 +880,24 @@ describe.skipIf(!endpoint)("straight to the storage", () => {
     });
     expect(await client.finished(small)).toEqual({ noteId: "2", contentType: "image/png" });
     const row = app.rows.get(small) as ReceivedFile;
+    // The address that took the bytes is worth nothing after they were checked, whatever the size of the file.
+    const changed = await fetch(sentTo.at(-1) as string, { method: "PUT", body: "<script>" });
+    expect(changed.status).toBeGreaterThanOrEqual(400);
+    expect(await app.contentOf(small)).toEqual(new Uint8Array(PNG));
+    const { upload } = await create(app, 10);
+    const { parts } = await app.uploads.sign({ id: "ann" }, upload.id, 1, 1);
+    const tooMuch = await fetch(parts[0]?.url as string, { method: "PUT", body: "x".repeat(11) });
+    expect(tooMuch.status).toBe(403);
+
     const url = files.signedUrl(row.fileId, {
       expiresInSeconds: 60,
-      name: "foto é.png",
+      name: "photo 日.png",
       contentType: "image/png",
     });
     const opened = await fetch(url);
     expect(new Uint8Array(await opened.arrayBuffer())).toEqual(new Uint8Array(PNG));
     expect(opened.headers.get("content-disposition")).toBe(
-      "attachment; filename*=UTF-8''foto%20%C3%A9.png",
+      "attachment; filename*=UTF-8''photo%20%E6%97%A5.png",
     );
   }, 60_000);
 });

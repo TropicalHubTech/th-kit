@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { detectContentType } from "./detect.ts";
 import { fileResponse } from "./file-response.ts";
 import { decodeMetadata, defineUploadPolicy, encodeMetadata } from "./protocol.ts";
-import { cleanName } from "./uploads.ts";
+import { cleanName } from "./names.ts";
 
 const file = new Blob(["0123456789"]);
 const open = (headers: Record<string, string> = {}, options = {}) =>
@@ -70,7 +70,7 @@ test("only what cannot run anything opens in the browser, and a name never leave
   ])
     expect(open({}, { contentType }).headers.get("content-disposition")).toBe("attachment");
   expect(open({}, { as: "download" }).headers.get("content-disposition")).toBe("attachment");
-  const name = 'a"; filename=evil.html\r\nx: y é.mp4';
+  const name = 'a"; filename=evil.html\r\nx: y 日本.mp4';
   const header = open({}, { name }).headers.get("content-disposition") ?? "";
   expect(header).toMatch(/^inline; filename\*=UTF-8''[\w%.-]+$/);
   expect(decodeURIComponent(header.split("''")[1] ?? "")).toBe(name);
@@ -82,7 +82,7 @@ test("the type comes from the bytes; the name only chooses among harmless ones",
   const zip = new Uint8Array([0x50, 0x4b, 3, 4, 0, 0]);
   expect(detectContentType(bytes("<html>"), "photo.png")).toBe("application/octet-stream");
   expect(detectContentType(bytes("<html>"), "page.html")).toBe("application/octet-stream");
-  expect(detectContentType(bytes("a;b\n1;é"), "sheet.csv")).toBe("text/csv");
+  expect(detectContentType(bytes("a;b\n1;日"), "sheet.csv")).toBe("text/csv");
   expect(detectContentType(new Uint8Array([1, 0, 2]), "sheet.csv")).toBe(
     "application/octet-stream",
   );
@@ -92,7 +92,7 @@ test("the type comes from the bytes; the name only chooses among harmless ones",
 });
 
 test("metadata goes and comes back whole, and what is malformed is refused", () => {
-  const values = { name: "ação, 日本 🌴.pdf", empty: "", input: '{"a":[1]}' };
+  const values = { name: "plan, 日本 🌴.pdf", empty: "", input: '{"a":[1]}' };
   expect({ ...decodeMetadata(encodeMetadata(values)) }).toEqual(values);
   for (const header of ["a b c", "a !!!", "a YQ==,a YQ==", ",", "a /w=="])
     expect(decodeMetadata(header)).toBeNull();

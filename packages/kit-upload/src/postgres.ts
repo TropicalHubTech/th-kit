@@ -44,8 +44,10 @@ export function createPostgresUploadStore(sql: SQL): UploadStore {
         RETURNING *`) as Row[];
       return row ? toRecord(row) : null;
     },
-    async advance(id, token, offset, until) {
-      const rows = await sql`UPDATE kit_uploads SET received = ${offset}, lease_until = ${until}
+    async advance(id, token, { offset, leaseUntil, expiresAt }) {
+      const rows =
+        await sql`UPDATE kit_uploads SET received = greatest(received, ${offset}::bigint),
+          lease_until = ${leaseUntil}, expires_at = ${expiresAt}
         WHERE id = ${id} AND lease_token = ${token} RETURNING id`;
       return rows.length > 0;
     },
@@ -65,9 +67,9 @@ export function createPostgresUploadStore(sql: SQL): UploadStore {
         WHERE id = ${id} AND (${token ?? null}::uuid IS NULL OR lease_token = ${token ?? null}::uuid) RETURNING id`;
       return rows.length > 0;
     },
-    async usage(ownerId) {
+    async usage(ownerId, now) {
       const [row] = (await sql`SELECT count(*)::int AS count, coalesce(sum(size), 0)::text AS bytes
-        FROM kit_uploads WHERE owner_id = ${ownerId} AND status = 'receiving'`) as Row[];
+        FROM kit_uploads WHERE owner_id = ${ownerId} AND status = 'receiving' AND expires_at > ${now}`) as Row[];
       return { count: Number(row?.count), bytes: Number(row?.bytes) };
     },
     async expired(now, limit) {

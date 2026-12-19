@@ -13,13 +13,13 @@ One declaration per kind of file: who may send it, how large, of which types, an
 2. Apply `sql/upload.sql`. Create `files` (`/folder` or `/s3`) and `createUploads({ store: createPostgresUploadStore(sql), files, definitions })`.
 3. In each `defineUpload`: `parseInput` for what comes along, `authorize` before the first byte, `onComplete` to write the row.
 4. Give `createUploadRoutes(uploads, { authenticate }).routes` to `Bun.serve`.
-5. Run `uploads.sweep()` in a periodic job.
+5. Run `uploads.sweep()` in a periodic job, with `isInUse` asking your table.
 6. In the browser, one `createUploadClient` outside of any screen, and the hooks of `/react`.
 7. Open files with `fileResponse`, after checking who may see them.
 
 ## Right patterns
 
-- `onComplete` in one transaction: find the row by `file.uploadId` and answer it if it exists; ask for the access again; insert with `uploadId` as the key.
+- `onComplete` in one transaction: find the row by `file.uploadId`; answer it if its owner is `ownerId`, refuse if it is somebody else; ask for the access again; insert with `uploadId` as the key.
 - Keep `fileId`, `name`, `size` and `contentType` in your row. Never keep a path or an address.
 - Remove the bytes after the transaction that removed the row, in a job that can be tried again.
 - Show an attachment as soon as `add` answers: the id is already the final one.
@@ -29,6 +29,7 @@ One declaration per kind of file: who may send it, how large, of which types, an
 ## Pitfalls
 
 - `onComplete` can run twice. An insert without the key of the upload makes two rows.
+- The browser chooses `uploadId`. Answering a row without comparing its owner gives one person the row of another.
 - Throwing `UploadError` in `onComplete` removes the file. For a failure of your own database, let the error through: the file stays and the browser tries again.
 - The type the browser says is only a hint. Decide by `file.contentType`.
 - Do not write your own `Content-Disposition` or serve the folder as static files: an SVG or HTML opened from your address runs as your site.

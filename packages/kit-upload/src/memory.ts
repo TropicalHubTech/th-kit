@@ -10,7 +10,11 @@ import {
 export function createMemoryUploadStore(): UploadStore {
   type Row = { record: UploadRecord; token: string | null; until: number };
   const rows = new Map<string, Row>();
-  const copy = (record: UploadRecord): UploadRecord => structuredClone(record);
+  const copy = (record: UploadRecord): UploadRecord => ({
+    ...structuredClone(record),
+    // JSON, as a database would keep it.
+    input: JSON.parse(JSON.stringify(record.input ?? null)),
+  });
   const held = (id: string, token: string) => {
     const row = rows.get(id);
     return row?.token === token ? row : null;
@@ -33,11 +37,12 @@ export function createMemoryUploadStore(): UploadStore {
       row.until = until.getTime();
       return copy(row.record);
     },
-    async advance(id, token, offset, until) {
+    async advance(id, token, { offset, leaseUntil, expiresAt }) {
       const row = held(id, token);
       if (!row) return false;
-      row.record.offset = offset;
-      row.until = until.getTime();
+      row.record.offset = Math.max(row.record.offset, offset);
+      row.record.expiresAt = expiresAt;
+      row.until = leaseUntil.getTime();
       return true;
     },
     async release(id, token) {
@@ -47,7 +52,6 @@ export function createMemoryUploadStore(): UploadStore {
     async finish(id, token, result, expiresAt) {
       const row = held(id, token);
       if (!row) return false;
-      // JSON, as a database would keep it.
       const kept = result === undefined ? null : JSON.parse(JSON.stringify(result));
       Object.assign(row.record, {
         status: "done",
@@ -62,9 +66,10 @@ export function createMemoryUploadStore(): UploadStore {
       if (token !== undefined && !held(id, token)) return false;
       return rows.delete(id);
     },
-    async usage(ownerId) {
+    async usage(ownerId, now) {
       const mine = [...rows.values()].filter(
-        ({ record }) => record.ownerId === ownerId && record.status === "receiving",
+        ({ record }) =>
+          record.ownerId === ownerId && record.status === "receiving" && record.expiresAt > now,
       );
       return { count: mine.length, bytes: mine.reduce((sum, { record }) => sum + record.size, 0) };
     },

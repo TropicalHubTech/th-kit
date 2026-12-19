@@ -11,6 +11,7 @@ import {
   type UploadPolicy,
   type UploadView,
 } from "./protocol.ts";
+import { cleanName, MAX_NAME } from "./names.ts";
 import {
   type FileStore,
   type FileTarget,
@@ -25,7 +26,7 @@ export interface Uploader {
 }
 
 export interface ReceivedFile {
-  /** The same in every attempt: keep it as the key of your row, and a second call changes nothing. */
+  /** The same in every attempt: keep it as the key of your row, and a second call changes nothing. Chosen by the browser. */
   uploadId: string;
   /** Where the bytes are: `files.read(fileId)`. Keep it. */
   fileId: string;
@@ -46,12 +47,14 @@ export interface UploadDefinition<Input = any, Viewer extends Uploader = any> {
   authorize: (context: {
     viewer: Viewer;
     input: Input;
-    file: { name: string; size: number };
+    /** `size` is null for what `receive` takes without knowing it. */
+    file: { name: string; size: number | null };
   }) => boolean | Promise<boolean>;
   /**
    * The file is whole: write your row. What it answers goes to the browser, as JSON. It may run again for the same upload when the
-   * answer was lost: use `uploadId` as the key, and when the row exists answer it before asking anything else. An `UploadError`
-   * refuses the file and removes it; any other error keeps it, and the browser tries again.
+   * answer was lost: use `uploadId` as the key, and when a row of the same `ownerId` exists answer it before asking anything else. One
+   * of somebody else is a refusal: the browser chooses the id. An `UploadError` refuses the file and removes it; any other error keeps
+   * it, and the browser tries again.
    */
   onComplete: (context: { file: ReceivedFile; input: Input; ownerId: string }) => unknown;
 }
@@ -67,30 +70,42 @@ export const defineUpload = <Input = undefined, Viewer extends Uploader = Upload
   return definition;
 };
 
+export interface UploadErrorContext {
+  kind: string;
+  /** `left` is not a failure: a whole file stayed in the store and may have no row. */
+  step: "complete" | "renew" | "read" | "sweep" | "left";
+  fileId: string;
+}
+
 export interface UploadsOptions {
   store: UploadStore;
   files: FileStore;
   definitions: readonly UploadDefinition[];
   limits?: {
-    /** Unfinished uploads one person may have. Default 200. */
+    /** Unfinished uploads one person may have. A guard, not an exact count when many start together. Default 200. */
     unfinishedPerOwner?: number;
     /** The sizes of these together. Default 20 GiB. */
     unfinishedBytesPerOwner?: number;
   };
-  /** How long an upload may stay unfinished. Default 24 hours. */
+  /** How long an unfinished upload waits without a new byte. Default 24 hours. */
   expiresInMs?: number;
   /** How long the answer of a finished one is kept, for a browser that lost it. Default 24 hours. */
   keepDoneMs?: number;
   /** A connection that sends nothing for this long is taken as lost. Default 30 seconds. */
   idleMs?: number;
   /**
-   * How long an upload stays held by an instance that died: until then nobody else can continue it. It is renewed while bytes
-   * arrive. Default 15 seconds.
+   * How long an upload stays held by an instance that died: until then nobody else can continue it. Renewed while one works on it.
+   * The clocks of the instances must agree within this time. Default 15 seconds.
    */
   leaseMs?: number;
+  /**
+   * Whether a row of yours points to this file. Asked about a file that arrived whole and whose upload ended without a known answer:
+   * with it, one that nobody needs is removed; without it, it stays and is reported as `left`.
+   */
+  isInUse?: (fileId: string) => boolean | Promise<boolean>;
   now?: () => Date;
   /** What failed and the sender was only told `unavailable`. */
-  onError?: (error: unknown, context: { kind: string; step: string }) => void;
+  onError?: (error: unknown, context: UploadErrorContext) => void;
 }
 
 export interface NewUpload {
@@ -107,20 +122,76 @@ export interface NewUpload {
 
 export type ByteSource = ReadableStream<Uint8Array> | AsyncIterable<Uint8Array> | Uint8Array;
 
-/** A part with a checksum is held whole, to be refused before anything is written. */
-export const MAX_CHECKED_BYTES = 32 * 1024 * 1024;
-const MAX_NAME = 255;
 const MAX_SIGNED_PARTS = 100;
 const SIGNED_PART_SECONDS = 3_600;
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
-/** A name and nothing more: what a disk or a header would read as something else becomes a space. */
-export const cleanName = (name: string): string =>
-  name.replace(/[\p{Cc}\p{Bidi_Control}/\\]+/gu, " ").trim();
+/** How many parts are looked at together, at most what S3 lists at a time. */
+const PARTS_PAGE = 1_000;
 
-export type Uploads = ReturnType<typeof createUploads>;
+export interface Uploads {
+  /** The largest file any kind takes. */
+  maxBytes: number;
+  create(viewer: Uploader, input: NewUpload): Promise<UploadView>;
+  /** Writes what came from `offset` on. Keeps what arrived also when the connection was lost in the middle. */
+  write(
+    viewer: Uploader,
+    id: string,
+    offset: number,
+    source: ByteSource,
+    extra?: {
+      /** As in tus: `sha1 <base64>` or `sha256 <base64>`. What does not match is not kept. */
+      checksum?: string;
+    },
+  ): Promise<UploadView>;
+  /** How far it got. One that is whole but was not handed over yet is handed over now. */
+  read(viewer: Uploader, id: string): Promise<UploadView & { metadata: string }>;
+  /** Addresses on the storage for the next parts that did not arrive, valid for an hour. Only of a direct upload. */
+  sign(viewer: Uploader, id: string, from: number, count: number): Promise<SignedParts>;
+  /** The browser says that every part of a direct upload went. The storage is asked, not believed. */
+  complete(viewer: Uploader, id: string): Promise<UploadView>;
+  /** Gives up. One that finished already belongs to the application, and its file stays. */
+  cancel(viewer: Uploader, id: string): Promise<void>;
+  /**
+   * Receives a whole file on the server, from any stream and without knowing its size: a plain request body, a download, a part of a
+   * message. The same checks and the same `onComplete`, whose answer it gives; what breaks in the middle leaves nothing.
+   */
+  receive(
+    viewer: Uploader,
+    input: Omit<NewUpload, "size" | "metadata"> & { body: ByteSource },
+  ): Promise<unknown>;
+  /** Removes what nobody finished in time. Run it from a recurring job. Answers how many. */
+  sweep(limit?: number): Promise<number>;
+}
 
-export function createUploads(options: UploadsOptions) {
+/** An upload while one writer holds it. */
+interface Held {
+  record: UploadRecord;
+  token: string;
+  /** Somebody else took its place. */
+  signal: AbortSignal;
+  /** These bytes are already safe. */
+  moved(offset: number): void;
+  /** Saves it now. Throws when the upload is no longer held. */
+  save(offset: number): Promise<void>;
+}
+
+const toJson = (value: unknown): unknown =>
+  value === undefined ? null : JSON.parse(JSON.stringify(value));
+
+/** Reads the header of the checksum extension. */
+function checksumOf(header: string) {
+  const [algorithm, expected] = header.split(" ");
+  if ((algorithm !== "sha1" && algorithm !== "sha256") || !expected)
+    throw new UploadError("invalid_request");
+  const hasher = new Bun.CryptoHasher(algorithm);
+  return {
+    add: (chunk: Uint8Array) => void hasher.update(chunk),
+    isRight: () => hasher.digest("base64") === expected,
+  };
+}
+
+export function createUploads(options: UploadsOptions): Uploads {
   const { store, files } = options;
   const now = options.now ?? (() => new Date());
   const expiresInMs = options.expiresInMs ?? 86_400_000;
@@ -176,7 +247,7 @@ export function createUploads(options: UploadsOptions) {
   }
 
   async function parseInput(definition: UploadDefinition, input: unknown): Promise<unknown> {
-    if (!definition.parseInput) return null;
+    if (!definition.parseInput) return undefined;
     try {
       return await definition.parseInput(input);
     } catch (error) {
@@ -190,35 +261,63 @@ export function createUploads(options: UploadsOptions) {
     return clean;
   }
 
-  /** Runs `work` as the only writer of the upload. */
+  const isWhole = (record: UploadRecord) => record.offset === record.size;
+
+  /** Runs `work` as the only writer of the upload, and keeps holding it until `work` ends. */
   async function hold<Result>(
     record: UploadRecord,
-    work: (held: UploadRecord, token: string, lost: AbortSignal) => Promise<Result>,
+    work: (held: Held) => Promise<Result>,
   ): Promise<Result> {
-    const { id } = record;
+    const { id, kind, fileId } = record;
     const earlier = writing.get(id);
     if (earlier) {
       earlier.stop.abort();
       await earlier.ended;
     }
-    const stop = new AbortController();
-    let end = () => {};
-    const ended = new Promise<void>((resolve) => {
-      end = resolve;
-    });
     // Two that waited for the same one: the second waits for the first.
     if (writing.has(id)) throw new UploadError("busy");
+    const stop = new AbortController();
+    const { promise: ended, resolve: end } = Promise.withResolvers<void>();
     writing.set(id, { stop, ended });
     const token = crypto.randomUUID();
     try {
-      const held = await store.claim(id, token, now(), later(leaseMs));
-      if (!held) {
-        const current = await store.find(id);
-        throw new UploadError(current ? "busy" : "not_found");
-      }
+      const claimed = await store.claim(id, token, now(), later(leaseMs));
+      if (!claimed) throw new UploadError((await store.find(id)) ? "busy" : "not_found");
+      let saved = claimed.offset;
+      const advance = (offset: number) =>
+        store.advance(id, token, {
+          offset,
+          leaseUntil: later(leaseMs),
+          expiresAt: later(expiresInMs),
+        });
+      const renewal = setInterval(() => {
+        void advance(saved).then(
+          (isStill) => isStill || stop.abort(),
+          (error: unknown) => options.onError?.(error, { kind, fileId, step: "renew" }),
+        );
+      }, leaseMs / 3);
       try {
-        return await work(held, token, stop.signal);
+        return await work({
+          record: claimed,
+          token,
+          signal: stop.signal,
+          moved: (offset) => {
+            saved = offset;
+          },
+          async save(offset) {
+            saved = offset;
+            if (!(await advance(offset))) throw new UploadError("busy");
+          },
+        });
+      } catch (error) {
+        if (!(error instanceof IncompleteFileError)) throw error;
+        // The store lost bytes it had confirmed: the only honest answer is to start again.
+        options.onError?.(error, { kind, fileId, step: "read" });
+        await drop(claimed);
+        await store.remove(id, token);
+        throw new UploadError("not_found");
       } finally {
+        clearInterval(renewal);
         await store.release(id, token);
       }
     } finally {
@@ -227,13 +326,50 @@ export function createUploads(options: UploadsOptions) {
     }
   }
 
+  /** A whole file whose upload ended without a known answer: the application may have a row that points to it. */
+  async function leave(fileId: string, kind: string): Promise<void> {
+    if (!(await files.read(fileId))) return;
+    if (!options.isInUse)
+      return options.onError?.(new Error("a whole file was left"), { kind, fileId, step: "left" });
+    if (!(await options.isInUse(fileId))) await files.remove(fileId);
+  }
+
+  async function drop(record: UploadRecord): Promise<void> {
+    if (record.status === "done") return;
+    await files.discard(targetOf(record));
+    // It is only handed over after the last offset is saved: before that, no row can point to it.
+    if (isWhole(record)) await leave(record.fileId, record.kind);
+    else await files.remove(record.fileId);
+  }
+
+  /** Ends one that is past its time. False when somebody came back to it at this moment. */
+  async function expire(record: UploadRecord): Promise<boolean> {
+    if (record.status === "done") return store.remove(record.id);
+    const token = crypto.randomUUID();
+    const claimed = await store.claim(record.id, token, now(), later(leaseMs));
+    if (!claimed) return false;
+    if (claimed.expiresAt > now()) {
+      await store.release(record.id, token);
+      return false;
+    }
+    await drop(claimed);
+    return store.remove(record.id, token);
+  }
+
   /** The bytes of one request, until they end, the connection is lost, or there are more than fit. */
-  function reading(source: ByteSource, room: number, signal: AbortSignal) {
+  function reading(
+    source: ByteSource,
+    room: number,
+    signal: AbortSignal,
+    see: (chunk: Uint8Array) => void = () => {},
+  ) {
     const state = { isBroken: false, isTooLong: false };
     async function* bytes(): AsyncGenerator<Uint8Array> {
       if (source instanceof Uint8Array) {
         state.isTooLong = source.byteLength > room;
-        if (!state.isTooLong && source.byteLength > 0) yield source;
+        if (state.isTooLong || source.byteLength === 0) return;
+        see(source);
+        yield source;
         return;
       }
       const iterator = source[Symbol.asyncIterator]();
@@ -268,7 +404,9 @@ export function createUploads(options: UploadsOptions) {
             return;
           }
           left -= chunk.byteLength;
-          if (chunk.byteLength > 0) yield chunk;
+          if (chunk.byteLength === 0) continue;
+          see(chunk);
+          yield chunk;
         }
       } finally {
         signal.removeEventListener("abort", onStop);
@@ -279,68 +417,37 @@ export function createUploads(options: UploadsOptions) {
     return { bytes: bytes(), state };
   }
 
-  async function checked(
-    source: ByteSource,
-    room: number,
-    checksum: string,
-    signal: AbortSignal,
-  ): Promise<Uint8Array> {
-    const [algorithm, expected] = checksum.split(" ");
-    if ((algorithm !== "sha1" && algorithm !== "sha256") || !expected)
-      throw new UploadError("invalid_request");
-    const { bytes, state } = reading(source, Math.min(room, MAX_CHECKED_BYTES), signal);
-    const chunks: Uint8Array[] = [];
-    for await (const chunk of bytes) chunks.push(chunk);
-    if (state.isTooLong) throw new UploadError("invalid_request");
-    const whole = Buffer.concat(chunks);
-    const actual = new Bun.CryptoHasher(algorithm).update(whole).digest("base64");
-    if (actual !== expected) throw new UploadError("checksum_mismatch");
-    return whole;
-  }
-
-  /**
-   * The file is whole in the store: looks inside it and hands it to the application. In a second attempt the application may already
-   * have a row that points to the file, so a refusal then never removes the bytes.
-   */
-  async function settle(
-    record: UploadRecord,
-    token: string,
-    isSecondAttempt: boolean,
-  ): Promise<UploadRecord> {
-    const definition = definitionOf(record.kind);
+  /** The file is whole in the store: looks inside it and hands it to the application. */
+  async function settle({ record, token }: Held, isFirstAttempt: boolean): Promise<UploadView> {
+    const { id, kind, fileId, name, size, ownerId } = record;
+    const definition = definitionOf(kind);
     const refuse = async (error: UploadError): Promise<never> => {
-      await store.remove(record.id, token);
-      if (isSecondAttempt) options.onError?.(error, { kind: record.kind, step: "refused_again" });
-      else await files.remove(record.fileId);
+      await (isFirstAttempt ? files.remove(fileId) : leave(fileId, kind));
+      await store.remove(id, token);
       throw error;
     };
     await files.finish(targetOf(record));
-    const contentType = await typeOf(record.fileId, record.name);
+    const contentType = await typeOf(fileId, name);
     if (!isTypeAccepted(definition.policy, contentType))
       return refuse(new UploadError("type_not_allowed"));
     let result: unknown;
     try {
-      result = await definition.onComplete({
-        file: {
-          uploadId: record.id,
-          fileId: record.fileId,
-          name: record.name,
-          size: record.size,
-          contentType,
-        },
-        input: record.input,
-        ownerId: record.ownerId,
-      });
+      const file = { uploadId: id, fileId, name, size, contentType };
+      const input = definition.parseInput ? record.input : undefined;
+      result = await definition.onComplete({ file, input, ownerId });
     } catch (error) {
       if (error instanceof UploadError) return refuse(error);
-      options.onError?.(error, { kind: record.kind, step: "complete" });
+      options.onError?.(error, { kind, fileId, step: "complete" });
       throw new UploadError("unavailable");
     }
     const expiresAt = later(keepDoneMs);
-    await store.finish(record.id, token, result, expiresAt);
-    const kept = result === undefined ? null : JSON.parse(JSON.stringify(result));
-    return { ...record, status: "done", result: kept, expiresAt };
+    await store.finish(id, token, result, expiresAt);
+    return viewOf({ ...record, offset: size, status: "done", result: toJson(result), expiresAt });
   }
+
+  /** It was whole before this writer came, so somebody may have handed it over already. */
+  const isFirst = async (record: UploadRecord) =>
+    !isWhole(record) || (record.size === 0 && (await files.read(record.fileId)) === null);
 
   async function typeOf(fileId: string, name: string): Promise<string> {
     const file = await files.read(fileId);
@@ -349,90 +456,63 @@ export function createUploads(options: UploadsOptions) {
     return file.size === 0 ? UNKNOWN_TYPE : detectContentType(new Uint8Array(head), name);
   }
 
-  /** The store lost bytes it had confirmed: the only honest answer is to start again. */
-  async function restartIfLost<Result>(record: UploadRecord, work: Promise<Result>) {
-    try {
-      return await work;
-    } catch (error) {
-      if (!(error instanceof IncompleteFileError)) throw error;
-      options.onError?.(error, { kind: record.kind, step: "read" });
-      await store.remove(record.id);
-      await files.discard(targetOf(record));
-      throw new UploadError("not_found");
+  async function create(viewer: Uploader, input: NewUpload): Promise<UploadView> {
+    const definition = definitionOf(input.kind);
+    const id = input.id ?? crypto.randomUUID();
+    if (!UUID.test(id) || !Number.isSafeInteger(input.size) || input.size < 0)
+      throw new UploadError("invalid_request");
+    const existing = await store.find(id);
+    if (existing) {
+      // Asked again because the answer was lost. Of somebody else, or another file: the id is simply not theirs to use.
+      const isSame = existing.kind === input.kind && existing.size === input.size;
+      if (existing.ownerId !== viewer.id) throw new UploadError("invalid_request");
+      const isOver = existing.expiresAt <= now() && (await expire(existing));
+      if (!isOver && !isSame) throw new UploadError("invalid_request");
+      if (!isOver) return viewOf(existing);
     }
-  }
+    const name = nameOf(input.name);
+    const refusal = checkFile(definition.policy, {
+      size: input.size,
+      ...(input.type ? { type: input.type } : {}),
+    });
+    if (refusal) throw new UploadError(refusal);
+    const parsed = await parseInput(definition, input.input);
+    const file = { name, size: input.size };
+    if (!(await definition.authorize({ viewer, input: parsed, file })))
+      throw new UploadError("not_found");
+    const usage = await store.usage(viewer.id, now());
+    if (usage.count >= maxCount || usage.bytes + input.size > maxBytes)
+      throw new UploadError("too_many_uploads");
 
-  async function drop(record: UploadRecord): Promise<void> {
-    if (record.status === "receiving") await files.discard(targetOf(record));
+    const isDirect = definition.policy.isDirect === true;
+    const fileId = crypto.randomUUID();
+    const handle = await files.begin({ fileId, size: input.size, isDirect });
+    const record: UploadRecord = {
+      id,
+      kind: input.kind,
+      ownerId: viewer.id,
+      fileId,
+      name,
+      input: toJson(parsed),
+      size: input.size,
+      offset: 0,
+      handle,
+      isDirect,
+      metadata: input.metadata ?? "",
+      status: "receiving",
+      result: null,
+      expiresAt: later(expiresInMs),
+    };
+    if (await store.create(record)) return viewOf(record);
+    await files.discard(targetOf(record));
+    return create(viewer, input);
   }
 
   return {
-    /** The limit a kind declares, for a server that answers before reading anything. */
-    policy: (kind: string): UploadPolicy | null => definitions.get(kind)?.policy ?? null,
-    /** The largest of all kinds. */
     maxBytes: Math.max(0, ...options.definitions.map(({ policy }) => policy.maxBytes)),
+    create,
 
-    async create(viewer: Uploader, input: NewUpload): Promise<UploadView> {
-      const definition = definitionOf(input.kind);
-      const id = input.id ?? crypto.randomUUID();
-      if (!UUID.test(id) || !Number.isSafeInteger(input.size) || input.size < 0)
-        throw new UploadError("invalid_request");
-      const existing = await store.find(id);
-      if (existing && existing.ownerId === viewer.id && existing.expiresAt <= now()) {
-        await drop(existing);
-        await store.remove(id);
-      } else if (existing) {
-        // Asked again because the answer was lost. Of somebody else, or another file: the id is simply not theirs to use.
-        const isSame = existing.kind === input.kind && existing.size === input.size;
-        if (existing.ownerId !== viewer.id || !isSame) throw new UploadError("invalid_request");
-        return viewOf(existing);
-      }
-      const name = nameOf(input.name);
-      const refusal = checkFile(definition.policy, {
-        size: input.size,
-        ...(input.type ? { type: input.type } : {}),
-      });
-      if (refusal) throw new UploadError(refusal);
-      const parsed = await parseInput(definition, input.input);
-      const file = { name, size: input.size };
-      if (!(await definition.authorize({ viewer, input: parsed, file })))
-        throw new UploadError("not_found");
-      const usage = await store.usage(viewer.id);
-      if (usage.count >= maxCount || usage.bytes + input.size > maxBytes)
-        throw new UploadError("too_many_uploads");
-
-      const isDirect = definition.policy.isDirect === true;
-      const fileId = crypto.randomUUID();
-      const handle = await files.begin({ fileId, size: input.size, isDirect });
-      const record: UploadRecord = {
-        id,
-        kind: input.kind,
-        ownerId: viewer.id,
-        fileId,
-        name,
-        input: parsed ?? null,
-        size: input.size,
-        offset: 0,
-        handle,
-        isDirect,
-        metadata: input.metadata ?? "",
-        status: "receiving",
-        result: null,
-        expiresAt: later(expiresInMs),
-      };
-      if (await store.create(record)) return viewOf(record);
-      await files.discard(targetOf(record));
-      return this.create(viewer, input);
-    },
-
-    /** Writes what came from `offset` on. Keeps what arrived also when the connection was lost in the middle. */
-    async write(
-      viewer: Uploader,
-      id: string,
-      offset: number,
-      source: ByteSource,
-      extra: { checksum?: string } = {},
-    ): Promise<UploadView> {
+    async write(viewer, id, offset, source, extra = {}) {
       const found = await find(viewer, id);
       if (found.isDirect) throw new UploadError("invalid_request");
       if (found.status === "done") {
@@ -440,133 +520,100 @@ export function createUploads(options: UploadsOptions) {
         if (offset <= found.size) return viewOf(found);
         throw new UploadError("offset_mismatch");
       }
-      const work = hold(found, async (held, token, stopped) => {
-        if (held.offset !== offset) throw new UploadError("offset_mismatch");
-        const room = held.size - offset;
-        let saved = offset;
-        let isHeld = true;
-        const lost = new AbortController();
-        const signal = AbortSignal.any([stopped, lost.signal]);
-        const renewal = setInterval(() => {
-          void store.advance(id, token, saved, later(leaseMs)).then(
-            (isStill) => {
-              if (isStill) return;
-              isHeld = false;
-              lost.abort();
-            },
-            (error: unknown) => options.onError?.(error, { kind: held.kind, step: "renew" }),
-          );
-        }, leaseMs / 3);
-        try {
-          const body = extra.checksum
-            ? await checked(source, room, extra.checksum, signal)
-            : source;
-          const { bytes, state } = reading(body, room, signal);
-          const end = await files.append(targetOf(held), offset, bytes, (position) => {
-            saved = position;
-          });
-          clearInterval(renewal);
-          if (state.isTooLong) throw new UploadError("invalid_request");
-          if (!isHeld || !(await store.advance(id, token, end, later(leaseMs))))
-            throw new UploadError("busy");
-          const record = { ...held, offset: end };
-          return viewOf(end === held.size ? await settle(record, token, offset === end) : record);
-        } finally {
-          clearInterval(renewal);
-        }
+      const checksum = extra.checksum === undefined ? null : checksumOf(extra.checksum);
+      return hold(found, async (held) => {
+        const { record } = held;
+        if (record.offset !== offset) throw new UploadError("offset_mismatch");
+        const { bytes, state } = reading(source, record.size - offset, held.signal, checksum?.add);
+        // With a checksum nothing counts before the end: what is wrong is written over by the next attempt.
+        const end = await files.append(targetOf(record), offset, bytes, (position) => {
+          if (!checksum) held.moved(position);
+        });
+        if (state.isTooLong) throw new UploadError("invalid_request");
+        if (checksum && !checksum.isRight()) throw new UploadError("checksum_mismatch");
+        await held.save(end);
+        return end === record.size
+          ? settle(held, await isFirst(record))
+          : viewOf({ ...record, offset: end });
       });
-      return restartIfLost(found, work);
     },
 
-    /** How far it got. One that is whole but was not handed over yet is handed over now. */
-    async read(viewer: Uploader, id: string): Promise<UploadView & { metadata: string }> {
+    async read(viewer, id) {
       const found = await find(viewer, id);
       const isWaiting = found.status === "receiving" && !found.isDirect && !writing.has(id);
-      const record =
-        isWaiting && found.offset === found.size
-          ? await restartIfLost(
-              found,
-              hold(found, (held, token) => settle(held, token, held.size > 0)),
-            )
-          : found;
-      return { ...viewOf(record), metadata: record.metadata };
+      const view =
+        isWaiting && isWhole(found)
+          ? await hold(found, async (held) => settle(held, await isFirst(held.record)))
+          : viewOf(found);
+      return { ...view, metadata: found.metadata };
     },
 
-    /** Addresses on the storage for the next parts that did not arrive, valid for an hour. Only of a direct upload. */
-    async sign(viewer: Uploader, id: string, from: number, count: number): Promise<SignedParts> {
+    async sign(viewer, id, from, count) {
       const found = await find(viewer, id);
       const { direct } = files;
       if (!found.isDirect || !direct || found.status === "done")
         throw new UploadError("invalid_request");
       const { size: partSize, count: total } = direct.parts(found.size);
-      if (
-        !Number.isInteger(from) ||
-        !Number.isInteger(count) ||
-        from < 1 ||
-        from > total ||
-        count < 1
-      )
+      const isValid = Number.isInteger(from) && from >= 1 && from <= total;
+      if (!isValid || !Number.isInteger(count) || count < 1)
         throw new UploadError("invalid_request");
       const target = targetOf(found);
-      const sizeOf = (number: number) => Math.min(partSize, found.size - (number - 1) * partSize);
-      const received = new Map(
-        (await direct.received(target)).map((part) => [part.number, part.size]),
-      );
+      const wanted = Math.min(count, MAX_SIGNED_PARTS);
       const parts: SignedPart[] = [];
       let number = from;
-      for (; number <= total && parts.length < Math.min(count, MAX_SIGNED_PARTS); number += 1) {
-        const size = sizeOf(number);
-        if (received.get(number) === size) continue;
-        const url = direct.sign(target, number, SIGNED_PART_SECONDS);
-        parts.push({ number, url, offset: (number - 1) * partSize, size });
+      while (number <= total && parts.length < wanted) {
+        const to = Math.min(total + 1, number + PARTS_PAGE);
+        const page = await direct.received(target, { from: number, to });
+        const received = new Map(page.map((part) => [part.number, part.size]));
+        for (; number < to && parts.length < wanted; number += 1) {
+          const offset = (number - 1) * partSize;
+          const size = Math.min(partSize, found.size - offset);
+          if (received.get(number) === size) continue;
+          const url = await direct.sign(target, { number, size }, SIGNED_PART_SECONDS);
+          parts.push({ number, url, offset, size });
+        }
       }
       return { parts, next: number <= total ? number : null };
     },
 
-    /** The browser says that every part of a direct upload went. The storage is asked, not believed. */
-    async complete(viewer: Uploader, id: string): Promise<UploadView> {
+    async complete(viewer, id) {
       const found = await find(viewer, id);
       if (found.status === "done") return viewOf(found);
       const { direct } = files;
       if (!found.isDirect || !direct) throw new UploadError("invalid_request");
-      const done = await hold(found, async (held, token) => {
-        const parts = await direct.received(targetOf(held));
-        if (parts.reduce((sum, part) => sum + part.size, 0) !== held.size)
-          throw new UploadError("offset_mismatch");
-        const isSecondAttempt = held.offset === held.size;
-        if (!(await store.advance(id, token, held.size, later(leaseMs))))
-          throw new UploadError("busy");
-        return settle({ ...held, offset: held.size }, token, isSecondAttempt);
+      return hold(found, async (held) => {
+        const { record } = held;
+        const isFirstAttempt = await isFirst(record);
+        // After the first attempt the parts are gone: they became the file.
+        if (isFirstAttempt) {
+          const parts = await direct.received(targetOf(record));
+          if (parts.reduce((sum, part) => sum + part.size, 0) !== record.size)
+            throw new UploadError("offset_mismatch");
+          await held.save(record.size);
+        }
+        return settle(held, isFirstAttempt);
       });
-      return viewOf(done);
     },
 
-    /** Gives up. One that finished already belongs to the application, and its file stays. */
-    async cancel(viewer: Uploader, id: string): Promise<void> {
+    async cancel(viewer, id) {
       const found = await find(viewer, id);
       if (found.status === "done") {
         await store.remove(id);
         return;
       }
-      await hold(found, async (held, token) => {
-        await drop(held);
+      await hold(found, async ({ record, token }) => {
+        await drop(record);
         await store.remove(id, token);
       });
     },
 
-    /**
-     * Receives a whole file on the server, from any stream and without knowing its size: a plain request body, a download, a part
-     * of a message. The same checks and the same `onComplete`; what breaks in the middle leaves nothing.
-     */
-    async receive(
-      viewer: Uploader,
-      input: Omit<NewUpload, "size" | "metadata"> & { body: ByteSource },
-    ): Promise<unknown> {
-      const definition = definitionOf(input.kind);
+    async receive(viewer, input) {
+      const { kind } = input;
+      const definition = definitionOf(kind);
       const { policy } = definition;
       const name = nameOf(input.name);
       const parsed = await parseInput(definition, input.input);
-      if (!(await definition.authorize({ viewer, input: parsed, file: { name, size: 0 } })))
+      if (!(await definition.authorize({ viewer, input: parsed, file: { name, size: null } })))
         throw new UploadError("not_found");
       const fileId = crypto.randomUUID();
       const target: FileTarget = {
@@ -574,7 +621,7 @@ export function createUploads(options: UploadsOptions) {
         size: null,
         handle: await files.begin({ fileId, size: null, isDirect: false }),
       };
-      let isKept = false;
+      let isHandedOver = false;
       try {
         const { bytes, state } = reading(input.body, policy.maxBytes, new AbortController().signal);
         const size = await files.append(target, 0, bytes);
@@ -586,32 +633,30 @@ export function createUploads(options: UploadsOptions) {
         const contentType = await typeOf(fileId, name);
         if (!isTypeAccepted(policy, contentType)) throw new UploadError("type_not_allowed");
         const file = { uploadId: input.id ?? crypto.randomUUID(), fileId, name, size, contentType };
-        const result = await definition.onComplete({ file, input: parsed, ownerId: viewer.id });
-        isKept = true;
-        return result;
-      } finally {
-        if (!isKept) {
+        // From here on a row may point to it, unless the application refuses.
+        isHandedOver = true;
+        return await definition.onComplete({ file, input: parsed, ownerId: viewer.id });
+      } catch (error) {
+        if (isHandedOver && !(error instanceof UploadError)) await leave(fileId, kind);
+        else {
           await files.discard(target);
           await files.remove(fileId);
         }
+        throw error;
       }
     },
 
-    /** Removes what nobody finished in time. Run it from a recurring job. Answers how many. */
-    async sweep(limit = 500): Promise<number> {
-      const expired = await store.expired(now(), limit);
-      for (const record of expired) {
-        const token = crypto.randomUUID();
-        // Somebody may have come back to it at this moment.
-        if (
-          record.status === "receiving" &&
-          !(await store.claim(record.id, token, now(), later(leaseMs)))
-        )
-          continue;
-        await drop(record);
-        await store.remove(record.id);
-      }
-      return expired.length;
+    async sweep(limit = 500) {
+      let count = 0;
+      for (const record of await store.expired(now(), limit))
+        try {
+          if (await expire(record)) count += 1;
+        } catch (error) {
+          // The next one does not wait for what went wrong with this one.
+          const { kind, fileId } = record;
+          options.onError?.(error, { kind, fileId, step: "sweep" });
+        }
+      return count;
     },
   };
 }

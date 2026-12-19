@@ -29,7 +29,8 @@ const uploads = createUploads({
       onComplete: ({ file, input, ownerId }) =>
         sql.begin(async (transaction) => {
           const known = await findFile(transaction, file.uploadId);
-          if (known) return known;
+          if (known?.ownerId === ownerId) return known;
+          if (known) throw new UploadError("invalid_request"); // the browser chose an id of somebody else
           if (!(await canEditNote(ownerId, input.noteId))) throw new UploadError("not_found");
           return insertFile(transaction, { id: file.uploadId, ...file, noteId: input.noteId });
         }),
@@ -42,11 +43,12 @@ const { routes } = createUploadRoutes(uploads, { authenticate: (request) => sess
 
 - `authorize` is asked before the first byte. Access can end while a file travels: ask again in `onComplete`, inside your transaction.
 - `onComplete` may run again for the same upload, when its answer was lost. Use `file.uploadId` as the key of your row, and when the row exists answer it before anything else.
+- The browser chooses `file.uploadId`. A row with that id and another owner is refused, never answered: keep `ownerId` in your row and compare.
 - In `onComplete`, an `UploadError("your_code", { status: 409 })` refuses the file, removes it and reaches the browser with the code. Any other error keeps the file and the browser tries again.
 - `file.contentType` is what the bytes say. `name` is clean of paths and control characters, and is still text of a person: show it as text.
 - A wrong declaration throws at boot, and the message says what to change.
 
-Run `uploads.sweep()` in a periodic job: it removes what nobody finished and the answers nobody needs any more.
+Run `uploads.sweep()` in a periodic job: it removes what stopped arriving a day ago and the answers nobody needs any more. Give `isInUse: (fileId) => ...`, a query for a row of yours that points to the file: it is asked about the rare file that arrived whole and whose answer was lost, and removes it when no row needs it. Without it, that file stays and `onError` says so, with the step `left`.
 
 ## Where the bytes go
 
@@ -57,7 +59,7 @@ Run `uploads.sweep()` in a periodic job: it removes what nobody finished and the
 
 ### Straight from the browser to S3
 
-Set `isDirect: true` in the policy. Parts go in parallel to addresses signed for one hour, and the server only opens the file at the end, with the same checks. The bucket needs CORS for `PUT` from your address, and the content security policy of the page needs the address of the bucket in `connect-src`. Use it when files are large or your server is far from the people; otherwise the normal way has fewer moving parts.
+Set `isDirect: true` in the policy. Parts go in parallel to addresses signed for one hour, and the server only opens the file at the end, with the same checks. An address takes one part of its exact size, and none after the upload is finished, so what was checked cannot be changed. The bucket needs CORS for `PUT` from your address, and the content security policy of the page needs the address of the bucket in `connect-src`. Use it when files are large or your server is far from the people; otherwise the normal way has fewer moving parts.
 
 ## HTTP
 
@@ -77,7 +79,9 @@ Refusals are `{ error: { code } }`: `unauthenticated` 401, `not_found` 404 (also
 
 - Other sites are refused unless named in `origins`: every route that changes something asks for a header that a page of another site cannot send.
 - A proxy in front must let the body through without keeping it whole (`proxy_request_buffering off` in nginx) and accept at least the size of one part (8 MiB from this client).
+- The client halves its parts by itself when something on the way answers 413.
 - `Bun.serve` refuses a body above 128 MiB: raise `maxRequestBodySize` only if clients that send everything in one request matter to you.
+- Several instances can serve the same uploads, with the same Postgres and the same file store. Their clocks must agree within `leaseMs`, 15 seconds.
 - A file that comes from somewhere else, such as a download or a plain form body: `uploads.receive(viewer, { kind, name, input, body: stream })`. Same checks, same `onComplete`, size not needed.
 
 ## Browser
@@ -97,6 +101,8 @@ Create it once, outside of any screen: what is being sent goes on when the scree
 - `getSnapshot()` gives `status` (`queued`, `sending`, `waiting`, `paused`, `finishing`, `done`, `failed`), `progress`, `bytesPerSecond`, `secondsLeft`, `error.code` and `result`. Only the entry that changed is a new object.
 - `pause`, `resume`, `retry`, `cancel`, `dismiss`. Finished ones stay in the list until `dismiss`, or leave after `keepDoneMs`.
 - It tries again by itself when the connection fails, faster when the browser says the network is back, and stops at a refusal.
+- On another site, `withCredentials: true` sends the cookies, and the server names this site in `origins`.
+- On a shared computer, `resumeScope: personId` keeps one person from continuing the file of another.
 - After a reload the browser no longer has the file: choosing the same file again continues from where it was.
 - Files are read in slices, never whole.
 
@@ -104,7 +110,7 @@ In React, `<UploadProvider client={uploadClient}>`, then `useUploads(filter)` wi
 
 ## Opening files
 
-`fileResponse(request, file, { contentType, name, as, etag })` answers ranges, `HEAD` and `304`. Pictures, video, audio and PDF open in the browser; SVG, HTML and everything else is downloaded, always. Check who may see it first: this function only answers.
+`fileResponse(request, file, { contentType, name, as, etag })` answers ranges, `HEAD` and `304`. Pictures, video, audio and PDF open in the browser; SVG, HTML and everything else is downloaded, always. Check who may see it first: this function only answers. `embeddedBy: "same-site"` lets pages of another subdomain show it. With S3, `files.signedUrl(fileId, { expiresInSeconds, name, contentType, as })` gives an address with the same rule of what may open.
 
 `drawImage(source, { box })` makes a preview or an avatar in WebP and leaves out what the camera wrote in the photo, such as the place. It answers null when the file is not a picture or is too large to open.
 
@@ -135,12 +141,11 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 - `function assertFileId(fileId: string): void`: A file id never leaves the place the store gives it.
 - `type ByteSource`
 - `function checkFile(`: What can be refused before a byte is sent.
-- `const cleanName`: A name and nothing more: what a disk or a header would read as something else becomes a space.
 - `const contentDisposition`: The RFC 5987 form: any name, in any language, without a way out of the header.
 - `function createMemoryFileStore(): FileStore &`: The fake file store.
 - `function createMemoryUploadStore(): UploadStore`: The fake upload store: the same rules as Postgres, in memory.
 - `function createUploadRoutes<Viewer extends Uploader>(`
-- `function createUploads(options: UploadsOptions)`
+- `function createUploads(options: UploadsOptions): Uploads`
 - `function decodeMetadata(header: string): Record<string, string> | null`: Null when the header is not well formed.
 - `const DEFAULT_UPLOAD_PATH`
 - `const defineUpload`
@@ -158,7 +163,6 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 - `interface FileTarget`: The part of a record the file store works with.
 - `class IncompleteFileError extends Error`: Bytes that should be there are not.
 - `const isTypeAccepted`
-- `const MAX_CHECKED_BYTES`: A part with a checksum is held whole, to be refused before anything is written.
 - `interface NewUpload`
 - `const OFFSET_CONTENT_TYPE`
 - `interface ReceivedFile`
@@ -173,11 +177,13 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 - `class UploadError extends Error`: A refusal, with a stable code.
 - `interface UploadErrorBody`
 - `type UploadErrorCode`
+- `interface UploadErrorContext`
 - `interface UploadPolicy`: The rule of one kind of file, declared once and checked on both sides.
+- `interface UploadProgress`
 - `interface UploadRecord`: A file on its way, as the stores know it.
 - `interface UploadRoutes`
 - `interface UploadRoutesOptions<Viewer extends Uploader`
-- `type Uploads`
+- `interface Uploads`
 - `interface UploadsOptions`
 - `interface UploadStore`: The uploads in progress.
 - `interface UploadView`
@@ -214,6 +220,7 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 - `interface UploadErrorBody`
 - `type UploadErrorCode`
 - `class UploadFailure extends Error`
+- `type UploadFailureCode`: A refusal of the server, or `cancelled` by the person, or `closed` with the client.
 - `interface UploadPolicy`: The rule of one kind of file, declared once and checked on both sides.
 - `type UploadStatus`
 - `interface UploadView`
@@ -221,7 +228,7 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 
 ### `@tropicalhub/kit-upload/folder`
 
-- `function createFolderFileStore(dir: string): FileStore`
+- `function createFolderFileStore(dir: string): FileStore`: `dir` gets two folders: `files`, with what is whole, and `arriving`.
 
 ### `@tropicalhub/kit-upload/postgres`
 

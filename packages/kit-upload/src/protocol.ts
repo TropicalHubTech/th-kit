@@ -81,7 +81,9 @@ export function checkFile(
 ): UploadErrorCode | null {
   if (file.size === 0 && !policy.allowEmpty) return "empty_file";
   if (file.size > policy.maxBytes) return "file_too_large";
-  if (file.type && !isTypeAccepted(policy, file.type)) return "type_not_allowed";
+  // With a spreadsheet program installed, Windows calls a CSV this.
+  const isGuess = !file.type || file.type === "application/vnd.ms-excel";
+  if (!isGuess && !isTypeAccepted(policy, file.type as string)) return "type_not_allowed";
   return null;
 }
 
