@@ -43,7 +43,8 @@ export type ListenRefusal =
 
 /**
  * The cheap part of the rules, with no network: the connection is active, hears this kind and this channel, and holds the scope
- * the kind needs. `kind` null (unknown yet) passes the kind check: it is decided again once the kind is known.
+ * the kind needs. `kind` null (unknown yet) passes the kind check: it is decided again once the kind is known, but the channels the person chose still refuse by id
+ * when the person hears no direct conversation.
  */
 export function listenRefusal(
   connection: SlackConnection,
@@ -59,15 +60,19 @@ export function listenRefusal(
   if (listening.excludeChannels?.includes(conversation.id)) return "channel_excluded";
   if (conversation.names?.some((name) => listening.excludedNames?.includes(name)))
     return "channel_excluded";
-  if (conversation.kind !== null) {
-    if (!listening.kinds.includes(conversation.kind)) return "kind_not_heard";
-    const needed = historyScopeOf(conversation.kind);
-    if (!connection.scopes.includes(needed)) return "scope_missing";
-    const isChannel =
-      conversation.kind === "public_channel" || conversation.kind === "private_channel";
-    if (isChannel && listening.channels && !listening.channels.includes(conversation.id))
-      return "channel_not_heard";
+  const { kind } = conversation;
+  if (kind !== null) {
+    if (!listening.kinds.includes(kind)) return "kind_not_heard";
+    if (!connection.scopes.includes(historyScopeOf(kind))) return "scope_missing";
   } else if (listening.kinds.length === 0) return "kind_not_heard";
+  // The channels the person chose apply to everything but a direct conversation, a conversation of unknown kind included.
+  if (
+    kind !== "im" &&
+    kind !== "mpim" &&
+    listening.channels &&
+    !listening.channels.includes(conversation.id)
+  )
+    return "channel_not_heard";
   return null;
 }
 

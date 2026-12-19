@@ -82,7 +82,7 @@ function checkText(text: string | Mrkdwn, operation: string): string {
     throw new SlackError({
       kind: "validation",
       operation,
-      hint: `The text is over ${TEXT_MAX} characters, which Slack splits or refuses: send it in pieces (splitText divides it).`,
+      hint: `The text is over ${TEXT_MAX} characters: send it in pieces (splitText divides it).`,
     });
   return wire;
 }

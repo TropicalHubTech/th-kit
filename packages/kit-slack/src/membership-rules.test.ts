@@ -83,10 +83,20 @@ describe("who asks, and what an answer means", () => {
     expect(await read(left.callers, ["UA", "UB"])).toEqual(["UB", "UC"]);
   });
 
-  test("when every person is refused the answer is not known, never an empty list", async () => {
+  test("when every person says they are not in it, nobody is confirmed: an empty list, not an answer that is not known", async () => {
     const { callers, asked } = askers({ UA: ["not_found"], UB: ["forbidden"] });
-    expect(await read(callers, ["UA", "UB"])).toBeNull();
+    expect(await read(callers, ["UA", "UB"])).toEqual([]);
     expect(asked).toEqual(["UA", "UB"]);
+  });
+
+  test("a person who could not answer, a list that contradicts itself or nobody to ask is not known, never an empty list", async () => {
+    for (const kind of ["auth", "missing_scope"] as const) {
+      const { callers } = askers({ UA: ["not_found"], UB: [kind] });
+      expect(await read(callers, ["UA", "UB"])).toBeNull();
+    }
+    const contradicts = askers({ UA: [{ members: ["UC"] }], UB: ["not_found"] });
+    expect(await read(contradicts.callers, ["UA", "UB"])).toBeNull();
+    expect(await read(contradicts.callers, [])).toBeNull();
   });
 
   test("a failure that is not about the person ends the question: nobody else is asked", async () => {

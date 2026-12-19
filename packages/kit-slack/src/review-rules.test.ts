@@ -311,18 +311,9 @@ describe("a notice reaches only who still listens", () => {
     await left("public", "CGEN1");
     await left("private", "GPRIV1");
     await world.slack.listener.maintain();
-    // Alice is paused and Bob excluded the public channel: nobody is told about it. Bob is not in the private one and cannot be placed
-    // in it: he is told by connection only, without the conversation.
-    expect(undelivered).toEqual([
-      {
-        appId: "A1",
-        teamId: "T1",
-        change: "created",
-        identity: null,
-        connections: [{ connectionId: bob.id, ownerId: "owner-bob" }],
-        reason: "recovered",
-      },
-    ]);
+    // Alice is paused and Bob excluded the public channel: nobody is told about it. Bob is not in the private one (Slack said so):
+    // nobody is told about that either.
+    expect(undelivered).toEqual([]);
     expect(journal.entries()).toEqual([]);
     await world.stop();
   });

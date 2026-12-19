@@ -6,7 +6,7 @@ import { SlackDeclarationError, SlackError } from "./errors.ts";
 import { isOwnerId } from "./ids.ts";
 import { scopesFor, checkScopes, type ScopeCheck } from "./scopes.ts";
 import type { Transport } from "./transport.ts";
-import { isObject } from "./transport.ts";
+import { hintFor, isObject } from "./transport.ts";
 import type {
   ConnectionStore,
   OAuthState,
@@ -56,8 +56,7 @@ export interface OAuth {
 /** What to tell the person when Slack sends them back with `?error=`. Plain text, no Slack message. */
 export function explainOAuthError(code: string): string {
   if (code === "access_denied") return "The person declined the authorization.";
-  if (code === "invalid_team_for_non_distributed_app")
-    return "This app was created in another workspace and is not distributed: connect through the app of this workspace, or activate distribution of the app.";
+  if (code === "invalid_team_for_non_distributed_app") return hintFor("not_distributed");
   return `Slack could not complete the authorization (${/^[a-z0-9_]{1,60}$/.test(code) ? code : "unknown"}).`;
 }
 

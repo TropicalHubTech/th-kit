@@ -1,6 +1,6 @@
 // createSlack: the apps, the stores and what hangs from them. Sessions are always bound to ONE connection and to its owner.
 import { patchConnection } from "./patch.ts";
-import { peopleIn, standingOf } from "./audience.ts";
+import { isNotMember, peopleIn, standingOf } from "./audience.ts";
 import { createCallers, type Caller } from "./caller.ts";
 import { createCredentialManager, resolveSecret } from "./credentials.ts";
 import {
@@ -340,7 +340,7 @@ export function createSlack(options: SlackOptions): Slack {
     new SlackError({
       kind: "forbidden",
       operation,
-      hint: "This connection is paused or does not listen to that conversation: nothing is read from it.",
+      hint: "This connection is paused or does not listen to that conversation.",
     });
 
   /**
@@ -355,8 +355,9 @@ export function createSlack(options: SlackOptions): Slack {
   ): Promise<{ info: SlackConversation; people: readonly string[] | null }> {
     const first = await store.get(caller.connection.id);
     // The cheap part of the listening first (status, exclusions): a paused connection or an excluded conversation is not even asked about.
-    if (!first || listenRefusal(first, { id: channelId, kind: null }) !== null)
-      throw refused(operation);
+    // The channels the person chose are judged once the kind is known: the id may be a direct conversation.
+    const early = first && listenRefusal(first, { id: channelId, kind: null });
+    if (!first || (early !== null && early !== "channel_not_heard")) throw refused(operation);
     const info = await getConversation(caller, channelId);
     const judged = { id: info.id, kind: info.kind, names: namesOf(info) };
     if (listenRefusal(first, judged) !== null) throw refused(operation);
@@ -769,8 +770,7 @@ export function createSlack(options: SlackOptions): Slack {
             info: await getConversation(await callers(connection.id), input.channelId),
           });
         } catch (error) {
-          if (isSlackError(error) && (error.kind === "not_found" || error.kind === "forbidden"))
-            cannotSee.push(connection.id);
+          if (isNotMember(error)) cannotSee.push(connection.id);
           else unknown.push(connection.id);
         }
       }

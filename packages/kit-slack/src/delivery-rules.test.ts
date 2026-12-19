@@ -436,7 +436,7 @@ describe("a callback of the project never ends the process", () => {
 });
 
 describe("what Slack did not name is told by name only when it is a public conversation", () => {
-  test("a public channel nobody listening is named for is reported, and a private one is told without its name", async () => {
+  test("a public channel nobody listening is named for is reported, and a private one nobody listening is in is not told at all", async () => {
     const undelivered: Undelivered[] = [];
     const world = await createTestWorld({
       listen: { onUndelivered: (item) => void undelivered.push(item) },
@@ -459,20 +459,11 @@ describe("what Slack did not name is told by name only when it is a public conve
       }),
     ]);
     undelivered.length = 0;
-    // Alice is in the private channel and hears only direct messages; Dave, who is not in it, is asked and cannot be placed: he is
-    // told by connection, without the conversation.
+    // Alice is in the private channel and hears only direct messages; Dave, who is not in it, was answered: Slack said he is not in it,
+    // so nobody is told and nothing names the conversation.
     world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "private, Dave is not in it" });
     await world.settle();
-    expect(undelivered).toEqual([
-      {
-        appId: "A1",
-        teamId: "T1",
-        change: "created",
-        identity: null,
-        connections: [{ connectionId: "A1:T1:UDAVE", ownerId: "owner-dave" }],
-        reason: "membership_unverified",
-      },
-    ]);
+    expect(undelivered).toEqual([]);
     expect(JSON.stringify([undelivered, world.logs])).not.toContain("GPRIV1");
     await world.stop();
   });

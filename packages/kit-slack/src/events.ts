@@ -58,6 +58,8 @@ export interface ParsedAccessEvent {
   channelId: string;
   /** Who left, when the event says. */
   userId: string | null;
+  /** False only when the event's own name says the conversation is a public channel (`channel_*`): anything else is taken as private. */
+  private: boolean;
   /** For `channel_id_changed`: the id the conversation has now. */
   newChannelId: string | null;
 }
@@ -118,6 +120,7 @@ export function parseEvent(payload: unknown): ParsedEvent | null {
       teamId: text(payload.team_id),
       channelId: oldId,
       userId: null,
+      private: true,
       newChannelId: newId,
     };
   }
@@ -125,6 +128,7 @@ export function parseEvent(payload: unknown): ParsedEvent | null {
   if (accessReason !== undefined) {
     const channel = text(inner.channel);
     if (!channel) return null;
+    const name = String(inner.type);
     return {
       type: "access",
       reason: accessReason,
@@ -138,6 +142,7 @@ export function parseEvent(payload: unknown): ParsedEvent | null {
           : accessReason === "channel_left"
             ? (text(inner.actor_id) ?? text(inner.user))
             : null,
+      private: accessReason === "converted_to_private" || !name.startsWith("channel_"),
       newChannelId: null,
     };
   }

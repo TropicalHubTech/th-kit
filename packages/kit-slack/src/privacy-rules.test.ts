@@ -762,13 +762,13 @@ describe("the event of a person's own leaving names them", () => {
 });
 
 describe("a private conversation nobody is confirmed in is not named", () => {
-  test("a person who is not in it and listens to every private channel is told by connection only, never the conversation", async () => {
+  test("a person who is not in it and listens to every private channel is told nothing, and the conversation is not named", async () => {
     const undelivered: Undelivered[] = [];
     const world = await createTestWorld({
       listen: { onUndelivered: (item) => void undelivered.push(item) },
     });
     // Alice is in GPRIV1 and paused: Slack sends the event for her, and she hears nothing. Bob is not in it and listens to every
-    // private channel: nobody could tell him apart from somebody Slack could not answer for, so he is told, without the conversation.
+    // private channel: Slack said he is not in it, so nobody is told and nothing names the conversation.
     const alice = await world.connect({
       appId: "A1",
       userId: "UALICE",
@@ -776,7 +776,7 @@ describe("a private conversation nobody is confirmed in is not named", () => {
       hears: everything,
     });
     await world.slack.connections.pause(alice.id, "owner-alice");
-    const bob = await world.connect({
+    await world.connect({
       appId: "A1",
       userId: "UBOB",
       ownerId: "owner-bob",
@@ -784,16 +784,7 @@ describe("a private conversation nobody is confirmed in is not named", () => {
     });
     world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "ALICE-AND-CAROL-ONLY" });
     await world.settle();
-    expect(undelivered).toEqual([
-      {
-        appId: "A1",
-        teamId: "T1",
-        change: "created",
-        identity: null,
-        connections: [{ connectionId: bob.id, ownerId: "owner-bob" }],
-        reason: "membership_unverified",
-      },
-    ]);
+    expect(undelivered).toEqual([]);
     expect(JSON.stringify([undelivered, world.logs])).not.toContain("GPRIV1");
     expect(world.delivered).toHaveLength(0);
     await world.stop();

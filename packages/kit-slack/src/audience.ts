@@ -7,7 +7,7 @@
 // with the app-level token (it is what keeps a guest who is not in a public channel from receiving it).
 import type { Caller } from "./caller.ts";
 import { membersOf } from "./conversations.ts";
-import { isSlackError, type SlackErrorKind } from "./errors.ts";
+import { isSlackError } from "./errors.ts";
 import { directPeersAllow, listenRefusal } from "./listening.ts";
 import { isObject, type Transport } from "./transport.ts";
 import type { ConversationKind, SlackAppConfig, SlackConnection } from "./types.ts";
@@ -140,8 +140,10 @@ export function audienceOf(input: {
 /**
  * Everybody in a private channel, a direct message or a group direct message, read from Slack NOW, to the end, with the token of ONE
  * connected person. `hint` (a Slack user id) only says whom to ask first and is never believed: the list is judged by who it holds.
- * A person who cannot read it, or who is not in it, passes the question to the next; a list that is not whole, or a failure that is
- * not about the person (Slack down, a limit), is "not known" (null), and nobody is delivered on it.
+ * A person who cannot read it, or who is not in it, passes the question to the next. Three answers: the list; `[]` when EVERY person
+ * asked said they are not in it (Slack answered: nobody asked is confirmed in it); null when it is not known (a list that is not
+ * whole, a failure that is not about the person such as Slack down, a limit or a token that stopped working, or nobody to ask), and
+ * nobody is delivered on it.
  */
 export async function peopleIn(input: {
   callers: (connectionId: string) => Promise<Caller>;
@@ -154,22 +156,30 @@ export async function peopleIn(input: {
     ...candidates.filter((connection) => connection.slackUserId === hint),
     ...candidates.filter((connection) => connection.slackUserId !== hint),
   ];
+  let unanswered = ordered.length === 0;
   for (const candidate of ordered) {
     let people: string[] | null;
     try {
       people = await membersOf(await input.callers(candidate.id), input.channelId);
     } catch (error) {
-      if (isSlackError(error) && ASKER_REFUSED.has(error.kind)) continue;
-      return null;
+      // Not found or forbidden: the person is not in it. A token that does not work says nothing about it, and the next is asked.
+      // Anything else is not about the person.
+      if (isNotMember(error)) continue;
+      if (!isSlackError(error, "auth") && !isSlackError(error, "missing_scope")) return null;
+      unanswered = true;
+      continue;
     }
     if (people === null) return null;
     if (people.includes(candidate.slackUserId)) return people;
+    // Read by the person and not holding them: Slack contradicts itself, which is not an answer.
+    unanswered = true;
   }
-  return null;
+  return unanswered ? null : [];
 }
 
-/** Answers that are about the person asking, not about Slack: another person may be asked. */
-const ASKER_REFUSED = new Set<SlackErrorKind>(["not_found", "forbidden", "auth", "missing_scope"]);
+/** Slack answers a conversation the person is not in with not_found or forbidden: an answer, not a failure. */
+export const isNotMember = (error: unknown): boolean =>
+  isSlackError(error, "not_found") || isSlackError(error, "forbidden");
 
 export type Standing =
   | "in"
