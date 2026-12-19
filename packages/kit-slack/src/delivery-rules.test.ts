@@ -58,19 +58,23 @@ async function secondProcess(
   return { slack, listening, undelivered };
 }
 
+/** The clock of the journal the processes of a test share: the fake clock of the world, once there is one. */
+const clock = { now: (): number => Date.now() };
+
 async function sharedWorld(
   listen: Parameters<typeof createTestWorld>[0] extends infer O
     ? O extends { listen?: infer L }
       ? L
       : never
     : never,
-  journal: DeliveryJournal = createMemoryJournal(),
+  journal: DeliveryJournal = createMemoryJournal({ now: () => clock.now() }),
 ) {
   const store = createMemoryConnectionStore();
   const world = await createTestWorld({
     slackOptions: { store, journal },
     listen: { maintainEveryMs: 0, ...listen },
   });
+  clock.now = world.fake.now;
   await world.connect({ appId: "A1", userId: "UALICE", ownerId: "owner-alice", hears: everything });
   return { world, store, journal: journal as ReturnType<typeof createMemoryJournal> };
 }
@@ -165,9 +169,9 @@ describe("a journal that is slow or down holds nobody up", () => {
     const inner = createMemoryJournal();
     const journal: DeliveryJournal = {
       ...inner,
-      record: (entry) => {
+      record: (entry, leaseMs) => {
         calls += 1;
-        return hang ? new Promise<void>(() => undefined) : inner.record(entry);
+        return hang ? new Promise<void>(() => undefined) : inner.record(entry, leaseMs);
       },
     };
     const { world } = await sharedWorld(
@@ -233,9 +237,9 @@ describe("a journal that is slow or down holds nobody up", () => {
     const inner = createMemoryJournal();
     const journal: DeliveryJournal = {
       ...inner,
-      record: async (entry) => {
+      record: async (entry, leaseMs) => {
         if (broken) throw new Error("journal down");
-        return inner.record(entry);
+        return inner.record(entry, leaseMs);
       },
     };
     const { world } = await sharedWorld({}, journal);
@@ -306,10 +310,12 @@ describe("a handler that runs too long is not copied", () => {
     await world.stop();
   });
 
-  test("one that never stops is given up, keeps its place against the concurrency limit, and is reported", async () => {
+  test("one that never stops is given up, keeps its place against the concurrency limit, and what waits behind it is given back", async () => {
     const failed: string[] = [];
+    const told: Undelivered[] = [];
     let started = 0;
-    const { world } = await sharedWorld({
+    const { world, journal } = await sharedWorld({
+      onUndelivered: (item) => void told.push(item),
       handlerTimeoutMs: 20,
       handlerAbortGraceMs: 20,
       deliveryAttempts: 3,
@@ -324,17 +330,22 @@ describe("a handler that runs too long is not copied", () => {
     world.fake.say({ channel: "CGEN1", user: "UCAROL", text: "behind it" });
     await until(() => failed.length >= 1);
     await tick(80);
-    // Not started a second or third time, and the next message waits: the stuck one still holds the only place.
+    // Not started a second or third time: the stuck one still holds the only place.
     expect(started).toBe(1);
     expect(failed).toHaveLength(1);
-    // What waits behind it is given back to the journal on a stop.
-    expect((await world.listening.stop({ timeoutMs: 30 })).unfinished).toBeGreaterThanOrEqual(1);
+    // The next message cannot start behind it: after a deadline it goes back to the project, once, and leaves the journal.
+    await until(() => told.some((item) => item.reason === "handlers_stuck"));
+    await world.settle();
+    expect(told.filter((item) => item.reason === "handlers_stuck")).toHaveLength(1);
+    expect(started).toBe(1);
+    expect(journal.entries()).toEqual([]);
+    await world.stop();
   });
 });
 
 describe("an entry this process still handles is not reported as lost by this process", () => {
   test("its lease ended because renewing failed, and its own upkeep leaves it alone", async () => {
-    const inner = createMemoryJournal();
+    const inner = createMemoryJournal({ now: () => clock.now() });
     const journal: DeliveryJournal = {
       ...inner,
       renew: async () => {
@@ -620,20 +631,21 @@ describe("who is in a private conversation is read when the message is decided",
     }
     world.fake.leaveWithEvent("GPRIV1", "UP02");
     await world.settle();
-    await journal.record({
-      id: "gone-1",
-      appId: "A1",
-      teamId: "T1",
-      channelId: "GPRIV1",
-      ts: "1700000000.000100",
-      eventId: null,
-      change: "created",
-      kind: "private_channel",
-      connectionIds: ["A1:T1:UP02", "A1:T1:UP03"],
-      instance: "gone",
-      leaseUntil: 0,
-      recordedAt: 1,
-    });
+    await journal.record(
+      {
+        id: "gone-1",
+        appId: "A1",
+        teamId: "T1",
+        channelId: "GPRIV1",
+        ts: "1700000000.000100",
+        eventId: null,
+        change: "created",
+        kind: "private_channel",
+        connectionIds: ["A1:T1:UP02", "A1:T1:UP03"],
+        instance: "gone",
+      },
+      0,
+    );
     await world.slack.listener.maintain();
     expect(undelivered).toEqual([
       {

@@ -11,7 +11,7 @@ Slack for server code that listens and answers for people: one connection per pe
 - Never deliver a message without its audience. Unknown audience means nobody, and the log carries a fixed reason, never the text.
 - Match a connection by app, workspace and Slack user together, never by user id alone. Never remember who is in a private conversation, or the authorization list, between events: read it when the message is decided.
 - The owner's pause and listening bind every read, not only delivery; an empty secret is refused; two changes to one connection never undo each other (`ConnectionStore.put` is a compare-and-swap).
-- An envelope is acknowledged only after the `journal` holds its identity; whatever fails after that is reported by `onUndelivered`. The app acts only as people: there is no bot.
+- An envelope is acknowledged only after the `journal` holds its identity; whatever fails after that is reported by `onUndelivered`. A journal measures its leases by its own clock (`leaseMs`, never a time of the process). Reopening a socket waits longer each time until a connection stays up; one `onGap` per episode; `stop` cancels every wait. Handlers that never end are not stopped by the kit: what waits behind them returns as `handlers_stuck`. The app acts only as people: there is no bot.
 - Every read uses the asking person's own token. A session comes from `slack.session(connectionId, ownerId)`; a tool takes the connection from `context.principal`, never from model input.
 - `unknown_outcome` means a write may have happened: read (`findOwnMessage`) before sending again. Never retry it blindly.
 - A read that was cut says so (`complete: false`, `cuts`): do not treat it as the whole history.
@@ -65,7 +65,7 @@ The package ships its own skill in `skills/tropicalhub-kit-slack/SKILL.md`, plus
 - `function createDefaultSocket(url: string): SocketLike`: A WebSocket whose pings are visible, in Bun (the `ping` event) and in Node (the `undici:websocket:ping` diagnostics channel, which carries the socket it is about).
 - `function createMemoryConnectionStore(): ConnectionStore`
 - `function createMemoryDedupe(`: Remembers keys for a while, bounded: enough to absorb a repeat, not a store of record.
-- `function createMemoryJournal(): MemoryDeliveryJournal`: A journal in memory: it survives nothing, so it only makes the order right.
+- `function createMemoryJournal(options:`: A journal in memory: it survives nothing, so it only makes the order right.
 - `function createMemoryStateStore(): OAuthStateStore`
 - `function createSlack(options: SlackOptions): Slack`
 - `interface Cut`

@@ -1,10 +1,12 @@
 // Socket Mode for one app: the events come over a WebSocket Slack opens through `apps.connections.open`. An envelope is
 // acknowledged only after the project's side accepted it (it was written down), so what is not accepted comes again; a refresh
-// opens the new connection before the old one closes; a lost or silent connection comes back with backoff and jitter; stopping is
-// clean. The WebSocket, the clock, the randomness and the sleeping are injected.
+// opens the new connection before the old one closes; every reopening waits longer than the one before it (with jitter and a
+// ceiling) until a connection has stayed up for a while, so a server that closes or renews again and again is never hammered; one
+// gap is reported for a whole episode of reconnection; stopping cancels every wait. The WebSocket, the clock, the randomness and
+// the sleeping are injected.
 import { limiterKeyOf, resolveSecret } from "./credentials.ts";
 import { SlackError, isSlackError } from "./errors.ts";
-import { isObject, type Transport } from "./transport.ts";
+import { isObject, safeLog, type Transport } from "./transport.ts";
 import type { SlackAppConfig, SlackLogger } from "./types.ts";
 
 /** The part of a WebSocket the kit uses. The global `WebSocket` fits it, through `createDefaultSocket`. */
@@ -89,7 +91,8 @@ export interface SocketOptions {
   accept: (appId: string, payload: unknown) => Promise<boolean>;
   /**
    * The connection was down, or the kit refused envelopes: events may have been missed between these two moments (epoch ms). `from`
-   * is null when the last frame of the previous run is not known (its record could not be read).
+   * is null when the last frame of the previous run is not known (its record could not be read). One call for a whole episode of
+   * reconnection, made once a connection has stayed up for `stableAfterMs`; `to` is when that episode last came back.
    */
   onGap?: (gap: { appId: string; from: number | null; to: number }) => void;
   /** The app can no longer connect (Socket Mode turned off, the app token refused). Nothing is retried. */
@@ -107,7 +110,7 @@ export interface SocketOptions {
   maxBackoffMs?: number;
   /** Time to wait for `hello` after the socket opens. Default 10000. */
   helloTimeoutMs?: number;
-  /** A connection that lived this long counts as stable and resets the backoff. Default 10000. */
+  /** A connection that lived this long counts as stable: it ends the episode (and its gap is reported) and resets the backoff. Default 10000. */
   stableAfterMs?: number;
   /** A watched connection with no frame and no ping for this long is dead (the official SDK waits 30000 for a server ping). */
   silenceTimeoutMs?: number;
@@ -163,15 +166,22 @@ export function createSocketRunner(options: SocketOptions): SocketRunner {
   const silenceTimeoutMs = options.silenceTimeoutMs ?? 30_000;
   const watchdogIntervalMs = options.watchdogIntervalMs ?? 5_000;
   const frameReportMs = options.frameReportMs ?? 30_000;
+  const sink = safeLog(options.log);
   const log = (entry: Record<string, string | number | boolean | null>) =>
-    options.log?.({ appId: app.appId, ...entry });
+    sink?.({ appId: app.appId, ...entry });
 
+  /** One start of the runner: every wait and every loop of it ends with its signal, so a start after a stop never meets an old loop. */
+  let run = new AbortController();
+  run.abort();
   let state: SocketState = "stopped";
-  let stopping = false;
   let lastProblem: string | null = null;
-  let failures = 0;
+  /** Reopenings since a connection last stayed up for `stableAfterMs`: the first costs no wait, every one after it a longer one. */
+  let attempts = 0;
+  /** Where the hole of the episode begins, and when the episode last came back (null while it is down). */
   let downSince: number | null = null;
-  let reconnecting = false;
+  let episodeTo: number | null = null;
+  /** The `from` of the gap of the episode, as the first connection of it decided; `undefined`: no gap. */
+  let episodeFrom: number | null | undefined;
   const startUnknown = options.lastFrameKnown === false;
   let everReady = false;
   let lastFrameAt: number | null = options.lastFrameAt ?? null;
@@ -192,7 +202,29 @@ export function createSocketRunner(options: SocketOptions): SocketRunner {
   /** Sockets that are opening: counted against the limit, and closed by `stop`. */
   const opening = new Set<SocketLike>();
 
-  const wait = (ms: number): Promise<void> => transport.sleep(ms);
+  /** The wait before the next opening: none for the first after a stable connection, then growing, with jitter and a ceiling. */
+  async function pause(signal: AbortSignal, retryAfterMs = 0) {
+    const step = attempts++;
+    const ceiling = Math.min(max, base * 2 ** Math.min(step - 1, 16));
+    const delay = step === 0 ? 0 : Math.floor(ceiling / 2 + random() * (ceiling / 2));
+    if (Math.max(delay, retryAfterMs) > 0)
+      await transport.sleep(Math.max(delay, retryAfterMs), signal);
+  }
+
+  /** A connection that has stayed up long enough ends the episode: one gap for all of it, and the next reopening is not made to wait. */
+  function checkStable() {
+    const at = transport.now();
+    for (const connection of live)
+      if (connection.ready && at - connection.openedAt >= stableAfterMs) {
+        attempts = 0;
+        if (episodeTo !== null && episodeFrom !== undefined)
+          options.onGap?.({ appId: app.appId, from: episodeFrom, to: episodeTo });
+        downSince = null;
+        episodeTo = null;
+        episodeFrom = undefined;
+        return;
+      }
+  }
 
   function problem(code: string) {
     lastProblem = code;
@@ -204,7 +236,7 @@ export function createSocketRunner(options: SocketOptions): SocketRunner {
     connection.lastFrameAt = at;
     lastFrameAt = at;
     // While envelopes are being refused the time is not written: after a crash the gap must begin before the refusals.
-    if (overloadSince === null && at - lastReportedAt >= frameReportMs) {
+    if (overloadSince === null && downSince === null && at - lastReportedAt >= frameReportMs) {
       lastReportedAt = at;
       options.onFrame?.(at);
     }
@@ -227,11 +259,11 @@ export function createSocketRunner(options: SocketOptions): SocketRunner {
   }
 
   /** Opens one connection and resolves when it said `hello`. Throws a SlackError when it cannot. */
-  function open(): Promise<Live> {
-    return serially(openNow);
+  function open(signal: AbortSignal): Promise<Live> {
+    return serially(() => openNow(signal));
   }
 
-  async function openNow(): Promise<Live> {
+  async function openNow(signal: AbortSignal): Promise<Live> {
     // The limit is checked and taken in one step, before anything is awaited: two openings never both pass it.
     if (live.size + opening.size >= CONNECTIONS_MAX)
       throw new SlackError({
@@ -249,6 +281,7 @@ export function createSocketRunner(options: SocketOptions): SocketRunner {
         method: "apps.connections.open",
         token,
         access: "read",
+        signal,
         limiterKey: limiterKeyOf(app, "apps.connections.open"),
       });
       const url = typeof body.url === "string" ? body.url : "";
@@ -258,7 +291,7 @@ export function createSocketRunner(options: SocketOptions): SocketRunner {
           operation: "apps.connections.open",
           hint: "Slack returned no WebSocket URL.",
         });
-      if (stopping) throw stoppedError();
+      if (signal.aborted) throw stoppedError();
       socket = create(url);
       const created = socket;
       opening.delete(reserved);
@@ -276,6 +309,7 @@ export function createSocketRunner(options: SocketOptions): SocketRunner {
           if (settled) return;
           settled = true;
           clearTimeout(timer);
+          signal.removeEventListener("abort", onStop);
           if (error) {
             closeQuietly(created);
             reject(error);
@@ -292,6 +326,8 @@ export function createSocketRunner(options: SocketOptions): SocketRunner {
             ),
           helloTimeoutMs,
         );
+        const onStop = () => settle(stoppedError());
+        signal.addEventListener("abort", onStop, { once: true });
         created.addEventListener("message", (event) => {
           let message: unknown;
           try {
@@ -332,7 +368,7 @@ export function createSocketRunner(options: SocketOptions): SocketRunner {
         });
       });
       // A stop that came while the socket was opening owns it: it is closed here, never left open behind the stop.
-      if (stopping) {
+      if (signal.aborted) {
         closeQuietly(created);
         throw stoppedError();
       }
@@ -386,7 +422,7 @@ export function createSocketRunner(options: SocketOptions): SocketRunner {
       if (reason === "link_disabled") {
         fatal("link_disabled");
       } else if (reason === "warning" || reason === "refresh_requested") {
-        // The new connection first, the old one after.
+        // The new connection first, the old one after: a renewal asked again and again waits longer each time.
         log({ event: "refresh", reason });
         void replace(connection);
       } else {
@@ -399,7 +435,7 @@ export function createSocketRunner(options: SocketOptions): SocketRunner {
 
   function fatal(reason: string) {
     state = "fatal";
-    stopping = true;
+    run.abort();
     problem(reason);
     for (const connection of Array.from(live)) closeQuietly(connection.socket);
     for (const socket of Array.from(opening)) closeQuietly(socket);
@@ -409,10 +445,16 @@ export function createSocketRunner(options: SocketOptions): SocketRunner {
   }
 
   async function replace(old: Live) {
-    if (stopping) return;
+    const { signal } = run;
+    if (signal.aborted) return;
+    checkStable();
+    await pause(signal);
+    // The old one may have gone while this waited: the reconnection is then the one that opens.
+    if (signal.aborted || !live.has(old)) return;
     try {
-      await open();
+      await open(signal);
     } catch (error) {
+      if (signal.aborted) return;
       old.retiring = false; // the old one stays, and a later refresh asks again
       problem(isSlackError(error) ? (error.code ?? error.kind) : "open_failed");
       return;
@@ -423,58 +465,64 @@ export function createSocketRunner(options: SocketOptions): SocketRunner {
 
   function closed(connection: Live) {
     // A close that arrives late (a runtime that waits for the handshake before it closes) for a socket nobody holds any more is nothing.
-    if (!live.delete(connection)) return;
-    if (stopping || live.size > 0) return;
-    if (connection.ready && transport.now() - connection.openedAt >= stableAfterMs) failures = 0;
+    if (!live.has(connection)) return;
+    checkStable();
+    live.delete(connection);
+    if (run.signal.aborted || live.size > 0) return;
     // The hole begins at the last frame that came, not at the moment the close was noticed.
     downSince ??= connection.lastFrameAt;
+    if (connection.ready && episodeFrom === undefined) episodeFrom = connection.lastFrameAt;
     void reconnect();
   }
 
+  function becomeReady() {
+    state = "ready";
+    if (episodeTo === null && episodeFrom === undefined)
+      episodeFrom =
+        !everReady && startUnknown
+          ? null
+          : downSince !== null && (everReady || options.lastFrameAt != null)
+            ? downSince
+            : undefined;
+    episodeTo = transport.now();
+    everReady = true;
+    log({ event: "socket_ready", connections: live.size });
+    firstAttemptDone?.();
+    checkStable();
+  }
+
   async function reconnect() {
-    if (reconnecting || stopping) return;
-    reconnecting = true;
+    const { signal } = run;
+    if (signal.aborted) return;
     state = "reconnecting";
-    try {
-      while (!stopping && live.size === 0) {
-        try {
-          // Somebody else's opening (a refresh) may have given the app its connection while this one waited its turn.
-          await serially(async () => (live.size === 0 ? openNow() : undefined));
-          if (live.size === 0) continue;
-          state = "ready";
-          const from = downSince;
-          downSince = null;
-          if (!everReady && startUnknown)
-            options.onGap?.({ appId: app.appId, from: null, to: transport.now() });
-          else if (from !== null && (everReady || options.lastFrameAt != null))
-            options.onGap?.({ appId: app.appId, from, to: transport.now() });
-          everReady = true;
-          log({ event: "socket_ready", connections: live.size });
-          firstAttemptDone?.();
+    let retryAfterMs = 0;
+    while (!signal.aborted) {
+      await pause(signal, retryAfterMs);
+      retryAfterMs = 0;
+      try {
+        // Somebody else's opening (a refresh) may have given the app its connection while this one waited its turn.
+        await serially(async () => (live.size === 0 ? openNow(signal) : undefined));
+        if (live.size === 0) continue;
+        becomeReady();
+        return;
+      } catch (error) {
+        if (signal.aborted) return;
+        const code = isSlackError(error) ? (error.code ?? error.kind) : "open_failed";
+        problem(code);
+        firstAttemptDone?.();
+        if (isSlackError(error) && error.code && FATAL_CODES.has(error.code)) {
+          fatal(error.code);
           return;
-        } catch (error) {
-          if (stopping) return;
-          failures += 1;
-          const code = isSlackError(error) ? (error.code ?? error.kind) : "open_failed";
-          problem(code);
-          firstAttemptDone?.();
-          if (isSlackError(error) && error.code && FATAL_CODES.has(error.code)) {
-            fatal(error.code);
-            return;
-          }
-          const retryAfter = isSlackError(error) && error.retryAfterMs ? error.retryAfterMs : 0;
-          const ceiling = Math.min(max, base * 2 ** Math.min(failures, 16));
-          await wait(Math.max(retryAfter, Math.floor(random() * ceiling)));
         }
+        retryAfterMs = isSlackError(error) && error.retryAfterMs ? error.retryAfterMs : 0;
       }
-    } finally {
-      reconnecting = false;
     }
   }
 
   function startWatchdog() {
     if (watchdog !== null) return;
     watchdog = setInterval(() => {
+      checkStable();
       const at = transport.now();
       for (const connection of Array.from(live)) {
         // Only a socket that reports pings can be judged by silence: an idle but healthy one is pinged by Slack.
@@ -498,10 +546,12 @@ export function createSocketRunner(options: SocketOptions): SocketRunner {
   return {
     async start() {
       if (state !== "stopped" && state !== "fatal") return;
-      stopping = false;
+      run = new AbortController();
       state = "connecting";
+      attempts = 0;
       downSince = options.lastFrameAt ?? transport.now();
-      reconnecting = false;
+      episodeTo = null;
+      episodeFrom = undefined;
       startWatchdog();
       // The first attempt is waited for; a network that is down at boot keeps being retried in the background, and `stop` works.
       const first = new Promise<void>((resolve) => (firstAttemptDone = resolve));
@@ -509,14 +559,16 @@ export function createSocketRunner(options: SocketOptions): SocketRunner {
       await first;
     },
     async stop() {
-      stopping = true;
+      run.abort();
       stopWatchdog();
       for (const connection of Array.from(live)) closeQuietly(connection.socket);
       for (const socket of Array.from(opening)) closeQuietly(socket);
       live.clear();
       state = "stopped";
       endOverload();
-      if (lastFrameAt !== null) options.onFrame?.(lastFrameAt);
+      // While an episode is open the frames of its connections were not written: what is written is where its hole begins.
+      const written = downSince ?? lastFrameAt;
+      if (written !== null) options.onFrame?.(written);
     },
     status: () => ({
       state,

@@ -223,7 +223,12 @@ export const budgets: Budget[] = [
     // told by connection, a claimed entry keeps its lease while it is reported, and a retry that cannot read the audience fails loudly.
     // 26_700 after the fourth review (lowered): who is in a private conversation is read from Slack at the decision, by one rule shared
     // by delivery, notices, the recheck and the reads, so the memory of membership, its option and the per-person reads are gone.
-    maxGzipBytes: 26_700,
+    // 27_400 after the fifth review (+610 B over 26_700): every reopening of a socket waits longer than the one before and one gap covers
+    // an episode, a stop cancels every wait, the stop and the upkeep work a few entries at a time and always give the journal back, a
+    // logger that fails changes nothing, handlers that never end give back what waits behind them, the journal keeps the lease on its own
+    // clock, and the loser of a token refresh waits for the winner. The mechanisms they replace (the flags of the loops, the unbounded
+    // callback timer, the fixed pause) are gone.
+    maxGzipBytes: 27_400,
     external: ["@tropicalhub/kit-tools"],
   },
   {

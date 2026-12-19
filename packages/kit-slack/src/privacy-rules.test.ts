@@ -653,14 +653,17 @@ describe("a scope the person did not grant is not heard", () => {
 describe("a pause is never undone by a failure", () => {
   test("a refresh that fails while the owner pauses leaves the connection paused", async () => {
     let pauseNow: (() => Promise<unknown>) | null = null;
-    const { world } = await watched({ rotation: true }, async (url, answer) => {
-      if (url.includes("oauth.v2.access") && pauseNow) {
-        const run = pauseNow;
-        pauseNow = null;
-        await run();
-      }
-      return answer;
-    });
+    const { world } = await watched(
+      { rotation: true, slackOptions: { refreshWaitMs: 0 } },
+      async (url, answer) => {
+        if (url.includes("oauth.v2.access") && pauseNow) {
+          const run = pauseNow;
+          pauseNow = null;
+          await run();
+        }
+        return answer;
+      },
+    );
     const alice = await world.connect({ appId: "A1", userId: "UALICE", ownerId: "owner-alice" });
     const session = await world.slack.session(alice.id, "owner-alice");
     world.fake.failNext({ method: "oauth.v2.access", error: "invalid_refresh_token" });

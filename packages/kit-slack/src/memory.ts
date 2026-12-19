@@ -79,9 +79,14 @@ export interface MemoryDeliveryJournal extends DeliveryJournal {
   entries(): DeliveryJournalEntry[];
 }
 
-/** A journal in memory: it survives nothing, so it only makes the order right. Production needs one on a database. */
-export function createMemoryJournal(): MemoryDeliveryJournal {
+/**
+ * A journal in memory: it survives nothing, so it only makes the order right. Production needs one on a database. It is one clock
+ * for every process that shares it (`now` may be injected).
+ */
+export function createMemoryJournal(options: { now?: () => number } = {}): MemoryDeliveryJournal {
+  const now = options.now ?? Date.now;
   const entries = new Map<string, DeliveryJournalEntry>();
+  const leases = new Map<string, number>();
   const frames = new Map<string, number>();
   const copy = (entry: DeliveryJournalEntry): DeliveryJournalEntry => ({
     ...entry,
@@ -89,31 +94,32 @@ export function createMemoryJournal(): MemoryDeliveryJournal {
   });
   return {
     entries: () => [...entries.values()].map(copy),
-    async record(entry) {
+    async record(entry, leaseMs) {
       entries.set(entry.id, copy(entry));
+      leases.set(entry.id, now() + leaseMs);
     },
     async settle(id) {
       entries.delete(id);
+      leases.delete(id);
     },
-    async renew(instance, ids, leaseUntil) {
-      for (const id of ids) {
-        const entry = entries.get(id);
-        if (entry && entry.instance === instance) entry.leaseUntil = leaseUntil;
-      }
+    async renew(instance, ids, leaseMs) {
+      for (const id of ids)
+        if (entries.get(id)?.instance === instance) leases.set(id, now() + leaseMs);
     },
-    async claimExpired(instance, now, leaseUntil, limit) {
+    async claimExpired(instance, leaseMs, limit) {
       const taken: DeliveryJournalEntry[] = [];
       for (const entry of entries.values()) {
         if (taken.length >= limit) break;
-        if (entry.leaseUntil > now) continue;
+        if ((leases.get(entry.id) ?? 0) > now()) continue;
         entry.instance = instance;
-        entry.leaseUntil = leaseUntil;
+        leases.set(entry.id, now() + leaseMs);
         taken.push(copy(entry));
       }
       return taken;
     },
     async release(instance) {
-      for (const entry of entries.values()) if (entry.instance === instance) entry.leaseUntil = 0;
+      for (const entry of entries.values())
+        if (entry.instance === instance) leases.set(entry.id, 0);
     },
     async lastFrame(appId) {
       return frames.get(appId) ?? null;

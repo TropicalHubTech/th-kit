@@ -24,6 +24,7 @@ import { readAround, readThread, resolveMessageText, type ContextResult } from "
 import { createMemoryJournal } from "./memory.ts";
 import {
   createListener,
+  within,
   type DedupeStore,
   type Listener,
   type ListenerOptions,
@@ -52,7 +53,7 @@ import {
 } from "./signature.ts";
 import type { Mrkdwn } from "./text.ts";
 import type { ResolvedText } from "./text.ts";
-import { createTransport, type TransportOptions } from "./transport.ts";
+import { createTransport, safeLog, type TransportOptions } from "./transport.ts";
 import type {
   ConnectionStore,
   DeliveryJournal,
@@ -74,6 +75,8 @@ export interface SlackOptions extends TransportOptions {
   log?: SlackLogger;
   /** Hosts a file download or upload address may point to (default: Slack's own). */
   fileHosts?: readonly string[];
+  /** How long a process whose token refresh was refused waits, in real time, for the tokens another process stored. Default 5000. */
+  refreshWaitMs?: number;
   /**
    * The project's note of what was acknowledged and not yet delivered. The default lives in memory and survives nothing: with it,
    * a crash after the acknowledgement loses the message without a trace. Production gives one on its database.
@@ -284,16 +287,23 @@ export function createSlack(options: SlackOptions): Slack {
     apps.set(app.appId, app);
   }
   const { store, states } = options;
-  const journal = options.journal ?? createMemoryJournal();
+  const journal = options.journal ?? createMemoryJournal(options.now ? { now: options.now } : {});
   const transport = createTransport(options);
-  const credentials = createCredentialManager({ store, apps, transport });
-  const callers = createCallers({ store, apps, transport, credentials, log: options.log });
+  // Whatever the project's logger does, it never reaches delivery, the journal, the acknowledgement or a reconnection.
+  const log = safeLog(options.log);
+  const credentials = createCredentialManager({
+    store,
+    apps,
+    transport,
+    ...(options.refreshWaitMs !== undefined ? { winnerWaitMs: options.refreshWaitMs } : {}),
+  });
+  const callers = createCallers({ store, apps, transport, credentials, log });
   const oauth = createOAuth({
     apps,
     store,
     states,
     transport,
-    ...(options.log ? { log: options.log } : {}),
+    ...(log ? { log } : {}),
   });
   const hostOptions = (extra: { maxBytes?: number } = {}) => ({
     ...(extra.maxBytes !== undefined ? { maxBytes: extra.maxBytes } : {}),
@@ -524,7 +534,7 @@ export function createSlack(options: SlackOptions): Slack {
       ...(listen.maintainEveryMs !== undefined ? { maintainEveryMs: listen.maintainEveryMs } : {}),
       ...(listen.concurrency !== undefined ? { concurrency: listen.concurrency } : {}),
       ...(listen.queueMax !== undefined ? { queueMax: listen.queueMax } : {}),
-      ...(options.log ? { log: options.log } : {}),
+      ...(log ? { log } : {}),
     });
 
   // The HTTP receiver shares one listener whose handler is set by `listen`. Before it there is nothing to deliver to: nothing
@@ -547,31 +557,29 @@ export function createSlack(options: SlackOptions): Slack {
     async listen(listenOptions) {
       const shared = listener(listenOptions);
       http = shared;
-      // What a process that is gone left in the journal is taken over now and then, from the start on.
-      await shared.start();
+      // What a process that is gone left in the journal is taken over from the start on, in the background: the sockets do not wait for it.
+      void shared.start().catch(() => undefined);
       const runners = new Map<string, ReturnType<typeof createSocketRunner>>();
       // A callback of the project is awaited with a deadline and its failure never reaches the process.
       const callProject = (name: string, call: () => void | Promise<void> | undefined) => {
-        void Promise.race([
-          Promise.resolve().then(call),
-          new Promise<void>((_, reject) =>
-            setTimeout(
-              () => reject(new Error(`${name}_timeout`)),
-              listenOptions.callbackTimeoutMs ?? 10_000,
-            ),
-          ),
-        ]).catch(() => options.log?.({ event: "callback_failed", name }));
+        void within(call, listenOptions.callbackTimeoutMs ?? 10_000, name).catch(() =>
+          log?.({ event: "callback_failed", name }),
+        );
       };
       if (listenOptions.socket !== false) {
         for (const app of apps.values()) {
           let lastFrameAt: number | null = null;
           let lastFrameKnown = true;
           try {
-            lastFrameAt = await journal.lastFrame(app.appId);
+            lastFrameAt = await within(
+              () => journal.lastFrame(app.appId),
+              listenOptions.journalTimeoutMs ?? 5_000,
+              "journal_last_frame",
+            );
           } catch {
             // Without the record there is no telling since when events were missed: the gap is reported with no start.
             lastFrameKnown = false;
-            options.log?.({ event: "journal_last_frame_failed", appId: app.appId });
+            log?.({ event: "journal_last_frame_failed", appId: app.appId });
           }
           runners.set(
             app.appId,
@@ -585,14 +593,14 @@ export function createSlack(options: SlackOptions): Slack {
                 void Promise.resolve()
                   .then(() => journal.saveLastFrame(app.appId, at))
                   .catch(() => {
-                    options.log?.({ event: "journal_last_frame_failed", appId: app.appId });
+                    log?.({ event: "journal_last_frame_failed", appId: app.appId });
                   }),
               ...(listenOptions.onGap
                 ? { onGap: (gap) => callProject("onGap", () => listenOptions.onGap?.(gap)) }
                 : {}),
               onFatal: (reason) =>
                 callProject("onFatal", () => listenOptions.onFatal?.(app.appId, reason)),
-              ...(options.log ? { log: options.log } : {}),
+              ...(log ? { log } : {}),
               ...(listenOptions.createSocket ? { createSocket: listenOptions.createSocket } : {}),
               ...(listenOptions.random ? { random: listenOptions.random } : {}),
               ...(listenOptions.silenceTimeoutMs !== undefined

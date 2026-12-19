@@ -204,9 +204,9 @@ describe("a store or a callback that hangs or throws at once freezes nothing", (
     const renews: number[] = [];
     const journal: DeliveryJournal = {
       ...inner,
-      renew: async (instance, ids, until) => {
+      renew: async (instance, ids, leaseMs) => {
         renews.push(Date.now());
-        return inner.renew(instance, ids, until);
+        return inner.renew(instance, ids, leaseMs);
       },
     };
     const { world } = await aliceWorld({
@@ -223,20 +223,21 @@ describe("a store or a callback that hangs or throws at once freezes nothing", (
     world.fake.say({ channel: "CGEN1", user: "UCAROL", text: "stays in hand" });
     await tick(30);
     // Something an earlier process left, which makes the upkeep spend half a second telling the project.
-    await journal.record({
-      id: "left",
-      appId: "A1",
-      teamId: "T1",
-      channelId: "CGEN1",
-      ts: "1700000000.000100",
-      eventId: null,
-      change: "created",
-      kind: "public_channel",
-      connectionIds: ["A1:T1:UALICE"],
-      instance: "gone",
-      leaseUntil: 0,
-      recordedAt: 1,
-    });
+    await journal.record(
+      {
+        id: "left",
+        appId: "A1",
+        teamId: "T1",
+        channelId: "CGEN1",
+        ts: "1700000000.000100",
+        eventId: null,
+        change: "created",
+        kind: "public_channel",
+        connectionIds: ["A1:T1:UALICE"],
+        instance: "gone",
+      },
+      0,
+    );
     renews.length = 0;
     await tick(700);
     const gaps = renews.slice(1).map((at, index) => at - (renews[index] ?? at));
@@ -286,20 +287,21 @@ describe("a notice reaches only who still listens", () => {
       hears: everything,
     });
     const left = (id: string, channelId: string) =>
-      journal.record({
-        id,
-        appId: "A1",
-        teamId: "T1",
-        channelId,
-        ts: "1700000000.000100",
-        eventId: null,
-        change: "created",
-        kind: channelId.startsWith("G") ? "private_channel" : "public_channel",
-        connectionIds: [alice.id, bob.id],
-        instance: "gone",
-        leaseUntil: 0,
-        recordedAt: 1,
-      });
+      journal.record(
+        {
+          id,
+          appId: "A1",
+          teamId: "T1",
+          channelId,
+          ts: "1700000000.000100",
+          eventId: null,
+          change: "created",
+          kind: channelId.startsWith("G") ? "private_channel" : "public_channel",
+          connectionIds: [alice.id, bob.id],
+          instance: "gone",
+        },
+        0,
+      );
     await world.slack.connections.pause(alice.id, "owner-alice");
     await world.slack.connections.setListening(bob.id, "owner-bob", {
       kinds: ["public_channel", "private_channel"],
@@ -472,6 +474,8 @@ describe("the upkeep and the callbacks answer within a deadline", () => {
       slackOptions: { journal },
       listen: { journalTimeoutMs: 40 },
     });
+    // The recovery of the start runs in the background and gives up at its deadline: let it end.
+    await tick(100);
     claims = 0;
     const both = await Promise.all([
       world.slack.listener.maintain(),
@@ -508,8 +512,9 @@ describe("the upkeep and the callbacks answer within a deadline", () => {
 
   test("a notice the project could not take keeps what was left by a process that is gone", async () => {
     let taking = false;
+    let now = Date.now;
     const received: Undelivered[] = [];
-    const journal = createMemoryJournal();
+    const journal = createMemoryJournal({ now: () => now() });
     const { world, alice } = await aliceWorld({
       slackOptions: { journal },
       listen: {
@@ -519,20 +524,22 @@ describe("the upkeep and the callbacks answer within a deadline", () => {
         },
       },
     });
-    await journal.record({
-      id: "left",
-      appId: "A1",
-      teamId: "T1",
-      channelId: "CGEN1",
-      ts: "1700000000.000100",
-      eventId: null,
-      change: "deleted",
-      kind: "public_channel",
-      connectionIds: [alice.id],
-      instance: "gone",
-      leaseUntil: 0,
-      recordedAt: 1,
-    });
+    now = world.fake.now;
+    await journal.record(
+      {
+        id: "left",
+        appId: "A1",
+        teamId: "T1",
+        channelId: "CGEN1",
+        ts: "1700000000.000100",
+        eventId: null,
+        change: "deleted",
+        kind: "public_channel",
+        connectionIds: [alice.id],
+        instance: "gone",
+      },
+      0,
+    );
     expect(await world.slack.listener.maintain()).toEqual({ recovered: 0 });
     expect(journal.entries()).toHaveLength(1);
     taking = true;
@@ -548,9 +555,9 @@ describe("the upkeep and the callbacks answer within a deadline", () => {
     const settled: string[] = [];
     const journal: DeliveryJournal = {
       ...inner,
-      record: async (entry) => {
+      record: async (entry, leaseMs) => {
         await tick(80);
-        return inner.record(entry);
+        return inner.record(entry, leaseMs);
       },
       settle: async (id) => {
         settled.push(id);
@@ -673,8 +680,6 @@ const leftEntry = (over: Partial<DeliveryJournalEntry>): DeliveryJournalEntry =>
   kind: "im",
   connectionIds: [],
   instance: "gone",
-  leaseUntil: 0,
-  recordedAt: 0,
   ...over,
 });
 
@@ -776,7 +781,7 @@ describe("what the project hears is never more than who listens, and never less"
       directPeers: ["UBOB"],
     });
     // The DM of Alice with Carol: she only hears DMs with Bob.
-    await journal.record(leftEntry({ id: "g|1", connectionIds: [alice.id] }));
+    await journal.record(leftEntry({ id: "g|1", connectionIds: [alice.id] }), 0);
     await world.slack.listener.maintain();
     expect(undelivered).toEqual([]);
     await world.stop();
@@ -807,7 +812,7 @@ describe("what the project hears is never more than who listens, and never less"
       ["g|1", "CGEN9", "public_channel"],
       ["g|2", "GPRIV9", "private_channel"],
     ] as const) {
-      await journal.record(leftEntry({ id, channelId, kind, connectionIds: [alice.id] }));
+      await journal.record(leftEntry({ id, channelId, kind, connectionIds: [alice.id] }), 0);
     }
     await world.slack.listener.maintain();
     expect(undelivered).toEqual([]);
@@ -824,6 +829,7 @@ describe("what the project hears is never more than who listens, and never less"
     await world.slack.connections.setListening(alice.id, "owner-alice", { kinds: ["im"] });
     await journal.record(
       leftEntry({ id: "g|1", channelId: "GPRIV1", kind: null, connectionIds: [alice.id] }),
+      0,
     );
     await world.slack.listener.maintain();
     // Nobody can be placed in a conversation of no known kind: she is told by connection only, never with the conversation.
@@ -853,6 +859,7 @@ describe("what the project hears is never more than who listens, and never less"
     world.fake.failNext({ method: "conversations.members", status: 500, times: 3 });
     await journal.record(
       leftEntry({ id: "g|1", channelId: "MPAC1", kind: "mpim", connectionIds: [alice.id] }),
+      0,
     );
     await world.slack.listener.maintain();
     expect(undelivered).toMatchObject([{ identity: null, connectionIds: [alice.id] }]);
@@ -864,9 +871,9 @@ describe("what the project hears is never more than who listens, and never less"
     const renewed: string[][] = [];
     const journal: DeliveryJournal = {
       ...inner,
-      renew: async (instance, ids, until) => {
+      renew: async (instance, ids, leaseMs) => {
         renewed.push([...ids]);
-        return inner.renew(instance, ids, until);
+        return inner.renew(instance, ids, leaseMs);
       },
     };
     const { world, alice } = await aliceWorld({
@@ -880,6 +887,7 @@ describe("what the project hears is never more than who listens, and never less"
         kind: "public_channel",
         connectionIds: [alice.id],
       }),
+      0,
     );
     renewed.length = 0;
     await until(() => renewed.filter((ids) => ids.includes("left|1")).length >= 3);
@@ -1052,6 +1060,7 @@ describe("somebody who could not be asked is told, once, and only while they lis
           kind: "public_channel",
           connectionIds: [alice.id],
         }),
+        0,
       );
     const clockTimer = setInterval(() => (clock.at += 10), 10);
     const firstUpkeep = world.slack.listener.maintain();

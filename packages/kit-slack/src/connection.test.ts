@@ -228,7 +228,7 @@ describe("rotating tokens", () => {
   });
 
   test("a refresh Slack refuses makes the connection need the person again", async () => {
-    const world = await createTestWorld({ rotation: true });
+    const world = await createTestWorld({ rotation: true, slackOptions: { refreshWaitMs: 0 } });
     const alice = await world.connect({ appId: "A1", userId: "UALICE", ownerId: "owner-alice" });
     const session = await world.slack.session(alice.id, "owner-alice");
     world.fake.failNext({ method: "oauth.v2.access", error: "invalid_refresh_token" });

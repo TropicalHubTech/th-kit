@@ -40,9 +40,9 @@ describe("what was acknowledged is not lost in silence", () => {
     const inner = createMemoryJournal();
     const journal: DeliveryJournal = {
       ...inner,
-      record: async (entry) => {
+      record: async (entry, leaseMs) => {
         if (broken) throw new Error("journal down");
-        return inner.record(entry);
+        return inner.record(entry, leaseMs);
       },
     };
     const { world } = await aliceWorld({ slackOptions: { journal } });
@@ -122,20 +122,21 @@ describe("what was acknowledged is not lost in silence", () => {
       slackOptions: { journal },
       listen: { onUndelivered: (item) => void undelivered.push(item), maintainEveryMs: 0 },
     });
-    await journal.record({
-      id: "left-over",
-      appId: "A1",
-      teamId: "T1",
-      channelId: "CGEN1",
-      ts: "1700000000.000100",
-      eventId: "Ev1",
-      change: "edited",
-      kind: "public_channel",
-      connectionIds: ["A1:T1:UALICE", "A1:T1:UGONE"],
-      instance: "a-process-that-died",
-      leaseUntil: 1,
-      recordedAt: 1,
-    });
+    await journal.record(
+      {
+        id: "left-over",
+        appId: "A1",
+        teamId: "T1",
+        channelId: "CGEN1",
+        ts: "1700000000.000100",
+        eventId: "Ev1",
+        change: "edited",
+        kind: "public_channel",
+        connectionIds: ["A1:T1:UALICE", "A1:T1:UGONE"],
+        instance: "a-process-that-died",
+      },
+      0,
+    );
     expect(await world.slack.listener.maintain()).toEqual({ recovered: 1 });
     expect(undelivered).toEqual([
       {
@@ -171,7 +172,8 @@ describe("what was acknowledged is not lost in silence", () => {
     const left = journal.entries();
     expect(left.length).toBeGreaterThanOrEqual(2);
     // Given back: any live process may take them over at once.
-    expect(left.every((entry) => entry.leaseUntil === 0)).toBe(true);
+    const taken = await journal.claimExpired("another", 30_000, 100);
+    expect(taken.map((entry) => entry.id).sort()).toEqual(left.map((entry) => entry.id).sort());
     release();
   });
 
@@ -247,6 +249,7 @@ function runnerRig(extra: Record<string, unknown> = {}) {
         app,
         transport,
         random: () => 0,
+        stableAfterMs: 0,
         createSocket: (url: string) => fake.createSocket(url),
         accept: async () => true,
         onGap: (gap: { appId: string; from: number; to: number }) => void gaps.push(gap),

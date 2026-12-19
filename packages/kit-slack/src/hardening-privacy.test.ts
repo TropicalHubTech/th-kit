@@ -607,9 +607,9 @@ describe("what the review of the hardening found", () => {
     const recorded: string[] = [];
     const journal: DeliveryJournal = {
       ...inner,
-      record: async (entry) => {
+      record: async (entry, leaseMs) => {
         recorded.push(entry.channelId);
-        return inner.record(entry);
+        return inner.record(entry, leaseMs);
       },
     };
     const { world, alice } = await aliceWorld({ slackOptions: { journal } });

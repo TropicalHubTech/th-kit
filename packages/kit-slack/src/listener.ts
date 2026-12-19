@@ -92,9 +92,10 @@ export type ConnectionLostReason = "tokens_revoked" | "app_uninstalled";
 
 /**
  * Why an acknowledged message did not reach the project: Slack will not send it again, so backfill. `recovered` is an entry whose
- * process died, hung or stopped before it finished.
+ * process died, hung or stopped before it finished. `handlers_stuck` is a message that waited for a place while handlers that never
+ * ended held all of them (see `concurrency`): it was never started.
  */
-export type UndeliveredReason = DropReason | "error" | "recovered";
+export type UndeliveredReason = DropReason | "error" | "recovered" | "handlers_stuck";
 
 export interface Undelivered {
   appId: string;
@@ -284,7 +285,7 @@ type Decision =
  * Waits for work, but not longer than `ms`: a call that never answers has failed. Real time, never the injected clock. A call that
  * throws at once (not asynchronously) is a failure as well, never an exception that escapes.
  */
-function within<T>(
+export function within<T>(
   work: Promise<T> | (() => Promise<T> | T),
   ms: number,
   label: string,
@@ -1053,7 +1054,7 @@ export function createListener(options: ListenerOptions): Listener {
   }
 
   // ----- the work queue: a real limit on what runs at once and on what waits -----
-  const waiting: (() => Promise<void>)[] = [];
+  const waiting: { run: () => Promise<void>; id: string | null; pending: Pending | null }[] = [];
   let running = 0;
   let reserved = 0;
   let closing = false;
@@ -1070,9 +1071,10 @@ export function createListener(options: ListenerOptions): Listener {
   };
   function pump() {
     while (!closing && running + orphans < concurrency && waiting.length > 0) {
-      const job = waiting.shift() as () => Promise<void>;
+      const job = waiting.shift() as (typeof waiting)[number];
       running += 1;
-      job()
+      job
+        .run()
         .catch(() => log({ event: "listener_error", reason: "unhandled" }))
         .finally(() => {
           running -= 1;
@@ -1080,9 +1082,57 @@ export function createListener(options: ListenerOptions): Listener {
           settleIdle();
         });
     }
+    watchStarvation();
     settleIdle();
   }
   wake = pump;
+
+  /** Works through `items` with at most `concurrency` calls at a time, taking no new one once `halted()`. */
+  async function inBatches<T>(
+    items: readonly T[],
+    work: (item: T) => Promise<unknown>,
+    halted: () => boolean = () => false,
+  ): Promise<void> {
+    let next = 0;
+    await Promise.all(
+      Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+        while (next < items.length && !halted()) await work(items[next++] as T);
+      }),
+    );
+  }
+
+  // Handlers that never end hold every place: what waits behind them would wait for good. After `handlerTimeoutMs` of that, what
+  // is queued goes back to the project through `onUndelivered` (`handlers_stuck`) and its entries leave the journal. The kit cannot
+  // stop a handler that ignores its signal: only the project can make it end.
+  let starving: ReturnType<typeof setTimeout> | null = null;
+  let starvationTold = false;
+  function watchStarvation() {
+    if (orphans < concurrency) starvationTold = false;
+    if (closing || orphans < concurrency || waiting.length === 0) {
+      if (starving !== null) clearTimeout(starving);
+      starving = null;
+      return;
+    }
+    if (starving !== null) return;
+    starving = setTimeout(() => {
+      starving = null;
+      const stuck = waiting.splice(0);
+      if (!starvationTold) log({ event: "handlers_stuck", waiting: stuck.length });
+      starvationTold = true;
+      const returning = inBatches(stuck, async (job) => {
+        if (job.id === null || job.pending === null) return;
+        inflight.delete(job.id);
+        if (await report(job.pending, "handlers_stuck")) await settleEntry(job.id);
+      });
+      settling.add(returning);
+      void returning.finally(() => {
+        settling.delete(returning);
+        watchStarvation();
+        settleIdle();
+      });
+    }, handlerTimeoutMs);
+    (starving as { unref?: () => void }).unref?.();
+  }
 
   /** Takes an entry off the journal, off the slot of the work: a journal that is slow or down holds nobody up. */
   function settleEntry(id: string): Promise<void> {
@@ -1125,8 +1175,7 @@ export function createListener(options: ListenerOptions): Listener {
     renewing = true;
     try {
       const mine = [...inflight.keys(), ...reporting];
-      const until = transport.now() + leaseMs;
-      await within(() => journal.renew(instance, mine, until), journalTimeoutMs, "journal_renew");
+      await within(() => journal.renew(instance, mine, leaseMs), journalTimeoutMs, "journal_renew");
     } catch {
       log({ event: "journal_renew_failed" });
     } finally {
@@ -1135,6 +1184,12 @@ export function createListener(options: ListenerOptions): Listener {
   }
 
   let maintaining = false;
+  /** Gives back what this process owns: another one takes it over at once. It always runs at a stop, whatever hung before it. */
+  const handBack = () =>
+    within(() => journal.release(instance), journalTimeoutMs, "journal_release").catch(() =>
+      log({ event: "journal_release_failed" }),
+    );
+
   async function maintain(): Promise<{ recovered: number }> {
     if (closing || maintaining) return { recovered: 0 };
     maintaining = true;
@@ -1142,12 +1197,11 @@ export function createListener(options: ListenerOptions): Listener {
     let claimedNow: DeliveryJournalEntry[] = [];
     try {
       await renewLeases();
-      for (const id of unsettled) await settleEntry(id);
-      const now = transport.now();
+      await inBatches([...unsettled], settleEntry, () => closing);
       let taken: DeliveryJournalEntry[] = [];
       try {
         taken = await within(
-          () => journal.claimExpired(instance, now, now + leaseMs, 100),
+          () => journal.claimExpired(instance, leaseMs, 100),
           journalTimeoutMs,
           "journal_claim",
         );
@@ -1158,28 +1212,34 @@ export function createListener(options: ListenerOptions): Listener {
       }
       // The whole batch is held from the moment it is claimed: telling the project about the first must not let the lease of the last run out.
       for (const entry of taken) reporting.add(entry.id);
-      for (const entry of taken) {
-        // Still being handled here, or already told and waiting to be settled: not a loss.
-        if (inflight.has(entry.id) || unsettled.has(entry.id)) {
-          reporting.delete(entry.id);
-          continue;
-        }
-        // Telling the project can take a while: what this process handles keeps its lease meanwhile.
-        void renewLeases();
-        // Owned here with a lease now: when the project cannot take the notice it comes round again when the lease ends.
-        let told: boolean;
-        try {
-          told = await report(pendingOfEntry(entry), "recovered");
-        } finally {
-          reporting.delete(entry.id);
-        }
-        if (!told) continue;
-        recovered += 1;
-        await settleEntry(entry.id);
-      }
+      await inBatches(
+        taken,
+        async (entry) => {
+          // Still being handled here, or already told and waiting to be settled: not a loss.
+          if (inflight.has(entry.id) || unsettled.has(entry.id)) {
+            reporting.delete(entry.id);
+            return;
+          }
+          // Telling the project can take a while: what this process handles keeps its lease meanwhile.
+          void renewLeases();
+          // Owned here with a lease now: when the project cannot take the notice it comes round again when the lease ends.
+          let told: boolean;
+          try {
+            told = await report(pendingOfEntry(entry), "recovered");
+          } finally {
+            reporting.delete(entry.id);
+          }
+          if (!told) return;
+          recovered += 1;
+          await settleEntry(entry.id);
+        },
+        () => closing,
+      );
     } finally {
       for (const entry of claimedNow) reporting.delete(entry.id);
       maintaining = false;
+      // A stop that came while this claimed gave nothing back to this process's entries: they go back now.
+      if (closing) await handBack();
     }
     return { recovered };
   }
@@ -1221,23 +1281,23 @@ export function createListener(options: ListenerOptions): Listener {
         const interested = await interestedOf(app, event);
         if (interested.length > 0) {
           pending = pendingOf(app, event, interested);
-          const now = transport.now();
           const written = pending;
           writing = Promise.resolve().then(() =>
-            journal.record({
-              id,
-              appId,
-              teamId: app.teamId,
-              channelId: event.channelId,
-              ts: event.ts,
-              eventId: event.eventId,
-              change: event.change,
-              kind: event.kind,
-              connectionIds: written.connectionIds,
-              instance,
-              leaseUntil: now + leaseMs,
-              recordedAt: now,
-            }),
+            journal.record(
+              {
+                id,
+                appId,
+                teamId: app.teamId,
+                channelId: event.channelId,
+                ts: event.ts,
+                eventId: event.eventId,
+                change: event.change,
+                kind: event.kind,
+                connectionIds: written.connectionIds,
+                instance,
+              },
+              leaseMs,
+            ),
           );
           await within(writing, journalTimeoutMs, "journal_record");
         }
@@ -1259,18 +1319,22 @@ export function createListener(options: ListenerOptions): Listener {
       }
       if (pending !== null) inflight.set(id, pending);
       const journaled = pending !== null;
-      waiting.push(async () => {
-        const handled: Handled = { keep: false, pending };
-        try {
-          await process(appId, payload, handled);
-        } finally {
-          // Whatever the outcome, the project was told (delivered, dropped for a final reason, or `onUndelivered`): the entry goes,
-          // unless the project could not be told: then it stays, and the lease decides who tries again.
-          if (journaled) {
-            inflight.delete(id);
-            if (!handled.keep) void settleEntry(id);
+      waiting.push({
+        id: journaled ? id : null,
+        pending,
+        run: async () => {
+          const handled: Handled = { keep: false, pending };
+          try {
+            await process(appId, payload, handled);
+          } finally {
+            // Whatever the outcome, the project was told (delivered, dropped for a final reason, or `onUndelivered`): the entry goes,
+            // unless the project could not be told: then it stays, and the lease decides who tries again.
+            if (journaled) {
+              inflight.delete(id);
+              if (!handled.keep) void settleEntry(id);
+            }
           }
-        }
+        },
       });
       pump();
       return true;
@@ -1282,30 +1346,38 @@ export function createListener(options: ListenerOptions): Listener {
     },
     async drain(timeoutMs) {
       // A deadline is real time, not the injected clock.
+      let late = false;
       let deadline: ReturnType<typeof setTimeout> | null = null;
-      await Promise.race([
-        this.idle(),
-        new Promise<void>((resolve) => {
-          deadline = setTimeout(resolve, timeoutMs);
-        }),
-      ]);
-      if (deadline !== null) clearTimeout(deadline);
-      closing = true;
-      if (timer !== null) clearInterval(timer);
-      timer = null;
-      if (renewTimer !== null) clearInterval(renewTimer);
-      renewTimer = null;
-      const unfinished = running + waiting.length + reserved;
-      waiting.length = 0;
-      for (const id of unsettled) await settleEntry(id);
-      // What was queued and never started, and what was still running, goes back: another process takes it over at once.
-      await within(() => journal.release(instance), journalTimeoutMs, "journal_release").catch(() =>
-        log({ event: "journal_release_failed" }),
-      );
+      const timeUp = new Promise<void>((resolve) => {
+        deadline = setTimeout(() => {
+          late = true;
+          resolve();
+        }, timeoutMs);
+      });
+      let unfinished = 0;
+      try {
+        await Promise.race([this.idle(), timeUp]);
+        closing = true;
+        for (const handle of [timer, renewTimer]) if (handle !== null) clearInterval(handle);
+        timer = null;
+        renewTimer = null;
+        if (starving !== null) clearTimeout(starving);
+        starving = null;
+        unfinished = running + waiting.length + reserved;
+        waiting.length = 0;
+        // What was delivered and could not be taken off the journal is tried again, a few at a time and no longer than the deadline.
+        await Promise.race([inBatches([...unsettled], settleEntry, () => late), timeUp]);
+      } finally {
+        if (deadline !== null) clearTimeout(deadline);
+        inflight.clear();
+        // What was queued and never started, and what was still running, goes back: another process takes it over at once.
+        await handBack();
+      }
       return { unfinished };
     },
     maintain,
     async start() {
+      closing = false;
       if (maintainEveryMs > 0 && timer === null) {
         timer = setInterval(() => void maintain(), maintainEveryMs);
         (timer as { unref?: () => void }).unref?.();

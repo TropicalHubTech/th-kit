@@ -61,6 +61,7 @@ function rig(url: () => string, extra: Record<string, unknown> = {}) {
     app,
     transport,
     random: () => 0,
+    stableAfterMs: 0,
     accept: async () => true,
     createSocket: () => (created.push(1), createDefaultSocket(url())),
     onGap: (gap: { from: number | null; to: number }) => void gaps.push(gap),

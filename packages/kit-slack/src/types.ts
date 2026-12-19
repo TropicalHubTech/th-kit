@@ -101,7 +101,8 @@ export interface ConnectionStore {
 
 /**
  * What the project's journal keeps about an event it acknowledged: who and where, never the text. An entry belongs to the process
- * that is handling it (`instance`) for as long as its lease (`leaseUntil`) holds; that process renews it while it works.
+ * that is handling it (`instance`) for as long as its lease holds; that process renews it while it works. The lease is kept by the
+ * journal, on its own clock: the kit only says how long a lease lasts.
  */
 export interface DeliveryJournalEntry {
   /** Stable for the same event (a repeat has the same id). */
@@ -119,37 +120,29 @@ export interface DeliveryJournalEntry {
   connectionIds: string[];
   /** The process handling the entry. */
   instance: string;
-  /** Epoch ms until which `instance` holds the entry. After it, any live process may take the entry over. */
-  leaseUntil: number;
-  /** Epoch ms. */
-  recordedAt: number;
 }
 
 /**
  * The project's note of what Slack was told "received" and is not delivered yet. An envelope is acknowledged only after `record`
  * resolved, so a crash between the acknowledgement and the delivery leaves an entry here. Two processes may share one journal at
  * the same time: each entry has one owner and a lease it renews, and whatever an owner leaves (it died, it hung, it stopped) is
- * taken over by a live process once the lease is over, and reported through `onUndelivered`. Entries hold identities only: never a
+ * taken over by a live process once the lease is over, and reported through `onUndelivered`. Every lease is measured by the
+ * journal's own clock (a database's `now()`), never by the clock of a process: processes whose clocks differ must not take each
+ * other's entries. Entries hold identities only: never a
  * message text, a file or a token. Run `runDeliveryJournalConformance` (from `@tropicalhub/kit-slack/conformance`) against yours.
  */
 export interface DeliveryJournal {
-  /** Durable when it resolves. A failure means the envelope is not acknowledged, so Slack sends it again. */
-  record(entry: DeliveryJournalEntry): Promise<void>;
+  /** Durable when it resolves, with a lease of `leaseMs` from now. A failure means the envelope is not acknowledged, so Slack sends it again. */
+  record(entry: DeliveryJournalEntry, leaseMs: number): Promise<void>;
   /** The event was delivered, or its outcome was reported to the project. Removing an unknown id is not an error. */
   settle(id: string): Promise<void>;
-  /** Extends the lease of these entries to `leaseUntil`, only the ones `instance` still owns (one that was taken over is left). */
-  renew(instance: string, ids: readonly string[], leaseUntil: number): Promise<void>;
+  /** Makes the lease of these entries last `leaseMs` from now, only the ones `instance` still owns (one that was taken over is left). */
+  renew(instance: string, ids: readonly string[], leaseMs: number): Promise<void>;
   /**
-   * Atomically gives `instance` every entry (at most `limit`) whose lease ended at or before `now`, with a new lease until
-   * `leaseUntil`, and returns them. Two processes asking at the same time never get the same entry. Entries whose lease holds are
-   * never returned.
+   * Atomically gives `instance` every entry (at most `limit`) whose lease has ended, with a new lease of `leaseMs` from now, and
+   * returns them. Two processes asking at the same time never get the same entry. Entries whose lease holds are never returned.
    */
-  claimExpired(
-    instance: string,
-    now: number,
-    leaseUntil: number,
-    limit: number,
-  ): Promise<DeliveryJournalEntry[]>;
+  claimExpired(instance: string, leaseMs: number, limit: number): Promise<DeliveryJournalEntry[]>;
   /** Ends the lease of every entry `instance` still owns (a clean stop gives back what it did not finish). */
   release(instance: string): Promise<void>;
   /** The time of the last frame a socket of the app received (epoch ms), or null. Written at most every 30 seconds and at stop. */

@@ -691,8 +691,7 @@ describe("the lease of what a process handles", () => {
       world.fake.advance(29_000);
       await world.slack.listener.maintain();
     }
-    const now = world.fake.now();
-    expect(await inner.claimExpired("another", now, now + 30_000, 100)).toEqual([]);
+    expect(await inner.claimExpired("another", 30_000, 100)).toEqual([]);
     await world.listening.stop({ timeoutMs: 20 });
   });
 
@@ -701,11 +700,11 @@ describe("the lease of what a process handles", () => {
     let renewals = 0;
     const journal: DeliveryJournal = {
       ...inner,
-      renew: (instance, ids, until) => {
+      renew: (instance, ids, leaseMs) => {
         renewals += 1;
         return renewals === 1
           ? new Promise<void>(() => undefined)
-          : inner.renew(instance, ids, until);
+          : inner.renew(instance, ids, leaseMs);
       },
     };
     const { world } = await aliceWorld({
@@ -1084,7 +1083,7 @@ describe("the tokens of a connection", () => {
     const store = createMemoryConnectionStore();
     let refreshing = false;
     const { world } = await watched(
-      { rotation: true, slackOptions: { store } },
+      { rotation: true, slackOptions: { store, refreshWaitMs: 0 } },
       async (url, answer) =>
         refreshing && url.includes("oauth.v2.access")
           ? json({

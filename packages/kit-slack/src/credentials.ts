@@ -40,12 +40,18 @@ export interface CredentialManager {
   refresh(connectionId: string): Promise<boolean>;
 }
 
+/** How long a process that lost a refresh waits for the tokens of the winner to be stored, in real time. */
+export const WINNER_WAIT_MS = 5_000;
+
 export function createCredentialManager(options: {
   store: ConnectionStore;
   apps: ReadonlyMap<string, SlackAppConfig>;
   transport: Transport;
+  /** Default `WINNER_WAIT_MS`. */
+  winnerWaitMs?: number;
 }): CredentialManager {
   const { store, apps, transport } = options;
+  const winnerWaitMs = options.winnerWaitMs ?? WINNER_WAIT_MS;
   const inFlight = new Map<string, Promise<SlackCredentials>>();
 
   async function load(connectionId: string): Promise<[SlackConnection, SlackCredentials]> {
@@ -105,6 +111,23 @@ export function createCredentialManager(options: {
     };
   }
 
+  /**
+   * The credentials another process stored after `version`, waiting for them up to `waitMs` of REAL time: a clock or a sleep that
+   * is injected (and so instant) never shortens the wait. Null when none appeared.
+   */
+  async function newerThan(connectionId: string, version: number, waitMs: number) {
+    const started = performance.now();
+    for (let step = 0; step < 12; step++) {
+      const latest = await store.loadCredentials(connectionId);
+      if (latest && latest.version !== version) return latest;
+      const left = waitMs - (performance.now() - started);
+      if (left <= 0) break;
+      const delay = Math.min(100 * 2 ** step, 1_000, left);
+      await Promise.all([transport.sleep(delay), new Promise((done) => setTimeout(done, delay))]);
+    }
+    return null;
+  }
+
   async function refreshOnce(connectionId: string): Promise<SlackCredentials> {
     const [connection, credentials] = await load(connectionId);
     try {
@@ -126,14 +149,12 @@ export function createCredentialManager(options: {
       const [, current] = await load(connectionId);
       return current;
     } catch (error) {
-      // A refusal may only mean another process used the single-use refresh token first. Read what is stored now: when it
-      // moved, that process won and its token is good. When it did not move, give the winner a moment to write and read once more.
-      let latest = await store.loadCredentials(connectionId);
-      if (latest && latest.version !== credentials.version) return latest;
-      await transport.sleep(300);
-      latest = await store.loadCredentials(connectionId);
-      if (latest && latest.version !== credentials.version) return latest;
-      if (isSlackError(error) && (error.kind === "auth" || error.kind === "validation"))
+      // A refusal may only mean another process used the single-use refresh token first: when what is stored moved, that process
+      // won and its token is good, so the winner is waited for (it may write late) before anybody is told to connect again.
+      const refused = isSlackError(error) && (error.kind === "auth" || error.kind === "validation");
+      const winner = await newerThan(connectionId, credentials.version, refused ? winnerWaitMs : 0);
+      if (winner) return winner;
+      if (refused)
         await patchConnection(store, connection.id, (current) => ({
           ...current,
           status: current.status === "paused" ? "paused" : "needs_reauth",

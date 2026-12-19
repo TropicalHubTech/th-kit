@@ -180,6 +180,8 @@ export async function createTestWorld(
     onMessage: async (message) => void delivered.push(message),
     createSocket: (url) => fake.createSocket(url),
     random: () => 0,
+    // A fake socket that came back is stable at once: the gap of a drop is reported when it is back, not ten seconds later.
+    stableAfterMs: 0,
     ...options.listen,
   });
 
