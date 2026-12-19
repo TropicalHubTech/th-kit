@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createChannelRegistry, defineChannel } from "./channels.ts";
 import { createRealtimeHub, type ConnectionData, type HubOptions } from "./hub.ts";
-import { accessChanged, createMemoryOutbox } from "./outbox.ts";
+import { accessChanged, createMemoryOutbox, type OutboxRow } from "./outbox.ts";
 import { defineChannelFormat, type ServerMessage } from "./protocol.ts";
 import { runChannelAuthorizationMatrix, runOutboxConformance } from "./testing.ts";
 
@@ -283,8 +283,8 @@ describe("hub over a real socket", () => {
 
   test("a row that commits after others with a higher id reaches who was away at that moment", async () => {
     const outbox = createMemoryOutbox();
-    // The last id belongs to a transaction that is still open.
-    const position = async () => ({ latest: "12", oldest: "1" });
+    // The last id belongs to a transaction that is still open: nobody may be told to go on from it.
+    const position = async () => ({ latest: "12", oldest: "1", newest: "11" });
     const { open, hub } = await rig({ outbox: { ...outbox, position }, sweepMs: 60_000 });
     const channel = `order:${TOKEN}`;
     const rowOf = (id: string) => ({
@@ -300,16 +300,78 @@ describe("hub over a real socket", () => {
     const back = await open();
     back.send({ type: "subscribe", channel, after: "11" });
     await back.next(eventOf("9"));
-    const cursor = "12";
-    const away = await open();
-    away.send({ type: "subscribe", channel });
-    await away.next((message) => message.type === "subscribed");
-    away.ws.close();
-    await away.closed;
-    hub.ingest(rowOf(cursor));
-    const again = await open();
-    again.send({ type: "subscribe", channel, after: cursor });
-    await again.next(eventOf(cursor));
+    const fresh = await open();
+    fresh.send({ type: "subscribe", channel });
+    expect(await fresh.next((message) => message.type === "subscribed")).toMatchObject({
+      cursor: "11",
+    });
+  });
+
+  test("an event that arrives while the hub is still reading the last seconds does not hide an older one", async () => {
+    const reading = Promise.withResolvers<void>();
+    const outbox = createMemoryOutbox();
+    const readRecent: typeof outbox.readRecent = async (...query) => {
+      await reading.promise;
+      return outbox.readRecent(...query);
+    };
+    const { open, hub } = await rig({ outbox: { ...outbox, readRecent }, sweepMs: 60_000 });
+    const channel = `order:${TOKEN}`;
+    const late = await outbox.append({ channel, event: "order.paid" });
+    const last = await outbox.append({ channel, event: "order.paid" });
+    const opening = open();
+    hub.sweep();
+    hub.ingest(late);
+    hub.ingest(last);
+    reading.resolve();
+    const back = await opening;
+    back.send({ type: "subscribe", channel, after: last.id });
+    await back.next(eventOf(late.id));
+  });
+
+  test("what commits just after the last one left reaches them when they are back", async () => {
+    let at = Date.now();
+    const channel = `order:${TOKEN}`;
+    const rowOf = (id: string) => ({
+      id,
+      channel,
+      event: "order.paid",
+      payload: {},
+      createdAt: new Date(at).toISOString(),
+    });
+    let recent = [rowOf("5")];
+    const outbox = {
+      ...createMemoryOutbox(),
+      position: async () => ({ latest: "5", oldest: "1", newest: "5" }),
+      readRecent: async () => recent,
+    };
+    const { open, hub } = await rig({ outbox, sweepMs: 60_000, now: () => at });
+    const only = await open();
+    only.ws.close();
+    await only.closed;
+    at += 20_000;
+    recent = [rowOf("4"), rowOf("5")];
+    hub.sweep();
+    await hub.idle();
+    // By the time they are back it is no longer among the last seconds.
+    at += 20_000;
+    recent = [];
+    hub.sweep();
+    const back = await open();
+    back.send({ type: "subscribe", channel, after: "5" });
+    await back.next(eventOf("4"));
+  });
+
+  test("a resume bigger than a socket may hold says resync, instead of closing it over and over", async () => {
+    const { open, outbox } = await rig({ limits: { backpressureBytes: 4_000 } });
+    const channel = `order:${TOKEN}`;
+    const first = await outbox.append({ channel, event: "order.paid" });
+    for (let index = 0; index < 5; index++)
+      await outbox.append({ channel, event: "order.paid", payload: { note: "x".repeat(1_000) } });
+    const back = await open();
+    back.send({ type: "subscribe", channel, after: first.id });
+    expect(await back.next((message) => message.type === "subscribed")).toMatchObject({
+      resync: true,
+    });
   });
 
   test("more missed rows than a replay holds say resync, and no page of them is taken for news", async () => {
@@ -337,9 +399,9 @@ describe("hub over a real socket", () => {
 
   test("an outbox that fails or hangs refuses the handshake, holds no place, and the next one tries again", async () => {
     const outbox = createMemoryOutbox();
-    let read: () => Promise<never[]> = () => Promise.reject(new Error("down"));
+    let read: () => Promise<OutboxRow[]> = () => Promise.reject(new Error("down"));
     const errors: string[] = [];
-    const { url } = await rig({
+    const { url, hub } = await rig({
       outbox: { ...outbox, readRecent: () => read() },
       sweepMs: 60_000,
       catchUpMs: 30,
@@ -359,19 +421,25 @@ describe("hub over a real socket", () => {
         })
       ).status;
     expect(await knock()).toBe(503);
-    const hung = Promise.withResolvers<never[]>();
+    const hung = Promise.withResolvers<OutboxRow[]>();
     read = () => hung.promise;
     // The same place again and again: a handshake that gave up must have left it.
     for (let turn = 0; turn < 2; turn++)
       expect(await Promise.all([knock(), knock()])).toEqual([503, 503]);
     expect(new Set(errors)).toEqual(new Set(["realtime_catch_up_failed"]));
     read = () => Promise.resolve([]);
-    hung.resolve([]);
     const ws = new WebSocket(url, { headers: { origin: "https://app.test" } } as never);
     await new Promise((resolve, reject) => {
       ws.onopen = resolve;
       ws.onclose = reject;
     });
+    // The read that was given up answers at last: what it brings is not news.
+    const createdAt = new Date().toISOString();
+    hung.resolve([
+      { id: "1", channel: `order:${TOKEN}`, event: "order.paid", payload: {}, createdAt },
+    ]);
+    await Bun.sleep(0);
+    expect(hub.stats().seen).toBe(0);
     ws.close();
   });
 

@@ -39,8 +39,11 @@ export interface Outbox {
   readById(id: string): Promise<OutboxRow | null>;
   /** Rows of the last `windowSeconds`, oldest first, capped: the safety net behind the push path. `after` is the last id of the page before. */
   readRecent(windowSeconds: number, after?: string): Promise<OutboxRow[]>;
-  /** Highest id handed out and lowest id still kept. */
-  position(): Promise<{ latest: string; oldest: string | null }>;
+  /**
+   * Highest id handed out, and the lowest and the highest that are committed and still kept. Without `newest` the hub takes `latest`
+   * for it, and who loses the connection during somebody's transaction may miss its event.
+   */
+  position(): Promise<{ latest: string; oldest: string | null; newest?: string | null }>;
   /** Rows of one channel after an id, oldest first, at most `limit`. */
   readChannelAfter(channel: string, after: string, limit: number): Promise<OutboxRow[]>;
   /** Push path: calls `onNotify(id)` when a row commits. Absent: the sweep alone delivers. */
@@ -88,7 +91,11 @@ export function createMemoryOutbox(options: { now?: () => number } = {}): Memory
         .slice(0, 1000);
     },
     async position() {
-      return { latest: String(next - 1), oldest: rows[0]?.id ?? null };
+      return {
+        latest: String(next - 1),
+        oldest: rows[0]?.id ?? null,
+        newest: rows.at(-1)?.id ?? null,
+      };
     },
     async readChannelAfter(channel, after, limit) {
       const from = BigInt(after);

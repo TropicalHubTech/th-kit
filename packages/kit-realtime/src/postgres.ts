@@ -81,11 +81,20 @@ export function createPostgresOutbox(db: PostgresClient): Outbox {
       return rows.map(toRow);
     },
     async position() {
-      const [row] = await db.query<{ latest: string; oldest: string | null }>(
+      const [row] = await db.query<{
+        latest: string;
+        oldest: string | null;
+        newest: string | null;
+      }>(
         `SELECT coalesce(pg_sequence_last_value(pg_get_serial_sequence('realtime_events', 'id')::regclass), 0)::text AS latest,
-                (SELECT min(id) FROM realtime_events)::text AS oldest`,
+                (SELECT min(id) FROM realtime_events)::text AS oldest,
+                (SELECT max(id) FROM realtime_events)::text AS newest`,
       );
-      return { latest: row?.latest ?? "0", oldest: row?.oldest ?? null };
+      return {
+        latest: row?.latest ?? "0",
+        oldest: row?.oldest ?? null,
+        newest: row?.newest ?? null,
+      };
     },
     async readChannelAfter(channel, after, limit) {
       const rows = await db.query<Record<string, unknown>>(

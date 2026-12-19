@@ -70,6 +70,9 @@ describe.skipIf(!url)("hub on the Postgres outbox", () => {
         { query: async (text, params) => (await tx.unsafe(text, params as never[])) as never },
         { channel: "thing:5", event: "thing.changed", payload: { n: 1 } },
       );
+      // Its id is already taken, and nobody may be told to go on from it before the commit.
+      const { latest, newest } = await outbox.position();
+      expect(BigInt(latest)).toBeGreaterThan(BigInt(newest ?? 0));
     });
     await sql
       ?.begin(async (tx) => {
