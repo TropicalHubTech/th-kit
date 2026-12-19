@@ -693,3 +693,59 @@ describe("sending and settling", () => {
     expect(splitText("x".repeat(10), { max: 4 })).toEqual(["xxxx", "xxxx", "xx"]);
   });
 });
+
+describe("threads are checked in turn", () => {
+  async function manyThreads(count: number) {
+    const { world, alice } = await aliceWorld();
+    const session = await world.slack.session(alice.id, "owner-alice");
+    const parents: string[] = [];
+    for (let index = 0; index < count; index++)
+      parents.push(world.fake.backdate({ channel: "CGEN1", user: "UBOB", text: `thread ${index}` }));
+    return { world, session, parents };
+  }
+
+  test("a cap smaller than the threads still reaches every one of them over a few reads, and each read says what was missing", async () => {
+    const { world, session, parents } = await manyThreads(5);
+    // A reply in each thread, to see which ones were looked at.
+    for (const [index, parent] of parents.entries())
+      world.fake.backdate({ channel: "CGEN1", user: "UBOB", text: `reply ${index}`, threadTs: parent });
+    let marker = emptyMarker();
+    const seen = new Set<string>();
+    const missing: string[] = [];
+    for (let round = 0; round < 3; round++) {
+      const read = await session.read("CGEN1", { marker, maxThreads: 2 });
+      for (const message of read.messages) if (message.text.startsWith("reply")) seen.add(message.text);
+      missing.push(read.cuts.map((cut) => `${cut.reason}:${cut.detail}`).join(","));
+      marker = read.marker;
+    }
+    expect([...seen].sort()).toEqual(["reply 0", "reply 1", "reply 2", "reply 3", "reply 4"]);
+    // 5 threads, 2 a read: 3 left, then 1 left, then none (the round is whole).
+    expect(missing).toEqual(["thread_cap:3", "thread_cap:1", ""]);
+    await world.stop();
+  });
+
+  test("a read has a ceiling of calls to Slack, says how many threads it did not check, and goes on from them", async () => {
+    const { world, session, parents } = await manyThreads(6);
+    for (const [index, parent] of parents.entries())
+      world.fake.backdate({ channel: "CGEN1", user: "UBOB", text: `reply ${index}`, threadTs: parent });
+    const reads = () =>
+      world.fake
+        .calls()
+        .filter((call) => call.method === "conversations.history" || call.method === "conversations.replies").length;
+    const before = reads();
+    const first = await session.read("CGEN1", { marker: emptyMarker(), maxCalls: 4 });
+    const used = reads() - before;
+    expect(used).toBeLessThanOrEqual(4);
+    expect(first.complete).toBe(false);
+    expect(first.cuts.some((cut) => cut.reason === "call_cap")).toBe(true);
+    const texts = new Set(first.messages.map((message) => message.text));
+    let marker = first.marker;
+    for (let round = 0; round < 4 && marker.threadQueue?.length; round++) {
+      const next = await session.read("CGEN1", { marker, maxCalls: 4 });
+      for (const message of next.messages) texts.add(message.text);
+      marker = next.marker;
+    }
+    for (let index = 0; index < 6; index++) expect(texts.has(`reply ${index}`)).toBe(true);
+    await world.stop();
+  });
+});
