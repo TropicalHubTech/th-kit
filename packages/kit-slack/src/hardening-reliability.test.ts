@@ -115,8 +115,13 @@ describe("what was acknowledged is not lost in silence", () => {
     await world.stop();
   });
 
-  test("what a process that is gone left in the journal is reported as undelivered, once", async () => {
+  test("what a process that is gone left in the journal is reported as undelivered, once, to the people who still listen", async () => {
     const journal = createMemoryJournal();
+    const undelivered: unknown[] = [];
+    const { world } = await aliceWorld({
+      slackOptions: { journal },
+      listen: { onUndelivered: (item) => void undelivered.push(item), maintainEveryMs: 0 },
+    });
     await journal.record({
       id: "left-over",
       appId: "A1",
@@ -126,21 +131,18 @@ describe("what was acknowledged is not lost in silence", () => {
       eventId: "Ev1",
       change: "edited",
       kind: "public_channel",
-      connectionIds: ["A1:T1:UALICE"],
+      connectionIds: ["A1:T1:UALICE", "A1:T1:UGONE"],
       instance: "a-process-that-died",
       leaseUntil: 1,
       recordedAt: 1,
     });
-    const undelivered: unknown[] = [];
-    const { world } = await aliceWorld({
-      slackOptions: { journal },
-      listen: { onUndelivered: (item) => void undelivered.push(item) },
-    });
+    expect(await world.slack.listener.maintain()).toEqual({ recovered: 1 });
     expect(undelivered).toEqual([
       {
         appId: "A1",
         change: "edited",
         identity: { channelId: "CGEN1", ts: "1700000000.000100" },
+        // The connection that is gone is not named.
         connectionIds: ["A1:T1:UALICE"],
         reason: "recovered",
       },

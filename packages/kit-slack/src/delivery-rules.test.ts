@@ -160,10 +160,14 @@ describe("two processes on one journal", () => {
 describe("a journal that is slow or down holds nobody up", () => {
   test("a record that never answers leaves the envelope unacknowledged and keeps no place", async () => {
     let hang = true;
+    let calls = 0;
     const inner = createMemoryJournal();
     const journal: DeliveryJournal = {
       ...inner,
-      record: (entry) => (hang ? new Promise<void>(() => undefined) : inner.record(entry)),
+      record: (entry) => {
+        calls += 1;
+        return hang ? new Promise<void>(() => undefined) : inner.record(entry);
+      },
     };
     const { world } = await sharedWorld(
       { journalTimeoutMs: 30, queueMax: 1, concurrency: 1 },
@@ -171,14 +175,17 @@ describe("a journal that is slow or down holds nobody up", () => {
     );
     for (let index = 0; index < 4; index++)
       world.fake.say({ channel: "CGEN1", user: "UCAROL", text: `hung ${index}` });
-    await until(() => world.fake.unacked().length === 4, 3000);
-    expect(world.fake.unacked()).toHaveLength(4);
+    // One of them reached the journal and hung; after the deadline it let go of its place.
+    await until(() => calls >= 1);
+    await tick(120);
     expect(world.delivered).toHaveLength(0);
+    expect(world.fake.unacked()).toHaveLength(4);
     hang = false;
     // The queue holds one: what it could not take is sent again, as Slack does, until all four are in.
     for (let round = 0; round < 10 && world.delivered.length < 4; round++) {
       world.fake.redeliverUnacked();
       await world.settle();
+      await tick(5);
     }
     expect(world.delivered.map((item) => item.message?.text).sort()).toEqual([
       "hung 0",

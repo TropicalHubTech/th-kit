@@ -217,7 +217,9 @@ export const budgets: Budget[] = [
     // 26_300 after the second: journal leases for two processes, the deadline on every call to the journal and the project's callbacks,
     // the abort of a handler, files judged by Slack's own answer, the short membership memory, the limit and splitting of text,
     // thread rotation with a ceiling of calls, and request verification bound to the app. Each is a promise the review asked for.
-    maxGzipBytes: 26_300,
+    // 27_000 after the review of the second round: the audience is judged again before every retry, stores and the dedupe have a
+    // deadline, the lease renews on its own timer, and a read or a download is judged again at its end.
+    maxGzipBytes: 27_000,
     external: ["@tropicalhub/kit-tools"],
   },
   {

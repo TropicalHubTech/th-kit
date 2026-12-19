@@ -109,7 +109,18 @@ export function createCredentialManager(options: {
     const [connection, credentials] = await load(connectionId);
     try {
       const next = { ...(await redeem(connection, credentials)), version: credentials.version + 1 };
-      const saved = await store.saveCredentials(connectionId, next, credentials.version);
+      // The refresh token was spent by `redeem`: a store that blinks must not lose the tokens Slack just rotated, so the save is
+      // tried again a few times before giving up.
+      let saved: SlackCredentials | null = null;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          saved = await store.saveCredentials(connectionId, next, credentials.version);
+          break;
+        } catch (error) {
+          if (attempt >= 2) throw error;
+          await transport.sleep(100 * 2 ** attempt);
+        }
+      }
       if (saved) return saved;
       // Another process refreshed first: its tokens are the ones that live now.
       const [, current] = await load(connectionId);
