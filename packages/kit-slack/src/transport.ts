@@ -138,9 +138,16 @@ const HINTS: Record<SlackErrorKind, string> = {
 
 export const hintFor = (kind: SlackErrorKind): string => HINTS[kind];
 
-function retryAfterMsOf(response: Response, fallbackMs: number): number {
-  const seconds = Number(response.headers.get("retry-after"));
-  return Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds * 1000) : fallbackMs;
+/** Retry-After in seconds or as an HTTP date; with none, a wait that doubles with every attempt. */
+function retryAfterMsOf(response: Response, fallbackMs: number, at: number): number {
+  const header = response.headers.get("retry-after");
+  if (header !== null && header.trim() !== "") {
+    const seconds = Number(header);
+    if (Number.isFinite(seconds) && seconds > 0) return Math.ceil(seconds * 1000);
+    const date = Date.parse(header);
+    if (Number.isFinite(date) && date > at) return date - at;
+  }
+  return fallbackMs;
 }
 
 function encode(params: Record<string, unknown>): string {
@@ -238,7 +245,7 @@ export function createTransport(options: TransportOptions = {}): Transport {
         body = {};
       }
       if (response.status === 429 || body.error === "ratelimited") {
-        const waitMs = retryAfterMsOf(response, 1_000);
+        const waitMs = retryAfterMsOf(response, 1_000 * 2 ** (attempt - 1), now());
         blockedUntil.set(request.limiterKey, now() + waitMs);
         if (waitMs > maxRetryWaitMs || attempt >= Math.max(maxAttempts, 3))
           throw new SlackError({
@@ -266,7 +273,15 @@ export function createTransport(options: TransportOptions = {}): Transport {
           hint: hintFor("unknown_outcome"),
         });
       const rawCode = typeof body.error === "string" && CODE.test(body.error) ? body.error : null;
-      const kind = classify(rawCode, response.status, access);
+      // A read answered 2xx with something that is not a Slack answer (a proxy page, an empty object) says nothing about the
+      // request: it is Slack being unavailable, retried like a 5xx. A write in that case is `unknown_outcome` (above).
+      const notSlack =
+        access === "read" &&
+        response.status >= 200 &&
+        response.status < 300 &&
+        body.ok === undefined &&
+        body.error === undefined;
+      const kind = notSlack ? "unavailable" : classify(rawCode, response.status, access);
       if (kind === "unavailable" && attempt < maxAttempts) {
         await sleep(200 * 2 ** (attempt - 1));
         continue;

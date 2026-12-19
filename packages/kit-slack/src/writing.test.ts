@@ -86,14 +86,6 @@ describe("sending", () => {
     await expect(session.sendDirect({ userIds: [], text: "nobody" })).rejects.toThrow();
     await world.stop();
   });
-
-  test("the bot sends only when the app was installed with one", async () => {
-    const { world, session } = await alice();
-    await expect(
-      session.send({ channel: "CGEN1", text: "as bot", as: "bot" }),
-    ).rejects.toMatchObject({ kind: "unsupported" });
-    await world.stop();
-  });
 });
 
 describe("files", () => {
@@ -154,6 +146,7 @@ describe("files", () => {
     urlPrivate: "https://files.slack.com/files-pri/F1/doc.txt",
     urlPrivateDownload: null,
     permalink: null,
+    channelId: "CGEN1",
   };
   const callerWith = (fetchStub: (url: string, init: RequestInit) => Promise<Response>) =>
     ({
@@ -252,7 +245,7 @@ describe("a read that says what it did not do", () => {
     world.fake.backdate({ channel: "CGEN1", user: "UBOB", text: "r2", threadTs: second });
     const read = await session.read("CGEN1", { marker: emptyMarker(), maxThreads: 1 });
     expect(read.cuts).toEqual([{ reason: "thread_cap", detail: "1" }]);
-    expect(read.threads).toEqual({ checked: 1, tracked: 2 });
+    expect(read.threads).toMatchObject({ checked: 1, tracked: 2 });
     await world.stop();
   });
 

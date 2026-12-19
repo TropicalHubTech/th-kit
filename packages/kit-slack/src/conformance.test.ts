@@ -1,11 +1,6 @@
 import { afterAll } from "bun:test";
-import {
-  createTestWorld,
-  runSlackConformance,
-  type ConformanceWorld,
-  type FakeSlack,
-  type TestWorld,
-} from "./testing.ts";
+import { runSlackConformance, type ConformanceWorld } from "./conformance.ts";
+import { createTestWorld, type FakeSlack, type TestWorld } from "./testing.ts";
 
 const users = { alice: "UALICE", bob: "UBOB" } as const;
 
@@ -40,7 +35,7 @@ async function conformanceWorld(world: TestWorld): Promise<ConformanceWorld> {
         world.fake.failNext({ method, network: true, applied: options.applied }),
       limitHistory: (channel, messages) => world.fake.limitHistory(channel, messages),
     },
-    cleanup: () => world.stop(),
+    cleanup: async () => void (await world.stop()),
   };
 }
 

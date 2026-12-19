@@ -17,7 +17,12 @@ export type SlackRequestVerification =
   | { valid: true }
   | {
       valid: false;
-      reason: "missing_signature" | "missing_timestamp" | "stale_timestamp" | "bad_signature";
+      reason:
+        | "missing_secret"
+        | "missing_signature"
+        | "missing_timestamp"
+        | "stale_timestamp"
+        | "bad_signature";
     };
 
 /** The `X-Slack-Signature` value of a request. For a test or a fake that signs what it sends. */
@@ -25,6 +30,7 @@ export function computeSlackSignature(
   request: Pick<SlackRequestToVerify, "body"> & { timestamp: string },
   signingSecret: string,
 ): string {
+  if (signingSecret === "") throw new Error("the signing secret is empty");
   return `v0=${createHmac("sha256", signingSecret).update(`v0:${request.timestamp}:${request.body}`).digest("hex")}`;
 }
 
@@ -33,6 +39,9 @@ export function verifySlackRequest(
   signingSecret: string,
   options: { now?: () => number } = {},
 ): SlackRequestVerification {
+  // An empty secret signs anything for anybody: it is a setting that did not arrive, never a valid key.
+  if (typeof signingSecret !== "string" || signingSecret === "")
+    return { valid: false, reason: "missing_secret" };
   if (!request.signature) return { valid: false, reason: "missing_signature" };
   if (!request.timestamp || !/^\d{1,12}$/.test(request.timestamp))
     return { valid: false, reason: "missing_timestamp" };

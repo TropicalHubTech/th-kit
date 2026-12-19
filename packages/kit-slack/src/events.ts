@@ -19,6 +19,8 @@ export interface ParsedMessageEvent {
   eventContext: string | null;
   /** The app the payload says it is for; null when it does not say. */
   apiAppId: string | null;
+  /** The moment of the event on Slack's clock (`event_ts`), for ordering what arrives out of order. Null when absent. */
+  eventTs: string | null;
   isExternallyShared: boolean;
   /** One key per thing that happened: the same for a repeated delivery. */
   key: string;
@@ -34,7 +36,39 @@ export interface ParsedLifecycleEvent {
   botUserIds: string[];
 }
 
-export type ParsedEvent = ParsedMessageEvent | ParsedLifecycleEvent;
+export type AccessReason =
+  | "member_left"
+  | "channel_left"
+  | "converted_to_private"
+  | "archived"
+  | "deleted"
+  | "channel_id_changed";
+
+/** Somebody may no longer see a conversation (or its id changed). */
+export interface ParsedAccessEvent {
+  type: "access";
+  reason: AccessReason;
+  eventId: string | null;
+  teamId: string | null;
+  channelId: string;
+  /** Who left, when the event says. */
+  userId: string | null;
+  /** For `channel_id_changed`: the id the conversation has now. */
+  newChannelId: string | null;
+}
+
+export type ParsedEvent = ParsedMessageEvent | ParsedLifecycleEvent | ParsedAccessEvent;
+
+const ACCESS_EVENTS: Record<string, AccessReason> = {
+  member_left_channel: "member_left",
+  channel_left: "channel_left",
+  group_left: "channel_left",
+  channel_converted_to_private: "converted_to_private",
+  channel_archive: "archived",
+  group_archive: "archived",
+  channel_deleted: "deleted",
+  group_deleted: "deleted",
+};
 
 /** Message subtypes that carry words from a person or an app. The rest (joins, topic changes) are not messages for the project. */
 const DELIVERED_SUBTYPES = new Set(["thread_broadcast", "file_share", "me_message", "bot_message"]);
@@ -60,6 +94,34 @@ export function parseEvent(payload: unknown): ParsedEvent | null {
       botUserIds: strings(tokens.bot),
     };
   }
+  if (inner.type === "channel_id_changed") {
+    const oldId = text(inner.old_channel_id);
+    const newId = text(inner.new_channel_id);
+    if (!oldId || !newId) return null;
+    return {
+      type: "access",
+      reason: "channel_id_changed",
+      eventId,
+      teamId: text(payload.team_id),
+      channelId: oldId,
+      userId: null,
+      newChannelId: newId,
+    };
+  }
+  const accessReason = typeof inner.type === "string" ? ACCESS_EVENTS[inner.type] : undefined;
+  if (accessReason !== undefined) {
+    const channel = text(inner.channel);
+    if (!channel) return null;
+    return {
+      type: "access",
+      reason: accessReason,
+      eventId,
+      teamId: text(payload.team_id),
+      channelId: channel,
+      userId: accessReason === "member_left" ? text(inner.user) : null,
+      newChannelId: null,
+    };
+  }
   if (inner.type !== "message") return null;
   const channelId = text(inner.channel);
   if (!channelId) return null;
@@ -71,6 +133,7 @@ export function parseEvent(payload: unknown): ParsedEvent | null {
     kind,
     eventContext: text(payload.event_context),
     apiAppId: text(payload.api_app_id),
+    eventTs: text(inner.event_ts),
     isExternallyShared: payload.is_ext_shared_channel === true,
   };
   const subtype = text(inner.subtype);

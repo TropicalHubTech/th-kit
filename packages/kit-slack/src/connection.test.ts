@@ -60,7 +60,9 @@ describe("OAuth", () => {
         redirectUri,
       }),
     ).rejects.toMatchObject({ kind: "forbidden" });
-    expect(await world.slack.connections.get("A1:T1:UCAROL")).toBeNull();
+    await expect(world.slack.connections.get("A1:T1:UCAROL", "owner-carol")).rejects.toMatchObject({
+      kind: "not_found",
+    });
     // The state is spent even by the wrong person: it cannot be tried again by the right one.
     await expect(
       world.slack.oauth.complete({
@@ -93,11 +95,11 @@ describe("OAuth", () => {
       ownerId: "o",
       capabilities,
       redirectUri,
-      bot: true,
     });
     const query = new URL(url).searchParams;
     expect(query.get("user_scope")).toBe("channels:history,channels:read,chat:write,users:read");
-    expect(query.get("scope")).toBe("chat:write");
+    // No bot: nothing is asked for the installation, only for the person.
+    expect(query.get("scope")).toBeNull();
     expect(query.get("team")).toBe("T1");
     await expect(
       world.slack.oauth.authorizeUrl({
@@ -158,7 +160,9 @@ describe("OAuth", () => {
     await expect(
       world.connect({ appId: "A1", userId: "UALICE", ownerId: "owner-mallory" }),
     ).rejects.toMatchObject({ kind: "forbidden" });
-    expect((await world.slack.connections.get("A1:T1:UALICE"))?.ownerId).toBe("owner-alice");
+    expect((await world.slack.connections.get("A1:T1:UALICE", "owner-alice")).ownerId).toBe(
+      "owner-alice",
+    );
     await world.stop();
   });
 
@@ -195,7 +199,9 @@ describe("OAuth", () => {
     });
     const token = world.fake.tokenOf("A1", "UALICE");
     await world.slack.oauth.disconnect(connection.id, "owner-alice");
-    expect(await world.slack.connections.get(connection.id)).toBeNull();
+    await expect(world.slack.connections.get(connection.id, "owner-alice")).rejects.toMatchObject({
+      kind: "not_found",
+    });
     const probe = await world.fake.fetch("https://slack.com/api/auth.test", {
       method: "POST",
       headers: { authorization: `Bearer ${token}` },
@@ -228,7 +234,9 @@ describe("rotating tokens", () => {
     world.fake.failNext({ method: "oauth.v2.access", error: "invalid_refresh_token" });
     world.fake.advance(12 * 60 * 60_000);
     await expect(session.conversation("CGEN1")).rejects.toMatchObject({ kind: "auth" });
-    expect((await world.slack.connections.get(alice.id))?.status).toBe("needs_reauth");
+    expect((await world.slack.connections.get(alice.id, "owner-alice")).status).toBe(
+      "needs_reauth",
+    );
     await expect(world.slack.session(alice.id, "owner-alice")).rejects.toMatchObject({
       kind: "auth",
     });
@@ -236,37 +244,16 @@ describe("rotating tokens", () => {
   });
 });
 
-describe("the two tokens of one connection", () => {
-  test("both due at once: both are refreshed and neither is thrown away", async () => {
-    const world = await createTestWorld({ rotation: true });
-    const alice = await world.connect({
-      appId: "A1",
-      userId: "UALICE",
-      ownerId: "owner-alice",
-      bot: true,
-    });
-    const session = await world.slack.session(alice.id, "owner-alice");
-    world.fake.join("CGEN1", "UA1BOT");
-    world.fake.advance(12 * 60 * 60_000 - 60_000);
-    await Promise.all([
-      session.conversation("CGEN1"),
-      session.send({ channel: "CGEN1", text: "as the bot", as: "bot" }),
-    ]);
-    // Both keep working afterwards: the tokens saved are the ones Slack issued last.
-    await expect(session.conversation("CGEN1")).resolves.toMatchObject({ id: "CGEN1" });
-    await expect(
-      session.send({ channel: "CGEN1", text: "as the bot again", as: "bot" }),
-    ).resolves.toBeDefined();
-    expect((await world.slack.connections.get(alice.id))?.status).toBe("active");
-    await world.stop();
-  });
-
+describe("the stored connection", () => {
   test("a change made from a stale copy never brings back a forgotten connection or undoes a pause", async () => {
     const store = createMemoryConnectionStore();
     const world = await createTestWorld({ slackOptions: { store } });
     const alice = await world.connect({ appId: "A1", userId: "UALICE", ownerId: "owner-alice" });
     await world.slack.connections.pause(alice.id, "owner-alice");
-    await patchConnection(store, alice.id, (current) => ({ ...current, botUserId: null }));
+    await patchConnection(store, alice.id, (current) => ({
+      ...current,
+      scopes: [...current.scopes],
+    }));
     expect((await store.get(alice.id))?.status).toBe("paused");
     await store.remove(alice.id);
     expect(
@@ -289,7 +276,9 @@ describe("a token that stops working", () => {
     const session = await world.slack.session(alice.id, "owner-alice");
     world.fake.revokeTokensSilently("A1", "UALICE");
     await expect(session.conversation("CGEN1")).rejects.toMatchObject({ kind: "auth" });
-    expect((await world.slack.connections.get(alice.id))?.status).toBe("needs_reauth");
+    expect((await world.slack.connections.get(alice.id, "owner-alice")).status).toBe(
+      "needs_reauth",
+    );
     world.fake.say({ channel: "CGEN1", user: "UCAROL", text: "after the token died" });
     await world.settle();
     expect(world.delivered).toHaveLength(0);

@@ -2,6 +2,8 @@
 // database it protects.
 import type {
   ConnectionStore,
+  DeliveryJournal,
+  DeliveryJournalEntry,
   OAuthState,
   OAuthStateStore,
   SlackConnection,
@@ -25,8 +27,11 @@ export function createMemoryConnectionStore(): ConnectionStore {
     async listByOwner(ownerId) {
       return [...connections.values()].filter((item) => item.ownerId === ownerId).map(copy);
     },
-    async save(connection) {
+    async put(connection, expectedVersion) {
+      const current = connections.get(connection.id)?.version ?? null;
+      if (current !== expectedVersion) return false;
       connections.set(connection.id, copy(connection));
+      return true;
     },
     async remove(id) {
       connections.delete(id);
@@ -55,6 +60,29 @@ export function createMemoryStateStore(): OAuthStateStore {
       const found = states.get(state) ?? null;
       states.delete(state);
       return found;
+    },
+  };
+}
+
+/** A journal in memory: it survives nothing, so it only makes the order right. Production needs one on a database. */
+export function createMemoryJournal(): DeliveryJournal {
+  const entries = new Map<string, DeliveryJournalEntry>();
+  const frames = new Map<string, number>();
+  return {
+    async record(entry) {
+      entries.set(entry.id, { ...entry });
+    },
+    async settle(id) {
+      entries.delete(id);
+    },
+    async pending() {
+      return [...entries.values()].map((entry) => ({ ...entry }));
+    },
+    async lastFrame(appId) {
+      return frames.get(appId) ?? null;
+    },
+    async saveLastFrame(appId, at) {
+      frames.set(appId, at);
     },
   };
 }

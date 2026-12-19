@@ -3,7 +3,7 @@
 // another person already connected.
 import { basicAuth, limiterKeyOf, resolveSecret } from "./credentials.ts";
 import { SlackDeclarationError, SlackError } from "./errors.ts";
-import { BOT_SCOPES, scopesFor, checkScopes, type ScopeCheck } from "./scopes.ts";
+import { scopesFor, checkScopes, type ScopeCheck } from "./scopes.ts";
 import type { Transport } from "./transport.ts";
 import { isObject } from "./transport.ts";
 import type {
@@ -25,8 +25,6 @@ export interface AuthorizeInput {
   /** The person in the project who is connecting. */
   ownerId: string;
   capabilities: readonly SlackCapability[];
-  /** Ask for a bot user too, to send as the bot (never to read). Default false. */
-  bot?: boolean;
   /** An HTTPS URL registered in the app. Slack requires HTTPS for the redirect: in development use an https tunnel. */
   redirectUri: string;
 }
@@ -114,7 +112,6 @@ export function createOAuth(options: {
         team: app.teamId,
         state,
       });
-      if (input.bot) query.set("scope", BOT_SCOPES.send.join(","));
       return { url: `${AUTHORIZE_URL}?${query.toString()}`, state };
     },
 
@@ -164,48 +161,49 @@ export function createOAuth(options: {
         return refuse("auth", "The token does not belong to the person Slack named.");
 
       const id = `${app.appId}:${app.teamId}:${slackUserId}`;
-      const existing = await store.get(id);
-      if (existing && existing.ownerId !== input.ownerId)
-        return refuse("forbidden", "This Slack account is already connected by another person.");
-      const botToken = asString(body.token_type) === "bot" ? asString(body.access_token) : null;
-      const previous = await store.loadCredentials(id);
-      const credentials: SlackCredentials = {
-        userToken,
-        userRefreshToken: asString(authed.refresh_token),
-        userExpiresAt:
-          typeof authed.expires_in === "number" ? transport.now() + authed.expires_in * 1000 : null,
-        botToken,
-        botRefreshToken: botToken ? asString(body.refresh_token) : null,
-        botExpiresAt:
-          botToken && typeof body.expires_in === "number"
-            ? transport.now() + body.expires_in * 1000
-            : null,
-        version: (previous?.version ?? 0) + 1,
-      };
-      if (!(await store.saveCredentials(id, credentials, previous?.version ?? null)))
-        return refuse("unavailable", "Another request is connecting this account: try again.");
-      const scopes = (asString(authed.scope) ?? "").split(",").filter(Boolean);
-      const connection: SlackConnection = {
-        id,
-        appId: app.appId,
-        teamId: app.teamId,
-        slackUserId,
-        ownerId: input.ownerId,
-        status: "active",
-        scopes,
-        botUserId: botToken ? asString(body.bot_user_id) : null,
-        listening: existing?.listening ?? { kinds: [] },
-        createdAt: existing?.createdAt ?? transport.now(),
-      };
-      await store.save(connection);
-      options.log?.({ event: "connected", appId: app.appId, teamId: app.teamId });
-      return { connection, scopeCheck: checkScopes(scopes, input.capabilities ?? []) };
+      // The token of the installation's bot, if Slack sent one, is not kept: this version only acts as the person.
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const existing = await store.get(id);
+        if (existing && existing.ownerId !== input.ownerId)
+          return refuse("forbidden", "This Slack account is already connected by another person.");
+        const previous = await store.loadCredentials(id);
+        const credentials: SlackCredentials = {
+          userToken,
+          userRefreshToken: asString(authed.refresh_token),
+          userExpiresAt:
+            typeof authed.expires_in === "number"
+              ? transport.now() + authed.expires_in * 1000
+              : null,
+          version: (previous?.version ?? 0) + 1,
+        };
+        if (!(await store.saveCredentials(id, credentials, previous?.version ?? null))) continue;
+        const scopes = (asString(authed.scope) ?? "").split(",").filter(Boolean);
+        // Connecting again (to add a scope, say) keeps what the person decided: a pause stays a pause and the listening stays.
+        // Only a connection that had stopped working (revoked, needing the person) starts hearing again.
+        const connection: SlackConnection = {
+          id,
+          appId: app.appId,
+          teamId: app.teamId,
+          slackUserId,
+          ownerId: input.ownerId,
+          status: existing?.status === "paused" ? "paused" : "active",
+          scopes,
+          listening: existing?.listening ?? { kinds: [] },
+          createdAt: existing?.createdAt ?? transport.now(),
+          version: (existing?.version ?? 0) + 1,
+        };
+        if (await store.put(connection, existing?.version ?? null)) {
+          options.log?.({ event: "connected", appId: app.appId, teamId: app.teamId });
+          return { connection, scopeCheck: checkScopes(scopes, input.capabilities ?? []) };
+        }
+      }
+      return refuse("unavailable", "Another request is connecting this account: try again.");
     },
 
     async disconnect(connectionId, ownerId) {
       const connection = await store.get(connectionId);
-      if (!connection) return;
-      if (ownerId === "" || connection.ownerId !== ownerId)
+      // The same answer for a connection that is not there and one that is somebody else's.
+      if (!connection || ownerId === "" || connection.ownerId !== ownerId)
         throw new SlackError({
           kind: "not_found",
           operation: "disconnect",
@@ -213,7 +211,7 @@ export function createOAuth(options: {
         });
       const credentials = await store.loadCredentials(connectionId);
       const app = apps.get(connection.appId);
-      for (const token of [credentials?.userToken, credentials?.botToken]) {
+      for (const token of [credentials?.userToken]) {
         if (!token || !app) continue;
         try {
           await transport.call({

@@ -56,13 +56,15 @@ export interface ReadOptions {
   pageSize?: number;
   /** Pages of the main read. Default 20. */
   maxPages?: number;
-  /** Threads checked for new replies in one read. Default 50. */
+  /** Threads checked for new replies in one read. Default 100. */
   maxThreads?: number;
   /** Pages per thread. Default 5. */
   maxThreadPages?: number;
-  /** A thread whose last known activity is older than this is no longer checked. Default 14 days. */
-  threadActiveMs?: number;
-  now?: () => number;
+  /**
+   * Replies are looked for in every top-level message whose last activity is within this window of the newest message read (by
+   * Slack's timestamps, never the local clock); a thread older than that is dropped from the marker. Default 14 days.
+   */
+  threadWindowMs?: number;
 }
 
 export interface ReadResult {
@@ -73,8 +75,16 @@ export interface ReadResult {
   /** True only when nothing was cut. */
   complete: boolean;
   cuts: Cut[];
-  /** How many tracked threads were asked for replies in this read, and how many are tracked. Threads never seen are not checked. */
-  threads: { checked: number; tracked: number };
+  /**
+   * How many tracked threads were asked for replies in this read, and how many are tracked. `windowMs` is how far back from the
+   * newest message a parent is followed: a reply to a message older than that is NOT found by this read.
+   */
+  threads: { checked: number; tracked: number; windowMs: number };
+  /**
+   * Edits and deletions of messages already read are not covered by this read (Slack's history shows no changes after the fact):
+   * a project that must see them keeps listening to the events. Always "not_covered".
+   */
+  editsAndDeletions: "not_covered";
   /** Everything here was read with this one connection: it is the only one that may see it. */
   visibleTo: string[];
 }
@@ -95,8 +105,8 @@ function cutOf(error: unknown): Cut | null {
     };
   if (error.kind === "not_found" || error.kind === "forbidden" || error.kind === "missing_scope")
     return { reason: "permission", detail: error.code ?? error.kind };
-  if (error.kind === "unavailable") return { reason: "unavailable" };
-  return null;
+  // Any other failure of Slack (an answer the kit cannot use, a token that died mid-read) still keeps what was read until then.
+  return { reason: "unavailable", detail: error.kind };
 }
 
 export async function pages(
@@ -146,10 +156,9 @@ export async function readConversation(
 ): Promise<ReadResult> {
   const marker = options.marker ?? emptyMarker();
   const pageSize = options.pageSize ?? 200;
-  const maxThreads = options.maxThreads ?? 50;
+  const maxThreads = options.maxThreads ?? 100;
   const maxThreadPages = options.maxThreadPages ?? 5;
-  const threadActiveMs = options.threadActiveMs ?? 14 * 24 * 60 * 60_000;
-  const now = (options.now ?? Date.now)();
+  const threadWindowMs = options.threadWindowMs ?? 14 * 24 * 60 * 60_000;
   const cuts: Cut[] = [];
 
   const oldest = marker.readUntil ?? options.since;
@@ -171,13 +180,15 @@ export async function readConversation(
 
   const byTs = new Map<string, SlackMessage>();
   for (const message of history.messages) byTs.set(message.ts, message);
+  const top = newest(history.messages);
 
-  // Threads: a parent in the window is tracked from now on, and so is the parent of a reply that was also sent to the channel.
-  // The last-reply marker never moves here: a reply seen in the channel says nothing about the ones before it.
+  // Threads: every top-level message read is tracked, whether or not it has replies yet (the first reply may come after this read),
+  // and so is the parent of a reply that was also sent to the channel. The last-reply marker never moves here: a reply seen in the
+  // channel says nothing about the ones before it.
   const threads = { ...marker.threads };
   for (const message of history.messages) {
-    if (message.threadTs === null) continue;
-    threads[message.threadTs] ??= "0";
+    if (message.threadTs === null || message.threadTs === message.ts) threads[message.ts] ??= "0";
+    else threads[message.threadTs] ??= "0";
   }
 
   const blocked = cuts.some(
@@ -190,8 +201,14 @@ export async function readConversation(
       const lastReply = threads[parentTs] ?? "0";
       return Number(lastReply === "0" ? parentTs : lastReply) * 1000;
     };
+    // The reference is Slack's own newest timestamp, so a clock that is wrong here never drops a thread.
+    const reference = Math.max(
+      top === null ? 0 : Number(top) * 1000,
+      marker.readUntil === null ? 0 : Number(marker.readUntil) * 1000,
+      ...Object.keys(threads).map(activity),
+    );
     const tracked = Object.keys(threads).filter(
-      (parentTs) => now - activity(parentTs) <= threadActiveMs,
+      (parentTs) => reference - activity(parentTs) <= threadWindowMs,
     );
     for (const parentTs of Object.keys(threads))
       if (!tracked.includes(parentTs)) delete threads[parentTs];
@@ -232,7 +249,6 @@ export async function readConversation(
   }
 
   // The marker moves only when the range of the history is whole (a plan limit counts: what it hides can never be read).
-  const top = newest(history.messages);
   let next: ReadMarker;
   if (history.cut === null) {
     const candidates = [marker.readUntil, marker.backlog?.newest ?? null, top].filter(
@@ -265,7 +281,8 @@ export async function readConversation(
     marker: next,
     complete: cuts.length === 0,
     cuts,
-    threads: { checked, tracked: Object.keys(threads).length },
+    threads: { checked, tracked: Object.keys(threads).length, windowMs: threadWindowMs },
+    editsAndDeletions: "not_covered",
     visibleTo: [caller.connection.id],
   };
 }

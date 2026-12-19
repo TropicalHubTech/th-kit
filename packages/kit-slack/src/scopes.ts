@@ -19,6 +19,8 @@ export interface CapabilitySpec {
   userScopes: readonly string[];
   /** The event the app subscribes to on behalf of users, when the capability is about listening. */
   userEvent?: string;
+  /** Events that say somebody may no longer see a conversation (names not confirmed against a real workspace). */
+  accessEvents?: readonly string[];
   /** What it allows, in one line. */
   summary: string;
 }
@@ -27,11 +29,20 @@ export const SLACK_CAPABILITIES: Readonly<Record<SlackCapability, CapabilitySpec
   public_channels: {
     userScopes: ["channels:history", "channels:read"],
     userEvent: "message.channels",
+    accessEvents: [
+      "member_left_channel",
+      "channel_left",
+      "channel_archive",
+      "channel_deleted",
+      "channel_converted_to_private",
+      "channel_id_changed",
+    ],
     summary: "read and listen to public channels",
   },
   private_channels: {
     userScopes: ["groups:history", "groups:read"],
     userEvent: "message.groups",
+    accessEvents: ["member_left_channel", "group_left", "group_archive", "group_deleted"],
     summary: "read and listen to the private channels the person is in",
   },
   direct_messages: {
@@ -66,9 +77,6 @@ export const APP_LEVEL_SCOPES = {
   /** `apps.event.authorizations.list`: who an event is visible to. */
   authorizations: "authorizations:read",
 } as const;
-
-/** What the optional bot token needs to send. The bot never reads. */
-export const BOT_SCOPES = { send: ["chat:write"] as readonly string[] } as const;
 
 /** Lifecycle events every app of this kit wants. */
 export const LIFECYCLE_EVENTS = ["tokens_revoked", "app_uninstalled"] as const;

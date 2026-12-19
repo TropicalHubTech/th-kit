@@ -42,9 +42,12 @@ export interface FakeFailure {
   method?: string;
   /** An HTTP status (429 with `retryAfterSeconds`, 500, ...). */
   status?: number;
-  retryAfterSeconds?: number;
+  /** `null`: the 429 comes with no Retry-After header. */
+  retryAfterSeconds?: number | null;
   /** A Slack error code answered with HTTP 200 and `ok: false`. */
   error?: string;
+  /** Answer HTTP 200 with this body, which is not JSON (a proxy page, a truncated answer). */
+  rawBody?: string;
   /** The connection drops. With `applied`, the write happened first: the answer is lost, not the write. */
   network?: boolean;
   applied?: boolean;
@@ -105,6 +108,17 @@ export interface FakeSlackOptions {
   authorizationPageSize?: number;
   /** Public-channel events go to every installed person of the workspace, not only to its members. Default false. */
   publicEventsToEveryone?: boolean;
+  /** How the list of who can see an event says there is a next page. Default `next_cursor` (in `response_metadata`). */
+  authorizationContinuation?:
+    | "next_cursor"
+    | "cursor_next"
+    | "both"
+    | "unknown_marker"
+    | "other_name";
+  /** Public-channel events carry an authorization with no user id, in the envelope and in the list. */
+  authorizationWithoutUserId?: boolean;
+  /** Slack's clock runs this many ms ahead of the local one (negative: behind). It stamps every ts and event time. */
+  clockSkewMs?: number;
   /** The list of who can see an event names every installed person of the workspace, members or not: a list wider than the truth. */
   overbroadAudience?: boolean;
 }
@@ -120,15 +134,20 @@ class FakeSocket implements SocketLike {
     message: [],
     close: [],
     error: [],
+    ping: [],
   };
+  /** The fake reports the ping frames of its server, so silence on it is a sign of a dead link. */
+  readonly observesPings = true;
   closed = false;
+  /** A half-open socket: nothing arrives, nothing is answered, nothing closes. */
+  muted = false;
   constructor(
     readonly appId: string,
     readonly onClientMessage: (data: string) => void,
     readonly onClose: () => void,
   ) {}
   addEventListener(
-    type: "open" | "message" | "close" | "error",
+    type: "open" | "message" | "close" | "error" | "ping",
     listener: (event: any) => void,
   ): void {
     this.listeners[type]?.push(listener);
@@ -142,9 +161,14 @@ class FakeSocket implements SocketLike {
     this.onClose();
     queueMicrotask(() => this.listeners.close?.forEach((listener) => listener({})));
   }
+  /** A WebSocket ping frame from Slack (the runtime answers it by itself). */
+  ping(): void {
+    if (this.closed || this.muted) return;
+    this.listeners.ping?.forEach((listener) => listener({}));
+  }
   /** From the fake to the client. */
   push(envelope: Envelope): void {
-    if (this.closed) return;
+    if (this.closed || this.muted) return;
     queueMicrotask(() =>
       this.listeners.message?.forEach((listener) => listener({ data: JSON.stringify(envelope) })),
     );
@@ -206,13 +230,15 @@ export function createFakeSlack(options: FakeSlackOptions) {
   const sockets = new Map<string, FakeSocket[]>();
   const tickets = new Map<string, string>();
   const failures: FakeFailure[] = [];
-  const log: { method: string; as: string | null }[] = [];
+  const log: { method: string; as: string | null; params: Record<string, string> }[] = [];
   const unacked = new Set<string>();
+  const envelopes = new Map<string, { appId: string; envelope: Envelope }>();
+  let helloHeld: (() => void)[] | null = null;
   const emitted: { appId: string; payload: Record<string, unknown> }[] = [];
   const acked: string[] = [];
   let sequence = 0;
   let counter = 0;
-  let refused: { error: string; retryAfterSeconds?: number; times: number } | null = null;
+  let refused: { error: string; retryAfterSeconds?: number | null; times: number } | null = null;
   const maxOpen = new Map<string, number>();
   let eventFault: "drop" | "duplicate" | null = null;
   let held: { appId: string; envelope: Envelope }[] | null = null;
@@ -220,9 +246,12 @@ export function createFakeSlack(options: FakeSlackOptions) {
 
   const nextId = (prefix: string) =>
     `${prefix}${(++counter).toString(36).toUpperCase().padStart(6, "0")}`;
+  let skewMs = options.clockSkewMs ?? 0;
+  /** Slack's own clock: what every ts and event time is made of. The local clock (`now`) may disagree. */
+  const slackNow = () => now() + skewMs;
   const nextTs = () => {
     sequence += 1;
-    return `${Math.floor(now() / 1000)}.${String(sequence).padStart(6, "0")}`;
+    return `${Math.floor(slackNow() / 1000)}.${String(sequence).padStart(6, "0")}`;
   };
 
   // ----- the world -----
@@ -305,6 +334,7 @@ export function createFakeSlack(options: FakeSlackOptions) {
       accepts_response_payload: false,
       payload,
     };
+    envelopes.set(envelopeId, { appId, envelope });
     if (eventFault === "drop") {
       eventFault = null;
       return;
@@ -335,19 +365,22 @@ export function createFakeSlack(options: FakeSlackOptions) {
         api_app_id: app.appId,
         type: "event_callback",
         event: {
+          event_ts: nextTs(),
           ...inner,
           channel: conversation.id,
           channel_type: KIND_BY_TYPE[conversation.kind],
         },
         event_id: eventId,
-        event_time: Math.floor(now() / 1000),
+        event_time: Math.floor(slackNow() / 1000),
         // Partial on purpose: ONE of the installations the event is visible to.
         authorizations: first
           ? [
               {
                 enterprise_id: null,
                 team_id: first.teamId,
-                user_id: first.userId,
+                ...(options.authorizationWithoutUserId && conversation.kind === "public_channel"
+                  ? {}
+                  : { user_id: first.userId }),
                 is_bot: first.isBot,
                 is_enterprise_install: false,
               },
@@ -905,14 +938,21 @@ export function createFakeSlack(options: FakeSlackOptions) {
     if (init.method === "POST" && typeof init.body === "string")
       Object.assign(params, Object.fromEntries(new URLSearchParams(init.body)));
     const caller = tokens.get((headers.get("authorization") ?? "").replace(/^Bearer /, ""));
-    log.push({ method, as: caller ? `${caller.kind}:${caller.userId}` : null });
+    log.push({
+      method,
+      as: caller ? `${caller.kind}:${caller.userId}` : null,
+      params: { ...params },
+    });
     const failure = takeFailure(method);
     if (failure?.status === 429)
       return json(
         429,
         { ok: false, error: "ratelimited" },
-        { "retry-after": String(failure.retryAfterSeconds ?? 1) },
+        failure.retryAfterSeconds === null
+          ? {}
+          : { "retry-after": String(failure.retryAfterSeconds ?? 1) },
       );
+    if (failure?.rawBody !== undefined) return new Response(failure.rawBody, { status: 200 });
     if (failure?.network && !failure.applied) throw new TypeError("network down");
     if (failure?.status && failure.status >= 500)
       return json(failure.status, { ok: false, error: "fatal_error" });
@@ -947,7 +987,9 @@ export function createFakeSlack(options: FakeSlackOptions) {
         ? json(
             429,
             { ok: false, error: "ratelimited" },
-            { "retry-after": String(refused.retryAfterSeconds ?? 1) },
+            refused.retryAfterSeconds === null
+              ? {}
+              : { "retry-after": String(refused.retryAfterSeconds ?? 1) },
           )
         : fail(refused.error);
     }
@@ -965,16 +1007,31 @@ export function createFakeSlack(options: FakeSlackOptions) {
     const audience = audiences.get(params.event_context ?? "");
     if (!audience) return fail("invalid_event_context");
     const { slice, next } = page(audience, params.cursor, authPageSize);
+    const field = options.authorizationContinuation ?? "next_cursor";
+    const listed = slice.map((entry) => ({
+      enterprise_id: null,
+      team_id: entry.teamId,
+      user_id: entry.userId,
+      is_bot: entry.isBot,
+      is_enterprise_install: false,
+    }));
+    if (options.authorizationWithoutUserId && !params.cursor)
+      listed.push({
+        enterprise_id: null,
+        team_id: audience[0]?.teamId ?? "",
+        user_id: undefined as unknown as string,
+        is_bot: false,
+        is_enterprise_install: false,
+      });
     return json(200, {
       ok: true,
-      authorizations: slice.map((entry) => ({
-        enterprise_id: null,
-        team_id: entry.teamId,
-        user_id: entry.userId,
-        is_bot: entry.isBot,
-        is_enterprise_install: false,
-      })),
-      response_metadata: { next_cursor: next },
+      authorizations: listed,
+      ...(field === "next_cursor" || field === "both"
+        ? { response_metadata: { next_cursor: next } }
+        : {}),
+      ...(field === "cursor_next" || field === "both" ? { cursor_next: next } : {}),
+      ...(field === "unknown_marker" && next !== "" ? { has_more: true } : {}),
+      ...(field === "other_name" && next !== "" ? { next_page_token: next } : {}),
     });
   }
 
@@ -1007,11 +1064,14 @@ export function createFakeSlack(options: FakeSlackOptions) {
       );
       sockets.set(appId, [...(sockets.get(appId) ?? []), socket]);
       maxOpen.set(appId, Math.max(maxOpen.get(appId) ?? 0, (sockets.get(appId) ?? []).length));
-      socket.push({
-        type: "hello",
-        num_connections: (sockets.get(appId) ?? []).length,
-        connection_info: { app_id: appId },
-      });
+      const hello = () =>
+        socket.push({
+          type: "hello",
+          num_connections: (sockets.get(appId) ?? []).length,
+          connection_info: { app_id: appId },
+        });
+      if (helloHeld) helloHeld.push(hello);
+      else hello();
       return socket;
     },
 
@@ -1126,6 +1186,27 @@ export function createFakeSlack(options: FakeSlackOptions) {
         event: { type: "tokens_revoked", tokens: { oauth: [userId], bot: [] } },
       });
     },
+    /** Slack says tokens were revoked, and they were not (a wrong or old event): the token still works. */
+    claimRevoked(appId: string, userId: string) {
+      const app = apps.get(appId);
+      if (!app) return;
+      emit(appId, {
+        type: "event_callback",
+        team_id: app.teamId,
+        api_app_id: appId,
+        event_id: nextId("Ev"),
+        event: { type: "tokens_revoked", tokens: { oauth: [userId], bot: [] } },
+      });
+    },
+    /** An uninstall event that names no workspace. */
+    claimUninstalledWithoutTeam(appId: string) {
+      emit(appId, {
+        type: "event_callback",
+        api_app_id: appId,
+        event_id: nextId("Ev"),
+        event: { type: "app_uninstalled" },
+      });
+    },
     /** The token stops working with no event at all (an admin removed the person, say). */
     revokeTokensSilently(appId: string, userId: string) {
       for (const token of tokens.values())
@@ -1160,7 +1241,7 @@ export function createFakeSlack(options: FakeSlackOptions) {
     },
     refuseConnections(
       error: string | null,
-      options: { retryAfterSeconds?: number; times?: number } = {},
+      options: { retryAfterSeconds?: number | null; times?: number } = {},
     ) {
       refused = error
         ? {
@@ -1195,9 +1276,134 @@ export function createFakeSlack(options: FakeSlackOptions) {
       for (const socket of (sockets.get(appId) ?? []).slice()) socket.close();
     },
     /** Slack asks the client to reconnect (`warning`, `refresh_requested`) or turns Socket Mode off (`link_disabled`). */
-    disconnect(appId: string, reason: "warning" | "refresh_requested" | "link_disabled") {
-      for (const socket of sockets.get(appId) ?? [])
+    disconnect(appId: string, reason: string, options: { socket?: "oldest" | "newest" } = {}) {
+      const live = (sockets.get(appId) ?? []).filter((socket) => !socket.closed);
+      const chosen =
+        options.socket === "oldest"
+          ? live.slice(0, 1)
+          : options.socket === "newest"
+            ? live.slice(-1)
+            : live;
+      for (const socket of chosen)
         socket.push({ type: "disconnect", reason, debug_info: { host: "fake" } });
+    },
+    /** Hello waits (a slow handshake); `releaseHello` lets it through. */
+    holdHello() {
+      helloHeld = [];
+    },
+    releaseHello() {
+      const waiting = helloHeld ?? [];
+      helloHeld = null;
+      for (const send of waiting) send();
+    },
+    /** A WebSocket ping from Slack to every live socket of the app (or the oldest or newest only). */
+    ping(appId: string, options: { socket?: "oldest" | "newest" } = {}) {
+      const live = (sockets.get(appId) ?? []).filter((socket) => !socket.closed);
+      const chosen =
+        options.socket === "oldest"
+          ? live.slice(0, 1)
+          : options.socket === "newest"
+            ? live.slice(-1)
+            : live;
+      for (const socket of chosen) socket.ping();
+    },
+    /** The sockets of the app go silent without closing (a half-open connection), or come back. */
+    muteSockets(appId: string, muted = true) {
+      for (const socket of sockets.get(appId) ?? []) socket.muted = muted;
+    },
+    /** Slack sends again what was not acknowledged, with `retry_attempt`. Returns how many envelopes. */
+    redeliverUnacked() {
+      let count = 0;
+      for (const id of unacked) {
+        const kept = envelopes.get(id);
+        if (!kept) continue;
+        route(kept.appId, {
+          ...kept.envelope,
+          retry_attempt: 1,
+          retry_reason: "timeout",
+        });
+        count += 1;
+      }
+      return count;
+    },
+    /** Slack's clock, which stamps every ts, against the local one. */
+    slackNow,
+    setClockSkew(ms: number) {
+      skewMs = ms;
+    },
+    /** A person leaves a conversation; with `announce` Slack says so with the event of the kind. */
+    leaveWithEvent(channel: string, userId: string) {
+      const conversation = conversations.get(channel);
+      if (!conversation) return;
+      conversation.members = conversation.members.filter((member) => member !== userId);
+      for (const teamId of teamsOf(conversation)) {
+        const app = [...apps.values()].find((candidate) => candidate.teamId === teamId);
+        if (!app) continue;
+        const eventId = nextId("Ev");
+        const context = `ctx-${eventId}`;
+        audiences.set(
+          context,
+          visibleInstalls(app.appId, conversation, "user").filter(
+            (entry) => entry.teamId === teamId,
+          ),
+        );
+        emit(app.appId, {
+          type: "event_callback",
+          team_id: teamId,
+          api_app_id: app.appId,
+          event_id: eventId,
+          event_context: context,
+          event: {
+            type: "member_left_channel",
+            user: userId,
+            channel,
+            channel_type: KIND_BY_TYPE[conversation.kind],
+            team: teamId,
+            event_ts: nextTs(),
+          },
+        });
+      }
+    },
+    /** A public channel becomes private. */
+    convertToPrivate(channel: string) {
+      const conversation = conversations.get(channel);
+      if (!conversation) return;
+      conversation.kind = "private_channel";
+      for (const teamId of teamsOf(conversation)) {
+        const app = [...apps.values()].find((candidate) => candidate.teamId === teamId);
+        if (!app) continue;
+        emit(app.appId, {
+          type: "event_callback",
+          team_id: teamId,
+          api_app_id: app.appId,
+          event_id: nextId("Ev"),
+          event: { type: "channel_converted_to_private", channel, event_ts: nextTs() },
+        });
+      }
+    },
+    /** A channel id changes (Slack says so with `channel_id_changed`). */
+    changeChannelId(oldId: string, newId: string) {
+      const conversation = conversations.get(oldId);
+      if (!conversation) return;
+      conversations.delete(oldId);
+      conversation.id = newId;
+      conversations.set(newId, conversation);
+      for (const teamId of teamsOf(conversation)) {
+        const app = [...apps.values()].find((candidate) => candidate.teamId === teamId);
+        if (!app) continue;
+        emit(app.appId, {
+          type: "event_callback",
+          team_id: teamId,
+          api_app_id: app.appId,
+          event_id: nextId("Ev"),
+          event: {
+            type: "channel_id_changed",
+            old_channel_id: oldId,
+            new_channel_id: newId,
+            event_ts: nextTs(),
+          },
+        });
+      }
     },
     /** The most sockets the app held at once. */
     maxSockets: (appId: string) => maxOpen.get(appId) ?? 0,
@@ -1208,7 +1414,7 @@ export function createFakeSlack(options: FakeSlackOptions) {
       emitted.map((entry) => ({ appId: entry.appId, payload: structuredClone(entry.payload) })),
     acked: () => [...acked],
     unacked: () => [...unacked],
-    calls: () => log.map((entry) => ({ ...entry })),
+    calls: () => log.map((entry) => ({ ...entry, params: { ...entry.params } })),
     appsKnown: () => [...apps.keys()],
   };
 }

@@ -28,6 +28,8 @@ export interface SlackErrorDetails {
   retryAfterMs?: number | null;
   missingScopes?: readonly string[];
   isTooLarge?: boolean;
+  /** The Slack file id of an upload whose last step is unconfirmed: look for it before uploading again. */
+  fileId?: string;
   cause?: unknown;
 }
 
@@ -46,6 +48,8 @@ export class SlackError extends Error {
   readonly missingScopes: readonly string[];
   /** A file is larger than the `maxBytes` the caller allowed. */
   readonly isTooLarge: boolean;
+  /** Set on the `unknown_outcome` of an upload: the file may exist under this id. */
+  readonly fileId: string | null;
   constructor(input: SlackErrorDetails) {
     const facts = [input.status ? `HTTP ${input.status}` : null, input.code].filter(Boolean);
     const suffix = facts.length > 0 ? ` (${facts.join(", ")})` : "";
@@ -62,6 +66,7 @@ export class SlackError extends Error {
     this.retryAfterMs = input.retryAfterMs ?? null;
     this.missingScopes = input.missingScopes ?? [];
     this.isTooLarge = input.isTooLarge ?? false;
+    this.fileId = input.fileId ?? null;
   }
 }
 

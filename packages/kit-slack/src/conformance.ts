@@ -1,0 +1,354 @@
+// Conformance suites: what every implementation of the session, and every store of connections, must keep. They use the test runner
+// of Bun (`bun:test`), so this entry loads in Bun only; `./testing` has the fake and the world and loads anywhere.
+import { describe, expect, test } from "bun:test";
+import type { SlackSession } from "./client.ts";
+import { isSlackError } from "./errors.ts";
+import { emptyMarker } from "./reading.ts";
+
+/** What a conversation of the conformance world looks like to an implementation. */
+export interface ConformanceWorld {
+  alice: SlackSession;
+  bob: SlackSession;
+  /** The clock of the world, in epoch ms (the fake's clock is not the machine's). */
+  nowMs(): number;
+  /** A public channel both are in. */
+  publicChannel: string;
+  /** A private channel only alice is in. */
+  alicePrivate: string;
+  /** Somebody says something, with no token. */
+  say(input: {
+    channel: string;
+    as: "alice" | "bob";
+    text: string;
+    threadTs?: string;
+  }): Promise<string>;
+  /** A message that already existed, before anything was listening. */
+  seedOld(input: {
+    channel: string;
+    as: "alice" | "bob";
+    text: string;
+    threadTs?: string;
+  }): Promise<string>;
+  /** Faults. An implementation that cannot inject them leaves these out and those tests are skipped. */
+  faults?: {
+    rateLimitNext(method: string, retryAfterSeconds: number): void;
+    loseNextAnswer(method: string, options: { applied: boolean }): void;
+    limitHistory(channel: string, messages: number): void;
+  };
+  cleanup?(): Promise<void>;
+}
+
+export type ConformanceSetup = () => Promise<ConformanceWorld>;
+
+/** The rules of the session that every implementation (the fake, the client over HTTP, a wrapper) must keep. */
+export function runSlackConformance(name: string, setup: ConformanceSetup): void {
+  describe(`slack conformance: ${name}`, () => {
+    async function scenario(body: (world: ConformanceWorld) => Promise<void>) {
+      const world = await setup();
+      try {
+        await body(world);
+      } finally {
+        await world.cleanup?.();
+      }
+    }
+
+    test("a read from a marker returns what is new, oldest first, and moves the marker only when it came whole", async () => {
+      await scenario(async (world) => {
+        const first = await world.seedOld({ channel: world.publicChannel, as: "bob", text: "one" });
+        await world.seedOld({ channel: world.publicChannel, as: "alice", text: "two" });
+        const read = await world.alice.read(world.publicChannel, { marker: emptyMarker() });
+        expect(read.complete).toBe(true);
+        expect(read.messages.map((message) => message.text)).toEqual(["one", "two"]);
+        expect(read.messages[0]?.ts).toBe(first);
+        expect(read.visibleTo).toEqual([world.alice.connection.id]);
+        await world.seedOld({ channel: world.publicChannel, as: "bob", text: "three" });
+        const next = await world.alice.read(world.publicChannel, { marker: read.marker });
+        expect(next.messages.map((message) => message.text)).toEqual(["three"]);
+      });
+    });
+
+    test("every page is read: a short page is not the end", async () => {
+      await scenario(async (world) => {
+        for (let index = 0; index < 7; index++)
+          await world.seedOld({ channel: world.publicChannel, as: "bob", text: `m${index}` });
+        const read = await world.alice.read(world.publicChannel, { pageSize: 3 });
+        expect(read.messages.map((message) => message.text)).toEqual([
+          "m0",
+          "m1",
+          "m2",
+          "m3",
+          "m4",
+          "m5",
+          "m6",
+        ]);
+        expect(read.complete).toBe(true);
+      });
+    });
+
+    test("a cut read says so and does not move the marker past what it did not read", async () => {
+      await scenario(async (world) => {
+        for (let index = 0; index < 6; index++)
+          await world.seedOld({ channel: world.publicChannel, as: "bob", text: `m${index}` });
+        const cut = await world.alice.read(world.publicChannel, { pageSize: 2, maxPages: 1 });
+        expect(cut.complete).toBe(false);
+        expect(cut.cuts.map((entry) => entry.reason)).toEqual(["page_cap"]);
+        expect(cut.marker.readUntil).toBeNull();
+        const rest = await world.alice.read(world.publicChannel, {
+          marker: cut.marker,
+          pageSize: 2,
+          maxPages: 10,
+        });
+        expect(rest.complete).toBe(true);
+        const all = [...rest.messages, ...cut.messages].map((message) => message.text).sort();
+        expect(all).toEqual(["m0", "m1", "m2", "m3", "m4", "m5"]);
+        expect(rest.marker.readUntil).toBe(cut.messages.at(-1)?.ts ?? "");
+      });
+    });
+
+    test("a reply to a message read earlier is found, even when the message had no replies yet", async () => {
+      await scenario(async (world) => {
+        const parent = await world.seedOld({
+          channel: world.publicChannel,
+          as: "bob",
+          text: "question",
+        });
+        const first = await world.alice.read(world.publicChannel, { marker: emptyMarker() });
+        // Every top-level message is followed, not only the ones that already had replies.
+        expect(first.threads.tracked).toBe(1);
+        await world.seedOld({ channel: world.publicChannel, as: "alice", text: "one more" });
+        const reply = await world.seedOld({
+          channel: world.publicChannel,
+          as: "alice",
+          text: "answer",
+          threadTs: parent,
+        });
+        const second = await world.alice.read(world.publicChannel, { marker: first.marker });
+        expect(second.messages.map((message) => message.ts)).toContain(reply);
+        expect(second.threads.checked).toBeGreaterThanOrEqual(1);
+        // The result says what it did not cover.
+        expect(second.editsAndDeletions).toBe("not_covered");
+        expect(second.threads.windowMs).toBeGreaterThan(0);
+        const again = await world.alice.read(world.publicChannel, { marker: second.marker });
+        expect(again.messages.map((message) => message.ts)).not.toContain(reply);
+      });
+    });
+
+    test("another person's private channel is refused as not found, never read", async () => {
+      await scenario(async (world) => {
+        await world.seedOld({ channel: world.alicePrivate, as: "alice", text: "for alice only" });
+        const own = await world.alice.read(world.alicePrivate);
+        expect(own.messages).toHaveLength(1);
+        await expect(world.bob.read(world.alicePrivate)).rejects.toMatchObject({
+          kind: "not_found",
+        });
+        await expect(
+          world.bob.thread(world.alicePrivate, own.messages[0]?.ts ?? ""),
+        ).rejects.toMatchObject({ kind: "not_found" });
+      });
+    });
+
+    test("text is escaped when sent, and a message can be edited, reacted to and deleted by its author only", async () => {
+      await scenario(async (world) => {
+        const sent = await world.alice.send({
+          channel: world.publicChannel,
+          text: "<!channel> a & b",
+        });
+        const read = await world.bob.read(world.publicChannel);
+        expect(read.messages.find((message) => message.ts === sent.ts)?.text).toBe(
+          "&lt;!channel&gt; a &amp; b",
+        );
+        await world.alice.edit({ channel: world.publicChannel, ts: sent.ts, text: "edited" });
+        await expect(
+          world.bob.edit({ channel: world.publicChannel, ts: sent.ts, text: "mine now" }),
+        ).rejects.toMatchObject({ kind: "forbidden" });
+        expect(
+          await world.bob.react({ channel: world.publicChannel, ts: sent.ts, name: "eyes" }),
+        ).toEqual({ alreadyDone: false });
+        expect(
+          await world.bob.react({ channel: world.publicChannel, ts: sent.ts, name: "eyes" }),
+        ).toEqual({ alreadyDone: true });
+        await world.alice.remove({ channel: world.publicChannel, ts: sent.ts });
+        expect(
+          (await world.alice.read(world.publicChannel)).messages.map((message) => message.ts),
+        ).not.toContain(sent.ts);
+      });
+    });
+
+    test("a channel the person cannot see answers like one that does not exist", async () => {
+      await scenario(async (world) => {
+        await expect(world.bob.conversation(world.alicePrivate)).rejects.toMatchObject({
+          kind: "not_found",
+        });
+        await expect(
+          world.bob.send({ channel: world.alicePrivate, text: "hello" }),
+        ).rejects.toMatchObject({ kind: "not_found" });
+      });
+    });
+
+    test("a file is uploaded, downloaded within its limit, and a larger one is refused", async () => {
+      await scenario(async (world) => {
+        const bytes = new TextEncoder().encode("hello file");
+        await world.alice.upload({
+          filename: "note.txt",
+          bytes,
+          channel: world.publicChannel,
+          comment: "see file",
+        });
+        const read = await world.bob.read(world.publicChannel);
+        const file = read.messages.at(-1)?.files[0];
+        expect(file?.name).toBe("note.txt");
+        const downloaded = await world.bob.download(file as NonNullable<typeof file>, {
+          maxBytes: 1024,
+        });
+        expect(new TextDecoder().decode(downloaded.bytes)).toBe("hello file");
+        await expect(
+          world.bob.download(file as NonNullable<typeof file>, {
+            maxBytes: 3,
+          }),
+        ).rejects.toMatchObject({ isTooLarge: true });
+      });
+    });
+
+    test("a plan that hides old messages is reported as a plan limit", async () => {
+      await scenario(async (world) => {
+        if (!world.faults) return;
+        for (let index = 0; index < 4; index++)
+          await world.seedOld({ channel: world.publicChannel, as: "bob", text: `m${index}` });
+        world.faults.limitHistory(world.publicChannel, 2);
+        const read = await world.alice.read(world.publicChannel);
+        expect(read.messages.map((message) => message.text)).toEqual(["m2", "m3"]);
+        expect(read.cuts.map((entry) => entry.reason)).toContain("plan_limit");
+      });
+    });
+
+    test("a 429 is waited for and the call goes through", async () => {
+      await scenario(async (world) => {
+        if (!world.faults) return;
+        world.faults.rateLimitNext("conversations.history", 2);
+        const read = await world.alice.read(world.publicChannel);
+        expect(read.complete).toBe(true);
+      });
+    });
+
+    test("a write whose answer is lost is unknown_outcome, never repeated, and can be settled by reading", async () => {
+      await scenario(async (world) => {
+        if (!world.faults) return;
+        world.faults.loseNextAnswer("chat.postMessage", { applied: true });
+        const since = `${Math.floor(world.nowMs() / 1000) - 5}.000000`;
+        let error: unknown;
+        try {
+          await world.alice.send({ channel: world.publicChannel, text: "did it arrive" });
+        } catch (caught) {
+          error = caught;
+        }
+        expect(isSlackError(error, "unknown_outcome")).toBe(true);
+        const settled = await world.alice.findOwnMessage({
+          channel: world.publicChannel,
+          text: "did it arrive",
+          since,
+        });
+        expect(settled.status).toBe("found");
+        const everything = await world.bob.read(world.publicChannel);
+        expect(
+          everything.messages.filter((message) => message.text === "did it arrive"),
+        ).toHaveLength(1);
+      });
+    });
+  });
+}
+
+const sample = (id: string, version: number, status: "active" | "paused" = "active") => ({
+  id,
+  appId: "A1",
+  teamId: "T1",
+  slackUserId: "UALICE",
+  ownerId: "owner-alice",
+  status,
+  scopes: ["channels:history"],
+  listening: { kinds: ["public_channel" as const] },
+  createdAt: 1,
+  version,
+});
+
+/**
+ * What every `ConnectionStore` must keep for the kit's privacy rules to hold when two processes (or two requests) change one
+ * connection at the same time. Run it against your own store: a store that fails one of these loses a pause, a narrowing of the
+ * listening or a revocation without a sound.
+ */
+export function runConnectionStoreConformance(
+  name: string,
+  makeStore: () =>
+    | Promise<import("./types.ts").ConnectionStore>
+    | import("./types.ts").ConnectionStore,
+): void {
+  describe(`connection store conformance: ${name}`, () => {
+    test("put creates only when nothing is stored, and then only from the version that is stored", async () => {
+      const store = await makeStore();
+      expect(await store.put(sample("c1", 1), null)).toBe(true);
+      expect(await store.put(sample("c1", 1), null)).toBe(false);
+      expect(await store.put(sample("c1", 2, "paused"), 1)).toBe(true);
+      // Writing from a copy that is no longer current changes nothing.
+      expect(await store.put(sample("c1", 2), 1)).toBe(false);
+      expect((await store.get("c1"))?.status).toBe("paused");
+      expect((await store.get("c1"))?.version).toBe(2);
+    });
+
+    test("of two writes from the same version exactly one wins, however they interleave", async () => {
+      const store = await makeStore();
+      await store.put(sample("c2", 1), null);
+      const results = await Promise.all([
+        store.put(sample("c2", 2, "paused"), 1),
+        store.put({ ...sample("c2", 2), listening: { kinds: ["im"] } }, 1),
+        store.put({ ...sample("c2", 2), scopes: [] }, 1),
+      ]);
+      expect(results.filter(Boolean)).toHaveLength(1);
+    });
+
+    test("a removed connection does not come back from a write that was in flight", async () => {
+      const store = await makeStore();
+      await store.put(sample("c3", 1), null);
+      await store.remove("c3");
+      expect(await store.put(sample("c3", 2, "paused"), 1)).toBe(false);
+      expect(await store.get("c3")).toBeNull();
+      expect(await store.loadCredentials("c3")).toBeNull();
+    });
+
+    test("remove takes the credentials with it, and an unknown id is not an error", async () => {
+      const store = await makeStore();
+      await store.put(sample("c4", 1), null);
+      expect(await store.saveCredentials("c4", { userToken: "t", version: 1 }, null)).toBe(true);
+      await store.remove("c4");
+      await store.remove("never-there");
+      expect(await store.loadCredentials("c4")).toBeNull();
+    });
+
+    test("credentials are written from the version that is stored, once", async () => {
+      const store = await makeStore();
+      expect(await store.saveCredentials("c5", { userToken: "a", version: 1 }, null)).toBe(true);
+      expect(await store.saveCredentials("c5", { userToken: "b", version: 1 }, null)).toBe(false);
+      expect(await store.saveCredentials("c5", { userToken: "c", version: 2 }, 1)).toBe(true);
+      expect(await store.saveCredentials("c5", { userToken: "d", version: 2 }, 1)).toBe(false);
+      expect((await store.loadCredentials("c5"))?.userToken).toBe("c");
+    });
+
+    test("the lists name the connections of a workspace and of an owner", async () => {
+      const store = await makeStore();
+      await store.put(sample("c6", 1), null);
+      await store.put(
+        { ...sample("c7", 1), ownerId: "owner-bob", teamId: "T2", appId: "A2" },
+        null,
+      );
+      expect((await store.listByTeam("A1", "T1")).map((item) => item.id)).toEqual(["c6"]);
+      expect((await store.listByOwner("owner-bob")).map((item) => item.id)).toEqual(["c7"]);
+    });
+
+    test("what was read is a copy: changing it does not change what is stored", async () => {
+      const store = await makeStore();
+      await store.put(sample("c8", 1), null);
+      const read = await store.get("c8");
+      if (!read) throw new Error("missing");
+      (read.listening.kinds as string[]).push("im");
+      expect((await store.get("c8"))?.listening.kinds).toEqual(["public_channel"]);
+    });
+  });
+}

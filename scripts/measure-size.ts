@@ -212,7 +212,9 @@ export const budgets: Budget[] = [
     name: "kit-slack (server)",
     entry: "packages/kit-slack/dist/index.js",
     target: "bun",
-    maxGzipBytes: 18_700,
+    // 18_700 before the hardening round; the delivery journal, the version-checked store, the read guard, the access-loss events,
+    // the silent-socket watchdog and the ordering of edits are behavior the kit promises, not bloat.
+    maxGzipBytes: 22_600,
     external: ["@tropicalhub/kit-tools"],
   },
   {

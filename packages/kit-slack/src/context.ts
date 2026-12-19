@@ -94,7 +94,11 @@ export const MENTION_LOOKUPS_MAX = 25;
  * Plain words for a message text: people and channels it mentions are named through Slack with the requester's token (a name
  * that cannot be read stays as its id). Kept per call: nothing is cached across people.
  */
-export async function resolveMessageText(caller: Caller, text: string): Promise<ResolvedText> {
+export async function resolveMessageText(
+  caller: Caller,
+  text: string,
+  options: { channelAllowed?: (channelId: string) => Promise<boolean> } = {},
+): Promise<ResolvedText> {
   const first = resolveSlackText(text);
   const users = new Map<string, string>();
   const channels = new Map<string, string>();
@@ -111,6 +115,8 @@ export async function resolveMessageText(caller: Caller, text: string): Promise<
   for (const id of first.channelIds) {
     if (lookups++ >= MENTION_LOOKUPS_MAX) break;
     try {
+      // A conversation the owner does not listen to is not named either: its name is a read of it.
+      if (options.channelAllowed && !(await options.channelAllowed(id))) continue;
       const conversation = await getConversation(caller, id);
       if (conversation.name) channels.set(id, conversation.name);
     } catch {

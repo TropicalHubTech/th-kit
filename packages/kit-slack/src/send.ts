@@ -3,10 +3,11 @@
 import type { Caller } from "./caller.ts";
 import { SlackDeclarationError, SlackError, isSlackError } from "./errors.ts";
 import { compareTs, normalizeMessage, type SlackMessage } from "./messages.ts";
+import { checkId, checkTs } from "./ids.ts";
 import { wireText, type Mrkdwn } from "./text.ts";
 import { hintFor, isObject } from "./transport.ts";
 
-/** Slack truncates text beyond this: the kit refuses it instead, so nothing is cut in silence. */
+/** Slack truncates text beyond this, for a post and for an update alike: the kit refuses it instead, so nothing is cut in silence. */
 export const TEXT_MAX = 40_000;
 
 export interface SendInput {
@@ -17,8 +18,6 @@ export interface SendInput {
   threadTs?: string;
   /** With `threadTs`: also show the reply in the channel. */
   broadcast?: boolean;
-  /** `bot` sends as the bot of the app (needs the bot scope at connection time). Default: as the person. */
-  as?: "user" | "bot";
 }
 
 export interface Sent {
@@ -30,11 +29,12 @@ function checkText(text: string | Mrkdwn, operation: string): string {
   const wire = wireText(text);
   if (wire.trim() === "")
     throw new SlackError({ kind: "validation", operation, hint: "The text is empty." });
-  if (wire.length > TEXT_MAX)
+  // Characters, not UTF-16 units: an emoji is one.
+  if ([...wire].length > TEXT_MAX)
     throw new SlackError({
       kind: "validation",
       operation,
-      hint: `The text is over ${TEXT_MAX} characters: Slack would cut it.`,
+      hint: `The text is over ${TEXT_MAX} characters: Slack would cut it. The kit does not split a message.`,
     });
   return wire;
 }
@@ -43,6 +43,8 @@ const channelOf = (body: Record<string, unknown>, fallback: string): string =>
   typeof body.channel === "string" ? body.channel : fallback;
 
 export async function sendMessage(caller: Caller, input: SendInput): Promise<Sent> {
+  checkId(input.channel, "the channel");
+  if (input.threadTs) checkTs(input.threadTs, "threadTs");
   const text = checkText(input.text, "chat.postMessage");
   if (input.broadcast && !input.threadTs)
     throw new SlackDeclarationError(
@@ -58,7 +60,6 @@ export async function sendMessage(caller: Caller, input: SendInput): Promise<Sen
       ...(input.broadcast ? { reply_broadcast: true } : {}),
     },
     "write",
-    { as: input.as ?? "user" },
   );
   const ts = typeof body.ts === "string" ? body.ts : null;
   if (ts === null)
@@ -77,6 +78,7 @@ export async function sendDirect(
 ): Promise<Sent> {
   if (input.userIds.length < 1 || input.userIds.length > 8)
     throw new SlackDeclarationError("a direct message is with 1 to 8 people besides the sender");
+  for (const userId of input.userIds) checkId(userId, "a person");
   // Opening a conversation that exists changes nothing, so it may be repeated.
   const opened = await caller.call(
     "conversations.open",
@@ -100,25 +102,27 @@ export async function sendDirect(
 
 export async function editMessage(
   caller: Caller,
-  input: { channel: string; ts: string; text: string | Mrkdwn; as?: "user" | "bot" },
+  input: { channel: string; ts: string; text: string | Mrkdwn },
 ): Promise<Sent> {
+  checkId(input.channel, "the channel");
+  checkTs(input.ts, "ts");
   const text = checkText(input.text, "chat.update");
+  // `parse: none` is said out loud: chat.update does not treat text like chat.postMessage unless it is told to.
   const body = await caller.call(
     "chat.update",
-    { channel: input.channel, ts: input.ts, text },
+    { channel: input.channel, ts: input.ts, text, parse: "none" },
     "write",
-    { as: input.as ?? "user" },
   );
   return { channelId: channelOf(body, input.channel), ts: input.ts };
 }
 
 export async function deleteMessage(
   caller: Caller,
-  input: { channel: string; ts: string; as?: "user" | "bot" },
+  input: { channel: string; ts: string },
 ): Promise<void> {
-  await caller.call("chat.delete", { channel: input.channel, ts: input.ts }, "write", {
-    as: input.as ?? "user",
-  });
+  checkId(input.channel, "the channel");
+  checkTs(input.ts, "ts");
+  await caller.call("chat.delete", { channel: input.channel, ts: input.ts }, "write");
 }
 
 /** `alreadyDone` is true when the reaction was already there (adding) or not there (removing): the goal is reached. */
@@ -126,6 +130,8 @@ export async function reactToMessage(
   caller: Caller,
   input: { channel: string; ts: string; name: string; remove?: boolean },
 ): Promise<{ alreadyDone: boolean }> {
+  checkId(input.channel, "the channel");
+  checkTs(input.ts, "ts");
   if (!/^[a-z0-9_+\-:]{1,100}$/i.test(input.name))
     throw new SlackDeclarationError("a reaction is an emoji name without colons, such as thumbsup");
   try {
@@ -143,6 +149,8 @@ export async function reactToMessage(
 }
 
 export async function permalinkOf(caller: Caller, channel: string, ts: string): Promise<string> {
+  checkId(channel, "the channel");
+  checkTs(ts, "ts");
   const body = await caller.call("chat.getPermalink", { channel, message_ts: ts }, "read");
   if (typeof body.permalink !== "string")
     throw new SlackError({
@@ -155,10 +163,22 @@ export async function permalinkOf(caller: Caller, channel: string, ts: string): 
 
 const squash = (text: string) => text.replace(/\s+/g, " ").trim();
 
+/** The margin kept before `since`: the clock the caller took `since` from need not agree with Slack's. */
+export const FIND_MARGIN_SECONDS = 300;
+
+export type FindResult =
+  /** Messages of this person with this text, newest first. A send may have happened more than once: look at all of them. */
+  | { status: "found"; messages: SlackMessage[] }
+  /**
+   * Nothing was seen, or the search could not be complete. This is NEVER "it was not sent": Slack may have changed the text,
+   * the message may be older than the window, or the history may be cut. Deciding to send again is the person's.
+   */
+  | { status: "unknown"; reason: "not_seen" | "cut" | "unavailable" };
+
 /**
- * Settles an `unknown_outcome`: looks in the conversation (or the thread) for a message of this connection sent at or after
- * `since` (a Slack ts, or the epoch seconds before the send) with the same text. A heuristic by design, since Slack gives no
- * idempotency key: null means "not found", and the caller decides whether sending again is acceptable.
+ * Settles an `unknown_outcome`: looks in the conversation (or the thread), page by page up to the end, for messages of this
+ * connection sent from `since` (a Slack ts, or epoch seconds from before the send; a margin for clock differences is added)
+ * with the same text. A heuristic by design, since Slack gives no idempotency key: the answer is "found" or "I do not know".
  */
 export async function findOwnMessage(
   caller: Caller,
@@ -167,33 +187,61 @@ export async function findOwnMessage(
     text: string | Mrkdwn;
     since: string;
     threadTs?: string;
-    as?: "user" | "bot";
+    maxPages?: number;
   },
-): Promise<SlackMessage | null> {
+): Promise<FindResult> {
+  checkId(input.channel, "the channel");
+  checkTs(input.since.includes(".") ? input.since : `${input.since}.0`, "since");
+  if (input.threadTs) checkTs(input.threadTs, "threadTs");
   const wanted = squash(wireText(input.text));
   const method = input.threadTs ? "conversations.replies" : "conversations.history";
-  const body = await caller.call(
-    method,
-    {
-      channel: input.channel,
-      oldest: input.since,
-      inclusive: true,
-      limit: 100,
-      ...(input.threadTs ? { ts: input.threadTs } : {}),
-    },
-    "read",
-  );
-  const isMine = (message: SlackMessage): boolean =>
-    input.as === "bot"
-      ? message.botId !== null ||
-        (caller.connection.botUserId !== null && message.authorId === caller.connection.botUserId)
-      : message.authorId === caller.connection.slackUserId;
-  if (!Array.isArray(body.messages)) return null;
-  const found = body.messages
-    .map((raw) => normalizeMessage(raw, input.channel))
-    .filter((message): message is SlackMessage => message !== null)
-    .filter((message) => isMine(message) && squash(message.text) === wanted)
-    .filter((message) => compareTs(message.ts, input.since) >= 0)
-    .sort((left, right) => compareTs(right.ts, left.ts));
-  return found[0] ?? null;
+  const oldest = String(Math.max(0, Number(input.since) - FIND_MARGIN_SECONDS));
+  const found: SlackMessage[] = [];
+  let limited = false;
+  let cursor: string | null = null;
+  for (let page = 0; page < (input.maxPages ?? 10); page++) {
+    let body;
+    try {
+      body = await caller.call(
+        method,
+        {
+          channel: input.channel,
+          oldest,
+          inclusive: true,
+          limit: 200,
+          ...(input.threadTs ? { ts: input.threadTs } : {}),
+          ...(cursor ? { cursor } : {}),
+        },
+        "read",
+      );
+    } catch (error) {
+      if (!isSlackError(error)) throw error;
+      return { status: "unknown", reason: error.kind === "unavailable" ? "unavailable" : "cut" };
+    }
+    if (!Array.isArray(body.messages)) return { status: "unknown", reason: "unavailable" };
+    if (body.is_limited === true) limited = true;
+    for (const raw of body.messages) {
+      const message = normalizeMessage(raw, input.channel);
+      if (
+        message &&
+        message.authorId === caller.connection.slackUserId &&
+        squash(message.text) === wanted &&
+        compareTs(message.ts, oldest) >= 0
+      )
+        found.push(message);
+    }
+    const meta = isObject(body.response_metadata) ? body.response_metadata : {};
+    const next = typeof meta.next_cursor === "string" ? meta.next_cursor : "";
+    if (next === "")
+      return found.length > 0
+        ? { status: "found", messages: sortNewest(found) }
+        : { status: "unknown", reason: limited ? "cut" : "not_seen" };
+    cursor = next;
+  }
+  return found.length > 0
+    ? { status: "found", messages: sortNewest(found) }
+    : { status: "unknown", reason: "cut" };
 }
+
+const sortNewest = (messages: SlackMessage[]) =>
+  [...messages].sort((left, right) => compareTs(right.ts, left.ts));

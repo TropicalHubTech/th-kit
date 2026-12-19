@@ -112,17 +112,32 @@ describe("declarations", () => {
       name: "Listener",
       capabilities: ["public_channels", "direct_messages", "send"],
       redirectUrls: ["https://example.test/callback"],
-      bot: true,
       tokenRotation: true,
     });
     expect(manifest.oauth_config.scopes.user).toEqual(
       scopesFor(["public_channels", "direct_messages", "send"]),
     );
-    expect(manifest.oauth_config.scopes.bot).toEqual(["chat:write"]);
-    expect(manifest.settings.event_subscriptions?.user_events).toEqual([
-      "message.channels",
-      "message.im",
-    ]);
+    expect(manifest.oauth_config.scopes).not.toHaveProperty("bot");
+    expect(manifest).not.toHaveProperty("features");
+    // The events of the capabilities, the ones that tell when access to a conversation changes, and the two lifecycle events:
+    // always, even when no capability listens.
+    expect(manifest.settings.event_subscriptions.user_events).toEqual(
+      expect.arrayContaining([
+        "message.channels",
+        "message.im",
+        "member_left_channel",
+        "channel_id_changed",
+        "tokens_revoked",
+        "app_uninstalled",
+      ]),
+    );
+    expect(
+      createAppManifest({
+        name: "Sender",
+        capabilities: ["send"],
+        redirectUrls: ["https://a.test/c"],
+      }).settings.event_subscriptions.user_events,
+    ).toEqual(["tokens_revoked", "app_uninstalled"]);
     expect(manifest.settings).toMatchObject({
       socket_mode_enabled: true,
       token_rotation_enabled: true,
@@ -160,9 +175,9 @@ describe("declarations", () => {
       ownerId: "o",
       status: "active" as const,
       scopes: ["groups:history"],
-      botUserId: null,
       listening: { kinds: ["private_channel" as const], channels: [] },
       createdAt: 0,
+      version: 1,
     };
     expect(listenRefusal(connection, { id: "G1", kind: "private_channel" })).toBe(
       "channel_not_heard",

@@ -293,7 +293,7 @@ describe("the socket", () => {
 
   test("the lifecycle events end the connection: tokens revoked, app uninstalled", async () => {
     const lost: string[] = [];
-    const { world, alice, bob } = await oneWorkspace({
+    const { world, bob } = await oneWorkspace({
       listen: {
         onConnectionLost: (connection, reason) =>
           void lost.push(`${connection.slackUserId}:${reason}`),
@@ -302,11 +302,13 @@ describe("the socket", () => {
     world.fake.revokeUser("A1", "UALICE");
     await world.settle();
     expect(lost).toEqual(["UALICE:tokens_revoked"]);
-    expect(await world.slack.connections.get(alice.id)).toBeNull();
-    expect(await world.slack.connections.get(bob.id)).not.toBeNull();
+    expect(await world.slack.connections.listByOwner("owner-alice")).toEqual([]);
+    expect((await world.slack.connections.listByOwner("owner-bob")).map((c) => c.id)).toEqual([
+      bob.id,
+    ]);
     world.fake.uninstall("A1");
     await world.settle();
-    expect(await world.slack.connections.get(bob.id)).toBeNull();
+    expect(await world.slack.connections.listByOwner("owner-bob")).toEqual([]);
     expect(lost).toContain("UBOB:app_uninstalled");
     await world.stop();
   });

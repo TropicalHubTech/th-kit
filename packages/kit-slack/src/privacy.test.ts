@@ -153,13 +153,20 @@ describe("who receives a message", () => {
     world.fake.say({ channel: "CGEN1", user: "UCAROL", text: "after revoking" });
     await world.settle();
     expect(idsOf(world, "after revoking").flatMap((item) => item.visibleTo)).toEqual([bob.id]);
-    expect(await world.slack.connections.get(alice.id)).toBeNull();
+    expect(
+      (await world.slack.connections.listByOwner("owner-alice")).map((item) => item.id),
+    ).toEqual(["A2:T2:UALICE"]);
     await world.stop();
   });
 
   test("nothing is heard until a kind is declared", async () => {
     const world = await createTestWorld();
-    await world.connect({ appId: "A1", userId: "UALICE", ownerId: "owner-alice" });
+    await world.connect({
+      appId: "A1",
+      userId: "UALICE",
+      ownerId: "owner-alice",
+      hears: { kinds: [] },
+    });
     world.fake.say({ channel: "CGEN1", user: "UCAROL", text: "into silence" });
     await world.settle();
     expect(world.delivered).toHaveLength(0);
@@ -325,7 +332,8 @@ describe("what the list says is checked again for what is not public", () => {
 describe("whoever asks must own the connection", () => {
   test("another person cannot change, pause, check or disconnect a connection", async () => {
     const { world, alice } = await twoWorkspaces();
-    const stays = async () => (await world.slack.connections.get(alice.id))?.listening.kinds;
+    const stays = async () =>
+      (await world.slack.connections.get(alice.id, "owner-alice")).listening.kinds;
     const before = await stays();
     await expect(
       world.slack.connections.setListening(alice.id, "owner-bob", { kinds: ["im"] }),
@@ -346,7 +354,10 @@ describe("whoever asks must own the connection", () => {
       kind: "not_found",
     });
     expect(await stays()).toEqual(before);
-    expect((await world.slack.connections.get(alice.id))?.status).toBe("active");
+    expect((await world.slack.connections.get(alice.id, "owner-alice")).status).toBe("active");
+    await expect(world.slack.connections.get(alice.id, "owner-bob")).rejects.toMatchObject({
+      kind: "not_found",
+    });
     await world.stop();
   });
 });
@@ -365,9 +376,9 @@ describe("the pure rules, one by one", () => {
       ownerId: `owner-${slackUserId}`,
       status,
       scopes: ["channels:history", "groups:history", "im:history", "mpim:history"],
-      botUserId: null,
       listening: { kinds: ["public_channel", "private_channel", "im", "mpim"] },
       createdAt: 0,
+      version: 1,
     };
   };
   const complete = (
@@ -484,7 +495,8 @@ describe("what a person can read and send", () => {
       { channel: "GPRIV1", workspace: "T1" },
       { principal: "owner-bob" },
     );
-    expect(asBob).toMatchObject({ ok: true, output: { messages: [], complete: false } });
+    expect(asBob).toMatchObject({ ok: false });
+    expect(JSON.stringify(asBob)).not.toContain("alice's secret");
     // Alice reads her own.
     const asAlice = await runTool(
       tool,

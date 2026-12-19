@@ -45,6 +45,11 @@
       "bun": "./src/testing.ts",
       "import": "./dist/testing.js"
     },
+    "./conformance": {
+      "types": "./dist/conformance.d.ts",
+      "bun": "./src/conformance.ts",
+      "import": "./dist/conformance.js"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {

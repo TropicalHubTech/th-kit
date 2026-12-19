@@ -1,5 +1,5 @@
 // A call made as one connection: its token (refreshed when rotation is on), the limiter of its app and workspace, and the
-// handling of what a dead token means. Reads always use the USER token; the bot token only sends.
+// handling of what a dead token means. Every call uses the USER token of the person.
 import { patchConnection } from "./patch.ts";
 import type { CredentialManager } from "./credentials.ts";
 import { limiterKeyOf } from "./credentials.ts";
@@ -9,18 +9,12 @@ import type { SlackBody, Transport } from "./transport.ts";
 import { hintFor } from "./transport.ts";
 import type { ConnectionStore, SlackAppConfig, SlackConnection, SlackLogger } from "./types.ts";
 
-export interface CallOptions {
-  /** `bot` only for sending as the bot. Default `user`. */
-  as?: "user" | "bot";
-}
-
 export interface Caller {
   readonly connection: SlackConnection;
   call(
     method: string,
     params: Record<string, unknown>,
     access: "read" | "write",
-    options?: CallOptions,
   ): Promise<SlackBody>;
   /** The user token, for the one fetch that is not a Web API call (a file download). */
   userToken(): Promise<string>;
@@ -57,56 +51,48 @@ export function createCallers(options: {
         hint: `The connection is ${connection.status}: the person has to connect again.`,
       });
 
-    async function once(
-      method: string,
-      params: Record<string, unknown>,
-      access: "read" | "write",
-      as: "user" | "bot",
-    ) {
-      const token =
-        as === "bot"
-          ? await credentials.botToken(connectionId)
-          : await credentials.userToken(connectionId);
-      if (token === null)
-        throw new SlackError({
-          kind: "unsupported",
-          operation: method,
-          hint: "The app was installed without a bot: ask for the bot scope when connecting.",
-        });
-      return transport.call({
-        method,
-        token,
-        params,
-        access,
-        limiterKey: limiterKeyOf(app!, method),
-      });
-    }
-
     return {
       connection,
       transport,
       userToken: () => credentials.userToken(connectionId),
-      async call(method, params, access, callOptions = {}) {
-        const as = callOptions.as ?? "user";
+      async call(method, params, access) {
+        let usedToken = "";
+        const once = async (): Promise<SlackBody> => {
+          usedToken = await credentials.userToken(connectionId);
+          return transport.call({
+            method,
+            token: usedToken,
+            params,
+            access,
+            limiterKey: limiterKeyOf(app!, method),
+          });
+        };
         try {
           try {
-            return await once(method, params, access, as);
+            return await once();
           } catch (error) {
             if (
-              as === "user" &&
               isSlackError(error, "auth") &&
               error.code === "token_expired" &&
               (await credentials.refresh(connectionId))
             )
-              return await once(method, params, access, as);
+              return await once();
             throw error;
           }
         } catch (error) {
           if (!isSlackError(error)) throw error;
-          if (error.kind === "auth" && as === "user") {
+          if (error.kind === "auth") {
+            // Another process may have rotated the token while this call was in flight: when the stored token is not the one
+            // this call used, the call is made again with it before anybody is told to connect again.
+            const stored = await credentials.userToken(connectionId).catch(() => "");
+            if (stored !== "" && usedToken !== "" && stored !== usedToken) return await once();
             await patchConnection(store, connection.id, (current) => ({
               ...current,
-              status: "needs_reauth",
+              // A pause is the owner's decision and outlives the token: it is not turned into something else.
+              status:
+                current.status === "revoked" || current.status === "paused"
+                  ? current.status
+                  : "needs_reauth",
             }));
             options.log?.({
               event: "connection_needs_reauth",

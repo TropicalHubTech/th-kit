@@ -1,7 +1,8 @@
 // Files: downloaded with the person's token and a size limit, uploaded by Slack's current three-step flow.
 import { wireText, type Mrkdwn } from "./text.ts";
 import type { Caller } from "./caller.ts";
-import { SlackDeclarationError, SlackError } from "./errors.ts";
+import { SlackDeclarationError, SlackError, isSlackError } from "./errors.ts";
+import { checkId, checkTs } from "./ids.ts";
 import type { SlackFileRef } from "./messages.ts";
 import { hintFor, isObject } from "./transport.ts";
 
@@ -74,7 +75,14 @@ export async function downloadFile(
   const origin = target.host;
   const token = await caller.userToken();
   for (let hop = 0; hop <= REDIRECTS_MAX; hop++) {
-    if (target.protocol !== "https:" || !isFileHost(target.hostname, hosts))
+    // Only the default https port and no embedded credentials: a Slack host on another port is not a Slack file server.
+    if (
+      target.protocol !== "https:" ||
+      target.port !== "" ||
+      target.username !== "" ||
+      target.password !== "" ||
+      !isFileHost(target.hostname, hosts)
+    )
       throw new SlackError({
         kind: "unsupported",
         operation: "files.download",
@@ -186,6 +194,8 @@ export async function uploadFile(
   if (input.bytes.byteLength === 0 || input.bytes.byteLength > maxBytes)
     throw new SlackDeclarationError(`the file must have between 1 and ${maxBytes} bytes`);
   if (input.threadTs && !input.channel) throw new SlackDeclarationError("threadTs needs a channel");
+  if (input.channel) checkId(input.channel, "the channel");
+  if (input.threadTs) checkTs(input.threadTs, "threadTs");
   // Reserving an address creates nothing that matters until it is completed: it may be repeated.
   const reserved = await caller.call(
     "files.getUploadURLExternal",
@@ -203,6 +213,7 @@ export async function uploadFile(
     !fileId ||
     !uploadUrl ||
     uploadUrl.protocol !== "https:" ||
+    uploadUrl.port !== "" ||
     !isFileHost(uploadUrl.hostname, options.hosts ?? DEFAULT_FILE_HOSTS)
   )
     throw new SlackError({
@@ -234,16 +245,29 @@ export async function uploadFile(
       status: response.status,
       hint: "Slack did not take the bytes; nothing was shared: try again.",
     });
-  const done = await caller.call(
-    "files.completeUploadExternal",
-    {
-      files: [{ id: fileId, ...(input.title ? { title: input.title } : {}) }],
-      ...(input.channel ? { channel_id: input.channel } : {}),
-      ...(input.threadTs ? { thread_ts: input.threadTs } : {}),
-      ...(input.comment ? { initial_comment: wireText(input.comment) } : {}),
-    },
-    "write",
-  );
+  let done;
+  try {
+    done = await caller.call(
+      "files.completeUploadExternal",
+      {
+        files: [{ id: fileId, ...(input.title ? { title: input.title } : {}) }],
+        ...(input.channel ? { channel_id: input.channel } : {}),
+        ...(input.threadTs ? { thread_ts: input.threadTs } : {}),
+        ...(input.comment ? { initial_comment: wireText(input.comment) } : {}),
+      },
+      "write",
+    );
+  } catch (error) {
+    // The file exists at Slack under this id and the last step is not confirmed: say which file, so it can be looked for.
+    if (isSlackError(error, "unknown_outcome"))
+      throw new SlackError({
+        kind: "unknown_outcome",
+        operation: "files.completeUploadExternal",
+        hint: hintFor("unknown_outcome"),
+        fileId,
+      });
+    throw error;
+  }
   if (
     !Array.isArray(done.files) ||
     !done.files.some((item) => isObject(item) && item.id === fileId)
@@ -252,6 +276,7 @@ export async function uploadFile(
       kind: "unknown_outcome",
       operation: "files.completeUploadExternal",
       hint: hintFor("unknown_outcome"),
+      fileId,
     });
   return { fileId };
 }

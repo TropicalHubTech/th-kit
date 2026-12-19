@@ -3,8 +3,9 @@ import { patchConnection } from "./patch.ts";
 import { createCallers, type Caller } from "./caller.ts";
 import { createCredentialManager } from "./credentials.ts";
 import { downloadFile, uploadFile, type DownloadedFile, type UploadInput } from "./files.ts";
-import { SlackDeclarationError, SlackError } from "./errors.ts";
+import { SlackDeclarationError, SlackError, isSlackError } from "./errors.ts";
 import {
+  directPeers,
   getConversation,
   getPerson,
   membersOf,
@@ -12,15 +13,17 @@ import {
   type SlackPerson,
 } from "./conversations.ts";
 import { readAround, readThread, resolveMessageText, type ContextResult } from "./context.ts";
+import { createMemoryJournal } from "./memory.ts";
 import {
   createListener,
+  type AccessChanged,
   type DedupeStore,
   type DeliveredMessage,
   type Listener,
   type ListenerOptions,
   type ConnectionLostReason,
 } from "./listener.ts";
-import { defineListening } from "./listening.ts";
+import { defineListening, directPeersAllow, listenRefusal } from "./listening.ts";
 import { createOAuth, type OAuth } from "./oauth.ts";
 import { readConversation, type ReadOptions, type ReadResult } from "./reading.ts";
 import { checkScopes, type ScopeCheck, CAPABILITY_OF_KIND } from "./scopes.ts";
@@ -41,6 +44,7 @@ import type { ResolvedText } from "./text.ts";
 import { createTransport, type TransportOptions } from "./transport.ts";
 import type {
   ConnectionStore,
+  DeliveryJournal,
   ListeningSpec,
   OAuthStateStore,
   SlackAppConfig,
@@ -59,6 +63,11 @@ export interface SlackOptions extends TransportOptions {
   log?: SlackLogger;
   /** Hosts a file download or upload address may point to (default: Slack's own). */
   fileHosts?: readonly string[];
+  /**
+   * The project's note of what was acknowledged and not yet delivered. The default lives in memory and survives nothing: with it,
+   * a crash after the acknowledgement loses the message without a trace. Production gives one on its database.
+   */
+  journal?: DeliveryJournal;
 }
 
 export interface ListenOptions {
@@ -69,20 +78,51 @@ export interface ListenOptions {
     connection: SlackConnection,
     reason: ConnectionLostReason,
   ) => Promise<void> | void;
-  /** A socket was down: events may have been missed between `from` and `to`. Run a backfill of what is listened to. */
-  /** A message was acknowledged and then dropped for a reason that may pass: backfill that conversation. Never carries the text. */
+  /**
+   * A message was acknowledged and then not delivered (a failure of the store, of Slack, of the handler, a restart, an overload).
+   * Backfill that conversation. Never carries the text.
+   */
   onUndelivered?: ListenerOptions["onUndelivered"];
+  /** Somebody may no longer see a conversation (left, archived, converted to private), or its id changed. Call `recheckAudience`. */
+  onAccessChanged?: (change: AccessChanged) => void;
+  /** A socket was down, or envelopes were refused: events may have been missed between `from` and `to`. Run a backfill. */
   onGap?: (gap: { appId: string; from: number; to: number }) => void;
   /** An app can no longer connect (Socket Mode off, app token refused). */
   onFatal?: (appId: string, reason: string) => void;
   dedupe?: DedupeStore;
+  /**
+   * False: no Socket Mode. The listener is configured for the HTTP route (`slack.listener.accept`) and nothing connects.
+   * Default true.
+   */
+  socket?: boolean;
+  /** Attempts of `onMessage` before it is given up (the message is then reported to `onDeliveryFailed`). Default 3. */
+  deliveryAttempts?: number;
+  /** A handler that takes longer than this fails its attempt. Default 30000. */
+  handlerTimeoutMs?: number;
+  /** Messages handled at the same time. Default 16. */
+  concurrency?: number;
+  /** Messages waiting for a place; beyond it envelopes are not acknowledged and Slack sends them again. Default 1000. */
+  queueMax?: number;
   /** For tests: how a WebSocket is made. */
   createSocket?: (url: string) => SocketLike;
   random?: () => number;
+  /** A connection with no frame and no ping for this long is dead (default 30000, the official SDK's wait for a server ping). */
+  silenceTimeoutMs?: number;
+  helloTimeoutMs?: number;
+  watchdogIntervalMs?: number;
+  stableAfterMs?: number;
+  /** See `SocketOptions.overloadQuietMs`. */
+  overloadQuietMs?: number;
+  baseBackoffMs?: number;
+  maxBackoffMs?: number;
 }
 
 export interface Listening {
-  stop(): Promise<void>;
+  /**
+   * Stops the sockets, then waits up to `timeoutMs` (default 10000) for the work in hand. `unfinished` is what was left: it stays
+   * in the journal and is reported through `onUndelivered` ("restart") at the next start.
+   */
+  stop(options?: { timeoutMs?: number }): Promise<{ unfinished: number }>;
   status(): Record<string, SocketStatus>;
 }
 
@@ -101,6 +141,7 @@ export interface SlackSession {
   ): Promise<ContextResult>;
   resolveText(text: string): Promise<ResolvedText>;
   permalink(channelId: string, ts: string): Promise<string>;
+  /** The file is downloaded only from the conversation its message was read in, and only while that conversation may be read. */
   download(file: SlackFileRef, options?: { maxBytes?: number }): Promise<DownloadedFile>;
   send(input: SendInput): Promise<Sent>;
   sendDirect(input: {
@@ -108,13 +149,8 @@ export interface SlackSession {
     text: string | Mrkdwn;
     threadTs?: string;
   }): Promise<Sent>;
-  edit(input: {
-    channel: string;
-    ts: string;
-    text: string | Mrkdwn;
-    as?: "user" | "bot";
-  }): Promise<Sent>;
-  remove(input: { channel: string; ts: string; as?: "user" | "bot" }): Promise<void>;
+  edit(input: { channel: string; ts: string; text: string | Mrkdwn }): Promise<Sent>;
+  remove(input: { channel: string; ts: string }): Promise<void>;
   react(input: {
     channel: string;
     ts: string;
@@ -135,7 +171,7 @@ export interface Slack {
   listen(options: ListenOptions): Promise<Listening>;
   /** Everything here takes the owner and answers a connection of somebody else exactly like one that does not exist. */
   connections: {
-    get(id: string): Promise<SlackConnection | null>;
+    get(id: string, ownerId: string): Promise<SlackConnection>;
     listByOwner(ownerId: string): Promise<SlackConnection[]>;
     /** Declares what the connection hears. Returns what is missing for it to hear that: a kind without its scope hears nothing. */
     setListening(
@@ -152,11 +188,23 @@ export interface Slack {
       capabilities: readonly SlackCapability[],
     ): Promise<ScopeCheck>;
   };
+  /**
+   * Who of the connections of an app can still see a conversation right now, each asked with its OWN token and judged against its
+   * listening. Use it after `onAccessChanged`. `unknown` are the connections that could not be asked: treat them as no longer able
+   * to see it until a later check says otherwise.
+   */
+  recheckAudience(input: {
+    appId: string;
+    channelId: string;
+  }): Promise<{ canSee: string[]; cannotSee: string[]; unknown: string[] }>;
   /** The session of a connection, only if `ownerId` owns it. */
   session(connectionId: string, ownerId: string): Promise<SlackSession>;
   /** The session of the owner's connection in a workspace; with one connection no workspace is needed. */
   sessionFor(ownerId: string, teamId?: string): Promise<SlackSession>;
 }
+
+const nonEmpty = (value: unknown): boolean =>
+  typeof value === "function" || (typeof value === "string" && value.trim() !== "");
 
 export function createSlack(options: SlackOptions): Slack {
   if (options.apps.length === 0)
@@ -170,9 +218,18 @@ export function createSlack(options: SlackOptions): Slack {
         throw new SlackDeclarationError(
           `workspace "${app.teamId}" has two apps: declare one internal app per workspace`,
         );
+    // An empty secret is a setting that did not arrive: it fails here, not at the first request that would trust it.
+    for (const [name, value] of [
+      ["clientId", app.clientId],
+      ["clientSecret", app.clientSecret],
+      ["appToken", app.appToken],
+      ["signingSecret", app.signingSecret ?? "set"],
+    ] as const)
+      if (!nonEmpty(value)) throw new SlackDeclarationError(`app "${app.appId}": ${name} is empty`);
     apps.set(app.appId, app);
   }
   const { store, states } = options;
+  const journal = options.journal ?? createMemoryJournal();
   const transport = createTransport(options);
   const credentials = createCredentialManager({ store, apps, transport });
   const callers = createCallers({ store, apps, transport, credentials, log: options.log });
@@ -195,25 +252,102 @@ export function createSlack(options: SlackOptions): Slack {
       hint: "There is no such connection for this person.",
     });
 
+  const refused = (operation: string) =>
+    new SlackError({
+      kind: "forbidden",
+      operation,
+      hint: "This connection is paused or does not listen to that conversation: nothing is read from it.",
+    });
+
+  /**
+   * The owner's decision applies to every read, not only to delivery: a paused connection reads nothing, and a conversation outside
+   * the listening (kind, channels, exclusions, direct peers) is not read. It judges the connection as it is stored NOW.
+   */
+  async function readable(
+    caller: Caller,
+    channelId: string,
+    operation: string,
+    conversationOptions: { checkGuests?: boolean } = {},
+  ): Promise<SlackConversation> {
+    const first = await store.get(caller.connection.id);
+    if (!first || first.status !== "active") throw refused(operation);
+    const info = await getConversation(caller, channelId);
+    if (listenRefusal(first, { id: info.id, kind: info.kind }) !== null) throw refused(operation);
+    let others: readonly string[] | null | undefined;
+    if ((info.kind === "im" || info.kind === "mpim") && first.listening.directPeers !== undefined) {
+      others = await directPeers(caller, info.id, info.kind);
+      if (others === null || !directPeersAllow(first, others)) throw refused(operation);
+    }
+    // What the owner decided while Slack was being asked counts: the connection is read again and judged again.
+    const current = await store.get(caller.connection.id);
+    if (!current || current.status !== "active") throw refused(operation);
+    if (listenRefusal(current, { id: info.id, kind: info.kind }) !== null) throw refused(operation);
+    if (others !== undefined && !directPeersAllow(current, others ?? [])) throw refused(operation);
+    // Guests are looked up only for a conversation that may be read.
+    return conversationOptions.checkGuests
+      ? getConversation(caller, channelId, conversationOptions)
+      : info;
+  }
+
+  async function active(caller: Caller, operation: string): Promise<void> {
+    const current = await store.get(caller.connection.id);
+    if (!current || current.status !== "active") throw refused(operation);
+  }
+
   function sessionOf(caller: Caller): SlackSession {
     return {
       connection: caller.connection,
-      conversation: (id, opts) => getConversation(caller, id, opts),
-      person: (id) => getPerson(caller, id),
-      members: (id) => membersOf(caller, id),
-      read: (id, opts) => readConversation(caller, id, { now: transport.now, ...opts }),
-      thread: (id, ts) => readThread(caller, id, ts),
-      around: (id, ts, opts) => readAround(caller, id, ts, opts),
-      resolveText: (text) => resolveMessageText(caller, text),
-      permalink: (id, ts) => permalinkOf(caller, id, ts),
-      download: (file, opts) => downloadFile(caller, file, hostOptions(opts)),
+      conversation: (id, opts) => readable(caller, id, "conversation", opts),
+      async person(id) {
+        await active(caller, "person");
+        return getPerson(caller, id);
+      },
+      async members(id) {
+        await readable(caller, id, "members");
+        return membersOf(caller, id);
+      },
+      async read(id, opts) {
+        await readable(caller, id, "read");
+        return readConversation(caller, id, opts);
+      },
+      async thread(id, ts) {
+        await readable(caller, id, "thread");
+        return readThread(caller, id, ts);
+      },
+      async around(id, ts, opts) {
+        await readable(caller, id, "around");
+        return readAround(caller, id, ts, opts);
+      },
+      async resolveText(text) {
+        await active(caller, "resolveText");
+        return resolveMessageText(caller, text, {
+          channelAllowed: (id) =>
+            readable(caller, id, "resolveText").then(
+              () => true,
+              () => false,
+            ),
+        });
+      },
+      async permalink(id, ts) {
+        await readable(caller, id, "permalink");
+        return permalinkOf(caller, id, ts);
+      },
+      async download(file, opts) {
+        // A file that was not read from a conversation says nothing about who may see it: it is not downloaded.
+        if (file.channelId === null) throw refused("download");
+        await readable(caller, file.channelId, "download");
+        return downloadFile(caller, file, hostOptions(opts));
+      },
       send: (input) => sendMessage(caller, input),
       sendDirect: (input) => sendDirect(caller, input),
       edit: (input) => editMessage(caller, input),
       remove: (input) => deleteMessage(caller, input),
       react: (input) => reactToMessage(caller, input),
       upload: (input) => uploadFile(caller, input, hostOptions()),
-      findOwnMessage: (input) => findOwnMessage(caller, input),
+      async findOwnMessage(input) {
+        await readable(caller, input.channel, "findOwnMessage");
+        return findOwnMessage(caller, input);
+      },
     };
   }
 
@@ -229,31 +363,48 @@ export function createSlack(options: SlackOptions): Slack {
     change: (connection: SlackConnection) => SlackConnection,
   ): Promise<SlackConnection> {
     await owned(id, ownerId);
-    const next = await patchConnection(store, id, change);
+    // Whoever the owner is, the change is applied to what is stored now and written only if nobody wrote meanwhile.
+    const next = await patchConnection(store, id, (current) => {
+      if (current.ownerId !== ownerId) throw notFound();
+      return change(current);
+    });
     if (!next) throw notFound();
     return next;
   }
 
-  const listener = (listen: Pick<ListenOptions, "onMessage"> & Partial<ListenOptions>): Listener =>
+  const listener = (listen: ListenOptions): Listener =>
     createListener({
       apps,
       store,
       transport,
       callers,
+      journal,
       onMessage: listen.onMessage,
       ...(listen.onDeliveryFailed ? { onDeliveryFailed: listen.onDeliveryFailed } : {}),
       ...(listen.onConnectionLost ? { onConnectionLost: listen.onConnectionLost } : {}),
       ...(listen.onUndelivered ? { onUndelivered: listen.onUndelivered } : {}),
+      ...(listen.onAccessChanged ? { onAccessChanged: listen.onAccessChanged } : {}),
       ...(listen.dedupe ? { dedupe: listen.dedupe } : {}),
+      ...(listen.deliveryAttempts !== undefined
+        ? { deliveryAttempts: listen.deliveryAttempts }
+        : {}),
+      ...(listen.handlerTimeoutMs !== undefined
+        ? { handlerTimeoutMs: listen.handlerTimeoutMs }
+        : {}),
+      ...(listen.concurrency !== undefined ? { concurrency: listen.concurrency } : {}),
+      ...(listen.queueMax !== undefined ? { queueMax: listen.queueMax } : {}),
       ...(options.log ? { log: options.log } : {}),
     });
 
-  // The HTTP receiver shares one listener whose handler is set by `receive`. Before `listen` there is nothing to deliver to.
+  // The HTTP receiver shares one listener whose handler is set by `listen`. Before it there is nothing to deliver to: nothing
+  // is accepted, so Slack's own retry covers the start.
   let http: Listener | null = null;
   const unconfigured: Listener = {
     receive: async () => ({ status: "ignored" }),
-    enqueue: () => undefined,
+    accept: async () => false,
     idle: async () => undefined,
+    drain: async () => ({ unfinished: 0 }),
+    reportPending: async () => 0,
   };
 
   return {
@@ -264,33 +415,62 @@ export function createSlack(options: SlackOptions): Slack {
     async listen(listenOptions) {
       const shared = listener(listenOptions);
       http = shared;
+      // What a previous run left in the journal is reported before anything new is taken.
+      await shared.reportPending();
       const runners = new Map<string, ReturnType<typeof createSocketRunner>>();
-      for (const app of apps.values()) {
-        runners.set(
-          app.appId,
-          createSocketRunner({
-            app,
-            transport,
-            onEvent: (appId, payload) => shared.enqueue(appId, payload),
-            ...(listenOptions.onGap ? { onGap: listenOptions.onGap } : {}),
-            onFatal: (reason) => listenOptions.onFatal?.(app.appId, reason),
-            ...(options.log ? { log: options.log } : {}),
-            ...(listenOptions.createSocket ? { createSocket: listenOptions.createSocket } : {}),
-            ...(listenOptions.random ? { random: listenOptions.random } : {}),
-          }),
-        );
+      if (listenOptions.socket !== false) {
+        for (const app of apps.values()) {
+          const lastFrameAt = await journal.lastFrame(app.appId).catch(() => null);
+          runners.set(
+            app.appId,
+            createSocketRunner({
+              app,
+              transport,
+              accept: (appId, payload) => shared.accept(appId, payload),
+              lastFrameAt,
+              onFrame: (at) => void journal.saveLastFrame(app.appId, at).catch(() => undefined),
+              ...(listenOptions.onGap ? { onGap: listenOptions.onGap } : {}),
+              onFatal: (reason) => listenOptions.onFatal?.(app.appId, reason),
+              ...(options.log ? { log: options.log } : {}),
+              ...(listenOptions.createSocket ? { createSocket: listenOptions.createSocket } : {}),
+              ...(listenOptions.random ? { random: listenOptions.random } : {}),
+              ...(listenOptions.silenceTimeoutMs !== undefined
+                ? { silenceTimeoutMs: listenOptions.silenceTimeoutMs }
+                : {}),
+              ...(listenOptions.helloTimeoutMs !== undefined
+                ? { helloTimeoutMs: listenOptions.helloTimeoutMs }
+                : {}),
+              ...(listenOptions.watchdogIntervalMs !== undefined
+                ? { watchdogIntervalMs: listenOptions.watchdogIntervalMs }
+                : {}),
+              ...(listenOptions.stableAfterMs !== undefined
+                ? { stableAfterMs: listenOptions.stableAfterMs }
+                : {}),
+              ...(listenOptions.overloadQuietMs !== undefined
+                ? { overloadQuietMs: listenOptions.overloadQuietMs }
+                : {}),
+              ...(listenOptions.baseBackoffMs !== undefined
+                ? { baseBackoffMs: listenOptions.baseBackoffMs }
+                : {}),
+              ...(listenOptions.maxBackoffMs !== undefined
+                ? { maxBackoffMs: listenOptions.maxBackoffMs }
+                : {}),
+            }),
+          );
+        }
+        await Promise.all([...runners.values()].map((runner) => runner.start()));
       }
-      await Promise.all([...runners.values()].map((runner) => runner.start()));
       return {
-        stop: async () => {
+        stop: async (stopOptions = {}) => {
           await Promise.all([...runners.values()].map((runner) => runner.stop()));
+          return shared.drain(stopOptions.timeoutMs ?? 10_000);
         },
         status: () =>
           Object.fromEntries([...runners].map(([appId, runner]) => [appId, runner.status()])),
       };
     },
     connections: {
-      get: (id) => store.get(id),
+      get: (id, ownerId) => owned(id, ownerId),
       listByOwner: (ownerId) => store.listByOwner(ownerId),
       async setListening(id, ownerId, listening) {
         const declared = defineListening(listening);
@@ -315,6 +495,40 @@ export function createSlack(options: SlackOptions): Slack {
         const connection = await owned(id, ownerId);
         return checkScopes(connection.scopes, capabilities);
       },
+    },
+    async recheckAudience(input) {
+      const app = apps.get(input.appId);
+      if (!app) throw new SlackDeclarationError(`no app "${input.appId}" is declared`);
+      const canSee: string[] = [];
+      const cannotSee: string[] = [];
+      const unknown: string[] = [];
+      const connections = await store.listByTeam(app.appId, app.teamId);
+      for (const connection of connections) {
+        if (connection.status !== "active") {
+          cannotSee.push(connection.id);
+          continue;
+        }
+        try {
+          const caller = await callers(connection.id);
+          // Slack answers a conversation the person is not in with not_found: an answer is the proof of being able to see it.
+          const info = await getConversation(caller, input.channelId);
+          const peers =
+            (info.kind === "im" || info.kind === "mpim") && connection.listening.directPeers
+              ? await directPeers(caller, info.id, info.kind)
+              : undefined;
+          if (listenRefusal(connection, { id: info.id, kind: info.kind }) !== null)
+            cannotSee.push(connection.id);
+          else if (peers === null) unknown.push(connection.id);
+          else if (peers !== undefined && !directPeersAllow(connection, peers))
+            cannotSee.push(connection.id);
+          else canSee.push(connection.id);
+        } catch (error) {
+          if (isSlackError(error) && (error.kind === "not_found" || error.kind === "forbidden"))
+            cannotSee.push(connection.id);
+          else unknown.push(connection.id);
+        }
+      }
+      return { canSee, cannotSee, unknown };
     },
     async session(connectionId, ownerId) {
       const connection = await store.get(connectionId);

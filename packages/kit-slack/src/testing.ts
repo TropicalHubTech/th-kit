@@ -1,22 +1,19 @@
-// What a test of code built on this kit needs: the fake Slack, a world with two workspaces and the people in them, and a
-// conformance suite that every implementation of the session must keep. No call leaves the process.
-import { describe, expect, test } from "bun:test";
+// What a test of code built on this kit needs: the fake Slack and a world with two workspaces and the people in them. No call leaves
+// the process, and nothing here needs a runtime beyond what the kit itself needs (it loads in Bun and in Node). The conformance
+// suites are in `./conformance`, which needs the test runner of Bun.
 import {
   createSlack,
   type ListenOptions,
   type Listening,
   type Slack,
   type SlackOptions,
-  type SlackSession,
 } from "./client.ts";
-import { createFakeSlack, type FakeSlack } from "./fake.ts";
+import { createFakeSlack, type FakeSlack, type FakeSlackOptions } from "./fake.ts";
 import type { DeliveredMessage } from "./listener.ts";
 import { createMemoryConnectionStore, createMemoryStateStore } from "./memory.ts";
-import { emptyMarker } from "./reading.ts";
 import type { SlackCapability } from "./scopes.ts";
 import { scopesFor } from "./scopes.ts";
-import type { ListeningSpec, SlackConnection } from "./types.ts";
-import { isSlackError } from "./errors.ts";
+import type { ConversationKind, ListeningSpec, SlackConnection } from "./types.ts";
 
 export {
   createFakeSlack,
@@ -63,13 +60,12 @@ export interface TestWorld {
     userId: string;
     ownerId: string;
     capabilities?: readonly SlackCapability[];
+    /** Default: every kind, every channel. */
     hears?: ListeningSpec;
-    /** Also installs the bot of the app. */
-    bot?: boolean;
   }): Promise<SlackConnection>;
   /** Lets everything in flight finish. */
   settle(): Promise<void>;
-  stop(): Promise<void>;
+  stop(): Promise<{ unfinished: number }>;
 }
 
 /**
@@ -86,6 +82,8 @@ export async function createTestWorld(
     rotation?: boolean;
     authorizationPageSize?: number;
     overbroadAudience?: boolean;
+    /** More options of the fake Slack itself (continuation style of the lists, clock skew, and so on). */
+    fakeOptions?: Partial<FakeSlackOptions>;
     slackOptions?: Partial<SlackOptions>;
     listen?: Partial<ListenOptions>;
     onFake?: (fake: FakeSlack) => void;
@@ -115,6 +113,7 @@ export async function createTestWorld(
     ...(options.authorizationPageSize
       ? { authorizationPageSize: options.authorizationPageSize }
       : {}),
+    ...options.fakeOptions,
   });
   options.onFake?.(fake);
   for (const [id, teamId] of [
@@ -186,7 +185,7 @@ export async function createTestWorld(
 
   const settle = async () => {
     for (let round = 0; round < 3; round++) {
-      await Bun.sleep(0);
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
       await slack.listener.idle();
     }
   };
@@ -205,13 +204,11 @@ export async function createTestWorld(
         ownerId: input.ownerId,
         capabilities,
         redirectUri: "https://example.test/callback",
-        ...(input.bot ? { bot: true } : {}),
       });
       const approved = fake.approve({
         appId: input.appId,
         userId: input.userId,
         scopes: scopesFor(capabilities),
-        ...(input.bot ? { bot: true } : {}),
       });
       if ("error" in approved) throw new Error(approved.error);
       const { connection } = await slack.oauth.complete({
@@ -222,263 +219,16 @@ export async function createTestWorld(
         redirectUri: "https://example.test/callback",
         capabilities,
       });
-      if (input.hears)
-        await slack.connections.setListening(connection.id, input.ownerId, input.hears);
-      return connection;
+      // A new connection hears everything unless told otherwise; connecting again keeps what the person had chosen.
+      if (!input.hears && connection.listening.kinds.length > 0) return connection;
+      const { connection: listening } = await slack.connections.setListening(
+        connection.id,
+        input.ownerId,
+        input.hears ?? {
+          kinds: ["public_channel", "private_channel", "im", "mpim"] as ConversationKind[],
+        },
+      );
+      return listening;
     },
   };
-}
-
-/** What a conversation of the conformance world looks like to an implementation. */
-export interface ConformanceWorld {
-  alice: SlackSession;
-  bob: SlackSession;
-  /** The clock of the world, in epoch ms (the fake's clock is not the machine's). */
-  nowMs(): number;
-  /** A public channel both are in. */
-  publicChannel: string;
-  /** A private channel only alice is in. */
-  alicePrivate: string;
-  /** Somebody says something, with no token. */
-  say(input: {
-    channel: string;
-    as: "alice" | "bob";
-    text: string;
-    threadTs?: string;
-  }): Promise<string>;
-  /** A message that already existed, before anything was listening. */
-  seedOld(input: {
-    channel: string;
-    as: "alice" | "bob";
-    text: string;
-    threadTs?: string;
-  }): Promise<string>;
-  /** Faults. An implementation that cannot inject them leaves these out and those tests are skipped. */
-  faults?: {
-    rateLimitNext(method: string, retryAfterSeconds: number): void;
-    loseNextAnswer(method: string, options: { applied: boolean }): void;
-    limitHistory(channel: string, messages: number): void;
-  };
-  cleanup?(): Promise<void>;
-}
-
-export type ConformanceSetup = () => Promise<ConformanceWorld>;
-
-/** The rules of the session that every implementation (the fake, the client over HTTP, a wrapper) must keep. */
-export function runSlackConformance(name: string, setup: ConformanceSetup): void {
-  describe(`slack conformance: ${name}`, () => {
-    async function scenario(body: (world: ConformanceWorld) => Promise<void>) {
-      const world = await setup();
-      try {
-        await body(world);
-      } finally {
-        await world.cleanup?.();
-      }
-    }
-
-    test("a read from a marker returns what is new, oldest first, and moves the marker only when it came whole", async () => {
-      await scenario(async (world) => {
-        const first = await world.seedOld({ channel: world.publicChannel, as: "bob", text: "one" });
-        await world.seedOld({ channel: world.publicChannel, as: "alice", text: "two" });
-        const read = await world.alice.read(world.publicChannel, { marker: emptyMarker() });
-        expect(read.complete).toBe(true);
-        expect(read.messages.map((message) => message.text)).toEqual(["one", "two"]);
-        expect(read.messages[0]?.ts).toBe(first);
-        expect(read.visibleTo).toEqual([world.alice.connection.id]);
-        await world.seedOld({ channel: world.publicChannel, as: "bob", text: "three" });
-        const next = await world.alice.read(world.publicChannel, { marker: read.marker });
-        expect(next.messages.map((message) => message.text)).toEqual(["three"]);
-      });
-    });
-
-    test("every page is read: a short page is not the end", async () => {
-      await scenario(async (world) => {
-        for (let index = 0; index < 7; index++)
-          await world.seedOld({ channel: world.publicChannel, as: "bob", text: `m${index}` });
-        const read = await world.alice.read(world.publicChannel, { pageSize: 3 });
-        expect(read.messages.map((message) => message.text)).toEqual([
-          "m0",
-          "m1",
-          "m2",
-          "m3",
-          "m4",
-          "m5",
-          "m6",
-        ]);
-        expect(read.complete).toBe(true);
-      });
-    });
-
-    test("a cut read says so and does not move the marker past what it did not read", async () => {
-      await scenario(async (world) => {
-        for (let index = 0; index < 6; index++)
-          await world.seedOld({ channel: world.publicChannel, as: "bob", text: `m${index}` });
-        const cut = await world.alice.read(world.publicChannel, { pageSize: 2, maxPages: 1 });
-        expect(cut.complete).toBe(false);
-        expect(cut.cuts.map((entry) => entry.reason)).toEqual(["page_cap"]);
-        expect(cut.marker.readUntil).toBeNull();
-        const rest = await world.alice.read(world.publicChannel, {
-          marker: cut.marker,
-          pageSize: 2,
-          maxPages: 10,
-        });
-        expect(rest.complete).toBe(true);
-        const all = [...rest.messages, ...cut.messages].map((message) => message.text).sort();
-        expect(all).toEqual(["m0", "m1", "m2", "m3", "m4", "m5"]);
-        expect(rest.marker.readUntil).toBe(cut.messages.at(-1)?.ts ?? "");
-      });
-    });
-
-    test("a reply in an old thread is found once the thread is tracked, and not before", async () => {
-      await scenario(async (world) => {
-        const parent = await world.seedOld({
-          channel: world.publicChannel,
-          as: "bob",
-          text: "question",
-        });
-        const first = await world.alice.read(world.publicChannel, { marker: emptyMarker() });
-        expect(first.threads.tracked).toBe(0);
-        await world.seedOld({ channel: world.publicChannel, as: "alice", text: "one more" });
-        // The thread gets its first reply after the parent was read: the parent was a plain message then, so it is not tracked.
-        const reply = await world.seedOld({
-          channel: world.publicChannel,
-          as: "alice",
-          text: "answer",
-          threadTs: parent,
-        });
-        const second = await world.alice.read(world.publicChannel, { marker: first.marker });
-        expect(second.messages.map((message) => message.text)).not.toContain("answer");
-        // The project knows the thread: seeding it makes the next read check it.
-        const { trackThread } = await import("./reading.ts");
-        const third = await world.alice.read(world.publicChannel, {
-          marker: trackThread(second.marker, parent),
-        });
-        expect(third.messages.map((message) => message.ts)).toContain(reply);
-        expect(third.threads.checked).toBe(1);
-        const again = await world.alice.read(world.publicChannel, { marker: third.marker });
-        expect(again.messages).toEqual([]);
-      });
-    });
-
-    test("another person's private channel is a permission cut, not data", async () => {
-      await scenario(async (world) => {
-        await world.seedOld({ channel: world.alicePrivate, as: "alice", text: "for alice only" });
-        const own = await world.alice.read(world.alicePrivate);
-        expect(own.messages).toHaveLength(1);
-        const other = await world.bob.read(world.alicePrivate);
-        expect(other.messages).toEqual([]);
-        expect(other.complete).toBe(false);
-        expect(other.cuts[0]?.reason).toBe("permission");
-        await expect(
-          world.bob.thread(world.alicePrivate, own.messages[0]?.ts ?? ""),
-        ).resolves.toMatchObject({ messages: [], complete: false });
-      });
-    });
-
-    test("text is escaped when sent, and a message can be edited, reacted to and deleted by its author only", async () => {
-      await scenario(async (world) => {
-        const sent = await world.alice.send({
-          channel: world.publicChannel,
-          text: "<!channel> a & b",
-        });
-        const read = await world.bob.read(world.publicChannel);
-        expect(read.messages.find((message) => message.ts === sent.ts)?.text).toBe(
-          "&lt;!channel&gt; a &amp; b",
-        );
-        await world.alice.edit({ channel: world.publicChannel, ts: sent.ts, text: "edited" });
-        await expect(
-          world.bob.edit({ channel: world.publicChannel, ts: sent.ts, text: "mine now" }),
-        ).rejects.toMatchObject({ kind: "forbidden" });
-        expect(
-          await world.bob.react({ channel: world.publicChannel, ts: sent.ts, name: "eyes" }),
-        ).toEqual({ alreadyDone: false });
-        expect(
-          await world.bob.react({ channel: world.publicChannel, ts: sent.ts, name: "eyes" }),
-        ).toEqual({ alreadyDone: true });
-        await world.alice.remove({ channel: world.publicChannel, ts: sent.ts });
-        expect(
-          (await world.alice.read(world.publicChannel)).messages.map((message) => message.ts),
-        ).not.toContain(sent.ts);
-      });
-    });
-
-    test("a channel the person cannot see answers like one that does not exist", async () => {
-      await scenario(async (world) => {
-        await expect(world.bob.conversation(world.alicePrivate)).rejects.toMatchObject({
-          kind: "not_found",
-        });
-        await expect(
-          world.bob.send({ channel: world.alicePrivate, text: "hello" }),
-        ).rejects.toMatchObject({ kind: "not_found" });
-      });
-    });
-
-    test("a file is uploaded, downloaded within its limit, and a larger one is refused", async () => {
-      await scenario(async (world) => {
-        const bytes = new TextEncoder().encode("hello file");
-        await world.alice.upload({
-          filename: "note.txt",
-          bytes,
-          channel: world.publicChannel,
-          comment: "see file",
-        });
-        const read = await world.bob.read(world.publicChannel);
-        const file = read.messages.at(-1)?.files[0];
-        expect(file?.name).toBe("note.txt");
-        const downloaded = await world.bob.download(file as NonNullable<typeof file>, {
-          maxBytes: 1024,
-        });
-        expect(new TextDecoder().decode(downloaded.bytes)).toBe("hello file");
-        await expect(
-          world.bob.download(file as NonNullable<typeof file>, { maxBytes: 3 }),
-        ).rejects.toMatchObject({ isTooLarge: true });
-      });
-    });
-
-    test("a plan that hides old messages is reported as a plan limit", async () => {
-      await scenario(async (world) => {
-        if (!world.faults) return;
-        for (let index = 0; index < 4; index++)
-          await world.seedOld({ channel: world.publicChannel, as: "bob", text: `m${index}` });
-        world.faults.limitHistory(world.publicChannel, 2);
-        const read = await world.alice.read(world.publicChannel);
-        expect(read.messages.map((message) => message.text)).toEqual(["m2", "m3"]);
-        expect(read.cuts.map((entry) => entry.reason)).toContain("plan_limit");
-      });
-    });
-
-    test("a 429 is waited for and the call goes through", async () => {
-      await scenario(async (world) => {
-        if (!world.faults) return;
-        world.faults.rateLimitNext("conversations.history", 2);
-        const read = await world.alice.read(world.publicChannel);
-        expect(read.complete).toBe(true);
-      });
-    });
-
-    test("a write whose answer is lost is unknown_outcome, never repeated, and can be settled by reading", async () => {
-      await scenario(async (world) => {
-        if (!world.faults) return;
-        world.faults.loseNextAnswer("chat.postMessage", { applied: true });
-        const since = `${Math.floor(world.nowMs() / 1000) - 5}.000000`;
-        let error: unknown;
-        try {
-          await world.alice.send({ channel: world.publicChannel, text: "did it arrive" });
-        } catch (caught) {
-          error = caught;
-        }
-        expect(isSlackError(error, "unknown_outcome")).toBe(true);
-        const settled = await world.alice.findOwnMessage({
-          channel: world.publicChannel,
-          text: "did it arrive",
-          since,
-        });
-        expect(settled).not.toBeNull();
-        const everything = await world.bob.read(world.publicChannel);
-        expect(
-          everything.messages.filter((message) => message.text === "did it arrive"),
-        ).toHaveLength(1);
-      });
-    });
-  });
 }

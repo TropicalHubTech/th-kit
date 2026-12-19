@@ -17,6 +17,8 @@ export type {
   ConnectionStatus,
   ConnectionStore,
   ConversationKind,
+  DeliveryJournal,
+  DeliveryJournalEntry,
   ListeningSpec,
   OAuthState,
   OAuthStateStore,
@@ -28,7 +30,6 @@ export type {
 } from "./types.ts";
 export {
   APP_LEVEL_SCOPES,
-  BOT_SCOPES,
   checkScopes,
   CAPABILITY_OF_KIND,
   LIFECYCLE_EVENTS,
@@ -47,7 +48,11 @@ export {
   type Connected,
   type OAuth,
 } from "./oauth.ts";
-export { createMemoryConnectionStore, createMemoryStateStore } from "./memory.ts";
+export {
+  createMemoryConnectionStore,
+  createMemoryJournal,
+  createMemoryStateStore,
+} from "./memory.ts";
 export { createAppManifest, type AppManifest, type ManifestOptions } from "./manifest.ts";
 export {
   defineListening,
@@ -67,14 +72,22 @@ export {
 } from "./audience.ts";
 export {
   createMemoryDedupe,
+  type AccessChanged,
   type ConnectionLostReason,
   type DedupeStore,
   type DeliveredMessage,
   type Listener,
   type ReceiveOutcome,
+  type Undelivered,
+  type UndeliveredReason,
 } from "./listener.ts";
-export { parseEvent, type MessageChange, type ParsedEvent } from "./events.ts";
-export type { SocketLike, SocketState, SocketStatus } from "./socket.ts";
+export { parseEvent, type AccessReason, type MessageChange, type ParsedEvent } from "./events.ts";
+export {
+  createDefaultSocket,
+  type SocketLike,
+  type SocketState,
+  type SocketStatus,
+} from "./socket.ts";
 export { compareTs, type SlackFileRef, type SlackMessage } from "./messages.ts";
 export {
   emptyMarker,
@@ -97,7 +110,7 @@ export {
   type ResolvedText,
   type TextToken,
 } from "./text.ts";
-export { findOwnMessage, TEXT_MAX, type SendInput, type Sent } from "./send.ts";
+export { findOwnMessage, TEXT_MAX, type FindResult, type SendInput, type Sent } from "./send.ts";
 export {
   DEFAULT_FILE_HOSTS,
   FILE_MAX_BYTES_DEFAULT,

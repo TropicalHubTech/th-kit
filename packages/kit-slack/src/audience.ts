@@ -10,6 +10,11 @@ import { isObject, type Transport } from "./transport.ts";
 import type { ConversationKind, SlackAppConfig, SlackConnection } from "./types.ts";
 import { limiterKeyOf, resolveSecret } from "./credentials.ts";
 
+const nonEmptyValue = (value: unknown): boolean =>
+  typeof value === "string"
+    ? value !== ""
+    : value !== null && value !== undefined && value !== false;
+
 export interface AuthorizationEntry {
   teamId: string;
   userId: string;
@@ -19,6 +24,9 @@ export interface AuthorizationEntry {
 export type Authorizations =
   | { complete: true; entries: AuthorizationEntry[] }
   | { complete: false; reason: string };
+
+/** A page of this many entries or more that names no continuation is not trusted to be the end. */
+export const AUTHORIZATION_FULL_PAGE = 100;
 
 /** The pages of the list that are followed before giving up. */
 export const AUTHORIZATION_PAGES_MAX = 20;
@@ -50,15 +58,38 @@ export async function fetchAuthorizations(
       if (!Array.isArray(body.authorizations)) return { complete: false, reason: "bad_page" };
       for (const raw of body.authorizations) {
         if (!isObject(raw)) return { complete: false, reason: "bad_page" };
-        entries.push({
+        const entry: AuthorizationEntry = {
           teamId: typeof raw.team_id === "string" ? raw.team_id : "",
           userId: typeof raw.user_id === "string" ? raw.user_id : "",
           isBot: raw.is_bot === true,
-        });
+        };
+        // A person with no user id cannot be matched to a connection: the list is not usable, not a smaller list.
+        if (!entry.isBot && entry.userId === "")
+          return { complete: false, reason: "entry_without_user" };
+        entries.push(entry);
       }
+      // Slack's page names its continuation in `response_metadata.next_cursor`, and the method's page also shows `cursor_next`: both
+      // are read. A continuation under any other name, or a `has_more` with nowhere to go, is a list that is not whole.
       const meta = isObject(body.response_metadata) ? body.response_metadata : {};
-      const next = typeof meta.next_cursor === "string" ? meta.next_cursor : "";
-      if (next === "") return { complete: true, entries };
+      const nextOf = (value: unknown) => (typeof value === "string" ? value : "");
+      const next = nextOf(meta.next_cursor) || nextOf(body.cursor_next) || nextOf(body.next_cursor);
+      if (next === "") {
+        if (body.has_more === true || meta.has_more === true)
+          return { complete: false, reason: "continuation_unknown" };
+        const stray = [...Object.keys(body), ...Object.keys(meta)].some(
+          (key) =>
+            /cursor|continuation|next_page|offset/i.test(key) &&
+            key !== "next_cursor" &&
+            key !== "cursor_next" &&
+            nonEmptyValue(key in body ? body[key] : meta[key]),
+        );
+        if (stray) return { complete: false, reason: "continuation_unknown" };
+        // A full page that ends with no continuation may be a page that was cut: the page size is not documented, so a page this
+        // big is not taken as the end.
+        if (body.authorizations.length >= AUTHORIZATION_FULL_PAGE)
+          return { complete: false, reason: "full_page_without_continuation" };
+        return { complete: true, entries };
+      }
       if (seenCursors.has(next)) return { complete: false, reason: "repeated_cursor" };
       seenCursors.add(next);
       cursor = next;

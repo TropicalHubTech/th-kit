@@ -6,6 +6,8 @@ Slack for server code that listens and answers for people: one connection per pe
 
 - Never deliver a message without its audience. Unknown audience means nobody, and the log carries a fixed reason, never the text.
 - Match a connection by app, workspace and Slack user together, never by user id alone. Do not cache the authorization list between events.
+- The owner's pause and listening bind every read, not only delivery; an empty secret is refused; two changes to one connection never undo each other (`ConnectionStore.put` is a compare-and-swap).
+- An envelope is acknowledged only after the `journal` holds its identity; whatever fails after that is reported by `onUndelivered`. The app acts only as people: there is no bot.
 - Every read uses the asking person's own token. A session comes from `slack.session(connectionId, ownerId)`; a tool takes the connection from `context.principal`, never from model input.
 - `unknown_outcome` means a write may have happened: read (`findOwnMessage`) before sending again. Never retry it blindly.
 - A read that was cut says so (`complete: false`, `cuts`): do not treat it as the whole history.
@@ -35,6 +37,8 @@ The package ships its own skill in `skills/tropicalhub-kit-slack/SKILL.md`, plus
 
 ### `@tropicalhub/kit-slack`
 
+- `interface AccessChanged`: Somebody may no longer see a conversation, or its id changed.
+- `type AccessReason`
 - `const APP_LEVEL_SCOPES`: Scopes of the app-level token (`xapp-`), never of a person.
 - `interface AppManifest`
 - `function audienceOf(input:`: Rules 1 to 4: the connections an authorization list names.
@@ -42,7 +46,6 @@ The package ships its own skill in `skills/tropicalhub-kit-slack/SKILL.md`, plus
 - `interface AuthorizationEntry`
 - `type Authorizations`
 - `interface AuthorizeInput`
-- `const BOT_SCOPES`: What the optional bot token needs to send.
 - `const CAPABILITY_OF_KIND`: The capability a conversation kind belongs to, for reading and listening.
 - `interface CapabilitySpec`
 - `function checkScopes(`: Compares the scopes the token holds with what the capabilities need.
@@ -55,8 +58,10 @@ The package ships its own skill in `skills/tropicalhub-kit-slack/SKILL.md`, plus
 - `interface ConnectionStore`
 - `interface ContextResult`
 - `function createAppManifest(options: ManifestOptions): AppManifest`
+- `function createDefaultSocket(url: string): SocketLike`: A WebSocket whose pings are visible, in Bun (the `ping` event) and in Node (the `undici:websocket:ping` diagnostics channel, which carries the socket it is about).
 - `function createMemoryConnectionStore(): ConnectionStore`
 - `function createMemoryDedupe(`: Remembers keys for a while, bounded: enough to absorb a repeat, not a store of record.
+- `function createMemoryJournal(): DeliveryJournal`: A journal in memory: it survives nothing, so it only makes the order right.
 - `function createMemoryStateStore(): OAuthStateStore`
 - `function createSlack(options: SlackOptions): Slack`
 - `interface Cut`
@@ -65,6 +70,8 @@ The package ships its own skill in `skills/tropicalhub-kit-slack/SKILL.md`, plus
 - `const DEFAULT_FILE_HOSTS: readonly string[]`: Hosts a file URL may point to before a token is sent to it.
 - `function defineListening(spec: ListeningSpec): ListeningSpec`: Checks a listening declaration and says what to fix.
 - `interface DeliveredMessage`: What the project receives.
+- `interface DeliveryJournal`: The project's note of what Slack was told "received" and is not delivered yet.
+- `interface DeliveryJournalEntry`: What the project's journal keeps about an event it acknowledged: who and where, never the text.
 - `function directPeersAllow(connection: SlackConnection, others: readonly string[]): boolean`: The people a direct conversation needs to be heard with.
 - `interface DownloadedFile`
 - `type DropReason`
@@ -73,7 +80,8 @@ The package ships its own skill in `skills/tropicalhub-kit-slack/SKILL.md`, plus
 - `function explainOAuthError(code: string): string`: What to tell the person when Slack sends them back with `?error=`.
 - `async function fetchAuthorizations(`: The FULL list for an event: every page, to the end.
 - `const FILE_MAX_BYTES_DEFAULT`
-- `async function findOwnMessage(`: Settles an `unknown_outcome`: looks in the conversation (or the thread) for a message of this connection sent at or after `since` (a Slack ts, or the epoch seconds before the send) with the same text.
+- `async function findOwnMessage(`: Settles an `unknown_outcome`: looks in the conversation (or the thread), page by page up to the end, for messages of this connection sent from `since` (a Slack ts, or epoch seconds from before the send; a margin for cloc
+- `type FindResult`
 - `function heardBy(`: Rule 5: of the connections that may see it, the ones that chose to hear this conversation.
 - `async function heardWithPeers(`: Rule 6: a direct conversation is heard only with the people the connection allows.
 - `function isSlackError(error: unknown, kind?: SlackErrorKind): error is SlackError`
@@ -132,10 +140,12 @@ The package ships its own skill in `skills/tropicalhub-kit-slack/SKILL.md`, plus
 - `type SocketState`
 - `interface SocketStatus`
 - `const STATE_TTL_MS`: The state expires with the code Slack hands back: 10 minutes.
-- `const TEXT_MAX`: Slack truncates text beyond this: the kit refuses it instead, so nothing is cut in silence.
+- `const TEXT_MAX`: Slack truncates text beyond this, for a post and for an update alike: the kit refuses it instead, so nothing is cut in silence.
 - `type TextToken`
 - `function trackThread(marker: ReadMarker, parentTs: string): ReadMarker`: Makes the next read check this thread, which the kit has not seen yet (a parent older than the first read).
 - `interface TransportOptions`
+- `interface Undelivered`
+- `type UndeliveredReason`: Why an acknowledged message did not reach the project: Slack will not send it again, so backfill that conversation.
 - `interface UploadInput`
 - `function urlVerificationChallenge(payload: unknown): string | null`: The challenge to answer with when Slack verifies the request URL (`url_verification`), or null for any other payload.
 - `function verifySlackRequest(`
@@ -148,8 +158,6 @@ The package ships its own skill in `skills/tropicalhub-kit-slack/SKILL.md`, plus
 ### `@tropicalhub/kit-slack/testing`
 
 - `const ALL_CAPABILITIES: readonly SlackCapability[]`
-- `type ConformanceSetup`
-- `interface ConformanceWorld`: What a conversation of the conformance world looks like to an implementation.
 - `function createFakeSlack(options: FakeSlackOptions)`
 - `async function createTestWorld(`: Two workspaces, each with its own internal app.
 - `interface FakeApp`
@@ -159,8 +167,14 @@ The package ships its own skill in `skills/tropicalhub-kit-slack/SKILL.md`, plus
 - `type FakeSlack`
 - `interface FakeSlackOptions`
 - `interface FakeUserInput`
-- `function runSlackConformance(name: string, setup: ConformanceSetup): void`: The rules of the session that every implementation (the fake, the client over HTTP, a wrapper) must keep.
 - `interface TestPerson`
 - `interface TestWorld`
+
+### `@tropicalhub/kit-slack/conformance`
+
+- `type ConformanceSetup`
+- `interface ConformanceWorld`: What a conversation of the conformance world looks like to an implementation.
+- `function runConnectionStoreConformance(`: What every `ConnectionStore` must keep for the kit's privacy rules to hold when two processes (or two requests) change one connection at the same time.
+- `function runSlackConformance(name: string, setup: ConformanceSetup): void`: The rules of the session that every implementation (the fake, the client over HTTP, a wrapper) must keep.
 
 <!-- exports:end -->
