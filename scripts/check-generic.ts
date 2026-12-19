@@ -1,5 +1,7 @@
 // `bun run check:generic`: the kit is generic. No product name, no store-specific word and no Portuguese identifier or accent in
 // code (`.ts`, `.tsx`, `.sql`) under packages, examples and scripts. Prose docs may be Portuguese; code may not.
+// kit-audit is the one place where Portuguese text is the contract: the labels of the record already stored in CRM objects, the
+// `pt-br` locale and what the `th-audit` command prints. The other rules still hold there.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
@@ -8,9 +10,11 @@ const SKIP = new Set(["node_modules", "dist", "coverage"]);
 // This file and the agent-docs generator (which emits pt-BR prose by design) are not scanned.
 const EXEMPT = new Set(["scripts/check-generic.ts", "scripts/agent-docs.ts"]);
 
+const PORTUGUESE_TEXT = "packages/kit-audit/";
+
 // Built from fragments so this file never matches itself.
 const word = (...parts: string[]) => parts.join("");
-const FORBIDDEN: { name: string; pattern: RegExp }[] = [
+const FORBIDDEN: { name: string; pattern: RegExp; isPortuguese?: boolean }[] = [
   {
     name: "a product name",
     pattern: new RegExp(
@@ -25,9 +29,14 @@ const FORBIDDEN: { name: string; pattern: RegExp }[] = [
       "i",
     ),
   },
-  { name: "an accented letter (user-facing Portuguese belongs to the consumer)", pattern: /[À-ÿ]/ },
+  {
+    name: "an accented letter (user-facing Portuguese belongs to the consumer)",
+    pattern: /[À-ÿ]/,
+    isPortuguese: true,
+  },
   {
     name: "a Portuguese word",
+    isPortuguese: true,
     pattern: new RegExp(
       `\\b(${["voce", "nao", "mensagem", "ferramenta", "resultado", "usuario", "preco", "quantidade", "erro"].join("|")})\\b`,
       "i",
@@ -42,10 +51,13 @@ function walk(dir: string): void {
     const path = join(dir, entry);
     if (statSync(path).isDirectory()) walk(path);
     else if (/\.(ts|tsx|sql)$/.test(entry) && !EXEMPT.has(relative(root, path))) {
+      const rules = relative(root, path).startsWith(PORTUGUESE_TEXT)
+        ? FORBIDDEN.filter((rule) => !rule.isPortuguese)
+        : FORBIDDEN;
       readFileSync(path, "utf8")
         .split("\n")
         .forEach((line, index) => {
-          for (const { name, pattern } of FORBIDDEN)
+          for (const { name, pattern } of rules)
             if (pattern.test(line))
               hits.push(
                 `${relative(root, path)}:${index + 1}: ${name}: ${line.trim().slice(0, 100)}`,

@@ -21,7 +21,71 @@ const SERVER_ONLY = [
   "createMemoryOutbox",
 ];
 
+const AUDIT_SERVER_ONLY = ["AsyncLocalStorage", '"node:', "gunzipSync", "appendFile"];
+
 export const budgets: Budget[] = [
+  {
+    name: "kit-audit (core, client-safe)",
+    entry: "packages/kit-audit/dist/core/index.js",
+    target: "browser",
+    maxGzipBytes: 20_000,
+    forbidden: AUDIT_SERVER_ONLY,
+  },
+  {
+    name: "kit-audit/core/recorder (recorder only)",
+    entry: "packages/kit-audit/dist/core/recorder.js",
+    target: "browser",
+    maxGzipBytes: 3_500,
+    forbidden: AUDIT_SERVER_ONLY,
+  },
+  {
+    // What every page pays: the device collector is opt-in and loaded by a dynamic import.
+    name: "kit-audit/browser",
+    entry: "packages/kit-audit/dist/browser/index.js",
+    target: "browser",
+    maxGzipBytes: 10_000,
+    external: ["*/collector.js"],
+    forbidden: AUDIT_SERVER_ONLY,
+  },
+  {
+    name: "kit-audit/browser (device collector)",
+    entry: "packages/kit-audit/dist/browser/device/collector.js",
+    target: "browser",
+    maxGzipBytes: 24_000,
+    forbidden: AUDIT_SERVER_ONLY,
+  },
+  {
+    name: "kit-audit/react (react external)",
+    entry: "packages/kit-audit/dist/react/index.js",
+    target: "browser",
+    maxGzipBytes: 9_500,
+    external: ["react", "*/collector.js"],
+    forbidden: AUDIT_SERVER_ONLY,
+  },
+  {
+    name: "kit-audit/solid (solid external)",
+    entry: "packages/kit-audit/dist/solid/index.js",
+    target: "browser",
+    maxGzipBytes: 11_700,
+    external: ["solid-js", "*/collector.js"],
+    forbidden: AUDIT_SERVER_ONLY,
+  },
+  ...(
+    [
+      ["node", 6_000],
+      ["next", 950],
+      ["hubspot", 13_700],
+      ["file", 700],
+      ["otel", 3_750],
+      ["cli", 35_800],
+    ] as const
+  ).map(([area, maxGzipBytes]): Budget => ({
+    name: `kit-audit/${area} (server)`,
+    entry: `packages/kit-audit/dist/${area}/index.js`,
+    target: "bun",
+    maxGzipBytes,
+    external: ["@opentelemetry/*"],
+  })),
   {
     name: "kit-realtime/protocol (client-safe)",
     entry: "packages/kit-realtime/dist/protocol.js",
@@ -265,7 +329,8 @@ export const budgets: Budget[] = [
 /** `packages/kit-workflow/dist/postgres.js` -> `kit-workflow/postgres`; `.../dist/index.js` -> `kit-workflow`. */
 export const sizeKey = (entry: string): string => {
   const [, name, file] = /^packages\/([^/]+)\/dist\/(.+)\.js$/.exec(entry) ?? [];
-  return file === "index" ? (name as string) : `${name}/${file}`;
+  if (file === "index") return name as string;
+  return `${name}/${(file as string).replace(/\/index$/, "")}`;
 };
 
 if (import.meta.main) {

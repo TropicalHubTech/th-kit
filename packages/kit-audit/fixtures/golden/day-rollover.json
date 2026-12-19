@@ -1,0 +1,121 @@
+{
+  "name": "day-rollover",
+  "steps": [
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792205998000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          { "n": 1, "at": 1792205998000, "kind": "edit", "text": "antes" },
+          { "n": 2, "at": 1792206003000, "kind": "edit", "text": "depois" },
+          {
+            "n": 3,
+            "at": 1792206004000,
+            "kind": "edit",
+            "text": "mesmo dia novo"
+          }
+        ]
+      },
+      "now": 1792206008000,
+      "env": "homologação",
+      "normalized": {
+        "sessionId": "sess-aaaa1111",
+        "openedAt": 1792206068000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          { "n": 1, "at": 1792206068000, "kind": "edit", "text": "antes" },
+          { "n": 2, "at": 1792206068000, "kind": "edit", "text": "depois" },
+          {
+            "n": 3,
+            "at": 1792206068000,
+            "kind": "edit",
+            "text": "mesmo dia novo"
+          }
+        ]
+      },
+      "expected": {
+        "appended": 3,
+        "duplicate": false,
+        "pruned": false,
+        "compressed": false,
+        "value": {
+          "length": 243,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-aaaa1111 · 17/10/2026 00:01:08 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 3 · erros 0",
+            "00:01:08 edita  antes",
+            "00:01:08 edita  depois",
+            "00:01:08 edita  mesmo dia novo"
+          ]
+        }
+      }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792205998000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 4,
+            "at": 1792292398000,
+            "kind": "edit",
+            "text": "dia seguinte"
+          }
+        ]
+      },
+      "now": 1792292408000,
+      "env": "homologação",
+      "normalized": {
+        "sessionId": "sess-aaaa1111",
+        "openedAt": 1792292468000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 4,
+            "at": 1792292468000,
+            "kind": "edit",
+            "text": "dia seguinte"
+          }
+        ]
+      },
+      "expected": {
+        "appended": 1,
+        "duplicate": false,
+        "pruned": false,
+        "compressed": false,
+        "value": {
+          "length": 287,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-aaaa1111 · 17/10/2026 00:01:08 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 4 · erros 0",
+            "00:01:08 edita  antes",
+            "00:01:08 edita  depois",
+            "00:01:08 edita  mesmo dia novo",
+            "--- 18/10/2026",
+            "00:01:08 edita  dia seguinte"
+          ]
+        }
+      }
+    }
+  ]
+}

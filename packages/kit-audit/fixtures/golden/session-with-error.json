@@ -1,0 +1,154 @@
+{
+  "name": "session-with-error",
+  "steps": [
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1792170151000,
+            "kind": "open",
+            "text": "abriu a tela"
+          },
+          {
+            "n": 2,
+            "at": 1792170152000,
+            "kind": "error",
+            "text": "POST /remote/save → 400 \"mensagem\""
+          },
+          {
+            "n": 3,
+            "at": 1792170153000,
+            "kind": "warn",
+            "text": "campo obrigatório vazio"
+          },
+          {
+            "n": 4,
+            "at": 1792170154000,
+            "kind": "error",
+            "text": "outra falha"
+          }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "normalized": {
+        "sessionId": "sess-aaaa1111",
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1792170151000,
+            "kind": "open",
+            "text": "abriu a tela"
+          },
+          {
+            "n": 2,
+            "at": 1792170152000,
+            "kind": "error",
+            "text": "POST /remote/save → 400 \"mensagem\""
+          },
+          {
+            "n": 3,
+            "at": 1792170153000,
+            "kind": "warn",
+            "text": "campo obrigatório vazio"
+          },
+          {
+            "n": 4,
+            "at": 1792170154000,
+            "kind": "error",
+            "text": "outra falha"
+          }
+        ]
+      },
+      "expected": {
+        "appended": 4,
+        "duplicate": false,
+        "pruned": false,
+        "compressed": false,
+        "value": {
+          "length": 315,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 4 · erros 2",
+            "14:02:31 abre   abriu a tela",
+            "14:02:32 ERRO   POST /remote/save → 400 \"mensagem\"",
+            "14:02:33 aviso  campo obrigatório vazio",
+            "14:02:34 ERRO   outra falha"
+          ]
+        }
+      }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 5,
+            "at": 1792170161000,
+            "kind": "error",
+            "text": "mais uma falha"
+          }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "normalized": {
+        "sessionId": "sess-aaaa1111",
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 5,
+            "at": 1792170161000,
+            "kind": "error",
+            "text": "mais uma falha"
+          }
+        ]
+      },
+      "expected": {
+        "appended": 1,
+        "duplicate": false,
+        "pruned": false,
+        "compressed": false,
+        "value": {
+          "length": 346,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 5 · erros 3",
+            "14:02:31 abre   abriu a tela",
+            "14:02:32 ERRO   POST /remote/save → 400 \"mensagem\"",
+            "14:02:33 aviso  campo obrigatório vazio",
+            "14:02:34 ERRO   outra falha",
+            "14:02:41 ERRO   mais uma falha"
+          ]
+        }
+      }
+    }
+  ]
+}

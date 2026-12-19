@@ -1,0 +1,2061 @@
+{
+  "name": "error-storm",
+  "steps": [
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1792170151000,
+            "kind": "error",
+            "text": "falha 0 i90fc668p0xs5iiatc570bcwa411ogwzw4xsb6t4wvkwldk4vwgsg80p0009"
+          },
+          {
+            "n": 2,
+            "at": 1792170151010,
+            "kind": "error",
+            "text": "falha 1 67gu80vv0j7k4a708wv40i0wko248wtbrugwiad1c0dx5v5ss0ejggap6eww"
+          },
+          {
+            "n": 3,
+            "at": 1792170151020,
+            "kind": "error",
+            "text": "falha 2 toham8nnwn4efj2uwotb9xc9geb5secu0w0ggjlkwtm9g5c2bfw8wgaxi682"
+          },
+          {
+            "n": 4,
+            "at": 1792170151030,
+            "kind": "error",
+            "text": "falha 3 hmxp8gxhgflshos8w0gocq9s593nr428w9j4k1z4owqt22gwkfmfb4wonaps"
+          },
+          {
+            "n": 5,
+            "at": 1792170151040,
+            "kind": "error",
+            "text": "falha 4 5le4n42a3t4wjtz69s5d2sjk9v8cw0knhkhssyyccg3mfvuol938zklk08ow"
+          },
+          {
+            "n": 6,
+            "at": 1792170151050,
+            "kind": "error",
+            "text": "falha 5 t2el1c6lb7k0tzb8sgb0bw1s5roz5sgk3juo3wzt34hdjhvky3fuovcbwhku"
+          },
+          {
+            "n": 7,
+            "at": 1792170151060,
+            "kind": "error",
+            "text": "falha 6 h0v0g0awim0wm0pogvxpcfsaohds0yx1fy8vdkbgge6z1fkzdsu0wtde4n4t"
+          },
+          {
+            "n": 8,
+            "at": 1792170151070,
+            "kind": "error",
+            "text": "falha 7 4zbe9s17s7k0whr0cgpn93pc8tdfr4tcpudcrrgt1ce98d8g8y6dxcr6jrwg"
+          },
+          {
+            "n": 9,
+            "at": 1792170151080,
+            "kind": "error",
+            "text": "falha 8 sgbuo05izlz474j1vkvai7b4w88xz4anmyoqh7vw8kkoutczc0tmo27mfb43"
+          },
+          {
+            "n": 10,
+            "at": 1792170151090,
+            "kind": "error",
+            "text": "falha 9 gesa2o9u70g0d9sjr4gpbmkghki7sweho6io8kkveobzg2m8tlby80rrp2bk"
+          },
+          {
+            "n": 11,
+            "at": 1792170151100,
+            "kind": "error",
+            "text": "falha 10 4d8phce5eeyofezh1cde6txc7mohz4wetdfkbdffnkq5llogyp1s74xe2680"
+          },
+          {
+            "n": 12,
+            "at": 1792170151110,
+            "kind": "error",
+            "text": "falha 11 ru95vkigltdspkbjlsf1dczk2sz6kgvcxo3kw7ukn4gunpj4q0csg03nyvi8"
+          },
+          {
+            "n": 13,
+            "at": 1792170151120,
+            "kind": "error",
+            "text": "falha 12 fspla8mrt7uovpl1j4vyo8owuxroxsm1aebkej198gvvn11c8an7k0tf3bk0"
+          },
+          {
+            "n": 14,
+            "at": 1792170151130,
+            "kind": "error",
+            "text": "falha 13 3r63uojkc7cw9w998gilw1z4ebmqkga4slc053lj40iw1j5sy0ocn4bzdwqo"
+          },
+          {
+            "n": 15,
+            "at": 1792170151140,
+            "kind": "error",
+            "text": "falha 14 r86k8wnvjls0k1lbswk92l1c9hxf5s92ww00py0o3k9l3myotc1xj42hqadc"
+          },
+          {
+            "n": 16,
+            "at": 1792170151150,
+            "kind": "error",
+            "text": "falha 15 f6mznks6r08wq6utq81ntfr4245wlcv9r2psbj3zlsgdjhts5a19tsvarcjk"
+          },
+          {
+            "n": 17,
+            "at": 1792170151160,
+            "kind": "error",
+            "text": "falha 16 353f28whyerksc1r0gxv8o3krow7pchoet4wb21wxs39oglccpzm0w9mpla8"
+          },
+          {
+            "n": 18,
+            "at": 1792170151170,
+            "kind": "error",
+            "text": "falha 17 qm3vgg1als742ytsn4vicmm8u563uosmfbi8s486bk5aeqyoveq88wl9ioe8"
+          },
+          {
+            "n": 19,
+            "at": 1792170151180,
+            "kind": "error",
+            "text": "falha 18 ekkav45lt6o0943akgcx3h8gurjqbk4qtmv41xtlj4d90o00unjlvk9t0b9c"
+          },
+          {
+            "n": 20,
+            "at": 1792170151190,
+            "kind": "error",
+            "text": "falha 19 2j0jy8oydf7knnrlz4xpc1dsiw84xsdu6yo0dynzswbekqv46bju9sca88jk"
+          },
+          {
+            "n": 21,
+            "at": 1792170151200,
+            "kind": "error",
+            "text": "falha 20 q010cgt9ktmoxt3ojkzcikg0e2itj4csb9c0yt34sg23mupsx5evk0e2me4g"
+          },
+          {
+            "n": 22,
+            "at": 1792170151210,
+            "kind": "error",
+            "text": "falha 21 dyhfr4xks83k4ft5hcgr9f7k2ooq9siqscao6k2gw03wja68ytbclc356zuo"
+          },
+          {
+            "n": 23,
+            "at": 1792170151220,
+            "kind": "error",
+            "text": "falha 22 1wxv5s2dflmo6l02v45fzhdsfaykn4al7im85b1qf4rbxbgg1gw3k07c29ts"
+          },
+          {
+            "n": 24,
+            "at": 1792170151230,
+            "kind": "error",
+            "text": "falha 23 pdybk06on01sgqc5dsb38kxs77cmbkhrv9z4shpdkwu975s09e2waof5d7uo"
+          },
+          {
+            "n": 25,
+            "at": 1792170151240,
+            "kind": "error",
+            "text": "falha 24 dceqyoazueiomvln9cw0m1a8k20s1sb0a7eoj2nmkggsdgcgn3ft34gz0f7k"
+          },
+          {
+            "n": 26,
+            "at": 1792170151250,
+            "kind": "error",
+            "text": "falha 25 1av6dcfb1t1cp0skjksph8n4a47280sxfe9spvkrggfoemtcqr59moampf5s"
+          },
+          {
+            "n": 27,
+            "at": 1792170151260,
+            "kind": "error",
+            "text": "falha 26 orvt344kwdfkmrn8zk69aeww77zmf4wp8zggd9htds3lmvwgpeabswv2d7uo"
+          },
+          {
+            "n": 28,
+            "at": 1792170151270,
+            "kind": "error",
+            "text": "falha 27 cqc8hs8w3rwgswwqv4r6nv9ck2ns3ktxqhhcs2ybcwcxb20weewz5sgo1jb4"
+          },
+          {
+            "n": 29,
+            "at": 1792170151280,
+            "kind": "error",
+            "text": "falha 28 osnwgd7b6ewr4ahogxpxon4e1yhvkuwcgsgn4cc1sj7e2o0xkh4aoeev6dca"
+          },
+          {
+            "n": 30,
+            "at": 1792170151290,
+            "kind": "error",
+            "text": "falha 29 o5srnkc2o7wguhui2ou6r4zkw0dp1co1bugwe41ybkeid0xsbo0i68f2m800"
+          },
+          {
+            "n": 31,
+            "at": 1792170151300,
+            "kind": "error",
+            "text": "falha 30 c49728gdvmdc14jz0gblhzr4kmjls0tzsxdspdnw1s1153pcjw1r20spkvsw"
+          },
+          {
+            "n": 32,
+            "at": 1792170151310,
+            "kind": "error",
+            "text": "falha 31 2pmgwkp30vthkxvk0phblsru46ygnenuv4htif40gzy60wdq8ydcrnhedcpo"
+          },
+          {
+            "n": 33,
+            "at": 1792170151320,
+            "kind": "error",
+            "text": "falha 32 njq2v4p0afb4df2yv49xjq4g9v356ovky29sk2ic5cyejzeolvt7uow04tts"
+          },
+          {
+            "n": 34,
+            "at": 1792170151330,
+            "kind": "error",
+            "text": "falha 33 bi6i9stbhts0jkcgsgquults2hbmkgm9aslctw3wg08yny80ykj9j45p648w"
+          },
+          {
+            "n": 35,
+            "at": 1792170151340,
+            "kind": "error",
+            "text": "falha 34 yz6yo0xmp88wpplyps89lgjkum44zk8xky68rhexoglfl2io8l248wofjk1s"
+          },
+          {
+            "n": 36,
+            "at": 1792170151350,
+            "kind": "error",
+            "text": "falha 35 mxne2o2fclq8vuvgowl6trls2zwxz411y1xcdr4l14f3lxq830kiyorvt45c"
+          },
+          {
+            "n": 37,
+            "at": 1792170151360,
+            "kind": "error",
+            "text": "falha 36 aw3thc6qk0742hkxmo2lkmf4n4kb7kaabrpcks9mo0rggxs0byhatc88zm68"
+          },
+          {
+            "n": 38,
+            "at": 1792170151370,
+            "kind": "error",
+            "text": "falha 37 yd49vkb1reo08mufi8niy2ps4gr0g08u2bkblm73s3fonpcmdwhfk3hwkcgm"
+          },
+          {
+            "n": 39,
+            "at": 1792170151380,
+            "kind": "error",
+            "text": "falha 38 mbkpa8fcyt4wes3xfk4xoxds1322io75jwcg3quabkj5smpsn91eyo8psd8g"
+          },
+          {
+            "n": 40,
+            "at": 1792170151390,
+            "kind": "error",
+            "text": "falha 39 aa14owjo67lskxdfcwluzt34t7uku81tz75saaj7swtguxvk1t76rk9rcny8"
+          },
+          {
+            "n": 41,
+            "at": 1792170151400,
+            "kind": "error",
+            "text": "falha 40 xr1l34nzdm2or2mxa839qnswlu329so0tds03vrocgppeyiop0kyyo2jl2bk"
+          },
+          {
+            "n": 42,
+            "at": 1792170151410,
+            "kind": "error",
+            "text": "falha 41 lpi0hssal0jkx7wf7kk71ji8egbjlsip8oow2fbgn4n20sw0d0kr9cr1oxz4"
+          },
+          {
+            "n": 43,
+            "at": 1792170151420,
+            "kind": "error",
+            "text": "falha 42 9nyfwgwlsf0g3ulw5c1lse9s32hgg0gnkmgww8ydxcyar8qoamlxj4tdkmbk"
+          },
+          {
+            "n": 44,
+            "at": 1792170151430,
+            "kind": "error",
+            "text": "falha 43 x4ywao1efshs9zve4gej0pa8eywv0gx0fz0glsw64g5md340g35c1sv54zk0"
+          },
+          {
+            "n": 45,
+            "at": 1792170151440,
+            "kind": "error",
+            "text": "falha 44 l3fbpc5pn6yog54w1svgbkzk7l5ce8nospc0vmhqf4fp12wwsrvdog8u8uf4"
+          },
+          {
+            "n": 46,
+            "at": 1792170151450,
+            "kind": "error",
+            "text": "falha 45 91vr40a0ulfkmaedxcgv50cgkfti4ggx7mrkm7fzeo287dhc6yo9j46nth8g"
+          },
+          {
+            "n": 47,
+            "at": 1792170151460,
+            "kind": "error",
+            "text": "falha 46 wiw7i8ec1zwgsfnvuoxsfw1sd21zi87lkd1cik3eosj8h2wpjmj9cuha0hsv"
+          },
+          {
+            "n": 48,
+            "at": 1792170151470,
+            "kind": "error",
+            "text": "falha 47 khcmwwin9edcykxds0f76qrk5oagw0xsh4cgac5nnk73f0g0yw6k3kxcrny8"
+          },
+          {
+            "n": 49,
+            "at": 1792170151480,
+            "kind": "error",
+            "text": "falha 48 8ft2bkmygsw017ka2obw1y68r8y7eovh6mtcil35z4hy4av4y377r47v8b9c"
+          },
+          {
+            "n": 50,
+            "at": 1792170151490,
+            "kind": "error",
+            "text": "falha 49 vwtipsr9o7b4bcwcn4dj8h6oqfbgn4f56ku86h0h6ogwxz5ssf6neooubuv4"
+          },
+          {
+            "n": 51,
+            "at": 1792170151500,
+            "kind": "error",
+            "text": "falha 50 jv9y4gvkvls0hi5ukgugjcw0j1jy0w5tjb40kaom687pf1morflsn4khflz4"
+          },
+          {
+            "n": 52,
+            "at": 1792170151510,
+            "kind": "error",
+            "text": "falha 51 7tpo8wp0eaf4xqqbk0yxlvkqzo3lk5s0irk4i7gw0vyfts02f1gcgrtzolc9"
+          },
+          {
+            "n": 53,
+            "at": 1792170151520,
+            "kind": "error",
+            "text": "falha 52 vaqha8yrg1s0j33ls0xgmmm8uz9uyozfop346bs934dajl8g5eiebk57pe80"
+          },
+          {
+            "n": 54,
+            "at": 1792170151530,
+            "kind": "error",
+            "text": "falha 53 j96k1sxmt3b4eirv28jjf0n4es79j43cdatce1rs5cg2zcao6p0lq83taog0"
+          },
+          {
+            "n": 55,
+            "at": 1792170151540,
+            "kind": "error",
+            "text": "falha 54 77nc3k7vats0rdk1343k3jlss7n1hc902pdsp2d14wrp0a9s1y6874w0ol6o"
+          },
+          {
+            "n": 56,
+            "at": 1792170151550,
+            "kind": "error",
+            "text": "falha 55 uonfuo6qnv9cqtauyodve6f4faskxshnkl4wxfchkw2ne77kpzya80pqx9ts"
+          },
+          {
+            "n": 57,
+            "at": 1792170151560,
+            "kind": "error",
+            "text": "falha 56 in47wgghpmo085lkhsu4q3i8wyp8u8df7ytcnjukn4jpimf4ruexhcsfy29s"
+          },
+          {
+            "n": 58,
+            "at": 1792170151570,
+            "kind": "error",
+            "text": "falha 57 6lkao0fd2o8wz3ra4gvhmubk27cqgw2w7rr4m6h0n4cfla80qiqpkw3a5slc"
+          },
+          {
+            "n": 59,
+            "at": 1792170151580,
+            "kind": "error",
+            "text": "falha 58 u2l3pcp44flskg4kcgsgrtvkm78s8wf0d3pci8p0qohkdh4wtu6ebknsm96o"
+          },
+          {
+            "n": 60,
+            "at": 1792170151590,
+            "kind": "error",
+            "text": "falha 59 i116gwnzhh4wfvstmoejk7wg6066tciflqgwlylz4044g4jk9afha8ryjy80"
+          },
+          {
+            "n": 61,
+            "at": 1792170151600,
+            "kind": "error",
+            "text": "falha 60 5zhyioxqj8lcsqkzk06kdvy84vnjuojlsgaoampgxs3qkruozcs4zk7dbfgg"
+          },
+          {
+            "n": 62,
+            "at": 1792170151610,
+            "kind": "error",
+            "text": "falha 61 tgi29swlwa2os6bthccvlybkqr76kgzav7y8i3gsn4dxz37k6ti58g45zsjk"
+          },
+          {
+            "n": 63,
+            "at": 1792170151620,
+            "kind": "error",
+            "text": "falha 62 heyubk6ue0hs9imj40l4sq2o7yb2f4ao9um8pqzegw4zxedclbmo1syckt8g"
+          },
+          {
+            "n": 64,
+            "at": 1792170151630,
+            "kind": "error",
+            "text": "falha 63 5dex345pr22oy87swihmw8oo1tr0gnfwcn4ifgrnkmuc1z4136sxsbteji83"
+          },
+          {
+            "n": 65,
+            "at": 1792170151640,
+            "kind": "error",
+            "text": "falha 64 sufq4gfgstfklt5iwwngx14wdf7pj4u3ljb4u5lse8lu7d34er7sowm53fuo"
+          },
+          {
+            "n": 66,
+            "at": 1792170151650,
+            "kind": "error",
+            "text": "falha 65 gsvsw0ec5uyoh8ts749jpf5swqp534xiu60w2d1af4smpow0sa0j5sicflkw"
+          },
+          {
+            "n": 67,
+            "at": 1792170151660,
+            "kind": "error",
+            "text": "falha 66 4rckxso37mf4u3ly4g1kj37kvm6i4gyp0vswujrdvkcypzi8pdxxq8q9ebcw"
+          },
+          {
+            "n": 68,
+            "at": 1792170151670,
+            "kind": "error",
+            "text": "falha 67 s8coowmyknwgtjcs1s7vr5kwhz63wgavh1xc9rxvy8fnqry8izc074v0a03k"
+          },
+          {
+            "n": 69,
+            "at": 1792170151680,
+            "kind": "error",
+            "text": "falha 68 g6tgqowpmfb4avnhmok50hz4jepo1ssbkhdsef6a6810dxq84p8qbcd3j56o"
+          },
+          {
+            "n": 70,
+            "at": 1792170151690,
+            "kind": "error",
+            "text": "falha 69 459ji8vkzgw02b969slhx8oww62br438lvcwckclz4z53oqoiwelfkv78h6o"
+          },
+          {
+            "n": 71,
+            "at": 1792170151700,
+            "kind": "error",
+            "text": "falha 70 rmacjk5th79cn66hj4egznr4jxazgg747qpsxsqzpcf37ocgj1v30g6cfmyo"
+          },
+          {
+            "n": 72,
+            "at": 1792170151710,
+            "kind": "error",
+            "text": "falha 71 fkqfb44ou8sgiluqtcjs1s03q8e2g2lkmcgbde5lsb4j43krglk74l5416o9"
+          },
+          {
+            "n": 73,
+            "at": 1792170151720,
+            "kind": "error",
+            "text": "falha 72 3j77cwefw08wvgmwoww38bggmu5fcwi9rv28r6jsw0jsm2o0ikqwhsvmmi2o"
+          },
+          {
+            "n": 74,
+            "at": 1792170151730,
+            "kind": "error",
+            "text": "falha 73 r07b40db91q8uwdqm82vwcu897516opyphj4lounlsjxknwg3wdekgtcr6tc"
+          },
+          {
+            "n": 75,
+            "at": 1792170151740,
+            "kind": "error",
+            "text": "falha 74 eyo35sn2at4wc8og74f55p8gamolc07w8w00qc31vk1a591c4wehc0ctrb7k"
+          }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "budget": 3000,
+      "expected": {
+        "appended": 75,
+        "duplicate": false,
+        "pruned": true,
+        "compressed": false,
+        "value": {
+          "length": 2160,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 75 · erros 75",
+            "14:02:31 ERRO   falha 0 i90fc668p0xs5iiatc570bcwa411ogwzw4xsb6t4wvkwldk4vwgsg80p0009",
+            "14:02:31 ERRO   falha 1 67gu80vv0j7k4a708wv40i0wko248wtbrugwiad1c0dx5v5ss0ejggap6eww",
+            "14:02:31 ERRO   falha 2 toham8nnwn4efj2uwotb9xc9geb5secu0w0ggjlkwtm9g5c2bfw8wgaxi682",
+            "14:02:31 ERRO   falha 3 hmxp8gxhgflshos8w0gocq9s593nr428w9j4k1z4owqt22gwkfmfb4wonaps",
+            "14:02:31 ERRO   falha 4 5le4n42a3t4wjtz69s5d2sjk9v8cw0knhkhssyyccg3mfvuol938zklk08ow",
+            "14:02:31 ERRO   falha 5 t2el1c6lb7k0tzb8sgb0bw1s5roz5sgk3juo3wzt34hdjhvky3fuovcbwhku",
+            "14:02:31 ERRO   falha 6 h0v0g0awim0wm0pogvxpcfsaohds0yx1fy8vdkbgge6z1fkzdsu0wtde4n4t",
+            "14:02:31 ERRO   falha 7 4zbe9s17s7k0whr0cgpn93pc8tdfr4tcpudcrrgt1ce98d8g8y6dxcr6jrwg",
+            "14:02:31 ERRO   falha 8 sgbuo05izlz474j1vkvai7b4w88xz4anmyoqh7vw8kkoutczc0tmo27mfb43",
+            "⋯ 52 eventos omitidos",
+            "14:02:31 ERRO   falha 61 tgi29swlwa2os6bthccvlybkqr76kgzav7y8i3gsn4dxz37k6ti58g45zsjk",
+            "14:02:31 ERRO   falha 62 heyubk6ue0hs9imj40l4sq2o7yb2f4ao9um8pqzegw4zxedclbmo1syckt8g",
+            "14:02:31 ERRO   falha 63 5dex345pr22oy87swihmw8oo1tr0gnfwcn4ifgrnkmuc1z4136sxsbteji83",
+            "14:02:31 ERRO   falha 64 sufq4gfgstfklt5iwwngx14wdf7pj4u3ljb4u5lse8lu7d34er7sowm53fuo",
+            "14:02:31 ERRO   falha 65 gsvsw0ec5uyoh8ts749jpf5swqp534xiu60w2d1af4smpow0sa0j5sicflkw",
+            "14:02:31 ERRO   falha 66 4rckxso37mf4u3ly4g1kj37kvm6i4gyp0vswujrdvkcypzi8pdxxq8q9ebcw",
+            "14:02:31 ERRO   falha 67 s8coowmyknwgtjcs1s7vr5kwhz63wgavh1xc9rxvy8fnqry8izc074v0a03k",
+            "14:02:31 ERRO   falha 68 g6tgqowpmfb4avnhmok50hz4jepo1ssbkhdsef6a6810dxq84p8qbcd3j56o",
+            "14:02:31 ERRO   falha 69 459ji8vkzgw02b969slhx8oww62br438lvcwckclz4z53oqoiwelfkv78h6o",
+            "14:02:31 ERRO   falha 70 rmacjk5th79cn66hj4egznr4jxazgg747qpsxsqzpcf37ocgj1v30g6cfmyo",
+            "14:02:31 ERRO   falha 71 fkqfb44ou8sgiluqtcjs1s03q8e2g2lkmcgbde5lsb4j43krglk74l5416o9",
+            "14:02:31 ERRO   falha 72 3j77cwefw08wvgmwoww38bggmu5fcwi9rv28r6jsw0jsm2o0ikqwhsvmmi2o",
+            "14:02:31 ERRO   falha 73 r07b40db91q8uwdqm82vwcu897516opyphj4lounlsjxknwg3wdekgtcr6tc",
+            "14:02:31 ERRO   falha 74 eyo35sn2at4wc8og74f55p8gamolc07w8w00qc31vk1a591c4wehc0ctrb7k"
+          ]
+        }
+      }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 76,
+            "at": 1792170151750,
+            "kind": "error",
+            "text": "falha 75 2x45xclxnups3oa4u8gi2fy8ne191cibuayooh9dkw7wg4cgo1voe8c3f01s"
+          },
+          {
+            "n": 77,
+            "at": 1792170151760,
+            "kind": "error",
+            "text": "falha 76 qe4yyovopm2ooj7g1sdh7fnkvdpl34oridj4igvapsudv4zkk3umf4iu1t6o"
+          },
+          {
+            "n": 78,
+            "at": 1792170151770,
+            "kind": "error",
+            "text": "falha 77 ecl1q8uk2nlsjyvpc0z2juo0f6mznks6r08wq6utq81ntfr4245wlcv9r2ps"
+          },
+          {
+            "n": 79,
+            "at": 1792170151780,
+            "kind": "error",
+            "text": "falha 78 2b1ts04ske2owtnvcwj38dmosm2rk02byygwlxbq687trfnkorrr4pv7k3ck"
+          },
+          {
+            "n": 80,
+            "at": 1792170151790,
+            "kind": "error",
+            "text": "falha 79 ps1xj43nxfk0w9ep8gtej0g0fp8b286ze9kwa1vi9sfqn6dcggs9a8kkudxc"
+          },
+          {
+            "n": 81,
+            "at": 1792170151800,
+            "kind": "error",
+            "text": "falha 80 dqipkwdez6yodlperka5awhs1unim8mzhbnky8x8u8ou629s7htcsg9glpa8"
+          },
+          {
+            "n": 82,
+            "at": 1792170151810,
+            "kind": "error",
+            "text": "falha 81 1oyscgcac8jk51b3eobi7n7kem06bkxf2qkgvm48wc6a0c8111bls41xp2wj"
+          },
+          {
+            "n": 83,
+            "at": 1792170151820,
+            "kind": "error",
+            "text": "falha 82 p5zldsm1dzwgpw8em88hcmwwmloif4c47i8a5ce2go5r2m8lvnf28biu874b"
+          },
+          {
+            "n": 84,
+            "at": 1792170151830,
+            "kind": "error",
+            "text": "falha 83 d4fo5ckwr1fklbwnwgu2p1xc6elwxs7rfewwy3p0u8d7mj9cyjnjlstu1ybk"
+          },
+          {
+            "n": 85,
+            "at": 1792170151840,
+            "kind": "error",
+            "text": "falha 84 12wg74unssw0y6ottsm3ipz45a39xccxopc0bhqqkg83u680ldbj28g1qqdc"
+          },
+          {
+            "n": 86,
+            "at": 1792170151850,
+            "kind": "error",
+            "text": "falha 85 ojwjy8tj5udcxmfnr4seqscgr5mwowomowe8u8ju9sv1an0ghirsowx2gk5c"
+          },
+          {
+            "n": 87,
+            "at": 1792170151860,
+            "kind": "error",
+            "text": "falha 86 cidc003rnksgeyqdds15dj408cqslcvikzggdnk740ytb3lsl72juogg1k3k"
+          },
+          {
+            "n": 88,
+            "at": 1792170151870,
+            "kind": "error",
+            "text": "falha 87 gterk2n0md42givj4w406owx5efpck5j0u8v4mww0g6wg74pogfswd4rym8x"
+          },
+          {
+            "n": 89,
+            "at": 1792170151880,
+            "kind": "error",
+            "text": "falha 88 nxtiio1idnuo5u2vy88tic8w3h0hhcteoclcz9gmwwskkh6olguqyovzsxkw"
+          },
+          {
+            "n": 90,
+            "at": 1792170151890,
+            "kind": "error",
+            "text": "falha 89 bwaakgb9ff9cmoxmgwp2u96ox54v7kmunugwei4c1sa7h7nk7gsq9svys0n4"
+          },
+          {
+            "n": 91,
+            "at": 1792170151900,
+            "kind": "error",
+            "text": "falha 90 zdaebka4sgsgi4lvr4b5mn7kgy29s0q9wh6om83v28gzzjeoozo1dscvztog"
+          },
+          {
+            "n": 92,
+            "at": 1792170151910,
+            "kind": "error",
+            "text": "falha 91 nbr6dcjvu874yzgmbknevzlsidltz447db0g6mwkzkvb1yf49psem87w9xj4"
+          },
+          {
+            "n": 93,
+            "at": 1792170151920,
+            "kind": "error",
+            "text": "falha 92 ba794wir79q8uf4vls9hodmo26j8jk7mlxs0actjeodv216o4g5u2olid58g"
+          },
+          {
+            "n": 94,
+            "at": 1792170151930,
+            "kind": "error",
+            "text": "falha 93 yr8268si914wbrfl6olqxq0w3m2sqol2mslcua6a684ns4xsudbhogil9c00"
+          },
+          {
+            "n": 95,
+            "at": 1792170151940,
+            "kind": "error",
+            "text": "falha 94 mpo4xsrdm2o0773ugw7tq43kixhnr4vrumtcihkkjkrwh9fkq9d5hc3n6v40"
+          },
+          {
+            "n": 96,
+            "at": 1792170151950,
+            "kind": "error",
+            "text": "falha 95 ao4wzk1m3t34o1yl34g2wvsw44o45czdu2wwe56yo0mqog74tfthq8ageuio"
+          },
+          {
+            "n": 97,
+            "at": 1792170151960,
+            "kind": "error",
+            "text": "falha 96 y550qohgum8jhmud4xqg4cgxak5q877n4748wputcy00rgg15t4w0cl6pfkp"
+          },
+          {
+            "n": 98,
+            "at": 1792170151970,
+            "kind": "error",
+            "text": "falha 97 m3lssga8im0wtxjwgif16wo1np05c8wkocgfwt0cgtmrzls1j2ayowz6qm8b"
+          },
+          {
+            "n": 99,
+            "at": 1792170151980,
+            "kind": "error",
+            "text": "falha 98 a21vk093vnk0vs5u684htkw0sx26v4iprsow61d79c8auiios4fslcaxuxvk"
+          },
+          {
+            "n": 100,
+            "at": 1792170151990,
+            "kind": "error",
+            "text": "falha 99 xj2olciuxeyod4gjr4gr2xa8uclr0gnb75saolliwl85y4g7ge0w0ukmw5c5"
+          },
+          {
+            "n": 101,
+            "at": 1792170152000,
+            "kind": "error",
+            "text": "falha 100 lhircwhqaghs8k4t1c2tvbcwa5gl1cbcj1c02w2ge89m7lc0p8wum88d78cg"
+          },
+          {
+            "n": 102,
+            "at": 1792170152010,
+            "kind": "error",
+            "text": "falha 101 9fyu4gglni0w3zt2bkof7qdctgy0hsmrwt8gnkigaoyhascgacuoe8uo1u68"
+          },
+          {
+            "n": 103,
+            "at": 1792170152020,
+            "kind": "error",
+            "text": "falha 102 wwzn5sqcp9fkkunsw015x1q8ywk5dsgxqqyo9t7fnkwl87b4lfxl344d38qo"
+          },
+          {
+            "n": 104,
+            "at": 1792170152030,
+            "kind": "error",
+            "text": "falha 103 kvgf7kl6zuo26yiig5han1c66rcg03vbzeoszngowj6b668mgntogpe1logn"
+          },
+          {
+            "n": 105,
+            "at": 1792170152040,
+            "kind": "error",
+            "text": "falha 104 8tx79cac8r9cj1t91cpofqio2938qocbb03kavg9hc6exl34i730aoyczw8w"
+          },
+          {
+            "n": 106,
+            "at": 1792170152050,
+            "kind": "error",
+            "text": "falha 105 wawlq8xuh3wgskv20wl3b75s3xyio05preps6e2kqot784w0nbledc6eij28"
+          },
+          {
+            "n": 107,
+            "at": 1792170152060,
+            "kind": "error",
+            "text": "falha 106 k9dds082yubk9x5rnktchywwknmfi8glq29sm1qbr4x7mww0odtc00weqw3k"
+          },
+          {
+            "n": 108,
+            "at": 1792170152070,
+            "kind": "error",
+            "text": "falha 107 87u5tshu0ls0mrxxj4pde7ls48zfuooc1jy83ph1c06w0qiof3tf9c26rc00"
+          },
+          {
+            "n": 109,
+            "at": 1792170152080,
+            "kind": "error",
+            "text": "falha 108 vouyv4rl2d4w84b7r4mcj7eo48imm8pteatcs3il1cctwmbk14cxs05ubfpc"
+          },
+          {
+            "n": 110,
+            "at": 1792170152090,
+            "kind": "error",
+            "text": "falha 109 jnaccgfkqosghnd0qohreo009xgh6o3xqcqou69o3kwlwydccjrw8wlt50jk"
+          },
+          {
+            "n": 111,
+            "at": 1792170152100,
+            "kind": "error",
+            "text": "falha 110 7lr4e8pbsg8wui56o09s8c1s8sxu6893zn5s7kbdvkni20xsu5re9sycllvk"
+          },
+          {
+            "n": 112,
+            "at": 1792170152110,
+            "kind": "error",
+            "text": "falha 111 v2rxfkz2u7lsfuigw06rdbswcsjlmoqtphq8e9zgg0z5n9xcexacqo2vhqm8"
+          },
+          {
+            "n": 113,
+            "at": 1792170152120,
+            "kind": "error",
+            "text": "falha 112 j18phc9bby0wwpd7ggj0mo74e835s08r8w74ix7uo0kiafpcn72m88wwx88a"
+          },
+          {
+            "n": 114,
+            "at": 1792170152130,
+            "kind": "error",
+            "text": "falha 113 6zo2yowtkaps2psetctpmhj49ctnuo9623284v0ykgblw2m84c54witgojdm"
+          },
+          {
+            "n": 115,
+            "at": 1792170152140,
+            "kind": "error",
+            "text": "falha 114 ugow00722134nkpq2omoowlcwmmcjkd1nyf4q3fcaor2k35s49v75su7dt1c"
+          },
+          {
+            "n": 116,
+            "at": 1792170152150,
+            "kind": "error",
+            "text": "falha 115 if5o1sgt3shs4x0fls3fgsoweryzk0t66ww39gyigi47vz4cdzj7koregaos"
+          },
+          {
+            "n": 117,
+            "at": 1792170152160,
+            "kind": "error",
+            "text": "falha 116 6dmg3kqk5jy8hrslj4uyuhoghnix34y80av4voldds3ryjnkeip8w0fi1ybk"
+          },
+          {
+            "n": 118,
+            "at": 1792170152170,
+            "kind": "error",
+            "text": "falha 117 tulukgejtvk0vawz5sb3lloglwge80do8w0y7yomwmj0y682a8dfkniwd34q"
+          },
+          {
+            "n": 119,
+            "at": 1792170152180,
+            "kind": "error",
+            "text": "falha 118 ht2mm8oavmyocn7oqoncuy2onbzyf4dtp3pcimregwd9hnuopmymf45680sg"
+          },
+          {
+            "n": 120,
+            "at": 1792170152190,
+            "kind": "error",
+            "text": "falha 119 5rjeo0y1xef4phzuo0fdom4gm7hbeoizye4gvjd5a85k5q8r0l0s8rg6c5c5"
+          },
+          {
+            "n": 121,
+            "at": 1792170152200,
+            "kind": "error",
+            "text": "falha 120 t8k7pc8af4sgaud4xs8cr18g5yneioy5m1kwlz4i68zcn4006rej9c72qxxc"
+          },
+          {
+            "n": 122,
+            "at": 1792170152210,
+            "kind": "error",
+            "text": "falha 121 h6zl6ovsnhfkkdexvk7rp2iorvycsgu44nb4xrnj0g7312pstv2tz4a1c0e8"
+          },
+          {
+            "n": 123,
+            "at": 1792170152220,
+            "kind": "error",
+            "text": "falha 122 55gd8g6157wgx873wgraxmgw5su3nk89f680a7xi80r331xc5wt8u8jdqpts"
+          },
+          {
+            "n": 124,
+            "at": 1792170152230,
+            "kind": "error",
+            "text": "falha 123 smh69sfs6z9cikke0wwa7rb4ur1h4wphowlcmton40aqt81ssjoqo0mlhedc"
+          },
+          {
+            "n": 125,
+            "at": 1792170152240,
+            "kind": "error",
+            "text": "falha 124 gkxybkpj8qo0zff4lc90x2psw6l1c03f5qf478hd1cp1vn28d9t3wghlri80"
+          },
+          {
+            "n": 126,
+            "at": 1792170152250,
+            "kind": "error",
+            "text": "falha 125 4jdbswdix2dc5fuby8jpww1srbbjeo3tyxa8souhxcg5h9tsor5w5cx6siyo"
+          },
+          {
+            "n": 127,
+            "at": 1792170152260,
+            "kind": "error",
+            "text": "falha 126 s0e4u8n9ytq8qarn5sgp1vr4zazvgga9mzuomogf0g74eu4g5j0hmoyhce4g"
+          },
+          {
+            "n": 128,
+            "at": 1792170152270,
+            "kind": "error",
+            "text": "falha 127 fyuww0x10l4w7n2cqosyb874wqgv0g3h86bk4j6xq8d5poqoiqxvnka2rpxc"
+          },
+          {
+            "n": 129,
+            "at": 1792170152280,
+            "kind": "error",
+            "text": "falha 128 3xaadcl0owu8d61l3444r0g0cshfk4ua4c8yfuhxcn4vjeoyt14w04gf7k0i"
+          },
+          {
+            "n": 130,
+            "at": 1792170152290,
+            "kind": "error",
+            "text": "falha 129 reb3eourqo74y0ywao13w0744ce8u8qk2jk0tt7egwfhwnwge8ndvku6gohs"
+          },
+          {
+            "n": 131,
+            "at": 1792170152300,
+            "kind": "error",
+            "text": "falha 130 fcrvgg508em8fd9lxc9d2ry8l225mo5xjqpsy6tdfkasbv28eunb40n8lfk0"
+          },
+          {
+            "n": 132,
+            "at": 1792170152310,
+            "kind": "error",
+            "text": "falha 131 3b8ni8era62os81rsw5dz0n44nf60w9nsnswr4lv28sp9af4e10jy83elxc0"
+          },
+          {
+            "n": 133,
+            "at": 1792170152320,
+            "kind": "error",
+            "text": "falha 132 qs81z42qyhog68m4hsh17l34g6bukgzc4k8wvk7k74l9pyww8ir4lc4zi2on"
+          },
+          {
+            "n": 134,
+            "at": 1792170152330,
+            "kind": "error",
+            "text": "falha 133 eqou0wci0934n3gv0gxaji0wabw7b4ss42686ssoowi6r1vk3yumf4x18b40"
+          },
+          {
+            "n": 135,
+            "at": 1792170152340,
+            "kind": "error",
+            "text": "falha 134 2p5m2om920jkfozy8pbd64819ht6onkcabkh2e39cun75dsnirawwfo5szky"
+          },
+          {
+            "n": 136,
+            "at": 1792170152350,
+            "kind": "error",
+            "text": "falha 135 q66f40w03rwglamb5smai5tsd6zbpck5lqtcb4y5fkjagzy8xwbke8jafrpc"
+          },
+          {
+            "n": 137,
+            "at": 1792170152360,
+            "kind": "error",
+            "text": "falha 136 e4lslcjzs3k0uto45chpdmgwevulmodk25fk6nkglcekcny8ggqebkdeludc"
+          },
+          {
+            "n": 138,
+            "at": 1792170152370,
+            "kind": "error",
+            "text": "falha 137 232kn4tqtv0g85w9349q7akg9r9dz4y0fshsh04074sp7mdcetod8gwft3i8"
+          },
+          {
+            "n": 139,
+            "at": 1792170152380,
+            "kind": "error",
+            "text": "falha 138 pk3dog3zbldst0tkcg2p9pmox122psxvz37ki02pkw639erk6pda9sckgz28"
+          },
+          {
+            "n": 140,
+            "at": 1792170152390,
+            "kind": "error",
+            "text": "falha 139 dik5q8dqdcsgad49vkiylmo0j6ha80idkow0ux2o74xz7lkwnuchz4i6r85c"
+          },
+          {
+            "n": 141,
+            "at": 1792170152400,
+            "kind": "error",
+            "text": "falha 140 1gzj7k1q1ohsfw3ibklngark5ctw5ccy3jnk3cuyo0hf2b0gnqjhmo9zbg8w"
+          },
+          {
+            "n": 142,
+            "at": 1792170152410,
+            "kind": "error",
+            "text": "falha 141 oy0c8wbh3fuo18gsg0qmqfr4iatjpc4zm9z48afi2ozae45cnmraioc4uvpc"
+          },
+          {
+            "n": 143,
+            "at": 1792170152420,
+            "kind": "error",
+            "text": "falha 142 cwh4aol8579ci3bj0g3dfr40nqfolcyo08hsajery8bsgq2o25jrpcqfc2tc"
+          },
+          {
+            "n": 144,
+            "at": 1792170152430,
+            "kind": "error",
+            "text": "falha 143 uxwcguz6ypkr0aigw58o16oqj1h6omvqbcwbohedcm2vchs9fdreopucgzkq"
+          },
+          {
+            "n": 145,
+            "at": 1792170152440,
+            "kind": "error",
+            "text": "falha 144 obxatciyvabk8yo1kwb1kk5cquuio0a001kwap9h4w8f9u68cuu68rflv20x"
+          },
+          {
+            "n": 146,
+            "at": 1792170152450,
+            "kind": "error",
+            "text": "falha 145 cae2v4spx1q8ptis5cnatwjksae2v4ng0we8umm800qqetq8dbk0sgeg2br4"
+          },
+          {
+            "n": 147,
+            "at": 1792170152460,
+            "kind": "error",
+            "text": "falha 146 8uuww2yes6wyqhrmo5eqvwgupwwn4b6gum8732j9cxlthz46tvr40ar8280w"
+          },
+          {
+            "n": 148,
+            "at": 1792170152470,
+            "kind": "error",
+            "text": "falha 147 npvny8cpgjk0o0o8aocaskcgv5h79cetil1cyyroqoru4ruo3qed4wfze534"
+          },
+          {
+            "n": 149,
+            "at": 1792170152480,
+            "kind": "error",
+            "text": "falha 148 bob1fkp4v7kxjq1bszacav4mgbev49l181s5937y84bqblsxawlmo606yv4i"
+          },
+          {
+            "n": 150,
+            "at": 1792170152490,
+            "kind": "error",
+            "text": "falha 149 z5bugwag6mm8ew0qv4jyxddsy9w1dslnzugwew6ps05wledc39kyf49cb7nk"
+          }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "budget": 3000,
+      "expected": {
+        "appended": 75,
+        "duplicate": false,
+        "pruned": true,
+        "compressed": false,
+        "value": {
+          "length": 2177,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 150 · erros 150",
+            "14:02:31 ERRO   falha 0 i90fc668p0xs5iiatc570bcwa411ogwzw4xsb6t4wvkwldk4vwgsg80p0009",
+            "14:02:31 ERRO   falha 1 67gu80vv0j7k4a708wv40i0wko248wtbrugwiad1c0dx5v5ss0ejggap6eww",
+            "14:02:31 ERRO   falha 2 toham8nnwn4efj2uwotb9xc9geb5secu0w0ggjlkwtm9g5c2bfw8wgaxi682",
+            "14:02:31 ERRO   falha 3 hmxp8gxhgflshos8w0gocq9s593nr428w9j4k1z4owqt22gwkfmfb4wonaps",
+            "14:02:31 ERRO   falha 4 5le4n42a3t4wjtz69s5d2sjk9v8cw0knhkhssyyccg3mfvuol938zklk08ow",
+            "14:02:31 ERRO   falha 5 t2el1c6lb7k0tzb8sgb0bw1s5roz5sgk3juo3wzt34hdjhvky3fuovcbwhku",
+            "14:02:31 ERRO   falha 6 h0v0g0awim0wm0pogvxpcfsaohds0yx1fy8vdkbgge6z1fkzdsu0wtde4n4t",
+            "14:02:31 ERRO   falha 7 4zbe9s17s7k0whr0cgpn93pc8tdfr4tcpudcrrgt1ce98d8g8y6dxcr6jrwg",
+            "14:02:31 ERRO   falha 8 sgbuo05izlz474j1vkvai7b4w88xz4anmyoqh7vw8kkoutczc0tmo27mfb43",
+            "⋯ 127 eventos omitidos",
+            "14:02:32 ERRO   falha 136 e4lslcjzs3k0uto45chpdmgwevulmodk25fk6nkglcekcny8ggqebkdeludc",
+            "14:02:32 ERRO   falha 137 232kn4tqtv0g85w9349q7akg9r9dz4y0fshsh04074sp7mdcetod8gwft3i8",
+            "14:02:32 ERRO   falha 138 pk3dog3zbldst0tkcg2p9pmox122psxvz37ki02pkw639erk6pda9sckgz28",
+            "14:02:32 ERRO   falha 139 dik5q8dqdcsgad49vkiylmo0j6ha80idkow0ux2o74xz7lkwnuchz4i6r85c",
+            "14:02:32 ERRO   falha 140 1gzj7k1q1ohsfw3ibklngark5ctw5ccy3jnk3cuyo0hf2b0gnqjhmo9zbg8w",
+            "14:02:32 ERRO   falha 141 oy0c8wbh3fuo18gsg0qmqfr4iatjpc4zm9z48afi2ozae45cnmraioc4uvpc",
+            "14:02:32 ERRO   falha 142 cwh4aol8579ci3bj0g3dfr40nqfolcyo08hsajery8bsgq2o25jrpcqfc2tc",
+            "14:02:32 ERRO   falha 143 uxwcguz6ypkr0aigw58o16oqj1h6omvqbcwbohedcm2vchs9fdreopucgzkq",
+            "14:02:32 ERRO   falha 144 obxatciyvabk8yo1kwb1kk5cquuio0a001kwap9h4w8f9u68cuu68rflv20x",
+            "14:02:32 ERRO   falha 145 cae2v4spx1q8ptis5cnatwjksae2v4ng0we8umm800qqetq8dbk0sgeg2br4",
+            "14:02:32 ERRO   falha 146 8uuww2yes6wyqhrmo5eqvwgupwwn4b6gum8732j9cxlthz46tvr40ar8280w",
+            "14:02:32 ERRO   falha 147 npvny8cpgjk0o0o8aocaskcgv5h79cetil1cyyroqoru4ruo3qed4wfze534",
+            "14:02:32 ERRO   falha 148 bob1fkp4v7kxjq1bszacav4mgbev49l181s5937y84bqblsxawlmo606yv4i",
+            "14:02:32 ERRO   falha 149 z5bugwag6mm8ew0qv4jyxddsy9w1dslnzugwew6ps05wledc39kyf49cb7nk"
+          ]
+        }
+      }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 151,
+            "at": 1792170152500,
+            "kind": "error",
+            "text": "falha 150 n3smiok78e0wvqvhfkw86ps06vklcz40pbsqvnpj4dtpblshlcdfk6n0xdsi"
+          },
+          {
+            "n": 152,
+            "at": 1792170152510,
+            "kind": "error",
+            "text": "falha 151 b29ekgtya5fkd3670g8yw16o1mf4sgd1hj5sf89lvkmafp4wqmx4hs6ly134"
+          },
+          {
+            "n": 153,
+            "at": 1792170152520,
+            "kind": "error",
+            "text": "falha 152 yj8t1chxyh34mm80004drhts3baerk2fvd6om0xp6oia5ssgw7nj0g7lhp8g"
+          },
+          {
+            "n": 154,
+            "at": 1792170152530,
+            "kind": "error",
+            "text": "falha 153 mhpl34rp08hs3yipkwgn0u9sqre9sz63588o6da0whxtnnkdgu22or91qm8l"
+          },
+          {
+            "n": 155,
+            "at": 1792170152540,
+            "kind": "error",
+            "text": "falha 154 ag6d4w1xhywwktdg74ow7lz4lghvr4urxg5catce0wvvpzi8a9slxcj6kdfk"
+          },
+          {
+            "n": 156,
+            "at": 1792170152550,
+            "kind": "error",
+            "text": "falha 155 xx7668bojqbk25o5q85mzi2o3luirkijfoowjhvgn42mopvkx0qn289wlmo0"
+          },
+          {
+            "n": 157,
+            "at": 1792170152560,
+            "kind": "error",
+            "text": "falha 156 lvmjnkz6s2yobopyps11uyo09asda0w8l5ogo51y4gibzugwfzqww09ccoow"
+          },
+          {
+            "n": 158,
+            "at": 1792170152570,
+            "kind": "error",
+            "text": "falha 157 9u3bpc9f9tdssjkpa8db4b28aqbxfki3xqm8ixvqbkza2lmoio6uiob50p34"
+          },
+          {
+            "n": 159,
+            "at": 1792170152580,
+            "kind": "error",
+            "text": "falha 158 xb44qoj6bksg9vvev4pkdnggc5vhmovjylfk3cog74i2nk8wrmtgjk9fixvk"
+          },
+          {
+            "n": 160,
+            "at": 1792170152590,
+            "kind": "error",
+            "text": "falha 159 l9kwsgsxdc74qqq5fk2b2yv4dlf1vk5hcum831lirkttns00838ttsxns0g0"
+          },
+          {
+            "n": 161,
+            "at": 1792170152600,
+            "kind": "error",
+            "text": "falha 160 980a9sgx1nuor7xfkx8igjc7cekn4s0eslcg5n5z4lphse89tqayou8q2gwa"
+          },
+          {
+            "n": 162,
+            "at": 1792170152610,
+            "kind": "error",
+            "text": "falha 161 wp13b4qo3f9chm2o009z7rwggptvy8gbwoow37g83keg96bk4m57ggpbgi80"
+          },
+          {
+            "n": 163,
+            "at": 1792170152620,
+            "kind": "error",
+            "text": "falha 162 knhvcwwl5ogygxem0eald6o7rcdtsv4zry8tezncwt98e80uie51co7aeiof"
+          },
+          {
+            "n": 164,
+            "at": 1792170152630,
+            "kind": "error",
+            "text": "falha 163 8lyneoanmx4wbt5ji8e9ascgh0ut4wyy6txciuozk3n6ddkomap7ks062gw8"
+          },
+          {
+            "n": 165,
+            "at": 1792170152640,
+            "kind": "error",
+            "text": "falha 164 w2y1vky5v9q8pc9x4wtwlxc0l9sa9s13ury832801s6ts7swse2ri86eoh6o"
+          },
+          {
+            "n": 166,
+            "at": 1792170152650,
+            "kind": "error",
+            "text": "falha 165 k1etxc8ed05c6okmrk2n8o74tzb1z4ujuf403x7im87i64owu7dbi8t2q680"
+          },
+          {
+            "n": 167,
+            "at": 1792170152660,
+            "kind": "error",
+            "text": "falha 166 7zvlz4i5erlsjjcsn4y6oxs0lkt7ggjq4x6odmgowg129tkrijdvksrgm4g5"
+          },
+          {
+            "n": 168,
+            "at": 1792170152670,
+            "kind": "error",
+            "text": "falha 167 vgv0g065337kx2h6bkabdh4w5lb08wiuap1cq5pnuofgtr0gz5eo00lycxds"
+          },
+          {
+            "n": 169,
+            "at": 1792170152680,
+            "kind": "error",
+            "text": "falha 168 jfbshsfw4um8eervuoqkpe68r9a8sgyudr0gmucirkpildz4b24hkwotl69s"
+          },
+          {
+            "n": 170,
+            "at": 1792170152690,
+            "kind": "error",
+            "text": "falha 169 7dskjkpn6m2or9k1s0ilj280q4rls04i30g08e8n48elbawfrwwu8hutq809"
+          },
+          {
+            "n": 171,
+            "at": 1792170152700,
+            "kind": "error",
+            "text": "falha 170 uutdkwze8dfkclxc00fko1z4u4dd6oq7vfnkr6hzi8qmbc3k1gytxcqcwzls"
+          },
+          {
+            "n": 172,
+            "at": 1792170152710,
+            "kind": "error",
+            "text": "falha 171 it8r28ndwp34m4z4zkazjim8vt8n40jmbu9smp4ao0lw701snk09hc56ypkw"
+          },
+          {
+            "n": 173,
+            "at": 1792170152720,
+            "kind": "error",
+            "text": "falha 172 6rpj40x4ygjkyzraww30d6v4eofps0ue5n9ceqoni8813chspwb60wehte68"
+          },
+          {
+            "n": 174,
+            "at": 1792170152730,
+            "kind": "error",
+            "text": "falha 173 u8qc5c7dg6wwkc4l6ovhzmrkefw35s8frbpciri728bz3dhcxcghs0s3pkao"
+          },
+          {
+            "n": 175,
+            "at": 1792170152740,
+            "kind": "error",
+            "text": "falha 174 i77474h4hybk1ofapsc8riv4w3sr2847epds8w0a4gt17sowz6x534qsns3k"
+          },
+          {
+            "n": 176,
+            "at": 1792170152750,
+            "kind": "error",
+            "text": "falha 175 65mhog546a0w77ej5sexm6yoia5czkyahl34kuf668170q2oqd4k00a4uuio"
+          },
+          {
+            "n": 177,
+            "at": 1792170152760,
+            "kind": "error",
+            "text": "falha 176 tmnapsev81dss2bu9sjwwbuo3pq4u8vabn7kmvyyo0ynmww0nwo6psxuq9ds"
+          },
+          {
+            "n": 178,
+            "at": 1792170152770,
+            "kind": "error",
+            "text": "falha 177 hl42rkom9ssg9emjuow65o8w559p1c97sh1c7arojkhg7vi8wvasjkcmyrk0"
+          },
+          {
+            "n": 179,
+            "at": 1792170152780,
+            "kind": "error",
+            "text": "falha 178 5jkutcydbk8wm9eps0o6zcao40r20wee1rggk7dfcw4cadc02qfqkgnklwu8"
+          },
+          {
+            "n": 180,
+            "at": 1792170152790,
+            "kind": "error",
+            "text": "falha 179 t0k9a8mczvuo9z2f44bqgc8bss1s5o8o54k5zshsfncd1clje9s0ore8zkgp"
+          },
+          {
+            "n": 181,
+            "at": 1792170152800,
+            "kind": "error",
+            "text": "falha 180 gz11c0w41n9ch4tszkgkzsow9p83cwtial8gb5m134y295vkgerbb4lijjls"
+          },
+          {
+            "n": 182,
+            "at": 1792170152810,
+            "kind": "error",
+            "text": "falha 181 4xhtds6cjdq8tzlz0globnkn4nvawv86tc0w0lw5ca2rxts9zi2v4zec4xs5"
+          },
+          {
+            "n": 183,
+            "at": 1792170152820,
+            "kind": "error",
+            "text": "falha 182 seimf4g3l534fbz94w5kyghsckb7swgvpp8gurvugwwlwwsgy2e48wg14cu8"
+          },
+          {
+            "n": 184,
+            "at": 1792170152830,
+            "kind": "error",
+            "text": "falha 183 gcxzwg439gqoov1268wibdhctjaubkbq6ha82qm8lcnf3ry8t021vk5kyn7k"
+          },
+          {
+            "n": 185,
+            "at": 1792170152840,
+            "kind": "error",
+            "text": "falha 184 4bery8dub874279728sj7m8094la0wyqmbk0lcxclc925pfkn9ihhcoonpce"
+          },
+          {
+            "n": 186,
+            "at": 1792170152850,
+            "kind": "error",
+            "text": "falha 185 rsfkzknlczk0n26i9spiclxch49m2o5nqd4wfcj9s0rji5fkylls74v6p6ov"
+          },
+          {
+            "n": 187,
+            "at": 1792170152860,
+            "kind": "error",
+            "text": "falha 186 fqwd1cxceqyo4eh7uo291xdsejqlq8qdqfeojrdclcfi84qod7f668uclj40"
+          },
+          {
+            "n": 188,
+            "at": 1792170152870,
+            "kind": "error",
+            "text": "falha 187 3pbqiolc32o09xgg74cy1qm8hom8zk48g268nrrbr49pgb9cmjpl349x2hhc"
+          },
+          {
+            "n": 189,
+            "at": 1792170152880,
+            "kind": "error",
+            "text": "falha 188 r6cjk0v34u0wusdreo9x6qdclo80e8py8hdsf7b1morx6c5cvtd7ggjb6ghs"
+          },
+          {
+            "n": 190,
+            "at": 1792170152890,
+            "kind": "error",
+            "text": "falha 189 f4tbls5bmkg0c4oh1ci6di4g2vbw8w1bn41smutnk0ayzi0w5umdj4cv5mio"
+          },
+          {
+            "n": 191,
+            "at": 1792170152900,
+            "kind": "error",
+            "text": "falha 190 33a3nkf2obwgozgmwwe79qtclz8xkw91ylmocipibkx4dtkwan4rggwjef40"
+          },
+          {
+            "n": 192,
+            "at": 1792170152910,
+            "kind": "error",
+            "text": "falha 191 qk9i4g32cni8300zlspuib9cxi5m9smq2scgb9txxc3w3r4nkjehfu0rcwww"
+          },
+          {
+            "n": 193,
+            "at": 1792170152920,
+            "kind": "error",
+            "text": "falha 192 eiqa68cteewwjuvq4g6la77krnpyyok64utceqzw1s4japkwdhmkow76oc8w"
+          },
+          {
+            "n": 194,
+            "at": 1792170152930,
+            "kind": "error",
+            "text": "falha 193 2h7280mkg6dcwpnw1sy4nw8wqj7bwgtcgpvkcdha80thzfnkn50jcwcwryf4"
+          },
+          {
+            "n": 195,
+            "at": 1792170152940,
+            "kind": "error",
+            "text": "falha 194 py7v9cwbhxq8i2169sv3sw00uit3b4fjp43k3t105c872uyo865wu8r0sxq8"
+          },
+          {
+            "n": 196,
+            "at": 1792170152950,
+            "kind": "error",
+            "text": "falha 195 dwn8qokb69dsrl2z9cqiocn4w7od8g8y5ipsyu7cao3gyiv4y99wzku3cwlc"
+          },
+          {
+            "n": 197,
+            "at": 1792170152960,
+            "kind": "error",
+            "text": "falha 196 1v40sgu280u84xb474iji0qor335kwtej5s09o6uwwhlthc0sm5b7kww720w"
+          },
+          {
+            "n": 198,
+            "at": 1792170152970,
+            "kind": "error",
+            "text": "falha 197 pc4tts4apr7kps8fggbikfsweubta8xa514wuwl8n4x2hhxcsrlslco1oi68"
+          },
+          {
+            "n": 199,
+            "at": 1792170152980,
+            "kind": "error",
+            "text": "falha 198 dallvke1rim874j4zkrrwcw0wi8h6ot1setcl13bpcem1w5cum2fwgmqmpz4"
+          },
+          {
+            "n": 200,
+            "at": 1792170152990,
+            "kind": "error",
+            "text": "falha 199 190zcw21fubkcnidfkugr0xsmonnr48c6ww010e2omk19q1u5rda87ucyrkc"
+          },
+          {
+            "n": 201,
+            "at": 1792170153000,
+            "kind": "error",
+            "text": "falha 200 oq1se8bshlogxifojkzg15vk445uyokm5bnkz120aog8efwgilnjlshc0cn4"
+          },
+          {
+            "n": 202,
+            "at": 1792170153010,
+            "kind": "error",
+            "text": "falha 201 coikg0ljjd34euqe4gc6qha85jpf5sy266gwjfuq68yjjf9cc22znkq9b6kg"
+          },
+          {
+            "n": 203,
+            "at": 1792170153020,
+            "kind": "error",
+            "text": "falha 202 mxxxc9j7os8gfwg00wq4wlc8lmxhc28bt4wvoqy68xatblsh3apdspcwdtsj"
+          },
+          {
+            "n": 204,
+            "at": 1792170153030,
+            "kind": "error",
+            "text": "falha 203 o405j45j2uwwd1vubkwp6lfknoww74mvlnuojib75sdce0ow94h2ioohbrwg"
+          },
+          {
+            "n": 205,
+            "at": 1792170153040,
+            "kind": "error",
+            "text": "falha 204 c2fj0gt1b7k0mkxn9cw44mpsa3nthciu49ognap2psfn0oowr40yrkewga9s"
+          },
+          {
+            "n": 206,
+            "at": 1792170153050,
+            "kind": "error",
+            "text": "falha 205 uwhsh0zj956wjtz4r83feo5f9l34rehbggm5vg8wxrlxq8wdl1q8fqh43kij"
+          },
+          {
+            "n": 207,
+            "at": 1792170153060,
+            "kind": "error",
+            "text": "falha 206 nhx43kd0updsks33eol43aiocyqxvka7lybkrmujgggqqmtchivb40gfs3k0"
+          },
+          {
+            "n": 208,
+            "at": 1792170153070,
+            "kind": "error",
+            "text": "falha 207 bgchkw10j11cub4wfs8l301s49l5j4z20sg575a605ahsaoed2m68pxufi8q"
+          },
+          {
+            "n": 209,
+            "at": 1792170153080,
+            "kind": "error",
+            "text": "falha 208 yxbw1soirdog4bmoe8bxu7uoccex34can474g40ykgyjafb4j5n56odpx3wg"
+          },
+          {
+            "n": 210,
+            "at": 1792170153090,
+            "kind": "error",
+            "text": "falha 209 mvu2o0kimjuosiacjk5ixeyohipc8wqi1hxc796n0gaka1q8hqwxz452izgg"
+          },
+          {
+            "n": 211,
+            "at": 1792170153100,
+            "kind": "error",
+            "text": "falha 210 au9g5c8iavi82is4lcwgac1sqhjtogdwnwgj7zqygbs0c8wxkn18gid5z40q"
+          },
+          {
+            "n": 212,
+            "at": 1792170153110,
+            "kind": "error",
+            "text": "falha 211 ybbnr44i61ogqpfsqoq1dj405cs8wjbjk1kfm4glcwbu5mopw5728wk7xtsh"
+          },
+          {
+            "n": 213,
+            "at": 1792170153120,
+            "kind": "error",
+            "text": "falha 212 m9r18gs0eebkpxkowpgbkfse4rzeo4w13i8spgbpcfs4jcw3hx2bklmkdhcm"
+          },
+          {
+            "n": 214,
+            "at": 1792170153130,
+            "kind": "error",
+            "text": "falha 213 a86epsg02pz4a8zdogkv711cnrj0g08oikg0mv0ef44rtiwwt349j4n1mdj4"
+          },
+          {
+            "n": 215,
+            "at": 1792170153140,
+            "kind": "error",
+            "text": "falha 214 xp8mbkbzxw5cyfn1tsega874oxquww6njugwvojk1s6ll8g0cp1iyo7oa8lc"
+          },
+          {
+            "n": 216,
+            "at": 1792170153150,
+            "kind": "error",
+            "text": "falha 215 lnnzswzi68sg8g4tts9v5ow0mmjk74fc4lq8on3ny8x4bxmoch7ls0woiark"
+          },
+          {
+            "n": 217,
+            "at": 1792170153160,
+            "kind": "error",
+            "text": "falha 216 9m3da8nhukg0hz6mtc5a15hcsbhetcoyy41s2hchz4y3wytctb5wcgfofu2o"
+          },
+          {
+            "n": 218,
+            "at": 1792170153170,
+            "kind": "error",
+            "text": "falha 217 x35kw0jhpqm86na9z4ydodogphmolc6pmadcsz94qou7zb40i66arkvnrwu8"
+          },
+          {
+            "n": 219,
+            "at": 1792170153180,
+            "kind": "error",
+            "text": "falha 218 l1kydc7he29sg6c30gpsh9moay4utchsg64gis62o0uqy41skrw1swvvjg8w"
+          },
+          {
+            "n": 220,
+            "at": 1792170153190,
+            "kind": "error",
+            "text": "falha 219 9034zk3h98g04ufq68jdkgw0447k74ubfv40s35ce8yorwg0p50p349pzfuo"
+          },
+          {
+            "n": 221,
+            "at": 1792170153200,
+            "kind": "error",
+            "text": "falha 220 wh2jggqzhl34edhj40isii2oy1nnk0bq01z4ve33sw3cv18gmeoq4g6hnjeo"
+          },
+          {
+            "n": 222,
+            "at": 1792170153210,
+            "kind": "error",
+            "text": "falha 221 kfhwxsez5wqonwjc3ke7dyps7ywhs54ggmwiytnuonr9nuoac8d1cz4l43k9"
+          },
+          {
+            "n": 223,
+            "at": 1792170153220,
+            "kind": "error",
+            "text": "falha 222 8e03k0az12yo8kkem8n2likgucm03ka3uiv4q5fda8aay9stq9b20jvjuv4u"
+          },
+          {
+            "n": 224,
+            "at": 1792170153230,
+            "kind": "error",
+            "text": "falha 223 vuzi0wyh9fk0m3os8w37cmio3320xss0flog30a29sbqcv28r491q8hgw6io"
+          },
+          {
+            "n": 225,
+            "at": 1792170153240,
+            "kind": "error",
+            "text": "falha 224 jtevi8mgxr7kvmql8gy4s45c4rxatcpeykw0mrem80aagnwgiwzpc0wghuyo"
+          }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "budget": 3000,
+      "expected": {
+        "appended": 75,
+        "duplicate": false,
+        "pruned": true,
+        "compressed": false,
+        "value": {
+          "length": 2177,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 225 · erros 225",
+            "14:02:31 ERRO   falha 0 i90fc668p0xs5iiatc570bcwa411ogwzw4xsb6t4wvkwldk4vwgsg80p0009",
+            "14:02:31 ERRO   falha 1 67gu80vv0j7k4a708wv40i0wko248wtbrugwiad1c0dx5v5ss0ejggap6eww",
+            "14:02:31 ERRO   falha 2 toham8nnwn4efj2uwotb9xc9geb5secu0w0ggjlkwtm9g5c2bfw8wgaxi682",
+            "14:02:31 ERRO   falha 3 hmxp8gxhgflshos8w0gocq9s593nr428w9j4k1z4owqt22gwkfmfb4wonaps",
+            "14:02:31 ERRO   falha 4 5le4n42a3t4wjtz69s5d2sjk9v8cw0knhkhssyyccg3mfvuol938zklk08ow",
+            "14:02:31 ERRO   falha 5 t2el1c6lb7k0tzb8sgb0bw1s5roz5sgk3juo3wzt34hdjhvky3fuovcbwhku",
+            "14:02:31 ERRO   falha 6 h0v0g0awim0wm0pogvxpcfsaohds0yx1fy8vdkbgge6z1fkzdsu0wtde4n4t",
+            "14:02:31 ERRO   falha 7 4zbe9s17s7k0whr0cgpn93pc8tdfr4tcpudcrrgt1ce98d8g8y6dxcr6jrwg",
+            "14:02:31 ERRO   falha 8 sgbuo05izlz474j1vkvai7b4w88xz4anmyoqh7vw8kkoutczc0tmo27mfb43",
+            "⋯ 202 eventos omitidos",
+            "14:02:33 ERRO   falha 211 ybbnr44i61ogqpfsqoq1dj405cs8wjbjk1kfm4glcwbu5mopw5728wk7xtsh",
+            "14:02:33 ERRO   falha 212 m9r18gs0eebkpxkowpgbkfse4rzeo4w13i8spgbpcfs4jcw3hx2bklmkdhcm",
+            "14:02:33 ERRO   falha 213 a86epsg02pz4a8zdogkv711cnrj0g08oikg0mv0ef44rtiwwt349j4n1mdj4",
+            "14:02:33 ERRO   falha 214 xp8mbkbzxw5cyfn1tsega874oxquww6njugwvojk1s6ll8g0cp1iyo7oa8lc",
+            "14:02:33 ERRO   falha 215 lnnzswzi68sg8g4tts9v5ow0mmjk74fc4lq8on3ny8x4bxmoch7ls0woiark",
+            "14:02:33 ERRO   falha 216 9m3da8nhukg0hz6mtc5a15hcsbhetcoyy41s2hchz4y3wytctb5wcgfofu2o",
+            "14:02:33 ERRO   falha 217 x35kw0jhpqm86na9z4ydodogphmolc6pmadcsz94qou7zb40i66arkvnrwu8",
+            "14:02:33 ERRO   falha 218 l1kydc7he29sg6c30gpsh9moay4utchsg64gis62o0uqy41skrw1swvvjg8w",
+            "14:02:33 ERRO   falha 219 9034zk3h98g04ufq68jdkgw0447k74ubfv40s35ce8yorwg0p50p349pzfuo",
+            "14:02:33 ERRO   falha 220 wh2jggqzhl34edhj40isii2oy1nnk0bq01z4ve33sw3cv18gmeoq4g6hnjeo",
+            "14:02:33 ERRO   falha 221 kfhwxsez5wqonwjc3ke7dyps7ywhs54ggmwiytnuonr9nuoac8d1cz4l43k9",
+            "14:02:33 ERRO   falha 222 8e03k0az12yo8kkem8n2likgucm03ka3uiv4q5fda8aay9stq9b20jvjuv4u",
+            "14:02:33 ERRO   falha 223 vuzi0wyh9fk0m3os8w37cmio3320xss0flog30a29sbqcv28r491q8hgw6io",
+            "14:02:33 ERRO   falha 224 jtevi8mgxr7kvmql8gy4s45c4rxatcpeykw0mrem80aagnwgiwzpc0wghuyo"
+          ]
+        }
+      }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 226,
+            "at": 1792170153250,
+            "kind": "error",
+            "text": "falha 225 7rx24gigsxfkgarnr47hfmyo3e2y4gb45pxcboiv4oxpho8eynw1sv3oqo0l"
+          },
+          {
+            "n": 227,
+            "at": 1792170153260,
+            "kind": "error",
+            "text": "falha 226 v8wglc6gh91cttw1fkj4o7b4mx4ruoe8e29smtv37kolvabkfzds74uoigao"
+          },
+          {
+            "n": 228,
+            "at": 1792170153270,
+            "kind": "error",
+            "text": "falha 227 j7en7k2gcf7kihzolccpregwo3cmbkc7fcaovne8sgufpkhsjtqpz4hv8ikg"
+          },
+          {
+            "n": 229,
+            "at": 1792170153280,
+            "kind": "error",
+            "text": "falha 228 75u0owpykrwgo0yww0retse87y1ce8zeqerkoeyjnkgle3ggno5mo0bphlvk"
+          },
+          {
+            "n": 230,
+            "at": 1792170153290,
+            "kind": "error",
+            "text": "falha 229 umtf5sdy93i821j9j47jkwg086w8zk8udk8wbft6v48xuo742qydj4mrlxds"
+          },
+          {
+            "n": 231,
+            "at": 1792170153300,
+            "kind": "error",
+            "text": "falha 230 ilbls09y49ogq86xog14o3k0dd6o1sv1x340jjhwqov9zzeojyde682sxu68"
+          },
+          {
+            "n": 232,
+            "at": 1792170153310,
+            "kind": "error",
+            "text": "falha 231 6jqz9cxgcmdcvr660wbtnwu8chzqpsk6ohz4s9sw74x7fdvk37jksgcmpmoa"
+          },
+          {
+            "n": 233,
+            "at": 1792170153320,
+            "kind": "error",
+            "text": "falha 232 u0qdq8lg0xz49rqio0rgz1tsgqx7uoluwgzkut67eoodtiio1d3rpc30cbb4"
+          },
+          {
+            "n": 234,
+            "at": 1792170153330,
+            "kind": "error",
+            "text": "falha 233 hz8kcghfw45cxye6tcl228zkhx52bkjtxr0g445c00u7nsqo17e4u85h6q80"
+          },
+          {
+            "n": 235,
+            "at": 1792170153340,
+            "kind": "error",
+            "text": "falha 234 5xnxts5fkfuo3yte9snqwx4w3f3lstokyexntmfi8xbf37kf8b01s519nnke"
+          },
+          {
+            "n": 236,
+            "at": 1792170153350,
+            "kind": "error",
+            "text": "falha 235 teq5fk1fflz4w5jn0g61yc5cjsif44nanw83ip9a8mml9c0x1ka9s358l4wb"
+          },
+          {
+            "n": 237,
+            "at": 1792170153360,
+            "kind": "error",
+            "text": "falha 236 hd5iwwoxnym8661eyo5gwdhcih0w3kbvv1tsfytblsmt0j5st10nwgxgfjsw"
+          },
+          {
+            "n": 238,
+            "at": 1792170153370,
+            "kind": "error",
+            "text": "falha 237 5bkwe8cxcabkbp0nb4g5w6psllwjcwp94phcrzcg00pymm0ws7b4lcw4hu68"
+          },
+          {
+            "n": 239,
+            "at": 1792170153380,
+            "kind": "error",
+            "text": "falha 238 ssn4008x7gg04d6v40tzf29slc40e8b9hvk05r0dfkjf7sjkwlxa0wqzxn28"
+          },
+          {
+            "n": 240,
+            "at": 1792170153390,
+            "kind": "error",
+            "text": "falha 239 gr2hhcwfft34dw8o3kpeaiv4r11uyoowdyio3tovswmyv0w0q75on41qhts0"
+          },
+          {
+            "n": 241,
+            "at": 1792170153400,
+            "kind": "error",
+            "text": "falha 240 4phuyokf44sgjf7wg0kqb5sq5uxq02371mohg35mojp7vuour0h6oqo330gf"
+          },
+          {
+            "n": 242,
+            "at": 1792170153410,
+            "kind": "error",
+            "text": "falha 241 s6k2kggezawwc3e48wee96o0tw4zcwg9vn5s85ucjko2kz0ggm00zk39tn28"
+          },
+          {
+            "n": 243,
+            "at": 1792170153420,
+            "kind": "error",
+            "text": "falha 242 g4zg1s4enmkglmfxa85t22o0bckkzk3479xcaotg005rkv0giaebswcowi68"
+          },
+          {
+            "n": 244,
+            "at": 1792170153430,
+            "kind": "error",
+            "text": "falha 243 43hmo0eissg6agzug6qdveov36mbk5gl05cjhmpmov6zwu8643klciczrr4e"
+          },
+          {
+            "n": 245,
+            "at": 1792170153440,
+            "kind": "error",
+            "text": "falha 244 rkh14wnwr5dsjtlddsybnc3kyg3dog11tqf480m4hkciatxcmpxb7k58p340"
+          },
+          {
+            "n": 246,
+            "at": 1792170153450,
+            "kind": "error",
+            "text": "falha 245 fiwem8bwfh1ctcn6dctqisqomemm8tyu62gv3wphc5c16o0l1i0jkoifa4gy"
+          },
+          {
+            "n": 247,
+            "at": 1792170153460,
+            "kind": "error",
+            "text": "falha 246 3hel8g7wan9ce0o8zkull7cwlsnu2ot3xw5cssk64gtyb8xs7w31tsbd4dvk"
+          },
+          {
+            "n": 248,
+            "at": 1792170153470,
+            "kind": "error",
+            "text": "falha 247 qydzpcveizuorjsmioiqhgjk3hhr0glcbups3vbbpcw3wjsw3j5clcqrx7b4"
+          },
+          {
+            "n": 249,
+            "at": 1792170153480,
+            "kind": "error",
+            "text": "falha 248 ewtd6oje7bi81kaeioe5cx8g16agaou0wlz4wcfgn4j40nb4mlicqotxw4xs"
+          },
+          {
+            "n": 250,
+            "at": 1792170153490,
+            "kind": "error",
+            "text": "falha 249 2vbjswfe2hq8lqvi0wn0kgzk3sio744g1yyo16pshstayw1s4x0gsgdxf5fk"
+          },
+          {
+            "n": 251,
+            "at": 1792170153500,
+            "kind": "error",
+            "text": "falha 250 qcay9s3dqtc0z9zvpcynt1j47ba7lsd5utz4uc9ukgn9n7k0xd1b0g5whtds"
+          },
+          {
+            "n": 252,
+            "at": 1792170153510,
+            "kind": "error",
+            "text": "falha 251 eaqbr4qvz5z49ahnnky2r2m89qbf9cz1adj438rzeo8h9h6o55kqdclriwu8"
+          },
+          {
+            "n": 253,
+            "at": 1792170153520,
+            "kind": "error",
+            "text": "falha 252 298idcmvuc74th2r5s7felfk8ch2kgkqhim8cbjcaoaw7rpcnjliiopbft34"
+          },
+          {
+            "n": 254,
+            "at": 1792170153530,
+            "kind": "error",
+            "text": "falha 253 pq7wu8avinsw7hn3swn2pqgw8lbz0g66cdvk10soe88l72d44lw8zkiwjkxs"
+          },
+          {
+            "n": 255,
+            "at": 1792170153540,
+            "kind": "error",
+            "text": "falha 254 doq3gg6vdtz4voas00cnqcxst1qqrkltr4zk84p1c08e2pfk3i9jswyf211c"
+          },
+          {
+            "n": 256,
+            "at": 1792170153550,
+            "kind": "error",
+            "text": "falha 255 1n5gxsudm6o01opzb4rcsqww8wcw74osmj282c9pmo6ifccg2vznnk540728"
+          },
+          {
+            "n": 257,
+            "at": 1792170153560,
+            "kind": "error",
+            "text": "falha 256 p44veoidai9sf7ucxs7hjuv4h5cy0w76nksgmptkqoyx0agwj2q7eombzvnk"
+          },
+          {
+            "n": 258,
+            "at": 1792170153570,
+            "kind": "error",
+            "text": "falha 257 d2n20wed5og03vy03k12n22oebi7w8chxgcgil9gqo2bnsaoawh1kwswh0jk"
+          },
+          {
+            "n": 259,
+            "at": 1792170153580,
+            "kind": "error",
+            "text": "falha 258 112fi82cu0545h42001uq6kgp0hwjk1356gwqm05s02gbv28hljsxsrtx2ps"
+          },
+          {
+            "n": 260,
+            "at": 1792170153590,
+            "kind": "error",
+            "text": "falha 259 oi1tz4pv2cqomy1m2orey0aolpbcaovh89og7agzy82c6nggkk6miojk5ts0"
+          },
+          {
+            "n": 261,
+            "at": 1792170153600,
+            "kind": "error",
+            "text": "falha 260 cgk0lcluxiwwbm598gl017ggmvj6rktg9jpcg405j4860xkwsem4w0uze4u8"
+          },
+          {
+            "n": 262,
+            "at": 1792170153610,
+            "kind": "error",
+            "text": "falha 261 eze2o9ulum0d7bb4060vls0pxgp4wt4wmps84gp34cddruo6m1am82ccjlsh"
+          },
+          {
+            "n": 263,
+            "at": 1792170153620,
+            "kind": "error",
+            "text": "falha 262 nw1log5uh0qo9tapfk5zxam85i6mv4e9mglcjgd9c0m918g04kqpz4vrv874"
+          },
+          {
+            "n": 264,
+            "at": 1792170153630,
+            "kind": "error",
+            "text": "falha 263 bugz5stcpddsjccidc5evbwgrfhl4wa852bkv8wa2o1zkcg0wmqce84c0o3k"
+          },
+          {
+            "n": 265,
+            "at": 1792170153640,
+            "kind": "error",
+            "text": "falha 264 zbgdmohcdp1csvebcwtqsjkt4cv20z7cbgg13d69s16kg1sxr5zswi753408"
+          },
+          {
+            "n": 266,
+            "at": 1792170153650,
+            "kind": "error",
+            "text": "falha 265 n9yk8wdc8v7khjhyiotxe0owuakphc5lpblskaxe801n9x4wb2wksgac1a80"
+          },
+          {
+            "n": 267,
+            "at": 1792170153660,
+            "kind": "error",
+            "text": "falha 266 b8dxq81bx6v4r2jrk0lc6wowbr0b28vynk007js4xstf16pshz8mbkyxtdds"
+          },
+          {
+            "n": 268,
+            "at": 1792170153670,
+            "kind": "error",
+            "text": "falha 267 ypdc74ou5ji8131ji8kr4y0wto8oow7oqhhc8s3tc0jftpmocpoetcbm8v7k"
+          },
+          {
+            "n": 269,
+            "at": 1792170153680,
+            "kind": "error",
+            "text": "falha 268 mnvitcku0pogp9p7nkec854wyuj3swpw7fuok5p62o20y3uo8ao01sss11ts"
+          },
+          {
+            "n": 270,
+            "at": 1792170153690,
+            "kind": "error",
+            "text": "falha 269 amawao8tp1c0ysr0n49r3ls010ucqojanuig7qfq4gmfcqiorqp3b41nyx34"
+          },
+          {
+            "n": 271,
+            "at": 1792170153700,
+            "kind": "error",
+            "text": "falha 270 y3d3wg4tk7i8ngunuoyuo9a8hh6k1sy7wnwgptq5mouzvda84lvxfkvyspxc"
+          },
+          {
+            "n": 272,
+            "at": 1792170153710,
+            "kind": "error",
+            "text": "falha 271 m1shdssbsk5cwzwgsgy9makg3vxh4wao5j5sg0edc0doo2kgi8hkow4vpla8"
+          },
+          {
+            "n": 273,
+            "at": 1792170153720,
+            "kind": "error",
+            "text": "falha 272 a07uv4gbgvsw70e8sgtohr9c1kq6f4jcqaf48yyha8os64gxas08ofdx4hsj"
+          },
+          {
+            "n": 274,
+            "at": 1792170153730,
+            "kind": "error",
+            "text": "falha 273 xha2gwcbc1z4v71wxsn9kydc6r0lj421n7swkcju686s8vlsn7ac006whips"
+          },
+          {
+            "n": 275,
+            "at": 1792170153740,
+            "kind": "error",
+            "text": "falha 274 lfpfy8b0dmo57jozcaqknwgxkeu4gwbpvr4u5hywwbif8qo99ewaowy6m80l"
+          },
+          {
+            "n": 276,
+            "at": 1792170153750,
+            "kind": "error",
+            "text": "falha 275 9e4tfknt8q9seqlhxce3bvnka4r5dsod41z4fdv11cpkl0xsjuwydc7vgg00"
+          },
+          {
+            "n": 277,
+            "at": 1792170153760,
+            "kind": "error",
+            "text": "falha 276 wv711cjt3wg03ep5347of2v47awfb4tm4ji84osxz4cc22wwxkxp8gagy0ao"
+          },
+          {
+            "n": 278,
+            "at": 1792170153770,
+            "kind": "error",
+            "text": "falha 277 ktmeio7ss83kcxqy4gylrzsws9ymm8wota0wl1w0lcj0y9dsg64vsw725ji8"
+          },
+          {
+            "n": 279,
+            "at": 1792170153780,
+            "kind": "error",
+            "text": "falha 278 8s4l4w3sne9s1lula8s6v728lg1bswppj8cgorarr48b9erk5yztj4xyc4u8"
+          },
+          {
+            "n": 280,
+            "at": 1792170153790,
+            "kind": "error",
+            "text": "falha 279 w93zlsravqwwb4we80rlt88wfuxe68743f9co25ykgnrycjkfypzpc8e1vcw"
+          },
+          {
+            "n": 281,
+            "at": 1792170153800,
+            "kind": "error",
+            "text": "falha 280 k7jd34fak2kgkny77kn0oow0hjso3kijtvkjks9q0f40u0wcdm0aoqns1z4e"
+          },
+          {
+            "n": 282,
+            "at": 1792170153810,
+            "kind": "error",
+            "text": "falha 281 861jpcbaf8sg5bz9q8vvw8qoc5vqps5hxw5citi81skpe9kwnaakn4pprda8"
+          },
+          {
+            "n": 283,
+            "at": 1792170153820,
+            "kind": "error",
+            "text": "falha 282 vn0y68ysnldsiv3ncwc0ncowkevshsrelji8nwxqf4o5mj9cd6heyoqu1mv4"
+          },
+          {
+            "n": 284,
+            "at": 1792170153830,
+            "kind": "error",
+            "text": "falha 283 jlgbnkmsbx1cse5gcg7fitc0m3r2gwgszdhcypoe80gvg074azgzr488zg1s"
+          },
+          {
+            "n": 285,
+            "at": 1792170153840,
+            "kind": "error",
+            "text": "falha 284 7jyi9sis739cd26iv4gaqd4wkpwpogaibnr4l8c740tcu0owriszy84jpkhs"
+          },
+          {
+            "n": 286,
+            "at": 1792170153850,
+            "kind": "error",
+            "text": "falha 285 v0xwqo6rvev4qlawjkrxyxhc4qeigw9mhflsbhvda8sslhxcr7siyomv4uf4"
+          },
+          {
+            "n": 287,
+            "at": 1792170153860,
+            "kind": "error",
+            "text": "falha 286 izda80ua3ri8lsohsrcwyt4iptpmoupj01skne1vkq3d2bksz4i68x1kao06"
+          },
+          {
+            "n": 288,
+            "at": 1792170153870,
+            "kind": "error",
+            "text": "falha 287 6xvgu8q9yxq8ksds00pkhkwp9v41kmuy0w0ap2wowr3hv5sesdzwg1nd0jk3"
+          },
+          {
+            "n": 289,
+            "at": 1792170153880,
+            "kind": "error",
+            "text": "falha 288 ueuvb4e9n9c0ybi5mogcvmkgtisl4wwh1r0gnmha80gwtreo2noxs0n3cqio"
+          },
+          {
+            "n": 290,
+            "at": 1792170153890,
+            "kind": "error",
+            "text": "falha 289 idd1xca9ifi8mzlssg9xytq8up0flsug311cwg0fswmqo1kw6i1vk0aa2ssg"
+          },
+          {
+            "n": 291,
+            "at": 1792170153900,
+            "kind": "error",
+            "text": "falha 290 6bsfeoxrqs74sil14wkmyn0gtttibkfkrv9ckxvqwwm418u8h00irkt0o3kq"
+          },
+          {
+            "n": 292,
+            "at": 1792170153910,
+            "kind": "error",
+            "text": "falha 291 tsrtvklrf3sw6j5ds0rpr28u2oewokl5v5spta58g3tnu9sa5bebkd9o54we"
+          },
+          {
+            "n": 293,
+            "at": 1792170153920,
+            "kind": "error",
+            "text": "falha 292 hra0hshra9z4upt1xctvcz5sz8ytxcf814aowas7pcj49nnkizxnggq60d1c"
+          },
+          {
+            "n": 294,
+            "at": 1792170153930,
+            "kind": "error",
+            "text": "falha 293 5ppdz45qylogq89dswk7nawdhfojkfet728i2800xpf03cwfritc2ta1hcvf"
+          },
+          {
+            "n": 295,
+            "at": 1792170153940,
+            "kind": "error",
+            "text": "falha 294 t6osg0t96y9se9cmwwkp3wg0345csg20xxkwjby9hcgy074044soaofkeyio"
+          },
+          {
+            "n": 296,
+            "at": 1792170153950,
+            "kind": "error",
+            "text": "falha 295 h56z28p924g02xga2oea73nkaamm8fa3k8olnm1a8wcmo00pu4npckx4oowm"
+          },
+          {
+            "n": 297,
+            "at": 1792170153960,
+            "kind": "error",
+            "text": "falha 296 53mcjkd8qg5c8gfif4oz6wxsyxnqbkesef4i3d3jsy656gwol00742ivjeon"
+          },
+          {
+            "n": 298,
+            "at": 1792170153970,
+            "kind": "error",
+            "text": "falha 297 skok5c98lm9s14lq803a5rgg35dr40y604owgz47pcx1s0lc9u4g087cv20f"
+          },
+          {
+            "n": 299,
+            "at": 1792170153980,
+            "kind": "error",
+            "text": "falha 298 gj3xmowqtywwannj7ky7l91c8ublkwkahbsww0bri8bvgvsw8h569smfbgow"
+          },
+          {
+            "n": 300,
+            "at": 1792170153990,
+            "kind": "error",
+            "text": "falha 299 4hjb40kqiam8g6mrk09e11c07z4oao5f662ogi4i2oiitaio3gl5a8u4m2io"
+          }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "budget": 3000,
+      "expected": {
+        "appended": 75,
+        "duplicate": false,
+        "pruned": true,
+        "compressed": false,
+        "value": {
+          "length": 2177,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 300 · erros 300",
+            "14:02:31 ERRO   falha 0 i90fc668p0xs5iiatc570bcwa411ogwzw4xsb6t4wvkwldk4vwgsg80p0009",
+            "14:02:31 ERRO   falha 1 67gu80vv0j7k4a708wv40i0wko248wtbrugwiad1c0dx5v5ss0ejggap6eww",
+            "14:02:31 ERRO   falha 2 toham8nnwn4efj2uwotb9xc9geb5secu0w0ggjlkwtm9g5c2bfw8wgaxi682",
+            "14:02:31 ERRO   falha 3 hmxp8gxhgflshos8w0gocq9s593nr428w9j4k1z4owqt22gwkfmfb4wonaps",
+            "14:02:31 ERRO   falha 4 5le4n42a3t4wjtz69s5d2sjk9v8cw0knhkhssyyccg3mfvuol938zklk08ow",
+            "14:02:31 ERRO   falha 5 t2el1c6lb7k0tzb8sgb0bw1s5roz5sgk3juo3wzt34hdjhvky3fuovcbwhku",
+            "14:02:31 ERRO   falha 6 h0v0g0awim0wm0pogvxpcfsaohds0yx1fy8vdkbgge6z1fkzdsu0wtde4n4t",
+            "14:02:31 ERRO   falha 7 4zbe9s17s7k0whr0cgpn93pc8tdfr4tcpudcrrgt1ce98d8g8y6dxcr6jrwg",
+            "14:02:31 ERRO   falha 8 sgbuo05izlz474j1vkvai7b4w88xz4anmyoqh7vw8kkoutczc0tmo27mfb43",
+            "⋯ 277 eventos omitidos",
+            "14:02:33 ERRO   falha 286 izda80ua3ri8lsohsrcwyt4iptpmoupj01skne1vkq3d2bksz4i68x1kao06",
+            "14:02:33 ERRO   falha 287 6xvgu8q9yxq8ksds00pkhkwp9v41kmuy0w0ap2wowr3hv5sesdzwg1nd0jk3",
+            "14:02:33 ERRO   falha 288 ueuvb4e9n9c0ybi5mogcvmkgtisl4wwh1r0gnmha80gwtreo2noxs0n3cqio",
+            "14:02:33 ERRO   falha 289 idd1xca9ifi8mzlssg9xytq8up0flsug311cwg0fswmqo1kw6i1vk0aa2ssg",
+            "14:02:33 ERRO   falha 290 6bsfeoxrqs74sil14wkmyn0gtttibkfkrv9ckxvqwwm418u8h00irkt0o3kq",
+            "14:02:33 ERRO   falha 291 tsrtvklrf3sw6j5ds0rpr28u2oewokl5v5spta58g3tnu9sa5bebkd9o54we",
+            "14:02:33 ERRO   falha 292 hra0hshra9z4upt1xctvcz5sz8ytxcf814aowas7pcj49nnkizxnggq60d1c",
+            "14:02:33 ERRO   falha 293 5ppdz45qylogq89dswk7nawdhfojkfet728i2800xpf03cwfritc2ta1hcvf",
+            "14:02:33 ERRO   falha 294 t6osg0t96y9se9cmwwkp3wg0345csg20xxkwjby9hcgy074044soaofkeyio",
+            "14:02:33 ERRO   falha 295 h56z28p924g02xga2oea73nkaamm8fa3k8olnm1a8wcmo00pu4npckx4oowm",
+            "14:02:33 ERRO   falha 296 53mcjkd8qg5c8gfif4oz6wxsyxnqbkesef4i3d3jsy656gwol00742ivjeon",
+            "14:02:33 ERRO   falha 297 skok5c98lm9s14lq803a5rgg35dr40y604owgz47pcx1s0lc9u4g087cv20f",
+            "14:02:33 ERRO   falha 298 gj3xmowqtywwannj7ky7l91c8ublkwkahbsww0bri8bvgvsw8h569smfbgow",
+            "14:02:33 ERRO   falha 299 4hjb40kqiam8g6mrk09e11c07z4oao5f662ogi4i2oiitaio3gl5a8u4m2io"
+          ]
+        }
+      }
+    },
+    {
+      "op": "read",
+      "filter": { "errorsOnly": true },
+      "expected": {
+        "length": 2177,
+        "lines": [
+          "Registro de auditoria (formato 2)",
+          "",
+          "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 300 · erros 300",
+          "14:02:31 ERRO   falha 0 i90fc668p0xs5iiatc570bcwa411ogwzw4xsb6t4wvkwldk4vwgsg80p0009",
+          "14:02:31 ERRO   falha 1 67gu80vv0j7k4a708wv40i0wko248wtbrugwiad1c0dx5v5ss0ejggap6eww",
+          "14:02:31 ERRO   falha 2 toham8nnwn4efj2uwotb9xc9geb5secu0w0ggjlkwtm9g5c2bfw8wgaxi682",
+          "14:02:31 ERRO   falha 3 hmxp8gxhgflshos8w0gocq9s593nr428w9j4k1z4owqt22gwkfmfb4wonaps",
+          "14:02:31 ERRO   falha 4 5le4n42a3t4wjtz69s5d2sjk9v8cw0knhkhssyyccg3mfvuol938zklk08ow",
+          "14:02:31 ERRO   falha 5 t2el1c6lb7k0tzb8sgb0bw1s5roz5sgk3juo3wzt34hdjhvky3fuovcbwhku",
+          "14:02:31 ERRO   falha 6 h0v0g0awim0wm0pogvxpcfsaohds0yx1fy8vdkbgge6z1fkzdsu0wtde4n4t",
+          "14:02:31 ERRO   falha 7 4zbe9s17s7k0whr0cgpn93pc8tdfr4tcpudcrrgt1ce98d8g8y6dxcr6jrwg",
+          "14:02:31 ERRO   falha 8 sgbuo05izlz474j1vkvai7b4w88xz4anmyoqh7vw8kkoutczc0tmo27mfb43",
+          "⋯ 277 eventos omitidos",
+          "14:02:33 ERRO   falha 286 izda80ua3ri8lsohsrcwyt4iptpmoupj01skne1vkq3d2bksz4i68x1kao06",
+          "14:02:33 ERRO   falha 287 6xvgu8q9yxq8ksds00pkhkwp9v41kmuy0w0ap2wowr3hv5sesdzwg1nd0jk3",
+          "14:02:33 ERRO   falha 288 ueuvb4e9n9c0ybi5mogcvmkgtisl4wwh1r0gnmha80gwtreo2noxs0n3cqio",
+          "14:02:33 ERRO   falha 289 idd1xca9ifi8mzlssg9xytq8up0flsug311cwg0fswmqo1kw6i1vk0aa2ssg",
+          "14:02:33 ERRO   falha 290 6bsfeoxrqs74sil14wkmyn0gtttibkfkrv9ckxvqwwm418u8h00irkt0o3kq",
+          "14:02:33 ERRO   falha 291 tsrtvklrf3sw6j5ds0rpr28u2oewokl5v5spta58g3tnu9sa5bebkd9o54we",
+          "14:02:33 ERRO   falha 292 hra0hshra9z4upt1xctvcz5sz8ytxcf814aowas7pcj49nnkizxnggq60d1c",
+          "14:02:33 ERRO   falha 293 5ppdz45qylogq89dswk7nawdhfojkfet728i2800xpf03cwfritc2ta1hcvf",
+          "14:02:33 ERRO   falha 294 t6osg0t96y9se9cmwwkp3wg0345csg20xxkwjby9hcgy074044soaofkeyio",
+          "14:02:33 ERRO   falha 295 h56z28p924g02xga2oea73nkaamm8fa3k8olnm1a8wcmo00pu4npckx4oowm",
+          "14:02:33 ERRO   falha 296 53mcjkd8qg5c8gfif4oz6wxsyxnqbkesef4i3d3jsy656gwol00742ivjeon",
+          "14:02:33 ERRO   falha 297 skok5c98lm9s14lq803a5rgg35dr40y604owgz47pcx1s0lc9u4g087cv20f",
+          "14:02:33 ERRO   falha 298 gj3xmowqtywwannj7ky7l91c8ublkwkahbsww0bri8bvgvsw8h569smfbgow",
+          "14:02:33 ERRO   falha 299 4hjb40kqiam8g6mrk09e11c07z4oao5f662ogi4i2oiitaio3gl5a8u4m2io"
+        ]
+      }
+    }
+  ]
+}

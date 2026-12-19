@@ -2,6 +2,7 @@
   "files": [],
   "references": [
     { "path": "packages/kit-tools" },
+    { "path": "packages/kit-audit" },
     { "path": "packages/kit-ai" },
     { "path": "packages/kit-mcp" },
     { "path": "packages/kit-realtime" },
