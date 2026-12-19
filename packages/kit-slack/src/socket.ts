@@ -422,7 +422,8 @@ export function createSocketRunner(options: SocketOptions): SocketRunner {
   }
 
   function closed(connection: Live) {
-    live.delete(connection);
+    // A close that arrives late (a runtime that waits for the handshake before it closes) for a socket nobody holds any more is nothing.
+    if (!live.delete(connection)) return;
     if (stopping || live.size > 0) return;
     if (connection.ready && transport.now() - connection.openedAt >= stableAfterMs) failures = 0;
     // The hole begins at the last frame that came, not at the moment the close was noticed.
