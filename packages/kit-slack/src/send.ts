@@ -305,7 +305,6 @@ export async function findOwnMessage(
         {
           channel: input.channel,
           oldest: input.afterTs,
-          inclusive: false,
           limit: 200,
           ...(input.threadTs ? { ts: input.threadTs } : {}),
           ...(cursor ? { cursor } : {}),

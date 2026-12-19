@@ -317,6 +317,35 @@ describe("a handler that runs too long is not copied", () => {
   });
 });
 
+describe("an entry this process still handles is not reported as lost by this process", () => {
+  test("its lease ended because renewing failed, and its own upkeep leaves it alone", async () => {
+    const inner = createMemoryJournal();
+    const journal: DeliveryJournal = {
+      ...inner,
+      renew: async () => {
+        throw new Error("journal down");
+      },
+    };
+    const undelivered: Undelivered[] = [];
+    const { world } = await sharedWorld(
+      {
+        onMessage: () => new Promise<void>(() => undefined),
+        handlerTimeoutMs: 60_000,
+        journalLeaseMs: 30_000,
+        onUndelivered: (item) => void undelivered.push(item),
+      },
+      journal,
+    );
+    world.fake.say({ channel: "CGEN1", user: "UCAROL", text: "still running" });
+    await tick(30);
+    world.fake.advance(40_000);
+    expect(await world.slack.listener.maintain()).toEqual({ recovered: 0 });
+    expect(undelivered).toEqual([]);
+    expect(inner.entries()).toHaveLength(1);
+    await world.listening.stop({ timeoutMs: 20 });
+  });
+});
+
 describe("a callback of the project never ends the process", () => {
   test("a promise that rejects or never settles is a failure, not a crash, in every callback", async () => {
     const undelivered: Undelivered[] = [];
@@ -492,6 +521,26 @@ describe("a private message costs a bounded number of questions", () => {
     world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "m2" });
     await world.settle();
     expect(infoCalls(world)).toBeGreaterThanOrEqual(first + 30);
+    await world.stop();
+  });
+
+  test("a person who joined after being asked about is a member at the next message: only a confirmed member is remembered", async () => {
+    const { world } = await crowd();
+    world.fake.addUser({ id: "ULATE", teamId: "T1", name: "late" });
+    await world.connect({
+      appId: "A1",
+      userId: "ULATE",
+      ownerId: "owner-late",
+      hears: { kinds: ["private_channel"] },
+    });
+    world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "before joining" });
+    await world.settle();
+    expect(world.delivered.at(-1)?.visibleTo).not.toContain("A1:T1:ULATE");
+    // Slack's event for the join is not one the kit follows: the person is simply a member now.
+    world.fake.join("GPRIV1", "ULATE");
+    world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "after joining" });
+    await world.settle();
+    expect(world.delivered.at(-1)?.visibleTo).toContain("A1:T1:ULATE");
     await world.stop();
   });
 

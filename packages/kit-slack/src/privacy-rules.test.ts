@@ -4,6 +4,8 @@
 import { describe, expect, test } from "bun:test";
 import { runTool } from "@tropicalhub/kit-tools";
 import { createSlack } from "./client.ts";
+import { listenRefusal } from "./listening.ts";
+import { findOwnMessage } from "./send.ts";
 import { patchConnection, patchWaitMs } from "./patch.ts";
 import { createMemoryConnectionStore, createMemoryStateStore } from "./memory.ts";
 import { scopesFor } from "./scopes.ts";
@@ -82,6 +84,37 @@ describe("a person is a non-blank owner", () => {
     }
     // The real owner is untouched by all of it.
     expect((await world.slack.connections.get(alice.id, "owner-alice")).status).toBe("active");
+    await world.stop();
+  });
+
+  test("a connection that a store holds with a blank owner is not reached by a blank owner either", async () => {
+    const store = createMemoryConnectionStore();
+    await store.put(
+      {
+        id: "A1:T1:ULEGACY",
+        appId: "A1",
+        teamId: "T1",
+        slackUserId: "ULEGACY",
+        ownerId: " ",
+        status: "active",
+        scopes: [],
+        listening: { kinds: ["public_channel"] },
+        createdAt: 1,
+        version: 1,
+      },
+      null,
+    );
+    const world = await createTestWorld({ slackOptions: { store } });
+    await expect(world.slack.session("A1:T1:ULEGACY", " ")).rejects.toMatchObject({
+      kind: "not_found",
+    });
+    await expect(world.slack.connections.get("A1:T1:ULEGACY", " ")).rejects.toMatchObject({
+      kind: "not_found",
+    });
+    await expect(world.slack.oauth.disconnect("A1:T1:ULEGACY", " ")).rejects.toMatchObject({
+      kind: "not_found",
+    });
+    expect(await store.get("A1:T1:ULEGACY")).not.toBeNull();
     await world.stop();
   });
 
@@ -279,6 +312,40 @@ describe("a private conversation needs a member that Slack said is a member", ()
   });
 });
 
+describe("is_member false is not a member either", () => {
+  test("nothing is delivered, the recheck says cannot see, and the one unknown stays unknown", async () => {
+    let mode: "false" | "absent" | "real" = "false";
+    const { world } = await watched({}, async (url, answer) => {
+      if (mode === "real" || !url.includes("conversations.info")) return answer;
+      const body = (await answer.json()) as { channel: Record<string, unknown> };
+      if (mode === "false") body.channel.is_member = false;
+      else delete body.channel.is_member;
+      return new Response(JSON.stringify(body), { status: 200 });
+    });
+    const alice = await world.connect({
+      appId: "A1",
+      userId: "UALICE",
+      ownerId: "owner-alice",
+      hears: { kinds: ["private_channel"] },
+    });
+    world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "is_member false" });
+    await world.settle();
+    expect(world.delivered).toHaveLength(0);
+    expect(await world.slack.recheckAudience({ appId: "A1", channelId: "GPRIV1" })).toEqual({
+      canSee: [],
+      cannotSee: [alice.id],
+      unknown: [],
+    });
+    mode = "absent";
+    expect(await world.slack.recheckAudience({ appId: "A1", channelId: "GPRIV1" })).toEqual({
+      canSee: [],
+      cannotSee: [],
+      unknown: [alice.id],
+    });
+    await world.stop();
+  });
+});
+
 describe("a file is judged by what Slack says of it", () => {
   async function carolsFile() {
     const { world, urls } = await watched();
@@ -338,13 +405,148 @@ describe("a file is judged by what Slack says of it", () => {
     await world.stop();
   });
 
-  test("the address Slack answered is checked: a host that is not Slack's gets no token", async () => {
-    const { world, urls } = await watched({}, async (url, answer) => {
-      if (!url.includes("files.info")) return answer;
-      const body = (await answer.json()) as { file: Record<string, string> };
-      body.file.url_private = "https://files.slack.com:8443/files-pri/x";
-      body.file.url_private_download = "https://files.slack.com.evil.test/x";
-      return new Response(JSON.stringify(body), { status: 200 });
+  test("the address Slack answered is checked: another host, port, protocol or embedded login gets no token and no call", async () => {
+    for (const address of [
+      "https://files.slack.com:8443/files-pri/x",
+      "http://files.slack.com/files-pri/x",
+      "https://user:secret@files.slack.com/files-pri/x",
+      "https://files.slack.com.evil.test/files-pri/x",
+    ]) {
+      const { world, urls } = await watched({}, async (url, answer) => {
+        if (!url.includes("files.info")) return answer;
+        const body = (await answer.json()) as { file: Record<string, string> };
+        body.file.url_private = address;
+        body.file.url_private_download = address;
+        return new Response(JSON.stringify(body), { status: 200 });
+      });
+      const carol = await world.connect({
+        appId: "A1",
+        userId: "UCAROL",
+        ownerId: "owner-carol",
+        hears: { kinds: ["private_channel"] },
+      });
+      const session = await world.slack.session(carol.id, "owner-carol");
+      const { fileId } = await session.upload({
+        filename: "a.txt",
+        bytes: new Uint8Array([1]),
+        channel: "GPRIV1",
+      });
+      const before = urls.length;
+      await expect(session.download(fileId)).rejects.toMatchObject({ kind: "unsupported" });
+      expect(urls.slice(before).filter((url) => !url.includes("/api/"))).toEqual([]);
+      await world.stop();
+    }
+  });
+});
+
+describe("a read that is refused asks Slack nothing it did not have to", () => {
+  const apiCalls = (world: Awaited<ReturnType<typeof createTestWorld>>) =>
+    world.fake.calls().length;
+
+  test("a paused connection and an excluded conversation are refused before any call", async () => {
+    const world = await createTestWorld();
+    const alice = await world.connect({
+      appId: "A1",
+      userId: "UALICE",
+      ownerId: "owner-alice",
+      hears: { kinds: ["private_channel", "public_channel"], excludeChannels: ["GPRIV1"] },
+    });
+    const session = await world.slack.session(alice.id, "owner-alice");
+    const before = apiCalls(world);
+    await expect(session.read("GPRIV1")).rejects.toMatchObject({ kind: "forbidden" });
+    await world.slack.connections.pause(alice.id, "owner-alice");
+    await expect(session.read("CGEN1")).rejects.toMatchObject({ kind: "forbidden" });
+    expect(apiCalls(world)).toBe(before);
+    await world.stop();
+  });
+
+  test("a kind that is not heard is refused before the members of the conversation are listed", async () => {
+    const world = await createTestWorld();
+    const alice = await world.connect({
+      appId: "A1",
+      userId: "UALICE",
+      ownerId: "owner-alice",
+      hears: { kinds: ["im"], directPeers: ["UCAROL"] },
+    });
+    const session = await world.slack.session(alice.id, "owner-alice");
+    await expect(session.read("MPAC1")).rejects.toMatchObject({ kind: "forbidden" });
+    expect(world.fake.calls().filter((call) => call.method === "conversations.members")).toEqual([]);
+    await world.stop();
+  });
+});
+
+describe("what the owner decides while a read is under way ends it", () => {
+  test("a conversation excluded between two pages ends the read with nothing", async () => {
+    let change: (() => Promise<unknown>) | null = null;
+    const { world } = await watched({ historyPageMax: 1 }, async (url, answer) => {
+      if (url.includes("conversations.history") && change) {
+        const run = change;
+        change = null;
+        await run();
+      }
+      return answer;
+    });
+    const alice = await world.connect({
+      appId: "A1",
+      userId: "UALICE",
+      ownerId: "owner-alice",
+      hears: { kinds: ["private_channel"] },
+    });
+    for (let index = 0; index < 5; index++)
+      world.fake.backdate({ channel: "GPRIV1", user: "UCAROL", text: `m${index}` });
+    const session = await world.slack.session(alice.id, "owner-alice");
+    change = () =>
+      world.slack.connections.setListening(alice.id, "owner-alice", {
+        kinds: ["private_channel"],
+        excludeChannels: ["GPRIV1"],
+      });
+    await expect(session.read("GPRIV1")).rejects.toMatchObject({ kind: "forbidden" });
+    await world.stop();
+  });
+
+  test("the people of a direct conversation changed to exclude one of them mid-read end it", async () => {
+    let change: (() => Promise<unknown>) | null = null;
+    const { world } = await watched({}, async (url, answer) => {
+      if (url.includes("conversations.members") && change) {
+        const run = change;
+        change = null;
+        await run();
+      }
+      return answer;
+    });
+    const alice = await world.connect({
+      appId: "A1",
+      userId: "UALICE",
+      ownerId: "owner-alice",
+      hears: { kinds: ["mpim"], directPeers: ["UBOB", "UCAROL"] },
+    });
+    const session = await world.slack.session(alice.id, "owner-alice");
+    change = () =>
+      world.slack.connections.setListening(alice.id, "owner-alice", {
+        kinds: ["mpim"],
+        directPeers: ["UBOB"],
+      });
+    await expect(session.read("MPAC1")).rejects.toMatchObject({ kind: "forbidden" });
+    await world.stop();
+  });
+});
+
+describe("what the owner decides while Slack is being asked ends a read that has no pages", () => {
+  test("a conversation excluded while its information is fetched is refused, and so is a download paused while it runs", async () => {
+    let change: (() => Promise<unknown>) | null = null;
+    let onFileHost: (() => Promise<unknown>) | null = null;
+    const { world } = await watched({}, async (url, answer) => {
+      if (url.includes("conversations.info") && change) {
+        const run = change;
+        change = null;
+        await run();
+      }
+      if (!url.includes("/api/") && onFileHost) {
+        const run = onFileHost;
+        onFileHost = null;
+        await run();
+      }
+      return answer;
     });
     const carol = await world.connect({
       appId: "A1",
@@ -353,14 +555,126 @@ describe("a file is judged by what Slack says of it", () => {
       hears: { kinds: ["private_channel"] },
     });
     const session = await world.slack.session(carol.id, "owner-carol");
+    change = () =>
+      world.slack.connections.setListening(carol.id, "owner-carol", {
+        kinds: ["private_channel"],
+        excludeChannels: ["GPRIV1"],
+      });
+    await expect(session.conversation("GPRIV1")).rejects.toMatchObject({ kind: "forbidden" });
+    await world.slack.connections.setListening(carol.id, "owner-carol", {
+      kinds: ["private_channel"],
+    });
     const { fileId } = await session.upload({
       filename: "a.txt",
-      bytes: new Uint8Array([1]),
+      bytes: new Uint8Array([1, 2]),
       channel: "GPRIV1",
     });
-    const before = urls.length;
-    await expect(session.download(fileId)).rejects.toMatchObject({ kind: "unsupported" });
-    expect(urls.slice(before).filter((url) => !url.includes("/api/")).length).toBe(0);
+    onFileHost = () => world.slack.connections.pause(carol.id, "owner-carol");
+    await expect(session.download(fileId)).rejects.toMatchObject({ kind: "forbidden" });
+    await world.stop();
+  });
+});
+
+describe("the token must be the person's", () => {
+  test("a token that auth.test says belongs to somebody else ends the connection attempt", async () => {
+    const { world } = await watched({}, async (url, answer) => {
+      if (!url.includes("auth.test")) return answer;
+      const body = (await answer.json()) as Record<string, unknown>;
+      return new Response(JSON.stringify({ ...body, user_id: "UEVIL" }), { status: 200 });
+    });
+    await expect(
+      world.connect({ appId: "A1", userId: "UALICE", ownerId: "owner-alice" }),
+    ).rejects.toThrow();
+    expect(await world.slack.connections.listByOwner("owner-alice")).toEqual([]);
+    await world.stop();
+  });
+});
+
+describe("what was sent is told from what was there before", () => {
+  test("a message at the base is not the send, one after it is, whatever Slack's page holds", async () => {
+    const message = (ts: string) => ({
+      type: "message",
+      user: "UALICE",
+      text: "same words",
+      ts,
+    });
+    const caller = {
+      connection: { slackUserId: "UALICE" },
+      call: async () => ({
+        ok: true,
+        messages: [message("1700000002.000100"), message("1700000001.000100")],
+        response_metadata: { next_cursor: "" },
+      }),
+    } as unknown as Parameters<typeof findOwnMessage>[0];
+    const atBase = await findOwnMessage(caller, {
+      channel: "CGEN1",
+      text: "same words",
+      afterTs: "1700000002.000100",
+    });
+    expect(atBase).toEqual({ status: "unknown", reason: "not_seen" });
+    const before = await findOwnMessage(caller, {
+      channel: "CGEN1",
+      text: "same words",
+      afterTs: "1700000001.000100",
+    });
+    expect(before.status === "found" && before.messages.map((item) => item.ts)).toEqual([
+      "1700000002.000100",
+    ]);
+  });
+});
+
+describe("a scope the person did not grant is not heard", () => {
+  test("a kind whose history scope the token lacks is refused, whatever the person chose to hear", () => {
+    const connection = {
+      id: "A1:T1:UALICE",
+      appId: "A1",
+      teamId: "T1",
+      slackUserId: "UALICE",
+      ownerId: "owner-alice",
+      status: "active" as const,
+      scopes: ["channels:history"],
+      listening: { kinds: ["public_channel" as const, "private_channel" as const] },
+      createdAt: 1,
+      version: 1,
+    };
+    expect(listenRefusal(connection, { id: "CGEN1", kind: "public_channel" })).toBeNull();
+    expect(listenRefusal(connection, { id: "GPRIV1", kind: "private_channel" })).toBe("scope_missing");
+  });
+});
+
+describe("a pause is never undone by a failure", () => {
+  test("a refresh that fails while the owner pauses leaves the connection paused", async () => {
+    let pauseNow: (() => Promise<unknown>) | null = null;
+    const { world } = await watched({ rotation: true }, async (url, answer) => {
+      if (url.includes("oauth.v2.access") && pauseNow) {
+        const run = pauseNow;
+        pauseNow = null;
+        await run();
+      }
+      return answer;
+    });
+    const alice = await world.connect({ appId: "A1", userId: "UALICE", ownerId: "owner-alice" });
+    const session = await world.slack.session(alice.id, "owner-alice");
+    world.fake.failNext({ method: "oauth.v2.access", error: "invalid_refresh_token" });
+    world.fake.advance(12 * 60 * 60_000);
+    pauseNow = () => world.slack.connections.pause(alice.id, "owner-alice");
+    await expect(session.conversation("CGEN1")).rejects.toBeDefined();
+    expect((await world.slack.connections.get(alice.id, "owner-alice")).status).toBe("paused");
+    await world.stop();
+  });
+
+  test("a revocation that cannot be checked leaves a paused connection paused", async () => {
+    let offline = false;
+    const { world } = await watched({}, async (url, answer) => {
+      if (offline && url.includes("auth.test")) throw new Error("network down");
+      return answer;
+    });
+    const alice = await world.connect({ appId: "A1", userId: "UALICE", ownerId: "owner-alice" });
+    await world.slack.connections.pause(alice.id, "owner-alice");
+    offline = true;
+    world.fake.claimRevoked("A1", "UALICE");
+    await world.settle();
+    expect((await world.slack.connections.get(alice.id, "owner-alice")).status).toBe("paused");
     await world.stop();
   });
 });
@@ -401,6 +715,36 @@ describe("losing access is told for every connection of the person, and only the
   });
 });
 
+describe("the event of a person's own leaving names them", () => {
+  test("channel_left carries the person as actor_id, and the notice is theirs only", async () => {
+    const changes: AccessChanged[] = [];
+    const world = await createTestWorld({
+      listen: { onAccessChanged: (change) => void changes.push(change) },
+    });
+    const alice = await world.connect({
+      appId: "A1",
+      userId: "UALICE",
+      ownerId: "owner-alice",
+      hears: everything,
+    });
+    await world.connect({ appId: "A1", userId: "UCAROL", ownerId: "owner-carol", hears: everything });
+    await world.slack.listener.receive("A1", {
+      type: "event_callback",
+      api_app_id: "A1",
+      team_id: "T1",
+      event_id: "EvLeft1",
+      event: { type: "channel_left", channel: "GPRIV1", actor_id: "UALICE" },
+    });
+    expect(changes).toHaveLength(1);
+    expect(changes[0]).toMatchObject({
+      reason: "channel_left",
+      userId: "UALICE",
+      affected: [{ connectionId: alice.id, ownerId: "owner-alice" }],
+    });
+    await world.stop();
+  });
+});
+
 describe("a private conversation nobody is confirmed in is not named", () => {
   test("a person who is not in it and listens to every private channel hears nothing about it, even when Slack could not say who may see it", async () => {
     const undelivered: Undelivered[] = [];
@@ -436,6 +780,13 @@ describe("a private conversation nobody is confirmed in is not named", () => {
       appId: "A1",
       userId: "UALICE",
       ownerId: "owner-alice",
+      hears: { kinds: ["private_channel"] },
+    });
+    // Bob listens to private channels and is not in this one: he is not told that it exists.
+    await world.connect({
+      appId: "A1",
+      userId: "UBOB",
+      ownerId: "owner-bob",
       hears: { kinds: ["private_channel"] },
     });
     world.fake.failNext({ method: "apps.event.authorizations.list", status: 500, times: 3 });

@@ -325,22 +325,19 @@ export function createSlack(options: SlackOptions): Slack {
     conversationOptions: { checkGuests?: boolean } = {},
   ): Promise<SlackConversation> {
     const first = await store.get(caller.connection.id);
-    if (!first || first.status !== "active") throw refused(operation);
-    // The cheap part of the listening first: a conversation that is excluded or not chosen is not even asked about.
-    if (listenRefusal(first, { id: channelId, kind: null }) !== null) throw refused(operation);
+    // The cheap part of the listening first (status, exclusions): a paused connection or an excluded conversation is not even asked about.
+    if (!first || listenRefusal(first, { id: channelId, kind: null }) !== null) throw refused(operation);
     const info = await getConversation(caller, channelId);
     const judged = { id: info.id, kind: info.kind, names: namesOf(info) };
     if (listenRefusal(first, judged) !== null || membershipOf(info) !== "member")
       throw refused(operation);
     let others: readonly string[] | null | undefined;
-    if ((info.kind === "im" || info.kind === "mpim") && first.listening.directPeers !== undefined) {
+    if ((info.kind === "im" || info.kind === "mpim") && first.listening.directPeers !== undefined)
       others = await directPeers(caller, info.id, info.kind);
-      if (others === null || !directPeersAllow(first, others)) throw refused(operation);
-    }
     // What the owner decided while Slack was being asked counts: the connection is read again and judged again.
     const current = await store.get(caller.connection.id);
-    if (!current || current.status !== "active") throw refused(operation);
-    if (listenRefusal(current, judged) !== null) throw refused(operation);
+    if (!current || listenRefusal(current, judged) !== null) throw refused(operation);
+    // Members that could not be listed are no members to trust: refused.
     if (others !== undefined && !directPeersAllow(current, others ?? [])) throw refused(operation);
     // Guests are looked up only for a conversation that may be read.
     return conversationOptions.checkGuests

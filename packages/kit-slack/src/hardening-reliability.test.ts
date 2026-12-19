@@ -590,6 +590,10 @@ describe("sending and settling", () => {
       expect(found.messages).toHaveLength(1);
       expect(found.messages[0]?.ts > base).toBe(true);
     }
+    // Sent twice since the base, with pages in between: both are listed, the search does not stop at the first page that has one.
+    await session.send({ channel: "CGEN1", text: "hello once" });
+    const both = await session.findOwnMessage({ channel: "CGEN1", text: "hello once", afterTs: base });
+    expect(both.status === "found" && both.messages.length).toBe(2);
     const never = await session.findOwnMessage({
       channel: "CGEN1",
       text: "what was never sent",
