@@ -485,6 +485,13 @@ export function createSocketRunner(options: SocketOptions): SocketRunner {
             ? downSince
             : undefined;
     episodeTo = transport.now();
+    // The very first connection of an app with no record of an earlier one has no hole to protect: its frames are written from the
+    // start, so a process that dies in its first seconds still leaves the time its successor needs.
+    if (!everReady && !startUnknown && options.lastFrameAt == null) {
+      downSince = null;
+      lastReportedAt = transport.now();
+      options.onFrame?.(lastReportedAt);
+    }
     everReady = true;
     log({ event: "socket_ready", connections: live.size });
     firstAttemptDone?.();

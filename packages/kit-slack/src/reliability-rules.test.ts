@@ -240,6 +240,13 @@ describe("a socket is never reopened in a busy loop", () => {
     await runner.stop();
   });
 
+  test("the first connection of an app with no earlier record writes its frames at once, so a process that dies in its first seconds leaves a time", async () => {
+    const { runner, frames } = rig({ stableAfterMs: 60_000 });
+    await runner.start();
+    expect(frames).toHaveLength(1);
+    await runner.stop();
+  });
+
   test("a stop in the middle of an episode writes where its hole begins, not the frames of connections that kept dropping", async () => {
     const { runner, fake, frames, flap } = rig();
     await runner.start();
@@ -249,7 +256,9 @@ describe("a socket is never reopened in a busy loop", () => {
     await flap();
     await flap();
     await runner.stop();
-    expect(frames).toEqual([begins]);
+    // The start wrote its first frame; nothing after it moved the written time but the stop, which wrote where the hole begins.
+    expect(frames.length).toBeGreaterThan(0);
+    expect(new Set(frames)).toEqual(new Set([begins]));
   });
 });
 
