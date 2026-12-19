@@ -37,8 +37,8 @@ export interface Outbox {
   append(event: NewEvent): Promise<OutboxRow>;
   /** One row by its exact id (the push path reads by id so an id that committed late is not skipped). */
   readById(id: string): Promise<OutboxRow | null>;
-  /** Rows of the last `windowSeconds`, oldest first, capped: the safety net behind the push path. */
-  readRecent(windowSeconds: number): Promise<OutboxRow[]>;
+  /** Rows of the last `windowSeconds`, oldest first, capped: the safety net behind the push path. `after` is the last id of the page before. */
+  readRecent(windowSeconds: number, after?: string): Promise<OutboxRow[]>;
   /** Highest id handed out and lowest id still kept. */
   position(): Promise<{ latest: string; oldest: string | null }>;
   /** Rows of one channel after an id, oldest first, at most `limit`. */
@@ -80,9 +80,12 @@ export function createMemoryOutbox(options: { now?: () => number } = {}): Memory
     async readById(id) {
       return rows.find((row) => row.id === id) ?? null;
     },
-    async readRecent(windowSeconds) {
+    async readRecent(windowSeconds, after = "0") {
       const since = now() - windowSeconds * 1000;
-      return rows.filter((row) => (times.get(row.id) ?? 0) > since).slice(0, 1000);
+      const from = BigInt(after);
+      return rows
+        .filter((row) => (times.get(row.id) ?? 0) > since && BigInt(row.id) > from)
+        .slice(0, 1000);
     },
     async position() {
       return { latest: String(next - 1), oldest: rows[0]?.id ?? null };

@@ -16,8 +16,11 @@ import {
 //
 // Delivery. Two paths feed one `ingest`: the outbox's push (Postgres LISTEN/NOTIFY: the row is read by its exact id) and a
 // sweep that re-reads recent rows (lost notification, dropped LISTEN, late commit). A row is delivered once: `seen` remembers ids.
-// Nothing is read while nobody is connected: whoever arrives first waits for one read of what was written meanwhile. That is not news
-// to who reads the state now, so it is not published; who resumes gets the part older than its last id, which it may have missed.
+// Nothing is read while nobody is connected: whoever arrives first waits for one read of what was written meanwhile, which is not news
+// to who reads the state now and is not published.
+//
+// Late rows. Ids are handed out before the commit, so a row can appear after others with a higher id. Who is away at that moment and
+// resumes from a higher id would not find it in the replay: those rows are kept for a while and sent on resume, before the replay.
 //
 // Hot path. An event is serialised ONCE into a frame string and handed to Bun's native pub/sub (`server.publish`), which fans it
 // out to every subscribed socket in native code: the JavaScript cost of an event is independent of how many sockets listen, and
@@ -101,6 +104,8 @@ export interface HubOptions {
   sessionCheckMs?: number;
   /** Seconds of history the sweep re-reads; must exceed how long a transaction may run. */
   sweepWindowSeconds?: number;
+  /** How long the first handshakes wait for what was written while nobody was connected. Not answered by then: 503, and they retry. */
+  catchUpMs?: number;
   /** Structured error sink; keys are fixed (`realtime_relay_failed`, `realtime_subscribe_failed`, ...). */
   onError?: (event: string, error: unknown) => void;
   now?: () => number;
@@ -131,6 +136,14 @@ interface RingEntry {
   frame: string;
 }
 
+/** Rows a resume by id could step over. */
+interface LateRows {
+  /** `wasOpen`: its transaction was still open when its id was given as a cursor, so who has that id never got the row. */
+  entries: { id: string; frame: string; at: number; wasOpen: boolean }[];
+  /** When the list last lost one for lack of room. */
+  cutAt: number;
+}
+
 interface ChannelState {
   members: number;
   /** Events ingested on this channel so far; the ring holds the last `ringSize` of them. */
@@ -141,6 +154,9 @@ interface ChannelState {
 const HEARTBEAT_TOPIC = "\u0000heartbeat";
 const HEARTBEAT_FRAME = '{"type":"heartbeat"}';
 const SEEN_KEPT_MS = 120_000;
+/** Ids are decimal strings without leading zeros. */
+const isAfter = (id: string, other: string) =>
+  id.length === other.length ? id > other : id.length > other.length;
 
 export function createRealtimeHub(options: HubOptions) {
   const limits = { ...DEFAULT_HUB_LIMITS, ...options.limits };
@@ -152,6 +168,7 @@ export function createRealtimeHub(options: HubOptions) {
   const heartbeatMs = options.heartbeatMs ?? HEARTBEAT_SECONDS * 1_000;
   const sessionCheckMs = options.sessionCheckMs ?? 60_000;
   const sweepWindowSeconds = options.sweepWindowSeconds ?? 30;
+  const catchUpMs = options.catchUpMs ?? 5_000;
   const path = options.path ?? DEFAULT_REALTIME_PATH;
   const { outbox, channels: registry } = options;
   const report = (event: string, error: unknown) => options.onError?.(event, error);
@@ -164,10 +181,11 @@ export function createRealtimeHub(options: HubOptions) {
   /** The last access change of each person: a handshake that was being authenticated at that moment is already out of date. */
   const accessChanges = new Map<string, { seq: number; at: number }>();
   let accessSeq = 0;
-  /** Written while nobody was connected, with ids the hub never delivered. */
-  const unheard = new Map<string, OutboxRow>();
-  /** Every handshake waits for it before it is authenticated, so an access change it leaves out is one the answer already knows. */
-  let caughtUp: Promise<void> = Promise.resolve();
+  const late = new Map<string, LateRows>();
+  /** The highest id that a client may have: delivered, or given as the cursor of a subscription. */
+  let highestId = "0";
+  let isCaughtUp = false;
+  let catchingUp: Promise<void> | null = null;
   /** Open sockets and handshakes still being answered: both count toward the caps. */
   let places = 0;
   let nextConnectionId = 1;
@@ -194,15 +212,12 @@ export function createRealtimeHub(options: HubOptions) {
 
   function takePlace(ip: string): void {
     places += 1;
-    if (places === 1) {
-      enqueue(catchUp);
-      caughtUp = relayChain;
-    }
     perIp.set(ip, (perIp.get(ip) ?? 0) + 1);
   }
 
   function leavePlace(ip: string): void {
     places -= 1;
+    if (places === 0) isCaughtUp = false;
     const remaining = (perIp.get(ip) ?? 1) - 1;
     if (remaining <= 0) perIp.delete(ip);
     else perIp.set(ip, remaining);
@@ -219,11 +234,22 @@ export function createRealtimeHub(options: HubOptions) {
         ws.close(CloseCode.AccessChanged, "access changed");
   }
 
+  function keepLate(row: OutboxRow, wasOpen = false): void {
+    let rows = late.get(row.channel);
+    if (!rows) late.set(row.channel, (rows = { entries: [], cutAt: 0 }));
+    rows.entries.push({ id: row.id, frame: frameOf(row), at: now(), wasOpen });
+    if (rows.entries.length <= limits.maxReplay) return;
+    rows.entries.shift();
+    rows.cutAt = now();
+  }
+
   /** Hands one row to every socket subscribed to its channel. Public: the benchmark and tests feed it directly. */
   function ingest(row: OutboxRow): void {
     if (seen.has(row.id)) return;
     seen.set(row.id, now());
     if (row.channel === ACCESS_CHANGED_CHANNEL) return dropChangedAccess(row.payload);
+    if (isAfter(row.id, highestId)) highestId = row.id;
+    else keepLate(row, row.id === highestId);
     const state = active.get(row.channel);
     if (!state) return;
     const frame = frameOf(row);
@@ -240,11 +266,49 @@ export function createRealtimeHub(options: HubOptions) {
       .catch((error: unknown) => report("realtime_relay_failed", error));
   };
 
+  /** Every row of the last seconds, also when they are more than one page. */
+  async function eachRecent(take: (row: OutboxRow) => void): Promise<void> {
+    let last = "0";
+    for (;;) {
+      const page = await outbox.readRecent(sweepWindowSeconds, last);
+      const next = page.at(-1)?.id;
+      // An outbox that knows no pages answers the same one again.
+      if (next === undefined || !isAfter(next, last)) return;
+      for (const row of page) take(row);
+      last = next;
+    }
+  }
+
+  /**
+   * Marks as old what was written while nobody was connected. It ends before any handshake of this turn is authenticated, so an access
+   * change it leaves out is one that the authentication already sees.
+   */
   async function catchUp(): Promise<void> {
-    for (const row of await outbox.readRecent(sweepWindowSeconds)) {
-      if (seen.has(row.id)) continue;
+    await eachRecent((row) => {
+      if (seen.has(row.id)) return;
       seen.set(row.id, now());
-      unheard.set(row.id, row);
+      if (isAfter(row.id, highestId)) highestId = row.id;
+      if (row.channel !== ACCESS_CHANGED_CHANNEL) keepLate(row);
+    });
+    isCaughtUp = places > 0;
+  }
+
+  /** False when the outbox did not answer in time: nobody may wait, or hold a place, for longer than that. */
+  async function waitForCatchUp(): Promise<boolean> {
+    if (isCaughtUp) return true;
+    catchingUp ??= catchUp().finally(() => (catchingUp = null));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const expired = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("the outbox did not answer")), catchUpMs);
+    });
+    try {
+      await Promise.race([catchingUp, expired]);
+      return true;
+    } catch (error) {
+      report("realtime_catch_up_failed", error);
+      return false;
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -258,16 +322,14 @@ export function createRealtimeHub(options: HubOptions) {
 
   const sweep = () => {
     const cutoff = now() - SEEN_KEPT_MS;
-    for (const [id, at] of seen)
-      if (at < cutoff) {
-        seen.delete(id);
-        unheard.delete(id);
-      }
+    for (const [id, at] of seen) if (at < cutoff) seen.delete(id);
+    for (const [channel, rows] of late) {
+      rows.entries = rows.entries.filter((entry) => entry.at >= cutoff);
+      if (rows.entries.length === 0 && rows.cutAt < cutoff) late.delete(channel);
+    }
     for (const [userId, { at }] of accessChanges) if (at < cutoff) accessChanges.delete(userId);
     if (places === 0) return;
-    enqueue(async () => {
-      for (const row of await outbox.readRecent(sweepWindowSeconds)) ingest(row);
-    });
+    enqueue(() => eachRecent(ingest));
   };
 
   /** Where the outbox stands and how this channel's events after `after` look. */
@@ -339,11 +401,17 @@ export function createRealtimeHub(options: HubOptions) {
       const arrived = state.seq - startSeq;
       // More events arrived than the ring holds: the gap cannot be closed from memory.
       if (arrived > state.ring.length) resync = true;
+      if (isAfter(position.cursor, highestId)) highestId = position.cursor;
+      const missed = after === undefined ? undefined : late.get(channel);
+      if (missed && missed.cutAt >= now() - SEEN_KEPT_MS) resync = true;
       const replayIds = new Set(position.replay.map((row) => row.id));
       send(ws, { type: "subscribed", channel, cursor: position.cursor, resync });
       if (!resync && after !== undefined)
-        for (const row of unheard.values())
-          if (row.channel === channel && BigInt(row.id) < BigInt(after)) ws.send(frameOf(row));
+        for (const entry of missed?.entries ?? [])
+          if (isAfter(after, entry.id) || (entry.wasOpen && entry.id === after)) {
+            replayIds.add(entry.id);
+            ws.send(entry.frame);
+          }
       if (!resync)
         for (const row of position.replay) {
           ws.send(frameOf(row));
@@ -451,7 +519,10 @@ export function createRealtimeHub(options: HubOptions) {
       });
     // Taken before the wait below: handshakes that arrive together would all find the same free place.
     takePlace(ip);
-    await caughtUp;
+    if (!(await waitForCatchUp())) {
+      leavePlace(ip);
+      return new Response("Unavailable", { status: 503, headers: { "Retry-After": "5" } });
+    }
     const seqBefore = accessSeq;
     let principal: Principal | null = null;
     if (options.authenticate) {

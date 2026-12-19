@@ -281,6 +281,100 @@ describe("hub over a real socket", () => {
     expect(fresh.ws.readyState).toBe(WebSocket.OPEN);
   });
 
+  test("a row that commits after others with a higher id reaches who was away at that moment", async () => {
+    const outbox = createMemoryOutbox();
+    // The last id belongs to a transaction that is still open.
+    const position = async () => ({ latest: "12", oldest: "1" });
+    const { open, hub } = await rig({ outbox: { ...outbox, position }, sweepMs: 60_000 });
+    const channel = `order:${TOKEN}`;
+    const rowOf = (id: string) => ({
+      id,
+      channel,
+      event: "order.paid",
+      payload: {},
+      createdAt: new Date().toISOString(),
+    });
+    await open(); // Somebody else keeps the hub reading.
+    hub.ingest(rowOf("11"));
+    hub.ingest(rowOf("9"));
+    const back = await open();
+    back.send({ type: "subscribe", channel, after: "11" });
+    await back.next(eventOf("9"));
+    const cursor = "12";
+    const away = await open();
+    away.send({ type: "subscribe", channel });
+    await away.next((message) => message.type === "subscribed");
+    away.ws.close();
+    await away.closed;
+    hub.ingest(rowOf(cursor));
+    const again = await open();
+    again.send({ type: "subscribe", channel, after: cursor });
+    await again.next(eventOf(cursor));
+  });
+
+  test("more missed rows than a replay holds say resync, and no page of them is taken for news", async () => {
+    const { open, outbox, hub } = await rig({ sweepMs: 60_000 });
+    const channel = `order:${TOKEN}`;
+    for (let index = 0; index < 1_500; index++)
+      await outbox.append({ channel, event: "order.paid" });
+    const { latest } = await outbox.position();
+    const fresh = await open();
+    const back = await open();
+    fresh.send({ type: "subscribe", channel });
+    back.send({ type: "subscribe", channel, after: latest });
+    expect(await back.next((message) => message.type === "subscribed")).toMatchObject({
+      resync: true,
+    });
+    await fresh.next((message) => message.type === "subscribed");
+    hub.sweep();
+    await hub.idle();
+    const live = await outbox.append({ channel, event: "order.paid" });
+    for (const client of [fresh, back]) {
+      await client.next(eventOf(live.id));
+      expect(client.messages.filter((message) => message.type === "event")).toHaveLength(1);
+    }
+  });
+
+  test("an outbox that fails or hangs refuses the handshake, holds no place, and the next one tries again", async () => {
+    const outbox = createMemoryOutbox();
+    let read: () => Promise<never[]> = () => Promise.reject(new Error("down"));
+    const errors: string[] = [];
+    const { url } = await rig({
+      outbox: { ...outbox, readRecent: () => read() },
+      sweepMs: 60_000,
+      catchUpMs: 30,
+      limits: { maxConnectionsPerIp: 2 },
+      onError: (event) => errors.push(event),
+    });
+    const knock = async () =>
+      (
+        await fetch(url.replace("ws:", "http:"), {
+          headers: {
+            origin: "https://app.test",
+            connection: "Upgrade",
+            upgrade: "websocket",
+            "sec-websocket-version": "13",
+            "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+          },
+        })
+      ).status;
+    expect(await knock()).toBe(503);
+    const hung = Promise.withResolvers<never[]>();
+    read = () => hung.promise;
+    // The same place again and again: a handshake that gave up must have left it.
+    for (let turn = 0; turn < 2; turn++)
+      expect(await Promise.all([knock(), knock()])).toEqual([503, 503]);
+    expect(new Set(errors)).toEqual(new Set(["realtime_catch_up_failed"]));
+    read = () => Promise.resolve([]);
+    hung.resolve([]);
+    const ws = new WebSocket(url, { headers: { origin: "https://app.test" } } as never);
+    await new Promise((resolve, reject) => {
+      ws.onopen = resolve;
+      ws.onclose = reject;
+    });
+    ws.close();
+  });
+
   test("a numeric session id is accepted and checked as text", async () => {
     const checked: string[][] = [];
     const { open } = await rig({

@@ -73,10 +73,10 @@ export function createPostgresOutbox(db: PostgresClient): Outbox {
       );
       return row ? toRow(row) : null;
     },
-    async readRecent(windowSeconds) {
+    async readRecent(windowSeconds, after = "0") {
       const rows = await db.query<Record<string, unknown>>(
-        `SELECT ${COLUMNS} FROM realtime_events WHERE created_at > now() - ($1::int * interval '1 second') ORDER BY id LIMIT 1000`,
-        [windowSeconds],
+        `SELECT ${COLUMNS} FROM realtime_events WHERE created_at > now() - ($1::int * interval '1 second') AND id > $2::bigint ORDER BY id LIMIT 1000`,
+        [windowSeconds, after],
       );
       return rows.map(toRow);
     },

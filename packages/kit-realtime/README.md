@@ -31,7 +31,7 @@ One publish instead of a loop: <!-- bench:results[mode=hub,sockets=2000,events=5
 | Deliveries per second, burst to 2,000 sockets | <!-- bench:results[mode=hub,sockets=2000,events=500].deliveriesPerSecond -->1,641,944 (loop: <!-- bench:results[mode=naive,sockets=2000,events=500].deliveriesPerSecond -->125,912)       |
 | Server CPU per event                          | <!-- bench:results[mode=hub,sockets=2000,events=500].ingestMicrosPerEvent -->24.9 µs (loop: <!-- bench:results[mode=naive,sockets=2000,events=500].ingestMicrosPerEvent /1000 -->15.9 ms) |
 | Memory per socket                             | <!-- bench:results[mode=hub,sockets=2000,events=500].bytesPerSocket /1000 -->7.0 KB (loop: <!-- bench:results[mode=naive,sockets=2000,events=500].bytesPerSocket /1000 -->4.6 KB)         |
-| Size, server / browser protocol (gzip)        | <!-- bench:size.sizes.kit-realtime.gzipBytes /1000 -->5.0 KB / <!-- bench:size.sizes.kit-realtime/protocol.gzipBytes /1000 -->1.3 KB                                                      |
+| Size, server / browser protocol (gzip)        | <!-- bench:size.sizes.kit-realtime.gzipBytes /1000 -->5.4 KB / <!-- bench:size.sizes.kit-realtime/protocol.gzipBytes /1000 -->1.3 KB                                                      |
 
 The hub uses more memory per socket than the loop. Latency in this test is set by the load generators on the same machine, so it is not used as a selling point.
 
@@ -227,18 +227,19 @@ Events carry little: what a screen needs to reconcile, never sensitive data. Pay
 <details>
 <summary>⚙️ <strong>Hub options and limits</strong></summary>
 
-| Option                                                                     | Meaning                                                                             |
-| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `outbox`                                                                   | Where events are read from (`createMemoryOutbox`, `createPostgresOutbox`)           |
-| `channels`                                                                 | The registry from `createChannelRegistry`                                           |
-| `allowedOrigins`                                                           | **Required.** Handshakes from other origins get `403`                               |
-| `authenticate`                                                             | Resolves the caller from the handshake; throwing answers `503`                      |
-| `checkSessions`                                                            | Batched session liveness check; dead sessions are closed with `SessionEnded` (4401) |
-| `clientIp`                                                                 | Where to read the client address (for example a proxy header)                       |
-| `path`                                                                     | Socket path, default `/realtime`                                                    |
-| `limits`                                                                   | Partial override of `DEFAULT_HUB_LIMITS`                                            |
-| `sweepMs`, `tickMs`, `heartbeatMs`, `sessionCheckMs`, `sweepWindowSeconds` | Timers (the sweep is the safety net behind the push path)                           |
-| `onError`                                                                  | Structured error sink, for example `realtime_relay_failed`                          |
+| Option                                                                     | Meaning                                                                                                        |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `outbox`                                                                   | Where events are read from (`createMemoryOutbox`, `createPostgresOutbox`)                                      |
+| `channels`                                                                 | The registry from `createChannelRegistry`                                                                      |
+| `allowedOrigins`                                                           | **Required.** Handshakes from other origins get `403`                                                          |
+| `authenticate`                                                             | Resolves the caller from the handshake; throwing answers `503`                                                 |
+| `checkSessions`                                                            | Batched session liveness check; dead sessions are closed with `SessionEnded` (4401)                            |
+| `clientIp`                                                                 | Where to read the client address (for example a proxy header)                                                  |
+| `path`                                                                     | Socket path, default `/realtime`                                                                               |
+| `limits`                                                                   | Partial override of `DEFAULT_HUB_LIMITS`                                                                       |
+| `sweepMs`, `tickMs`, `heartbeatMs`, `sessionCheckMs`, `sweepWindowSeconds` | Timers (the sweep is the safety net behind the push path)                                                      |
+| `catchUpMs`                                                                | How long the first handshakes wait for what was written while nobody was connected (default 5 s); past it, 503 |
+| `onError`                                                                  | Structured error sink, for example `realtime_relay_failed`                                                     |
 
 Default limits (`DEFAULT_HUB_LIMITS`):
 
