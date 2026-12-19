@@ -7,8 +7,50 @@ import { checkId, checkTs } from "./ids.ts";
 import { wireText, type Mrkdwn } from "./text.ts";
 import { hintFor, isObject } from "./transport.ts";
 
-/** Slack truncates text beyond this, for a post and for an update alike: the kit refuses it instead, so nothing is cut in silence. */
-export const TEXT_MAX = 40_000;
+/**
+ * What Slack takes in one message: `chat.update` refuses more than this (`msg_too_long`), and `chat.postMessage` splits it into
+ * several messages (and cuts what passes 40,000 characters). The kit refuses more than this for a post and an edit alike, before
+ * calling Slack, so nothing is split or cut in a way the project did not choose: `splitText` divides a text when the project wants.
+ */
+export const TEXT_MAX = 4_000;
+
+/**
+ * Divides a text into pieces of at most `max` characters (counted as characters, an emoji is one) that put together give the text
+ * back exactly. A piece ends at a paragraph break, else a line break, else a space, when there is one in reach; it never ends in the
+ * middle of a `<...>` token (a link, a mention) nor inside a character. Text that already fits is one piece.
+ */
+export function splitText(text: string, options: { max?: number } = {}): string[] {
+  const max = options.max ?? TEXT_MAX;
+  if (!Number.isInteger(max) || max < 1)
+    throw new SlackDeclarationError("splitText: max must be a whole number of at least 1");
+  const chars = [...text];
+  const pieces: string[] = [];
+  let start = 0;
+  while (chars.length - start > max) {
+    const limit = start + max;
+    let cut = limit;
+    for (const separator of ["\n\n", "\n", " "]) {
+      let found = -1;
+      for (let end = limit; end > start; end--)
+        if (chars.slice(end - separator.length, end).join("") === separator) {
+          found = end;
+          break;
+        }
+      if (found > start) {
+        cut = found;
+        break;
+      }
+    }
+    // A cut inside `<...>` moves back to where the token began, when it began inside this piece.
+    const piece = chars.slice(start, cut);
+    const open = piece.lastIndexOf("<");
+    if (open > 0 && piece.lastIndexOf(">") < open) cut = start + open;
+    pieces.push(chars.slice(start, cut).join(""));
+    start = cut;
+  }
+  pieces.push(chars.slice(start).join(""));
+  return pieces;
+}
 
 export interface SendInput {
   channel: string;
@@ -22,7 +64,13 @@ export interface SendInput {
 
 export interface Sent {
   channelId: string;
+  /** The top-level message. */
   ts: string;
+  /**
+   * Every message that was posted, in the order they were sent, ending with `ts`: more than one only when Slack split the text
+   * itself (which a text within `TEXT_MAX` does not get). Edit or delete all of them.
+   */
+  timestamps: string[];
 }
 
 function checkText(text: string | Mrkdwn, operation: string): string {
@@ -34,7 +82,7 @@ function checkText(text: string | Mrkdwn, operation: string): string {
     throw new SlackError({
       kind: "validation",
       operation,
-      hint: `The text is over ${TEXT_MAX} characters: Slack would cut it. The kit does not split a message.`,
+      hint: `The text is over ${TEXT_MAX} characters, which Slack splits or refuses: send it in pieces (splitText divides it).`,
     });
   return wire;
 }
@@ -68,7 +116,15 @@ export async function sendMessage(caller: Caller, input: SendInput): Promise<Sen
       operation: "chat.postMessage",
       hint: hintFor("unknown_outcome"),
     });
-  return { channelId: channelOf(body, input.channel), ts };
+  // Slack names every message of a split post in `split_message_timestamps`, the top-level one last.
+  const split = Array.isArray(body.split_message_timestamps)
+    ? body.split_message_timestamps.filter((item): item is string => typeof item === "string")
+    : [];
+  return {
+    channelId: channelOf(body, input.channel),
+    ts,
+    timestamps: split.length > 0 ? (split.includes(ts) ? split : [...split, ts]) : [ts],
+  };
 }
 
 /** Opens (or finds) the direct message with 1 to 8 people and sends in it, as the person. */
@@ -113,7 +169,7 @@ export async function editMessage(
     { channel: input.channel, ts: input.ts, text, parse: "none" },
     "write",
   );
-  return { channelId: channelOf(body, input.channel), ts: input.ts };
+  return { channelId: channelOf(body, input.channel), ts: input.ts, timestamps: [input.ts] };
 }
 
 export async function deleteMessage(
@@ -163,9 +219,6 @@ export async function permalinkOf(caller: Caller, channel: string, ts: string): 
 
 const squash = (text: string) => text.replace(/\s+/g, " ").trim();
 
-/** The margin kept before `since`: the clock the caller took `since` from need not agree with Slack's. */
-export const FIND_MARGIN_SECONDS = 300;
-
 export type FindResult =
   /** Messages of this person with this text, newest first. A send may have happened more than once: look at all of them. */
   | { status: "found"; messages: SlackMessage[] }
@@ -175,27 +228,72 @@ export type FindResult =
    */
   | { status: "unknown"; reason: "not_seen" | "cut" | "unavailable" };
 
+/** The newest message of a conversation (or of a thread) as Slack dated it, or `0.000000` when there is none. */
+export async function latestTs(
+  caller: Caller,
+  input: { channel: string; threadTs?: string; maxPages?: number },
+): Promise<string> {
+  checkId(input.channel, "the channel");
+  if (input.threadTs) checkTs(input.threadTs, "threadTs");
+  let newest = "0.000000";
+  let cursor: string | null = null;
+  // A conversation answers newest first, so one message is enough; a thread answers oldest first, so it is read to its end.
+  for (let page = 0; page < (input.maxPages ?? 20); page++) {
+    const body = await caller.call(
+      input.threadTs ? "conversations.replies" : "conversations.history",
+      {
+        channel: input.channel,
+        limit: input.threadTs ? 200 : 1,
+        ...(input.threadTs ? { ts: input.threadTs } : {}),
+        ...(cursor ? { cursor } : {}),
+      },
+      "read",
+    );
+    if (!Array.isArray(body.messages))
+      throw new SlackError({
+        kind: "unavailable",
+        operation: "latestTs",
+        hint: "Slack did not list the messages.",
+      });
+    for (const raw of body.messages) {
+      const message = normalizeMessage(raw, input.channel);
+      if (message && compareTs(message.ts, newest) > 0) newest = message.ts;
+    }
+    if (!input.threadTs) return newest;
+    const meta = isObject(body.response_metadata) ? body.response_metadata : {};
+    const next = typeof meta.next_cursor === "string" ? meta.next_cursor : "";
+    if (next === "") return newest;
+    cursor = next;
+  }
+  throw new SlackError({
+    kind: "unavailable",
+    operation: "latestTs",
+    hint: "The thread is too long to find its newest message.",
+  });
+}
+
 /**
  * Settles an `unknown_outcome`: looks in the conversation (or the thread), page by page up to the end, for messages of this
- * connection sent from `since` (a Slack ts, or epoch seconds from before the send; a margin for clock differences is added)
- * with the same text. A heuristic by design, since Slack gives no idempotency key: the answer is "found" or "I do not know".
+ * connection with the same text that Slack dated AFTER `afterTs`, a ts the project read with `latestTs` BEFORE it sent. An earlier
+ * identical message is therefore never taken for this send. A heuristic by design, since Slack gives no idempotency key: the
+ * answer is "found" or "I do not know". Two identical sends of the same person at the same time cannot be told apart: all are listed.
  */
 export async function findOwnMessage(
   caller: Caller,
   input: {
     channel: string;
     text: string | Mrkdwn;
-    since: string;
+    /** The Slack ts read before sending (`latestTs`). Nothing at or before it is taken for the send. */
+    afterTs: string;
     threadTs?: string;
     maxPages?: number;
   },
 ): Promise<FindResult> {
   checkId(input.channel, "the channel");
-  checkTs(input.since.includes(".") ? input.since : `${input.since}.0`, "since");
+  checkTs(input.afterTs, "afterTs");
   if (input.threadTs) checkTs(input.threadTs, "threadTs");
   const wanted = squash(wireText(input.text));
   const method = input.threadTs ? "conversations.replies" : "conversations.history";
-  const oldest = String(Math.max(0, Number(input.since) - FIND_MARGIN_SECONDS));
   const found: SlackMessage[] = [];
   let limited = false;
   let cursor: string | null = null;
@@ -206,8 +304,8 @@ export async function findOwnMessage(
         method,
         {
           channel: input.channel,
-          oldest,
-          inclusive: true,
+          oldest: input.afterTs,
+          inclusive: false,
           limit: 200,
           ...(input.threadTs ? { ts: input.threadTs } : {}),
           ...(cursor ? { cursor } : {}),
@@ -226,7 +324,7 @@ export async function findOwnMessage(
         message &&
         message.authorId === caller.connection.slackUserId &&
         squash(message.text) === wanted &&
-        compareTs(message.ts, oldest) >= 0
+        compareTs(message.ts, input.afterTs) > 0
       )
         found.push(message);
     }

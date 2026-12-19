@@ -9,6 +9,7 @@ import {
   createMemoryStateStore,
 } from "./memory.ts";
 import { emptyMarker } from "./reading.ts";
+import { splitText, TEXT_MAX } from "./send.ts";
 import { createSocketRunner } from "./socket.ts";
 import { createTestWorld, createFakeSlack, type FakeSlack } from "./testing.ts";
 import { createTransport } from "./transport.ts";
@@ -568,42 +569,43 @@ describe("a read that cannot be whole says so", () => {
 });
 
 describe("sending and settling", () => {
-  test("a message that is settled in a busy channel, with a clock that disagrees, is found or said to be unknown, never 'not sent'", async () => {
+  test("a message that is settled in a busy channel is found by what Slack dated after the base, never an earlier identical one", async () => {
     const { world, alice } = await aliceWorld({ historyPageMax: 50 });
     const session = await world.slack.session(alice.id, "owner-alice");
+    // The same words were sent before, and are still there.
+    await session.send({ channel: "CGEN1", text: "hello once" });
+    const base = await session.latestTs({ channel: "CGEN1" });
+    // Rule changed from epoch seconds with a margin: the base is Slack's own ts, so no clock is involved.
+    const none = await session.findOwnMessage({ channel: "CGEN1", text: "hello once", afterTs: base });
+    expect(none).toMatchObject({ status: "unknown", reason: "not_seen" });
     world.fake.failNext({ method: "chat.postMessage", network: true, applied: true });
-    const before = world.fake.now() / 1000;
     await expect(session.send({ channel: "CGEN1", text: "hello once" })).rejects.toMatchObject({
       kind: "unknown_outcome",
     });
     for (let index = 0; index < 150; index++)
       world.fake.say({ channel: "CGEN1", user: "UCAROL", text: `noise${index}` });
-    const found = await session.findOwnMessage({
-      channel: "CGEN1",
-      text: "hello once",
-      since: String(before - 1),
-    });
+    const found = await session.findOwnMessage({ channel: "CGEN1", text: "hello once", afterTs: base });
     expect(found.status).toBe("found");
-    // A clock a minute ahead of Slack's is inside the margin.
-    const slightlyAhead = await session.findOwnMessage({
-      channel: "CGEN1",
-      text: "hello once",
-      since: String(before + 60),
-    });
-    expect(slightlyAhead.status).toBe("found");
-    // A clock ten minutes ahead of Slack's: the margin is not enough, and the answer is "unknown", not "absent".
-    const skewed = await session.findOwnMessage({
-      channel: "CGEN1",
-      text: "hello once",
-      since: String(before + 600),
-    });
-    expect(skewed).toMatchObject({ status: "unknown" });
+    if (found.status === "found") {
+      expect(found.messages).toHaveLength(1);
+      expect(found.messages[0]?.ts > base).toBe(true);
+    }
     const never = await session.findOwnMessage({
       channel: "CGEN1",
       text: "what was never sent",
-      since: String(before - 1),
+      afterTs: base,
     });
     expect(never.status).toBe("unknown");
+    await world.stop();
+  });
+
+  test("the base of a thread is the newest reply of that thread", async () => {
+    const { world, alice } = await aliceWorld();
+    const session = await world.slack.session(alice.id, "owner-alice");
+    const parent = await session.send({ channel: "CGEN1", text: "parent" });
+    await session.send({ channel: "CGEN1", text: "reply", threadTs: parent.ts });
+    const second = await session.send({ channel: "CGEN1", text: "reply two", threadTs: parent.ts });
+    expect(await session.latestTs({ channel: "CGEN1", threadTs: parent.ts })).toBe(second.ts);
     await world.stop();
   });
 
@@ -626,11 +628,12 @@ describe("sending and settling", () => {
     await world.stop();
   });
 
-  test("text over the limit is refused for a post and for an edit alike, counting characters", async () => {
+  test("text over 4000 characters is refused for a post and for an edit alike, before Slack is called, counting characters", async () => {
     const { world, alice } = await aliceWorld();
     const session = await world.slack.session(alice.id, "owner-alice");
     const sent = await session.send({ channel: "CGEN1", text: "ok" });
-    const long = "x".repeat(40_001);
+    const long = "x".repeat(4_001);
+    const before = world.fake.calls().length;
     await expect(session.send({ channel: "CGEN1", text: long })).rejects.toMatchObject({
       kind: "validation",
     });
@@ -639,10 +642,54 @@ describe("sending and settling", () => {
         kind: "validation",
       },
     );
-    // 40,000 emoji are 80,000 UTF-16 units and 40,000 characters: allowed.
-    await expect(
-      session.send({ channel: "CGEN1", text: "\u{1F600}".repeat(40_000) }),
-    ).resolves.toBeDefined();
+    expect(world.fake.calls().length).toBe(before);
+    // 4,000 emoji are 8,000 UTF-16 units and 4,000 characters: allowed.
+    const sentEmoji = await session.send({ channel: "CGEN1", text: "\u{1F600}".repeat(4_000) });
+    expect(sentEmoji.timestamps).toEqual([sentEmoji.ts]);
     await world.stop();
+  });
+
+  test("a text Slack splits anyway is returned whole, and one it refuses to update is told", async () => {
+    const { world, alice } = await aliceWorld();
+    const token = world.fake.tokenOf("A1", "UALICE");
+    const call = async (method: string, form: Record<string, string>) =>
+      (await (
+        await world.fake.fetch(`https://slack.com/api/${method}`, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${token}`,
+            "content-type": "application/x-www-form-urlencoded",
+          },
+          body: new URLSearchParams(form).toString(),
+        })
+      ).json()) as Record<string, unknown>;
+    const posted = await call("chat.postMessage", { channel: "CGEN1", text: "w".repeat(9_000) });
+    expect(posted.ok).toBe(true);
+    expect(posted.split_message_timestamps).toHaveLength(3);
+    expect((posted.split_message_timestamps as string[]).at(-1)).toBe(posted.ts);
+    const refused = await call("chat.update", {
+      channel: "CGEN1",
+      ts: String(posted.ts),
+      text: "w".repeat(4_001),
+    });
+    expect(refused).toMatchObject({ ok: false, error: "msg_too_long" });
+    void alice;
+    await world.stop();
+  });
+
+  test("a long text is divided into pieces that fit and give the text back, never inside a link", async () => {
+    const link = "<https://example.test/" + "a".repeat(30) + "|label>";
+    const text = ("word ".repeat(790) + link + " ").repeat(3);
+    const pieces = splitText(text);
+    expect(pieces.length).toBeGreaterThan(1);
+    expect(pieces.every((piece) => [...piece].length <= TEXT_MAX)).toBe(true);
+    expect(pieces.join("")).toBe(text);
+    for (const piece of pieces) {
+      expect(piece.lastIndexOf("<") <= piece.lastIndexOf(">") || !piece.includes("<")).toBe(true);
+    }
+    expect(splitText("short")).toEqual(["short"]);
+    expect(splitText("\u{1F600}".repeat(9), { max: 4 }).join("")).toBe("\u{1F600}".repeat(9));
+    // One word longer than the limit is cut at the limit, not lost.
+    expect(splitText("x".repeat(10), { max: 4 })).toEqual(["xxxx", "xxxx", "xx"]);
   });
 });

@@ -111,7 +111,15 @@ export {
   type ResolvedText,
   type TextToken,
 } from "./text.ts";
-export { findOwnMessage, TEXT_MAX, type FindResult, type SendInput, type Sent } from "./send.ts";
+export {
+  findOwnMessage,
+  latestTs,
+  splitText,
+  TEXT_MAX,
+  type FindResult,
+  type SendInput,
+  type Sent,
+} from "./send.ts";
 export {
   DEFAULT_FILE_HOSTS,
   FILE_MAX_BYTES_DEFAULT,

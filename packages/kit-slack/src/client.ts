@@ -37,6 +37,7 @@ import {
   deleteMessage,
   editMessage,
   findOwnMessage,
+  latestTs,
   permalinkOf,
   reactToMessage,
   sendDirect,
@@ -196,7 +197,12 @@ export interface SlackSession {
     remove?: boolean;
   }): Promise<{ alreadyDone: boolean }>;
   upload(input: UploadInput): Promise<{ fileId: string }>;
-  /** Looks for a message this connection sent, to settle an `unknown_outcome`. */
+  /**
+   * The newest message of a conversation (or thread) by Slack's clock, read BEFORE a send so that `findOwnMessage` can tell this
+   * send from an earlier identical one. `0.000000` when there is none.
+   */
+  latestTs: (input: { channel: string; threadTs?: string }) => Promise<string>;
+  /** Looks for a message this connection sent after `afterTs` (from `latestTs`), to settle an `unknown_outcome`. */
   findOwnMessage: (
     input: Parameters<typeof findOwnMessage>[1],
   ) => ReturnType<typeof findOwnMessage>;
@@ -432,6 +438,8 @@ export function createSlack(options: SlackOptions): Slack {
       remove: (input) => deleteMessage(caller, input),
       react: (input) => reactToMessage(caller, input),
       upload: (input) => uploadFile(caller, input, hostOptions()),
+      latestTs: (input) =>
+        reading(caller, input.channel, "latestTs", (scoped) => latestTs(scoped, input)),
       findOwnMessage: (input) =>
         reading(caller, input.channel, "findOwnMessage", (scoped) =>
           findOwnMessage(scoped, input),
@@ -507,7 +515,7 @@ export function createSlack(options: SlackOptions): Slack {
     idle: async () => undefined,
     drain: async () => ({ unfinished: 0 }),
     maintain: async () => ({ recovered: 0 }),
-    start: () => undefined,
+    start: async () => undefined,
   };
 
   return {

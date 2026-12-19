@@ -42,7 +42,13 @@ export const SLACK_CAPABILITIES: Readonly<Record<SlackCapability, CapabilitySpec
   private_channels: {
     userScopes: ["groups:history", "groups:read"],
     userEvent: "message.groups",
-    accessEvents: ["member_left_channel", "group_left", "group_archive", "group_deleted"],
+    accessEvents: [
+      "member_left_channel",
+      "group_left",
+      "group_archive",
+      "group_deleted",
+      "channel_id_changed",
+    ],
     summary: "read and listen to the private channels the person is in",
   },
   direct_messages: {

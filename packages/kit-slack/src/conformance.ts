@@ -234,7 +234,7 @@ export function runSlackConformance(name: string, setup: ConformanceSetup): void
       await scenario(async (world) => {
         if (!world.faults) return;
         world.faults.loseNextAnswer("chat.postMessage", { applied: true });
-        const since = `${Math.floor(world.nowMs() / 1000) - 5}.000000`;
+        const afterTs = await world.alice.latestTs({ channel: world.publicChannel });
         let error: unknown;
         try {
           await world.alice.send({ channel: world.publicChannel, text: "did it arrive" });
@@ -245,7 +245,7 @@ export function runSlackConformance(name: string, setup: ConformanceSetup): void
         const settled = await world.alice.findOwnMessage({
           channel: world.publicChannel,
           text: "did it arrive",
-          since,
+          afterTs,
         });
         expect(settled.status).toBe("found");
         const everything = await world.bob.read(world.publicChannel);

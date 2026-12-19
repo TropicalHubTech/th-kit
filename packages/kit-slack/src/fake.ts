@@ -699,18 +699,30 @@ export function createFakeSlack(options: FakeSlackOptions) {
         if (conversation instanceof Response) return conversation;
         if (!isMember(conversation, who.userId)) return fail("not_in_channel");
         if (!params.text) return fail("no_text");
-        const message = post(conversation, {
-          user: who.userId,
-          text: params.text,
-          threadTs: params.thread_ts ?? null,
-          broadcast: params.reply_broadcast === "true",
-          botId: who.kind === "bot" ? `B${who.userId}` : null,
-        });
+        // Slack splits what passes 4,000 characters into several messages and cuts what passes 40,000, with a warning.
+        const characters = [...params.text];
+        const truncated = characters.length > 40_000;
+        const kept = truncated ? characters.slice(0, 40_000) : characters;
+        const pieces: string[] = [];
+        for (let at = 0; at < kept.length || pieces.length === 0; at += 4_000)
+          pieces.push(kept.slice(at, at + 4_000).join(""));
+        const messages = pieces.map((piece) =>
+          post(conversation, {
+            user: who.userId,
+            text: piece,
+            threadTs: params.thread_ts ?? null,
+            broadcast: params.reply_broadcast === "true",
+            botId: who.kind === "bot" ? `B${who.userId}` : null,
+          }),
+        );
+        const message = messages[messages.length - 1] as FakeMessage;
         return json(200, {
           ok: true,
           channel: conversation.id,
           ts: message.ts,
           message: toWire(conversation, message),
+          ...(messages.length > 1 ? { split_message_timestamps: messages.map((item) => item.ts) } : {}),
+          ...(truncated ? { warning: "message_truncated" } : {}),
         });
       }
       case "chat.update": {
@@ -719,6 +731,7 @@ export function createFakeSlack(options: FakeSlackOptions) {
         const message = conversation.messages.find((candidate) => candidate.ts === params.ts);
         if (!message) return fail("message_not_found");
         if (message.user !== who.userId) return fail("cant_update_message");
+        if ([...(params.text ?? "")].length > 4_000) return fail("msg_too_long");
         message.text = params.text ?? message.text;
         message.editedTs = nextTs();
         emitMessage(conversation, {

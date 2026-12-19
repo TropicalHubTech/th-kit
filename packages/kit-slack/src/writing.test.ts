@@ -48,10 +48,10 @@ describe("sending", () => {
     await world.stop();
   });
 
-  test("a text Slack would cut, or an empty one, is refused before anything is sent", async () => {
+  test("a text Slack would split or refuse, or an empty one, is refused before anything is sent", async () => {
     const { world, session } = await alice();
     await expect(
-      session.send({ channel: "CGEN1", text: "x".repeat(40_001) }),
+      session.send({ channel: "CGEN1", text: "x".repeat(4_001) }),
     ).rejects.toMatchObject({ kind: "validation" });
     await expect(session.send({ channel: "CGEN1", text: "   " })).rejects.toMatchObject({
       kind: "validation",

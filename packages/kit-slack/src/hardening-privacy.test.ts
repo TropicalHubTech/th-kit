@@ -47,7 +47,7 @@ describe("a read obeys what its owner decided", () => {
       () => session.conversation("CGEN1"),
       () => session.person("UBOB"),
       () => session.resolveText("<@UBOB>"),
-      () => session.findOwnMessage({ channel: "CGEN1", text: "x", since: "1" }),
+      () => session.findOwnMessage({ channel: "CGEN1", text: "x", afterTs: "1.000000" }),
       () =>
         session.download({
           id: "F1",

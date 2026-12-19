@@ -118,7 +118,13 @@ export function parseEvent(payload: unknown): ParsedEvent | null {
       eventId,
       teamId: text(payload.team_id),
       channelId: channel,
-      userId: accessReason === "member_left" ? text(inner.user) : null,
+      // Who left: `user` for somebody leaving a channel, and, for the person's own leave event, the actor when the event names one.
+      userId:
+        accessReason === "member_left"
+          ? text(inner.user)
+          : accessReason === "channel_left"
+            ? (text(inner.actor_id) ?? text(inner.user))
+            : null,
       newChannelId: null,
     };
   }
