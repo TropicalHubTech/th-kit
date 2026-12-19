@@ -1,0 +1,123 @@
+{
+  "name": "simple-session",
+  "steps": [
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1792170151000,
+            "kind": "open",
+            "text": "abriu a tela"
+          },
+          {
+            "n": 2,
+            "at": 1792170160000,
+            "kind": "click",
+            "text": "clicou em \"Adicionar\""
+          },
+          {
+            "n": 3,
+            "at": 1792170175000,
+            "kind": "edit",
+            "text": "linha 3 quantidade 10 → 12"
+          },
+          {
+            "n": 4,
+            "at": 1792170190000,
+            "kind": "api",
+            "text": "PATCH /objects/update → 200 (812 ms)"
+          },
+          {
+            "n": 5,
+            "at": 1792170191000,
+            "kind": "remote",
+            "text": "recebeu 2 alterações"
+          },
+          {
+            "n": 6,
+            "at": 1792170192000,
+            "kind": "nav",
+            "text": "foi para a tela de itens"
+          }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "normalized": {
+        "sessionId": "sess-aaaa1111",
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1792170151000,
+            "kind": "open",
+            "text": "abriu a tela"
+          },
+          {
+            "n": 2,
+            "at": 1792170160000,
+            "kind": "click",
+            "text": "clicou em \"Adicionar\""
+          },
+          {
+            "n": 3,
+            "at": 1792170175000,
+            "kind": "edit",
+            "text": "linha 3 quantidade 10 → 12"
+          },
+          {
+            "n": 4,
+            "at": 1792170190000,
+            "kind": "api",
+            "text": "PATCH /objects/update → 200 (812 ms)"
+          },
+          {
+            "n": 5,
+            "at": 1792170191000,
+            "kind": "remote",
+            "text": "recebeu 2 alterações"
+          },
+          {
+            "n": 6,
+            "at": 1792170192000,
+            "kind": "nav",
+            "text": "foi para a tela de itens"
+          }
+        ]
+      },
+      "expected": {
+        "appended": 6,
+        "duplicate": false,
+        "pruned": false,
+        "compressed": false,
+        "value": {
+          "length": 408,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 6 · erros 0",
+            "14:02:31 abre   abriu a tela",
+            "14:02:40 clique clicou em \"Adicionar\"",
+            "14:02:55 edita  linha 3 quantidade 10 → 12",
+            "14:03:10 api    PATCH /objects/update → 200 (812 ms)",
+            "14:03:11 recebe recebeu 2 alterações",
+            "14:03:12 vai    foi para a tela de itens"
+          ]
+        }
+      }
+    }
+  ]
+}

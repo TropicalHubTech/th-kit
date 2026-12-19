@@ -1,0 +1,3747 @@
+[
+  {
+    "name": "basics: repeats fold into (xN), kinds that never fold, late events in time order",
+    "sent": [
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1012000,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1000000,
+            "kind": "info",
+            "text": "text with control chars and spaces"
+          },
+          {
+            "n": 2,
+            "at": 1000050,
+            "kind": "info",
+            "text": "late event"
+          },
+          {
+            "n": 3,
+            "at": 1001000,
+            "kind": "click",
+            "text": "clicou em \"Save\" (×3)"
+          },
+          {
+            "n": 4,
+            "at": 1005000,
+            "kind": "click",
+            "text": "clicou em \"Save\""
+          },
+          {
+            "n": 5,
+            "at": 1005100,
+            "kind": "edit",
+            "text": "line 1 alpha 1 → 2"
+          },
+          {
+            "n": 6,
+            "at": 1005200,
+            "kind": "edit",
+            "text": "line 1 alpha 1 → 2"
+          },
+          {
+            "n": 7,
+            "at": 1005400,
+            "kind": "nav",
+            "text": "navegou para /a (×2)"
+          }
+        ]
+      }
+    ],
+    "beacons": []
+  },
+  {
+    "name": "error goes soon and a storm of errors writes at most once per 5s",
+    "sent": [
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1001500,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1000000,
+            "kind": "error",
+            "text": "boom 1"
+          }
+        ]
+      },
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1006500,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 2,
+            "at": 1001500,
+            "kind": "error",
+            "text": "boom 2"
+          },
+          {
+            "n": 3,
+            "at": 1001500,
+            "kind": "error",
+            "text": "boom 3"
+          }
+        ]
+      },
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1011500,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 4,
+            "at": 1006600,
+            "kind": "error",
+            "text": "boom 4"
+          }
+        ]
+      }
+    ],
+    "beacons": []
+  },
+  {
+    "name": "busy buffer brings the send forward to 1s",
+    "sent": [
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1001000,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 0"
+          },
+          {
+            "n": 2,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 1"
+          },
+          {
+            "n": 3,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 2"
+          },
+          {
+            "n": 4,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 3"
+          },
+          {
+            "n": 5,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 4"
+          },
+          {
+            "n": 6,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 5"
+          },
+          {
+            "n": 7,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 6"
+          },
+          {
+            "n": 8,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 7"
+          },
+          {
+            "n": 9,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 8"
+          },
+          {
+            "n": 10,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 9"
+          },
+          {
+            "n": 11,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 10"
+          },
+          {
+            "n": 12,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 11"
+          },
+          {
+            "n": 13,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 12"
+          },
+          {
+            "n": 14,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 13"
+          },
+          {
+            "n": 15,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 14"
+          },
+          {
+            "n": 16,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 15"
+          },
+          {
+            "n": 17,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 16"
+          },
+          {
+            "n": 18,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 17"
+          },
+          {
+            "n": 19,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 18"
+          },
+          {
+            "n": 20,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 19"
+          },
+          {
+            "n": 21,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 20"
+          },
+          {
+            "n": 22,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 21"
+          },
+          {
+            "n": 23,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 22"
+          },
+          {
+            "n": 24,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 23"
+          },
+          {
+            "n": 25,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 24"
+          },
+          {
+            "n": 26,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 25"
+          },
+          {
+            "n": 27,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 26"
+          },
+          {
+            "n": 28,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 27"
+          },
+          {
+            "n": 29,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 28"
+          },
+          {
+            "n": 30,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 29"
+          },
+          {
+            "n": 31,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 30"
+          },
+          {
+            "n": 32,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 31"
+          },
+          {
+            "n": 33,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 32"
+          },
+          {
+            "n": 34,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 33"
+          },
+          {
+            "n": 35,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 34"
+          },
+          {
+            "n": 36,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 35"
+          },
+          {
+            "n": 37,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 36"
+          },
+          {
+            "n": 38,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 37"
+          },
+          {
+            "n": 39,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 38"
+          },
+          {
+            "n": 40,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 39"
+          },
+          {
+            "n": 41,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 40"
+          },
+          {
+            "n": 42,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 41"
+          },
+          {
+            "n": 43,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 42"
+          },
+          {
+            "n": 44,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 43"
+          },
+          {
+            "n": 45,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 44"
+          },
+          {
+            "n": 46,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 45"
+          },
+          {
+            "n": 47,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 46"
+          },
+          {
+            "n": 48,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 47"
+          },
+          {
+            "n": 49,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 48"
+          },
+          {
+            "n": 50,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 49"
+          },
+          {
+            "n": 51,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 50"
+          },
+          {
+            "n": 52,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 51"
+          },
+          {
+            "n": 53,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 52"
+          },
+          {
+            "n": 54,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 53"
+          },
+          {
+            "n": 55,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 54"
+          },
+          {
+            "n": 56,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 55"
+          },
+          {
+            "n": 57,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 56"
+          },
+          {
+            "n": 58,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 57"
+          },
+          {
+            "n": 59,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 58"
+          },
+          {
+            "n": 60,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 59"
+          },
+          {
+            "n": 61,
+            "at": 1000000,
+            "kind": "info",
+            "text": "busy 60"
+          }
+        ]
+      }
+    ],
+    "beacons": []
+  },
+  {
+    "name": "overflow of the buffer says how many events were dropped, errors survive",
+    "sent": [
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1000000,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1000000,
+            "kind": "warn",
+            "text": "a tela descartou 51 eventos por excesso de atividade"
+          },
+          {
+            "n": 2,
+            "at": 1000000,
+            "kind": "error",
+            "text": "keep me"
+          },
+          {
+            "n": 3,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 51"
+          },
+          {
+            "n": 4,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 52"
+          },
+          {
+            "n": 5,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 53"
+          },
+          {
+            "n": 6,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 54"
+          },
+          {
+            "n": 7,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 55"
+          },
+          {
+            "n": 8,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 56"
+          },
+          {
+            "n": 9,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 57"
+          },
+          {
+            "n": 10,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 58"
+          },
+          {
+            "n": 11,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 59"
+          },
+          {
+            "n": 12,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 60"
+          },
+          {
+            "n": 13,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 61"
+          },
+          {
+            "n": 14,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 62"
+          },
+          {
+            "n": 15,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 63"
+          },
+          {
+            "n": 16,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 64"
+          },
+          {
+            "n": 17,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 65"
+          },
+          {
+            "n": 18,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 66"
+          },
+          {
+            "n": 19,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 67"
+          },
+          {
+            "n": 20,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 68"
+          },
+          {
+            "n": 21,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 69"
+          },
+          {
+            "n": 22,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 70"
+          },
+          {
+            "n": 23,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 71"
+          },
+          {
+            "n": 24,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 72"
+          },
+          {
+            "n": 25,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 73"
+          },
+          {
+            "n": 26,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 74"
+          },
+          {
+            "n": 27,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 75"
+          },
+          {
+            "n": 28,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 76"
+          },
+          {
+            "n": 29,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 77"
+          },
+          {
+            "n": 30,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 78"
+          },
+          {
+            "n": 31,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 79"
+          },
+          {
+            "n": 32,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 80"
+          },
+          {
+            "n": 33,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 81"
+          },
+          {
+            "n": 34,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 82"
+          },
+          {
+            "n": 35,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 83"
+          },
+          {
+            "n": 36,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 84"
+          },
+          {
+            "n": 37,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 85"
+          },
+          {
+            "n": 38,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 86"
+          },
+          {
+            "n": 39,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 87"
+          },
+          {
+            "n": 40,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 88"
+          },
+          {
+            "n": 41,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 89"
+          },
+          {
+            "n": 42,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 90"
+          },
+          {
+            "n": 43,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 91"
+          },
+          {
+            "n": 44,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 92"
+          },
+          {
+            "n": 45,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 93"
+          },
+          {
+            "n": 46,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 94"
+          },
+          {
+            "n": 47,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 95"
+          },
+          {
+            "n": 48,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 96"
+          },
+          {
+            "n": 49,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 97"
+          },
+          {
+            "n": 50,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 98"
+          },
+          {
+            "n": 51,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 99"
+          },
+          {
+            "n": 52,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 100"
+          },
+          {
+            "n": 53,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 101"
+          },
+          {
+            "n": 54,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 102"
+          },
+          {
+            "n": 55,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 103"
+          },
+          {
+            "n": 56,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 104"
+          },
+          {
+            "n": 57,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 105"
+          },
+          {
+            "n": 58,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 106"
+          },
+          {
+            "n": 59,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 107"
+          },
+          {
+            "n": 60,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 108"
+          },
+          {
+            "n": 61,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 109"
+          },
+          {
+            "n": 62,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 110"
+          },
+          {
+            "n": 63,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 111"
+          },
+          {
+            "n": 64,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 112"
+          },
+          {
+            "n": 65,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 113"
+          },
+          {
+            "n": 66,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 114"
+          },
+          {
+            "n": 67,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 115"
+          },
+          {
+            "n": 68,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 116"
+          },
+          {
+            "n": 69,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 117"
+          },
+          {
+            "n": 70,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 118"
+          },
+          {
+            "n": 71,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 119"
+          },
+          {
+            "n": 72,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 120"
+          },
+          {
+            "n": 73,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 121"
+          },
+          {
+            "n": 74,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 122"
+          },
+          {
+            "n": 75,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 123"
+          },
+          {
+            "n": 76,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 124"
+          },
+          {
+            "n": 77,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 125"
+          },
+          {
+            "n": 78,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 126"
+          },
+          {
+            "n": 79,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 127"
+          },
+          {
+            "n": 80,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 128"
+          },
+          {
+            "n": 81,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 129"
+          },
+          {
+            "n": 82,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 130"
+          },
+          {
+            "n": 83,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 131"
+          },
+          {
+            "n": 84,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 132"
+          },
+          {
+            "n": 85,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 133"
+          },
+          {
+            "n": 86,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 134"
+          },
+          {
+            "n": 87,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 135"
+          },
+          {
+            "n": 88,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 136"
+          },
+          {
+            "n": 89,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 137"
+          },
+          {
+            "n": 90,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 138"
+          },
+          {
+            "n": 91,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 139"
+          },
+          {
+            "n": 92,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 140"
+          },
+          {
+            "n": 93,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 141"
+          },
+          {
+            "n": 94,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 142"
+          },
+          {
+            "n": 95,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 143"
+          },
+          {
+            "n": 96,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 144"
+          },
+          {
+            "n": 97,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 145"
+          },
+          {
+            "n": 98,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 146"
+          },
+          {
+            "n": 99,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 147"
+          },
+          {
+            "n": 100,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 148"
+          },
+          {
+            "n": 101,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 149"
+          },
+          {
+            "n": 102,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 150"
+          },
+          {
+            "n": 103,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 151"
+          },
+          {
+            "n": 104,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 152"
+          },
+          {
+            "n": 105,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 153"
+          },
+          {
+            "n": 106,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 154"
+          },
+          {
+            "n": 107,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 155"
+          },
+          {
+            "n": 108,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 156"
+          },
+          {
+            "n": 109,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 157"
+          },
+          {
+            "n": 110,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 158"
+          },
+          {
+            "n": 111,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 159"
+          },
+          {
+            "n": 112,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 160"
+          },
+          {
+            "n": 113,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 161"
+          },
+          {
+            "n": 114,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 162"
+          },
+          {
+            "n": 115,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 163"
+          },
+          {
+            "n": 116,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 164"
+          },
+          {
+            "n": 117,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 165"
+          },
+          {
+            "n": 118,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 166"
+          },
+          {
+            "n": 119,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 167"
+          },
+          {
+            "n": 120,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 168"
+          }
+        ]
+      },
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1001000,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 121,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 169"
+          },
+          {
+            "n": 122,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 170"
+          },
+          {
+            "n": 123,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 171"
+          },
+          {
+            "n": 124,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 172"
+          },
+          {
+            "n": 125,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 173"
+          },
+          {
+            "n": 126,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 174"
+          },
+          {
+            "n": 127,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 175"
+          },
+          {
+            "n": 128,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 176"
+          },
+          {
+            "n": 129,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 177"
+          },
+          {
+            "n": 130,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 178"
+          },
+          {
+            "n": 131,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 179"
+          },
+          {
+            "n": 132,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 180"
+          },
+          {
+            "n": 133,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 181"
+          },
+          {
+            "n": 134,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 182"
+          },
+          {
+            "n": 135,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 183"
+          },
+          {
+            "n": 136,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 184"
+          },
+          {
+            "n": 137,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 185"
+          },
+          {
+            "n": 138,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 186"
+          },
+          {
+            "n": 139,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 187"
+          },
+          {
+            "n": 140,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 188"
+          },
+          {
+            "n": 141,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 189"
+          },
+          {
+            "n": 142,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 190"
+          },
+          {
+            "n": 143,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 191"
+          },
+          {
+            "n": 144,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 192"
+          },
+          {
+            "n": 145,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 193"
+          },
+          {
+            "n": 146,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 194"
+          },
+          {
+            "n": 147,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 195"
+          },
+          {
+            "n": 148,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 196"
+          },
+          {
+            "n": 149,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 197"
+          },
+          {
+            "n": 150,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 198"
+          },
+          {
+            "n": 151,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 199"
+          },
+          {
+            "n": 152,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 200"
+          },
+          {
+            "n": 153,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 201"
+          },
+          {
+            "n": 154,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 202"
+          },
+          {
+            "n": 155,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 203"
+          },
+          {
+            "n": 156,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 204"
+          },
+          {
+            "n": 157,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 205"
+          },
+          {
+            "n": 158,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 206"
+          },
+          {
+            "n": 159,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 207"
+          },
+          {
+            "n": 160,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 208"
+          },
+          {
+            "n": 161,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 209"
+          },
+          {
+            "n": 162,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 210"
+          },
+          {
+            "n": 163,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 211"
+          },
+          {
+            "n": 164,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 212"
+          },
+          {
+            "n": 165,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 213"
+          },
+          {
+            "n": 166,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 214"
+          },
+          {
+            "n": 167,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 215"
+          },
+          {
+            "n": 168,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 216"
+          },
+          {
+            "n": 169,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 217"
+          },
+          {
+            "n": 170,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 218"
+          },
+          {
+            "n": 171,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 219"
+          },
+          {
+            "n": 172,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 220"
+          },
+          {
+            "n": 173,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 221"
+          },
+          {
+            "n": 174,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 222"
+          },
+          {
+            "n": 175,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 223"
+          },
+          {
+            "n": 176,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 224"
+          },
+          {
+            "n": 177,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 225"
+          },
+          {
+            "n": 178,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 226"
+          },
+          {
+            "n": 179,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 227"
+          },
+          {
+            "n": 180,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 228"
+          },
+          {
+            "n": 181,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 229"
+          },
+          {
+            "n": 182,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 230"
+          },
+          {
+            "n": 183,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 231"
+          },
+          {
+            "n": 184,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 232"
+          },
+          {
+            "n": 185,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 233"
+          },
+          {
+            "n": 186,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 234"
+          },
+          {
+            "n": 187,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 235"
+          },
+          {
+            "n": 188,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 236"
+          },
+          {
+            "n": 189,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 237"
+          },
+          {
+            "n": 190,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 238"
+          },
+          {
+            "n": 191,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 239"
+          },
+          {
+            "n": 192,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 240"
+          },
+          {
+            "n": 193,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 241"
+          },
+          {
+            "n": 194,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 242"
+          },
+          {
+            "n": 195,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 243"
+          },
+          {
+            "n": 196,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 244"
+          },
+          {
+            "n": 197,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 245"
+          },
+          {
+            "n": 198,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 246"
+          },
+          {
+            "n": 199,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 247"
+          },
+          {
+            "n": 200,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 248"
+          },
+          {
+            "n": 201,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 249"
+          },
+          {
+            "n": 202,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 250"
+          },
+          {
+            "n": 203,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 251"
+          },
+          {
+            "n": 204,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 252"
+          },
+          {
+            "n": 205,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 253"
+          },
+          {
+            "n": 206,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 254"
+          },
+          {
+            "n": 207,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 255"
+          },
+          {
+            "n": 208,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 256"
+          },
+          {
+            "n": 209,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 257"
+          },
+          {
+            "n": 210,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 258"
+          },
+          {
+            "n": 211,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 259"
+          },
+          {
+            "n": 212,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 260"
+          },
+          {
+            "n": 213,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 261"
+          },
+          {
+            "n": 214,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 262"
+          },
+          {
+            "n": 215,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 263"
+          },
+          {
+            "n": 216,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 264"
+          },
+          {
+            "n": 217,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 265"
+          },
+          {
+            "n": 218,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 266"
+          },
+          {
+            "n": 219,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 267"
+          },
+          {
+            "n": 220,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 268"
+          },
+          {
+            "n": 221,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 269"
+          },
+          {
+            "n": 222,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 270"
+          },
+          {
+            "n": 223,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 271"
+          },
+          {
+            "n": 224,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 272"
+          },
+          {
+            "n": 225,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 273"
+          },
+          {
+            "n": 226,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 274"
+          },
+          {
+            "n": 227,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 275"
+          },
+          {
+            "n": 228,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 276"
+          },
+          {
+            "n": 229,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 277"
+          },
+          {
+            "n": 230,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 278"
+          },
+          {
+            "n": 231,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 279"
+          },
+          {
+            "n": 232,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 280"
+          },
+          {
+            "n": 233,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 281"
+          },
+          {
+            "n": 234,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 282"
+          },
+          {
+            "n": 235,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 283"
+          },
+          {
+            "n": 236,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 284"
+          },
+          {
+            "n": 237,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 285"
+          },
+          {
+            "n": 238,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 286"
+          },
+          {
+            "n": 239,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 287"
+          },
+          {
+            "n": 240,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 288"
+          }
+        ]
+      },
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1012000,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 241,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 289"
+          },
+          {
+            "n": 242,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 290"
+          },
+          {
+            "n": 243,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 291"
+          },
+          {
+            "n": 244,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 292"
+          },
+          {
+            "n": 245,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 293"
+          },
+          {
+            "n": 246,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 294"
+          },
+          {
+            "n": 247,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 295"
+          },
+          {
+            "n": 248,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 296"
+          },
+          {
+            "n": 249,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 297"
+          },
+          {
+            "n": 250,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 298"
+          },
+          {
+            "n": 251,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 299"
+          },
+          {
+            "n": 252,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 300"
+          },
+          {
+            "n": 253,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 301"
+          },
+          {
+            "n": 254,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 302"
+          },
+          {
+            "n": 255,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 303"
+          },
+          {
+            "n": 256,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 304"
+          },
+          {
+            "n": 257,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 305"
+          },
+          {
+            "n": 258,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 306"
+          },
+          {
+            "n": 259,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 307"
+          },
+          {
+            "n": 260,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 308"
+          },
+          {
+            "n": 261,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 309"
+          },
+          {
+            "n": 262,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 310"
+          },
+          {
+            "n": 263,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 311"
+          },
+          {
+            "n": 264,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 312"
+          },
+          {
+            "n": 265,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 313"
+          },
+          {
+            "n": 266,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 314"
+          },
+          {
+            "n": 267,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 315"
+          },
+          {
+            "n": 268,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 316"
+          },
+          {
+            "n": 269,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 317"
+          },
+          {
+            "n": 270,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 318"
+          },
+          {
+            "n": 271,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 319"
+          },
+          {
+            "n": 272,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 320"
+          },
+          {
+            "n": 273,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 321"
+          },
+          {
+            "n": 274,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 322"
+          },
+          {
+            "n": 275,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 323"
+          },
+          {
+            "n": 276,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 324"
+          },
+          {
+            "n": 277,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 325"
+          },
+          {
+            "n": 278,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 326"
+          },
+          {
+            "n": 279,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 327"
+          },
+          {
+            "n": 280,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 328"
+          },
+          {
+            "n": 281,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 329"
+          },
+          {
+            "n": 282,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 330"
+          },
+          {
+            "n": 283,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 331"
+          },
+          {
+            "n": 284,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 332"
+          },
+          {
+            "n": 285,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 333"
+          },
+          {
+            "n": 286,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 334"
+          },
+          {
+            "n": 287,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 335"
+          },
+          {
+            "n": 288,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 336"
+          },
+          {
+            "n": 289,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 337"
+          },
+          {
+            "n": 290,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 338"
+          },
+          {
+            "n": 291,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 339"
+          },
+          {
+            "n": 292,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 340"
+          },
+          {
+            "n": 293,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 341"
+          },
+          {
+            "n": 294,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 342"
+          },
+          {
+            "n": 295,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 343"
+          },
+          {
+            "n": 296,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 344"
+          },
+          {
+            "n": 297,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 345"
+          },
+          {
+            "n": 298,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 346"
+          },
+          {
+            "n": 299,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 347"
+          },
+          {
+            "n": 300,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 348"
+          },
+          {
+            "n": 301,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 349"
+          },
+          {
+            "n": 302,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 350"
+          },
+          {
+            "n": 303,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 351"
+          },
+          {
+            "n": 304,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 352"
+          },
+          {
+            "n": 305,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 353"
+          },
+          {
+            "n": 306,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 354"
+          },
+          {
+            "n": 307,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 355"
+          },
+          {
+            "n": 308,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 356"
+          },
+          {
+            "n": 309,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 357"
+          },
+          {
+            "n": 310,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 358"
+          },
+          {
+            "n": 311,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 359"
+          },
+          {
+            "n": 312,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 360"
+          },
+          {
+            "n": 313,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 361"
+          },
+          {
+            "n": 314,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 362"
+          },
+          {
+            "n": 315,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 363"
+          },
+          {
+            "n": 316,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 364"
+          },
+          {
+            "n": 317,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 365"
+          },
+          {
+            "n": 318,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 366"
+          },
+          {
+            "n": 319,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 367"
+          },
+          {
+            "n": 320,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 368"
+          },
+          {
+            "n": 321,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 369"
+          },
+          {
+            "n": 322,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 370"
+          },
+          {
+            "n": 323,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 371"
+          },
+          {
+            "n": 324,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 372"
+          },
+          {
+            "n": 325,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 373"
+          },
+          {
+            "n": 326,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 374"
+          },
+          {
+            "n": 327,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 375"
+          },
+          {
+            "n": 328,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 376"
+          },
+          {
+            "n": 329,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 377"
+          },
+          {
+            "n": 330,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 378"
+          },
+          {
+            "n": 331,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 379"
+          },
+          {
+            "n": 332,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 380"
+          },
+          {
+            "n": 333,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 381"
+          },
+          {
+            "n": 334,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 382"
+          },
+          {
+            "n": 335,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 383"
+          },
+          {
+            "n": 336,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 384"
+          },
+          {
+            "n": 337,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 385"
+          },
+          {
+            "n": 338,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 386"
+          },
+          {
+            "n": 339,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 387"
+          },
+          {
+            "n": 340,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 388"
+          },
+          {
+            "n": 341,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 389"
+          },
+          {
+            "n": 342,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 390"
+          },
+          {
+            "n": 343,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 391"
+          },
+          {
+            "n": 344,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 392"
+          },
+          {
+            "n": 345,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 393"
+          },
+          {
+            "n": 346,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 394"
+          },
+          {
+            "n": 347,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 395"
+          },
+          {
+            "n": 348,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 396"
+          },
+          {
+            "n": 349,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 397"
+          },
+          {
+            "n": 350,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 398"
+          },
+          {
+            "n": 351,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 399"
+          },
+          {
+            "n": 352,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 400"
+          },
+          {
+            "n": 353,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 401"
+          },
+          {
+            "n": 354,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 402"
+          },
+          {
+            "n": 355,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 403"
+          },
+          {
+            "n": 356,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 404"
+          },
+          {
+            "n": 357,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 405"
+          },
+          {
+            "n": 358,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 406"
+          },
+          {
+            "n": 359,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 407"
+          },
+          {
+            "n": 360,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 408"
+          }
+        ]
+      },
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1013000,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 361,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 409"
+          },
+          {
+            "n": 362,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 410"
+          },
+          {
+            "n": 363,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 411"
+          },
+          {
+            "n": 364,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 412"
+          },
+          {
+            "n": 365,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 413"
+          },
+          {
+            "n": 366,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 414"
+          },
+          {
+            "n": 367,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 415"
+          },
+          {
+            "n": 368,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 416"
+          },
+          {
+            "n": 369,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 417"
+          },
+          {
+            "n": 370,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 418"
+          },
+          {
+            "n": 371,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 419"
+          },
+          {
+            "n": 372,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 420"
+          },
+          {
+            "n": 373,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 421"
+          },
+          {
+            "n": 374,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 422"
+          },
+          {
+            "n": 375,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 423"
+          },
+          {
+            "n": 376,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 424"
+          },
+          {
+            "n": 377,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 425"
+          },
+          {
+            "n": 378,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 426"
+          },
+          {
+            "n": 379,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 427"
+          },
+          {
+            "n": 380,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 428"
+          },
+          {
+            "n": 381,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 429"
+          },
+          {
+            "n": 382,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 430"
+          },
+          {
+            "n": 383,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 431"
+          },
+          {
+            "n": 384,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 432"
+          },
+          {
+            "n": 385,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 433"
+          },
+          {
+            "n": 386,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 434"
+          },
+          {
+            "n": 387,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 435"
+          },
+          {
+            "n": 388,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 436"
+          },
+          {
+            "n": 389,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 437"
+          },
+          {
+            "n": 390,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 438"
+          },
+          {
+            "n": 391,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 439"
+          },
+          {
+            "n": 392,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 440"
+          },
+          {
+            "n": 393,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 441"
+          },
+          {
+            "n": 394,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 442"
+          },
+          {
+            "n": 395,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 443"
+          },
+          {
+            "n": 396,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 444"
+          },
+          {
+            "n": 397,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 445"
+          },
+          {
+            "n": 398,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 446"
+          },
+          {
+            "n": 399,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 447"
+          },
+          {
+            "n": 400,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 448"
+          },
+          {
+            "n": 401,
+            "at": 1000000,
+            "kind": "info",
+            "text": "event 449"
+          }
+        ]
+      }
+    ],
+    "beacons": []
+  },
+  {
+    "name": "transient failures resend the exact same batch with backoff; new events wait",
+    "sent": [
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1012000,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1000000,
+            "kind": "info",
+            "text": "first"
+          }
+        ]
+      },
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1017000,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1000000,
+            "kind": "info",
+            "text": "first"
+          }
+        ]
+      },
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1027000,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1000000,
+            "kind": "info",
+            "text": "first"
+          }
+        ]
+      },
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1039000,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 2,
+            "at": 1012000,
+            "kind": "info",
+            "text": "second"
+          }
+        ]
+      }
+    ],
+    "beacons": []
+  },
+  {
+    "name": "six transient failures abandon the in-flight batch (the destination shows the gap)",
+    "sent": [
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1012000,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1000000,
+            "kind": "info",
+            "text": "doomed"
+          }
+        ]
+      },
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1017000,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1000000,
+            "kind": "info",
+            "text": "doomed"
+          }
+        ]
+      },
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1027000,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1000000,
+            "kind": "info",
+            "text": "doomed"
+          }
+        ]
+      },
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1047000,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1000000,
+            "kind": "info",
+            "text": "doomed"
+          }
+        ]
+      },
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1087000,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1000000,
+            "kind": "info",
+            "text": "doomed"
+          }
+        ]
+      },
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1147000,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1000000,
+            "kind": "info",
+            "text": "doomed"
+          }
+        ]
+      },
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1159000,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 2,
+            "at": 1147000,
+            "kind": "info",
+            "text": "after"
+          }
+        ]
+      }
+    ],
+    "beacons": []
+  },
+  {
+    "name": "three refusals in a row end the session, a fatal one ends it at once",
+    "sent": [
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1012000,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1000000,
+            "kind": "info",
+            "text": "a"
+          }
+        ]
+      },
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1024000,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 2,
+            "at": 1012000,
+            "kind": "info",
+            "text": "b"
+          }
+        ]
+      },
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1036000,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 3,
+            "at": 1024000,
+            "kind": "info",
+            "text": "c"
+          }
+        ]
+      }
+    ],
+    "beacons": []
+  },
+  {
+    "name": "finalize delivers through the beacon and keeps the batch only when not final",
+    "sent": [],
+    "beacons": [
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1000000,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1000000,
+            "kind": "info",
+            "text": "one"
+          },
+          {
+            "n": 2,
+            "at": 1000000,
+            "kind": "info",
+            "text": "two"
+          }
+        ]
+      },
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1003000,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1000000,
+            "kind": "info",
+            "text": "one"
+          },
+          {
+            "n": 2,
+            "at": 1000000,
+            "kind": "info",
+            "text": "two"
+          },
+          {
+            "n": 3,
+            "at": 1000500,
+            "kind": "info",
+            "text": "three"
+          }
+        ]
+      },
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1003000,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1000000,
+            "kind": "info",
+            "text": "one"
+          },
+          {
+            "n": 2,
+            "at": 1000000,
+            "kind": "info",
+            "text": "two"
+          },
+          {
+            "n": 3,
+            "at": 1000500,
+            "kind": "info",
+            "text": "three"
+          },
+          {
+            "n": 4,
+            "at": 1003000,
+            "kind": "info",
+            "text": "bye"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "finalize falls back to a keepalive send when the beacon refuses",
+    "sent": [
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1000000,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1000000,
+            "kind": "info",
+            "text": "one"
+          }
+        ]
+      }
+    ],
+    "beacons": [
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1000000,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1000000,
+            "kind": "info",
+            "text": "one"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "typing in a field becomes one edit; returning to the original value emits nothing",
+    "sent": [
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1003200,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1000300,
+            "kind": "edit",
+            "text": "linha 1 (cód 100) alpha 1 → 105"
+          }
+        ]
+      }
+    ],
+    "beacons": []
+  },
+  {
+    "name": "personal data scopes say only filled or empty, others show values",
+    "sent": [
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1001300,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "cliente nome vazio → preenchido"
+          },
+          {
+            "n": 2,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "cliente email preenchido → vazio"
+          },
+          {
+            "n": 3,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "header stage \"a\" → \"b\""
+          },
+          {
+            "n": 4,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "header total 10,5 → 11,25"
+          },
+          {
+            "n": 5,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "header ok vazio → sim"
+          }
+        ]
+      }
+    ],
+    "beacons": []
+  },
+  {
+    "name": "server returns become one summary after quiet",
+    "sent": [
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1001800,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1000000,
+            "kind": "remote",
+            "text": "retorno do servidor mudou 2 linhas ou campos: linha 1 (cód 1) alpha 1 → 2; linha 2 (cód 2) alpha 1 → 3; linha 2 (cód 2) beta vazio → \"x\""
+          },
+          {
+            "n": 2,
+            "at": 1000900,
+            "kind": "remote",
+            "text": "retorno do servidor mudou 10 linhas ou campos: linha 1 (cód 0) alpha 1 → 2; linha 1 (cód 0) beta vazio → \"y\"; linha 2 (cód 1) alpha 1 → 2; linha 2 (cód 1) beta vazio → \"y\"; linha 3 (cód 2) alpha 1 → 2; linha 3 (cód 2) beta vazio → \"y\" (+14 mudanças)"
+          }
+        ]
+      }
+    ],
+    "beacons": []
+  },
+  {
+    "name": "a flood of user edits turns into one bulk summary after 40 open edits",
+    "sent": [
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1000000,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 1 (cód 0) alpha 1 → 2"
+          },
+          {
+            "n": 2,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 2 (cód 1) alpha 1 → 2"
+          },
+          {
+            "n": 3,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 3 (cód 2) alpha 1 → 2"
+          },
+          {
+            "n": 4,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 4 (cód 3) alpha 1 → 2"
+          },
+          {
+            "n": 5,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 5 (cód 4) alpha 1 → 2"
+          },
+          {
+            "n": 6,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 6 (cód 5) alpha 1 → 2"
+          },
+          {
+            "n": 7,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 7 (cód 6) alpha 1 → 2"
+          },
+          {
+            "n": 8,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 8 (cód 7) alpha 1 → 2"
+          },
+          {
+            "n": 9,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 9 (cód 8) alpha 1 → 2"
+          },
+          {
+            "n": 10,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 10 (cód 9) alpha 1 → 2"
+          },
+          {
+            "n": 11,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 11 (cód 10) alpha 1 → 2"
+          },
+          {
+            "n": 12,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 12 (cód 11) alpha 1 → 2"
+          },
+          {
+            "n": 13,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 13 (cód 12) alpha 1 → 2"
+          },
+          {
+            "n": 14,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 14 (cód 13) alpha 1 → 2"
+          },
+          {
+            "n": 15,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 15 (cód 14) alpha 1 → 2"
+          },
+          {
+            "n": 16,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 16 (cód 15) alpha 1 → 2"
+          },
+          {
+            "n": 17,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 17 (cód 16) alpha 1 → 2"
+          },
+          {
+            "n": 18,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 18 (cód 17) alpha 1 → 2"
+          },
+          {
+            "n": 19,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 19 (cód 18) alpha 1 → 2"
+          },
+          {
+            "n": 20,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 20 (cód 19) alpha 1 → 2"
+          },
+          {
+            "n": 21,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 21 (cód 20) alpha 1 → 2"
+          },
+          {
+            "n": 22,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 22 (cód 21) alpha 1 → 2"
+          },
+          {
+            "n": 23,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 23 (cód 22) alpha 1 → 2"
+          },
+          {
+            "n": 24,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 24 (cód 23) alpha 1 → 2"
+          },
+          {
+            "n": 25,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 25 (cód 24) alpha 1 → 2"
+          },
+          {
+            "n": 26,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 26 (cód 25) alpha 1 → 2"
+          },
+          {
+            "n": 27,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 27 (cód 26) alpha 1 → 2"
+          },
+          {
+            "n": 28,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 28 (cód 27) alpha 1 → 2"
+          },
+          {
+            "n": 29,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 29 (cód 28) alpha 1 → 2"
+          },
+          {
+            "n": 30,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 30 (cód 29) alpha 1 → 2"
+          },
+          {
+            "n": 31,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 31 (cód 30) alpha 1 → 2"
+          },
+          {
+            "n": 32,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 32 (cód 31) alpha 1 → 2"
+          },
+          {
+            "n": 33,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 33 (cód 32) alpha 1 → 2"
+          },
+          {
+            "n": 34,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 34 (cód 33) alpha 1 → 2"
+          },
+          {
+            "n": 35,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 35 (cód 34) alpha 1 → 2"
+          },
+          {
+            "n": 36,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 36 (cód 35) alpha 1 → 2"
+          },
+          {
+            "n": 37,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 37 (cód 36) alpha 1 → 2"
+          },
+          {
+            "n": 38,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 38 (cód 37) alpha 1 → 2"
+          },
+          {
+            "n": 39,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 39 (cód 38) alpha 1 → 2"
+          },
+          {
+            "n": 40,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha 40 (cód 39) alpha 1 → 2"
+          },
+          {
+            "n": 41,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "atualização em lote mudou 15 linhas ou campos: linha 41 (cód 40) alpha 1 → 2; linha 42 (cód 41) alpha 1 → 2; linha 43 (cód 42) alpha 1 → 2; linha 44 (cód 43) alpha 1 → 2; linha 45 (cód 44) alpha 1 → 2; linha 46 (cód 45) alpha 1 → 2 (+9 mudanças)"
+          }
+        ]
+      }
+    ],
+    "beacons": []
+  },
+  {
+    "name": "lines added, inserted, removed, deleted and the document replaced",
+    "sent": [
+      {
+        "sessionId": "sess-golden01",
+        "sentAt": 1000000,
+        "openedAt": 999500,
+        "userId": "123",
+        "version": "1.0.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha adicionada: linha 3 (cód 9)"
+          },
+          {
+            "n": 2,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha adicionada depois da linha 1: linha 2 (cód 5)"
+          },
+          {
+            "n": 3,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha adicionada: linha 2 (cód 6)"
+          },
+          {
+            "n": 4,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "2 linhas adicionadas antes da linha 2: linha 2 (cód 7), linha 3 (cód 8)"
+          },
+          {
+            "n": 5,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linha removida: linha 1 (cód 1)"
+          },
+          {
+            "n": 6,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "linhas excluídas: linha 1 (cód 1), linha 2 (cód 2), linha 3 (cód 3), linha 4 (cód 4) (+1) · motivo a very long reason that goes past the f…"
+          },
+          {
+            "n": 7,
+            "at": 1000000,
+            "kind": "edit",
+            "text": "documento carregado com 1 linha"
+          },
+          {
+            "n": 8,
+            "at": 1000000,
+            "kind": "remote",
+            "text": "documento carregado com 3 linhas"
+          }
+        ]
+      }
+    ],
+    "beacons": []
+  }
+]

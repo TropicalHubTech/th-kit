@@ -1,0 +1,196 @@
+{
+  "name": "free-text-preamble",
+  "steps": [
+    { "op": "set", "value": "nota escrita à mão\n\nsegunda linha da nota" },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1792170151000,
+            "kind": "open",
+            "text": "abriu a tela"
+          }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "normalized": {
+        "sessionId": "sess-aaaa1111",
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1792170151000,
+            "kind": "open",
+            "text": "abriu a tela"
+          }
+        ]
+      },
+      "expected": {
+        "appended": 1,
+        "duplicate": false,
+        "pruned": false,
+        "compressed": false,
+        "value": {
+          "length": 237,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "nota escrita à mão",
+            "segunda linha da nota",
+            "",
+            "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 0",
+            "14:02:31 abre   abriu a tela"
+          ]
+        }
+      }
+    },
+    {
+      "op": "set",
+      "value": "Registro de auditoria (formato 2)\r\n\r\n## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 0\r\n14:02:31 abre   abriu a tela"
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 2,
+            "at": 1792170156000,
+            "kind": "edit",
+            "text": "depois do CRLF"
+          }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "normalized": {
+        "sessionId": "sess-aaaa1111",
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 2,
+            "at": 1792170156000,
+            "kind": "edit",
+            "text": "depois do CRLF"
+          }
+        ]
+      },
+      "expected": {
+        "appended": 1,
+        "duplicate": false,
+        "pruned": false,
+        "compressed": false,
+        "value": {
+          "length": 227,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 2 · erros 0",
+            "14:02:31 abre   abriu a tela",
+            "14:02:36 edita  depois do CRLF"
+          ]
+        }
+      }
+    },
+    {
+      "op": "set",
+      "value": "linha solta 0\nlinha solta 1\nlinha solta 2\nlinha solta 3\nlinha solta 4\nlinha solta 5\nlinha solta 6\nlinha solta 7\nlinha solta 8\nlinha solta 9\nlinha solta 10\nlinha solta 11\nlinha solta 12\nlinha solta 13\nlinha solta 14\nlinha solta 15\nlinha solta 16\nlinha solta 17\nlinha solta 18\nlinha solta 19\nlinha solta 20\nlinha solta 21\nlinha solta 22\nlinha solta 23\nlinha solta 24\nlinha solta 25\nlinha solta 26\nlinha solta 27\nlinha solta 28\nlinha solta 29\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1792170151000,
+            "kind": "open",
+            "text": "abriu a tela"
+          }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "normalized": {
+        "sessionId": "sess-aaaa1111",
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1792170151000,
+            "kind": "open",
+            "text": "abriu a tela"
+          }
+        ]
+      },
+      "expected": {
+        "appended": 1,
+        "duplicate": false,
+        "pruned": false,
+        "compressed": false,
+        "value": {
+          "length": 486,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "linha solta 0",
+            "linha solta 1",
+            "linha solta 2",
+            "linha solta 3",
+            "linha solta 4",
+            "linha solta 5",
+            "linha solta 6",
+            "linha solta 7",
+            "linha solta 8",
+            "linha solta 9",
+            "linha solta 10",
+            "linha solta 11",
+            "linha solta 12",
+            "linha solta 13",
+            "linha solta 14",
+            "linha solta 15",
+            "linha solta 16",
+            "linha solta 17",
+            "linha solta 18",
+            "linha solta 19",
+            "",
+            "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 0",
+            "14:02:31 abre   abriu a tela"
+          ]
+        }
+      }
+    }
+  ]
+}

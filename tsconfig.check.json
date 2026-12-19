@@ -12,6 +12,8 @@
   },
   "include": [
     "packages/*/src",
+    "packages/kit-audit/e2e",
+    "packages/kit-audit/scripts",
     "examples",
     "scripts"
   ]

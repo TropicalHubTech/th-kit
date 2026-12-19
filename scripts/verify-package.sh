@@ -5,7 +5,8 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 cd "$root"
-bunx tsc -b
+rm -rf packages/*/dist # what no source makes any more must not be packed
+bunx tsc -b --force
 mkdir -p "$work/tarballs"
 for dir in packages/*; do
   (cd "$dir" && bun pm pack --destination "$work/tarballs" --quiet >/dev/null)
@@ -47,18 +48,66 @@ import { createAccess } from "@tropicalhub/kit-access";
 import { defineAccess } from "@tropicalhub/kit-access/policy";
 import { createPostgresAccessStore } from "@tropicalhub/kit-access/postgres";
 import { runAccessConformance } from "@tropicalhub/kit-access/testing";
+import { createUploads } from "@tropicalhub/kit-upload";
+import { createUploadClient } from "@tropicalhub/kit-upload/client";
+import { createFolderFileStore } from "@tropicalhub/kit-upload/folder";
+import { createPostgresUploadStore } from "@tropicalhub/kit-upload/postgres";
+import { defineUploadPolicy } from "@tropicalhub/kit-upload/protocol";
+import { useUploads } from "@tropicalhub/kit-upload/react";
+import { createS3FileStore } from "@tropicalhub/kit-upload/s3";
+import { runFileStoreConformance } from "@tropicalhub/kit-upload/testing";
 import { createHubspot, createFakeHubspot, verifyWebhookSignature } from "@tropicalhub/kit-hubspot";
 import { runHubspotConformance } from "@tropicalhub/kit-hubspot/testing";
 import { createSlack } from "@tropicalhub/kit-slack";
 import { createSlackReadTools } from "@tropicalhub/kit-slack/tools";
 import { createTestWorld, createFakeSlack } from "@tropicalhub/kit-slack/testing";
 import { runSlackConformance, runConnectionStoreConformance } from "@tropicalhub/kit-slack/conformance";
-for (const value of [defineTool, defineAssistant, createMcpServer, createChannelRegistry, defineChannelFormat, createRealtimeClient, RealtimeProvider, defineJob, createPostgresDriver, defineMailTemplate, createHubspotTransactionalProvider, createMailer, defineAuth, createPostgresAuthStore, createAuthRoutes, createAuthClient, AuthProvider, runAuthConformance, createSamlRoutes, defineSaml, createPostgresSamlStore, createFakeIdentityProvider, createAccess, defineAccess, createPostgresAccessStore, runAccessConformance, createHubspot, createFakeHubspot, verifyWebhookSignature, runHubspotConformance, createSlack, createFakeSlack, createSlackReadTools, runSlackConformance, runConnectionStoreConformance, createTestWorld]) {
+for (const value of [defineTool, defineAssistant, createMcpServer, createChannelRegistry, defineChannelFormat, createRealtimeClient, RealtimeProvider, defineJob, createPostgresDriver, defineMailTemplate, createHubspotTransactionalProvider, createMailer, defineAuth, createPostgresAuthStore, createAuthRoutes, createAuthClient, AuthProvider, runAuthConformance, createSamlRoutes, defineSaml, createPostgresSamlStore, createFakeIdentityProvider, createAccess, defineAccess, createPostgresAccessStore, runAccessConformance, createUploads, createUploadClient, createFolderFileStore, createPostgresUploadStore, defineUploadPolicy, useUploads, createS3FileStore, runFileStoreConformance, createHubspot, createFakeHubspot, verifyWebhookSignature, runHubspotConformance, createSlack, createFakeSlack, createSlackReadTools, runSlackConformance, runConnectionStoreConformance, createTestWorld]) {
   if (typeof value !== "function") throw new Error("export missing");
 }
 console.log("verify-package: all exports resolve from the tarballs");
 TS
 bun check.ts
+# kit-audit also runs on Node, where the servers of some projects are: every entry is imported there too.
+bun add solid-js@1.9.15 @opentelemetry/api-logs@0.223.0 >/dev/null
+cat > audit.mjs <<'JS'
+import { AUDIT_VERSION, createAuditRecorder } from "@tropicalhub/kit-audit";
+import { ptBR } from "@tropicalhub/kit-audit/locale/pt-br";
+import { createCollectingTransport } from "@tropicalhub/kit-audit/testing";
+import { startBrowserAudit } from "@tropicalhub/kit-audit/browser";
+import { createTestAudit } from "@tropicalhub/kit-audit/browser/testing";
+import { AuditProvider as ReactAuditProvider } from "@tropicalhub/kit-audit/react";
+import { createAudit } from "@tropicalhub/kit-audit/solid";
+import { createTestAudit as createSolidTestAudit } from "@tropicalhub/kit-audit/solid/testing";
+import { createServerAudit } from "@tropicalhub/kit-audit/node";
+import { createAuditRouteHandler } from "@tropicalhub/kit-audit/next";
+import { createAuditInstrumentation } from "@tropicalhub/kit-audit/next/instrumentation";
+import { createHubspotAuditAppender } from "@tropicalhub/kit-audit/hubspot";
+import { createNdjsonFileTransport } from "@tropicalhub/kit-audit/file";
+import { createOtelAuditTransport } from "@tropicalhub/kit-audit/otel";
+import { runCli } from "@tropicalhub/kit-audit/cli";
+for (const value of [createAuditRecorder, createCollectingTransport, startBrowserAudit, createTestAudit, ReactAuditProvider, createAudit, createSolidTestAudit, createServerAudit, createAuditRouteHandler, createAuditInstrumentation, createHubspotAuditAppender, createNdjsonFileTransport, createOtelAuditTransport, runCli]) {
+  if (typeof value !== "function") throw new Error("kit-audit: export missing");
+}
+if (typeof ptBR.repeated !== "function") throw new Error("kit-audit: locale missing");
+const { version } = JSON.parse(await (await import("node:fs/promises")).readFile("node_modules/@tropicalhub/kit-audit/package.json", "utf8"));
+if (AUDIT_VERSION !== version) throw new Error(`kit-audit: bundle says ${AUDIT_VERSION}, package is ${version}`);
+const test = createTestAudit();
+test.audit.record("click", "smoke");
+await test.flush();
+if (test.last()?.text !== "smoke") throw new Error("kit-audit: nothing recorded");
+test.audit.stop();
+JS
+node audit.mjs
+bun audit.mjs
+# The command, under Node: help, a guide of its own version, and the skill, which a second run leaves as it is.
+audit_cli() { node node_modules/@tropicalhub/kit-audit/dist/cli/bin.js "$@"; }
+audit_cli --help >/dev/null
+audit_cli guide audit-transport-hubspot > "$work/guide.md"
+grep -q "^# HubSpot" "$work/guide.md" || { echo "th-audit guide answered something else"; exit 1; }
+mkdir -p "$work/audited" && (cd "$work/audited" && audit="$work/consumer/node_modules/.bin/th-audit" && "$audit" init --skill >/dev/null && "$audit" init --skill > "$work/init.txt")
+test -f "$work/audited/.claude/skills/tropicalhub-kit-audit/references/browser.md"
+test "$(grep -c "sem mudanças" "$work/init.txt")" = 2 || { echo "th-audit init changed something the second time"; exit 1; }
 # The fake Slack and the test world load under Node too (the conformance suites need Bun's test runner, and say so).
 cat > node-check.mjs <<'MJS'
 import { createTestWorld } from "@tropicalhub/kit-slack/testing";
@@ -71,7 +120,7 @@ await world.stop();
 console.log("verify-package: the fake Slack runs under Node");
 MJS
 node node-check.mjs
-for pkg in kit-ai kit-realtime kit-tools kit-mcp kit-react kit-realtime-client kit-queue kit-mail kit-auth kit-access kit-hubspot kit-slack skills; do
+for pkg in kit-ai kit-realtime kit-tools kit-mcp kit-react kit-realtime-client kit-queue kit-mail kit-auth kit-access kit-audit kit-upload kit-hubspot kit-slack skills; do
   test -f "node_modules/@tropicalhub/$pkg/AGENTS.md" || { echo "missing AGENTS.md in $pkg"; exit 1; }
   test -f "node_modules/@tropicalhub/$pkg/llms.txt" || { echo "missing llms.txt in $pkg"; exit 1; }
   test -f "node_modules/@tropicalhub/$pkg/LICENSE" || { echo "missing LICENSE in $pkg"; exit 1; }
@@ -82,6 +131,7 @@ test -f node_modules/@tropicalhub/kit-realtime/sql/realtime-outbox.sql
 test -f node_modules/@tropicalhub/kit-queue/sql/queue.sql
 test -f node_modules/@tropicalhub/kit-auth/sql/auth.sql
 test -f node_modules/@tropicalhub/kit-access/sql/access.sql
+test -f node_modules/@tropicalhub/kit-upload/sql/upload.sql
 # The CLI runs from the tarball under Node and Bun against a node_modules fixture (a skill inside a scoped package).
 fixture="$work/fixture"
 mkdir -p "$fixture/node_modules/@tropicalhub/demo/skills/demo-skill"

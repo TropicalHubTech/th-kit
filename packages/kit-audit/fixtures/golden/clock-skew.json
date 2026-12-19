@@ -1,0 +1,212 @@
+{
+  "name": "clock-skew",
+  "steps": [
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792166611000,
+        "openedAt": 1792166551000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1792166551000,
+            "kind": "open",
+            "text": "relógio atrasado"
+          },
+          {
+            "n": 2,
+            "at": 1792166556000,
+            "kind": "edit",
+            "text": "cinco segundos depois"
+          }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "normalized": {
+        "sessionId": "sess-aaaa1111",
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1792170151000,
+            "kind": "open",
+            "text": "relógio atrasado"
+          },
+          {
+            "n": 2,
+            "at": 1792170156000,
+            "kind": "edit",
+            "text": "cinco segundos depois"
+          }
+        ]
+      },
+      "expected": {
+        "appended": 2,
+        "duplicate": false,
+        "pruned": false,
+        "compressed": false,
+        "value": {
+          "length": 238,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 2 · erros 0",
+            "14:02:31 abre   relógio atrasado",
+            "14:02:36 edita  cinco segundos depois"
+          ]
+        }
+      }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-bbbb2222",
+        "openedAt": 0,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 2792170211000,
+            "kind": "edit",
+            "text": "futuro absurdo"
+          },
+          { "n": 2, "at": 0, "kind": "edit", "text": "passado absurdo" },
+          {
+            "n": 3,
+            "at": "not a number",
+            "kind": "edit",
+            "text": "hora inválida"
+          }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "normalized": {
+        "sessionId": "sess-bbbb2222",
+        "openedAt": 1792083811000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1792170271000,
+            "kind": "edit",
+            "text": "futuro absurdo"
+          },
+          {
+            "n": 2,
+            "at": 1792083811000,
+            "kind": "edit",
+            "text": "passado absurdo"
+          },
+          {
+            "n": 3,
+            "at": 1792170211000,
+            "kind": "edit",
+            "text": "hora inválida"
+          }
+        ]
+      },
+      "expected": {
+        "appended": 3,
+        "duplicate": false,
+        "pruned": false,
+        "compressed": false,
+        "value": {
+          "length": 480,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 2 · erros 0",
+            "14:02:31 abre   relógio atrasado",
+            "14:02:36 edita  cinco segundos depois",
+            "",
+            "## sess-bbbb2222 · 15/10/2026 14:03:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 3 · erros 0",
+            "14:03:31 edita  passado absurdo",
+            "--- 16/10/2026",
+            "14:03:31 edita  hora inválida",
+            "14:04:31 edita  futuro absurdo"
+          ]
+        }
+      }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-cccc3333",
+        "sentAt": 1792177411000,
+        "openedAt": 1792177351000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1792177354000,
+            "kind": "edit",
+            "text": "relógio adiantado"
+          }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "normalized": {
+        "sessionId": "sess-cccc3333",
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1792170154000,
+            "kind": "edit",
+            "text": "relógio adiantado"
+          }
+        ]
+      },
+      "expected": {
+        "appended": 1,
+        "duplicate": false,
+        "pruned": false,
+        "compressed": false,
+        "value": {
+          "length": 648,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 2 · erros 0",
+            "14:02:31 abre   relógio atrasado",
+            "14:02:36 edita  cinco segundos depois",
+            "",
+            "## sess-bbbb2222 · 15/10/2026 14:03:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 3 · erros 0",
+            "14:03:31 edita  passado absurdo",
+            "--- 16/10/2026",
+            "14:03:31 edita  hora inválida",
+            "14:04:31 edita  futuro absurdo",
+            "",
+            "## sess-cccc3333 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 0",
+            "14:02:34 edita  relógio adiantado"
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,160 @@
+{
+  "name": "@tropicalhub/kit-audit",
+  "version": "1.0.0",
+  "description": "Audit of what people do on a screen and what the server answers: a session recorder for the browser, React, Solid, Node and Next.js, with HubSpot, file and OpenTelemetry destinations and the th-audit command to read it.",
+  "keywords": [
+    "audit",
+    "bun",
+    "hubspot",
+    "logging",
+    "nextjs",
+    "opentelemetry",
+    "react",
+    "session",
+    "solid",
+    "tropicalhub"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TropicalHubTech/th-kit.git",
+    "directory": "packages/kit-audit"
+  },
+  "bin": {
+    "th-audit": "./dist/cli/bin.js"
+  },
+  "files": [
+    "dist",
+    "!dist/*.tsbuildinfo",
+    "src",
+    "!src/**/*.test.ts",
+    "!src/**/test-kit.ts",
+    "!src/**/test-kit/**",
+    "skills",
+    "AGENTS.md",
+    "llms.txt",
+    "llms-full.txt",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/core/index.d.ts",
+      "bun": "./src/core/index.ts",
+      "import": "./dist/core/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser/index.d.ts",
+      "bun": "./src/browser/index.ts",
+      "import": "./dist/browser/index.js"
+    },
+    "./browser/testing": {
+      "types": "./dist/browser/testing.d.ts",
+      "bun": "./src/browser/testing.ts",
+      "import": "./dist/browser/testing.js"
+    },
+    "./cli": {
+      "types": "./dist/cli/index.d.ts",
+      "bun": "./src/cli/index.ts",
+      "import": "./dist/cli/index.js"
+    },
+    "./file": {
+      "types": "./dist/file/index.d.ts",
+      "bun": "./src/file/index.ts",
+      "import": "./dist/file/index.js"
+    },
+    "./hubspot": {
+      "types": "./dist/hubspot/index.d.ts",
+      "bun": "./src/hubspot/index.ts",
+      "import": "./dist/hubspot/index.js"
+    },
+    "./locale/pt-br": {
+      "types": "./dist/core/locale/pt-br.d.ts",
+      "bun": "./src/core/locale/pt-br.ts",
+      "import": "./dist/core/locale/pt-br.js"
+    },
+    "./next": {
+      "types": "./dist/next/index.d.ts",
+      "bun": "./src/next/index.ts",
+      "import": "./dist/next/index.js"
+    },
+    "./next/instrumentation": {
+      "types": "./dist/next/instrumentation.d.ts",
+      "bun": "./src/next/instrumentation.ts",
+      "import": "./dist/next/instrumentation.js"
+    },
+    "./node": {
+      "types": "./dist/node/index.d.ts",
+      "bun": "./src/node/index.ts",
+      "import": "./dist/node/index.js"
+    },
+    "./otel": {
+      "types": "./dist/otel/index.d.ts",
+      "bun": "./src/otel/index.ts",
+      "import": "./dist/otel/index.js"
+    },
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "bun": "./src/react/index.ts",
+      "import": "./dist/react/index.js"
+    },
+    "./solid": {
+      "types": "./dist/solid/index.d.ts",
+      "bun": "./src/solid/index.ts",
+      "import": "./dist/solid/index.js"
+    },
+    "./solid/testing": {
+      "types": "./dist/solid/testing.d.ts",
+      "bun": "./src/solid/testing.ts",
+      "import": "./dist/solid/testing.js"
+    },
+    "./testing": {
+      "types": "./dist/core/testing.d.ts",
+      "bun": "./src/core/testing.ts",
+      "import": "./dist/core/testing.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "devDependencies": {
+    "@opentelemetry/api-logs": "^0.223.0",
+    "@sinonjs/fake-timers": "^15.0.0",
+    "@types/node": "^26.6.11",
+    "@types/sinonjs__fake-timers": "^15.0.0",
+    "playwright-core": "^1.64.1",
+    "solid-js": "1.9.15",
+    "web-vitals": "^6.2.3"
+  },
+  "peerDependencies": {
+    "@opentelemetry/api": ">=1.9.0",
+    "@opentelemetry/api-logs": ">=0.200.0",
+    "next": ">=14",
+    "react": ">=18",
+    "solid-js": "^1.9.0"
+  },
+  "peerDependenciesMeta": {
+    "@opentelemetry/api": {
+      "optional": true
+    },
+    "@opentelemetry/api-logs": {
+      "optional": true
+    },
+    "next": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "solid-js": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

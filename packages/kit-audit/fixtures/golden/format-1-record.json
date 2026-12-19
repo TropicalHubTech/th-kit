@@ -1,0 +1,119 @@
+{
+  "name": "format-1-record",
+  "steps": [
+    {
+      "op": "set",
+      "value": "Registro de auditoria (formato 1)\n\n## sess-old00001 · 16/10/2026 14:00:00 · usuário 1 (Ana) · produção · v1 · 1366x650 · seq 3 · erros 1\n14:00:00 abre   x\n14:00:01 ERRO   y\n14:00:02 edita  z"
+    },
+    {
+      "op": "read",
+      "filter": {},
+      "expected": {
+        "length": 194,
+        "lines": [
+          "Registro de auditoria (formato 2)",
+          "",
+          "## sess-old00001 · 16/10/2026 14:00:00 · usuário 1 (Ana) · produção · v1 · 1366x650 · eventos 3 · erros 1",
+          "14:00:00 abre   x",
+          "14:00:01 ERRO   y",
+          "14:00:02 edita  z"
+        ]
+      }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-old00001",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          { "n": 4, "at": 1792170151000, "kind": "edit", "text": "quarto" }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "produção",
+      "normalized": {
+        "sessionId": "sess-old00001",
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          { "n": 4, "at": 1792170151000, "kind": "edit", "text": "quarto" }
+        ]
+      },
+      "expected": {
+        "appended": 1,
+        "duplicate": false,
+        "pruned": false,
+        "compressed": false,
+        "value": {
+          "length": 217,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-old00001 · 16/10/2026 14:00:00 · usuário 1 (Ana) · produção · v1 · 1366x650 · eventos 4 · erros 1",
+            "14:00:00 abre   x",
+            "14:00:01 ERRO   y",
+            "14:00:02 edita  z",
+            "14:02:31 edita  quarto"
+          ]
+        }
+      }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-new00002",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          { "n": 1, "at": 1792170151000, "kind": "edit", "text": "sessão nova" }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "normalized": {
+        "sessionId": "sess-new00002",
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          { "n": 1, "at": 1792170151000, "kind": "edit", "text": "sessão nova" }
+        ]
+      },
+      "expected": {
+        "appended": 1,
+        "duplicate": false,
+        "pruned": false,
+        "compressed": false,
+        "value": {
+          "length": 379,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-old00001 · 16/10/2026 14:00:00 · usuário 1 (Ana) · produção · v1 · 1366x650 · eventos 4 · erros 1",
+            "14:00:00 abre   x",
+            "14:00:01 ERRO   y",
+            "14:00:02 edita  z",
+            "14:02:31 edita  quarto",
+            "",
+            "## sess-new00002 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 0",
+            "14:02:31 edita  sessão nova"
+          ]
+        }
+      }
+    }
+  ]
+}

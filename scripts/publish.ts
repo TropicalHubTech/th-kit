@@ -37,6 +37,11 @@ const packages = readdirSync(join(root, "packages")).map((dir) => ({
 const loggedInAs = dryRun
   ? ""
   : (await $`npm whoami --registry ${REGISTRY}`.nothrow().quiet().text()).trim();
+// `tsc -b` leaves behind what no source makes any more, and the tarball would carry it: the build starts from nothing.
+if (!dryRun) {
+  for (const { dir } of packages) rmSync(join(dir, "dist"), { recursive: true, force: true });
+  await $`bunx tsc -b --force`.cwd(root);
+}
 let published = 0;
 for (const { dir, manifest } of packages) {
   if (manifest.private) continue;

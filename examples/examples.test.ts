@@ -28,6 +28,14 @@ import { registry, startMcp } from "./mcp-server.ts";
 import { createNoteEngine, sent } from "./approval-flow.ts";
 import { createCodeMailer, createShopAuth } from "./login.ts";
 import { createShopAccess, listOrders } from "./shop-access.ts";
+import { createNoteFiles, noteFilePolicy } from "./note-files.ts";
+import { auditScreen, serveAudit } from "./screen-audit.ts";
+import type { AuditBatch } from "@tropicalhub/kit-audit";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createUploadClient } from "@tropicalhub/kit-upload/client";
+import { createTestTransport } from "@tropicalhub/kit-upload/testing";
 import { checkStock, myOrders } from "./stock-tool.ts";
 import { stockHelper } from "./stock-assistant.ts";
 import { improveNotes } from "./eval-loop.ts";
@@ -167,6 +175,32 @@ describe("jobs and mail declared once", () => {
   });
 });
 
+describe("files of a note", () => {
+  test("only who edits the note sends and opens them, and only what they really are", async () => {
+    const notes = createNoteFiles({ canEdit: (personId) => personId === "ann" });
+    const clientOf = (person: string) =>
+      createUploadClient({
+        policies: [noteFilePolicy],
+        storage: null,
+        headers: () => ({ "x-person": person }),
+        transport: createTestTransport(notes.http.fetch),
+      });
+    const send = (person: string, content: string) => {
+      const client = clientOf(person);
+      const file = new File([content], "plan.pdf", { type: "application/pdf" });
+      const [id = ""] = client.add({ kind: "note.file", file, input: { noteId: "7" } });
+      return client.finished<{ id: string }>(id);
+    };
+    const { id } = await send("ann", "%PDF-1.7 plan");
+    await expect(send("bob", "%PDF-1.7 plan")).rejects.toThrow("not_found");
+    await expect(send("ann", "<script>")).rejects.toThrow("type_not_allowed");
+    const open = (person: string) =>
+      notes.download(new Request("http://localhost/f", { headers: { "x-person": person } }), id);
+    expect(await (await open("ann")).text()).toBe("%PDF-1.7 plan");
+    expect((await open("bob")).status).toBe(404);
+  });
+});
+
 describe("an approval workflow", () => {
   test("the note is drafted, held at the gate, and sent only after the approval", async () => {
     const provider = createFakeProvider({ respond: () => ({ text: "A short note." }) });
@@ -273,4 +307,29 @@ describe("a Slack inbox", () => {
     expect(inbox.forConnection(bob.id)).toEqual([]);
     await world.stop();
   });
+});
+
+test("what a screen records ends up as lines of the file, without the calls of the audit itself", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "kit-screen-audit-"));
+  const path = join(folder, "audit.ndjson");
+  const server = serveAudit(path);
+  const url = new URL("/audit", server.url).href;
+  const audit = auditScreen(url, "42");
+  try {
+    audit.record("click", "Save order");
+    await audit.recorder.flush();
+    audit.record("info", "order saved");
+    await audit.recorder.flush();
+  } finally {
+    audit.stop();
+    await server.stop(true);
+  }
+  const lines = (await Bun.file(path).text()).trim().split("\n");
+  rmSync(folder, { recursive: true });
+  const batches = lines.map((line) => JSON.parse(line) as AuditBatch);
+  expect(batches[0]).toMatchObject({ source: "browser", userId: "42" });
+  const texts = batches.flatMap((batch) => batch.events.map((event) => event.text));
+  expect(texts).toContain("Save order");
+  expect(texts).toContain("order saved");
+  expect(texts.some((text) => text.includes("/audit"))).toBe(false);
 });

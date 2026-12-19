@@ -1,0 +1,361 @@
+{
+  "name": "read-filters",
+  "steps": [
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-aaaa1111",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          { "n": 1, "at": 1792170151000, "kind": "error", "text": "falhou" }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "normalized": {
+        "sessionId": "sess-aaaa1111",
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          { "n": 1, "at": 1792170151000, "kind": "error", "text": "falhou" }
+        ]
+      },
+      "expected": {
+        "appended": 1,
+        "duplicate": false,
+        "pruned": false,
+        "compressed": false,
+        "value": {
+          "length": 190,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 1",
+            "14:02:31 ERRO   falhou"
+          ]
+        }
+      }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-bbbb2222",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          { "n": 1, "at": 1792170151000, "kind": "open", "text": "abriu" }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "normalized": {
+        "sessionId": "sess-bbbb2222",
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          { "n": 1, "at": 1792170151000, "kind": "open", "text": "abriu" }
+        ]
+      },
+      "expected": {
+        "appended": 1,
+        "duplicate": false,
+        "pruned": false,
+        "compressed": false,
+        "value": {
+          "length": 346,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 1",
+            "14:02:31 ERRO   falhou",
+            "",
+            "## sess-bbbb2222 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 0",
+            "14:02:31 abre   abriu"
+          ]
+        }
+      }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-cccc3333",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1792170151000,
+            "kind": "open",
+            "text": "abriu de novo"
+          }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "normalized": {
+        "sessionId": "sess-cccc3333",
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1792170151000,
+            "kind": "open",
+            "text": "abriu de novo"
+          }
+        ]
+      },
+      "expected": {
+        "appended": 1,
+        "duplicate": false,
+        "pruned": false,
+        "compressed": false,
+        "value": {
+          "length": 510,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 1",
+            "14:02:31 ERRO   falhou",
+            "",
+            "## sess-bbbb2222 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 0",
+            "14:02:31 abre   abriu",
+            "",
+            "## sess-cccc3333 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 0",
+            "14:02:31 abre   abriu de novo"
+          ]
+        }
+      }
+    },
+    {
+      "op": "append",
+      "body": {
+        "sessionId": "sess-dddd4444",
+        "sentAt": 1792170211000,
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1792170151000,
+            "kind": "error",
+            "text": "falhou outra vez"
+          }
+        ]
+      },
+      "now": 1792170211000,
+      "env": "homologação",
+      "normalized": {
+        "sessionId": "sess-dddd4444",
+        "openedAt": 1792170151000,
+        "userId": "51960450",
+        "userName": "Lucas Cavalheri",
+        "version": "1.19.0",
+        "screen": "1366x650",
+        "events": [
+          {
+            "n": 1,
+            "at": 1792170151000,
+            "kind": "error",
+            "text": "falhou outra vez"
+          }
+        ]
+      },
+      "expected": {
+        "appended": 1,
+        "duplicate": false,
+        "pruned": false,
+        "compressed": false,
+        "value": {
+          "length": 677,
+          "lines": [
+            "Registro de auditoria (formato 2)",
+            "",
+            "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 1",
+            "14:02:31 ERRO   falhou",
+            "",
+            "## sess-bbbb2222 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 0",
+            "14:02:31 abre   abriu",
+            "",
+            "## sess-cccc3333 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 0",
+            "14:02:31 abre   abriu de novo",
+            "",
+            "## sess-dddd4444 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 1",
+            "14:02:31 ERRO   falhou outra vez"
+          ]
+        }
+      }
+    },
+    {
+      "op": "read",
+      "filter": {},
+      "expected": {
+        "length": 677,
+        "lines": [
+          "Registro de auditoria (formato 2)",
+          "",
+          "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 1",
+          "14:02:31 ERRO   falhou",
+          "",
+          "## sess-bbbb2222 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 0",
+          "14:02:31 abre   abriu",
+          "",
+          "## sess-cccc3333 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 0",
+          "14:02:31 abre   abriu de novo",
+          "",
+          "## sess-dddd4444 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 1",
+          "14:02:31 ERRO   falhou outra vez"
+        ]
+      }
+    },
+    {
+      "op": "read",
+      "filter": { "errorsOnly": true },
+      "expected": {
+        "length": 357,
+        "lines": [
+          "Registro de auditoria (formato 2)",
+          "",
+          "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 1",
+          "14:02:31 ERRO   falhou",
+          "",
+          "## sess-dddd4444 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 1",
+          "14:02:31 ERRO   falhou outra vez"
+        ]
+      }
+    },
+    {
+      "op": "read",
+      "filter": { "last": 1 },
+      "expected": {
+        "length": 200,
+        "lines": [
+          "Registro de auditoria (formato 2)",
+          "",
+          "## sess-dddd4444 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 1",
+          "14:02:31 ERRO   falhou outra vez"
+        ]
+      }
+    },
+    {
+      "op": "read",
+      "filter": { "last": 2 },
+      "expected": {
+        "length": 364,
+        "lines": [
+          "Registro de auditoria (formato 2)",
+          "",
+          "## sess-cccc3333 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 0",
+          "14:02:31 abre   abriu de novo",
+          "",
+          "## sess-dddd4444 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 1",
+          "14:02:31 ERRO   falhou outra vez"
+        ]
+      }
+    },
+    {
+      "op": "read",
+      "filter": { "last": 0 },
+      "expected": {
+        "length": 677,
+        "lines": [
+          "Registro de auditoria (formato 2)",
+          "",
+          "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 1",
+          "14:02:31 ERRO   falhou",
+          "",
+          "## sess-bbbb2222 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 0",
+          "14:02:31 abre   abriu",
+          "",
+          "## sess-cccc3333 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 0",
+          "14:02:31 abre   abriu de novo",
+          "",
+          "## sess-dddd4444 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 1",
+          "14:02:31 ERRO   falhou outra vez"
+        ]
+      }
+    },
+    {
+      "op": "read",
+      "filter": { "sessionId": "sess-bbbb2222" },
+      "expected": {
+        "length": 189,
+        "lines": [
+          "Registro de auditoria (formato 2)",
+          "",
+          "## sess-bbbb2222 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 0",
+          "14:02:31 abre   abriu"
+        ]
+      }
+    },
+    {
+      "op": "read",
+      "filter": { "sessionId": "sess-missing" },
+      "expected": {
+        "length": 33,
+        "lines": ["Registro de auditoria (formato 2)"]
+      }
+    },
+    {
+      "op": "read",
+      "filter": { "errorsOnly": true, "last": 1 },
+      "expected": {
+        "length": 200,
+        "lines": [
+          "Registro de auditoria (formato 2)",
+          "",
+          "## sess-dddd4444 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 1",
+          "14:02:31 ERRO   falhou outra vez"
+        ]
+      }
+    },
+    {
+      "op": "read",
+      "filter": { "errorsOnly": true, "sessionId": "sess-bbbb2222" },
+      "expected": {
+        "length": 33,
+        "lines": ["Registro de auditoria (formato 2)"]
+      }
+    },
+    {
+      "op": "read",
+      "filter": { "errorsOnly": true, "last": 1, "sessionId": "sess-aaaa1111" },
+      "expected": {
+        "length": 190,
+        "lines": [
+          "Registro de auditoria (formato 2)",
+          "",
+          "## sess-aaaa1111 · 16/10/2026 14:02:31 · usuário 51960450 (Lucas Cavalheri) · homologação · v1.19.0 · 1366x650 · eventos 1 · erros 1",
+          "14:02:31 ERRO   falhou"
+        ]
+      }
+    },
+    { "op": "set", "value": "th-gzip-v1:garbage" },
+    { "op": "read", "filter": {}, "expected": null }
+  ]
+}

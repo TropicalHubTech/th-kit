@@ -31,7 +31,7 @@ One publish instead of a loop: <!-- bench:results[mode=hub,sockets=2000,events=5
 | Deliveries per second, burst to 2,000 sockets | <!-- bench:results[mode=hub,sockets=2000,events=500].deliveriesPerSecond -->1,641,944 (loop: <!-- bench:results[mode=naive,sockets=2000,events=500].deliveriesPerSecond -->125,912)       |
 | Server CPU per event                          | <!-- bench:results[mode=hub,sockets=2000,events=500].ingestMicrosPerEvent -->24.9 µs (loop: <!-- bench:results[mode=naive,sockets=2000,events=500].ingestMicrosPerEvent /1000 -->15.9 ms) |
 | Memory per socket                             | <!-- bench:results[mode=hub,sockets=2000,events=500].bytesPerSocket /1000 -->7.0 KB (loop: <!-- bench:results[mode=naive,sockets=2000,events=500].bytesPerSocket /1000 -->4.6 KB)         |
-| Size, server / browser protocol (gzip)        | <!-- bench:size.sizes.kit-realtime.gzipBytes /1000 -->4.9 KB / <!-- bench:size.sizes.kit-realtime/protocol.gzipBytes /1000 -->1.3 KB                                                      |
+| Size, server / browser protocol (gzip)        | <!-- bench:size.sizes.kit-realtime.gzipBytes /1000 -->5.6 KB / <!-- bench:size.sizes.kit-realtime/protocol.gzipBytes /1000 -->1.3 KB                                                      |
 
 The hub uses more memory per socket than the loop. Latency in this test is set by the load generators on the same machine, so it is not used as a selling point.
 
@@ -220,25 +220,28 @@ const authedHub = createRealtimeHub({
 The client sends `after` with the last event id it saw on that channel. The hub then:
 
 1. replays the rows it missed and continues live, with no gap and no reordering; or
-2. answers `resync: true` when the history cannot be trusted (first subscription, trimmed rows, too many rows). The screen then reads the full state over HTTP.
+2. answers `resync: true` when the history cannot be trusted (first subscription, trimmed rows, too many rows or bytes). The screen then reads the full state over HTTP.
+
+Rows that commit after others with a higher id are kept for two minutes and sent on resume too. One case is left: with more than one instance, one whose notifications are late may read two such rows already in the order of their ids, and somebody who resumes there with the higher one misses the other. Put what cannot be missed in the state that the screen reads over HTTP.
 
 Events carry little: what a screen needs to reconcile, never sensitive data. Payloads above `maxPayloadBytes` (8 KB by default) go out empty.
 
 <details>
 <summary>⚙️ <strong>Hub options and limits</strong></summary>
 
-| Option                                                                     | Meaning                                                                             |
-| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `outbox`                                                                   | Where events are read from (`createMemoryOutbox`, `createPostgresOutbox`)           |
-| `channels`                                                                 | The registry from `createChannelRegistry`                                           |
-| `allowedOrigins`                                                           | **Required.** Handshakes from other origins get `403`                               |
-| `authenticate`                                                             | Resolves the caller from the handshake; throwing answers `503`                      |
-| `checkSessions`                                                            | Batched session liveness check; dead sessions are closed with `SessionEnded` (4401) |
-| `clientIp`                                                                 | Where to read the client address (for example a proxy header)                       |
-| `path`                                                                     | Socket path, default `/realtime`                                                    |
-| `limits`                                                                   | Partial override of `DEFAULT_HUB_LIMITS`                                            |
-| `sweepMs`, `tickMs`, `heartbeatMs`, `sessionCheckMs`, `sweepWindowSeconds` | Timers (the sweep is the safety net behind the push path)                           |
-| `onError`                                                                  | Structured error sink, for example `realtime_relay_failed`                          |
+| Option                                                                     | Meaning                                                                                                                                                                                   |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `outbox`                                                                   | Where events are read from (`createMemoryOutbox`, `createPostgresOutbox`)                                                                                                                 |
+| `channels`                                                                 | The registry from `createChannelRegistry`                                                                                                                                                 |
+| `allowedOrigins`                                                           | **Required.** Handshakes from other origins get `403`                                                                                                                                     |
+| `authenticate`                                                             | Resolves the caller from the handshake; throwing answers `503`                                                                                                                            |
+| `checkSessions`                                                            | Batched session liveness check; dead sessions are closed with `SessionEnded` (4401)                                                                                                       |
+| `clientIp`                                                                 | Where to read the client address (for example a proxy header)                                                                                                                             |
+| `path`                                                                     | Socket path, default `/realtime`                                                                                                                                                          |
+| `limits`                                                                   | Partial override of `DEFAULT_HUB_LIMITS`                                                                                                                                                  |
+| `sweepMs`, `tickMs`, `heartbeatMs`, `sessionCheckMs`, `sweepWindowSeconds` | Timers (the sweep is the safety net behind the push path). Keep `sweepWindowSeconds` above the longest transaction that writes events: one that takes longer may be missed by who is away |
+| `readTimeoutMs`                                                            | How long the outbox may take to answer one read (default 5 s); a handshake that waits for a longer one gets a 503                                                                         |
+| `onError`                                                                  | Structured error sink, for example `realtime_relay_failed`                                                                                                                                |
 
 Default limits (`DEFAULT_HUB_LIMITS`):
 

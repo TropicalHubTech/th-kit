@@ -2,6 +2,7 @@
   "files": [],
   "references": [
     { "path": "packages/kit-tools" },
+    { "path": "packages/kit-audit" },
     { "path": "packages/kit-ai" },
     { "path": "packages/kit-mcp" },
     { "path": "packages/kit-realtime" },
@@ -9,6 +10,7 @@
     { "path": "packages/kit-queue" },
     { "path": "packages/kit-auth" },
     { "path": "packages/kit-access" },
+    { "path": "packages/kit-upload" },
     { "path": "packages/kit-mail" },
     { "path": "packages/kit-workflow" },
     { "path": "packages/kit-react" },
