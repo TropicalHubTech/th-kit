@@ -134,7 +134,7 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
 
   const channels = new Map<string, ChannelState>();
   const statusListeners = new Set<(status: RealtimeStatus) => void>();
-  const pollers = new Map<Subscriber, () => void>();
+  const pollers = new Map<Subscriber, { cancel: () => void }>();
   let current: RealtimeStatus = "idle";
   let socket: SocketLike | null = null;
   let failures = 0;
@@ -164,17 +164,16 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
   };
 
   function stopPolling() {
-    for (const cancel of pollers.values()) cancel();
+    for (const loop of pollers.values()) loop.cancel();
     pollers.clear();
   }
 
   function startPolling(subscriber: Subscriber) {
     if (!subscriber.poll || pollers.has(subscriber)) return;
+    const loop = { cancel: () => {} };
+    pollers.set(subscriber, loop);
     const arm = (ms: number) => {
-      pollers.set(
-        subscriber,
-        schedule(() => void cycle(), ms),
-      );
+      loop.cancel = schedule(() => void cycle(), ms);
     };
     const cycle = async () => {
       let nextMs = defaultPollMs;
@@ -184,8 +183,8 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
       } catch {
         // A failed poll waits the default and tries again; the screen shows its own error state.
       }
-      // Stopped meanwhile (socket back, unsubscribed, closed): the entry is gone and nothing is re-armed.
-      if (pollers.has(subscriber) && current === "polling" && !isClosed) arm(nextMs);
+      // Stopped meanwhile (socket back, unsubscribed, closed): the entry is gone, or belongs to a newer loop. Nothing is re-armed.
+      if (pollers.get(subscriber) === loop && current === "polling" && !isClosed) arm(nextMs);
     };
     arm(0);
   }
@@ -310,7 +309,7 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
         state.isLive = false;
         state.isRequested = false;
         for (const subscriber of Array.from(state.subscribers)) {
-          pollers.get(subscriber)?.();
+          pollers.get(subscriber)?.cancel();
           pollers.delete(subscriber);
           subscriber.onForbidden?.();
         }
@@ -379,7 +378,7 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
         const existing = channels.get(channel);
         if (!existing?.subscribers.delete(subscriber)) return;
         existing.unread.delete(subscriber);
-        pollers.get(subscriber)?.();
+        pollers.get(subscriber)?.cancel();
         pollers.delete(subscriber);
         if (existing.subscribers.size > 0) return;
         channels.delete(channel);

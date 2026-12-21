@@ -101,6 +101,33 @@ describe("realtime client", () => {
     expect(polls).toBe(settled);
   });
 
+  test("a poll still in flight when the socket flaps does not leave a second polling loop behind", async () => {
+    const h = createFakeSocketHarness();
+    const answers: (() => void)[] = [];
+    const { subscriber } = recorder({
+      poll: () => new Promise((resolve) => answers.push(() => resolve(5))),
+    });
+    h.client.subscribe("quote:q", subscriber);
+    h.last().drop();
+    await h.advance(1_000);
+    h.last().drop();
+    await h.advance(0);
+    expect(answers).toHaveLength(1);
+    // The socket works for a moment and dies twice: polling starts again while the first read hangs.
+    await h.advance(2_000);
+    h.last().open();
+    h.last().drop();
+    await h.advance(1_000);
+    h.last().drop();
+    await h.advance(0);
+    expect(answers).toHaveLength(2);
+    for (const answer of answers.slice()) answer();
+    await h.advance(0);
+    await h.advance(0);
+    await h.advance(5_000);
+    expect(answers).toHaveLength(3);
+  });
+
   test("a refused channel reports once and is never subscribed again after a reconnect", async () => {
     const h = createFakeSocketHarness();
     const { log, subscriber } = recorder();
