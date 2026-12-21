@@ -9,6 +9,7 @@ import { createMemoryDedupe, type Undelivered } from "./listener.ts";
 import { createMemoryJournal } from "./memory.ts";
 import type { SlackFileRef } from "./messages.ts";
 import { createTestWorld, type FakeSlack } from "./testing.ts";
+import { createTransport } from "./transport.ts";
 import type { DeliveryJournal } from "./types.ts";
 
 const tick = (ms = 0) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -221,7 +222,7 @@ describe("a body that never ends", () => {
       );
     const caller = {
       userToken: async () => "xoxp-1",
-      transport: { fetch: async () => stalled() },
+      transport: createTransport({ fetch: async () => stalled() }),
     } as unknown as Caller;
     const file: SlackFileRef = {
       id: "F1",

@@ -22,7 +22,7 @@ import {
   type ParsedLifecycleEvent,
   type ParsedMessageEvent,
 } from "./events.ts";
-import { DeadlineError, outside, within } from "./deadline.ts";
+import { DeadlineError, callbackFailure, outside, within } from "./deadline.ts";
 import { listenRefusal } from "./listening.ts";
 import { compareTs, type SlackMessage } from "./messages.ts";
 import { patchConnection } from "./patch.ts";
@@ -343,8 +343,8 @@ export function createListener(
     try {
       await within(call, callbackTimeoutMs, name, "unavailable", stopping.signal);
       return true;
-    } catch {
-      log({ event: "callback_failed", name });
+    } catch (error) {
+      log({ event: "callback_failed", name, reason: callbackFailure(error, stopping.signal) });
       return false;
     }
   }

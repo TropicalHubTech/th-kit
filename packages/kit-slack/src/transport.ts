@@ -1,7 +1,7 @@
 // The one way out to Slack: bearer token in the header, typed errors, a limiter shared by every connection of the same app and
 // workspace, and retries that never repeat a write nobody can vouch for. Nothing here logs a parameter, a text or a token.
-import { within } from "./deadline.ts";
-import { SlackError, type SlackErrorKind } from "./errors.ts";
+import { DeadlineError, within } from "./deadline.ts";
+import { SlackError, type SlackErrorKind, type SlackFailure } from "./errors.ts";
 
 export type SlackFetch = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -123,8 +123,23 @@ export interface Transport {
   /** Waits and calls again after a 429 only when the wait is short enough. Exposed for the other fetches (files, upload). */
   readonly sleep: Sleep;
   readonly now: () => number;
-  /** For the other fetches (files): the same deadline, stop and cut as a call, `timeoutMs` being their own deadline. */
-  readonly fetch: (url: string, init: RequestInit, timeoutMs?: number) => Promise<Response>;
+  /**
+   * The one retry of a read: waits the backoff and says whether attempt `attempt + 1` may start. It may not once `maxAttempts`
+   * were made, or when the wait would reach `until` (a time of `now`).
+   */
+  readonly retry: (attempt: number, stop?: AbortSignal, until?: number) => Promise<boolean>;
+  /** The deadline of one attempt (`timeoutMs`). */
+  readonly attemptMs: number;
+  /**
+   * For the other fetches (files): the same stop and cut as a call. `timeoutMs` is the deadline of the whole exchange, body
+   * included; `answerMs` cuts (and aborts) sooner when no answer begins.
+   */
+  readonly fetch: (
+    url: string,
+    init: RequestInit,
+    timeoutMs?: number,
+    answerMs?: number,
+  ) => Promise<Response>;
 }
 
 export function classify(
@@ -160,8 +175,42 @@ const HINTS: Record<SlackErrorKind, string> = {
 
 export const hintFor = (kind: SlackErrorKind): string => HINTS[kind];
 
+const FAILURE_CODES: readonly (readonly [RegExp, SlackFailure])[] = [
+  [/^(ENOTFOUND|EAI_|DNS)/i, "dns"],
+  [/^(ETIMEDOUT|UND_ERR_(CONNECT|HEADERS|BODY)_TIMEOUT)$/, "timeout"],
+  [/^(ECONNREFUSED|ConnectionRefused)$/, "refused"],
+  [/^(ECONNRESET|ECONNABORTED|EPIPE|UND_ERR_SOCKET|ConnectionClosed)$/, "disconnected"],
+  [/^(EPROTO|CERT_|ERR_TLS|ERR_SSL|DEPTH_ZERO|SELF_SIGNED|UNABLE_TO_)/, "tls"],
+];
+
+/** What a thrown `fetch` (or body read) was, from its name and code (Bun puts it on the error, Node on its `cause`). */
+export function failureOf(error: unknown): SlackFailure {
+  if (error instanceof DeadlineError) return "timeout";
+  let one: unknown = error;
+  for (let depth = 0; depth < 3 && isObject(one); depth++) {
+    if (one.name === "TimeoutError" || one.name === "AbortError") return "timeout";
+    const code = typeof one.code === "string" ? one.code : "";
+    const match = FAILURE_CODES.find(([pattern]) => pattern.test(code));
+    if (match) return match[1];
+    one = one.cause;
+  }
+  return "network";
+}
+
+const FAILURE_HINTS: Record<SlackFailure, string> = {
+  dns: "The host name did not resolve: check the DNS of this machine and try again.",
+  timeout: "Slack did not answer in time: try again later.",
+  refused: "The connection was refused: check the network, proxy or firewall.",
+  disconnected: "The connection dropped before the answer was whole: try again.",
+  tls: "The secure connection failed: check the certificates and the proxy.",
+  network: "The network request failed: try again later.",
+  bad_answer: "The answer was not the one asked for: check for a proxy or try again later.",
+};
+
+export const failureHint = (failure: SlackFailure): string => FAILURE_HINTS[failure];
+
 /** Retry-After in seconds or as an HTTP date; with none, a wait that doubles with every attempt. */
-function retryAfterMsOf(response: Response, fallbackMs: number, at: number): number {
+export function retryAfterMsOf(response: Response, fallbackMs: number, at: number): number {
   const header = response.headers.get("retry-after");
   if (header !== null && header.trim() !== "") {
     const seconds = Number(header);
@@ -196,12 +245,24 @@ export function createTransport(options: TransportOptions = {}): Transport {
   const raw: SlackFetch = options.fetch ?? ((target, init) => fetch(target, init));
   // A fetch of the project that ignores the abort signal is cut at the deadline too, and so is a body that never ends: a write that
   // was cut is `unknown_outcome`. The other fetches (files) read their own body: only the headers are waited for there.
-  const send = async (target: string, init: RequestInit, ms = timeoutMs) => {
+  const send = async (target: string, init: RequestInit, ms = timeoutMs, answerMs = ms) => {
     const stop = options.stop?.();
+    const given = new AbortController();
     const signal = AbortSignal.any(
-      [AbortSignal.timeout(ms), stop, init.signal].filter((one) => one != null),
+      [AbortSignal.timeout(ms), given.signal, stop, init.signal].filter((one) => one != null),
     );
-    return within(() => raw(target, { ...init, signal }), ms, "fetch", "unavailable", stop);
+    try {
+      return await within(
+        () => raw(target, { ...init, signal }),
+        answerMs,
+        "fetch",
+        "unavailable",
+        stop,
+      );
+    } catch (error) {
+      given.abort();
+      throw error;
+    }
   };
   const exchange = async (target: string, init: RequestInit, stop?: AbortSignal) => {
     const signal = AbortSignal.any(
@@ -210,7 +271,12 @@ export function createTransport(options: TransportOptions = {}): Transport {
     return within(
       async () => {
         const response = await raw(target, { ...init, signal });
-        return { response, text: await response.text().catch(() => "") };
+        let lost: unknown;
+        const text = await response.text().catch((error: unknown) => {
+          lost = error;
+          return "";
+        });
+        return { response, text, lost };
       },
       timeoutMs,
       "fetch",
@@ -234,6 +300,12 @@ export function createTransport(options: TransportOptions = {}): Transport {
   const now = options.now ?? Date.now;
   const maxAttempts = options.maxAttempts ?? 3;
   const maxRetryWaitMs = options.maxRetryWaitMs ?? 30_000;
+  const retry = async (attempt: number, stop?: AbortSignal, until?: number) => {
+    const wait = 200 * 2 ** (attempt - 1);
+    if (attempt >= maxAttempts || (until !== undefined && now() + wait >= until)) return false;
+    await sleep(wait, stop);
+    return true;
+  };
   /** When each limiter key may be used again, from the last Retry-After. */
   const blockedUntil = new Map<string, number>();
 
@@ -263,10 +335,11 @@ export function createTransport(options: TransportOptions = {}): Transport {
       }
       let response: Response;
       let text: string;
+      let lost: unknown;
       try {
         const isGet = GET_METHODS.has(method);
         const query = encode(request.params ?? {});
-        ({ response, text } = await exchange(
+        ({ response, text, lost } = await exchange(
           isGet && query !== "" ? `${base}/${method}?${query}` : `${base}/${method}`,
           {
             method: isGet ? "GET" : "POST",
@@ -282,24 +355,26 @@ export function createTransport(options: TransportOptions = {}): Transport {
           stop,
         ));
       } catch (cause) {
+        const failure = failureOf(cause);
         if (access === "write")
           throw new SlackError({
             kind: "unknown_outcome",
             operation: method,
+            failure,
             hint: hintFor("unknown_outcome"),
             cause,
           });
-        if (attempt < maxAttempts) {
-          await sleep(200 * 2 ** (attempt - 1), stop);
-          continue;
-        }
+        if (await retry(attempt, stop)) continue;
         throw new SlackError({
           kind: "unavailable",
           operation: method,
-          hint: hintFor("unavailable"),
+          failure,
+          hint: failureHint(failure),
           cause,
         });
       }
+      /** What an answer that says nothing was: cut on the way, or never a Slack answer. */
+      const unusable = (): SlackFailure => (lost === undefined ? "bad_answer" : failureOf(lost));
       let body: SlackBody = {};
       try {
         const parsed: unknown = text ? JSON.parse(text) : {};
@@ -333,6 +408,7 @@ export function createTransport(options: TransportOptions = {}): Transport {
           kind: "unknown_outcome",
           operation: method,
           status: response.status,
+          failure: unusable(),
           hint: hintFor("unknown_outcome"),
         });
       const rawCode = typeof body.error === "string" && CODE.test(body.error) ? body.error : null;
@@ -345,19 +421,18 @@ export function createTransport(options: TransportOptions = {}): Transport {
         body.ok === undefined &&
         body.error === undefined;
       const kind = notSlack ? "unavailable" : classify(rawCode, response.status, access);
-      if (kind === "unavailable" && attempt < maxAttempts) {
-        await sleep(200 * 2 ** (attempt - 1), stop);
-        continue;
-      }
+      if (kind === "unavailable" && (await retry(attempt, stop))) continue;
+      const failure = notSlack ? unusable() : null;
       throw new SlackError({
         kind,
         operation: method,
         status: response.status,
         code: rawCode,
-        hint: hintFor(kind),
+        failure,
+        hint: failure ? failureHint(failure) : hintFor(kind),
       });
     }
   }
 
-  return { call, sleep, now, fetch: send };
+  return { call, sleep, now, retry, attemptMs: timeoutMs, fetch: send };
 }

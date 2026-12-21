@@ -66,6 +66,10 @@ export function within<T>(
   });
 }
 
+/** Why a callback of the project did not take what it was told, for the log. */
+export const callbackFailure = (error: unknown, stop: AbortSignal): "stopped" | "late" | "threw" =>
+  stop.aborted ? "stopped" : error instanceof DeadlineError ? "late" : "threw";
+
 export type Access = "read" | "write";
 
 /**

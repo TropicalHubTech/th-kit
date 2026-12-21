@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { Caller } from "./caller.ts";
 import { downloadFile, uploadFile } from "./files.ts";
 import { emptyMarker, trackThread } from "./reading.ts";
+import { createTransport } from "./transport.ts";
 import { mrkdwn, slackText } from "./text.ts";
 import { createTestWorld } from "./testing.ts";
 import type { SlackFileRef } from "./messages.ts";
@@ -150,7 +151,7 @@ describe("files", () => {
   const callerWith = (fetchStub: (url: string, init: RequestInit) => Promise<Response>) =>
     ({
       userToken: async () => "xoxp-secret",
-      transport: { fetch: fetchStub },
+      transport: createTransport({ fetch: fetchStub }),
     }) as unknown as Caller;
 
   test("the token goes to the first host only, a redirect is followed by hand, and to a foreign host it is refused", async () => {

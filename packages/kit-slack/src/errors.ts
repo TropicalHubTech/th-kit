@@ -18,6 +18,20 @@ export type SlackErrorKind =
   /** The app is not distributed and the workspace is not the one it was created in. */
   | "not_distributed";
 
+/** What got between the client and a usable answer. Fixed words, never an address. */
+export type SlackFailure =
+  /** The host name did not resolve. */
+  | "dns"
+  | "timeout"
+  | "refused"
+  /** The connection dropped before the answer was whole. */
+  | "disconnected"
+  | "tls"
+  /** Any other failure of the network. */
+  | "network"
+  /** An answer came and it is not what was asked for (a web page instead of a file, a redirect to nowhere, a proxy page). */
+  | "bad_answer";
+
 export interface SlackErrorDetails {
   kind: SlackErrorKind;
   operation: string;
@@ -25,6 +39,7 @@ export interface SlackErrorDetails {
   status?: number | null;
   /** The short Slack error code (`channel_not_found`), when it has the shape of one. Never Slack's free text. */
   code?: string | null;
+  failure?: SlackFailure | null;
   retryAfterMs?: number | null;
   missingScopes?: readonly string[];
   isTooLarge?: boolean;
@@ -35,13 +50,15 @@ export interface SlackErrorDetails {
 
 /**
  * The one error of the client. It never carries a message text, a request parameter, a URL or a token: only the operation, the
- * kind, the HTTP status and the short Slack error code.
+ * kind, the HTTP status, the short Slack error code and what failed on the way (`failure`).
  */
 export class SlackError extends Error {
   readonly kind: SlackErrorKind;
   readonly operation: string;
   readonly status: number | null;
   readonly code: string | null;
+  /** Why there was no usable answer; `null` when Slack itself answered with an error. */
+  readonly failure: SlackFailure | null;
   /** Repeating the same call is safe and may succeed. */
   readonly retryable: boolean;
   readonly retryAfterMs: number | null;
@@ -51,7 +68,9 @@ export class SlackError extends Error {
   /** Set on the `unknown_outcome` of an upload: the file may exist under this id. */
   readonly fileId: string | null;
   constructor(input: SlackErrorDetails) {
-    const facts = [input.status ? `HTTP ${input.status}` : null, input.code].filter(Boolean);
+    const facts = [input.status ? `HTTP ${input.status}` : null, input.code, input.failure].filter(
+      Boolean,
+    );
     const suffix = facts.length > 0 ? ` (${facts.join(", ")})` : "";
     // A network error of `fetch` can carry the URL (and with it a channel or a cursor): keep only what kind of failure it was.
     super(`slack ${input.operation}: ${input.kind}${suffix}: ${input.hint}`, {
@@ -62,6 +81,7 @@ export class SlackError extends Error {
     this.operation = input.operation;
     this.status = input.status ?? null;
     this.code = input.code ?? null;
+    this.failure = input.failure ?? null;
     this.retryable = input.kind === "rate_limited" || input.kind === "unavailable";
     this.retryAfterMs = input.retryAfterMs ?? null;
     this.missingScopes = input.missingScopes ?? [];

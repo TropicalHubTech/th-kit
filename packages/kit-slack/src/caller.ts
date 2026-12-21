@@ -72,6 +72,7 @@ export function createCallers(options: {
             ? new SlackError({
                 kind: "unavailable",
                 operation: method,
+                failure: error.failure,
                 hint: hintFor("unavailable"),
                 cause: error,
               })

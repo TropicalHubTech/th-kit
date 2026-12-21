@@ -338,6 +338,7 @@ export function createSocketRunner(options: SocketOptions): SocketRunner {
               new SlackError({
                 kind: "unavailable",
                 operation: "socket",
+                failure: "timeout",
                 hint: "No hello from Slack in time.",
               }),
             ),
@@ -368,6 +369,7 @@ export function createSocketRunner(options: SocketOptions): SocketRunner {
               new SlackError({
                 kind: "unavailable",
                 operation: "socket",
+                failure: "disconnected",
                 hint: "The socket closed before hello.",
               }),
             );
@@ -379,6 +381,7 @@ export function createSocketRunner(options: SocketOptions): SocketRunner {
               new SlackError({
                 kind: "unavailable",
                 operation: "socket",
+                failure: "network",
                 hint: "The socket failed to open.",
               }),
             );
@@ -531,7 +534,9 @@ export function createSocketRunner(options: SocketOptions): SocketRunner {
         return;
       } catch (error) {
         if (signal.aborted) return;
-        const code = isSlackError(error) ? (error.code ?? error.kind) : "open_failed";
+        const code = isSlackError(error)
+          ? (error.code ?? error.failure ?? error.kind)
+          : "open_failed";
         problem(code);
         firstAttemptDone?.();
         if (isSlackError(error) && error.code && FATAL_CODES.has(error.code)) {

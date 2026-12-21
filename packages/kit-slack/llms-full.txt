@@ -134,6 +134,7 @@ The package ships its own skill in `skills/tropicalhub-kit-slack/SKILL.md`, plus
 - `class SlackError extends Error`: The one error of the client.
 - `interface SlackErrorDetails`
 - `type SlackErrorKind`
+- `type SlackFailure`: What got between the client and a usable answer.
 - `type SlackFetch`
 - `interface SlackFileRef`
 - `type SlackLogger`
