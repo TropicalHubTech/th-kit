@@ -40,7 +40,48 @@ const receipt = defineMailTemplate<{ orderNumber: string; link: string }>({
 });
 ```
 
-`mailLayout({ title, lang, preheader?, brand?, blocks, theme? })` returns `{ html, text }` from the same blocks (`heading`, `paragraph`, `button`, `list`, `code`, `divider`, `note`), so the two never diverge. All text is escaped, only `http`, `https` and `mailto` links pass, `lang` is required, the default colors have high contrast and the theme is partial. A subject with a line break (header injection) and a template without the text twin are refused. `createMailRegistry` rejects a duplicate key.
+`mailLayout({ title, lang, preheader?, brand?, logo?, hero?, blocks, footer?, theme? })` returns `{ html, text }` from the same blocks (`heading` with `level?`, `paragraph`, `button` with `fallbackText?`, `list`, `items`, `code`, `divider`, `note`), so the two never diverge. All text is escaped, only `http`, `https` and `mailto` links pass, `lang` is required, the default colors have high contrast and the theme is partial: a mail that passes nothing looks as it always did.
+
+### The app's design system in the mail
+
+Declare the theme once per app and reuse it in every template, so each mail has the face of the app from the first one:
+
+```ts
+const theme: Partial<MailTheme> = {
+  background: "#f6f1e7",
+  surface: "#ffffff",
+  text: "#2f3a36",
+  mutedText: "#5a6662",
+  headingText: "#123b33",
+  accent: "#c2185b", // solid fallback under the gradient (Outlook)
+  accentGradient: "linear-gradient(90deg, #b3401a, #c2185b)",
+  link: "#a3144c",
+  line: "#e5dccd",
+  headerBackground: "#123b33", // band with the logo and the hero
+  headerText: "#f6f1e7",
+  fontFamily: "'Inter', 'Helvetica Neue', Arial, sans-serif",
+  headingFontFamily: "'Lora', Georgia, serif",
+  fontStylesheets: ["https://fonts.example.com/inter-lora.css"], // bonus only
+  radius: 14,
+  buttonRadius: 12,
+  dark: { background: "#0d1a17", surface: "#15251f", text: "#d8dbd2", headingText: "#f6f1e7" },
+};
+mailLayout({
+  title,
+  lang: "en",
+  logo: { src: "https://app.example.com/brand/logo.png", alt: "Example", width: 160, height: 24 },
+  hero: { title: "Your access code", text: "Type it on the sign-in screen." },
+  blocks,
+  footer: { lines: ["Sent by Example."] },
+  theme,
+});
+```
+
+- `logo`: PNG or JPG at an absolute public URL (no SVG), `alt` required, `width` and `height` in px, optional `darkSrc` (used with `theme.dark`) and `href`.
+- Derived roles follow their source when unset: `headingText` and `codeText` follow `text`, `link` follows `accent`, `line` and `codeBackground` follow `background`, `pageText`/`pageMutedText` follow `text`/`mutedText`, `headerText`/`headerMutedText` follow the page ones.
+- `accentGradient` is painted over the solid `accent`, which is also the cell's `bgcolor`: Outlook shows the solid.
+- `dark` sets `color-scheme: light dark` and recolors through `prefers-color-scheme` (Apple Mail, iOS Mail; Outlook.com through `data-ogsc`). Gmail's apps invert on their own: put the logo on a dark `headerBackground` so it survives.
+- A theme value with `" < > { } ;`, a backslash or a line break throws: the theme cannot inject into the style. A subject with a line break (header injection) and a template without the text twin are refused. `createMailRegistry` rejects a duplicate key.
 
 ## Sending through the queue
 
@@ -100,11 +141,17 @@ Another email is another `defineMailTemplate` in the `templates` list; another v
 - `interface HubspotTransactionalOptions`
 - `function isPlausibleAddress(address: string): boolean`: A deliberately small check (one `@`, a dot in the domain, no spaces or angle brackets): the provider has the final say.
 - `type MailBlock`
+- `interface MailColors`: The colors a dark mode may replace.
 - `class MailDeclarationError extends Error`: A wrong declaration, found at boot.
 - `class MailDeliveryError extends Error`: Delivery failure, typed for the worker: `retryable` (network, rate limit, provider 5xx) is worth another attempt; `permanent` (rejected address, invalid key, malformed message) never will be.
 - `type MailDeliveryErrorKind`
+- `interface MailFooter`
+- `interface MailHero`: The opening of the mail, in the header band (or on the page) under the logo: the title in the heading font and a line.
+- `interface MailItem`: One row of an `items` block: a task, a notification, an order line.
 - `function mailLayout(input: MailLayoutInput):`: Builds the html and its plain-text twin from the same blocks, so the two can never drift apart.
 - `interface MailLayoutInput`
+- `interface MailLink`: A link shown as text (an item's action, a footer link).
+- `interface MailLogo`: The brand as an image.
 - `interface MailMessage`: One message ready for the wire.
 - `interface MailProvider`
 - `interface MailRegistry`
@@ -112,7 +159,7 @@ Another email is another `defineMailTemplate` in the `templates` list; another v
 - `interface MailTemplate<P extends Record<string, unknown>`
 - `class MailTemplateError extends Error`: A template was given the wrong props or produced an unsendable mail.
 - `interface MailTemplateSpec<P extends Record<string, unknown>>`
-- `interface MailTheme`
+- `interface MailTheme extends MailColors`
 - `const NO_SUPPRESSIONS: SuppressionList`
 - `function parseRetryAfter(header: string | null, now`: "120" (seconds) or an HTTP date to milliseconds, capped so a hostile header cannot park a job for days.
 - `function parseSmtpTarget(value: string): SmtpTarget`: `"localhost:1025"` to a target.

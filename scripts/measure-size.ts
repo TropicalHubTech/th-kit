@@ -21,6 +21,13 @@ const SERVER_ONLY = [
   "createMemoryOutbox",
 ];
 
+const DRAFTS_SERVER_ONLY = [
+  "createDraftRoutes",
+  "kit_drafts",
+  "createMemoryDraftRepository",
+  "make_interval",
+];
+
 const AUDIT_SERVER_ONLY = ["AsyncLocalStorage", '"node:', "gunzipSync", "appendFile"];
 
 export const budgets: Budget[] = [
@@ -112,15 +119,16 @@ export const budgets: Budget[] = [
     name: "kit-tools",
     entry: "packages/kit-tools/dist/index.js",
     target: "bun",
-    maxGzipBytes: 1_550,
+    maxGzipBytes: 1_700,
   },
-  { name: "kit-ai", entry: "packages/kit-ai/dist/index.js", target: "bun", maxGzipBytes: 9_400 },
-  { name: "kit-mcp", entry: "packages/kit-mcp/dist/index.js", target: "bun", maxGzipBytes: 3_700 },
+  { name: "kit-ai", entry: "packages/kit-ai/dist/index.js", target: "bun", maxGzipBytes: 9_700 },
+  // Presentation per revision and the 401 that points to the authorization server.
+  { name: "kit-mcp", entry: "packages/kit-mcp/dist/index.js", target: "bun", maxGzipBytes: 5_600 },
   {
     name: "kit-realtime (server)",
     entry: "packages/kit-realtime/dist/index.js",
     target: "bun",
-    maxGzipBytes: 5_650,
+    maxGzipBytes: 6_100,
   },
   {
     name: "kit-queue (server)",
@@ -138,7 +146,7 @@ export const budgets: Budget[] = [
     name: "kit-mail (server)",
     entry: "packages/kit-mail/dist/index.js",
     target: "bun",
-    maxGzipBytes: 7_100, // +900 B: the HubSpot transactional provider (5.7 KB before, 7.0 KB now)
+    maxGzipBytes: 9_400, // +2.3 KB: the brand theme of the layout, logo, hero, items, footer and dark colors (7.0 KB before, 9.3 KB now)
   },
   {
     name: "kit-mail/queue (server)",
@@ -183,6 +191,18 @@ export const budgets: Budget[] = [
     entry: "packages/kit-auth/dist/saml-postgres.js",
     target: "bun",
     maxGzipBytes: 600,
+  },
+  {
+    name: "kit-auth/oauth (server)",
+    entry: "packages/kit-auth/dist/oauth.js",
+    target: "bun",
+    maxGzipBytes: 11_500,
+  },
+  {
+    name: "kit-auth/oauth/postgres (server)",
+    entry: "packages/kit-auth/dist/oauth-postgres.js",
+    target: "bun",
+    maxGzipBytes: 2_200,
   },
   {
     name: "kit-auth/http (server)",
@@ -269,6 +289,47 @@ export const budgets: Budget[] = [
     maxGzipBytes: 1_050,
     external: ["react"],
     forbidden: ["createUploads", "kit_uploads", "AWS4-HMAC-SHA256", "detectContentType"],
+  },
+  {
+    name: "kit-drafts (client-safe core)",
+    entry: "packages/kit-drafts/dist/index.js",
+    target: "browser",
+    maxGzipBytes: 3_300,
+    forbidden: DRAFTS_SERVER_ONLY,
+  },
+  {
+    name: "kit-drafts/protocol (client-safe)",
+    entry: "packages/kit-drafts/dist/protocol.js",
+    target: "browser",
+    maxGzipBytes: 800,
+    forbidden: DRAFTS_SERVER_ONLY,
+  },
+  {
+    name: "kit-drafts/browser",
+    entry: "packages/kit-drafts/dist/browser.js",
+    target: "browser",
+    maxGzipBytes: 5_100,
+    forbidden: DRAFTS_SERVER_ONLY,
+  },
+  {
+    name: "kit-drafts/react (react external)",
+    entry: "packages/kit-drafts/dist/react.js",
+    target: "browser",
+    maxGzipBytes: 2_500,
+    external: ["react"],
+    forbidden: DRAFTS_SERVER_ONLY,
+  },
+  {
+    name: "kit-drafts/server (server)",
+    entry: "packages/kit-drafts/dist/server.js",
+    target: "bun",
+    maxGzipBytes: 2_150,
+  },
+  {
+    name: "kit-drafts/postgres (server)",
+    entry: "packages/kit-drafts/dist/postgres.js",
+    target: "bun",
+    maxGzipBytes: 1_000,
   },
   {
     name: "kit-workflow (server)",

@@ -29,6 +29,14 @@ import { createNoteEngine, sent } from "./approval-flow.ts";
 import { createCodeMailer, createShopAuth } from "./login.ts";
 import { createShopAccess, listOrders } from "./shop-access.ts";
 import { createNoteFiles, noteFilePolicy } from "./note-files.ts";
+import {
+  commentForm,
+  createNoteRequest,
+  createNotesApp,
+  noteForm,
+  openBrowser,
+} from "./note-drafts.ts";
+import { draftKeyOf } from "@tropicalhub/kit-drafts";
 import { auditScreen, serveAudit } from "./screen-audit.ts";
 import type { AuditBatch } from "@tropicalhub/kit-audit";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -332,4 +340,53 @@ test("what a screen records ends up as lines of the file, without the calls of t
   expect(texts).toContain("Save order");
   expect(texts).toContain("order saved");
   expect(texts.some((text) => text.includes("/audit"))).toBe(false);
+});
+
+describe("drafts of a note", () => {
+  test("what is typed follows the person to another browser and not to anybody else, and the pin is never kept", async () => {
+    const app = createNotesApp();
+    const [laptop, phone, other] = [
+      openBrowser(app, "ana"),
+      openBrowser(app, "ana"),
+      openBrowser(app, "bia"),
+    ];
+    const form = noteForm();
+    const key = draftKeyOf(form);
+    laptop.runtime.store.keep(key, { title: "Plan", body: "first lines" }, null);
+    await laptop.runtime.store.push();
+    await phone.runtime.store.pull();
+    await other.runtime.store.pull();
+    expect(phone.runtime.store.read(key)?.values).toEqual({ title: "Plan", body: "first lines" });
+    expect(other.runtime.store.read(key)).toBeNull();
+    // The second form has its own keys, one for each note it comments on.
+    expect(draftKeyOf(commentForm({ subjectId: "note-1", part: "answer" }))).toBe(
+      "comment:note-1:answer",
+    );
+  });
+
+  test("a note sent without connection waits, goes once when it is back, even when the answer is lost, and the draft goes with it", async () => {
+    const app = createNotesApp();
+    const { runtime, network } = openBrowser(app, "ana");
+    const key = draftKeyOf(noteForm());
+    const id = crypto.randomUUID();
+    runtime.store.keep(key, { title: "Plan", body: "text" }, null);
+    network.isOnline = false;
+    await runtime.queue({
+      draftKey: key,
+      label: "Note Plan",
+      requests: [createNoteRequest({ id, title: "Plan", body: "text" })],
+      keepsDraft: false,
+    });
+    await runtime.outbox.flush();
+    expect(app.notes.size).toBe(0);
+    // The server takes it and the answer is lost: the next try is the same send.
+    network.isOnline = true;
+    network.loseAnswers = true;
+    await runtime.outbox.flush();
+    network.loseAnswers = false;
+    await runtime.outbox.flush();
+    expect([...app.notes.keys()]).toEqual([id]);
+    expect(runtime.outbox.entries()).toEqual([]);
+    expect(runtime.store.read(key)).toBeNull();
+  });
 });

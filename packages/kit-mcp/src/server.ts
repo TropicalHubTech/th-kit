@@ -1,9 +1,15 @@
+import { runTool, type ToolContext, type ToolRegistry } from "@tropicalhub/kit-tools";
 import {
-  runTool,
-  type ToolContext,
-  type ToolDefinition,
-  type ToolRegistry,
-} from "@tropicalhub/kit-tools";
+  conformanceProblems,
+  describeToolFor,
+  eraOf,
+  hasStructuredOutput,
+  iconProblems,
+  presentationProblems,
+  serverInfoFor,
+  type McpConformance,
+  type McpPresentation,
+} from "./presentation.ts";
 import {
   ErrorCode,
   LEGACY_VERSIONS,
@@ -13,6 +19,7 @@ import {
   SUPPORTED_VERSIONS,
   type JsonRpcError,
   type JsonRpcId,
+  type McpServerInfo,
   type McpTool,
   type McpToolResult,
 } from "./protocol.ts";
@@ -50,6 +57,16 @@ export const DEFAULT_MCP_LIMITS: McpLimits = {
 export interface McpServerOptions<Context extends ToolContext = ToolContext> {
   name: string;
   version: string;
+  /** How the server looks in an assistant's list of connectors: display name, description, site and icons. Checked now. */
+  presentation?: McpPresentation;
+  /**
+   * What to do when a tool has no `title`, or no explicit `annotations.readOnlyHint` (and, for a tool that is not read-only, no
+   * `destructiveHint` and `idempotentHint`). Default `"warn"`: a server written before these fields existed keeps booting and
+   * says what to add; `"error"` refuses to boot, for a server that must pass an assistant directory's review.
+   */
+  conformance?: McpConformance;
+  /** Where the `"warn"` message goes. Default `console.warn`. */
+  onWarning?: (message: string) => void;
   /** Natural-language guidance for the model on how to use this server. */
   instructions?: string;
   registry: ToolRegistry;
@@ -67,6 +84,13 @@ export interface McpServerOptions<Context extends ToolContext = ToolContext> {
   limits?: Partial<McpLimits>;
   /** Realm for the 401 `WWW-Authenticate` header. */
   realm?: string;
+  /**
+   * Where the protected resource metadata (RFC 9728) of this server is served. The 401 then carries `resource_metadata="..."`,
+   * which is how an OAuth client finds the authorization server. Build it with `resourceMetadataUrl(resource)`.
+   */
+  resourceMetadataUrl?: string;
+  /** Scopes the 401 asks the client to request, space separated (`scope="..."`). */
+  challengeScope?: string;
   now?: () => number;
 }
 
@@ -117,18 +141,6 @@ async function readBody(request: Request, max: number): Promise<string | null> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-function describeTool(tool: ToolDefinition): McpTool {
-  const described: McpTool = {
-    name: tool.name,
-    description: tool.description,
-    inputSchema: tool.inputSchema as Record<string, unknown>,
-  };
-  // Structured content is only promised for object outputs (the spec lets any JSON value, but clients expect an object).
-  if (tool.outputSchema.type === "object")
-    described.outputSchema = tool.outputSchema as Record<string, unknown>;
-  return described;
-}
-
 export function createMcpServer<Context extends ToolContext = ToolContext>(
   options: McpServerOptions<Context>,
 ): McpServer {
@@ -137,11 +149,57 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
   const now = options.now ?? Date.now;
   const allowedOrigins = new Set(options.allowedOrigins ?? []);
   const realm = options.realm ?? "mcp";
+  // RFC 6750 section 3: without credentials the challenge carries no error; with a credential that did not count it says so.
+  const challengeFor = (request: Request): string =>
+    [
+      `Bearer realm="${realm}"`,
+      ...(request.headers.has("authorization") ? ['error="invalid_token"'] : []),
+      ...(options.resourceMetadataUrl
+        ? [`resource_metadata="${options.resourceMetadataUrl}"`]
+        : []),
+      ...(options.challengeScope ? [`scope="${options.challengeScope}"`] : []),
+    ].join(", ");
   const all = options.registry.all();
-  // The two possible listings are built once: the hot path is a lookup, not a map over the registry.
-  const publicTools = all.filter((tool) => tool.access === "public").map(describeTool);
-  const allTools = all.map(describeTool);
-  const serverInfo = { name: options.name, version: options.version };
+  if (options.presentation) {
+    const problems = presentationProblems(options.presentation);
+    if (problems.length > 0)
+      throw new Error(
+        `createMcpServer: the presentation of "${options.name}" is not valid:\n- ${problems.join("\n- ")}`,
+      );
+  }
+  const iconErrors = all.flatMap((tool) =>
+    iconProblems(tool.icons ?? [], `tool "${tool.name}" icons`),
+  );
+  if (iconErrors.length > 0)
+    throw new Error(`createMcpServer: a tool icon is not valid:\n- ${iconErrors.join("\n- ")}`);
+  const missing = conformanceProblems(all);
+  if (missing.length > 0) {
+    const message = `createMcpServer: ${missing.length} tool(s) do not declare what assistants ask for (a title and the hints that decide when to ask the person):\n- ${missing.join("\n- ")}`;
+    if (options.conformance === "error") throw new Error(message);
+    (options.onWarning ?? console.warn)(message);
+  }
+  // Listings and identities are built once per revision on first use: the hot path is a lookup, not a map over the registry.
+  const listings = new Map<string, McpTool[]>();
+  const listingFor = (version: string, publicOnly: boolean): McpTool[] => {
+    const key = `${version}:${publicOnly}`;
+    let listing = listings.get(key);
+    if (!listing) {
+      listing = all
+        .filter((tool) => !publicOnly || tool.access === "public")
+        .map((tool) => describeToolFor(version, tool));
+      listings.set(key, listing);
+    }
+    return listing;
+  };
+  const identities = new Map<string, McpServerInfo>();
+  const serverInfoOf = (version: string): McpServerInfo => {
+    let info = identities.get(version);
+    if (!info) {
+      info = serverInfoFor(version, options, options.presentation);
+      identities.set(version, info);
+    }
+    return info;
+  };
   const capabilities = { tools: {} };
 
   let running = 0;
@@ -163,6 +221,7 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
     args: unknown,
     caller: McpPrincipal,
     request: Request,
+    withStructured: boolean,
   ): Promise<McpToolResult | null> {
     const tool = options.registry.get(name);
     // A tool the caller may not see answers like one that does not exist.
@@ -191,7 +250,9 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
       const text = JSON.stringify(outcome.output);
       return {
         content: [{ type: "text", text }],
-        ...(tool.outputSchema.type === "object" ? { structuredContent: outcome.output } : {}),
+        ...(withStructured && tool.outputSchema.type === "object"
+          ? { structuredContent: outcome.output }
+          : {}),
       };
     }
     const detail =
@@ -213,11 +274,7 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
     if (options.authenticate) {
       const resolved = await options.authenticate(request);
       if (resolved === null)
-        return reply(
-          401,
-          { error: "unauthorized" },
-          { "www-authenticate": `Bearer realm="${realm}"` },
-        );
+        return reply(401, { error: "unauthorized" }, { "www-authenticate": challengeFor(request) });
       caller = resolved;
     }
 
@@ -311,7 +368,7 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
         return success(id, {
           protocolVersion: negotiated,
           capabilities,
-          serverInfo,
+          serverInfo: serverInfoOf(negotiated),
           ...(options.instructions ? { instructions: options.instructions } : {}),
         });
       }
@@ -322,13 +379,17 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
           ...resultType,
           supportedVersions: SUPPORTED_VERSIONS,
           capabilities,
-          _meta: { [META_SERVER_INFO]: serverInfo },
+          _meta: { [META_SERVER_INFO]: serverInfoOf(MODERN_VERSION) },
           ...(options.instructions ? { instructions: options.instructions } : {}),
         });
       case "tools/list":
         return success(id, {
           ...resultType,
-          tools: caller.principal === null ? publicTools : allTools,
+          tools: listingFor(isLegacy ? eraOf(header) : MODERN_VERSION, caller.principal === null),
+          // A client that never calls `server/discover` still learns who it is talking to.
+          ...(!isLegacy && options.presentation
+            ? { _meta: { [META_SERVER_INFO]: serverInfoOf(MODERN_VERSION) } }
+            : {}),
         });
       case "tools/call": {
         if (typeof params.name !== "string")
@@ -346,7 +407,13 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
             { code: ErrorCode.RateLimited, message: "Too many calls, try again shortly" },
             429,
           );
-        const result = await callTool(params.name, params.arguments, caller, request);
+        const result = await callTool(
+          params.name,
+          params.arguments,
+          caller,
+          request,
+          hasStructuredOutput(isLegacy ? eraOf(header) : MODERN_VERSION),
+        );
         if (result === null)
           return failure(id, {
             code: ErrorCode.InvalidParams,

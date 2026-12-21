@@ -20,13 +20,21 @@ One path (`/mcp` by default, `path` option). Only `POST` carries JSON-RPC; `GET`
 | `tools/call`      | A tool result, or a JSON-RPC error for an unknown or hidden tool            |
 | anything else     | `-32601 Method not found`                                                   |
 
+## What each revision carries of the presentation
+
+| Revision               | Server identity (`serverInfo`, or `_meta` in 2026-07-28) | Tool                                             |
+| ---------------------- | -------------------------------------------------------- | ------------------------------------------------ |
+| 2025-03-26             | `name`, `version`                                        | `annotations` (the title as `annotations.title`) |
+| 2025-06-18             | adds `title`                                             | adds `title`                                     |
+| 2025-11-25, 2026-07-28 | adds `description`, `websiteUrl`, `icons`                | adds `icons`                                     |
+
 ## Error codes (`ErrorCode`)
 
 `ParseError` -32700, `InvalidRequest` -32600, `MethodNotFound` -32601, `InvalidParams` -32602, `InternalError` -32603, `HeaderMismatch` -32020, `UnsupportedProtocolVersion` -32022, `RateLimited` -32029 (HTTP 429). Exported constants: `MODERN_VERSION`, `LEGACY_VERSIONS`, `SUPPORTED_VERSIONS`, `DEFAULT_MCP_LIMITS`.
 
 ## Tool results
 
-Success: `{ content: [{ type: "text", text: JSON }], structuredContent? }`. `structuredContent` is the output object only when `outputSchema.type` is `"object"`. Failure: the same shape with `isError: true` and text `<reason>: <schema problems>` where `reason` is `forbidden`, `bad_input`, `failed` or `bad_output`, or `failed: the tool took too long`.
+Success: `{ content: [{ type: "text", text: JSON }], structuredContent? }`. `structuredContent` is the output object only when `outputSchema.type` is `"object"` and the request speaks `2025-06-18` or later; `2025-03-26` (the default when no version header is sent) gets the text only. Failure: the same shape with `isError: true` and text `<reason>: <schema problems>` where `reason` is `forbidden`, `bad_input`, `failed` or `bad_output`, or `failed: the tool took too long`.
 
 ## Order of checks on a request
 

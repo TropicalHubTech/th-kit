@@ -88,6 +88,30 @@ describe("defineTool and registry", () => {
     );
     expect(() => defineTool({ ...base, access: "everyone" as never })).toThrow("access");
   });
+  test("a title and hints are checked when the tool is declared", () => {
+    const base = {
+      name: "ok_tool",
+      description: "d",
+      access: "public",
+      inputSchema: { type: "object", additionalProperties: false },
+      outputSchema: { type: "object" },
+      execute: async () => ({}),
+    } as const;
+    expect(defineTool({ ...base, title: "Ok", annotations: { readOnlyHint: true } }).title).toBe(
+      "Ok",
+    );
+    expect(() => defineTool({ ...base, title: " " })).toThrow("title must not be empty");
+    expect(() => defineTool({ ...base, annotations: { readonlyHint: true } as never })).toThrow(
+      "annotations take only",
+    );
+    expect(() =>
+      defineTool({ ...base, annotations: { readOnlyHint: true, destructiveHint: true } }),
+    ).toThrow("read-only tool changes nothing");
+    // The explicit false OpenAI and Anthropic ask for on a read tool is not a contradiction.
+    expect(() =>
+      defineTool({ ...base, annotations: { readOnlyHint: true, destructiveHint: false } }),
+    ).not.toThrow();
+  });
   test("two tools with one name stop the boot", () => {
     expect(() => createToolRegistry([echo, echo])).toThrow('"echo_text" is declared twice');
   });

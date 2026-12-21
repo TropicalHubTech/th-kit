@@ -56,7 +56,16 @@ for (const { dir, manifest } of packages) {
   }
   if (!loggedInAs) throw new Error("not logged in to npm: run `npm login` first.");
   const tarball = (await $`bun pm pack --destination ${workDir} --quiet`.cwd(dir).text()).trim();
-  await $`npm publish ${tarball} --access public --registry ${REGISTRY}`.cwd(dir);
+  // Inherit the terminal: an account with two-factor auth answers EOTP with a link and waits for the maintainer to approve it,
+  // which only works when npm sees a terminal. A captured publish fails at once instead.
+  const publish = Bun.spawn(
+    ["npm", "publish", tarball, "--access", "public", "--registry", REGISTRY],
+    {
+      cwd: dir,
+      stdio: ["inherit", "inherit", "inherit"],
+    },
+  );
+  if ((await publish.exited) !== 0) throw new Error(`npm publish failed for ${label}`);
   console.log(`New tag: ${label}`);
   published += 1;
 }

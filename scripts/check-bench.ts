@@ -35,6 +35,7 @@ const REQUIRED_MARKERS = [
     "kit-auth",
     "kit-access",
     "kit-upload",
+    "kit-drafts",
     "kit-audit",
     "kit-hubspot",
     "kit-eval",

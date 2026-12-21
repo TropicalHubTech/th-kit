@@ -32,7 +32,7 @@
 | `tools/list` of public / all tools (20 declared)        | <!-- bench:mcp.listPublic.requestsPerSecond -->37,469 / <!-- bench:mcp.listAuthenticated.requestsPerSecond -->33,672 requests per second |
 | Server CPU per call: kit / hand-written minimal handler | <!-- bench:mcp.callPublic.serverCpuMicrosPerRequest -->29.5 µs / <!-- bench:mcp.floor.serverCpuMicrosPerRequest -->20.9 µs               |
 | p99 at 64 connections                                   | <!-- bench:mcp.callPublic.p99Ms -->3.1 ms                                                                                                |
-| Size (gzip)                                             | <!-- bench:size.sizes.kit-mcp.gzipBytes /1000 -->3.3 KB                                                                                  |
+| Size (gzip)                                             | <!-- bench:size.sizes.kit-mcp.gzipBytes /1000 -->5.5 KB                                                                                  |
 
 Loopback, no TLS, a tool that echoes its input and an authentication hook that compares a string.
 
@@ -181,7 +181,7 @@ serveMcp({ name: "stock-server", version: "1.0.0", registry, limits: { callsPerM
 - A failed tool call (bad input, exception, bad output, timeout) becomes a result with `isError: true` and text the agent can act on, including the schema problems. An unknown tool and a malformed request are JSON-RPC errors.
 - `GET` and `DELETE` answer `405`. Notifications answer `202`. Batches are not accepted.
 - `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` headers are checked against the body (`-32020` on mismatch). An unknown version answers `-32022` with the supported ones.
-- `outputSchema` and `structuredContent` are provided only for tools whose output is an object.
+- `outputSchema` and `structuredContent` are provided only for tools whose output is an object, and only to clients on `2025-06-18` or later (`2025-03-26` does not define them: it gets the answer as text).
 - Supported methods: `initialize`, `ping`, `server/discover`, `tools/list`, `tools/call`.
 - Exported constants: `MODERN_VERSION`, `LEGACY_VERSIONS`, `SUPPORTED_VERSIONS`, `ErrorCode`, `DEFAULT_MCP_LIMITS`.
 
@@ -191,6 +191,93 @@ serveMcp({ name: "stock-server", version: "1.0.0", registry, limits: { callsPerM
 
 - 🧰 [`@tropicalhub/kit-tools`](https://www.npmjs.com/package/@tropicalhub/kit-tools): declare the tools this server exposes.
 - 🤖 [`@tropicalhub/kit-ai`](https://www.npmjs.com/package/@tropicalhub/kit-ai): serve the very same tool objects to your own assistants.
+
+## 🪪 Presentation
+
+What a person sees of the server in an assistant's list of connectors, and what each tool looks like when the assistant asks to run it. All of it is optional for the protocol and worth doing: without it an assistant shows the technical `name` and a generic globe.
+
+```ts
+const mcp = serveMcp({
+  name: "stock-server", // technical identifier
+  version: "1.0.0",
+  registry,
+  presentation: {
+    title: "Stock", // what a person reads
+    description: "Check whether an item is in stock and see your own orders.",
+    websiteUrl: "https://stock.example.com",
+    icons: [
+      {
+        src: "https://stock.example.com/brand/mark-light-48.png",
+        mimeType: "image/png",
+        sizes: ["48x48"],
+        theme: "light",
+      },
+      {
+        src: "https://stock.example.com/brand/mark-dark-48.png",
+        mimeType: "image/png",
+        sizes: ["48x48"],
+        theme: "dark",
+      },
+    ],
+  },
+});
+```
+
+Each tool takes `title`, `icons` and `annotations` in `defineTool` (from `@tropicalhub/kit-tools`) and the server sends them in `tools/list`:
+
+```ts
+defineTool({
+  name: "delete_task",
+  title: "Delete task",
+  annotations: {
+    readOnlyHint: false,
+    destructiveHint: true,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  // description, access, schemas, execute
+});
+```
+
+**Checked when the server is created**, with a message that says the fix (all problems at once):
+
+- `title` 1 to 100 characters and `description` 1 to 500; `websiteUrl` an absolute `https` URL.
+- Every icon `src` is an absolute `https` URL or a `data:image/...;base64,` URI (a relative path cannot be resolved by a client; `http` is accepted for `localhost` only; a data URI over 32,000 characters goes in every listing and is refused). `mimeType` is PNG, JPEG, WebP or SVG and matches a data URI. `sizes` is one `"WIDTHxHEIGHT"` entry per size, or `"any"`.
+- At least one icon is 48x48 or bigger (or `"any"`). With a `theme` on any icon, give both `light` and `dark`.
+- A tool's own icons follow the same rules.
+
+**Only what the negotiated revision defines is sent.** `2025-03-26` clients get `name` and `version` (a tool title travels as `annotations.title`); `2025-06-18` adds the server and tool `title`; `2025-11-25` and `2026-07-28` add `description`, `websiteUrl` and `icons` (server and tool). In the `2026-07-28` era the identity is in `_meta["io.modelcontextprotocol/serverInfo"]` of `server/discover` and of `tools/list`.
+
+**Conformance of the tools.** Assistants ask every tool for a `title` and an explicit `annotations.readOnlyHint`; a tool that is not read-only also declares `destructiveHint` and `idempotentHint`. The server checks this at creation. `conformance: "warn"` (the default) prints one message listing each tool and what to add, through `onWarning` (default `console.warn`), because a server written before these fields existed must keep booting after an upgrade. `conformance: "error"` throws instead: use it in a server that is going to a directory review or that you own end to end. `conformanceProblems(tools)` is exported to run the same check in a test.
+
+Choosing the hints (the spec calls all of them hints an assistant may use to decide when to ask, never a guarantee):
+
+| Hint              | Say `true` when                                                                                                    | Default when absent |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------- |
+| `readOnlyHint`    | the tool changes nothing                                                                                           | `false`             |
+| `destructiveHint` | it deletes or overwrites (only for tools that are not read-only)                                                   | `true`              |
+| `idempotentHint`  | repeating the same call, with the same arguments, changes nothing more                                             | `false`             |
+| `openWorldHint`   | it reaches the outside world (the web, other people's systems); `false` when it only touches what this server owns | `true`              |
+
+A create tool that takes an optional client-generated `id` is idempotent only when the caller passes the id, so declare `idempotentHint: false` and say in the description that sending an `id` makes a retry safe.
+
+### Where each assistant gets the icon (researched from the sources below; checked against the spec and docs, not from memory)
+
+| Assistant                               | Server icon                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Tool title and hints                                                                                                                                                                                                                                                                                                                                                          |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Claude** (claude.ai, Desktop, mobile) | A **custom connector** shows a favicon, not `serverInfo.icons`: Claude Desktop fetches connector favicons from `www.google.com` / `*.gstatic.com` ([Claude Desktop firewall](https://claude.com/docs/third-party/claude-desktop/firewall), [telemetry](https://claude.com/docs/third-party/claude-desktop/telemetry)), and users report the request is `google.com/s2/favicons?domain=<registrable domain>&sz=64` ([claude-ai-mcp#838](https://github.com/anthropics/claude-ai-mcp/issues/838), user report). `serverInfo.icons` is not read for custom connectors ([claude-ai-mcp#152](https://github.com/anthropics/claude-ai-mcp/issues/152), [#882](https://github.com/anthropics/claude-ai-mcp/issues/882), open, user reports). The icon is captured when the connector is added and does not refresh ([#882](https://github.com/anthropics/claude-ai-mcp/issues/882)). A **directory** connector shows "a named card with logo" uploaded in the submission ([directory vs custom](https://claude.com/docs/connectors/building/directory-vs-custom), [submission](https://claude.com/docs/connectors/building/submission)). | The directory review requires a `title` and `readOnlyHint` or `destructiveHint` on every tool; read-only tools can run without per-call confirmation ([review criteria](https://claude.com/docs/connectors/building/review-criteria)).                                                                                                                                        |
+| **Claude Code**                         | Text list in the terminal; no icon is documented.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Reads `readOnlyHint` (runs read-only calls in parallel) and `idempotentHint` (may repeat a call once after a dropped connection) ([MCP docs](https://code.claude.com/docs/en/mcp)).                                                                                                                                                                                           |
+| **ChatGPT / Codex**                     | A custom MCP server is added by typing a name and a description ([add a custom MCP server](https://developers.openai.com/api/docs/guides/developer-mode)); the logo and name of a published plugin come from the submission form and the plugin manifest, after a domain-verification challenge hosted at the server's origin ([submission](https://developers.openai.com/plugins/deploy/submission)). `serverInfo.icons` is not documented as a source.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Submission asks for explicit `readOnlyHint`, `openWorldHint` and `destructiveHint` on every tool, with a justification each; annotations "help ChatGPT and Codex choose appropriate confirmation and safety behavior" ([submission](https://developers.openai.com/plugins/deploy/submission), [build an MCP server](https://developers.openai.com/plugins/build/mcp-server)). |
+| **Grok**                                | Connectors are added by URL at grok.com/connectors ([connectors](https://docs.grok.com/grok/connectors.md)); the docs do not describe where a custom connector's icon comes from. Treat it as the favicon of the domain, unverified.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Not documented.                                                                                                                                                                                                                                                                                                                                                               |
+
+What this means for a server: **put the icon in `serverInfo` (this package) and also serve a favicon set at the origin of the MCP URL** (`/favicon.ico`, a 48/96/192 PNG and `apple-touch-icon`, linked from the home page), because Claude's custom connectors show the domain favicon and do not read `serverInfo` (one user reported an icon appearing later without a change on their side, another could not reproduce it: [claude-ai-mcp#152](https://github.com/anthropics/claude-ai-mcp/issues/152)). A favicon behind a login or an access-code page is invisible to Google's crawler and to the client: keep the favicon files, and ideally the home page's `<link rel="icon">`, public. Known gap: a connector under a second-level public suffix such as `.com.br` is looked up by the suffix (`com.br`) and shows a generic glyph ([claude-ai-mcp#838](https://github.com/anthropics/claude-ai-mcp/issues/838)); `serverInfo.icons` is the part that will fix it once Claude reads it.
+
+The protocol side, from the schema of the latest revision ([`schema.ts` 2026-07-28](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/schema/2026-07-28/schema.ts), [discovery](https://modelcontextprotocol.io/specification/2026-07-28/server/discover), [tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools), [SEP-973](https://modelcontextprotocol.io/seps/973-expose-additional-metadata-for-implementations-res)):
+
+- `Implementation` is `name`, `version`, plus `title`, `description`, `websiteUrl` and `icons` (the last four optional; `title` since 2025-06-18, the other three since 2025-11-25).
+- `Icon` is `src` (an HTTP/HTTPS URL or a base64 `data:` URI), `mimeType`, `sizes` (`"48x48"` entries or `"any"`) and `theme` (`"light"` for a light background, `"dark"` for a dark one). Clients that render icons must support PNG and JPEG and should support SVG and WebP. Consumers should check that an icon's URL is on the same domain as the server or a trusted one, and should treat SVG with care because it can contain script. The text in the schema says SHOULD; the SEP proposed MUST.
+- `Tool` is `name`, `title`, `description`, `icons`, `inputSchema`, optional `outputSchema` and `annotations`. Display name precedence is `title`, then `annotations.title`, then `name`. `ToolAnnotations` are `readOnlyHint` (default `false`), `destructiveHint` (default `true`, only meaningful when not read-only), `idempotentHint` (default `false`, same) and `openWorldHint` (default `true`). All are hints: clients must treat annotations from an untrusted server as untrusted.
+- `outputSchema` describes the `structuredContent` a tool returns next to its text `content`; the `2026-07-28` revision allows any JSON Schema 2020-12 value, this package sends it for object outputs only.
 
 ## 🧪 Testing
 

@@ -1,5 +1,12 @@
 # @tropicalhub/kit-ai
 
+## 0.4.1
+
+### Patch Changes
+
+- Updated dependencies [d0e05be]
+  - @tropicalhub/kit-tools@0.2.0
+
 ## 0.4.0
 
 ### Minor Changes

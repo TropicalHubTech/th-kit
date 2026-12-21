@@ -8,11 +8,25 @@ export {
   type McpServerOptions,
 } from "./server.ts";
 export {
+  conformanceProblems,
+  iconProblems,
+  presentationProblems,
+  type McpConformance,
+  type McpIcon,
+  type McpPresentation,
+} from "./presentation.ts";
+export {
   ErrorCode,
   LEGACY_VERSIONS,
   MODERN_VERSION,
   SUPPORTED_VERSIONS,
   type JsonRpcError,
+  type McpServerInfo,
   type McpTool,
   type McpToolResult,
 } from "./protocol.ts";
+export {
+  protectedResourceMetadata,
+  resourceMetadataUrl,
+  type ProtectedResourceMetadata,
+} from "./resource-metadata.ts";

@@ -1,4 +1,4 @@
-# @tropicalhub/kit-tools 0.1.3
+# @tropicalhub/kit-tools 0.2.0
 
 > Tool declaration shared by the AI loop and the MCP server: defineTool, registry, runTool, JSON-schema check.
 
@@ -59,9 +59,12 @@ This package ships an agent skill in `skills/tropicalhub-kit-tools/` (`SKILL.md`
 - `async function runTool(`: The one place a tool runs: authorisation, input check, execution, output check.
 - `interface RunToolOptions`
 - `type ToolAccess`: `public`: anyone.
+- `interface ToolAnnotations`: What an assistant may assume about a tool before it calls it.
 - `interface ToolContext`: What every call carries.
 - `interface ToolDefinition<Input`
 - `type ToolFailure`
+- `interface ToolIcon`: An icon an interface can show next to a tool or a server (the shape the MCP spec calls `Icon`).
+- `type ToolIconSize`: `"48x48"` for a size a raster file really has, `"any"` for a scalable format.
 - `interface ToolRegistry`
 - `type ToolRunResult`
 - `interface ToolSpec`: What the model (or the remote client) sees of a tool.

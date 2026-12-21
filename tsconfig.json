@@ -11,6 +11,7 @@
     { "path": "packages/kit-auth" },
     { "path": "packages/kit-access" },
     { "path": "packages/kit-upload" },
+    { "path": "packages/kit-drafts" },
     { "path": "packages/kit-mail" },
     { "path": "packages/kit-workflow" },
     { "path": "packages/kit-react" },

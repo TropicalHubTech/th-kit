@@ -22,12 +22,13 @@ Or `createMcpServer(options).fetch` inside your own `Bun.serve`.
 
 ## Rules the server applies
 
-- `authenticate` returns `{ principal }`, or `null` for a 401 with `WWW-Authenticate`; without the hook every caller is anonymous and only sees `public` tools. The principal feeds `context.principal` (and `createContext` adds what the tool needs); it never comes from the body.
+- `authenticate` returns `{ principal }`, or `null` for a 401 with `WWW-Authenticate` (with `resourceMetadataUrl` it carries `resource_metadata="..."`, which is how an OAuth client such as Claude finds the authorization server, plus `error="invalid_token"` when a token was sent; `challengeScope` adds `scope`). `resourceMetadataUrl(resource)` and `protectedResourceMetadata({ resource, authorizationServers })` build the address and the RFC 9728 document; `@tropicalhub/kit-auth/oauth` serves both for you; without the hook every caller is anonymous and only sees `public` tools. The principal feeds `context.principal` (and `createContext` adds what the tool needs); it never comes from the body.
 - A tool the caller cannot see responds as nonexistent (`-32602 Unknown tool`), without revealing that it exists.
 - A tool failure (invalid input, exception, output outside the schema) becomes a result with `isError: true` and text the agent can act on (including the schema problems); an unknown tool and a malformed request are JSON-RPC errors.
 - Origin: any `Origin` outside `allowedOrigins` gets a 403. GET and DELETE get a 405. A notification gets a 202. The `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` headers are checked against the body (`-32020`); an unknown version returns `-32022` with the supported ones.
 - Limits (`limits`): maximum body size counted while reading (413), calls per minute per caller (429), concurrent calls, time per call. No GET stream and no session.
-- `outputSchema` and `structuredContent` only for tools with an object output.
+- `outputSchema` and `structuredContent` only for tools with an object output, and only to revisions that define them (not `2025-03-26`).
+- `presentation` (title, description, website, icons) and each tool's `title`, `icons` and `annotations` are checked at creation and sent only in the fields the negotiated revision defines. A tool without a title or an explicit `readOnlyHint` (and, if it writes, `destructiveHint` and `idempotentHint`) is a warning, or an error with `conformance: "error"`. Where each assistant takes the icon from: README, section "Presentation".
 
 ## Testing
 
@@ -43,18 +44,28 @@ This package ships an agent skill in `skills/tropicalhub-kit-mcp/` (`SKILL.md` w
 
 ### `@tropicalhub/kit-mcp`
 
+- `function conformanceProblems(tools: readonly ToolDefinition[]): string[]`: What assistants ask a tool to declare: a title, and the hints that decide when they stop to ask the person.
 - `function createMcpServer<Context extends ToolContext`
 - `const DEFAULT_MCP_LIMITS: McpLimits`
 - `const ErrorCode`
+- `function iconProblems(icons: readonly ToolIcon[], where: string): string[]`: The problems of a list of icons, each saying what to change.
 - `interface JsonRpcError`
 - `const LEGACY_VERSIONS`
+- `type McpConformance`: What to do when a tool lacks a title or a hint the assistants ask for: `warn` keeps the server up, `error` refuses to boot.
+- `interface McpIcon extends ToolIcon`: An icon of the server.
 - `interface McpLimits`
+- `interface McpPresentation`: What a person sees of the server in an assistant's list of connectors.
 - `interface McpPrincipal`: Who is calling, as the auth hook resolved it.
 - `interface McpServer`
+- `interface McpServerInfo`: The server's identity in `initialize` and `_meta`: the fields grow with the revision (see `serverInfoFor`).
 - `interface McpServerOptions<Context extends ToolContext`
 - `interface McpTool`
 - `interface McpToolResult`
 - `const MODERN_VERSION`
+- `function presentationProblems(presentation: McpPresentation): string[]`: The problems of a presentation, empty when it is fine.
+- `function protectedResourceMetadata(`: The JSON document of RFC 9728 for one resource.
+- `interface ProtectedResourceMetadata`
+- `function resourceMetadataUrl(resource: string): string`: Where RFC 9728 places the metadata of `resource`: the well-known suffix goes between the host and the path.
 - `function serveMcp<Context extends ToolContext`: Convenience: serves the MCP endpoint on its own `Bun.serve` (port 0 picks a free one).
 - `const SUPPORTED_VERSIONS: readonly string[]`
 

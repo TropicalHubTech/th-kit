@@ -741,6 +741,296 @@ describe("limits and safety", () => {
   });
 });
 
+describe("cutting access now", () => {
+  const channel = `order:${TOKEN}`;
+  const rowOf = (id: number, on = channel): OutboxRow => ({
+    id: String(id),
+    channel: on,
+    event: "order.paid",
+    payload: { number: String(id) },
+    createdAt: new Date().toISOString(),
+  });
+  const heard = (client: Client) =>
+    client.messages.flatMap((message) => (message.type === "event" ? [Number(message.id)] : []));
+  const bySession = (request: Request) => {
+    const userId = request.headers.get("x-user");
+    return userId
+      ? { userId, isAdmin: false, sessionId: request.headers.get("x-session") ?? `s-${userId}` }
+      : null;
+  };
+  async function listening(client: Client, on = channel) {
+    client.send({ type: "subscribe", channel: on });
+    await client.next((message) => message.type === "subscribed" && message.channel === on);
+  }
+
+  test("disconnect by person: the next event does not reach them, nor does anything they ask for, and the others keep hearing", async () => {
+    const { open, hub } = await rig();
+    const seven = await open({ "x-user": "7" });
+    const eight = await open({ "x-user": "8" });
+    const sevenAgain = await open({ "x-user": "7" });
+    for (const client of [seven, eight, sevenAgain]) await listening(client);
+
+    hub.ingest(rowOf(1001));
+    expect(hub.disconnect({ userId: 7 })).toBe(2);
+    hub.ingest(rowOf(1002));
+    hub.ingest(rowOf(1003));
+
+    expect(await seven.closed).toBe(4401);
+    expect(await sevenAgain.closed).toBe(4401);
+    await eight.next(eventOf("1003"));
+    expect(heard(eight)).toEqual([1001, 1002, 1003]);
+    expect(heard(seven)).not.toContain(1002);
+    expect(heard(sevenAgain)).not.toContain(1003);
+    expect(eight.ws.readyState).toBe(WebSocket.OPEN);
+    expect(hub.stats().connections).toBe(1);
+  });
+
+  test("disconnect by session: the same person on another session keeps hearing", async () => {
+    const { open, hub } = await rig({ authenticate: bySession });
+    const phone = await open({ "x-user": "7", "x-session": "phone" });
+    const laptop = await open({ "x-user": "7", "x-session": "laptop" });
+    await listening(phone);
+    await listening(laptop);
+
+    expect(hub.disconnect({ sessionId: "phone" })).toBe(1);
+    hub.ingest(rowOf(2001));
+
+    expect(await phone.closed).toBe(4401);
+    await laptop.next(eventOf("2001"));
+    expect(heard(phone)).toEqual([]);
+    expect(laptop.ws.readyState).toBe(WebSocket.OPEN);
+  });
+
+  test("a cut in the middle of a batch of events: what came before may arrive, nothing after does", async () => {
+    const { open, hub } = await rig();
+    const cut = await open({ "x-user": "7" });
+    const kept = await open({ "x-user": "8" });
+    await listening(cut);
+    await listening(kept);
+
+    for (let id = 3001; id <= 3020; id += 1) hub.ingest(rowOf(id));
+    hub.disconnect({ userId: "7" });
+    for (let id = 3021; id <= 3040; id += 1) hub.ingest(rowOf(id));
+
+    await kept.next(eventOf("3040"));
+    expect(heard(kept)).toHaveLength(40);
+    await cut.closed;
+    expect(heard(cut).filter((id) => id > 3020)).toEqual([]);
+  });
+
+  test("a handshake already being authenticated when the cut is made is closed as it opens, and a later one is not", async () => {
+    let letIn = () => {};
+    const gate = new Promise<void>((resolve) => (letIn = resolve));
+    const { open, hub } = await rig({
+      authenticate: async (request) => {
+        const principal = bySession(request);
+        if (request.headers.get("x-slow")) await gate;
+        return principal;
+      },
+    });
+    const slow = open({ "x-user": "7", "x-slow": "1", "x-session": "a" });
+    await Bun.sleep(30);
+    expect(hub.disconnect({ userId: 7 })).toBe(0);
+    letIn();
+    expect(await (await slow).closed).toBe(4401);
+
+    const signedInAgain = await open({ "x-user": "7", "x-session": "b" });
+    await listening(signedInAgain);
+    expect(signedInAgain.ws.readyState).toBe(WebSocket.OPEN);
+  });
+
+  test("a cut needs a person or a session, never neither and never both", async () => {
+    const { hub } = await rig();
+    expect(() => hub.disconnect({} as never)).toThrow(TypeError);
+    expect(() => hub.disconnect({ userId: undefined } as never)).toThrow(TypeError);
+    expect(() => hub.disconnect({ userId: "7", sessionId: "s" } as never)).toThrow(TypeError);
+    expect(() => hub.disconnect({ userId: "" })).toThrow(TypeError);
+    await expect(hub.revalidate({} as never)).rejects.toThrow(TypeError);
+  });
+
+  describe("revalidate", () => {
+    const projectFormat = defineChannelFormat<{ "project.changed": Record<string, never> }>({
+      kind: "project",
+      prefix: "project:",
+      key: "id",
+      events: ["project.changed"],
+    });
+    const members = new Map<string, Set<string>>();
+    const projects = createChannelRegistry([
+      defineChannel(projectFormat, {
+        by: "owner_or_admin",
+        owns: (key, userId) => members.get(key)?.has(String(userId)) ?? false,
+      }),
+    ]);
+    const projectRow = (id: number, project: string): OutboxRow => ({
+      id: String(id),
+      channel: projectFormat.name(project),
+      event: "project.changed",
+      payload: {},
+      createdAt: new Date().toISOString(),
+    });
+    const isForbidden = (on: string) => (message: ServerMessage) =>
+      message.type === "error" && message.code === "forbidden" && message.channel === on;
+
+    test("what is no longer allowed is dropped and refused; what still is stays, with nothing resent and nothing missed", async () => {
+      members.set("1", new Set(["7", "8"]));
+      members.set("2", new Set(["7"]));
+      const { open, hub } = await rig({ channels: projects, authenticate: bySession });
+      const seven = await open({ "x-user": "7" });
+      const eight = await open({ "x-user": "8" });
+      for (const client of [seven, eight]) await listening(client, "project:1");
+      await listening(seven, "project:2");
+      const frames = seven.messages.length;
+
+      members.get("1")?.delete("7");
+      expect(await hub.revalidate({ userId: 7 })).toBe(1);
+      await seven.next(isForbidden("project:1"));
+      hub.ingest(projectRow(4001, "1"));
+      hub.ingest(projectRow(4002, "2"));
+
+      await seven.next(eventOf("4002"));
+      await eight.next(eventOf("4001"));
+      expect(heard(seven)).toEqual([4002]);
+      expect(seven.messages.length).toBe(frames + 2);
+      expect(seven.ws.readyState).toBe(WebSocket.OPEN);
+      expect(hub.stats().channels).toBe(2);
+    });
+
+    test("only the person or session named is asked again", async () => {
+      members.set("1", new Set());
+      const { open, hub } = await rig({ channels: projects, authenticate: bySession });
+      const seven = await open({ "x-user": "7", "x-session": "a" });
+      const sevenOther = await open({ "x-user": "7", "x-session": "b" });
+      // They hear it while it is allowed; access is taken away without the hub being told, then it asks about one session.
+      members.set("1", new Set(["7"]));
+      for (const client of [seven, sevenOther]) await listening(client, "project:1");
+      members.set("1", new Set());
+
+      expect(await hub.revalidate({ sessionId: "a" })).toBe(1);
+      hub.ingest(projectRow(5001, "1"));
+      await sevenOther.next(eventOf("5001"));
+      expect(heard(seven)).toEqual([]);
+    });
+
+    test("the administrator flag the person has now is the one asked with", async () => {
+      members.set("9", new Set());
+      const adminChannel = "project:9";
+      const { open, hub } = await rig({
+        channels: projects,
+        authenticate: (request) => ({
+          userId: request.headers.get("x-user") ?? "",
+          isAdmin: true,
+        }),
+      });
+      const seven = await open({ "x-user": "7" });
+      await listening(seven, adminChannel);
+
+      expect(await hub.revalidate({ userId: 7 })).toBe(0);
+      expect(await hub.revalidate({ userId: 7 }, { isAdmin: false })).toBe(1);
+      await seven.next(isForbidden(adminChannel));
+      hub.ingest(projectRow(6001, "9"));
+      await Bun.sleep(50);
+      expect(heard(seven)).toEqual([]);
+    });
+
+    test("while the answer is awaited the person still hears; once it resolves, they do not", async () => {
+      members.set("1", new Set(["7"]));
+      let letGo = () => {};
+      const gate = new Promise<void>((resolve) => (letGo = resolve));
+      let isChecking = false;
+      const slow = createChannelRegistry([
+        defineChannel(projectFormat, {
+          by: "owner",
+          owns: async (key, userId) => {
+            if (isChecking) await gate;
+            return members.get(key)?.has(String(userId)) ?? false;
+          },
+        }),
+      ]);
+      const { open, hub } = await rig({ channels: slow, authenticate: bySession });
+      const seven = await open({ "x-user": "7" });
+      const eight = await open({ "x-user": "8" });
+      members.get("1")?.add("8");
+      await listening(seven, "project:1");
+      await listening(eight, "project:1");
+
+      members.get("1")?.delete("7");
+      isChecking = true;
+      const revalidating = hub.revalidate({ userId: 7 });
+      hub.ingest(projectRow(7001, "1"));
+      letGo();
+      expect(await revalidating).toBe(1);
+      hub.ingest(projectRow(7002, "1"));
+
+      await eight.next(eventOf("7002"));
+      await seven.next(isForbidden("project:1"));
+      expect(heard(seven)).not.toContain(7002);
+    });
+
+    test("a subscription still being authorised when access is taken away does not end up subscribed", async () => {
+      members.set("1", new Set(["7"]));
+      let letGo = () => {};
+      const gate = new Promise<void>((resolve) => (letGo = resolve));
+      let calls = 0;
+      const slow = createChannelRegistry([
+        defineChannel(projectFormat, {
+          by: "owner",
+          owns: async (key, userId) => {
+            calls += 1;
+            // The first answer is read before the change and arrives after it.
+            const before = members.get(key)?.has(String(userId)) ?? false;
+            if (calls === 1) await gate;
+            return calls === 1 ? before : (members.get(key)?.has(String(userId)) ?? false);
+          },
+        }),
+      ]);
+      const { open, hub } = await rig({ channels: slow, authenticate: bySession });
+      const seven = await open({ "x-user": "7" });
+      seven.send({ type: "subscribe", channel: "project:1" });
+      await Bun.sleep(30);
+
+      members.get("1")?.delete("7");
+      const revalidating = hub.revalidate({ userId: 7 });
+      letGo();
+      expect(await revalidating).toBe(1);
+      hub.ingest(projectRow(8001, "1"));
+      await Bun.sleep(50);
+      expect(heard(seven)).toEqual([]);
+      expect(seven.messages.some((message) => message.type === "subscribed")).toBe(false);
+    });
+
+    test("a check that fails drops the subscription and says unavailable, so the client asks again", async () => {
+      members.set("1", new Set(["7"]));
+      let isDown = false;
+      const flaky = createChannelRegistry([
+        defineChannel(projectFormat, {
+          by: "owner",
+          owns: (key, userId) => {
+            if (isDown) throw new Error("database down");
+            return members.get(key)?.has(String(userId)) ?? false;
+          },
+        }),
+      ]);
+      const errors: string[] = [];
+      const { open, hub } = await rig({
+        channels: flaky,
+        authenticate: bySession,
+        onError: (event) => errors.push(event),
+      });
+      const seven = await open({ "x-user": "7" });
+      await listening(seven, "project:1");
+
+      isDown = true;
+      expect(await hub.revalidate({ userId: 7 })).toBe(0);
+      await seven.next((message) => message.type === "error" && message.code === "unavailable");
+      expect(errors).toEqual(["realtime_revalidate_failed"]);
+      hub.ingest(projectRow(9001, "1"));
+      await Bun.sleep(50);
+      expect(heard(seven)).toEqual([]);
+    });
+  });
+});
+
 describe("declarations", () => {
   test("two channels cannot share a kind or a prefix", () => {
     const again = defineChannelFormat<{ x: unknown }>({

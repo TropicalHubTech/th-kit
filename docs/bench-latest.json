@@ -232,15 +232,15 @@
     "callsPerSecond": 2289292
   },
   "mail": {
-    "renderMicros": 7.57,
-    "layoutOnlyMicros": 1.4,
-    "rendersPerSecond": 132071,
-    "htmlBytes": 2985,
+    "renderMicros": 9.9,
+    "layoutOnlyMicros": 2.13,
+    "rendersPerSecond": 101061,
+    "htmlBytes": 3643,
     "textBytes": 293,
-    "enqueueMicros": 4.63,
-    "enqueuesPerSecond": 215826,
-    "deliverMicros": 11.32,
-    "deliversPerSecond": 88310
+    "enqueueMicros": 5.22,
+    "enqueuesPerSecond": 191746,
+    "deliverMicros": 16.69,
+    "deliversPerSecond": 59929
   },
   "mcp": {
     "loadProcesses": 2,

@@ -9,6 +9,8 @@ export const STOCK = new Map([
 
 export const checkStock = defineTool<{ sku: string }, { name: string; inStock: boolean }>({
   name: "check_stock",
+  title: "Check stock",
+  annotations: { readOnlyHint: true, openWorldHint: false },
   description:
     "Tells whether an item is in stock. Ask for it when the person wants to know if something is available.",
   access: "public",
@@ -33,6 +35,8 @@ export const checkStock = defineTool<{ sku: string }, { name: string; inStock: b
 /** A tool that needs a signed-in caller: the principal comes from the session, never from the arguments. */
 export const myOrders = defineTool<Record<string, never>, { count: number }, ToolContext>({
   name: "my_orders",
+  title: "My orders",
+  annotations: { readOnlyHint: true, openWorldHint: false },
   description: "How many orders the signed-in person has.",
   access: "authenticated",
   inputSchema: { type: "object", additionalProperties: false },
