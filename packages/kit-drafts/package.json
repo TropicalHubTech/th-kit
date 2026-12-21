@@ -1,0 +1,86 @@
+{
+  "name": "@tropicalhub/kit-drafts",
+  "version": "0.0.0",
+  "description": "Nothing a person types is lost: drafts kept in the browser (IndexedDB) and in the account, the newer one wins, a send without connection waits in a queue that survives a reload and goes once, a choice field by field when the record changed. Core with no framework, browser adapters, Bun routes with Postgres, React hooks.",
+  "keywords": [
+    "bun",
+    "drafts",
+    "forms",
+    "indexeddb",
+    "offline",
+    "outbox",
+    "react",
+    "tropicalhub"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TropicalHubTech/th-kit.git",
+    "directory": "packages/kit-drafts"
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "!src/**/*.test.tsx",
+    "skills",
+    "AGENTS.md",
+    "llms.txt",
+    "llms-full.txt",
+    "sql",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "import": "./dist/index.js"
+    },
+    "./protocol": {
+      "types": "./dist/protocol.d.ts",
+      "bun": "./src/protocol.ts",
+      "import": "./dist/protocol.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "bun": "./src/browser.ts",
+      "import": "./dist/browser.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "bun": "./src/react.ts",
+      "import": "./dist/react.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "bun": "./src/server.ts",
+      "import": "./dist/server.js"
+    },
+    "./postgres": {
+      "types": "./dist/postgres.d.ts",
+      "bun": "./src/postgres.ts",
+      "import": "./dist/postgres.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "bun": "./src/testing.ts",
+      "import": "./dist/testing.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "peerDependencies": {
+    "react": "^19"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  }
+}

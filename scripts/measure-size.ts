@@ -21,6 +21,13 @@ const SERVER_ONLY = [
   "createMemoryOutbox",
 ];
 
+const DRAFTS_SERVER_ONLY = [
+  "createDraftRoutes",
+  "kit_drafts",
+  "createMemoryDraftRepository",
+  "make_interval",
+];
+
 const AUDIT_SERVER_ONLY = ["AsyncLocalStorage", '"node:', "gunzipSync", "appendFile"];
 
 export const budgets: Budget[] = [
@@ -269,6 +276,47 @@ export const budgets: Budget[] = [
     maxGzipBytes: 1_050,
     external: ["react"],
     forbidden: ["createUploads", "kit_uploads", "AWS4-HMAC-SHA256", "detectContentType"],
+  },
+  {
+    name: "kit-drafts (client-safe core)",
+    entry: "packages/kit-drafts/dist/index.js",
+    target: "browser",
+    maxGzipBytes: 3_300,
+    forbidden: DRAFTS_SERVER_ONLY,
+  },
+  {
+    name: "kit-drafts/protocol (client-safe)",
+    entry: "packages/kit-drafts/dist/protocol.js",
+    target: "browser",
+    maxGzipBytes: 800,
+    forbidden: DRAFTS_SERVER_ONLY,
+  },
+  {
+    name: "kit-drafts/browser",
+    entry: "packages/kit-drafts/dist/browser.js",
+    target: "browser",
+    maxGzipBytes: 5_100,
+    forbidden: DRAFTS_SERVER_ONLY,
+  },
+  {
+    name: "kit-drafts/react (react external)",
+    entry: "packages/kit-drafts/dist/react.js",
+    target: "browser",
+    maxGzipBytes: 2_500,
+    external: ["react"],
+    forbidden: DRAFTS_SERVER_ONLY,
+  },
+  {
+    name: "kit-drafts/server (server)",
+    entry: "packages/kit-drafts/dist/server.js",
+    target: "bun",
+    maxGzipBytes: 2_150,
+  },
+  {
+    name: "kit-drafts/postgres (server)",
+    entry: "packages/kit-drafts/dist/postgres.js",
+    target: "bun",
+    maxGzipBytes: 1_000,
   },
   {
     name: "kit-workflow (server)",

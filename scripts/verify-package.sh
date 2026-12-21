@@ -56,9 +56,16 @@ import { defineUploadPolicy } from "@tropicalhub/kit-upload/protocol";
 import { useUploads } from "@tropicalhub/kit-upload/react";
 import { createS3FileStore } from "@tropicalhub/kit-upload/s3";
 import { runFileStoreConformance } from "@tropicalhub/kit-upload/testing";
+import { defineDraftForm, createDraftStore } from "@tropicalhub/kit-drafts";
+import { createBrowserDrafts } from "@tropicalhub/kit-drafts/browser";
+import { DraftsProvider } from "@tropicalhub/kit-drafts/react";
+import { createDraftRoutes } from "@tropicalhub/kit-drafts/server";
+import { createPostgresDraftRepository } from "@tropicalhub/kit-drafts/postgres";
+import { runDraftRepositoryConformance } from "@tropicalhub/kit-drafts/testing";
+import { parsePutDraft } from "@tropicalhub/kit-drafts/protocol";
 import { createHubspot, createFakeHubspot, verifyWebhookSignature } from "@tropicalhub/kit-hubspot";
 import { runHubspotConformance } from "@tropicalhub/kit-hubspot/testing";
-for (const value of [defineTool, defineAssistant, createMcpServer, createChannelRegistry, defineChannelFormat, createRealtimeClient, RealtimeProvider, defineJob, createPostgresDriver, defineMailTemplate, createHubspotTransactionalProvider, createMailer, defineAuth, createPostgresAuthStore, createAuthRoutes, createAuthClient, AuthProvider, runAuthConformance, createSamlRoutes, defineSaml, createPostgresSamlStore, createFakeIdentityProvider, createAccess, defineAccess, createPostgresAccessStore, runAccessConformance, createUploads, createUploadClient, createFolderFileStore, createPostgresUploadStore, defineUploadPolicy, useUploads, createS3FileStore, runFileStoreConformance, createHubspot, createFakeHubspot, verifyWebhookSignature, runHubspotConformance]) {
+for (const value of [defineTool, defineAssistant, createMcpServer, createChannelRegistry, defineChannelFormat, createRealtimeClient, RealtimeProvider, defineJob, createPostgresDriver, defineMailTemplate, createHubspotTransactionalProvider, createMailer, defineAuth, createPostgresAuthStore, createAuthRoutes, createAuthClient, AuthProvider, runAuthConformance, createSamlRoutes, defineSaml, createPostgresSamlStore, createFakeIdentityProvider, createAccess, defineAccess, createPostgresAccessStore, runAccessConformance, createUploads, createUploadClient, createFolderFileStore, createPostgresUploadStore, defineUploadPolicy, useUploads, createS3FileStore, runFileStoreConformance, defineDraftForm, createDraftStore, createBrowserDrafts, DraftsProvider, createDraftRoutes, createPostgresDraftRepository, runDraftRepositoryConformance, parsePutDraft, createHubspot, createFakeHubspot, verifyWebhookSignature, runHubspotConformance]) {
   if (typeof value !== "function") throw new Error("export missing");
 }
 console.log("verify-package: all exports resolve from the tarballs");
@@ -104,7 +111,7 @@ grep -q "^# HubSpot" "$work/guide.md" || { echo "th-audit guide answered somethi
 mkdir -p "$work/audited" && (cd "$work/audited" && audit="$work/consumer/node_modules/.bin/th-audit" && "$audit" init --skill >/dev/null && "$audit" init --skill > "$work/init.txt")
 test -f "$work/audited/.claude/skills/tropicalhub-kit-audit/references/browser.md"
 test "$(grep -c "sem mudanças" "$work/init.txt")" = 2 || { echo "th-audit init changed something the second time"; exit 1; }
-for pkg in kit-ai kit-realtime kit-tools kit-mcp kit-react kit-realtime-client kit-queue kit-mail kit-auth kit-access kit-audit kit-upload kit-hubspot skills; do
+for pkg in kit-ai kit-realtime kit-tools kit-mcp kit-react kit-realtime-client kit-queue kit-mail kit-auth kit-access kit-audit kit-upload kit-drafts kit-hubspot skills; do
   test -f "node_modules/@tropicalhub/$pkg/AGENTS.md" || { echo "missing AGENTS.md in $pkg"; exit 1; }
   test -f "node_modules/@tropicalhub/$pkg/llms.txt" || { echo "missing llms.txt in $pkg"; exit 1; }
   test -f "node_modules/@tropicalhub/$pkg/LICENSE" || { echo "missing LICENSE in $pkg"; exit 1; }
@@ -116,6 +123,7 @@ test -f node_modules/@tropicalhub/kit-queue/sql/queue.sql
 test -f node_modules/@tropicalhub/kit-auth/sql/auth.sql
 test -f node_modules/@tropicalhub/kit-access/sql/access.sql
 test -f node_modules/@tropicalhub/kit-upload/sql/upload.sql
+test -f node_modules/@tropicalhub/kit-drafts/sql/drafts.sql
 # The CLI runs from the tarball under Node and Bun against a node_modules fixture (a skill inside a scoped package).
 fixture="$work/fixture"
 mkdir -p "$fixture/node_modules/@tropicalhub/demo/skills/demo-skill"
