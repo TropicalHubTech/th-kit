@@ -87,7 +87,7 @@ export interface UploadsOptions {
     /** The sizes of these together. Default 20 GiB. */
     unfinishedBytesPerOwner?: number;
   };
-  /** How long an unfinished upload waits without a new byte. Default 24 hours. */
+  /** How long an unfinished upload waits without a new byte (a direct one: without its sender asking for more parts). Default 24 hours. */
   expiresInMs?: number;
   /** How long the answer of a finished one is kept, for a browser that lost it. Default 24 hours. */
   keepDoneMs?: number;
@@ -323,6 +323,26 @@ export function createUploads(options: UploadsOptions): Uploads {
     } finally {
       writing.delete(id);
       end();
+    }
+  }
+
+  /**
+   * The bytes of a direct upload do not pass through here: that its sender still asks for addresses is what says it goes on. Written at
+   * most once per half of the wait. When somebody else holds the upload, they renew it.
+   */
+  async function keep({ id, expiresAt }: UploadRecord): Promise<void> {
+    if (expiresAt.getTime() - now().getTime() > expiresInMs / 2) return;
+    const token = crypto.randomUUID();
+    const claimed = await store.claim(id, token, now(), later(leaseMs));
+    if (!claimed) return;
+    try {
+      await store.advance(id, token, {
+        offset: claimed.offset,
+        leaseUntil: later(leaseMs),
+        expiresAt: later(expiresInMs),
+      });
+    } finally {
+      await store.release(id, token);
     }
   }
 
@@ -573,6 +593,7 @@ export function createUploads(options: UploadsOptions): Uploads {
           parts.push({ number, url, offset, size });
         }
       }
+      await keep(found);
       return { parts, next: number <= total ? number : null };
     },
 

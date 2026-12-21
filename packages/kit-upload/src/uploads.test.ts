@@ -828,6 +828,33 @@ describe("over a real socket, to a folder", () => {
   });
 });
 
+test("a direct upload whose sender still asks for parts is not swept, and one nobody asks for is", async () => {
+  let time = 0;
+  const files: FileStore = {
+    ...createMemoryFileStore(),
+    direct: {
+      parts: () => ({ size: 5 * KIB * KIB, count: 2 }),
+      sign: (_target, { number }) => `https://storage.example.com/${number}`,
+      received: async () => [],
+    },
+  };
+  const app = startApp({ files, isDirect: true, now: () => new Date(time), expiresInMs: 1_000 });
+  const ann = { id: "ann" };
+  const { id } = await app.uploads.create(ann, {
+    kind: "note.file",
+    name: "video.mp4",
+    size: 10 * KIB * KIB,
+    input: { noteId: "n1" },
+  });
+  time = 800;
+  await app.uploads.sign(ann, id, 1, 1);
+  time = 1_600;
+  expect(await app.uploads.sweep()).toBe(0);
+  expect((await app.uploads.sign(ann, id, 2, 1)).parts).toHaveLength(1);
+  time = 2_700;
+  expect(await app.uploads.sweep()).toBe(1);
+});
+
 const endpoint = Bun.env.TEST_S3_ENDPOINT;
 describe.skipIf(!endpoint)("straight to the storage", () => {
   test("every part goes to S3, what had arrived is not sent again, and the server asks S3 before believing", async () => {
