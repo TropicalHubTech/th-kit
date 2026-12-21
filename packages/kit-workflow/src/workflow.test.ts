@@ -1390,3 +1390,62 @@ test("a tool context that cannot be built pauses the run as an input error, with
   expect(provider.calls).toHaveLength(0);
   expect(await ledger.monthSpentMicros("tenant")).toBe(0);
 });
+
+test("the reserved cost covers the whole request, the tools and the answer schema included", async () => {
+  // A dollar per million tokens in, nothing out: the cost is the size of what was sent.
+  const price = { inputUsdMicrosPerMillionTokens: 1_000_000, outputUsdMicrosPerMillionTokens: 0 };
+  const ledger = createMemoryLedger();
+  let reservedMicros = 0;
+  const reserve: typeof ledger.reserve = (input) => {
+    reservedMicros = input.estimatedMicros;
+    return ledger.reserve(input);
+  };
+  const provider = createFakeProvider({ defaultModel: "vendor/priced", respond: () => ({}) });
+  const engine = createWorkflowEngine({
+    workflow: defineWorkflow({
+      key: "sized",
+      stages: [
+        agentStage({
+          name: "write",
+          system: "Write.",
+          input: { schema: (value) => value, build: () => ({}) },
+          output: {
+            schema: (value) => value,
+            jsonSchema: { type: "object", description: "The answer. ".repeat(20_000) },
+          },
+          maxSteps: 1,
+          tools: [
+            {
+              name: "find_item",
+              description: "Finds an item. ".repeat(20_000),
+              access: "public",
+              inputSchema: { type: "object", additionalProperties: false },
+              outputSchema: { type: "object" },
+              execute: async () => ({}),
+            },
+          ],
+        }),
+      ],
+      ledger: {
+        enabled: true,
+        monthlyCeilingUsdMicros: 100_000_000,
+        scopeCeilingUsdMicros: 100_000_000,
+        subjectHourlyLimit: 100,
+        subjectDailyLimit: 100,
+      },
+    }),
+    store: createMemoryEventStore(),
+    provider,
+    pricing: createPricing({ prices: { "vendor/priced": price } }),
+    ledger: { ...ledger, reserve },
+  });
+  await engine.start({ runId: "s1", input: {} });
+  const sent = provider.calls[0]!;
+  const characters = [
+    sent.system,
+    ...sent.messages.map((message) => message.content),
+    JSON.stringify(sent.tools),
+    JSON.stringify(sent.schema),
+  ].join("").length;
+  expect(reservedMicros).toBeGreaterThanOrEqual(Math.ceil(characters / 3));
+});

@@ -607,7 +607,12 @@ export function createWorkflowEngine<Input = unknown>(
     let budgetMicros = Number.MAX_SAFE_INTEGER;
     if (deps.ledger) {
       await ensureLedger();
-      const characters = spec.system.length + userText.length;
+      // Everything that is sent is paid for: the texts, the answer's schema and the tools.
+      const characters =
+        spec.system.length +
+        userText.length +
+        JSON.stringify(request.schema).length +
+        (request.tools ? JSON.stringify(request.tools).length : 0);
       budgetMicros = estimateLoopCostMicros(model, characters, maxOutputTokens, maxSteps, pricing);
       const reserved = await deps.ledger.reserve({
         featureKey: workflow.key,
