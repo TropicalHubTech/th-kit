@@ -59,6 +59,9 @@ export interface RunnerStats {
   failed: number;
 }
 
+/** Waits between the tries of storing a success. The heartbeat keeps the lease meanwhile. */
+const COMPLETE_RETRY_MS = [50, 250, 1_000];
+
 interface InFlight {
   job: JobRecord;
   controller: AbortController;
@@ -209,26 +212,54 @@ export class QueueRunner {
     const clearPayload = definition.sensitivePayload;
     const started = performance.now();
     let payload: unknown = job.payload;
+    let result: unknown;
     try {
       try {
         payload = definition.parse(job.payload);
       } catch (error) {
         throw new PermanentJobError(`invalid_payload: ${safeErrorMessage(error)}`);
       }
-      const result = await this.withTimeout(definition, job, payload, controller);
-      const durationMs = Math.round(performance.now() - started);
-      const owned = await connection.store.complete(job.id, workerId, { clearPayload });
-      this.processed++;
-      log.info(owned ? "job_succeeded" : "job_result_discarded_lease_lost", {
-        ...fields,
-        durationMs,
-      });
-      if (owned)
-        await this.report(definition, { status: "succeeded", job, payload, result, durationMs });
+      result = await this.withTimeout(definition, job, payload, controller);
     } catch (error) {
       // Interrupted by our own shutdown: stop() releases the job (no attempt spent); it did not really fail.
       if (controller.signal.reason === this.shutdownReason) return;
       await this.handleFailure(job, definition, payload, error, clearPayload, fields);
+      return;
+    }
+    const durationMs = Math.round(performance.now() - started);
+    let owned: boolean;
+    try {
+      owned = await this.storeSuccess(job, clearPayload);
+    } catch (error) {
+      // The row stays "running"; the lease sweep will deal with it.
+      log.error("job_state_update_failed", { ...fields, error: safeErrorMessage(error) });
+      this.options.onError?.(error, { phase: "handler", queue: job.queue, jobId: job.id });
+      return;
+    }
+    this.processed++;
+    log.info(owned ? "job_succeeded" : "job_result_discarded_lease_lost", {
+      ...fields,
+      durationMs,
+    });
+    if (owned)
+      await this.report(definition, { status: "succeeded", job, payload, result, durationMs });
+  }
+
+  /** The work is done: a database that fails for a moment must not turn it into a failure (a second run, or a dead job that succeeded). */
+  private async storeSuccess(job: JobRecord, clearPayload: boolean): Promise<boolean> {
+    const { store } = this.options.connection;
+    for (let tries = 0; ; tries++) {
+      try {
+        if (await store.complete(job.id, this.options.workerId, { clearPayload })) return true;
+        if (tries === 0) return false;
+        // An earlier try may have been written and only its answer lost.
+        const row = await store.inspect(job.id);
+        return row?.status === "succeeded" && row.attempts === job.attempts;
+      } catch (error) {
+        const delayMs = COMPLETE_RETRY_MS[tries];
+        if (delayMs === undefined) throw error;
+        await Bun.sleep(delayMs);
+      }
     }
   }
 

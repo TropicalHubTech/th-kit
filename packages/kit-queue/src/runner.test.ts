@@ -1,0 +1,82 @@
+import { describe, expect, test } from "bun:test";
+import {
+  createFakeClock,
+  createMemoryQueue,
+  createWorker,
+  defineJob,
+  enqueue,
+  RetryLaterError,
+  type JobOutcome,
+  type QueueDriver,
+  type QueueStore,
+} from "./index.ts";
+
+const asPayload = (value: unknown) => value as { n?: number };
+
+/** A driver over the in-memory queue whose store has some methods replaced: a database that misbehaves on cue. */
+function driverWith(changes: (store: QueueStore) => Partial<QueueStore>) {
+  const queue = createMemoryQueue({ clock: createFakeClock() });
+  const connection = { ...queue.openSystem(), store: { ...queue.store, ...changes(queue.store) } };
+  const driver: QueueDriver = {
+    openQueue: () => connection,
+    openSystem: () => connection,
+    close: async () => {},
+  };
+  return { driver, store: queue.store };
+}
+
+describe("a finished job whose success could not be stored", () => {
+  for (const lost of ["request", "answer"] as const)
+    test(`stays a success when the database loses the ${lost} once`, async () => {
+      let tries = 0;
+      const { driver, store } = driverWith((real) => ({
+        async complete(...args) {
+          tries += 1;
+          if (tries > 1) return real.complete(...args);
+          if (lost === "answer") await real.complete(...args);
+          throw new Error("connection reset");
+        },
+      }));
+      let runs = 0;
+      const charge = defineJob({
+        kind: "card.charge",
+        schema: asPayload,
+        handler: async () => void (runs += 1),
+      });
+      const outcomes: string[] = [];
+      const worker = createWorker({
+        driver,
+        jobs: [charge],
+        queues: { default: 1 },
+        onOutcome: ({ status }) => void outcomes.push(status),
+      });
+      const { id } = await enqueue(store, charge, {});
+      await worker.processAvailable();
+      expect((await store.inspect(id))?.status).toBe("succeeded");
+      expect(outcomes).toEqual(["succeeded"]);
+      expect(runs).toBe(1);
+    });
+
+  test("is left to the lease sweep while the database stays down, never reported as a failure of the handler", async () => {
+    const { driver, store } = driverWith(() => ({
+      complete: async () => {
+        throw new Error("connection reset");
+      },
+    }));
+    const charge = defineJob({ kind: "card.charge", schema: asPayload, handler: async () => {} });
+    const outcomes: string[] = [];
+    const errors: unknown[] = [];
+    const worker = createWorker({
+      driver,
+      jobs: [charge],
+      queues: { default: 1 },
+      onOutcome: ({ status }) => void outcomes.push(status),
+      onError: (error) => void errors.push(error),
+    });
+    const { id } = await enqueue(store, charge, {});
+    await worker.processAvailable();
+    expect((await store.inspect(id))?.status).toBe("running");
+    expect(outcomes).toEqual([]);
+    expect(errors).toHaveLength(1);
+  });
+});
