@@ -351,6 +351,38 @@ test("sending again from the same draft replaces what waited, and a refusal goes
   expect(outbox.entries()).toEqual([]);
 });
 
+test("what is given up or replaced while the queue is going is not sent, not even the rest of the one on its way", async () => {
+  const storage = memoryOutboxStorage();
+  const sent: string[] = [];
+  const taken: string[] = [];
+  const arrived = Promise.withResolvers<void>();
+  const answer = Promise.withResolvers<void>();
+  const outbox = createOutbox({
+    storage,
+    send: async ({ path }) => {
+      sent.push(path);
+      arrived.resolve();
+      await answer.promise;
+      return { outcome: "taken" };
+    },
+    onTaken: (entry) => taken.push(entry.draftKey),
+  });
+  await outbox.add(entryOf("invoice:new", [post("/a1"), post("/a2")]));
+  await outbox.add(entryOf("client:new", [post("/b")]));
+  await outbox.add(entryOf("note:new", [post("/old")]));
+  const flushing = outbox.flush();
+  await arrived.promise;
+  await outbox.discard("invoice:new");
+  await outbox.discard("client:new");
+  await outbox.add(entryOf("note:new", [post("/new")]));
+  answer.resolve();
+  await flushing;
+  await outbox.flush();
+  expect(sent).toEqual(["/a1", "/new"]);
+  expect(taken).toEqual(["note:new"]);
+  expect(await storage.readAll()).toEqual([]);
+});
+
 test("a send cut in the middle goes on from the request that did not arrive, also after a reload", async () => {
   const storage = memoryOutboxStorage();
   const sent: string[] = [];
