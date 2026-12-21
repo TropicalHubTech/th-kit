@@ -115,11 +115,14 @@ function firstAuthorized(value: unknown): ParsedMessageEvent["firstAuthorized"] 
   return teamId && userId ? { teamId, userId } : null;
 }
 
+const filesAs = (message: SlackMessage) =>
+  message.files.map((file) => `${file.id}:${file.isUnavailable}`).join();
+
 const readsTheSame = (before: SlackMessage | null, now: SlackMessage): boolean =>
   before !== null &&
   before.editedTs === now.editedTs &&
   before.text === now.text &&
-  before.files.map((file) => file.id).join() === now.files.map((file) => file.id).join();
+  filesAs(before) === filesAs(now);
 
 /** Null for anything the kit does not act on. */
 export function parseEvent(payload: unknown): ParsedEvent | null {

@@ -20,6 +20,19 @@ export interface Caller {
   readonly transport: Transport;
 }
 
+// Failing to get a token (or to refresh it) happens before the request leaves: whatever the refresh was unsure of, this request
+// was not sent.
+const notSent = (error: unknown, operation: string) =>
+  isSlackError(error, "unknown_outcome")
+    ? new SlackError({
+        kind: "unavailable",
+        operation,
+        failure: error.failure,
+        hint: hintFor("unavailable"),
+        cause: error,
+      })
+    : error;
+
 export function createCallers(options: {
   store: ConnectionStore;
   apps: ReadonlyMap<string, SlackAppConfig>;
@@ -55,7 +68,10 @@ export function createCallers(options: {
     return {
       connection,
       transport,
-      userToken: () => credentials.userToken(connectionId),
+      userToken: () =>
+        credentials.userToken(connectionId).catch((error) => {
+          throw notSent(error, "files.download");
+        }),
       async call(method, params, access) {
         let usedToken = "";
         // The owner may have paused it since the connection was read: a paused connection reads nothing, with any token.
@@ -65,23 +81,11 @@ export function createCallers(options: {
             operation: method,
             hint: "This connection is paused: it reads nothing.",
           });
-        // Failing to get a token (or to refresh it) happens before the request leaves: whatever the refresh was unsure of, this call
-        // was not sent.
-        const notSent = (error: unknown) =>
-          isSlackError(error, "unknown_outcome")
-            ? new SlackError({
-                kind: "unavailable",
-                operation: method,
-                failure: error.failure,
-                hint: hintFor("unavailable"),
-                cause: error,
-              })
-            : error;
         const once = async (): Promise<SlackBody> => {
           try {
             usedToken = await credentials.userToken(connectionId);
           } catch (error) {
-            throw notSent(error);
+            throw notSent(error, method);
           }
           return transport.call({
             method,
@@ -97,7 +101,7 @@ export function createCallers(options: {
           } catch (error) {
             if (isSlackError(error, "auth") && error.code === "token_expired") {
               const refreshed = await credentials.refresh(connectionId).catch((failure) => {
-                throw notSent(failure);
+                throw notSent(failure, method);
               });
               if (refreshed) return await once();
             }

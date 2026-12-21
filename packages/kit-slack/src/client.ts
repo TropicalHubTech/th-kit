@@ -371,6 +371,7 @@ export function createSlack(options: SlackOptions): Slack {
     transport,
     held: credentials.held,
     forget: credentials.forget,
+    quiesce: credentials.quiesce,
     ...(log ? { log } : {}),
   });
   const settleBook = createSettleBook(transport.now);

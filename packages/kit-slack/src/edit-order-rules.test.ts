@@ -7,7 +7,7 @@ interface Payload {
   event_id: string;
   event: {
     event_ts: string;
-    message: { text: string; edited?: { ts: string } };
+    message: { text: string; edited?: { ts: string }; files?: { id: string; mode: string }[] };
     previous_message?: unknown;
   };
 }
@@ -55,6 +55,25 @@ describe("edits of one second", () => {
       payload.event.previous_message = payload.event.message;
     });
     expect(edits()).toHaveLength(1);
+    await world.stop();
+  });
+
+  test("a file that stopped being available in an edited message is told", async () => {
+    const { world, edit, next, edits } = await edited();
+    const last = await edit("second");
+    const withFile = (mode: string) => (payload: Payload) => {
+      payload.event.previous_message = structuredClone(payload.event.message);
+      payload.event.message.files = [{ id: "F1", mode }];
+    };
+    await next(last, withFile("hosted"));
+    await next(last, (payload) => {
+      payload.event.message.files = [{ id: "F1", mode: "tombstone" }];
+      payload.event.previous_message = {
+        ...payload.event.message,
+        files: [{ id: "F1", mode: "hosted" }],
+      };
+    });
+    expect(edits().at(-1)?.message?.files[0]?.isUnavailable).toBe(true);
     await world.stop();
   });
 

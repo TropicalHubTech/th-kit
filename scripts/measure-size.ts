@@ -420,10 +420,10 @@ export const budgets: Budget[] = [
     // end with it, and a new id is written only for who is in it.
     // 30_900 after the fifteenth review (+400 B): a paused connection is never read (not even for a revocation, a person or a file), an
     // uncertain send outside the listening can be settled for that one send, and a person who excluded an id keeps it excluded when it changes.
-    // 32_200 after the run against a real workspace (+1,300 B): a failed call says which network failure it was (and never an
-    // address or a token), every read is tried again inside its deadline, two edits of one second are both delivered, and a
-    // disconnect revokes the refresh token too.
-    maxGzipBytes: 32_200,
+    // 32_500 after the run against a real workspace and the last review (+1,600 B): a failed call says which network failure it was
+    // (and never an address or a token), every read is tried again inside its deadline, a token refresh included, two edits of one
+    // second are both delivered, and a disconnect leaves no token alive, whatever a refresh is doing meanwhile.
+    maxGzipBytes: 32_500,
     external: ["@tropicalhub/kit-tools"],
   },
   {

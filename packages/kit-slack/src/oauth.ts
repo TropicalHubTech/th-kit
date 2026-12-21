@@ -1,7 +1,7 @@
 // Connecting a person: OAuth v2 with user scopes. The `state` is random, works once, expires in 10 minutes (the code does too) and
 // is tied to the person who started it; the exchange is refused for another workspace, an org-wide install or an account that
 // another person already connected.
-import { basicAuth, limiterKeyOf, resolveSecret } from "./credentials.ts";
+import { basicAuth, limiterKeyOf, resolveSecret, revokeToken } from "./credentials.ts";
 import { SlackDeclarationError, SlackError } from "./errors.ts";
 import { isOwnerId } from "./ids.ts";
 import { scopesFor, checkScopes, type ScopeCheck } from "./scopes.ts";
@@ -72,6 +72,8 @@ export function createOAuth(options: {
   held?: (connectionId: string) => SlackCredentials | undefined;
   /** Drops them once the connection is removed. */
   forget?: (connectionId: string) => void;
+  /** Stops the refreshes of a connection while it is disconnected (see `CredentialManager.quiesce`). */
+  quiesce?: (connectionId: string) => Promise<() => void>;
   /** Fixed keys only; never a code, token or text. */
   log?: (entry: Record<string, string | number | boolean | null>) => void;
 }): OAuth {
@@ -218,33 +220,34 @@ export function createOAuth(options: {
           operation: "disconnect",
           hint: "There is no such connection for this person.",
         });
-      const credentials = await store.loadCredentials(connectionId);
       const app = apps.get(connection.appId);
-      // The tokens Slack rotated and the store has not taken yet are live too. `auth.revoke` ends ONE token: revoking the access
-      // token leaves the refresh token working (seen in a real workspace), so each is given to it, the access tokens first.
-      const held = options.held?.(connectionId);
-      const live = new Set([
-        credentials?.userToken,
-        held?.userToken,
-        credentials?.userRefreshToken,
-        held?.userRefreshToken,
-      ]);
-      for (const token of live) {
-        if (!token || !app) continue;
-        try {
-          await transport.call({
-            method: "auth.revoke",
-            token,
-            access: "write",
-            limiterKey: limiterKeyOf(app, "auth.revoke"),
-          });
-        } catch (error) {
-          // Already revoked or expired is the goal reached; anything else must be seen.
-          if (!(error instanceof SlackError) || error.kind !== "auth") throw error;
+      const release = await options.quiesce?.(connectionId);
+      try {
+        // `auth.revoke` ends one token: revoking the access token leaves the refresh token working (seen in a real workspace), so
+        // each is given to it, the access tokens first. The store is read again afterwards: another process may have saved a
+        // rotated pair meanwhile.
+        const revoked = new Set<string>();
+        for (let pass = 0; app && pass < 3; pass++) {
+          const credentials = await store.loadCredentials(connectionId);
+          // The tokens Slack rotated and the store has not taken yet are live too.
+          const held = options.held?.(connectionId);
+          const live = [
+            credentials?.userToken,
+            held?.userToken,
+            credentials?.userRefreshToken,
+            held?.userRefreshToken,
+          ].filter((token): token is string => !!token && !revoked.has(token));
+          if (live.length === 0) break;
+          for (const token of new Set(live)) {
+            await revokeToken(transport, app, token);
+            revoked.add(token);
+          }
         }
+        await store.remove(connectionId);
+        options.forget?.(connectionId);
+      } finally {
+        release?.();
       }
-      await store.remove(connectionId);
-      options.forget?.(connectionId);
     },
   };
 }

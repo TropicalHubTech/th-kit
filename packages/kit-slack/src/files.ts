@@ -170,7 +170,14 @@ async function fetchFile(
   const left = () => Math.max(1, Math.ceil(until - transport.now()));
   let target = first;
   const origin = target.host;
-  const token = await caller.userToken();
+  // A token that needs a refresh is had inside the download's deadline too.
+  const token = await within(
+    () => caller.userToken(),
+    left(),
+    "files.download",
+    "unavailable",
+    runOf.getStore(),
+  );
   for (let hop = 0; hop <= REDIRECTS_MAX; hop++) {
     // Only the default https port and no embedded credentials: a Slack host on another port is not a Slack file server.
     if (

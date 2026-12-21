@@ -404,3 +404,76 @@ describe("through the client", () => {
     }
   });
 });
+
+describe("a token that needs a refresh while the network drops", () => {
+  const HOURS_13 = 13 * 3600 * 1000;
+
+  /**
+   * A rotating world with a file Carol can read. The next `drop` refreshes never leave; with `endsBeforeBytes` the token reaches
+   * its end after the last check of who may read the file and before its bytes are asked for.
+   */
+  async function expired() {
+    let fake: FakeSlack | undefined;
+    const network = { drop: 0, endsBeforeBytes: false };
+    let described = false;
+    const built = await createTestWorld({
+      rotation: true,
+      onFake: (made) => void (fake = made),
+      slackOptions: {
+        fetch: async (url, init) => {
+          if (url.includes("oauth.v2.access") && String(init.body).includes("refresh_token"))
+            if (network.drop-- > 0) throw broken("ENOTFOUND");
+          const response = await fake!.fetch(url, init);
+          // The last check before the bytes: who is in the conversation, asked after its description.
+          described ||= url.includes("conversations.info");
+          if (described && url.includes("conversations.members") && network.endsBeforeBytes) {
+            network.endsBeforeBytes = false;
+            fake!.advance(HOURS_13);
+          }
+          return response;
+        },
+      },
+    });
+    const carol = await built.connect({ appId: "A1", userId: "UCAROL", ownerId: "owner-carol" });
+    const session = await built.slack.session(carol.id, "owner-carol");
+    const { fileId } = await session.upload({
+      filename: "a.txt",
+      bytes: new TextEncoder().encode("hello"),
+      channel: "GPRIV1",
+    });
+    described = false;
+    const end = () => fake!.advance(HOURS_13);
+    return { built, session, fileId, network, end };
+  }
+
+  test("a download and a read arrive after a short failure", async () => {
+    const download = await expired();
+    Object.assign(download.network, { drop: 1, endsBeforeBytes: true });
+    expect((await download.session.download(download.fileId)).bytes).toHaveLength(5);
+    const read = await expired();
+    read.end();
+    read.network.drop = 1;
+    expect((await read.session.conversation("GPRIV1")).id).toBe("GPRIV1");
+    await download.built.stop();
+    await read.built.stop();
+  });
+
+  test("a failure that stays says the read did not happen, not that a write may have", async () => {
+    const { built, session, fileId, network } = await expired();
+    Object.assign(network, { drop: Number.POSITIVE_INFINITY, endsBeforeBytes: true });
+    const said = { kind: "unavailable", failure: "dns" };
+    await expect(session.download(fileId)).rejects.toMatchObject(said);
+    await expect(session.conversation("GPRIV1")).rejects.toMatchObject(said);
+    await built.stop();
+  });
+
+  test("a token that never comes does not hold the download past its deadline", async () => {
+    const caller = {
+      transport: scripted([ok]).transport,
+      userToken: () => new Promise<string>(() => {}),
+    } as unknown as Caller;
+    await expect(downloadFile(caller, file, { timeoutMs: 20 })).rejects.toMatchObject({
+      kind: "unavailable",
+    });
+  });
+});

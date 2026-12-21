@@ -169,7 +169,7 @@ describe("a store that is down while rotated tokens are saved", () => {
       stored.version,
     );
     (fake as FakeSlack).advance(13 * 3600 * 1000);
-    (fake as FakeSlack).failNext({ method: "oauth.v2.access", network: true });
+    (fake as FakeSlack).failNext({ method: "oauth.v2.access", network: true, times: 3 });
     const failure = await session.send({ channel: "CGEN1", text: "never left" }).catch((e) => e);
     expect(failure.kind).toBe("unavailable");
     await world.stop();
