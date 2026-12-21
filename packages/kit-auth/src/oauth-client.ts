@@ -17,7 +17,11 @@ const DEFAULT_CACHE_MS = 3_600_000;
 const MAX_CACHE_MS = 86_400_000;
 
 export class OAuthClientError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    /** The host may answer next time (it was down or slow): the app is not to be judged by this. */
+    readonly transient = false,
+  ) {
     super(message);
     this.name = "OAuthClientError";
   }
@@ -208,8 +212,10 @@ export function isPublicAddress(address: string): boolean {
 }
 
 export interface MetadataFetching {
-  /** Only these hosts may host a client's document. Default: any public host. */
+  /** Only these hosts may host a client's document. Default: any public host. A whole host is a wide trust: prefer `allowClientIds`. */
   allowHosts?: readonly string[];
+  /** Only these exact `client_id` URLs are read. When given with `allowHosts`, a URL must satisfy both. */
+  allowClientIds?: readonly string[];
   /** Tests: replaces the network. The connection guard below does not apply to what this does. */
   fetch?: typeof fetch;
   /** Tests, and an application with its own resolver: where a host name points. */
@@ -329,6 +335,8 @@ export async function fetchClientMetadata(
     );
   if (policy.allowHosts && !policy.allowHosts.includes(url.hostname))
     throw new OAuthClientError(`the host ${url.hostname} may not identify apps here`);
+  if (policy.allowClientIds && !policy.allowClientIds.includes(clientId))
+    throw new OAuthClientError("this client_id is not one this server reads");
   if (!isTestHost && isIP(url.hostname.replace(/^\[|\]$/g, "")) !== 0)
     throw new OAuthClientError("a metadata client_id must name a host, not an address");
   let answer: RawDocument;
@@ -353,6 +361,8 @@ export async function fetchClientMetadata(
       text: await readLimited(response),
     };
   } else answer = await guardedGet(url, policy);
+  if (answer.status >= 500)
+    throw new OAuthClientError("the client_id URL is not available right now", true);
   if (answer.status !== 200 || !answer.contentType.includes("json"))
     throw new OAuthClientError("the client_id URL did not answer 200 with JSON");
   const text = answer.text;

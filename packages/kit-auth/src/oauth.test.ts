@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { keyedHash } from "./crypto.ts";
 import { AuthDeclarationError } from "./errors.ts";
 import { fetchClientMetadata, isPublicAddress } from "./oauth-client.ts";
 import {
+  createMemoryRateLimiter,
   defineOAuthServer,
   OAuthError,
   purgeOAuth,
@@ -98,8 +100,9 @@ function setup(overrides: Partial<OAuthDeclaration> = {}) {
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(params).toString(),
   });
-  const register = async (redirectUris = [CALLBACK]) => {
+  const register = async (redirectUris = [CALLBACK], address?: string) => {
     const response = await call("POST", "/oauth/register", {
+      ...(address ? { address } : {}),
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ redirect_uris: redirectUris, client_name: "Assistant" }),
     });
@@ -1051,5 +1054,265 @@ describe("the declaration", () => {
         resources: ["http://localhost:3000/mcp"],
       }),
     ).not.toThrow();
+  });
+});
+
+describe("registration that cannot be used to lock others out", () => {
+  const OUTSIDER = "203.0.113.9";
+  const STORE_LIMITS = {
+    registerPerHour: 1000,
+    maxUnusedAppsPerNetwork: 2,
+    maxRegisteredClients: 4,
+  };
+
+  test("one network holds a few apps nobody allowed, and cannot stop another network from registering", async () => {
+    const t = setup({ limits: STORE_LIMITS });
+    expect((await t.register([CALLBACK], "198.51.100.7")).response.status).toBe(201);
+    expect((await t.register([CALLBACK], "198.51.100.7")).response.status).toBe(201);
+    expect((await t.register([CALLBACK], "198.51.100.7")).response.status).toBe(429);
+    expect((await t.register([CALLBACK], OUTSIDER)).response.status).toBe(201);
+    expect((await t.register([CALLBACK], "192.0.2.44")).response.status).toBe(201);
+  });
+
+  test("a network past its share replaces its own oldest once that is an hour old, never one that is fresh", async () => {
+    const store = createMemoryOAuthStore();
+    const t = setup({ limits: STORE_LIMITS, store });
+    const first = (await t.register([CALLBACK], "198.51.100.7")).body.client_id as string;
+    t.advance(30 * MINUTE);
+    const second = (await t.register([CALLBACK], "198.51.100.7")).body.client_id as string;
+    expect((await t.register([CALLBACK], "198.51.100.7")).response.status).toBe(429);
+    t.advance(31 * MINUTE);
+    expect((await t.register([CALLBACK], "198.51.100.7")).response.status).toBe(201);
+    expect(await store.findClient(first)).toBeNull();
+    expect(await store.findClient(second)).not.toBeNull();
+  });
+
+  test("a full table makes room by removing the oldest app nobody allowed, an hour old at least, and not before", async () => {
+    const store = createMemoryOAuthStore();
+    const t = setup({
+      limits: { ...STORE_LIMITS, maxUnusedAppsPerNetwork: 100, maxRegisteredClients: 2 },
+      store,
+    });
+    const oldest = (await t.register([CALLBACK], "198.51.100.1")).body.client_id as string;
+    await t.register([CALLBACK], "198.51.100.2");
+    expect((await t.register([CALLBACK], OUTSIDER)).response.status).toBe(503);
+    t.advance(61 * MINUTE);
+    expect((await t.register([CALLBACK], OUTSIDER)).response.status).toBe(201);
+    expect(await store.findClient(oldest)).toBeNull();
+  });
+
+  test("the network that registered an app is kept with it", async () => {
+    const store = createMemoryOAuthStore();
+    const t = setup({ store });
+    const { body } = await t.register([CALLBACK], "198.51.100.7");
+    expect((await store.findClient(body.client_id as string))?.network).toBe("198.51.100.7");
+  });
+});
+
+describe("only the documents that are named", () => {
+  test("a declaration that names client ids reads those documents and no others on the same host", async () => {
+    const other = "https://assistant.example/other.json";
+    const t = setup({
+      clientRegistration: {
+        metadata: {
+          allowClientIds: [DOCUMENT_URL],
+          fetch: (async (url: string) =>
+            Response.json({
+              client_id: url,
+              redirect_uris: [CALLBACK],
+            })) as unknown as typeof fetch,
+          resolveHost: async () => ["93.184.216.34"],
+        },
+      },
+    });
+    const { challenge } = createPkcePair();
+    expect((await t.authorizeRequest(t.base(DOCUMENT_URL, challenge), "ana"))!.status).toBe(200);
+    expect((await t.authorizeRequest(t.base(other, challenge), "ana"))!.status).toBe(400);
+  });
+});
+
+describe("a host that is down for a moment", () => {
+  test("is not an app that does not exist: no copy to show answers 503, a document that is wrong answers invalid_client", async () => {
+    const down = setup({
+      clientRegistration: {
+        metadata: {
+          fetch: (async () => {
+            throw new Error("connection reset");
+          }) as unknown as typeof fetch,
+          resolveHost: async () => ["93.184.216.34"],
+        },
+      },
+    });
+    const { challenge } = createPkcePair();
+    const failed = (await down.authorizeRequest(down.base(DOCUMENT_URL, challenge), "ana"))!;
+    expect(failed.status).toBe(503);
+    expect(((await failed.json()) as { error: string }).error).toBe("temporarily_unavailable");
+    const broken = setup({
+      clientRegistration: {
+        metadata: {
+          fetch: (async () => new Response("down", { status: 502 })) as unknown as typeof fetch,
+          resolveHost: async () => ["93.184.216.34"],
+        },
+      },
+    });
+    expect(
+      (await broken.authorizeRequest(broken.base(DOCUMENT_URL, challenge), "ana"))!.status,
+    ).toBe(503);
+    const missing = setup();
+    const gone = (await missing.authorizeRequest(
+      missing.base("https://assistant.example/none.json", challenge),
+      "ana",
+    ))!;
+    expect(gone.status).toBe(400);
+    expect(((await gone.json()) as { error: string }).error).toBe("invalid_client");
+  });
+});
+
+describe("a request that cannot be carried", () => {
+  test("a ticket or a way back that would not fit what an application accepts is refused to the app, not rendered", async () => {
+    const long = `https://assistant.example/${"a".repeat(2000)}`;
+    const medium = `https://assistant.example/${"a".repeat(600)}`;
+    const t = setup();
+    const { body } = await t.register([long, medium]);
+    const clientId = body.client_id as string;
+    const { challenge } = createPkcePair();
+    const tooBig = (await t.authorizeRequest(
+      { ...t.base(clientId, challenge, { state: "s".repeat(1000) }), redirect_uri: long },
+      "ana",
+    ))!;
+    expect(tooBig.status).toBe(302);
+    expect(new URL(tooBig.headers.get("location") as string).searchParams.get("error")).toBe(
+      "invalid_request",
+    );
+    const fits = (await t.authorizeRequest(
+      { ...t.base(clientId, challenge), redirect_uri: medium },
+      "ana",
+    ))!;
+    expect(fits.status).toBe(200);
+    const noPerson = (await t.authorizeRequest(
+      t.base(clientId, challenge, { redirect_uri: medium, filler: "x".repeat(4000) }),
+    ))!;
+    expect(noPerson.status).toBe(302);
+    expect(new URL(noPerson.headers.get("location") as string).searchParams.get("error")).toBe(
+      "invalid_request",
+    );
+  });
+
+  test("a ticket without the mark that makes it single use is not read, even when it is signed", async () => {
+    const t = setup();
+    const { body } = await t.register();
+    const body64 = Buffer.from(
+      JSON.stringify({
+        c: body.client_id,
+        r: CALLBACK,
+        s: ["read"],
+        st: null,
+        ch: createPkcePair().challenge,
+        res: RESOURCE,
+        sub: "ana",
+        exp: Date.UTC(2030, 0, 1) + 5 * MINUTE,
+        j: 5,
+      }),
+    ).toString("base64url");
+    const key = keyedHash("s".repeat(40), "oauth-ticket-key", ISSUER);
+    const forged = `${body64}.${keyedHash(key, "ticket", body64)}`;
+    expect(await t.server.describe({ ticket: forged, subject: "ana" })).toBeNull();
+    await expect(
+      t.server.decide({ ticket: forged, subject: "ana", approve: true }),
+    ).rejects.toBeInstanceOf(OAuthError);
+  });
+});
+
+describe("limiters and audit that fail", () => {
+  test("a limiter that rejects or answers nonsense refuses, and the rejection is reported", async () => {
+    const errors: unknown[] = [];
+    let answer: () => unknown = () => {
+      throw new Error("the shared counter is down");
+    };
+    const t = setup({
+      rateLimiter: { hit: () => answer() as number },
+      onError: (error) => void errors.push(error),
+    });
+    expect((await t.token({ grant_type: "x" })).response.status).toBe(429);
+    expect((await t.register()).response.status).toBe(429);
+    expect(errors.length).toBeGreaterThanOrEqual(2);
+    for (const nonsense of [Number.NaN, "soon", undefined, Number.POSITIVE_INFINITY]) {
+      answer = () => nonsense;
+      expect((await t.token({ grant_type: "x" })).response.status).toBe(429);
+    }
+  });
+
+  test("the memory limiter forgets its oldest key rather than grow past its cap", () => {
+    const limiter = createMemoryRateLimiter();
+    const at = new Date(Date.UTC(2030, 0, 1));
+    expect(limiter.hit("first", 1, MINUTE, at)).toBe(0);
+    expect(limiter.hit("first", 1, MINUTE, at)).toBeGreaterThan(0);
+    for (let index = 0; index < 10_000; index += 1) limiter.hit(`key-${index}`, 1, MINUTE, at);
+    expect(limiter.hit("first", 1, MINUTE, at)).toBe(0);
+  });
+
+  test("a grant that could not be recorded is revoked and the audit hears of it; when even that fails, it is reported at once", async () => {
+    const reasons: Array<string | undefined> = [];
+    const heard = setup({
+      onGrant: () => {
+        throw new Error("the audit table is down");
+      },
+      onRevoke: (_grant, reason) => void reasons.push(reason),
+    });
+    const first = await heard.register();
+    const pkce = createPkcePair();
+    const { code } = await heard.getCode(first.body.client_id as string, pkce.challenge);
+    expect(
+      (await heard.exchange(first.body.client_id as string, code, pkce.verifier)).response.status,
+    ).toBe(503);
+    expect(reasons).toEqual(["not_recorded"]);
+
+    const errors: unknown[] = [];
+    const inner = createMemoryOAuthStore();
+    const stuck = setup({
+      store: {
+        ...inner,
+        revokeGrant: async () => {
+          throw new Error("the store is down");
+        },
+      },
+      onGrant: () => {
+        throw new Error("the audit table is down");
+      },
+      onError: (error) => void errors.push(error),
+    });
+    const second = await stuck.register();
+    const pair = createPkcePair();
+    const another = await stuck.getCode(second.body.client_id as string, pair.challenge);
+    const answer = await stuck.exchange(
+      second.body.client_id as string,
+      another.code,
+      pair.verifier,
+    );
+    expect(answer.response.status).toBe(503);
+    expect(answer.body.access_token).toBeUndefined();
+    expect(errors.map(String).join("\n")).toMatch(/could not be revoked/);
+  });
+
+  test("an app purged between the check and the grant is refused: no grant outlives its app", async () => {
+    const inner = createMemoryOAuthStore();
+    const t = setup({
+      store: {
+        ...inner,
+        takeCode: async (hash, at) => {
+          const taken = await inner.takeCode(hash, at);
+          await inner.purge(new Date(0), new Date(Date.UTC(2031, 0, 1)));
+          return taken;
+        },
+      },
+    });
+    const { body } = await t.register();
+    const pkce = createPkcePair();
+    const { code } = await t.getCode(body.client_id as string, pkce.challenge);
+    const answer = await t.exchange(body.client_id as string, code, pkce.verifier);
+    expect(answer.response.status).toBe(400);
+    expect(answer.body.error).toBe("invalid_client");
+    expect(answer.body.access_token).toBeUndefined();
+    expect(await t.server.listGrants("ana")).toEqual([]);
   });
 });

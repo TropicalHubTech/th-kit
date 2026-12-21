@@ -13,6 +13,8 @@ export interface OAuthClientRecord {
   createdAt: Date;
   /** A metadata client is a copy of a document somebody else hosts: it counts until here, then is fetched again. */
   expiresAt: Date | null;
+  /** For a registered app: the network that registered it, so one network cannot fill the table. */
+  network?: string | null;
 }
 
 /** A person's permission to one app: what lets its tokens exist, and what they take back when it ends. */
@@ -67,8 +69,16 @@ export interface OAuthStore {
   /** Inserts or replaces by id. */
   saveClient(client: OAuthClientRecord): Promise<void>;
   findClient(id: string): Promise<OAuthClientRecord | null>;
-  /** Registered (not metadata) clients no grant was ever made for: the ones that count against the cap, and that purge removes. */
-  countUnusedRegisteredClients(): Promise<number>;
+  /**
+   * Registered (not metadata) clients no grant was ever made for: the ones that count against the caps, and that purge removes.
+   * Of one network when `network` is given.
+   */
+  countUnusedRegisteredClients(network?: string): Promise<number>;
+  /**
+   * Removes up to `count` of those clients, the oldest first, that were registered before `olderThan` (of one network when
+   * `network` is given). The number removed. What makes room when a cap is reached, without waiting for the purge.
+   */
+  evictUnusedRegisteredClients(olderThan: Date, count: number, network?: string): Promise<number>;
   /** Marks a consent request as answered: true for exactly one caller, false for any later one. `expiresAt` is when it can be forgotten. */
   claimTicket(id: string, expiresAt: Date): Promise<boolean>;
   insertCode(code: OAuthCodeRecord): Promise<void>;
@@ -77,12 +87,15 @@ export interface OAuthStore {
    * gets `reused: true` (its record says which grant to take back). Unknown: null. Atomic.
    */
   takeCode(hash: string, at: Date): Promise<{ code: OAuthCodeRecord; reused: boolean } | null>;
-  /** Writes the grant and its first tokens and ties them to the code that made them, as one change. */
+  /**
+   * Writes the grant and its first tokens and ties them to the code that made them, as one change. False, and nothing written,
+   * when the app no longer exists (a purge came between the check and this): a grant must never outlive its app.
+   */
   createGrant(
     grant: OAuthGrantRecord,
     tokens: readonly OAuthTokenRecord[],
     codeHash: string,
-  ): Promise<void>;
+  ): Promise<boolean>;
   /** A token and its grant as stored, valid or not: the server decides. */
   findToken(hash: string): Promise<{ token: OAuthTokenRecord; grant: OAuthGrantRecord } | null>;
   /**
@@ -123,6 +136,15 @@ export function createMemoryOAuthStore(): OAuthStore {
   const grants = new Map<string, OAuthGrantRecord>();
   const tickets = new Map<string, Date>();
 
+  const unusedRegistered = (network?: string) => {
+    const used = new Set([...grants.values()].map((grant) => grant.clientId));
+    return [...clients.values()].filter(
+      (client) =>
+        client.kind === "registered" &&
+        !used.has(client.id) &&
+        (network === undefined || client.network === network),
+    );
+  };
   const isLive = (grant: OAuthGrantRecord, at: Date) =>
     grant.revokedAt === null && grant.expiresAt > at;
   const end = (grant: OAuthGrantRecord, at: Date): OAuthGrantRecord => {
@@ -140,11 +162,16 @@ export function createMemoryOAuthStore(): OAuthStore {
       const client = clients.get(id);
       return client ? copy(client) : null;
     },
-    async countUnusedRegisteredClients() {
-      const used = new Set([...grants.values()].map((grant) => grant.clientId));
-      return [...clients.values()].filter(
-        (client) => client.kind === "registered" && !used.has(client.id),
-      ).length;
+    async countUnusedRegisteredClients(network) {
+      return unusedRegistered(network).length;
+    },
+    async evictUnusedRegisteredClients(olderThan, count, network) {
+      const oldest = unusedRegistered(network)
+        .filter((client) => client.createdAt < olderThan)
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+        .slice(0, Math.max(0, count));
+      for (const client of oldest) clients.delete(client.id);
+      return oldest.length;
     },
     async claimTicket(id, expiresAt) {
       if (tickets.has(id)) return false;
@@ -162,10 +189,12 @@ export function createMemoryOAuthStore(): OAuthStore {
       return { code: copy(code), reused: false };
     },
     async createGrant(grant, issued, codeHash) {
+      if (!clients.has(grant.clientId)) return false;
       grants.set(grant.id, copy(grant));
       for (const token of issued) tokens.set(token.hash, copy(token));
       const code = codes.get(codeHash);
       if (code) code.grantId = grant.id;
+      return true;
     },
     async findToken(hash) {
       const token = tokens.get(hash);

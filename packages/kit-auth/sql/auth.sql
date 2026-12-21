@@ -87,8 +87,11 @@ CREATE TABLE IF NOT EXISTS kit_auth_oauth_clients (
   logo_uri text,
   redirect_uris jsonb NOT NULL,
   created_at timestamptz NOT NULL,
-  expires_at timestamptz
+  expires_at timestamptz,
+  network text
 );
+ALTER TABLE kit_auth_oauth_clients ADD COLUMN IF NOT EXISTS network text;
+CREATE INDEX IF NOT EXISTS kit_auth_oauth_clients_network_idx ON kit_auth_oauth_clients (network) WHERE kind = 'registered';
 CREATE TABLE IF NOT EXISTS kit_auth_oauth_grants (
   id text PRIMARY KEY,
   version integer NOT NULL,

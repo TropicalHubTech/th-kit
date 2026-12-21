@@ -38,6 +38,7 @@ function fixtures() {
     redirectUris: ["https://assistant.example/callback"],
     createdAt: START,
     expiresAt: null,
+    network: null,
   };
   const grant = (subject = `person-${unique}`): OAuthGrantRecord => ({
     id: crypto.randomUUID(),
@@ -205,6 +206,52 @@ export function runOAuthStoreConformance(
       const ended = await store.revokeGrantsOf(grant.subject, START);
       expect(ended.map((entry) => entry.id)).toEqual([grant.id]);
       expect((await store.findGrant(other.id))?.revokedAt).toBeNull();
+    });
+
+    test("unused registered clients are counted and evicted per network, oldest first, and only those old enough", async () => {
+      const { store } = await setup();
+      const network = `net-${crypto.randomUUID()}`;
+      const other = `net-${crypto.randomUUID()}`;
+      const make = (at: number, from: string) => ({
+        ...fixtures().client,
+        id: `client-${crypto.randomUUID()}`,
+        createdAt: later(at),
+        network: from,
+      });
+      const [oldest, middle, fresh, elsewhere] = [
+        make(0, network),
+        make(HOUR, network),
+        make(3 * HOUR, network),
+        make(0, other),
+      ] as const;
+      for (const client of [oldest, middle, fresh, elsewhere]) await store.saveClient(client);
+      expect(await store.countUnusedRegisteredClients(network)).toBe(3);
+      expect(await store.countUnusedRegisteredClients(other)).toBe(1);
+      // One of the three, the oldest, of that network only, and none that is not old enough.
+      expect(await store.evictUnusedRegisteredClients(later(2 * HOUR), 1, network)).toBe(1);
+      expect(await store.findClient(oldest.id)).toBeNull();
+      expect(await store.findClient(middle.id)).not.toBeNull();
+      expect(await store.findClient(elsewhere.id)).not.toBeNull();
+      expect(await store.evictUnusedRegisteredClients(later(HOUR), 5, network)).toBe(0);
+      expect(await store.findClient(fresh.id)).not.toBeNull();
+      expect(await store.findClient(oldest.id)).toBeNull();
+    });
+
+    test("a client a grant uses is never evicted, and a grant is refused for a client that is gone", async () => {
+      const { store } = await setup();
+      const f = fixtures();
+      const network = `net-${crypto.randomUUID()}`;
+      await store.saveClient({ ...f.client, network });
+      const grant = f.grant();
+      const code = f.code(grant.subject);
+      await store.insertCode(code);
+      expect(await store.createGrant(grant, [], code.hash)).toBe(true);
+      expect(await store.evictUnusedRegisteredClients(later(10 * DAY), 100, network)).toBe(0);
+      expect(await store.findClient(f.client.id)).not.toBeNull();
+      const gone = fixtures();
+      const orphan = gone.grant();
+      expect(await store.createGrant(orphan, [], hashToken("no code"))).toBe(false);
+      expect(await store.findGrant(orphan.id)).toBeNull();
     });
 
     test("a consent request is claimed by exactly one caller, and forgotten by purge once it has expired", async () => {

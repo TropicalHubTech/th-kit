@@ -25,6 +25,7 @@ const toClient = (row: Row): OAuthClientRecord => ({
   redirectUris: list(row.redirect_uris),
   createdAt: new Date(row.created_at as string),
   expiresAt: optionalDate(row.expires_at),
+  network: (row.network as string | null) ?? null,
 });
 
 const toGrant = (row: Row): OAuthGrantRecord => ({
@@ -75,21 +76,31 @@ export function createPostgresOAuthStore(sql: SQL): OAuthStore {
 
   return {
     async saveClient(client) {
-      await sql`INSERT INTO kit_auth_oauth_clients (id, kind, name, uri, logo_uri, redirect_uris, created_at, expires_at)
+      await sql`INSERT INTO kit_auth_oauth_clients (id, kind, name, uri, logo_uri, redirect_uris, created_at, expires_at, network)
         VALUES (${client.id}, ${client.kind}, ${client.name}, ${client.uri}, ${client.logoUri},
-          ${json(client.redirectUris)}::jsonb, ${client.createdAt}, ${client.expiresAt})
+          ${json(client.redirectUris)}::jsonb, ${client.createdAt}, ${client.expiresAt}, ${client.network ?? null})
         ON CONFLICT (id) DO UPDATE SET kind = EXCLUDED.kind, name = EXCLUDED.name, uri = EXCLUDED.uri,
           logo_uri = EXCLUDED.logo_uri, redirect_uris = EXCLUDED.redirect_uris, created_at = EXCLUDED.created_at,
-          expires_at = EXCLUDED.expires_at`;
+          expires_at = EXCLUDED.expires_at, network = EXCLUDED.network`;
     },
     async findClient(id) {
       const rows = await sql`SELECT * FROM kit_auth_oauth_clients WHERE id = ${id}`;
       return rows[0] ? toClient(rows[0] as Row) : null;
     },
-    async countUnusedRegisteredClients() {
+    async countUnusedRegisteredClients(network) {
       const [row] = (await sql`SELECT count(*)::int AS total FROM kit_auth_oauth_clients c
-        WHERE c.kind = 'registered' AND NOT EXISTS (SELECT 1 FROM kit_auth_oauth_grants g WHERE g.client_id = c.id)`) as Row[];
+        WHERE c.kind = 'registered' AND (${network ?? null}::text IS NULL OR c.network = ${network ?? null})
+          AND NOT EXISTS (SELECT 1 FROM kit_auth_oauth_grants g WHERE g.client_id = c.id)`) as Row[];
       return row?.total as number;
+    },
+    async evictUnusedRegisteredClients(olderThan, count, network) {
+      const gone = await sql`DELETE FROM kit_auth_oauth_clients WHERE id IN (
+        SELECT c.id FROM kit_auth_oauth_clients c
+        WHERE c.kind = 'registered' AND c.created_at < ${olderThan}
+          AND (${network ?? null}::text IS NULL OR c.network = ${network ?? null})
+          AND NOT EXISTS (SELECT 1 FROM kit_auth_oauth_grants g WHERE g.client_id = c.id)
+        ORDER BY c.created_at ASC LIMIT ${Math.max(0, count)}) RETURNING id`;
+      return gone.length;
     },
     async claimTicket(id, expiresAt) {
       const claimed =
@@ -110,12 +121,17 @@ export function createPostgresOAuthStore(sql: SQL): OAuthStore {
       return rows[0] ? { code: toCode(rows[0] as Row), reused: true } : null;
     },
     async createGrant(grant, tokens, codeHash) {
-      await sql.begin(async (tx) => {
+      return sql.begin(async (tx) => {
+        // Held while the grant is written: a purge cannot take the app away in between.
+        const app =
+          await tx`SELECT 1 FROM kit_auth_oauth_clients WHERE id = ${grant.clientId} FOR SHARE`;
+        if (app.length === 0) return false;
         await tx`INSERT INTO kit_auth_oauth_grants (id, version, subject, client_id, scopes, resource, created_at, last_used_at, revoked_at, expires_at)
           VALUES (${grant.id}, ${grant.version}, ${grant.subject}, ${grant.clientId}, ${json(grant.scopes)}::jsonb, ${grant.resource},
             ${grant.createdAt}, ${grant.lastUsedAt}, ${grant.revokedAt}, ${grant.expiresAt})`;
         for (const token of tokens) await insertToken(tx, token);
         await tx`UPDATE kit_auth_oauth_codes SET grant_id = ${grant.id} WHERE hash = ${codeHash}`;
+        return true;
       });
     },
     async findToken(hash) {

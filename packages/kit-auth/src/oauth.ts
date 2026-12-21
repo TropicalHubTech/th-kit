@@ -34,6 +34,13 @@ const DAY_MS = 86_400_000;
 const MAX_FORM_BYTES = 8_192;
 const MAX_REGISTRATION_BYTES = 16_384;
 const MAX_STATE_LENGTH = 1_024;
+/** What the consent page and the sign-in return path carry: both stay under the 4000 characters an application may accept. */
+const MAX_TICKET_LENGTH = 3_000;
+const MAX_RETURN_LENGTH = 3_800;
+/** How long a registered app nobody allowed must have existed before a full table may make room by removing it. */
+const EVICT_UNUSED_AFTER_MS = HOUR_MS;
+/** What a limiter that failed or answered nonsense asks callers to wait: never a pass. */
+const LIMITER_FAILED_WAIT = 60;
 const OFFLINE_ACCESS = "offline_access";
 const VERIFIER = /^[\w\-.~]{43,128}$/;
 const CHALLENGE = /^[\w-]{43}$/;
@@ -82,6 +89,8 @@ export interface OAuthLimits {
   tokenPerMinute?: number;
   /** Authorization requests from one network in a minute. Default 120. */
   authorizePerMinute?: number;
+  /** Registered apps no person allowed that one network may hold at a time (it evicts its own oldest after an hour). Default 20. */
+  maxUnusedAppsPerNetwork?: number;
   /** Registered apps no person ever allowed, at one time. They are purged after `registeredClientDays`, so the cap heals. Default 2000. */
   maxRegisteredClients?: number;
   /** Reads of an app's metadata document that one network can start in a minute, apart from the token limit. Default 30. */
@@ -125,7 +134,13 @@ export interface OAuthGrant {
   expiresAt: Date;
 }
 
-export type OAuthRevocation = "person" | "client" | "reuse" | "code_reuse" | "inactive";
+export type OAuthRevocation =
+  | "person"
+  | "client"
+  | "reuse"
+  | "code_reuse"
+  | "inactive"
+  | "not_recorded";
 
 /** What the consent screen shows about the request. Every value that came from the app is self-asserted. */
 export interface ConsentDetails {
@@ -305,17 +320,27 @@ const errorResponse = (
 const bearerOf = (request: Request): string | null =>
   /^Bearer +(\S+)$/i.exec(request.headers.get("authorization") ?? "")?.[1] ?? null;
 
+const MAX_WINDOWS = 10_000;
+
 /** Fixed windows by key, in memory: a restart gives a fresh start, which nobody outside can cause. */
-function createMemoryLimiter(): OAuthRateLimiter {
+export function createMemoryRateLimiter(): OAuthRateLimiter {
   const windows = new Map<string, { start: number; count: number }>();
+  let swept = 0;
   return {
     hit(key, max, windowMs, now) {
       const at = now.getTime();
       let window = windows.get(key);
       if (!window || at - window.start >= windowMs) {
-        if (windows.size > 10_000)
+        // Cleaning costs a pass over the map: once a window at most, and the map never grows past its cap, oldest first.
+        if (windows.size >= MAX_WINDOWS && at - swept >= windowMs) {
+          swept = at;
           for (const [known, other] of windows)
             if (at - other.start >= windowMs) windows.delete(known);
+        }
+        for (const known of windows.keys()) {
+          if (windows.size < MAX_WINDOWS) break;
+          windows.delete(known);
+        }
         window = { start: at, count: 0 };
         windows.set(key, window);
       }
@@ -434,6 +459,11 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
       declaration.limits?.maxRegisteredClients,
       2_000,
     ),
+    maxUnusedAppsPerNetwork: count(
+      "limits.maxUnusedAppsPerNetwork",
+      declaration.limits?.maxUnusedAppsPerNetwork,
+      20,
+    ),
     metadataFetchesPerMinute: count(
       "limits.metadataFetchesPerMinute",
       declaration.limits?.metadataFetchesPerMinute,
@@ -461,9 +491,17 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
 
   const { store } = declaration;
   const now = declaration.now ?? (() => new Date());
-  const limiter = declaration.rateLimiter ?? createMemoryLimiter();
-  const take = (key: string, max: number, windowMs: number): number | Promise<number> =>
-    limiter.hit(key, max, windowMs, now());
+  const limiter = declaration.rateLimiter ?? createMemoryRateLimiter();
+  /** Seconds to wait, 0 when allowed. A limiter that answers with something that is not a number refuses: never let it through by mistake. */
+  const take = async (key: string, max: number, windowMs: number): Promise<number> => {
+    try {
+      const wait = Number(await limiter.hit(key, max, windowMs, now()));
+      return Number.isFinite(wait) ? wait : LIMITER_FAILED_WAIT;
+    } catch (error) {
+      report(error);
+      return LIMITER_FAILED_WAIT;
+    }
+  };
   let metadataInFlight = 0;
   const hops = declaration.trustedProxyHops ?? 0;
   const ticketKey = keyedHash(declaration.secret, "oauth-ticket-key", issuer);
@@ -566,7 +604,9 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
     if (!safeEqualHex(keyedHash(ticketKey, "ticket", body), signature)) return null;
     try {
       const ticket = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as Ticket;
-      return ticket.exp > now().getTime() && ticket.sub === subject ? ticket : null;
+      return ticket.exp > now().getTime() && ticket.sub === subject && typeof ticket.j === "string"
+        ? ticket
+        : null;
     } catch {
       return null;
     }
@@ -594,8 +634,11 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
     } catch (error) {
       // What went wrong stays in the log: the answer is the same whatever the address is, so nobody learns what can be reached.
       report(error);
+      const isTransient = !(error instanceof OAuthClientError) || error.transient;
       // A stale copy still says who the app is, if its host is down for a moment.
-      if (known && !(error instanceof OAuthClientError)) return known;
+      if (known && isTransient) return known;
+      // A host that is down for a moment is not an app that does not exist: the app asks again instead of giving up.
+      if (isTransient) throw new OAuthError("temporarily_unavailable", "Try again in a moment.");
       throw new OAuthError("invalid_client", "The app could not be verified.");
     } finally {
       metadataInFlight -= 1;
@@ -721,8 +764,12 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
     }
 
     const subject = await declaration.currentSubject(request);
-    if (subject === null)
+    if (subject === null) {
+      // The way back after signing in must fit where an application keeps it.
+      if (`${url.pathname}${url.search}`.length > MAX_RETURN_LENGTH)
+        return back("invalid_request", "The request is too large.");
       return declaration.redirectToSignIn({ request, returnTo: `${url.pathname}${url.search}` });
+    }
     if (!(await declaration.subjectStillActive(subject)))
       return back("access_denied", "This account cannot allow apps.");
 
@@ -738,6 +785,9 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
       exp: expiresAt.getTime(),
       j: generateToken().slice(0, 22),
     });
+    // A long state or redirect_uri must not make a ticket an application cannot carry in its address or schema.
+    if (ticket.length > MAX_TICKET_LENGTH)
+      return back("invalid_request", "The request is too large.");
     return declaration.renderConsent({
       request,
       subject,
@@ -880,14 +930,26 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
     };
     const access = newToken("access", grant, at);
     const refresh = newToken("refresh", grant, at);
-    await store.createGrant(grant, [access.record, refresh.record], record.hash);
+    // The app may be gone (a purge came after the code was made): no grant outlives its app.
+    if (!(await store.createGrant(grant, [access.record, refresh.record], record.hash)))
+      throw new OAuthError("invalid_client", "The app could not be verified.");
     const made = await viewOf(grant);
     try {
       await declaration.onGrant?.(made);
     } catch (error) {
       // Not recorded, so not allowed: the grant ends before any token leaves, and the app asks again.
-      await store.revokeGrant(grant.id, at);
       report(error);
+      try {
+        await ended(await store.revokeGrant(grant.id, at), "not_recorded");
+      } catch (revokeError) {
+        // Nothing was handed out yet, but the grant may still stand in the store: that is for a person to see at once.
+        report(
+          new Error(
+            `OAuth grant ${grant.id} could not be recorded and could not be revoked: it must be revoked by hand.`,
+            { cause: revokeError },
+          ),
+        );
+      }
       throw new OAuthError("temporarily_unavailable", "Try again.");
     }
     return tokenAnswer(grant, access, refresh, at);
@@ -1010,22 +1072,40 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
           error instanceof OAuthClientError ? error.message : "The metadata is not valid.",
         );
       }
-      if ((await store.countUnusedRegisteredClients()) >= limits.maxRegisteredClients)
-        // Full: forget what nobody used for long enough, and count again, so a full table cannot lock everybody out for good.
-        await purge();
-      if ((await store.countUnusedRegisteredClients()) >= limits.maxRegisteredClients)
-        return errorResponse(
-          "temporarily_unavailable",
-          "Too many apps are registered: try later.",
-          503,
-        );
       const at = now();
+      const network = networkOf(request, server);
+      const evictBefore = new Date(at.getTime() - EVICT_UNUSED_AFTER_MS);
+      // One network cannot hold more than its share: past it, it replaces its own oldest, and when none is old enough it waits.
+      const ownLimit = limits.maxUnusedAppsPerNetwork;
+      const own = await store.countUnusedRegisteredClients(network);
+      if (own >= ownLimit) {
+        await store.evictUnusedRegisteredClients(evictBefore, own - ownLimit + 1, network);
+        if ((await store.countUnusedRegisteredClients(network)) >= ownLimit) return tooMany(60);
+      }
+      const total = await store.countUnusedRegisteredClients();
+      if (total >= limits.maxRegisteredClients) {
+        // Full: make room with the oldest that nobody allowed, then with what is old enough to forget, so a full table cannot
+        // lock everybody out for good, and the ones that never came back go first.
+        await store.evictUnusedRegisteredClients(
+          evictBefore,
+          total - limits.maxRegisteredClients + 1,
+        );
+        if ((await store.countUnusedRegisteredClients()) >= limits.maxRegisteredClients)
+          await purge();
+        if ((await store.countUnusedRegisteredClients()) >= limits.maxRegisteredClients)
+          return errorResponse(
+            "temporarily_unavailable",
+            "Too many apps are registered: try later.",
+            503,
+          );
+      }
       const client: OAuthClientRecord = {
         id: `client_${generateToken().slice(0, 22)}`,
         kind: "registered",
         ...metadata,
         createdAt: at,
         expiresAt: null,
+        network,
       };
       await store.saveClient(client);
       return jsonResponse(
