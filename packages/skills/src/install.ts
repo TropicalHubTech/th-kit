@@ -293,12 +293,7 @@ export function installSkills(options: SkillOptions): InstallResult {
   }
   // With a package missing the list is incomplete: the block stays as it was.
   const isComplete = !result.actions.some((action) => action.kind === "kept");
-  if (
-    !options.global &&
-    options.updateInstructionFiles &&
-    result.errors.length === 0 &&
-    isComplete
-  )
+  if (!options.global && options.updateInstructionFiles && result.errors.length === 0 && isComplete)
     result.instructionFiles = syncInstructionFiles(base, discovery.skills, folders, options.dryRun);
   result.ok = result.ok && result.errors.length === 0;
   return result;
