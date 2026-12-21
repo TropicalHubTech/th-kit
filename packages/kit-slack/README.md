@@ -185,7 +185,7 @@ Measured on the in-memory fake, so these are the kit's own cost, not Slack's lat
 | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | Messages decided and delivered to 31 people, one process                            | <!-- bench:slack.messagesPerSecond -->981 messages per second                                                                  |
 | Listing <!-- bench:slack.listing.conversations -->1,000 conversations at 200 a page | <!-- bench:slack.listing.slackCalls -->5 `conversations.list` calls                                                            |
-| Size (gzip), `.` and `./tools`                                                      | <!-- bench:size.sizes.kit-slack.gzipBytes /1000 -->30.8 KB and <!-- bench:size.sizes.kit-slack/tools.gzipBytes /1000 -->3.5 KB |
+| Size (gzip), `.` and `./tools`                                                      | <!-- bench:size.sizes.kit-slack.gzipBytes /1000 -->32.1 KB and <!-- bench:size.sizes.kit-slack/tools.gzipBytes /1000 -->3.5 KB |
 
 ## Not confirmed in the documentation
 

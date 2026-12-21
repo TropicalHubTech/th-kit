@@ -1,5 +1,25 @@
 # @tropicalhub/kit-eval
 
+## 0.1.2
+
+### Patch Changes
+
+- c5ae676: Fixed: `replayStep` compared the input of a tool call with the recorded one as text, so the same call with its fields in another order counted as `unrecordedCalls` and the tool failed in the replay. Postgres does not keep the order of the fields of a transcript, so this hit any tool with two or more arguments and made candidates look worse than they are.
+- Updated dependencies [de5bcc0]
+- Updated dependencies [24afd99]
+- Updated dependencies [ddd432c]
+- Updated dependencies [c987da2]
+- Updated dependencies [5f6a0cf]
+- Updated dependencies [ba009e9]
+- Updated dependencies [3f283c8]
+- Updated dependencies [c5c01e6]
+- Updated dependencies [23c1ad2]
+- Updated dependencies [7a58dec]
+- Updated dependencies [c40d5c2]
+  - @tropicalhub/kit-ai@0.4.2
+  - @tropicalhub/kit-tools@0.3.0
+  - @tropicalhub/kit-workflow@0.3.2
+
 ## 0.1.1
 
 ### Patch Changes

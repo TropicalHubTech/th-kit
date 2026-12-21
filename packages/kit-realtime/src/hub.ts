@@ -108,7 +108,7 @@ export interface HubOptions {
   sessionCheckMs?: number;
   /** Seconds of history the sweep re-reads; must exceed how long a transaction may run. */
   sweepWindowSeconds?: number;
-  /** How long the outbox may take to answer one read. A handshake that waits for a longer one gets a 503, and tries again. */
+  /** How long the outbox may take to answer one read. A handshake that waits for a longer one gets a 503, and a subscription `unavailable`: both try again. */
   readTimeoutMs?: number;
   /** Structured error sink; keys are fixed (`realtime_relay_failed`, `realtime_subscribe_failed`, ...). */
   onError?: (event: string, error: unknown) => void;
@@ -166,6 +166,7 @@ interface ChannelState {
 
 const HEARTBEAT_TOPIC = "\u0000heartbeat";
 const HEARTBEAT_FRAME = '{"type":"heartbeat"}';
+/** How long delivered ids, late rows and cuts are remembered, at least: a longer sweep window stretches it. */
 const SEEN_KEPT_MS = 120_000;
 /** Kept by all channels together; over this, the ones kept for longest are given up and their channels say `resync`. */
 const MAX_LATE_ROWS = 5_000;
@@ -183,6 +184,8 @@ export function createRealtimeHub(options: HubOptions) {
   const heartbeatMs = options.heartbeatMs ?? HEARTBEAT_SECONDS * 1_000;
   const sessionCheckMs = options.sessionCheckMs ?? 60_000;
   const sweepWindowSeconds = options.sweepWindowSeconds ?? 30;
+  // An id forgotten while the sweep still reads its row would be delivered again.
+  const keptMs = Math.max(SEEN_KEPT_MS, sweepWindowSeconds * 1_000 + 60_000);
   const readTimeoutMs = options.readTimeoutMs ?? 5_000;
   const path = options.path ?? DEFAULT_REALTIME_PATH;
   const { outbox, channels: registry } = options;
@@ -348,7 +351,7 @@ export function createRealtimeHub(options: HubOptions) {
   };
 
   const sweep = () => {
-    const cutoff = now() - SEEN_KEPT_MS;
+    const cutoff = now() - keptMs;
     for (const [id, at] of seen) if (at < cutoff) seen.delete(id);
     for (const [channel, rows] of late) {
       const kept = rows.entries.filter((entry) => entry.at >= cutoff);
@@ -431,15 +434,16 @@ export function createRealtimeHub(options: HubOptions) {
         entry.isRegistered = true;
         state.members += 1;
       } else ws.unsubscribe(channel);
-      const position = await readPosition(channel, after);
+      const position = await answerOf(readPosition(channel, after));
       if (!isCurrent()) return;
       let resync = position.resync;
       const arrived = state.seq - startSeq;
       // More events arrived than the ring holds: the gap cannot be closed from memory.
       if (arrived > state.ring.length) resync = true;
+      const highestBefore = highestId;
       if (isAfter(position.cursor, highestId)) highestId = position.cursor;
       const kept = after === undefined ? undefined : late.get(channel);
-      if (kept && kept.cutAt >= now() - SEEN_KEPT_MS) resync = true;
+      if (kept && kept.cutAt >= now() - keptMs) resync = true;
       const missed = (kept?.entries ?? []).filter((entry) => isAfter(after ?? "0", entry.id));
       const frames = [...missed.map((entry) => entry.frame), ...position.replay.map(frameOf)];
       // More than the socket may hold unsent: it would be closed, and come back for the same again.
@@ -450,8 +454,11 @@ export function createRealtimeHub(options: HubOptions) {
       if (!resync) {
         for (const frame of frames) ws.send(frame);
         // Replayed rows count as delivered: ingest marks them seen (a later sweep cannot publish them again) and, when the push path
-        // had not reached them yet, hands them to the channel's other members. This socket joins the topic after.
-        for (const row of position.replay) ingest(row);
+        // had not reached them yet, hands them to the channel's other members. This socket joins the topic after. A row that is
+        // neither new to the hub nor inside the sweep's window was delivered, or read over HTTP, long ago: only this socket missed it.
+        const oldest = now() - sweepWindowSeconds * 1_000;
+        for (const row of position.replay)
+          if (isAfter(row.id, highestBefore) || Date.parse(row.createdAt) >= oldest) ingest(row);
       }
       for (const entry of state.ring)
         if (entry.seq > startSeq && !sentIds.has(entry.id)) ws.send(entry.frame);

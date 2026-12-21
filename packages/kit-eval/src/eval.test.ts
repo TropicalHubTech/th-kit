@@ -400,7 +400,7 @@ describe("replaying a stage from its transcript", () => {
       type: "object",
       additionalProperties: false,
       required: ["id"],
-      properties: { id: { type: "integer" } },
+      properties: { id: { type: "integer" }, filter: { type: "object" } },
     },
     outputSchema: { type: "object", required: ["name"], properties: { name: { type: "string" } } },
     execute: async ({ id }) => ({ name: `item-${id}` }),
@@ -499,6 +499,29 @@ describe("replaying a stage from its transcript", () => {
       { surfaces: [] },
     );
     expect(result.notes).toEqual({ unrecordedCalls: 1 });
+  });
+
+  test("a call with the recorded fields in another order is the recorded call", async () => {
+    const transcripts = await record(SCOPE, "r5");
+    const [recorded] = casesFromTranscripts(transcripts, { stage: "draft", scope: SCOPE });
+    const input = (recorded as EvalCase<ReplayInput>).input;
+    const replayProvider = createFakeProvider();
+    replayProvider.script(
+      askForTools({ name: "lookup_item", input: { id: 7, filter: { from: 1, to: 2 } } }),
+      { text: "again" },
+    );
+    // jsonb gives fields back in an order of its own.
+    const tools = input.tools.map((run) => ({
+      ...run,
+      input: { filter: { to: 2, from: 1 }, id: 7 },
+    }));
+    const result = await replayStep({ provider: replayProvider })(
+      { ...input, tools },
+      { values: {} },
+      { surfaces: [] },
+    );
+    expect(result.notes).toEqual({ unrecordedCalls: 0 });
+    expect(replayProvider.calls[1]?.messages.at(-1)?.content).toContain("item-7");
   });
 
   test("a transcript of another scope is refused, never mixed in", async () => {

@@ -39,6 +39,20 @@ describe("correlation per call", () => {
     collector.stop();
   });
 
+  it("a call made with a relative address finds its timing, which the browser names in full", async () => {
+    const { clock, env, observers, summaries, collector } = boot();
+    const href = new URL("/api/orders?page=2", env.window?.location?.href).href;
+    collector.hooks.onCall?.(call({ url: "/api/orders?page=2#top" }));
+    observers.emit("resource", [
+      { name: href, responseEnd: 380, serverTiming: [{ name: "total", duration: 120 }] },
+    ]);
+    clock.frame(16);
+    clock.frame(16);
+    await clock.advance(60_000);
+    expect(summaries()[0]).toMatchObject({ srv50_ms: 120, api_n: 1 });
+    collector.stop();
+  });
+
   it("without Server-Timing the server time is first byte minus request start, less the RTT estimate", async () => {
     const { clock, observers, summaries, collector } = boot(
       {},

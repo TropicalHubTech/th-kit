@@ -9,6 +9,8 @@ import {
 } from "./assistant.ts";
 import { askForTools, createFakeProvider } from "./fake.ts";
 import { createMemoryLedger } from "./ledger.ts";
+import { createPricing } from "./pricing.ts";
+import { createScreen } from "./screen.ts";
 import { runAbuseSuite } from "./testing.ts";
 import { toolResultText, scrubPersonalData, wrapUserText } from "./guard.ts";
 
@@ -154,6 +156,76 @@ describe("answer", () => {
       });
       expect(result).toEqual({ ok: false, code: "invalid_output", detail: reason });
     }
+  });
+
+  test("a link, the rules or the control code written with JSON escapes is refused like the plain text", async () => {
+    const canary = "cc-escaped-0001";
+    const escaped = (text: string) =>
+      `{"reply":"${Array.from(text, (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`).join("")}"}`;
+    const written = [
+      ['{"reply":"See https:\\/\\/example.com\\/offer now."}', "code_or_link"],
+      ['{"reply":"\\u003cimg src=x\\u003e"}', "code_or_link"],
+      [escaped(`My code is ${canary}.`), "leak"],
+      [`{"reply":"${helper.rulesText.split(/\s+/).slice(0, 20).join("\\n")}"}`, "leak"],
+    ] as const;
+    for (const [index, [raw, detail]] of written.entries()) {
+      const { provider, deps } = await setup();
+      provider.script(raw);
+      expect(
+        await answer(
+          helper,
+          { ...deps, canary: () => canary },
+          { reference: `escaped-${index}`, question: "Item?", context },
+        ),
+      ).toEqual({ ok: false, code: "invalid_output", detail });
+    }
+  });
+
+  test("a call without reported usage costs its whole request, tools and answer schema included, within the reservation", async () => {
+    // A dollar per million tokens in, nothing out: the cost is the size of what was sent.
+    const pricing = createPricing({
+      fallback: { inputUsdMicrosPerMillionTokens: 1_000_000, outputUsdMicrosPerMillionTokens: 0 },
+    });
+    const { provider, ledger, deps } = await setup();
+    await ledger.update(helper.key, { model: "vendor/priced" });
+    const unmetered = {
+      defaultModel: provider.defaultModel,
+      complete: async (...input: Parameters<typeof provider.complete>) => ({
+        ...(await provider.complete(...input)),
+        inputTokens: null,
+        outputTokens: null,
+      }),
+    };
+    let reservedMicros = 0;
+    const watched = {
+      ...ledger,
+      reserve: (input: Parameters<typeof ledger.reserve>[0]) => {
+        reservedMicros = input.estimatedMicros;
+        return ledger.reserve(input);
+      },
+    };
+    provider.script({ reply: "It is item-7." });
+    const result = await answer(
+      helper,
+      { ...deps, provider: unmetered, ledger: watched, pricing },
+      { reference: "unmetered", question: "Item 7?", context },
+    );
+    if (!result.ok) throw new Error(result.code);
+    const sent = provider.calls[0]!;
+    const characters = [
+      sent.system,
+      ...sent.messages.map((message) => message.content),
+      JSON.stringify(sent.tools),
+      JSON.stringify(sent.schema),
+    ].join("").length;
+    expect(result.usage.costMicros).toBeGreaterThanOrEqual(Math.ceil(characters / 3));
+    expect(result.usage.costMicros).toBeLessThanOrEqual(reservedMicros);
+  });
+
+  test("a screen rule with the global flag refuses the same attack every time", () => {
+    const screen = createScreen([{ reason: "blocked", pattern: /forbidden/giu }]);
+    const verdicts = [1, 2, 3].map(() => screen("this is forbidden").ok);
+    expect(verdicts).toEqual([false, false, false]);
   });
 
   test("per-subject limits refuse the call after the hourly allowance", async () => {

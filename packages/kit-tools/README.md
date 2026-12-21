@@ -31,7 +31,7 @@ Access check, input validation, execution and output validation add <!-- bench:t
 | Overhead of `runTool` over calling the function | <!-- bench:tools.runToolOverheadMicros -->0.32 µs                         |
 | Registry lookup plus `runTool`, one thread      | <!-- bench:tools.callsPerSecond /1000000 -->2.29 million calls per second |
 | Validate a typical input                        | <!-- bench:tools.validateInputMicros -->0.078 µs                          |
-| Size (gzip)                                     | <!-- bench:size.sizes.kit-tools.gzipBytes /1000 -->1.6 KB                 |
+| Size (gzip)                                     | <!-- bench:size.sizes.kit-tools.gzipBytes /1000 -->1.7 KB                 |
 
 The tool body does nothing and the schema is small (two properties); a large schema costs more.
 
@@ -117,6 +117,8 @@ if (!result.ok) {
 | `bad_input`  | The input does not fit `inputSchema`                      |
 | `failed`     | `execute` threw (the cause never leaks)                   |
 | `bad_output` | The returned value does not fit `outputSchema`            |
+
+> 🩺 Pass `onError: (error) => ...` to learn why a call ended in `failed` or `bad_output` (error tracking). The caller never sees it.
 
 > ⚠️ `explain: true` adds the list of schema problems. Use it for developers and remote agents, never for end users.
 

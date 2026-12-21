@@ -17,7 +17,7 @@ import {
   VersionChangeNotAllowedError,
   WorkflowDeclarationError,
 } from "./index.ts";
-import { createFakeProvider, createPricing } from "@tropicalhub/kit-ai";
+import { createFakeProvider, createMemoryLedger, createPricing } from "@tropicalhub/kit-ai";
 import {
   createMemoryEventStore,
   runEventStoreConformance,
@@ -1350,4 +1350,102 @@ test("an approval that ends the run is final, one logged by 0.1.0 still lets a s
   // Approved again, by this release: now it is over.
   await engine.decide("old", "review", approval);
   expect((await engine.signal("old", changed("k2"))).state.status).toBe("done");
+});
+
+test("a tool context that cannot be built pauses the run as an input error, with no cost left reserved", async () => {
+  const price = { inputUsdMicrosPerMillionTokens: 1, outputUsdMicrosPerMillionTokens: 1 };
+  const pricing = createPricing({ prices: { "vendor/priced": price } });
+  const ledger = createMemoryLedger();
+  const provider = createFakeProvider({ defaultModel: "vendor/priced" });
+  const engine = createWorkflowEngine({
+    workflow: defineWorkflow({
+      key: "tenant",
+      stages: [
+        agentStage({
+          name: "write",
+          system: "Write.",
+          input: { schema: (value) => value, build: () => ({}) },
+          output: { schema: (value) => value },
+          toolContext: () => {
+            throw new Error("no tenant for this run");
+          },
+        }),
+      ],
+      ledger: {
+        enabled: true,
+        monthlyCeilingUsdMicros: 1_000_000,
+        scopeCeilingUsdMicros: 1_000_000,
+        subjectHourlyLimit: 100,
+        subjectDailyLimit: 100,
+      },
+    }),
+    store: createMemoryEventStore(),
+    provider,
+    pricing,
+    ledger,
+  });
+  const state = await engine.start({ runId: "t1", input: {} });
+  expect(state.status).toBe("needs_intervention");
+  expect(state.intervention?.reason).toContain("no tenant for this run");
+  expect(provider.calls).toHaveLength(0);
+  expect(await ledger.monthSpentMicros("tenant")).toBe(0);
+});
+
+test("the reserved cost covers the whole request, the tools and the answer schema included", async () => {
+  // A dollar per million tokens in, nothing out: the cost is the size of what was sent.
+  const price = { inputUsdMicrosPerMillionTokens: 1_000_000, outputUsdMicrosPerMillionTokens: 0 };
+  const ledger = createMemoryLedger();
+  let reservedMicros = 0;
+  const reserve: typeof ledger.reserve = (input) => {
+    reservedMicros = input.estimatedMicros;
+    return ledger.reserve(input);
+  };
+  const provider = createFakeProvider({ defaultModel: "vendor/priced", respond: () => ({}) });
+  const engine = createWorkflowEngine({
+    workflow: defineWorkflow({
+      key: "sized",
+      stages: [
+        agentStage({
+          name: "write",
+          system: "Write.",
+          input: { schema: (value) => value, build: () => ({}) },
+          output: {
+            schema: (value) => value,
+            jsonSchema: { type: "object", description: "The answer. ".repeat(20_000) },
+          },
+          maxSteps: 1,
+          tools: [
+            {
+              name: "find_item",
+              description: "Finds an item. ".repeat(20_000),
+              access: "public",
+              inputSchema: { type: "object", additionalProperties: false },
+              outputSchema: { type: "object" },
+              execute: async () => ({}),
+            },
+          ],
+        }),
+      ],
+      ledger: {
+        enabled: true,
+        monthlyCeilingUsdMicros: 100_000_000,
+        scopeCeilingUsdMicros: 100_000_000,
+        subjectHourlyLimit: 100,
+        subjectDailyLimit: 100,
+      },
+    }),
+    store: createMemoryEventStore(),
+    provider,
+    pricing: createPricing({ prices: { "vendor/priced": price } }),
+    ledger: { ...ledger, reserve },
+  });
+  await engine.start({ runId: "s1", input: {} });
+  const sent = provider.calls[0]!;
+  const characters = [
+    sent.system,
+    ...sent.messages.map((message) => message.content),
+    JSON.stringify(sent.tools),
+    JSON.stringify(sent.schema),
+  ].join("").length;
+  expect(reservedMicros).toBeGreaterThanOrEqual(Math.ceil(characters / 3));
 });

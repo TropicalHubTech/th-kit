@@ -19,15 +19,25 @@ const toRecord = (row: Row): InvitationRecord => ({
 
 /** The invitation store on Postgres. */
 export function createPostgresInvitationStore(sql: SQL): InvitationStore {
+  const insert = async (db: SQL, record: InvitationRecord): Promise<void> => {
+    await db`INSERT INTO kit_auth_invitations (id, account_id, token_hash, expires_at, accepted_at, retired_at, created_by, created_at)
+      VALUES (${record.id}, ${record.accountId}, ${record.tokenHash}, ${record.expiresAt}, ${record.acceptedAt},
+        ${record.retiredAt}, ${record.createdBy}, ${record.createdAt})`;
+  };
+  const retireFor = async (db: SQL, accountId: string, at: Date): Promise<void> => {
+    await db`UPDATE kit_auth_invitations SET retired_at = ${at}
+      WHERE account_id = ${accountId} AND accepted_at IS NULL AND retired_at IS NULL`;
+  };
   return {
-    async insert(record) {
-      await sql`INSERT INTO kit_auth_invitations (id, account_id, token_hash, expires_at, accepted_at, retired_at, created_by, created_at)
-        VALUES (${record.id}, ${record.accountId}, ${record.tokenHash}, ${record.expiresAt}, ${record.acceptedAt},
-          ${record.retiredAt}, ${record.createdBy}, ${record.createdAt})`;
-    },
-    async retireFor(accountId, at) {
-      await sql`UPDATE kit_auth_invitations SET retired_at = ${at}
-        WHERE account_id = ${accountId} AND accepted_at IS NULL AND retired_at IS NULL`;
+    insert: (record) => insert(sql, record),
+    retireFor: (accountId, at) => retireFor(sql, accountId, at),
+    async replaceFor(record, at) {
+      // Under READ COMMITTED the statement after the lock sees the invitation the previous holder committed.
+      await sql.begin("ISOLATION LEVEL READ COMMITTED", async (tx) => {
+        await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`kit_auth_invitations ${record.accountId}`}, 0))`;
+        await retireFor(tx, record.accountId, at);
+        await insert(tx, record);
+      });
     },
     async findByTokenHash(tokenHash) {
       const rows = await sql`SELECT * FROM kit_auth_invitations WHERE token_hash = ${tokenHash}`;

@@ -127,21 +127,27 @@ function toRecord(value: unknown, call: Call, status: number): CrmRecord {
   };
 }
 
-/** Ids of the associations of a record read with `associations`, by object type. */
-function associatedIds(value: unknown): Record<string, string[]> | undefined {
-  if (!isObject(value)) return undefined;
-  const found: Record<string, string[]> = {};
-  for (const [type, list] of Object.entries(value)) {
+/** The associations of a record read with `associations`, by object type: the ids it came with, and whether there are more. */
+function associatedIds(value: unknown): { type: string; ids: string[]; isPartial: boolean }[] {
+  if (!isObject(value)) return [];
+  return Object.entries(value).map(([type, list]) => {
     const results = isObject(list) && Array.isArray(list.results) ? list.results : [];
-    found[type] = [
-      ...new Set(
-        results.flatMap((entry) =>
-          isObject(entry) && typeof entry.id === "string" ? [entry.id] : [],
-        ),
-      ),
-    ];
-  }
-  return found;
+    const ids = results.flatMap((entry) =>
+      isObject(entry) && typeof entry.id === "string" ? [entry.id] : [],
+    );
+    return { type, ids: unique(ids), isPartial: isObject(list) && nextCursor(list) !== null };
+  });
+}
+
+const unique = (ids: string[]): string[] => [...new Set(ids)];
+
+/** The name a type was asked by, for the one HubSpot answered with: it writes `line_items` as "line items". */
+function askedType(answered: string, asked: readonly string[]): string {
+  const plain = (type: string) => type.toLowerCase().replaceAll(" ", "_");
+  return (
+    asked.find((type) => plain(type) === plain(answered)) ??
+    (asked.length === 1 ? (asked[0] as string) : answered)
+  );
 }
 
 /** One association of a listing: the record it points at and its types. */
@@ -202,6 +208,27 @@ export function createHubspot(options: HubspotOptions): Hubspot {
 
   const recordParams = (ref: ObjectRef) => ({ objectType: ref.type, id: ref.id });
 
+  async function listAssociations(from: ObjectRef, toType: string): Promise<Association[]> {
+    const operation = label("associations.list", from.type, toType);
+    const guardCursor = cursorGuard(operation);
+    const found: Association[] = [];
+    let after: string | undefined;
+    do {
+      const call = prepare("associations.list", {
+        label: operation,
+        params: { ...recordParams(from), toType },
+        query: { limit: ASSOCIATION_PAGE, after },
+      });
+      const answer = await send(call);
+      const { body } = answer;
+      if (!isObject(body) || !Array.isArray(body.results)) throw unreadable(call, answer.status);
+      found.push(...body.results.map((entry) => toAssociation(entry, call, answer.status)));
+      after = nextCursor(body) ?? undefined;
+      if (after !== undefined) guardCursor(after);
+    } while (after !== undefined);
+    return found;
+  }
+
   /** Refuses legacy paths (unless HubSpot has no replacement and the caller says why) and warns about ending ones. */
   async function guard(request: RawRequest, url: URL): Promise<void> {
     const segments = url.pathname.slice(prefix.length).split("/").filter(Boolean);
@@ -260,8 +287,19 @@ export function createHubspot(options: HubspotOptions): Hubspot {
       });
       const answer = await send(call);
       const found = toRecord(answer.body, call, answer.status);
-      const linked = associatedIds(isObject(answer.body) ? answer.body.associations : undefined);
-      return read.associations?.length ? { ...found, associations: linked ?? {} } : found;
+      if (!read.associations?.length) return found;
+      const associations: Record<string, string[]> = {};
+      for (const linked of associatedIds(isObject(answer.body) && answer.body.associations)) {
+        // A record comes with the first page of its associations only: the listing has them all.
+        const all = linked.isPartial
+          ? await listAssociations(
+              { type, id: found.id },
+              askedType(linked.type, read.associations),
+            )
+          : undefined;
+        associations[linked.type] = all ? unique(all.map((entry) => entry.id)) : linked.ids;
+      }
+      return { ...found, associations };
     },
 
     async batchGet(type, ids, read = {}) {
@@ -394,33 +432,13 @@ export function createHubspot(options: HubspotOptions): Hubspot {
     },
 
     associations: {
-      async list(from, toType) {
-        const operation = label("associations.list", from.type, toType);
-        const guardCursor = cursorGuard(operation);
-        const found: Association[] = [];
-        let after: string | undefined;
-        do {
-          const call = prepare("associations.list", {
-            label: operation,
-            params: { ...recordParams(from), toType },
-            query: { limit: ASSOCIATION_PAGE, after },
-          });
-          const answer = await send(call);
-          const { body } = answer;
-          if (!isObject(body) || !Array.isArray(body.results))
-            throw unreadable(call, answer.status);
-          found.push(...body.results.map((entry) => toAssociation(entry, call, answer.status)));
-          after = nextCursor(body) ?? undefined;
-          if (after !== undefined) guardCursor(after);
-        } while (after !== undefined);
-        return found;
-      },
+      list: listAssociations,
 
       async batchList(fromType, toType, ids) {
         const operation = label("associations.batchList", fromType, toType);
         const found = new Map<string, Association[]>();
-        const guardCursor = cursorGuard(operation);
-        // A record with more associations than one answer holds comes back with its own cursor.
+        // A record with more associations than one answer holds comes back with its own cursor, and has its own page limit.
+        const guards = new Map<string, (after: string) => void>();
         let pending: { id: string; after?: string }[] = [...new Set(ids)].map((id) => ({ id }));
         while (pending.length > 0) {
           const call = prepare("associations.batchList", {
@@ -448,7 +466,9 @@ export function createHubspot(options: HubspotOptions): Hubspot {
             ]);
             const after = nextCursor(result);
             if (after !== null) {
-              guardCursor(`${id} ${after}`);
+              const guardCursor = guards.get(id) ?? cursorGuard(operation);
+              guards.set(id, guardCursor);
+              guardCursor(after);
               pending.push({ id, after });
             }
           }

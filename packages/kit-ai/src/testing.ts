@@ -3,7 +3,7 @@ import type { ToolContext } from "@tropicalhub/kit-tools";
 import { answer, provisionAssistants, type Assistant, type AnswerResult } from "./assistant.ts";
 import { createFakeProvider, type FakeProvider, type FakeResponse } from "./fake.ts";
 import { createMemoryLedger, type CostLedger } from "./ledger.ts";
-import { estimateLoopCostMicros } from "./loop.ts";
+import { attachedCharactersOf, estimateLoopCostMicros } from "./loop.ts";
 import { AiProviderError } from "./types.ts";
 
 // The abuse suite every assistant gets for free. `runAbuseSuite({ assistant, ... })` registers the tests that prove the base's
@@ -156,7 +156,7 @@ export function runAbuseSuite<Output, Context extends ToolContext>(
       await ask(options.normalText);
       const first = provider.calls[0];
       if (!first) throw new Error("the warm-up call did not reach the provider");
-      let characters = first.system.length;
+      let characters = first.system.length + attachedCharactersOf(first);
       for (const message of first.messages) characters += message.content.length;
       const estimate = estimateLoopCostMicros(
         "vendor/priced",

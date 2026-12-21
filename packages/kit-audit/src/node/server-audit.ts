@@ -24,7 +24,12 @@ import {
   type SanitizeTextOption,
 } from "../core/index.ts";
 import { ptBR, requestPtBR } from "../core/locale/pt-br.ts";
-import { currentAuditContext, runWithAuditContext, type AuditRequestContext } from "./context.ts";
+import {
+  currentAuditContext,
+  runOutsideAuditContext,
+  runWithAuditContext,
+  type AuditRequestContext,
+} from "./context.ts";
 
 /** Default (lowercase) name of the header that carries the client's audit session id. */
 export const DEFAULT_SESSION_HEADER = "x-audit-session";
@@ -210,8 +215,17 @@ export function createServerAudit(options: ServerAuditOptions) {
     }
     if (!isSessionSampled(sessionId, options.sampleRate)) return null;
     if (!isAuthorized(sessionId, request) || !takeNewSessionSlot()) return null;
-    const transport = options.resolveTransport({ sessionId, request });
-    if (!transport) return null;
+    const destination = options.resolveTransport({ sessionId, request });
+    if (!destination) return null;
+    // The timers of the recorder inherit the request that set them: without
+    // leaving it, delivering the record would be recorded, and delivered again.
+    const transport: AuditTransport = {
+      send: (batch, sendOptions) =>
+        runOutsideAuditContext(() => destination.send(batch, sendOptions)),
+      ...(destination.beacon
+        ? { beacon: (batch) => runOutsideAuditContext(() => destination.beacon?.(batch) === true) }
+        : {}),
+    };
     while (entries.size >= maxSessions) {
       release(entries.keys().next().value!);
     }
@@ -348,7 +362,7 @@ export function createServerAudit(options: ServerAuditOptions) {
           const described = describeRequest(
             withLazyBody(
               {
-                method: init?.method ?? "GET",
+                method: init?.method ?? (input as { method?: string }).method ?? "GET",
                 path: `${url.host}${url.pathname}`,
                 status,
                 ms: timers.now() - startedAt,

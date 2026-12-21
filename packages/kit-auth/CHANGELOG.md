@@ -1,5 +1,15 @@
 # @tropicalhub/kit-auth
 
+## 0.3.2
+
+### Patch Changes
+
+- c803219: An OAuth authorization code presented twice at the same moment now gives tokens to nobody. Before, a second presentation that arrived while the first was still writing its grant was refused, but the grant of the first one stood. No table changes: the Postgres store marks such a code in the `grant_id` column it already has. `runOAuthStoreConformance` checks the rule, so a store of your own must refuse `createGrant` for a code that `takeCode` already reported as reused.
+- dfa5b0d: On Postgres, the purge and the eviction of unused OAuth apps no longer remove an app that a person is allowing at that moment. Before, the new grant could be left without its app, which was then refused with `invalid_client` at its next token refresh. No table changes.
+- b270210: A password reset now voids the other codes of the account, so of two resets made at the same moment with two codes only one succeeds and the other answers `invalid_code`. Before, the second one could still replace the password just set and end its session. A password change made from a session still never stops a reset by code.
+- 09c5c13: `oauth.revokeAllOf` also voids the authorization codes the person's apps were given and had not exchanged, and ends a grant being written at that very moment. Before, an app could still connect for up to a minute after the person was revoked. **For a store of your own:** `revokeGrantsOf` must do the same; `runOAuthStoreConformance` has two new rules for it. No table changes.
+- 951cfee: Invitations issued for one account at the same moment now leave exactly one that opens; before, all of them did. The stores of the kit do it in the new optional `InvitationStore.replaceFor`, one transaction with a lock per account. A store of your own keeps working without it, as before, and gains the guarantee by adding it; no table changes.
+
 ## 0.3.1
 
 ### Patch Changes

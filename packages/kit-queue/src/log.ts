@@ -21,6 +21,7 @@ export const LOG_KEYS = [
   "unhandled_check_failed",
   "listen_unavailable_polling_only",
   "outcome_hook_failed",
+  "error_hook_failed",
   "recurring_enqueued",
   "recurring_already_enqueued",
   "recurring_enqueue_failed",

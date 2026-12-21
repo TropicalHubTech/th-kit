@@ -60,6 +60,8 @@ export const vi = {
   },
   /** Waits, in real time, until an `import()` that already started has finished. */
   dynamicImportSettled: async () => {
+    // The only module loaded on demand: a busy machine may take long to read it.
+    await import("../browser/device/collector.ts");
     for (let turn = 0; turn < 5; turn++)
       await new Promise<void>((resolve) => realSetTimeout(resolve, 1));
   },

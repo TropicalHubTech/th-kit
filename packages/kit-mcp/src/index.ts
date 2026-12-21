@@ -2,6 +2,7 @@ export {
   createMcpServer,
   serveMcp,
   DEFAULT_MCP_LIMITS,
+  type McpConnection,
   type McpLimits,
   type McpPrincipal,
   type McpServer,

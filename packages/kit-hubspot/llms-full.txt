@@ -1,4 +1,4 @@
-# @tropicalhub/kit-hubspot 0.2.0
+# @tropicalhub/kit-hubspot 0.2.1
 
 > Server-side HubSpot CRM client over the date-versioned REST API: one operation contract, typed errors, safe retries, webhook signature v3, an in-memory fake portal, a conformance suite and a `check` command for legacy API paths.
 

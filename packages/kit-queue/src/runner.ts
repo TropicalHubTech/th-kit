@@ -59,6 +59,12 @@ export interface RunnerStats {
   failed: number;
 }
 
+/** Waits between the tries of storing a success. The heartbeat keeps the lease meanwhile. */
+const COMPLETE_RETRY_MS = [50, 250, 1_000];
+
+/** A timer set for longer than this (about 24.8 days) fires at once. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
 interface InFlight {
   job: JobRecord;
   controller: AbortController;
@@ -209,26 +215,54 @@ export class QueueRunner {
     const clearPayload = definition.sensitivePayload;
     const started = performance.now();
     let payload: unknown = job.payload;
+    let result: unknown;
     try {
       try {
         payload = definition.parse(job.payload);
       } catch (error) {
         throw new PermanentJobError(`invalid_payload: ${safeErrorMessage(error)}`);
       }
-      const result = await this.withTimeout(definition, job, payload, controller);
-      const durationMs = Math.round(performance.now() - started);
-      const owned = await connection.store.complete(job.id, workerId, { clearPayload });
-      this.processed++;
-      log.info(owned ? "job_succeeded" : "job_result_discarded_lease_lost", {
-        ...fields,
-        durationMs,
-      });
-      if (owned)
-        await this.report(definition, { status: "succeeded", job, payload, result, durationMs });
+      result = await this.withTimeout(definition, job, payload, controller);
     } catch (error) {
       // Interrupted by our own shutdown: stop() releases the job (no attempt spent); it did not really fail.
       if (controller.signal.reason === this.shutdownReason) return;
       await this.handleFailure(job, definition, payload, error, clearPayload, fields);
+      return;
+    }
+    const durationMs = Math.round(performance.now() - started);
+    let owned: boolean;
+    try {
+      owned = await this.storeSuccess(job, clearPayload);
+    } catch (error) {
+      // The row stays "running"; the lease sweep will deal with it.
+      log.error("job_state_update_failed", { ...fields, error: safeErrorMessage(error) });
+      this.options.onError?.(error, { phase: "handler", queue: job.queue, jobId: job.id });
+      return;
+    }
+    this.processed++;
+    log.info(owned ? "job_succeeded" : "job_result_discarded_lease_lost", {
+      ...fields,
+      durationMs,
+    });
+    if (owned)
+      await this.report(definition, { status: "succeeded", job, payload, result, durationMs });
+  }
+
+  /** The work is done: a database that fails for a moment must not turn it into a failure (a second run, or a dead job that succeeded). */
+  private async storeSuccess(job: JobRecord, clearPayload: boolean): Promise<boolean> {
+    const { store } = this.options.connection;
+    for (let tries = 0; ; tries++) {
+      try {
+        if (await store.complete(job.id, this.options.workerId, { clearPayload })) return true;
+        if (tries === 0) return false;
+        // An earlier try may have been written and only its answer lost.
+        const row = await store.inspect(job.id);
+        return row?.status === "succeeded" && row.attempts === job.attempts;
+      } catch (error) {
+        const delayMs = COMPLETE_RETRY_MS[tries];
+        if (delayMs === undefined) throw error;
+        await Bun.sleep(delayMs);
+      }
     }
   }
 
@@ -240,7 +274,7 @@ export class QueueRunner {
   ): Promise<unknown> {
     const timer = setTimeout(
       () => controller.abort(new Error("job_timeout")),
-      definition.timeoutMs,
+      Math.min(definition.timeoutMs, MAX_TIMER_MS),
     );
     try {
       return await Promise.race([
@@ -281,7 +315,7 @@ export class QueueRunner {
     try {
       if (canRetry) {
         const delayMs =
-          error instanceof RetryLaterError
+          error instanceof RetryLaterError && Number.isFinite(error.delayMs)
             ? error.delayMs
             : computeBackoffMs(job.attempts, definition.backoff, random);
         const owned = await connection.store.requeue(job.id, workerId, delayMs, message);
@@ -328,16 +362,17 @@ export class QueueRunner {
     definition: JobDefinition,
     outcome: JobOutcome<unknown, unknown>,
   ): Promise<void> {
-    try {
-      await definition.onOutcome?.(outcome);
-      await this.options.onOutcome?.(outcome);
-    } catch (error) {
-      this.options.log.error("outcome_hook_failed", {
-        jobId: outcome.job.id,
-        kind: outcome.job.kind,
-        error: safeErrorMessage(error),
-      });
-    }
+    // Each on its own: a broken job hook must not silence the worker's.
+    for (const owner of [definition, this.options])
+      try {
+        await owner.onOutcome?.(outcome);
+      } catch (error) {
+        this.options.log.error("outcome_hook_failed", {
+          jobId: outcome.job.id,
+          kind: outcome.job.kind,
+          error: safeErrorMessage(error),
+        });
+      }
   }
 
   private async renewLeases(): Promise<void> {

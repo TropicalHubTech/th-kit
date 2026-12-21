@@ -220,7 +220,14 @@ export function startBrowserAudit(options: BrowserAuditOptions): BrowserAudit {
     );
   }
   if (captures.navigation !== false) {
-    uninstallers.push(installNavigationTap({ record: recorder.record, locale: browserLocale }));
+    uninstallers.push(
+      installNavigationTap({
+        record: recorder.record,
+        locale: browserLocale,
+        sanitizeText,
+        maskOpaquePaths: options.request?.maskOpaquePaths,
+      }),
+    );
   }
 
   if (captures.longTaskMs) {

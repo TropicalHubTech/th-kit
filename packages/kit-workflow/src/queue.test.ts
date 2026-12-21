@@ -7,7 +7,9 @@ import {
   DecisionAlreadyAnsweredError,
   DecisionInvalidError,
   DecisionNotOpenError,
+  GateNotOpenError,
   HeldSignalError,
+  RunAlreadyExistsError,
   WorkflowDeclarationError,
 } from "./index.ts";
 import { createWorkflowQueue } from "./queue.ts";
@@ -96,6 +98,30 @@ describe("workflow on kit-queue: one job per step", () => {
     const { events } = await engine.getView("r2");
     expect(events.filter((event) => event.type === "signal_received")).toHaveLength(1);
     await worker.stop();
+  });
+
+  test("a signal whose delivery died is delivered when the webhook repeats it", async () => {
+    const { engine, queue, drain, driver } = build();
+    await queue.start({ runId: "r-dead", input: { topic: "t" } });
+    await drain();
+    const delivery = { name: "customer_replied", key: "m1", payload: { text: "hi" } };
+    const first = await queue.deliverSignal("r-dead", delivery);
+    await driver.store.claim({
+      queue: "workflow",
+      workerId: "crashed",
+      kinds: [queue.signalJob.kind],
+      limit: 1,
+    });
+    await driver.store.fail(first.id, "crashed", "database away", { clearPayload: false });
+    expect(await queue.deliverSignal("r-dead", delivery)).toEqual({ id: first.id, created: false });
+    await drain();
+    const received = async () =>
+      (await engine.getView("r-dead")).events.filter((event) => event.type === "signal_received");
+    expect(await received()).toHaveLength(1);
+    // Delivered: one more repeat changes nothing.
+    await queue.deliverSignal("r-dead", delivery);
+    await drain();
+    expect(await received()).toHaveLength(1);
   });
 
   test("resume of a run whose step job died enqueues a fresh step", async () => {
@@ -298,6 +324,35 @@ describe("workflow on kit-queue: one job per step", () => {
     await drain();
     expect(effects.published).toHaveLength(1);
     expect((await engine.getView("p6")).state.intervention?.cause).toBe("not_retryable");
+    await worker.stop();
+  });
+
+  test("a start or a decision whose step was never enqueued is healed by the same call again, which is still refused", async () => {
+    const driver = createMemoryQueue();
+    const enqueueJob = driver.store.enqueue.bind(driver.store);
+    let outages = 0;
+    driver.store.enqueue = async (job) => {
+      if (outages-- > 0) throw new Error("the queue is unavailable");
+      return enqueueJob(job);
+    };
+    const effects: Shared["effects"] = { published: [], shipped: [] };
+    const { engine, queue, worker, drain } = build(undefined, {
+      effects,
+      store: createMemoryEventStore(),
+      driver,
+    });
+    const start = () => queue.start({ runId: "p8", input: { topic: "t" } });
+    const decide = () => queue.decide("p8", "legal", { decision: "approve", decidedBy: "r" });
+    outages = 1;
+    await expect(start()).rejects.toThrow("the queue is unavailable");
+    await expect(start()).rejects.toBeInstanceOf(RunAlreadyExistsError);
+    await drain();
+    expect((await engine.getView("p8")).state.currentStage).toBe("legal");
+    outages = 1;
+    await expect(decide()).rejects.toThrow("the queue is unavailable");
+    await expect(decide()).rejects.toBeInstanceOf(GateNotOpenError);
+    await drain();
+    expect((await engine.getView("p8")).state.currentStage).toBe("review");
     await worker.stop();
   });
 

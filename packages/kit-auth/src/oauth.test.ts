@@ -439,6 +439,30 @@ describe("what the app is held to", () => {
     expect(t.events.at(-1)).toMatchObject({ kind: "revoke", reason: "code_reuse" });
   });
 
+  test("a code presented twice at the same moment gives tokens to nobody", async () => {
+    let onCheck: (() => Promise<unknown>) | undefined;
+    const t = setup({
+      subjectStillActive: async () => {
+        const hook = onCheck;
+        onCheck = undefined;
+        await hook?.();
+        return true;
+      },
+    });
+    const { body } = await t.register();
+    const clientId = body.client_id as string;
+    const pkce = createPkcePair();
+    const { code } = await t.getCode(clientId, pkce.challenge);
+    let second: Awaited<ReturnType<typeof t.exchange>> | undefined;
+    // The first exchange has spent the code and has not written its grant yet.
+    onCheck = async () => {
+      second = await t.exchange(clientId, code, pkce.verifier);
+    };
+    const first = await t.exchange(clientId, code, pkce.verifier);
+    expect([first.body.error, second?.body.error]).toEqual(["invalid_grant", "invalid_grant"]);
+    expect(await t.server.listGrants("ana")).toEqual([]);
+  });
+
   test("a code that waited too long is no code", async () => {
     const t = setup();
     const { body } = await t.register();

@@ -96,6 +96,8 @@ export function subscribeTo<Format extends ChannelFormat<any>>(
 
 interface ChannelState {
   subscribers: Set<Subscriber>;
+  /** Joined while the channel was not live: they have no state yet, even when the resume says that nothing was missed. */
+  unread: Set<Subscriber>;
   lastId: string | null;
   recentIds: Set<string>;
   isLive: boolean;
@@ -107,7 +109,11 @@ interface ChannelState {
   cancelRetry: (() => void) | null;
 }
 
-const RECENT_IDS = 128;
+/**
+ * More than a resume may send again: the server keeps up to `maxReplay` (200) late rows per channel and repeats them on every
+ * resume of the next two minutes. With fewer ids than that, each repeated event pushes out the id of the next one.
+ */
+const RECENT_IDS = 1_024;
 
 export function createRealtimeClient(options: ClientOptions): RealtimeClient {
   const schedule =
@@ -128,20 +134,34 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
 
   const channels = new Map<string, ChannelState>();
   const statusListeners = new Set<(status: RealtimeStatus) => void>();
-  const pollers = new Map<Subscriber, () => void>();
+  const pollers = new Map<Subscriber, { cancel: () => void }>();
   let current: RealtimeStatus = "idle";
   let socket: SocketLike | null = null;
   let failures = 0;
+  /** Connections in a row that said hello and died before a heartbeat: accepted, but not working. */
+  let briefConnections = 0;
+  let isProven = true;
   let cancelReconnect: (() => void) | null = null;
   let cancelWatchdog: (() => void) | null = null;
   let heartbeatMs = HEARTBEAT_SECONDS * 1000;
   let isClosed = false;
   let isOpen = false;
 
+  /** Runs one handler of a screen. What it throws is still an uncaught error, but not one that stops the others or the client. */
+  const guard = (run: () => void): void => {
+    try {
+      run();
+    } catch (error) {
+      schedule(() => {
+        throw error;
+      }, 0);
+    }
+  };
+
   const setStatus = (next: RealtimeStatus) => {
     if (next === current) return;
     current = next;
-    for (const listener of Array.from(statusListeners)) listener(next);
+    for (const listener of Array.from(statusListeners)) guard(() => listener(next));
   };
 
   const send = (message: ClientMessage) => {
@@ -158,17 +178,16 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
   };
 
   function stopPolling() {
-    for (const cancel of pollers.values()) cancel();
+    for (const loop of pollers.values()) loop.cancel();
     pollers.clear();
   }
 
   function startPolling(subscriber: Subscriber) {
     if (!subscriber.poll || pollers.has(subscriber)) return;
+    const loop = { cancel: () => {} };
+    pollers.set(subscriber, loop);
     const arm = (ms: number) => {
-      pollers.set(
-        subscriber,
-        schedule(() => void cycle(), ms),
-      );
+      loop.cancel = schedule(() => void cycle(), ms);
     };
     const cycle = async () => {
       let nextMs = defaultPollMs;
@@ -178,8 +197,8 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
       } catch {
         // A failed poll waits the default and tries again; the screen shows its own error state.
       }
-      // Stopped meanwhile (socket back, unsubscribed, closed): the entry is gone and nothing is re-armed.
-      if (pollers.has(subscriber) && current === "polling" && !isClosed) arm(nextMs);
+      // Stopped meanwhile (socket back, unsubscribed, closed): the entry is gone, or belongs to a newer loop. Nothing is re-armed.
+      if (pollers.get(subscriber) === loop && current === "polling" && !isClosed) arm(nextMs);
     };
     arm(0);
   }
@@ -258,19 +277,27 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
       case "hello": {
         heartbeatMs = message.heartbeatSeconds * 1000;
         armWatchdog(heartbeatMs * 2);
-        failures = 0;
+        // Starting over on every hello would hammer a server that accepts and drops, and the screen would never poll.
+        failures = briefConnections;
+        isProven = false;
         stopPolling();
         setStatus("open");
         return;
       }
+      case "heartbeat":
+        isProven = true;
+        briefConnections = 0;
+        failures = 0;
+        return;
       case "subscribed": {
         const state = channels.get(message.channel);
         if (!state) return;
         state.isLive = true;
         state.refusals = 0;
         if (state.lastId === null || message.resync) state.lastId = message.cursor;
-        if (message.resync)
-          for (const subscriber of Array.from(state.subscribers)) subscriber.onResync?.();
+        const readers = Array.from(message.resync ? state.subscribers : state.unread);
+        state.unread.clear();
+        for (const subscriber of readers) guard(() => subscriber.onResync?.());
         return;
       }
       case "event": {
@@ -286,7 +313,8 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
           (state.subscribers.values().next().value as Subscriber).onEvent(message);
           return;
         }
-        for (const subscriber of Array.from(state.subscribers)) subscriber.onEvent(message);
+        for (const subscriber of Array.from(state.subscribers))
+          guard(() => subscriber.onEvent(message));
         return;
       }
       case "error": {
@@ -303,9 +331,9 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
         state.isLive = false;
         state.isRequested = false;
         for (const subscriber of Array.from(state.subscribers)) {
-          pollers.get(subscriber)?.();
+          pollers.get(subscriber)?.cancel();
           pollers.delete(subscriber);
-          subscriber.onForbidden?.();
+          guard(() => subscriber.onForbidden?.());
         }
         return;
       }
@@ -331,7 +359,11 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
     if (isClosed) return;
     // Asked by the server to come in again, as somebody else or with other permissions: not a failure, and nothing to wait for.
     const isInvited = code === CloseCode.SessionEnded || code === CloseCode.AccessChanged;
-    if (!isInvited) failures += 1;
+    if (!isInvited) {
+      failures += 1;
+      if (!isProven) briefConnections += 1;
+    }
+    isProven = true;
     if (failures >= failuresBeforePolling) beginPolling();
     else if (current !== "polling") setStatus("connecting");
     const wait = isInvited ? 0 : backoffMs(failures);
@@ -349,6 +381,7 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
       if (!state) {
         state = {
           subscribers: new Set(),
+          unread: new Set(),
           lastId: null,
           recentIds: new Set(),
           isLive: false,
@@ -360,6 +393,7 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
         channels.set(channel, state);
       }
       state.subscribers.add(subscriber);
+      if (!state.isLive) state.unread.add(subscriber);
       if (state.isForbidden) schedule(() => subscriber.onForbidden?.(), 0);
       else if (state.isLive) schedule(() => subscriber.onResync?.(), 0);
       else if (socket === null && cancelReconnect === null) connect();
@@ -369,7 +403,8 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
       return () => {
         const existing = channels.get(channel);
         if (!existing?.subscribers.delete(subscriber)) return;
-        pollers.get(subscriber)?.();
+        existing.unread.delete(subscriber);
+        pollers.get(subscriber)?.cancel();
         pollers.delete(subscriber);
         if (existing.subscribers.size > 0) return;
         channels.delete(channel);
@@ -385,6 +420,8 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
           isOpen = false;
           closing?.close(1000, "idle");
           failures = 0;
+          briefConnections = 0;
+          isProven = true;
           setStatus("idle");
         }
       };

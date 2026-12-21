@@ -64,7 +64,7 @@ export type RequestDescribeOptions = {
    * prefixes; 24+ characters) are recorded as `:opaque`. On by default; `false`
    * keeps the path as it came.
    */
-  maskOpaquePaths?: boolean;
+  maskOpaquePaths?: boolean | undefined;
   /** Redacts the failure message and the path BEFORE they are cut. Default: none here (adapters pass the default redactor). */
   sanitizeText?: TextSanitizer | undefined;
 };
@@ -151,11 +151,41 @@ function humanFailure(message: string, locale: RequestLocale): string {
   return /abort/i.test(message) ? locale.abortedRequest : message;
 }
 
-function recordedPath(path: string, options: RequestDescribeOptions): string {
-  const masked = options.maskOpaquePaths === false ? path : maskOpaqueSegments(path);
-  if (!options.sanitizeText) return masked;
+/** An address escapes `@`, spaces and accents, which hides personal data from the redactor. */
+function redactEncodedSegment(segment: string, sanitize: TextSanitizer): string {
+  if (!segment.includes("%")) return segment;
+  let decoded: string;
   try {
-    return options.sanitizeText(masked);
+    decoded = decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+  const redacted = sanitize(decoded);
+  return redacted === decoded ? segment : redacted;
+}
+
+/**
+ * A path as it may be recorded: opaque segments masked and personal data
+ * redacted, percent-encoded or not. The query must already be gone (see
+ * `pathWithoutQuery`).
+ *
+ * @example
+ * recordablePath('/users/ana%40example.com', { sanitizeText: createTextRedactor() }) // '/users/[e-mail]'
+ */
+export function recordablePath(
+  path: string,
+  options: Pick<RequestDescribeOptions, "maskOpaquePaths" | "sanitizeText"> = {},
+): string {
+  const { sanitizeText } = options;
+  const masked = options.maskOpaquePaths === false ? path : maskOpaqueSegments(path);
+  if (!sanitizeText) return masked;
+  try {
+    return sanitizeText(
+      masked
+        .split("/")
+        .map((segment) => redactEncodedSegment(segment, sanitizeText))
+        .join("/"),
+    );
   } catch {
     return OPAQUE_PLACEHOLDER;
   }
@@ -179,7 +209,7 @@ export function describeRequest(
   const { locale } = options;
   const rawPath = pathWithoutQuery(request.path);
   if (options.ignorePaths?.some((pattern) => pattern.test(rawPath))) return null;
-  const path = recordedPath(rawPath, options);
+  const path = recordablePath(rawPath, options);
   const method = request.method.toUpperCase();
   const failed = request.status === 0 || request.status >= 400 || Boolean(request.failure);
   const slow = request.ms >= (options.slowReadMs ?? DEFAULT_SLOW_READ_MS);

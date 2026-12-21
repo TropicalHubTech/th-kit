@@ -145,6 +145,11 @@ export type ToolRunResult =
 export interface RunToolOptions {
   /** Add the list of schema problems to a `bad_input` result (for developers and remote agents; never for end users). */
   explain?: boolean;
+  /**
+   * Told why a call answered `failed` (what `execute` threw) or `bad_output` (the schema problems, never the values): the caller
+   * never learns it, so without this nobody does.
+   */
+  onError?: (error: unknown) => void;
 }
 
 /** The one place a tool runs: authorisation, input check, execution, output check. */
@@ -160,12 +165,28 @@ export async function runTool(
     return options.explain
       ? { ok: false, reason: "bad_input", problems: checkSchema(tool.inputSchema, input) }
       : { ok: false, reason: "bad_input" };
+  const report = (error: unknown) => {
+    try {
+      options.onError?.(error);
+    } catch {
+      // A broken hook must not change the answer.
+    }
+  };
   let output: unknown;
   try {
     output = await tool.execute(input, context);
-  } catch {
+  } catch (error) {
+    report(error);
     return { ok: false, reason: "failed" };
   }
-  if (!isValid(tool.outputSchema, output)) return { ok: false, reason: "bad_output" };
+  if (!isValid(tool.outputSchema, output)) {
+    if (options.onError)
+      report(
+        new Error(
+          `tool "${tool.name}" answered outside its output schema: ${checkSchema(tool.outputSchema, output).join("; ")}`,
+        ),
+      );
+    return { ok: false, reason: "bad_output" };
+  }
   return { ok: true, output };
 }
