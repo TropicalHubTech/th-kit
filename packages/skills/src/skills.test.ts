@@ -188,6 +188,27 @@ describe("discovery and install", () => {
     expect(readFileSync(join(claude("my-own"), "SKILL.md"), "utf8")).toBe("mine\n");
   });
 
+  test("a declared package that is not installed yet keeps its committed skills, and says what to run", () => {
+    makePackage(hoisted(), "kit-mail", "0.3.0", { "mail-usage": skillText("mail-usage") });
+    makePackage(hoisted(), "kit-old", "1.0.0", { "old-usage": skillText("old-usage") });
+    write(join(project, "AGENTS.md"), "# Mine\n");
+    write(
+      join(project, "apps", "web", "package.json"),
+      JSON.stringify({ name: "web", dependencies: { "@tropicalhub/kit-mail": "^0.3.0" } }),
+    );
+    installSkills(options());
+    const instructions = readFileSync(join(project, "AGENTS.md"), "utf8");
+    // A fresh clone: the skills are committed, node_modules is not.
+    rmSync(join(project, "node_modules"), { recursive: true });
+    const result = installSkills(options());
+    expect(result.ok).toBe(false);
+    expect(result.errors.join()).toContain("@tropicalhub/kit-mail");
+    expect(existsSync(join(claude("mail-usage"), "SKILL.md"))).toBe(true);
+    expect(readFileSync(join(project, "AGENTS.md"), "utf8")).toBe(instructions);
+    // Nobody declares this one any more.
+    expect(existsSync(claude("old-usage"))).toBe(false);
+  });
+
   test("two packages with the same skill name is a clear error and nothing is written", () => {
     makePackage(hoisted(), "kit-mail", "0.3.0", { shared: skillText("shared") });
     makePackage(hoisted(), "kit-queue", "0.2.0", { shared: skillText("shared") });

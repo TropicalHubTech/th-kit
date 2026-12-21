@@ -28,6 +28,8 @@ export interface Discovery {
   skills: SkillSource[];
   errors: string[];
   packagesScanned: number;
+  /** `@tropicalhub/*` packages that a package.json of the project declares and no node_modules has. */
+  missingPackages: string[];
 }
 
 function readJson(path: string): Record<string, unknown> | null {
@@ -132,6 +134,7 @@ export function discoverSkills(cwd: string): Discovery {
   const origin = resolve(cwd);
   const projectRoot = findProjectRoot(origin);
   const modulesDirs = new Set<string>();
+  const declared = new Set<string>();
   for (let dir = origin; ; dir = dirname(dir)) {
     modulesDirs.add(join(dir, "node_modules"));
     if (dir === projectRoot || dirname(dir) === dir) break;
@@ -139,6 +142,12 @@ export function discoverSkills(cwd: string): Discovery {
   for (const pattern of workspacePatterns(projectRoot))
     for (const member of expandWorkspace(projectRoot, pattern))
       modulesDirs.add(join(member, "node_modules"));
+  for (const modulesDir of modulesDirs) {
+    const manifest = readJson(join(dirname(modulesDir), "package.json"));
+    for (const field of ["dependencies", "devDependencies", "optionalDependencies"])
+      for (const name of Object.keys(manifest?.[field] ?? {}))
+        if (name.startsWith(`${SCOPE}/`)) declared.add(name);
+  }
 
   const candidates: PackageCandidate[] = [];
   const seenDirectories = new Set<string>();
@@ -218,5 +227,6 @@ export function discoverSkills(cwd: string): Discovery {
     }
   }
   const skills = [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
-  return { projectRoot, skills, errors, packagesScanned: chosen.size };
+  const missingPackages = [...declared].filter((name) => !chosen.has(name)).sort();
+  return { projectRoot, skills, errors, packagesScanned: chosen.size, missingPackages };
 }
