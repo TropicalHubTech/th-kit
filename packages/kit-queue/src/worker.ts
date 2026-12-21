@@ -69,6 +69,14 @@ export function createWorker(options: WorkerOptions): Worker {
     throw new QueueDeclarationError(
       `timing: heartbeatMs (${timing.heartbeatMs}) must be at most half of leaseMs (${timing.leaseMs}), or a healthy job can lose its lease between beats.`,
     );
+  // A hook that throws must not stop a claim loop or take the process down.
+  const onError: NonNullable<WorkerOptions["onError"]> = (error, context) => {
+    try {
+      options.onError?.(error, context);
+    } catch (hookError) {
+      log.error("error_hook_failed", { error: safeErrorMessage(hookError) });
+    }
+  };
   const queueNames = Object.keys(options.queues);
   if (queueNames.length === 0)
     throw new QueueDeclarationError(
@@ -111,7 +119,7 @@ export function createWorker(options: WorkerOptions): Worker {
           timing,
           random: options.random,
           onOutcome: options.onOutcome,
-          onError: options.onError,
+          onError,
         }),
       );
   };
@@ -122,8 +130,7 @@ export function createWorker(options: WorkerOptions): Worker {
       entries: options.recurring ?? [],
       clock,
       log,
-      onError: (error, context) =>
-        options.onError?.(error, { phase: "cron", queue: context.queue }),
+      onError: (error, context) => onError(error, { phase: "cron", queue: context.queue }),
     }));
 
   async function sweep(): Promise<void> {
@@ -143,7 +150,7 @@ export function createWorker(options: WorkerOptions): Worker {
       for (const job of recovered) {
         log.warn("lease_recovered", { jobId: job.id, kind: job.kind, outcome: job.outcome });
         if (job.outcome === "dead")
-          options.onError?.(new Error("lease_expired"), {
+          onError(new Error("lease_expired"), {
             phase: "lease",
             queue: "",
             jobId: job.id,
@@ -153,7 +160,7 @@ export function createWorker(options: WorkerOptions): Worker {
         for (const runner of runners.values()) runner.nudge();
     } catch (error) {
       log.error("sweep_failed", { error: safeErrorMessage(error) });
-      options.onError?.(error, { phase: "lease", queue: "" });
+      onError(error, { phase: "lease", queue: "" });
     }
   }
 
@@ -165,6 +172,7 @@ export function createWorker(options: WorkerOptions): Worker {
       return count;
     } catch (error) {
       log.error("purge_failed", { error: safeErrorMessage(error) });
+      onError(error, { phase: "purge", queue: "" });
       return 0;
     }
   }

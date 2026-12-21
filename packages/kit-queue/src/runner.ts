@@ -359,16 +359,17 @@ export class QueueRunner {
     definition: JobDefinition,
     outcome: JobOutcome<unknown, unknown>,
   ): Promise<void> {
-    try {
-      await definition.onOutcome?.(outcome);
-      await this.options.onOutcome?.(outcome);
-    } catch (error) {
-      this.options.log.error("outcome_hook_failed", {
-        jobId: outcome.job.id,
-        kind: outcome.job.kind,
-        error: safeErrorMessage(error),
-      });
-    }
+    // Each on its own: a broken job hook must not silence the worker's.
+    for (const owner of [definition, this.options])
+      try {
+        await owner.onOutcome?.(outcome);
+      } catch (error) {
+        this.options.log.error("outcome_hook_failed", {
+          jobId: outcome.job.id,
+          kind: outcome.job.kind,
+          error: safeErrorMessage(error),
+        });
+      }
   }
 
   private async renewLeases(): Promise<void> {

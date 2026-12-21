@@ -80,3 +80,52 @@ describe("a finished job whose success could not be stored", () => {
     expect(errors).toHaveLength(1);
   });
 });
+
+describe("hooks that throw", () => {
+  const failing = defineJob({
+    kind: "always.fails",
+    schema: asPayload,
+    handler: async () => {
+      throw new Error("no");
+    },
+    onOutcome: () => {
+      throw new Error("broken job hook");
+    },
+  });
+
+  test("a throwing onError or job hook stops neither the worker nor the other hooks", async () => {
+    const queue = createMemoryQueue();
+    const outcomes: string[] = [];
+    const worker = createWorker({
+      driver: queue,
+      jobs: [failing],
+      queues: { default: 1 },
+      onOutcome: ({ status }) => void outcomes.push(status),
+      onError: () => {
+        throw new Error("broken error hook");
+      },
+    });
+    await enqueue(queue.store, failing, {});
+    await enqueue(queue.store, failing, {});
+    expect(await worker.processAvailable()).toBe(2);
+    expect(outcomes).toEqual(["dead", "dead"]);
+  });
+
+  test("a purge that failed reaches onError, like every other failure", async () => {
+    const { driver } = driverWith(() => ({
+      purgeFinished: async () => {
+        throw new Error("no connection");
+      },
+    }));
+    const phases: string[] = [];
+    const worker = createWorker({
+      driver,
+      jobs: [failing],
+      queues: { default: 1 },
+      retention: { succeededDays: 1, failedDays: 1 },
+      onError: (_error, { phase }) => void phases.push(phase),
+    });
+    expect(await worker.purge()).toBe(0);
+    expect(phases).toEqual(["purge"]);
+  });
+});
