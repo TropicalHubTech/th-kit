@@ -1,5 +1,15 @@
 # @tropicalhub/kit-realtime
 
+## 0.3.1
+
+### Patch Changes
+
+- a9547cf: Fixed: with `sweepWindowSeconds` above 120, the hub forgot which rows it had delivered while the sweep was still reading them, so every event went out again two minutes later and an `accessChanged` closed the same connections again. The memory of delivered ids now always outlasts the window.
+- fa4d7a8: Fixed: when a channel name fitted two declarations (`room:<key>` public and `room:<key>-staff` for administrators, with a key shape that allows the dash), the one declared first decided who could subscribe, so the wider rule could open the narrower channel. The longest prefix plus suffix now wins, whatever the order. Applications whose formats do not overlap see no change; with overlapping formats, a key of the wider format that ends like the narrower one is now authorised by the narrower rule.
+- d68d86d: Fixed: when a client resumed after more than two minutes away (or right after the hub restarted), the old events replayed to it were also published to every other subscriber of the channel. A screen that had just read its state received past events as if they were new. Old rows now go only to the client that missed them.
+- d539437: Fixed: `readTimeoutMs` did not cover the reads of a subscription. When the database hung on one, the client kept an open socket (so it did not poll) on a channel that never went live. It now gets `unavailable` after the timeout, and kit-realtime-client asks again.
+- 89561de: Fixed: `appendEvent` with a string payload that is not JSON stored the row and then threw, and that row made the sweep and every new handshake fail (503) until it left the window. A text payload is now read back as it was written.
+
 ## 0.3.0
 
 ### Minor Changes

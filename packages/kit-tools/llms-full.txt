@@ -1,4 +1,4 @@
-# @tropicalhub/kit-tools 0.2.0
+# @tropicalhub/kit-tools 0.3.0
 
 > Tool declaration shared by the AI loop and the MCP server: defineTool, registry, runTool, JSON-schema check.
 

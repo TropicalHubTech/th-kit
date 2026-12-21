@@ -2,4 +2,4 @@
 
 > Server-side HubSpot CRM client over the date-versioned REST API: one operation contract, typed errors, safe retries, webhook signature v3, an in-memory fake portal, a conformance suite and a `check` command for legacy API paths.
 
-Version 0.2.0. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.
+Version 0.2.1. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.

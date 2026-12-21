@@ -1,6 +1,6 @@
 {
   "name": "@tropicalhub/kit-mcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "MCP server over HTTP (Bun.serve) from the same tool registry the assistants use.",
   "keywords": [
     "bun",

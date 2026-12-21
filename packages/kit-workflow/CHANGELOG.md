@@ -1,5 +1,30 @@
 # @tropicalhub/kit-workflow
 
+## 0.3.2
+
+### Patch Changes
+
+- 3f283c8: `deliverSignal` tries again a delivery that had run out of attempts. Before, the dead job still owned the key, so every repeat of the webhook was dropped and the signal never reached the run.
+- c5c01e6: Fixed: when `start` or `decide` of `createWorkflowQueue` wrote its event and the queue then failed, the run stayed `running` with no job, and calling again only threw `RunAlreadyExistsError` or `GateNotOpenError`. The repeat still throws, and now enqueues the missing step, as `answer` and `resume` already did. It does so only while nothing ran since that call: a run whose step died still needs `resume`.
+- 23c1ad2: Fixed: a NUL character, or an emoji cut in half, anywhere in a payload made Postgres refuse the whole write. When it was in the answer of an action, the action had happened and the log never said so. Both are now stored as the replacement character (U+FFFD), in the event log and in the transcript, and `append` returns exactly what was stored.
+- 7a58dec: Fixed: `toolContext` of an agent stage ran after the cost was reserved in the ledger. When it threw, the reservation was never settled (it counted against the month and the run until the end of the period) and the run stayed `running` with the error lost in the step's job. It is now built together with the stage input, before any reservation, and a failure pauses the run as `input_error` like a failure of `input.build`.
+- c40d5c2: Fixed: the cost an agent stage reserves in the ledger counted only the texts of the first call, not the answer's schema nor the tool definitions, which providers charge as part of the prompt. With large tools the ledger held less than the stage could cost and a ceiling could be passed. Reservations grow by that amount: a ceiling with room for only a few calls may refuse a little earlier.
+- Updated dependencies [de5bcc0]
+- Updated dependencies [24afd99]
+- Updated dependencies [ddd432c]
+- Updated dependencies [c987da2]
+- Updated dependencies [69450a1]
+- Updated dependencies [14d42b1]
+- Updated dependencies [fa6fa3c]
+- Updated dependencies [40d25ad]
+- Updated dependencies [f5678cd]
+- Updated dependencies [62e3dc7]
+- Updated dependencies [5f6a0cf]
+- Updated dependencies [ba009e9]
+  - @tropicalhub/kit-ai@0.4.2
+  - @tropicalhub/kit-queue@0.3.1
+  - @tropicalhub/kit-tools@0.3.0
+
 ## 0.3.1
 
 ### Patch Changes

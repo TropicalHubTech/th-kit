@@ -1,5 +1,16 @@
 # @tropicalhub/kit-queue
 
+## 0.3.1
+
+### Patch Changes
+
+- 69450a1: Fixed: in a time zone whose clocks go back, a schedule with chosen hours (`30 1 * * *`) fired in both passes of the repeated hour, so the job ran twice that night. It now fires in the first one only; a schedule for every hour still fires in both. Time zones without daylight saving are not affected.
+- 14d42b1: Fixed: an error message with a NUL character (text that came from a file or another system) could not be written to `last_error`, so the job stayed running until its lease expired and then ran again or died as `lease_expired`. `safeErrorMessage` now replaces control characters and repairs an emoji cut in half.
+- fa6fa3c: Fixed: an `onError` that threw ended the claim loop of its queue (or crashed the process with an unhandled rejection) while the worker still said it was healthy, and a job's own `onOutcome` that threw kept the worker's `onOutcome` from being called. Each hook now fails alone; a broken `onError` is logged as `error_hook_failed`. A retention purge that fails also reaches `onError` (phase `purge`), as the option always promised.
+- 40d25ad: Fixed: `timeoutMs: Infinity`, or anything above about 24.8 days, aborted the job after a millisecond with `job_timeout`, because a timer cannot hold it. It is now capped at that length.
+- f5678cd: Fixed: `new RetryLaterError(message, NaN)` (what `Number()` gives for a Retry-After sent as a date) produced a run time that is not a date: the retry could not be stored and the job stayed running until its lease expired. A delay that is not a finite number now falls back to the job's declared backoff.
+- 62e3dc7: Fixed: when the database failed for a moment right after a handler succeeded, the job was treated as if the handler had failed: a job with attempts left ran again, and a single-attempt one was marked dead (and reported as `dead` to `onOutcome`) although its work was done. Storing the success is now tried again for about a second; if the database stays down the row is left running for the lease sweep, and no failure of the handler is reported.
+
 ## 0.3.0
 
 ### Minor Changes

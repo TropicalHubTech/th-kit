@@ -1,5 +1,17 @@
 # @tropicalhub/kit-ai
 
+## 0.4.2
+
+### Patch Changes
+
+- de5bcc0: The leak and link checks of an answer now also run on its decoded text. Before, they read only the raw JSON, so a link, a piece of the rules or the control code that the model wrote with JSON escapes (`https:\/\/`, `\u003c`, words joined by `\n`) passed and reached the person. Such an answer is refused with `invalid_output`, like the plain one.
+- 24afd99: On Postgres, the per-scope ceiling now holds when two assistants spend on the same scope at the same moment. Before, each one locked only its own feature, so both could take the last room of the scope and pass its ceiling. No table changes: a reservation with a scope takes one more advisory lock.
+- ddd432c: A `createScreen` rule whose pattern has the `g` flag now refuses the same text every time. Before, the pattern kept its position between calls, so every other attempt passed the screen and reached the paid call.
+- c987da2: The cost reserved for an answer, and the cost of a call whose usage was not reported or that may have been charged before failing, now count the answer's schema, the tool definitions and the tool inputs, which providers charge as part of the prompt. Before, only the texts counted, so with large tools the ledger held less than the calls could cost and a ceiling could be passed. Reservations grow by that amount: a ceiling with room for only a few answers may refuse a little earlier. `budgetMicros` of `runToolLoop` is compared as before.
+- Updated dependencies [5f6a0cf]
+- Updated dependencies [ba009e9]
+  - @tropicalhub/kit-tools@0.3.0
+
 ## 0.4.1
 
 ### Patch Changes
