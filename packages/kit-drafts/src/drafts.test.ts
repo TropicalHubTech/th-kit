@@ -122,6 +122,50 @@ test("between the browser and the account the newer draft wins, in either direct
   expect(phone.read("client:new")?.values).toEqual({ name: "Coffee Harbour Ltd" });
 });
 
+/** An account with a clock of its own that, like the server, never keeps a draft as written in the future. */
+function accountOfServer() {
+  const clock = createFakeClock();
+  const account = createFakeDraftAccount();
+  const put = account.put.bind(account);
+  account.put = (draft) =>
+    put({ ...draft, savedAt: draft.savedAt > clock.now() ? clock.now() : draft.savedAt });
+  return { account, clock };
+}
+
+test("a browser whose clock is ahead still takes what another browser writes later", async () => {
+  const { account, clock } = accountOfServer();
+  const ahead = createFakeClock("2026-12-20T12:10:00.000Z");
+  const laptop = createDraftStore({ storage: memoryDraftStorage(), account, clock: ahead });
+  const phone = createDraftStore({ storage: memoryDraftStorage(), account, clock });
+  laptop.keep("client:new", { name: "Coffee" }, null);
+  await laptop.push();
+  expect(laptop.state("client:new")).toBe("account");
+  clock.advance(60_000);
+  await phone.pull();
+  phone.keep("client:new", { name: "Coffee Harbour" }, null);
+  await phone.push();
+  await laptop.pull();
+  expect(laptop.read("client:new")?.values).toEqual({ name: "Coffee Harbour" });
+});
+
+test("a browser whose clock is behind does not lose what is typed over a draft of another one", async () => {
+  const { account, clock } = accountOfServer();
+  const behind = createFakeClock("2026-12-20T11:50:00.000Z");
+  const laptop = createDraftStore({ storage: memoryDraftStorage(), account, clock: behind });
+  const phone = createDraftStore({ storage: memoryDraftStorage(), account, clock });
+  phone.keep("client:new", { name: "Coffee" }, null);
+  await phone.push();
+  await laptop.pull();
+  clock.advance(60_000);
+  behind.advance(60_000);
+  laptop.keep("client:new", { name: "Coffee Harbour" }, null);
+  await laptop.push();
+  expect(laptop.read("client:new")?.values).toEqual({ name: "Coffee Harbour" });
+  expect(account.kept.get("client:new")?.values).toEqual({ name: "Coffee Harbour" });
+  await phone.pull();
+  expect(phone.read("client:new")?.values).toEqual({ name: "Coffee Harbour" });
+});
+
 test("typing is kept in the browser after a pause, in the account after a few seconds, and says where it is", async () => {
   const clock = createFakeClock();
   const storage = memoryDraftStorage();

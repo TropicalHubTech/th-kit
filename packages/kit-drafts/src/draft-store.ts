@@ -1,7 +1,7 @@
 import { type Clock, systemClock } from "./clock.ts";
 import { isSameValue } from "./fields.ts";
 import type { Draft, FieldValues } from "./protocol.ts";
-import { isExpired, newerDraft } from "./reconcile.ts";
+import { isExpired } from "./reconcile.ts";
 
 /** Where a draft is right now, as the sign beside the form says it. */
 export type DraftState = "saving" | "device" | "account";
@@ -18,6 +18,11 @@ export interface KeptDraft extends Draft {
   isRemoved: boolean;
   /** The account has this very version. */
   isSynced: boolean;
+  /**
+   * When the account says this version was written: a browser whose clock is ahead writes in the future, and the account brings that
+   * back to its own time. While `isSynced`, what another browser writes is compared with this.
+   */
+  accountSavedAt?: string;
   refusal: DraftRefusal | null;
 }
 
@@ -63,6 +68,16 @@ export interface DraftStoreOptions {
 }
 
 type Listener = () => void;
+
+/** The moment a draft is compared by with what the account has. */
+const versionOf = (draft: KeptDraft): string =>
+  (draft.isSynced ? draft.accountSavedAt : undefined) ?? draft.savedAt;
+
+/** What goes on from `current` is newer than it, also in a browser whose clock is behind the one that wrote it. */
+const stampAfter = (current: KeptDraft | undefined, now: string): string => {
+  const last = current ? Date.parse(versionOf(current)) : 0;
+  return Date.parse(now) > last ? now : new Date(last + 1).toISOString();
+};
 
 /**
  * The drafts of one person in one browser. Typing keeps them here after a short pause and in the account every few seconds; the newer of
@@ -170,10 +185,10 @@ export function createDraftStore(options: DraftStoreOptions) {
             });
             // Typed again meanwhile: that one goes next time.
             if (drafts.get(draft.key) !== draft) continue;
-            const winner =
-              newerDraft(draft, { ...draft, ...kept, isSynced: true }) === draft
-                ? { ...draft, isSynced: true }
-                : { ...kept, isRemoved: false, isSynced: true, refusal: draft.refusal };
+            const isOurs = Date.parse(kept.savedAt) <= Date.parse(draft.savedAt);
+            const winner: KeptDraft = isOurs
+              ? { ...draft, isSynced: true, accountSavedAt: kept.savedAt }
+              : { ...kept, isRemoved: false, isSynced: true, refusal: draft.refusal };
             settle(winner);
             await storage.write(winner);
           }
@@ -254,7 +269,7 @@ export function createDraftStore(options: DraftStoreOptions) {
           isSynced: true,
           refusal: null,
         };
-        if (newerDraft(here, candidate) !== candidate) continue;
+        if (here && Date.parse(arriving.savedAt) <= Date.parse(versionOf(here))) continue;
         if (here && !here.isRemoved && isSameValue(here.values, arriving.values) && here.isSynced)
           continue;
         settle({ ...candidate, refusal: here?.refusal ?? null });
@@ -310,7 +325,7 @@ export function createDraftStore(options: DraftStoreOptions) {
         key,
         values,
         base,
-        savedAt: now(),
+        savedAt: stampAfter(current, now()),
         isRemoved: false,
         isSynced: false,
         refusal: null,
@@ -321,7 +336,8 @@ export function createDraftStore(options: DraftStoreOptions) {
     remove(key: string): void {
       const current = drafts.get(key);
       if (!current || current.isRemoved) return;
-      change({ ...current, savedAt: now(), isRemoved: true, isSynced: false, refusal: null });
+      const savedAt = stampAfter(current, now());
+      change({ ...current, savedAt, isRemoved: true, isSynced: false, refusal: null });
       // Nothing is being typed: the other browsers stop offering it at once, not after the pause of typing.
       void push();
     },
