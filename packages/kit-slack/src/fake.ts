@@ -767,14 +767,17 @@ export function createFakeSlack(options: FakeSlackOptions) {
         if (!message) return fail("message_not_found");
         if (message.user !== who.userId) return fail("cant_update_message");
         if ([...(params.text ?? "")].length > 4_000) return fail("msg_too_long");
+        const previous = toWire(conversation, message);
         message.text = params.text ?? message.text;
-        message.editedTs = nextTs();
+        // Slack gives `edited.ts` in whole seconds.
+        message.editedTs = `${Math.floor(slackNow() / 1000)}.000000`;
         emitMessage(conversation, {
           type: "message",
           subtype: "message_changed",
           hidden: true,
           ts: nextTs(),
           message: toWire(conversation, message),
+          previous_message: previous,
         });
         return json(200, {
           ok: true,
@@ -1009,6 +1012,12 @@ export function createFakeSlack(options: FakeSlackOptions) {
     const params: Record<string, string> = Object.fromEntries(target.searchParams);
     if (init.method === "POST" && typeof init.body === "string")
       Object.assign(params, Object.fromEntries(new URLSearchParams(init.body)));
+    // `auth.revoke` ends the one token it is given, a refresh token too; revoking an access token leaves its refresh token alive.
+    const bearer = (headers.get("authorization") ?? "").replace(/^Bearer /, "");
+    if (method === "auth.revoke" && refreshTokens.delete(bearer)) {
+      log.push({ method, as: null, params: {} });
+      return json(200, { ok: true, revoked: true });
+    }
     const caller = tokens.get((headers.get("authorization") ?? "").replace(/^Bearer /, ""));
     log.push({
       method,

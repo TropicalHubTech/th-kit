@@ -69,7 +69,7 @@ export function createOAuth(options: {
   states: OAuthStateStore;
   transport: Transport;
   /** Tokens Slack rotated that the store has not taken yet: live, so a disconnect revokes them too. */
-  held?: (connectionId: string) => { userToken: string } | undefined;
+  held?: (connectionId: string) => SlackCredentials | undefined;
   /** Drops them once the connection is removed. */
   forget?: (connectionId: string) => void;
   /** Fixed keys only; never a code, token or text. */
@@ -220,8 +220,15 @@ export function createOAuth(options: {
         });
       const credentials = await store.loadCredentials(connectionId);
       const app = apps.get(connection.appId);
-      // The tokens Slack rotated and the store has not taken yet are live too.
-      const live = new Set([credentials?.userToken, options.held?.(connectionId)?.userToken]);
+      // The tokens Slack rotated and the store has not taken yet are live too. `auth.revoke` ends ONE token: revoking the access
+      // token leaves the refresh token working (seen in a real workspace), so each is given to it, the access tokens first.
+      const held = options.held?.(connectionId);
+      const live = new Set([
+        credentials?.userToken,
+        held?.userToken,
+        credentials?.userRefreshToken,
+        held?.userRefreshToken,
+      ]);
       for (const token of live) {
         if (!token || !app) continue;
         try {

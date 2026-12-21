@@ -33,6 +33,8 @@ export interface ParsedMessageEvent {
   isExternallyShared: boolean;
   /** One key per thing that happened: the same for a repeated delivery. */
   key: string;
+  /** An edit event whose message reads as before: Slack sends a parent again when a reply under it is deleted. */
+  unchanged: boolean;
 }
 
 export interface ParsedLifecycleEvent {
@@ -112,6 +114,12 @@ function firstAuthorized(value: unknown): ParsedMessageEvent["firstAuthorized"] 
   const userId = text(first.user_id);
   return teamId && userId ? { teamId, userId } : null;
 }
+
+const readsTheSame = (before: SlackMessage | null, now: SlackMessage): boolean =>
+  before !== null &&
+  before.editedTs === now.editedTs &&
+  before.text === now.text &&
+  before.files.map((file) => file.id).join() === now.files.map((file) => file.id).join();
 
 /** Null for anything the kit does not act on. */
 export function parseEvent(payload: unknown): ParsedEvent | null {
@@ -199,6 +207,7 @@ export function parseEvent(payload: unknown): ParsedEvent | null {
     apiAppId: text(payload.api_app_id),
     eventTs: text(inner.event_ts),
     isExternallyShared: payload.is_ext_shared_channel === true,
+    unchanged: false,
   };
   if (subtype === "message_deleted") {
     const ts = text(inner.deleted_ts);
@@ -208,13 +217,16 @@ export function parseEvent(payload: unknown): ParsedEvent | null {
   if (subtype === "message_changed") {
     const message = normalizeMessage(inner.message, channelId);
     if (!message) return null;
-    // An edit is identified by the message and the moment of the edit: a repeated delivery has both.
+    // An edit is identified by the message, the moment of the edit and the event: `edited.ts` alone has whole seconds, so two
+    // edits of one second share it. A repeated delivery has all three.
+    const moments = [message.editedTs, base.eventTs].filter((one) => one !== null).join(":");
     return {
       ...base,
       change: "edited",
       message,
       ts: message.ts,
-      key: `edited:${channelId}:${message.ts}:${message.editedTs ?? text(inner.event_ts) ?? ""}`,
+      key: `edited:${channelId}:${message.ts}:${moments}`,
+      unchanged: readsTheSame(normalizeMessage(inner.previous_message, channelId), message),
     };
   }
   if (subtype !== null && !DELIVERED_SUBTYPES.has(subtype)) return null;

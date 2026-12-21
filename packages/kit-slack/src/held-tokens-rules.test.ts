@@ -227,7 +227,8 @@ describe("rotated tokens that the store has not taken", () => {
     expect(bearers.at(-1)).toBe(`Bearer ${authorized.userToken}`);
     const before = revokes(fake);
     await world.slack.oauth.disconnect(again.id, "oa");
-    expect(revokes(fake) - before).toBe(1);
+    // Its access token and its refresh token.
+    expect(revokes(fake) - before).toBe(2);
     await world.stop();
   });
 
@@ -236,12 +237,12 @@ describe("rotated tokens that the store has not taken", () => {
     up();
     const first = revokes(fake);
     await world.slack.oauth.disconnect(alice.id, "oa");
-    // Held and stored tokens of the first authorization.
-    expect(revokes(fake) - first).toBe(2);
+    // Held and stored tokens of the first authorization, an access and a refresh token each.
+    expect(revokes(fake) - first).toBe(4);
     const again = await world.connect({ appId: "A1", userId: "UALICE", ownerId: "oa" });
     const before = revokes(fake);
     await world.slack.oauth.disconnect(again.id, "oa");
-    expect(revokes(fake) - before).toBe(1);
+    expect(revokes(fake) - before).toBe(2);
     await world.stop();
   });
 
