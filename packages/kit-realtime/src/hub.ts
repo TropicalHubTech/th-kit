@@ -108,7 +108,7 @@ export interface HubOptions {
   sessionCheckMs?: number;
   /** Seconds of history the sweep re-reads; must exceed how long a transaction may run. */
   sweepWindowSeconds?: number;
-  /** How long the outbox may take to answer one read. A handshake that waits for a longer one gets a 503, and tries again. */
+  /** How long the outbox may take to answer one read. A handshake that waits for a longer one gets a 503, and a subscription `unavailable`: both try again. */
   readTimeoutMs?: number;
   /** Structured error sink; keys are fixed (`realtime_relay_failed`, `realtime_subscribe_failed`, ...). */
   onError?: (event: string, error: unknown) => void;
@@ -434,7 +434,7 @@ export function createRealtimeHub(options: HubOptions) {
         entry.isRegistered = true;
         state.members += 1;
       } else ws.unsubscribe(channel);
-      const position = await readPosition(channel, after);
+      const position = await answerOf(readPosition(channel, after));
       if (!isCurrent()) return;
       let resync = position.resync;
       const arrived = state.seq - startSeq;

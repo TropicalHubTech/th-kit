@@ -452,6 +452,29 @@ describe("hub over a real socket", () => {
     ).toEqual([row.id, live.id]);
   });
 
+  test("a subscription whose replay never answers says unavailable, so the client asks again", async () => {
+    const outbox = createMemoryOutbox();
+    let isHung = true;
+    const { open } = await rig({
+      outbox: {
+        ...outbox,
+        position: () => (isHung ? new Promise(() => {}) : outbox.position()),
+      },
+      readTimeoutMs: 1,
+    });
+    const channel = `order:${TOKEN}`;
+    const client = await open();
+    client.send({ type: "subscribe", channel });
+    expect(await client.next((message) => message.type === "error")).toEqual({
+      type: "error",
+      code: "unavailable",
+      channel,
+    });
+    isHung = false;
+    client.send({ type: "subscribe", channel });
+    await client.next((message) => message.type === "subscribed");
+  });
+
   test("more missed rows than a replay holds say resync, and no page of them is taken for news", async () => {
     const { open, outbox, hub } = await rig({ sweepMs: 60_000 });
     const channel = `order:${TOKEN}`;
