@@ -5,7 +5,13 @@ export {
   mailLayout,
   safeUrl,
   type MailBlock,
+  type MailColors,
+  type MailFooter,
+  type MailHero,
+  type MailItem,
   type MailLayoutInput,
+  type MailLink,
+  type MailLogo,
   type MailTheme,
 } from "./layout.ts";
 export { createHubspotTransactionalProvider, type HubspotTransactionalOptions } from "./hubspot.ts";

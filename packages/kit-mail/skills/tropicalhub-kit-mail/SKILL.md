@@ -201,6 +201,23 @@ try {
 
 `html` and `text` are both required. Use a short `timeoutMs` on the provider for this path. Nothing here filters recipients, renders templates or wipes data: never log the message.
 
+### The app's theme in every mail
+
+Declare one `Partial<MailTheme>` per app (colors, `headingFontFamily`, `radius`, `buttonRadius`, `accentGradient`, `headerBackground`, `dark`) and a small wrapper that adds `logo`, `footer` and `theme` to every `mailLayout` call, so each template only declares its `hero` and blocks:
+
+```ts
+const appLayout = (input: Pick<MailLayoutInput, "title" | "preheader" | "hero" | "blocks">) =>
+  mailLayout({
+    ...input,
+    lang: "en",
+    logo: { src: `${publicUrl}/brand/logo.png`, alt: "Example", width: 160, height: 24 },
+    footer: { lines: ["Sent by Example. No need to reply."] },
+    theme,
+  });
+```
+
+If the brand needs something the layout does not accept, fix it in the layout (an issue or PR to the kit), never with a hand-written HTML for one mail.
+
 ## Pitfalls
 
 - No worker draining queue `mail` with `jobs: [mailer.job]` means mail sits queued forever. The `kit-queue` migration (`sql/queue.sql`) must be applied.
@@ -213,6 +230,9 @@ try {
 - A non-`MailDeliveryError` thrown by a custom provider is retried as a plain error; wrap provider failures in `MailDeliveryError` with `retryable` set correctly.
 - `tags` from `SendMailInput` are passed as given; letters, digits, dash and underscore only (the mailer sanitizes only `template` and `category`).
 - `exactOptionalPropertyTypes` is on in the kit's own config: narrow env vars to `string` before passing them (`apiKey`, `accessToken`, `smtp`, `replyTo`), and do not pass `fetch: undefined`.
+- The logo is a PNG or JPG at an absolute public URL (no SVG, no relative path), with `alt`, `width` and `height`; the URL must be reachable without signing in.
+- `accentGradient` alone is not enough for Outlook: `accent` is the solid it shows. Both must reach 4.5:1 with `onAccent`.
+- Web fonts (`fontStylesheets`) are a bonus: end every stack in a family every client has (Georgia, Arial).
 - The fake provider and the dev provider must never run in a published environment; fail the boot if `apiKey` is missing in production instead of falling back.
 
 ## Test with the fake
@@ -295,6 +315,7 @@ await worker.stop(); // closes the driver's pools
 - [ ] Sending domain verified at the provider; `from` uses it.
 - [ ] Provider chosen from env; production fails loudly without credentials; fake only in tests.
 - [ ] Each template has accurate `requiredProps`, both html and text, `lang` set.
+- [ ] One theme for the app (logo with `alt`, colors, fonts with fallbacks, gradient with solid `accent`), checked at 600 px and 375 px, light and dark.
 - [ ] Transactional vs `optOut` chosen per template; opt-out has `unsubscribeUrl`, a page, a POST handler and a suppression table.
 - [ ] `idempotencyKey` on every enqueue that must not duplicate.
 - [ ] Worker runs `jobs: [mailer.job]` with `queues: { mail: n }`; queue migration applied.

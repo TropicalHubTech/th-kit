@@ -85,8 +85,8 @@
       "budgetBytes": 3000
     },
     "kit-mail": {
-      "gzipBytes": 7046,
-      "budgetBytes": 7100
+      "gzipBytes": 9335,
+      "budgetBytes": 9400
     },
     "kit-mail/queue": {
       "gzipBytes": 2022,

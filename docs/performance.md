@@ -23,7 +23,7 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 | `kit-realtime` (server)                  | <!-- bench:size.sizes.kit-realtime.gzipBytes -->5,577 B                        | <!-- bench:size.sizes.kit-realtime.budgetBytes -->5,650 B                        | hub, channels, outbox                                                                                                       |
 | `kit-queue` (server)                     | <!-- bench:size.sizes.kit-queue.gzipBytes -->7,893 B                           | <!-- bench:size.sizes.kit-queue.budgetBytes -->8,300 B                           | definition, worker, recurring jobs, memory                                                                                  |
 | `kit-queue/postgres` (server)            | <!-- bench:size.sizes.kit-queue/postgres.gzipBytes -->2,978 B                  | <!-- bench:size.sizes.kit-queue/postgres.budgetBytes -->3,000 B                  | Postgres repository and driver                                                                                              |
-| `kit-mail` (server)                      | <!-- bench:size.sizes.kit-mail.gzipBytes -->7,046 B                            | <!-- bench:size.sizes.kit-mail.budgetBytes -->7,100 B                            | providers, templates, layout, suppression                                                                                   |
+| `kit-mail` (server)                      | <!-- bench:size.sizes.kit-mail.gzipBytes -->9,287 B                            | <!-- bench:size.sizes.kit-mail.budgetBytes -->9,400 B                            | providers, templates, layout, suppression                                                                                   |
 | `kit-mail/queue` (server)                | <!-- bench:size.sizes.kit-mail/queue.gzipBytes -->2,022 B                      | <!-- bench:size.sizes.kit-mail/queue.budgetBytes -->2,200 B                      | `Mailer` on top of the queue                                                                                                |
 | `kit-workflow` (server)                  | <!-- bench:size.sizes.kit-workflow.gzipBytes -->17,782 B                       | <!-- bench:size.sizes.kit-workflow.budgetBytes -->17,850 B                       | engine, reducer, declaration, signals, typed requests, agent outputs, in-memory storage (kit-ai and kit-tools are external) |
 | `kit-workflow/postgres` (server)         | <!-- bench:size.sizes.kit-workflow/postgres.gzipBytes -->1,386 B               | <!-- bench:size.sizes.kit-workflow/postgres.budgetBytes -->1,400 B               | Postgres storage                                                                                                            |
@@ -189,13 +189,13 @@ Honest reading: the tool does nothing and the schema has two properties; validat
 
 ## Mail
 
-`bun run bench` (`scripts/bench/mail.ts`), one thread. A typical transactional mail: 8 layout blocks, <!-- bench:mail.htmlBytes -->2,985 bytes of HTML and <!-- bench:mail.textBytes -->293 of text.
+`bun run bench` (`scripts/bench/mail.ts`), one thread. A typical transactional mail: 8 layout blocks, <!-- bench:mail.htmlBytes -->3,643 bytes of HTML and <!-- bench:mail.textBytes -->293 of text.
 
 | Operation                               | Cost                                      |
 | --------------------------------------- | ----------------------------------------- |
-| Render subject, HTML and text           | <!-- bench:mail.renderMicros -->7.57 µs   |
-| `mailer.enqueue` on the in-memory queue | <!-- bench:mail.enqueueMicros -->4.63 µs  |
-| `mailer.deliver` with the fake provider | <!-- bench:mail.deliverMicros -->11.32 µs |
+| Render subject, HTML and text           | <!-- bench:mail.renderMicros -->9.90 µs   |
+| `mailer.enqueue` on the in-memory queue | <!-- bench:mail.enqueueMicros -->5.22 µs  |
+| `mailer.deliver` with the fake provider | <!-- bench:mail.deliverMicros -->16.69 µs |
 
 Honest reading: nothing leaves the process. A real enqueue adds a Postgres insert and a real send adds the provider's request, both far larger than these figures.
 
