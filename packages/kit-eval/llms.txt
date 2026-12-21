@@ -2,4 +2,4 @@
 
 > Declarative evals for agent steps: cases from run transcripts, a runner that repeats one step with its context locked, a fixed train and held-out split, binary-checklist and closed-enum graders, judge stability, per-case JSONL reports and a hillclimb loop that only proposes.
 
-Version 0.1.0. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.
+Version 0.1.1. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.
