@@ -96,6 +96,8 @@ export function subscribeTo<Format extends ChannelFormat<any>>(
 
 interface ChannelState {
   subscribers: Set<Subscriber>;
+  /** Joined while the channel was not live: they have no state yet, even when the resume says that nothing was missed. */
+  unread: Set<Subscriber>;
   lastId: string | null;
   recentIds: Set<string>;
   isLive: boolean;
@@ -269,8 +271,9 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
         state.isLive = true;
         state.refusals = 0;
         if (state.lastId === null || message.resync) state.lastId = message.cursor;
-        if (message.resync)
-          for (const subscriber of Array.from(state.subscribers)) subscriber.onResync?.();
+        const readers = Array.from(message.resync ? state.subscribers : state.unread);
+        state.unread.clear();
+        for (const subscriber of readers) subscriber.onResync?.();
         return;
       }
       case "event": {
@@ -349,6 +352,7 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
       if (!state) {
         state = {
           subscribers: new Set(),
+          unread: new Set(),
           lastId: null,
           recentIds: new Set(),
           isLive: false,
@@ -360,6 +364,7 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
         channels.set(channel, state);
       }
       state.subscribers.add(subscriber);
+      if (!state.isLive) state.unread.add(subscriber);
       if (state.isForbidden) schedule(() => subscriber.onForbidden?.(), 0);
       else if (state.isLive) schedule(() => subscriber.onResync?.(), 0);
       else if (socket === null && cancelReconnect === null) connect();
@@ -369,6 +374,7 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
       return () => {
         const existing = channels.get(channel);
         if (!existing?.subscribers.delete(subscriber)) return;
+        existing.unread.delete(subscriber);
         pollers.get(subscriber)?.();
         pollers.delete(subscriber);
         if (existing.subscribers.size > 0) return;

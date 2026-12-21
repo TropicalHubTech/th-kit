@@ -199,6 +199,22 @@ describe("realtime client", () => {
     expect(h.client.status()).toBe("idle");
   });
 
+  test("a screen that joins while the socket is down reads its state once the channel resumes", async () => {
+    const h = createFakeSocketHarness();
+    const first = recorder();
+    h.client.subscribe("order:t", first.subscriber);
+    h.last().open();
+    h.last().receive({ type: "subscribed", channel: "order:t", cursor: "10", resync: true });
+    h.last().drop();
+    const second = recorder();
+    h.client.subscribe("order:t", second.subscriber);
+    await h.advance(1_000);
+    h.last().open();
+    // Nothing was missed since the last id, which is only true for the screen that was already there.
+    h.last().receive({ type: "subscribed", channel: "order:t", cursor: "10", resync: false });
+    expect([first.log.resyncs, second.log.resyncs]).toEqual([1, 1]);
+  });
+
   test("two subscribers on one channel both hear every event", () => {
     const h = createFakeSocketHarness();
     const one = recorder();
