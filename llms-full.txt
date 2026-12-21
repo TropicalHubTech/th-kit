@@ -1792,7 +1792,7 @@ Another object type or operation is another call on the same client; an endpoint
 
 ---
 
-# @tropicalhub/kit-mail 0.3.4
+# @tropicalhub/kit-mail 0.4.0
 
 # @tropicalhub/kit-mail
 
