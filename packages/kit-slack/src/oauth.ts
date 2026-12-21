@@ -70,6 +70,8 @@ export function createOAuth(options: {
   transport: Transport;
   /** Tokens Slack rotated that the store has not taken yet: live, so a disconnect revokes them too. */
   held?: (connectionId: string) => { userToken: string } | undefined;
+  /** Drops them once the connection is removed. */
+  forget?: (connectionId: string) => void;
   /** Fixed keys only; never a code, token or text. */
   log?: (entry: Record<string, string | number | boolean | null>) => void;
 }): OAuth {
@@ -235,6 +237,7 @@ export function createOAuth(options: {
         }
       }
       await store.remove(connectionId);
+      options.forget?.(connectionId);
     },
   };
 }

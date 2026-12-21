@@ -40,6 +40,8 @@ export interface CredentialManager {
   userToken(connectionId: string): Promise<string>;
   /** Tokens that were rotated and are not saved yet (see `keepSaving`): live at Slack, so whoever revokes revokes them too. */
   held(connectionId: string): SlackCredentials | undefined;
+  /** Drops them: the connection was removed, and tokens of it must never reach a later authorization. */
+  forget(connectionId: string): void;
   /** Forces one refresh (after `token_expired`). Returns false when the token does not rotate. */
   refresh(connectionId: string): Promise<boolean>;
 }
@@ -63,13 +65,21 @@ export function createCredentialManager(options: {
   // used for the calls meanwhile, and saved again with growing waits. Gone when saved, when a newer row appears or the connection goes.
   const unsaved = new Map<string, SlackCredentials>();
 
+  // The tokens each held row came from: a row stored under the same id that is not among them is another authorization, and what is
+  // held never replaces it.
+  const lineageOf = new WeakMap<SlackCredentials, Set<string>>();
+  const descends = (held: SlackCredentials, stored: SlackCredentials | null) =>
+    stored !== null &&
+    held.version > stored.version &&
+    !!lineageOf.get(held)?.has(stored.userToken);
+
   async function load(connectionId: string): Promise<[SlackConnection, SlackCredentials]> {
     const connection = await store.get(connectionId);
     const stored = await store.loadCredentials(connectionId);
     const held = unsaved.get(connectionId);
-    if (held && (!connection || !stored || held.version <= stored.version))
-      unsaved.delete(connectionId);
-    const credentials = held && stored && held.version > stored.version ? held : stored;
+    const mine = held !== undefined && connection !== null && descends(held, stored);
+    if (held && !mine) unsaved.delete(connectionId);
+    const credentials = mine ? held : stored;
     if (!connection || !credentials)
       throw new SlackError({
         kind: "auth",
@@ -160,7 +170,10 @@ export function createCredentialManager(options: {
    * One try to save the NEWEST held tokens against the version the store has now. `saved`; `settled` when the store already has these
    * tokens or newer ones, or the connection was removed or revoked (nothing is left to save); `down` when the store did not answer.
    */
-  async function flushOnce(connectionId: string): Promise<"saved" | "settled" | "down"> {
+  async function flushOnce(
+    connectionId: string,
+    fresh: boolean,
+  ): Promise<"saved" | "settled" | "down"> {
     try {
       for (let conflict = 0; conflict < 3; conflict++) {
         const held = unsaved.get(connectionId);
@@ -169,13 +182,14 @@ export function createCredentialManager(options: {
           store.get(connectionId),
           store.loadCredentials(connectionId),
         ]);
-        if (!current || current.status === "revoked" || !stored || stored.version >= held.version) {
+        if (!current || current.status === "revoked" || !descends(held, stored)) {
           if (unsaved.get(connectionId) === held) unsaved.delete(connectionId);
           return "settled";
         }
-        if (await store.saveCredentials(connectionId, held, stored.version)) {
+        if (await store.saveCredentials(connectionId, held, (stored as SlackCredentials).version)) {
           if (unsaved.get(connectionId) === held) unsaved.delete(connectionId);
-          await liftStaleReauth(connectionId);
+          // Only tokens no call has used yet can say that a mark before them is stale: a mark made by a call that used them stays.
+          if (fresh) await liftStaleReauth(connectionId);
           return "saved";
         }
         // The store moved between the look and the write: looked at again.
@@ -203,7 +217,7 @@ export function createCredentialManager(options: {
           const timer = setTimeout(done, wait);
           (timer as { unref?: () => void }).unref?.();
         });
-        await flushOnce(connectionId);
+        await flushOnce(connectionId, false);
       }
     } finally {
       saving.delete(connectionId);
@@ -214,10 +228,11 @@ export function createCredentialManager(options: {
     const [connection, credentials] = await load(connectionId);
     try {
       const next = { ...(await redeem(connection, credentials)), version: credentials.version + 1 };
+      lineageOf.set(next, new Set([...(lineageOf.get(credentials) ?? []), credentials.userToken]));
       unsaved.set(connectionId, next);
       // The refresh token was spent by `redeem`: a store that blinks must not lose the tokens Slack just rotated, so the save is
       // tried again a few times, and then kept trying in the background while the tokens are used from memory.
-      for (let attempt = 0; (await flushOnce(connectionId)) === "down"; attempt++) {
+      for (let attempt = 0; (await flushOnce(connectionId, true)) === "down"; attempt++) {
         if (attempt >= 2) {
           void keepSaving(connectionId);
           return next;
@@ -261,6 +276,7 @@ export function createCredentialManager(options: {
 
   return {
     held: (connectionId) => unsaved.get(connectionId),
+    forget: (connectionId) => void unsaved.delete(connectionId),
     async userToken(connectionId) {
       const [, credentials] = await load(connectionId);
       if (!due(credentials.userExpiresAt)) return credentials.userToken;

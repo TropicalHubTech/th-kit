@@ -2,7 +2,7 @@
 // project hears once that the connection needs the person to connect again. A pause is the owner's decision: it stays silent.
 import { describe, expect, test } from "bun:test";
 import type { ConnectionLostReason, Undelivered } from "./listener.ts";
-import { createMemoryConnectionStore } from "./memory.ts";
+import { createMemoryConnectionStore, createMemoryJournal } from "./memory.ts";
 import { patchConnection } from "./patch.ts";
 import { createTestWorld, type FakeSlack } from "./testing.ts";
 
@@ -208,6 +208,38 @@ describe("a token that stops working while a message is decided", () => {
     await world.settle();
     expect(lost).toEqual([]);
     expect((await world.slack.connections.get(alice.id, "owner-alice")).status).toBe("paused");
+    await world.stop();
+  });
+});
+
+describe("a message whose only listener has a token that stopped working", () => {
+  test("is kept in the journal, so the notice that failed is told again", async () => {
+    const journal = createMemoryJournal();
+    const notices: Undelivered[] = [];
+    let attempts = 0;
+    const world = await createTestWorld({
+      slackOptions: { journal },
+      listen: {
+        maintainEveryMs: 100,
+        journalLeaseMs: 300,
+        onUndelivered: (notice) => {
+          attempts += 1;
+          if (attempts === 1) throw new Error("the project is down for a moment");
+          notices.push(notice);
+        },
+      },
+    });
+    const alice = await world.connect({ appId: "A1", userId: "UALICE", ownerId: "oa" });
+    await world.connect({ appId: "A1", userId: "UCAROL", ownerId: "oc", hears: { kinds: [] } });
+    const session = await world.slack.session(alice.id, "oa");
+    world.fake.revokeTokensSilently("A1", "UALICE");
+    await session.send({ channel: "CGEN1", text: "x" }).catch(() => undefined);
+    expect((await world.slack.connections.get(alice.id, "oa")).status).toBe("needs_reauth");
+    world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "for alice" });
+    await until(() => notices.length > 0, 6000);
+    expect(notices.map((notice) => notice.connections.map((c) => c.connectionId))).toEqual([
+      [alice.id],
+    ]);
     await world.stop();
   });
 });

@@ -354,10 +354,10 @@ export const budgets: Budget[] = [
     // notice is told again until accepted, and a stop ends the waits of the gap and project callbacks.
     // 29_800 after the eleventh review (+400 B): one end-of-run signal reaches every project call and network call of the listening run
     // (timers and retries end at stop, no callback starts after it) while the calls the project makes itself keep working before and after a stop.
-    // 30_400 after the twelfth and thirteenth reviews (+600 B): tokens Slack rotated are kept in memory, saved again until the store
+    // 30_500 after the twelfth to fourteenth reviews (+700 B): tokens Slack rotated are kept in memory, saved again until the store
     // answers and revoked on disconnect, a read never uses a paused or excluding connection, the waits and the journal calls of a stop
     // end with it, and a new id is written only for who is in it.
-    maxGzipBytes: 30_400,
+    maxGzipBytes: 30_500,
     external: ["@tropicalhub/kit-tools"],
   },
   {

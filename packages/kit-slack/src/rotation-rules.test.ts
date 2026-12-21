@@ -154,4 +154,68 @@ describe("a store that is down while rotated tokens are saved", () => {
     expect(failure.kind).toBe("unavailable");
     await world.stop();
   });
+
+  test("held tokens that were revoked after the rotation do not lift the need to connect again", async () => {
+    let fake: FakeSlack | undefined;
+    const inner = createMemoryConnectionStore();
+    let down = false;
+    const store = {
+      ...inner,
+      saveCredentials: async (...args: Parameters<typeof inner.saveCredentials>) => {
+        if (down) throw new Error("store down");
+        return inner.saveCredentials(...args);
+      },
+    };
+    const world = await createTestWorld({
+      rotation: true,
+      onFake: (created) => void (fake = created),
+      slackOptions: { store },
+    });
+    const alice = await world.connect({ appId: "A1", userId: "UALICE", ownerId: "oa" });
+    const session = await world.slack.session(alice.id, "oa");
+    const first = (await inner.loadCredentials(alice.id))?.version ?? 0;
+    down = true;
+    (fake as FakeSlack).advance(13 * 3600 * 1000);
+    await session.send({ channel: "CGEN1", text: "rotated while the store is down" });
+    (fake as FakeSlack).revokeTokensSilently("A1", "UALICE");
+    await session.send({ channel: "CGEN1", text: "refused" }).catch(() => undefined);
+    expect((await inner.get(alice.id))?.status).toBe("needs_reauth");
+    down = false;
+    await until(async () => ((await inner.loadCredentials(alice.id))?.version ?? 0) > first);
+    await tick(100);
+    expect((await inner.get(alice.id))?.status).toBe("needs_reauth");
+    await world.stop();
+  });
+
+  test("held tokens of a disconnected connection never replace the authorization made after", async () => {
+    let fake: FakeSlack | undefined;
+    const inner = createMemoryConnectionStore();
+    let down = false;
+    const store = {
+      ...inner,
+      saveCredentials: async (...args: Parameters<typeof inner.saveCredentials>) => {
+        if (down) throw new Error("store down");
+        return inner.saveCredentials(...args);
+      },
+    };
+    const world = await createTestWorld({
+      rotation: true,
+      onFake: (created) => void (fake = created),
+      slackOptions: { store },
+    });
+    const alice = await world.connect({ appId: "A1", userId: "UALICE", ownerId: "oa" });
+    const session = await world.slack.session(alice.id, "oa");
+    down = true;
+    (fake as FakeSlack).advance(13 * 3600 * 1000);
+    await session.send({ channel: "CGEN1", text: "1" });
+    (fake as FakeSlack).advance(13 * 3600 * 1000);
+    await session.send({ channel: "CGEN1", text: "2" });
+    down = false;
+    await world.slack.oauth.disconnect(alice.id, "oa");
+    const again = await world.connect({ appId: "A1", userId: "UALICE", ownerId: "oa" });
+    const second = await world.slack.session(again.id, "oa");
+    await second.send({ channel: "CGEN1", text: "after connecting again" });
+    expect((await inner.get(again.id))?.status).toBe("active");
+    await world.stop();
+  });
 });

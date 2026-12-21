@@ -1435,7 +1435,9 @@ export function createListener(
       let pending: Pending | null = null;
       try {
         // A conversation nobody here listens to is not written down: the journal holds what could have to be backfilled.
-        const interested = await interestedOf(app, event);
+        // Those whose token stopped working are in the entry too: the notice to them is kept and retried like any other.
+        const dead: SlackConnection[] = [];
+        const interested = [...(await interestedOf(app, event, dead)), ...dead];
         if (interested.length > 0) {
           pending = pendingOf(app, event, interested);
           const written = pending;

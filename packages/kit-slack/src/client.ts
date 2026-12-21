@@ -367,6 +367,7 @@ export function createSlack(options: SlackOptions): Slack {
     states,
     transport,
     held: credentials.held,
+    forget: credentials.forget,
     ...(log ? { log } : {}),
   });
   const hostOptions = (extra: { maxBytes?: number } = {}) => ({
