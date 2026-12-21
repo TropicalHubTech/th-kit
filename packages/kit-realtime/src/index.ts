@@ -20,8 +20,10 @@ export {
   createRealtimeHub,
   DEFAULT_HUB_LIMITS,
   type ConnectionData,
+  type ConnectionMatch,
   type HubLimits,
   type HubOptions,
   type Principal,
   type RealtimeHub,
+  type ViewerUpdate,
 } from "./hub.ts";

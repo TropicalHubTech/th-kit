@@ -18,7 +18,7 @@ Full reference: `node_modules/@tropicalhub/kit-realtime/llms-full.txt` and `READ
 - Whoever changes state writes the event into an outbox in the same transaction. The hub only reads the outbox and fans out through Bun's native pub/sub. Events carry little (enough to reconcile); screens re-read full state over HTTP.
 - The outbox is a provider: `createPostgresOutbox` (production) or `createMemoryOutbox` (tests, dev). The same hub code runs on both. `runOutboxConformance` proves any implementation.
 - Authorization is rechecked on every subscribe. Forbidden, missing and malformed all answer `forbidden`.
-- When somebody loses or gains access, write `appendEvent(tx, accessChanged([personId]))` in the transaction of the change: their connections come back at once and every channel is authorized again. Without it, an open subscription goes on.
+- When somebody loses or gains access, write `appendEvent(tx, accessChanged([personId]))` in the transaction of the change: their connections come back at once and every channel is authorized again. Without it, an open subscription goes on. To cut in this process after the commit, call `hub.disconnect({ userId })` (or `{ sessionId }`) or `await hub.revalidate({ userId })`; with several instances the call must reach every one.
 
 ## Setup (copy, then adapt)
 
@@ -183,7 +183,7 @@ Memory outbox (tests, local demo): `const outbox = createMemoryOutbox();` then `
 - Limits: 16 subscriptions per connection (`maxSubscriptionsPerConnection`), 1024-byte client frames, 40-frame burst at 4 per second, 10,000 connections, 512 KB backpressure (slow clients are closed with 1013 and resume). Raise them through `limits` only with a reason.
 - Sessions: a `Principal` without `sessionId` is never rechecked. `checkSessions` receives ids as strings; return the ids as strings, even when the database ids are numbers.
 - A throw in `authenticate` answers 503, never anonymous. Return `null` for "no valid session".
-- Deleted access takes effect at the next subscribe or the next `checkSessions` round; already-subscribed sockets are not unsubscribed by a permission change alone. End the session or reconnect to cut them.
+- Deleted access takes effect at the next subscribe or the next `checkSessions` round; already-subscribed sockets are not unsubscribed by a permission change alone. Write `accessChanged`, or call `hub.disconnect` / `hub.revalidate` after the commit, to cut them now. Those two act on one instance only. `revalidate` keeps the administrator flag the connection opened with unless you pass `{ isAdmin }`.
 - The socket path is `/realtime` unless `path` is set; the client must use the same path.
 
 ## Testing

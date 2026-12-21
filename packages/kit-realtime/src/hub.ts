@@ -31,6 +31,10 @@ import {
 // an `accessChanged` event, in the transaction of the change: the hub closes the connections of those people and they come back at
 // once through the whole door again (session, administrator flag, every channel), resuming where they stopped.
 //
+// Cut now. `disconnect` closes the sockets of a person or a session on the spot, and `revalidate` asks `canSubscribe` again of what
+// they hear. Both are for this instance only: with several, every one must be told (the outbox's `accessChanged` reaches all).
+// A cut is remembered for a while, so a handshake that was already being authenticated when it was made is closed when it opens.
+//
 // Resume. A client that reconnects sends the last id it saw and the server replays the channel from there, then continues live.
 // While the replay is read, events keep arriving in a small per-channel ring; right after the read, in one synchronous step, the
 // socket is sent the replay and the ring's tail and joins the native topic, so nothing falls in the gap and nothing is reordered.
@@ -111,6 +115,16 @@ export interface HubOptions {
   now?: () => number;
 }
 
+/** Who a cut reaches: every connection of one person, or every connection of one session (never both, never neither). */
+export type ConnectionMatch =
+  | { userId: string | number; sessionId?: never }
+  | { sessionId: string | number; userId?: never };
+
+/** What a person is now, when it changed together with the access (the connection keeps what it opened with otherwise). */
+export interface ViewerUpdate {
+  isAdmin?: boolean;
+}
+
 export interface ConnectionData {
   id: number;
   ip: string;
@@ -181,6 +195,8 @@ export function createRealtimeHub(options: HubOptions) {
   const seen = new Map<string, number>();
   /** The last access change of each person: a handshake that was being authenticated at that moment is already out of date. */
   const accessChanges = new Map<string, { seq: number; at: number }>();
+  /** Like `accessChanges`, for `disconnect`: `user:<id>` or `session:<id>`. */
+  const cuts = new Map<string, { seq: number; at: number }>();
   let accessSeq = 0;
   const late = new Map<string, LateRows>();
   let lateCount = 0;
@@ -341,6 +357,7 @@ export function createRealtimeHub(options: HubOptions) {
       if (rows.entries.length === 0 && rows.cutAt < cutoff) late.delete(channel);
     }
     for (const [userId, { at }] of accessChanges) if (at < cutoff) accessChanges.delete(userId);
+    for (const [key, { at }] of cuts) if (at < cutoff) cuts.delete(key);
     if (places === 0 && now() - emptyAt > sweepWindowSeconds * 1_000) isFollowing = false;
     // Not in the relay's queue, where a long one would hold back the events that are arriving.
     if (isFollowing)
@@ -380,6 +397,7 @@ export function createRealtimeHub(options: HubOptions) {
   }
 
   async function subscribe(ws: Socket, channel: string, after?: string): Promise<void> {
+    if (ws.readyState !== 1) return;
     const refuse = (code: ErrorCode) => send(ws, { type: "error", code, channel });
     const parsed = registry.parse(channel);
     // Events are written under the name the format builds: another spelling of the same key would never hear one.
@@ -447,6 +465,89 @@ export function createRealtimeHub(options: HubOptions) {
     }
   }
 
+  /** The test of one `ConnectionMatch`, and the key under which a cut of it is remembered. */
+  function matcherOf(match: ConnectionMatch, caller: string) {
+    const userId = match.userId == null ? null : String(match.userId);
+    const sessionId = match.sessionId == null ? null : String(match.sessionId);
+    // An id that came out undefined must not become "everybody" or "nobody" without a word.
+    if ((userId === null) === (sessionId === null) || userId === "" || sessionId === "")
+      throw new TypeError(`${caller} needs exactly one of userId or sessionId, with a value`);
+    return userId !== null
+      ? {
+          key: `user:${userId}`,
+          test: (data: ConnectionData) =>
+            data.viewer.userId !== null && String(data.viewer.userId) === userId,
+        }
+      : {
+          key: `session:${sessionId}`,
+          test: (data: ConnectionData) => data.sessionId === sessionId,
+        };
+  }
+
+  /** A cut made after this handshake began to be authenticated: what it resolved may be what the cut took away. */
+  function wasCut(data: ConnectionData): boolean {
+    const { userId } = data.viewer;
+    const keys = [
+      userId === null ? null : `user:${userId}`,
+      data.sessionId === null ? null : `session:${data.sessionId}`,
+    ];
+    return keys.some((key) => key !== null && (cuts.get(key)?.seq ?? 0) > data.accessSeq);
+  }
+
+  /** Closes, now, every connection of the person or session; they hear nothing from here on. Returns how many it closed. */
+  function disconnect(match: ConnectionMatch): number {
+    const { key, test } = matcherOf(match, "disconnect");
+    accessSeq += 1;
+    cuts.set(key, { seq: accessSeq, at: now() });
+    let closed = 0;
+    for (const ws of Array.from(connections)) {
+      if (ws.readyState !== 1 || !test(ws.data)) continue;
+      // Out of every topic first: an event published before the socket finishes closing must not reach it.
+      if (ws.data.channels)
+        for (const channel of Array.from(ws.data.channels.keys())) detach(ws, channel);
+      ws.close(CloseCode.SessionEnded, "session ended");
+      closed += 1;
+    }
+    return closed;
+  }
+
+  /** One subscription asked again. True when it was taken away. */
+  async function recheck(ws: Socket, channel: string, entry: { isRegistered: boolean }) {
+    const parsed = registry.parse(channel);
+    let code: ErrorCode | null = ErrorCode.Forbidden;
+    try {
+      if (parsed !== null && (await registry.canSubscribe(ws.data.viewer, parsed))) code = null;
+    } catch (error) {
+      report("realtime_revalidate_failed", error);
+      // Not known to be allowed: out, and the client asks again.
+      code = ErrorCode.Unavailable;
+    }
+    // Left, or asked for again, while this was waiting: that one has its own check.
+    if (code === null || ws.readyState !== 1 || ws.data.channels?.get(channel) !== entry)
+      return false;
+    detach(ws, channel);
+    send(ws, { type: "error", code, channel });
+    return code === ErrorCode.Forbidden;
+  }
+
+  /**
+   * Asks `canSubscribe` again of everything the person or session hears. What is no longer allowed is dropped and answered
+   * `forbidden`; what still is stays as it was, without a new subscription and without missing an event. Resolves with how many
+   * were dropped, and from then on none of them hears anything.
+   */
+  async function revalidate(match: ConnectionMatch, update?: ViewerUpdate): Promise<number> {
+    const { test } = matcherOf(match, "revalidate");
+    const checks: Promise<boolean>[] = [];
+    for (const ws of Array.from(connections)) {
+      if (ws.readyState !== 1 || !test(ws.data)) continue;
+      if (update?.isAdmin !== undefined)
+        ws.data.viewer = { ...ws.data.viewer, isAdmin: update.isAdmin };
+      for (const [channel, entry] of ws.data.channels ?? [])
+        checks.push(recheck(ws, channel, entry));
+    }
+    return (await Promise.all(checks)).filter(Boolean).length;
+  }
+
   const takeToken = (data: ConnectionData): boolean => {
     const at = now();
     data.tokens = Math.min(
@@ -475,6 +576,10 @@ export function createRealtimeHub(options: HubOptions) {
       const change = userId === null ? undefined : accessChanges.get(String(userId));
       if (change && change.seq > ws.data.accessSeq) {
         ws.close(CloseCode.AccessChanged, "access changed");
+        return;
+      }
+      if (wasCut(ws.data)) {
+        ws.close(CloseCode.SessionEnded, "session ended");
         return;
       }
       connections.add(ws);
@@ -603,6 +708,8 @@ export function createRealtimeHub(options: HubOptions) {
     websocket,
     upgrade,
     ingest,
+    disconnect,
+    revalidate,
     /** Starts the push listener, the sweep and the tick. */
     async start(bunServer?: Server<ConnectionData>) {
       if (bunServer) server = bunServer;
