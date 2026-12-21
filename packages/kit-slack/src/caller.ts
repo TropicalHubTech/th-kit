@@ -65,19 +65,22 @@ export function createCallers(options: {
             operation: method,
             hint: "This connection is paused: it reads nothing.",
           });
+        // Failing to get a token (or to refresh it) happens before the request leaves: whatever the refresh was unsure of, this call
+        // was not sent.
+        const notSent = (error: unknown) =>
+          isSlackError(error, "unknown_outcome")
+            ? new SlackError({
+                kind: "unavailable",
+                operation: method,
+                hint: hintFor("unavailable"),
+                cause: error,
+              })
+            : error;
         const once = async (): Promise<SlackBody> => {
           try {
             usedToken = await credentials.userToken(connectionId);
           } catch (error) {
-            // Failing to get a token happens before the request leaves: whatever the refresh was unsure of, this call was not sent.
-            throw isSlackError(error, "unknown_outcome")
-              ? new SlackError({
-                  kind: "unavailable",
-                  operation: method,
-                  hint: hintFor("unavailable"),
-                  cause: error,
-                })
-              : error;
+            throw notSent(error);
           }
           return transport.call({
             method,
@@ -91,12 +94,12 @@ export function createCallers(options: {
           try {
             return await once();
           } catch (error) {
-            if (
-              isSlackError(error, "auth") &&
-              error.code === "token_expired" &&
-              (await credentials.refresh(connectionId))
-            )
-              return await once();
+            if (isSlackError(error, "auth") && error.code === "token_expired") {
+              const refreshed = await credentials.refresh(connectionId).catch((failure) => {
+                throw notSent(failure);
+              });
+              if (refreshed) return await once();
+            }
             throw error;
           }
         } catch (error) {

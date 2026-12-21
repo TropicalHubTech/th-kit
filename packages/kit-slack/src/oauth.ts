@@ -68,6 +68,8 @@ export function createOAuth(options: {
   store: ConnectionStore;
   states: OAuthStateStore;
   transport: Transport;
+  /** Tokens Slack rotated that the store has not taken yet: live, so a disconnect revokes them too. */
+  held?: (connectionId: string) => { userToken: string } | undefined;
   /** Fixed keys only; never a code, token or text. */
   log?: (entry: Record<string, string | number | boolean | null>) => void;
 }): OAuth {
@@ -216,7 +218,9 @@ export function createOAuth(options: {
         });
       const credentials = await store.loadCredentials(connectionId);
       const app = apps.get(connection.appId);
-      for (const token of [credentials?.userToken]) {
+      // The tokens Slack rotated and the store has not taken yet are live too.
+      const live = new Set([credentials?.userToken, options.held?.(connectionId)?.userToken]);
+      for (const token of live) {
         if (!token || !app) continue;
         try {
           await transport.call({

@@ -639,6 +639,8 @@ export function createListener(
         const { channels, excludeChannels } = connection.listening;
         if (!channels?.includes(oldId) && !excludeChannels?.includes(oldId)) continue;
         if (event.private) {
+          // One that only excluded the id is outside the listening for it: nothing is read with its token, and it learns no new id.
+          if (!channels?.includes(oldId)) continue;
           const people = await peopleIn({ callers, candidates: [connection], channelId: newId });
           if (people === null) unread += 1;
           if (people === null || people.length === 0) continue;
@@ -676,7 +678,14 @@ export function createListener(
         teamId: app.teamId,
         channelId: event.newChannelId ?? event.channelId,
         kind: "private_channel",
-        connectionIds: connections.map((connection) => connection.id),
+        // Whoever excluded the conversation (by the id it had or the one it has) is outside the listening for it: not read.
+        connectionIds: connections
+          .filter(
+            ({ listening }) =>
+              !listening.excludeChannels?.includes(event.channelId) &&
+              !listening.excludeChannels?.includes(event.newChannelId ?? event.channelId),
+          )
+          .map((connection) => connection.id),
       });
       if (confirmed.length === 0) {
         if (unknown.length > 0) throw new Error("members_unreadable");

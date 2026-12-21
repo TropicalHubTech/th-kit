@@ -46,4 +46,112 @@ describe("a store that is down while rotated tokens are saved", () => {
     expect((await world.slack.connections.get(alice.id, "oa")).status).toBe("active");
     await world.stop();
   });
+
+  test("two refreshes while the store is down save the newest tokens, and the connection keeps working", async () => {
+    let fake: FakeSlack | undefined;
+    const inner = createMemoryConnectionStore();
+    let down = false;
+    const store = {
+      ...inner,
+      saveCredentials: async (...args: Parameters<typeof inner.saveCredentials>) => {
+        if (down) throw new Error("store down");
+        return inner.saveCredentials(...args);
+      },
+    };
+    const world = await createTestWorld({
+      rotation: true,
+      onFake: (created) => void (fake = created),
+      slackOptions: { store },
+    });
+    const alice = await world.connect({
+      appId: "A1",
+      userId: "UALICE",
+      ownerId: "oa",
+      hears: everything,
+    });
+    const session = await world.slack.session(alice.id, "oa");
+    const first = (await inner.loadCredentials(alice.id))?.version ?? 0;
+    down = true;
+    (fake as FakeSlack).advance(13 * 3600 * 1000);
+    await session.send({ channel: "CGEN1", text: "1" });
+    (fake as FakeSlack).advance(13 * 3600 * 1000);
+    await session.send({ channel: "CGEN1", text: "2" });
+    // The save of the first tokens has been tried and refused by now, so they are held against an older version.
+    await tick(1500);
+    down = false;
+    await until(async () => ((await inner.loadCredentials(alice.id))?.version ?? 0) >= first + 2);
+    expect((await inner.loadCredentials(alice.id))?.version).toBe(first + 2);
+    await session.send({ channel: "CGEN1", text: "3" });
+    expect((await world.slack.connections.get(alice.id, "oa")).status).toBe("active");
+    await world.stop();
+  });
+
+  test("disconnecting revokes the tokens that were rotated and not saved too", async () => {
+    let fake: FakeSlack | undefined;
+    const inner = createMemoryConnectionStore();
+    let down = false;
+    const store = {
+      ...inner,
+      saveCredentials: async (...args: Parameters<typeof inner.saveCredentials>) => {
+        if (down) throw new Error("store down");
+        return inner.saveCredentials(...args);
+      },
+    };
+    const world = await createTestWorld({
+      rotation: true,
+      onFake: (created) => void (fake = created),
+      slackOptions: { store },
+    });
+    const alice = await world.connect({ appId: "A1", userId: "UALICE", ownerId: "oa" });
+    const session = await world.slack.session(alice.id, "oa");
+    down = true;
+    (fake as FakeSlack).advance(13 * 3600 * 1000);
+    await session.send({ channel: "CGEN1", text: "refreshed while the store is down" });
+    const live = (fake as FakeSlack).tokenOf("A1", "UALICE");
+    const works = async () =>
+      (
+        (await (
+          await (fake as FakeSlack).fetch("https://slack.com/api/auth.test", {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${live}`,
+              "content-type": "application/x-www-form-urlencoded",
+            },
+            body: "",
+          })
+        ).json()) as { ok: boolean }
+      ).ok;
+    expect(await works()).toBe(true);
+    await world.slack.oauth.disconnect(alice.id, "oa");
+    expect(await works()).toBe(false);
+    await world.stop();
+  });
+
+  test("a refresh that cannot reach Slack says the message was not sent", async () => {
+    let fake: FakeSlack | undefined;
+    const inner = createMemoryConnectionStore();
+    const world = await createTestWorld({
+      rotation: true,
+      onFake: (created) => void (fake = created),
+      slackOptions: { store: inner },
+    });
+    const alice = await world.connect({ appId: "A1", userId: "UALICE", ownerId: "oa" });
+    const session = await world.slack.session(alice.id, "oa");
+    // The record says the token has 100 hours left; Slack's clock says it ended: the first call is refused with token_expired.
+    const stored = (await inner.loadCredentials(alice.id))!;
+    await inner.saveCredentials(
+      alice.id,
+      {
+        ...stored,
+        userExpiresAt: (fake as FakeSlack).now() + 100 * 3600 * 1000,
+        version: stored.version + 1,
+      },
+      stored.version,
+    );
+    (fake as FakeSlack).advance(13 * 3600 * 1000);
+    (fake as FakeSlack).failNext({ method: "oauth.v2.access", network: true });
+    const failure = await session.send({ channel: "CGEN1", text: "never left" }).catch((e) => e);
+    expect(failure.kind).toBe("unavailable");
+    await world.stop();
+  });
 });

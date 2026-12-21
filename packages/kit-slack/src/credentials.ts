@@ -38,6 +38,8 @@ export const limiterKeyOf = (app: Pick<SlackAppConfig, "appId" | "teamId">, meth
 export interface CredentialManager {
   /** The USER token of the connection, refreshed when it is near its end. */
   userToken(connectionId: string): Promise<string>;
+  /** Tokens that were rotated and are not saved yet (see `keepSaving`): live at Slack, so whoever revokes revokes them too. */
+  held(connectionId: string): SlackCredentials | undefined;
   /** Forces one refresh (after `token_expired`). Returns false when the token does not rotate. */
   refresh(connectionId: string): Promise<boolean>;
 }
@@ -130,7 +132,7 @@ export function createCredentialManager(options: {
     const started = performance.now();
     for (let step = 0; step < 12; step++) {
       const latest = await store.loadCredentials(connectionId);
-      if (latest && latest.version !== version) return latest;
+      if (latest && latest.version > version) return latest;
       const left = waitMs - (performance.now() - started);
       if (left <= 0) break;
       const delay = Math.min(100 * 2 ** step, 1_000, left);
@@ -155,27 +157,57 @@ export function createCredentialManager(options: {
   }
 
   /**
-   * Saves rotated tokens the store did not take, with growing waits (real time, not holding the process), until they are saved. It
-   * ends when another row appeared, or the connection was removed or revoked. A process that dies first loses them: the one case
-   * the kit cannot cover, the person connects again.
+   * One try to save the NEWEST held tokens against the version the store has now. `saved`; `settled` when the store already has these
+   * tokens or newer ones, or the connection was removed or revoked (nothing is left to save); `down` when the store did not answer.
    */
-  async function keepSaving(connectionId: string, next: SlackCredentials, expected: number) {
-    for (let wait = 250; unsaved.get(connectionId) === next; wait = Math.min(wait * 2, 30_000)) {
-      await new Promise<void>((done) => {
-        const timer = setTimeout(done, wait);
-        (timer as { unref?: () => void }).unref?.();
-      });
-      try {
-        const current = await store.get(connectionId);
-        if (!current || current.status === "revoked") break;
-        const saved = await store.saveCredentials(connectionId, next, expected);
-        if (saved) await liftStaleReauth(connectionId);
-        break;
-      } catch {
-        /* the store is still down: again, later */
+  async function flushOnce(connectionId: string): Promise<"saved" | "settled" | "down"> {
+    try {
+      for (let conflict = 0; conflict < 3; conflict++) {
+        const held = unsaved.get(connectionId);
+        if (!held) return "settled";
+        const [current, stored] = await Promise.all([
+          store.get(connectionId),
+          store.loadCredentials(connectionId),
+        ]);
+        if (!current || current.status === "revoked" || !stored || stored.version >= held.version) {
+          if (unsaved.get(connectionId) === held) unsaved.delete(connectionId);
+          return "settled";
+        }
+        if (await store.saveCredentials(connectionId, held, stored.version)) {
+          if (unsaved.get(connectionId) === held) unsaved.delete(connectionId);
+          await liftStaleReauth(connectionId);
+          return "saved";
+        }
+        // The store moved between the look and the write: looked at again.
       }
+    } catch (error) {
+      // A write that answers late may still land: when it does, the tokens it stored are the ones that live.
+      if (error instanceof DeadlineError)
+        void error.late.then((landed) => (landed ? liftStaleReauth(connectionId) : undefined));
     }
-    if (unsaved.get(connectionId) === next) unsaved.delete(connectionId);
+    return "down";
+  }
+
+  /**
+   * Saves the held tokens with growing waits (real time, not holding the process) until the store takes them, one loop per
+   * connection that always saves the newest. A process that dies first loses them: the one case the kit cannot cover, the person
+   * connects again.
+   */
+  const saving = new Set<string>();
+  async function keepSaving(connectionId: string) {
+    if (saving.has(connectionId)) return;
+    saving.add(connectionId);
+    try {
+      for (let wait = 250; unsaved.has(connectionId); wait = Math.min(wait * 2, 30_000)) {
+        await new Promise<void>((done) => {
+          const timer = setTimeout(done, wait);
+          (timer as { unref?: () => void }).unref?.();
+        });
+        await flushOnce(connectionId);
+      }
+    } finally {
+      saving.delete(connectionId);
+    }
   }
 
   async function refreshOnce(connectionId: string): Promise<SlackCredentials> {
@@ -184,32 +216,16 @@ export function createCredentialManager(options: {
       const next = { ...(await redeem(connection, credentials)), version: credentials.version + 1 };
       unsaved.set(connectionId, next);
       // The refresh token was spent by `redeem`: a store that blinks must not lose the tokens Slack just rotated, so the save is
-      // tried again a few times before giving up.
-      let saved: SlackCredentials | null = null;
-      for (let attempt = 0; ; attempt++) {
-        try {
-          saved = await store.saveCredentials(connectionId, next, credentials.version);
-          break;
-        } catch (error) {
-          // A write that answers late may still land: when it does, the tokens it stored are the ones that live.
-          if (error instanceof DeadlineError)
-            void error.late.then((landed) => (landed ? liftStaleReauth(connectionId) : undefined));
-          if (attempt >= 2) {
-            // The store is not answering: the rotated tokens are used from here, and saved when it does.
-            void keepSaving(connectionId, next, credentials.version);
-            return next;
-          }
-          await transport.sleep(100 * 2 ** attempt);
+      // tried again a few times, and then kept trying in the background while the tokens are used from memory.
+      for (let attempt = 0; (await flushOnce(connectionId)) === "down"; attempt++) {
+        if (attempt >= 2) {
+          void keepSaving(connectionId);
+          return next;
         }
+        await transport.sleep(100 * 2 ** attempt);
       }
-      if (unsaved.get(connectionId) === next) unsaved.delete(connectionId);
-      if (saved) {
-        await liftStaleReauth(connectionId);
-        return saved;
-      }
-      // Another process refreshed first: its tokens are the ones that live now.
-      const [, current] = await load(connectionId);
-      return current;
+      // What lives now is in the store: ours, or another process's that refreshed first.
+      return (await load(connectionId))[1];
     } catch (error) {
       // A refusal may only mean another process used the single-use refresh token first: when what is stored moved, that process
       // won and its token is good, so the winner is waited for (it may write late) before anybody is told to connect again.
@@ -244,6 +260,7 @@ export function createCredentialManager(options: {
   }
 
   return {
+    held: (connectionId) => unsaved.get(connectionId),
     async userToken(connectionId) {
       const [, credentials] = await load(connectionId);
       if (!due(credentials.userExpiresAt)) return credentials.userToken;

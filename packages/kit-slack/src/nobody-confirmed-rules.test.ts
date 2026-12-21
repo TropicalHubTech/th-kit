@@ -562,3 +562,38 @@ describe("a deletion a dead process left, of a conversation whose kind was not k
     await world.stop();
   });
 });
+
+describe("the new id of a private conversation one person excluded", () => {
+  test("nothing is read with the token of the person who excluded it, and their exclusion stays by the id they named", async () => {
+    const methods: string[] = [];
+    let fake: { fetch: (url: string, init?: RequestInit) => Promise<Response> } | undefined;
+    const world = await createTestWorld({
+      onFake: (created) => void (fake = created),
+      slackOptions: {
+        fetch: (url: string, init: RequestInit) => {
+          methods.push(url.split("/api/")[1] ?? url);
+          return (fake as NonNullable<typeof fake>).fetch(url, init);
+        },
+      },
+      listen: { maintainEveryMs: 0 },
+    });
+    const alice = await world.connect({
+      appId: "A1",
+      userId: "UALICE",
+      ownerId: "oa",
+      hears: {
+        kinds: ["public_channel", "private_channel", "im", "mpim"],
+        excludeChannels: ["GPRIV1"],
+      },
+    });
+    methods.length = 0;
+    world.fake.changeChannelId("GPRIV1", "GNEW1");
+    await world.settle();
+    await tick(50);
+    expect(methods.filter((method) => method.startsWith("conversations."))).toEqual([]);
+    expect((await world.slack.connections.get(alice.id, "oa")).listening.excludeChannels).toEqual([
+      "GPRIV1",
+    ]);
+    await world.stop();
+  });
+});
