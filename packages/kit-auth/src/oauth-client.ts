@@ -120,10 +120,15 @@ export function readClientMetadata(
   options: { requireNoAuth: boolean },
 ): Pick<OAuthClientRecord, "name" | "uri" | "logoUri" | "redirectUris"> {
   const redirectUris = checkRedirectUris(input.redirect_uris);
-  const allowed = new Set(["authorization_code", "refresh_token"]);
+  // A client may list grants this server never gives (Claude lists the JWT bearer one): they are ignored, because the token
+  // endpoint answers only authorization_code and refresh_token. What it cannot do without is the code it is given here.
   if (input.grant_types !== undefined) {
-    if (!Array.isArray(input.grant_types) || !input.grant_types.every((type) => allowed.has(type)))
-      throw new OAuthClientError("grant_types may only be authorization_code and refresh_token");
+    if (
+      !Array.isArray(input.grant_types) ||
+      !input.grant_types.every((type) => typeof type === "string") ||
+      !input.grant_types.includes("authorization_code")
+    )
+      throw new OAuthClientError("grant_types must include authorization_code");
   }
   if (
     input.response_types !== undefined &&
