@@ -100,6 +100,30 @@ describe("workflow on kit-queue: one job per step", () => {
     await worker.stop();
   });
 
+  test("a signal whose delivery died is delivered when the webhook repeats it", async () => {
+    const { engine, queue, drain, driver } = build();
+    await queue.start({ runId: "r-dead", input: { topic: "t" } });
+    await drain();
+    const delivery = { name: "customer_replied", key: "m1", payload: { text: "hi" } };
+    const first = await queue.deliverSignal("r-dead", delivery);
+    await driver.store.claim({
+      queue: "workflow",
+      workerId: "crashed",
+      kinds: [queue.signalJob.kind],
+      limit: 1,
+    });
+    await driver.store.fail(first.id, "crashed", "database away", { clearPayload: false });
+    expect(await queue.deliverSignal("r-dead", delivery)).toEqual({ id: first.id, created: false });
+    await drain();
+    const received = async () =>
+      (await engine.getView("r-dead")).events.filter((event) => event.type === "signal_received");
+    expect(await received()).toHaveLength(1);
+    // Delivered: one more repeat changes nothing.
+    await queue.deliverSignal("r-dead", delivery);
+    await drain();
+    expect(await received()).toHaveLength(1);
+  });
+
   test("resume of a run whose step job died enqueues a fresh step", async () => {
     const { engine, queue, worker, drain, provider } = build();
     provider.script(

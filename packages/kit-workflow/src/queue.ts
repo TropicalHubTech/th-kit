@@ -61,7 +61,10 @@ export interface WorkflowQueue {
    * for the same `heldSignal` answer repeated after the enqueue failed.
    */
   resume(runId: string, input: ResumeInput): Promise<WorkflowState>;
-  /** Enqueues the delivery of a signal. Repeats of the same `name` and `key` enqueue nothing new (idempotent). */
+  /**
+   * Enqueues the delivery of a signal. Repeats of the same `name` and `key` enqueue nothing new (idempotent); a delivery that had
+   * failed for good is tried again.
+   */
   deliverSignal(runId: string, signal: SignalInput): Promise<EnqueueResult>;
   /**
    * Enqueues the next step of a running run (null otherwise). Nothing is added while a step of the run is already waiting
@@ -202,13 +205,17 @@ export function createWorkflowQueue(options: WorkflowQueueOptions): WorkflowQueu
       await kick(runId, { fresh: state.lastSeq === lastSeq });
       return state;
     },
-    deliverSignal: (runId, signal) =>
-      enqueue(
+    deliverSignal: async (runId, signal) => {
+      const result = await enqueue(
         store,
         signalJob,
         { runId, ...signal },
         { idempotencyKey: `signal:${runId}:${signal.name}:${signal.key}` },
-      ),
+      );
+      // A delivery that ran out of attempts still owns the key: without this the repeat would be dropped and the signal lost.
+      if (!result.created) await store.retryDead(result.id);
+      return result;
+    },
     kick,
   };
 }
