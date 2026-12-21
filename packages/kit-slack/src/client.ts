@@ -28,6 +28,7 @@ import { createMemoryJournal } from "./memory.ts";
 import {
   bounded,
   DEDUPE_METHODS,
+  callbackFailure,
   JOURNAL_METHODS,
   STATES_METHODS,
   STORE_METHODS,
@@ -538,9 +539,13 @@ export function createSlack(options: SlackOptions): Slack {
           if (allowed) break;
         }
         if (!allowed) throw refused("download");
-        const downloaded = await downloadFile(caller, found.file, hostOptions(opts));
+        const judgedAgain = stillReadable(caller, "download", allowed);
+        const downloaded = await downloadFile(caller, found.file, {
+          ...hostOptions(opts),
+          beforeRetry: judgedAgain,
+        });
         // The decision of the owner is judged again once the bytes arrived: a pause or a new choice made meanwhile hands nothing over.
-        await stillReadable(caller, "download", allowed)();
+        await judgedAgain();
         return downloaded;
       },
       async send(input) {
@@ -701,7 +706,13 @@ export function createSlack(options: SlackOptions): Slack {
           name,
           "unavailable",
           stopping.signal,
-        ).catch(() => log?.({ event: "callback_failed", name }));
+        ).catch((error: unknown) =>
+          log?.({
+            event: "callback_failed",
+            name,
+            reason: callbackFailure(error, stopping.signal),
+          }),
+        );
       };
       /**
        * Calls `onGap` until the project takes it (it may reject or be late), waiting longer each time; always tried once. True when
@@ -720,8 +731,9 @@ export function createSlack(options: SlackOptions): Slack {
               stopping.signal,
             );
             return true;
-          } catch {
-            log?.({ event: "callback_failed", name: "onGap" });
+          } catch (error) {
+            const reason = callbackFailure(error, stopping.signal);
+            log?.({ event: "callback_failed", name: "onGap", reason });
           }
           if (stopping.signal.aborted) return false;
           const step = Math.min(ceiling, base * 2 ** Math.min(attempt, 16));

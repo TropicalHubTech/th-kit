@@ -2,10 +2,10 @@
 import { wireText, type Mrkdwn } from "./text.ts";
 import type { Caller } from "./caller.ts";
 import { SlackDeclarationError, SlackError, isSlackError } from "./errors.ts";
-import { runOf, within } from "./deadline.ts";
+import { DeadlineError, runOf, within } from "./deadline.ts";
 import { checkId, checkTs } from "./ids.ts";
 import { normalizeFile, type SlackFileRef } from "./messages.ts";
-import { hintFor, isObject } from "./transport.ts";
+import { failureHint, failureOf, hintFor, isObject, retryAfterMsOf } from "./transport.ts";
 
 /** Hosts a file URL may point to before a token is sent to it. Extend through `createSlack({ fileHosts })`. */
 export const DEFAULT_FILE_HOSTS: readonly string[] = [
@@ -37,6 +37,35 @@ const tooLarge = (maxBytes: number): SlackError =>
     isTooLarge: true,
     hint: `The file is larger than the ${maxBytes} bytes allowed.`,
   });
+
+const unfetched = (cause: unknown): SlackError => {
+  const failure = failureOf(cause);
+  return new SlackError({
+    kind: "unavailable",
+    operation: "files.download",
+    failure,
+    hint: failureHint(failure),
+    cause,
+  });
+};
+
+const notTheFile = (
+  kind: "unavailable" | "forbidden" | "unsupported",
+  hint: string,
+  status?: number,
+): SlackError =>
+  new SlackError({
+    kind,
+    operation: "files.download",
+    failure: "bad_answer",
+    hint,
+    status: status ?? null,
+  });
+
+/** Worth asking again: nothing usable came (network, a cut answer) or the file host failed. */
+const isTransient = (error: unknown): boolean =>
+  isSlackError(error, "unavailable") &&
+  (error.status === null ? error.failure !== null : error.status === 408 || error.status >= 500);
 
 /** At most this many of the conversations a file was shared in are judged before the download is refused. */
 export const FILE_SHARES_MAX = 10;
@@ -76,14 +105,21 @@ export async function fileInfo(
 /**
  * Downloads a file the person can see. The token goes only to the first host (a redirect is followed by hand, to an allowed https
  * host, without the token), the size is checked on the announced length and again while reading, and a remote file is refused.
+ * A network failure or a 5xx is tried again from the first address, with the reads' backoff, all inside `timeoutMs`.
  */
 export async function downloadFile(
   caller: Caller,
   file: SlackFileRef,
-  options: { maxBytes?: number; hosts?: readonly string[]; timeoutMs?: number } = {},
+  options: {
+    maxBytes?: number;
+    hosts?: readonly string[];
+    timeoutMs?: number;
+    /** Judged before every new attempt: a throw ends the download. */
+    beforeRetry?: () => Promise<void>;
+  } = {},
 ): Promise<DownloadedFile> {
   const maxBytes = options.maxBytes ?? FILE_MAX_BYTES_DEFAULT;
-  // The headers and the body are one deadline: a body that never ends is cut like an answer that never comes.
+  // The attempts, their headers and their bodies are one deadline: a body that never ends is cut like an answer that never comes.
   const timeoutMs = options.timeoutMs ?? 60_000;
   const hosts = options.hosts ?? DEFAULT_FILE_HOSTS;
   if (file.isExternal)
@@ -110,6 +146,29 @@ export async function downloadFile(
       hint: "The file has no download address.",
     });
   }
+  const { transport } = caller;
+  const until = transport.now() + timeoutMs;
+  const stop = runOf.getStore();
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fetchFile(caller, file, target, { maxBytes, hosts, until });
+    } catch (error) {
+      if (!isTransient(error) || !(await transport.retry(attempt, stop, until))) throw error;
+      await options.beforeRetry?.();
+    }
+  }
+}
+
+/** One attempt: from the file's address, through its redirects, to the last byte. */
+async function fetchFile(
+  caller: Caller,
+  file: SlackFileRef,
+  first: URL,
+  { maxBytes, hosts, until }: { maxBytes: number; hosts: readonly string[]; until: number },
+): Promise<DownloadedFile> {
+  const { transport } = caller;
+  const left = () => Math.max(1, Math.ceil(until - transport.now()));
+  let target = first;
   const origin = target.host;
   const token = await caller.userToken();
   for (let hop = 0; hop <= REDIRECTS_MAX; hop++) {
@@ -124,31 +183,36 @@ export async function downloadFile(
       throw new SlackError({
         kind: "unsupported",
         operation: "files.download",
+        // The first address is Slack's description of the file; a later one is an answer that led somewhere else.
+        failure: hop === 0 ? null : "bad_answer",
         hint: "The file address is not a Slack file host.",
       });
     let response: Response;
     try {
-      response = await caller.transport.fetch(
+      response = await transport.fetch(
         target.toString(),
         {
           method: "GET",
           redirect: "manual",
           headers: target.host === origin ? { authorization: `Bearer ${token}` } : {},
         },
-        timeoutMs,
+        left(),
+        Math.min(left(), transport.attemptMs),
       );
     } catch (cause) {
-      throw new SlackError({
-        kind: "unavailable",
-        operation: "files.download",
-        hint: hintFor("unavailable"),
-        cause,
-      });
+      throw unfetched(cause);
     }
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get("location");
-      if (!location) break;
-      target = new URL(location, target);
+      const next =
+        location && URL.canParse(location, target.href) ? new URL(location, target) : null;
+      if (!next)
+        throw notTheFile(
+          "unavailable",
+          "Slack answered a redirect with no usable address instead of the file.",
+          response.status,
+        );
+      target = next;
       continue;
     }
     if (response.status === 401 || response.status === 403)
@@ -165,21 +229,22 @@ export async function downloadFile(
         status: 404,
         hint: "No such file.",
       });
-    if (!response.ok)
+    if (response.status === 429)
       throw new SlackError({
-        kind: "unavailable",
+        kind: "rate_limited",
         operation: "files.download",
-        status: response.status,
-        hint: hintFor("unavailable"),
+        status: 429,
+        retryAfterMs: retryAfterMsOf(response, 1_000, transport.now()),
+        hint: hintFor("rate_limited"),
       });
+    if (!response.ok) throw notTheFile("unavailable", hintFor("unavailable"), response.status);
     const type = response.headers.get("content-type");
     // A sign-in page where a file was expected: the token was not accepted. Never hand it over as the file.
     if (/text\/html/i.test(type ?? "") && !/html/i.test(file.mimeType ?? ""))
-      throw new SlackError({
-        kind: "forbidden",
-        operation: "files.download",
-        hint: "Slack answered a web page instead of the file: the token cannot read it.",
-      });
+      throw notTheFile(
+        "forbidden",
+        "Slack answered a web page instead of the file: the token cannot read it.",
+      );
     const announced = Number(response.headers.get("content-length"));
     if (Number.isFinite(announced) && announced > maxBytes) throw tooLarge(maxBytes);
     const reader = response.body?.getReader();
@@ -199,10 +264,12 @@ export async function downloadFile(
         }
     };
     try {
-      await within(readBody, timeoutMs, "files.download", "unavailable", runOf.getStore());
+      await within(readBody, left(), "files.download", "unavailable", runOf.getStore());
     } catch (error) {
       void reader?.cancel().catch(() => undefined);
-      throw error;
+      // The size limit is the kit's own answer; anything else is the connection, and its error may carry the address.
+      if (isSlackError(error) && !(error instanceof DeadlineError)) throw error;
+      throw unfetched(error);
     }
     const bytes = new Uint8Array(total);
     let offset = 0;
@@ -212,11 +279,7 @@ export async function downloadFile(
     }
     return { bytes, mimeType: type ?? file.mimeType, name: file.name };
   }
-  throw new SlackError({
-    kind: "unsupported",
-    operation: "files.download",
-    hint: "Too many redirects.",
-  });
+  throw notTheFile("unsupported", "Too many redirects.");
 }
 
 export interface UploadInput {
@@ -286,6 +349,7 @@ export async function uploadFile(
     throw new SlackError({
       kind: "unavailable",
       operation: "files.upload",
+      failure: failureOf(cause),
       hint: "The bytes did not reach Slack; nothing was shared: try again.",
       cause,
     });
@@ -315,6 +379,7 @@ export async function uploadFile(
       throw new SlackError({
         kind: "unknown_outcome",
         operation: "files.completeUploadExternal",
+        failure: error.failure,
         hint: hintFor("unknown_outcome"),
         fileId,
       });

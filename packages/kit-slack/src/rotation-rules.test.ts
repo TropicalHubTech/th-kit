@@ -90,10 +90,15 @@ describe("a store that is down while rotated tokens are saved", () => {
     let fake: FakeSlack | undefined;
     const inner = createMemoryConnectionStore();
     let down = false;
+    /** Every refresh token the kit tried to save while the store refused it. */
+    const rotatedRefreshTokens: string[] = [];
     const store = {
       ...inner,
       saveCredentials: async (...args: Parameters<typeof inner.saveCredentials>) => {
-        if (down) throw new Error("store down");
+        if (down) {
+          rotatedRefreshTokens.push(args[1].userRefreshToken!);
+          throw new Error("store down");
+        }
         return inner.saveCredentials(...args);
       },
     };
@@ -122,8 +127,23 @@ describe("a store that is down while rotated tokens are saved", () => {
         ).json()) as { ok: boolean }
       ).ok;
     expect(await works()).toBe(true);
+    const stored = (await inner.loadCredentials(alice.id))!;
     await world.slack.oauth.disconnect(alice.id, "oa");
     expect(await works()).toBe(false);
+    // Neither the stored refresh token nor the one only held in memory renews anything.
+    for (const refreshToken of new Set([stored.userRefreshToken!, ...rotatedRefreshTokens])) {
+      const renewed = (await (
+        await (fake as FakeSlack).fetch("https://slack.com/api/oauth.v2.access", {
+          method: "POST",
+          headers: { authorization: `Basic ${Buffer.from("cid1:secret1").toString("base64")}` },
+          body: new URLSearchParams({
+            grant_type: "refresh_token",
+            refresh_token: refreshToken,
+          }).toString(),
+        })
+      ).json()) as { ok: boolean; error?: string };
+      expect(renewed).toMatchObject({ ok: false, error: "invalid_refresh_token" });
+    }
     await world.stop();
   });
 

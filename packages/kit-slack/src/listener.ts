@@ -22,7 +22,7 @@ import {
   type ParsedLifecycleEvent,
   type ParsedMessageEvent,
 } from "./events.ts";
-import { DeadlineError, outside, within } from "./deadline.ts";
+import { DeadlineError, callbackFailure, outside, within } from "./deadline.ts";
 import { listenRefusal } from "./listening.ts";
 import { compareTs, type SlackMessage } from "./messages.ts";
 import { patchConnection } from "./patch.ts";
@@ -55,9 +55,11 @@ export interface DeliveredMessage {
   /** The message as it is now. Null for a deletion. */
   message: SlackMessage | null;
   /**
-   * Slack's own clock for this event (`event_ts`). Events of one message can arrive out of order: order them by `eventTs`, and by
-   * `message.editedTs` for edits, never by arrival. The kit itself drops a creation or an edit that arrives after the deletion or
-   * a newer edit it already delivered (in memory: it does not survive a restart).
+   * Slack's own clock for this event (`event_ts`). Events of one message can arrive out of order: order them by `change`
+   * (created, edited, deleted) and edits among themselves by `eventTs`, never by arrival. `message.editedTs` has whole seconds,
+   * and the `eventTs` of an edit or deletion can be lower than that of a creation in the same second. The kit itself drops a
+   * creation or an edit that arrives after the deletion or a newer edit it already delivered (in memory: it does not survive a
+   * restart).
    */
   eventTs: string | null;
   /** The connections that may see it AND chose to hear it. Never wider than that. */
@@ -343,18 +345,24 @@ export function createListener(
     try {
       await within(call, callbackTimeoutMs, name, "unavailable", stopping.signal);
       return true;
-    } catch {
-      log({ event: "callback_failed", name });
+    } catch (error) {
+      log({ event: "callback_failed", name, reason: callbackFailure(error, stopping.signal) });
       return false;
     }
   }
 
   // What was delivered about a message, to refuse what arrives late: a creation or an edit after the deletion, an edit older than
   // the one delivered. In memory and bounded: it does not survive a restart, and `eventTs` is there for the project to order.
-  const states = new Map<string, { deleted: boolean; editedTs: string | null }>();
+  // `editStamp` orders edits (the `event_ts` of the last one delivered); `editedTs` is Slack's `edited.ts`, in whole seconds.
+  interface Delivered {
+    deleted: boolean;
+    editStamp: string | null;
+    editedTs: string | null;
+  }
+  const states = new Map<string, Delivered>();
   const stateKey = (appId: string, event: ParsedMessageEvent) =>
     `${appId}|${event.channelId}|${event.ts}`;
-  const remember = (key: string, next: { deleted: boolean; editedTs: string | null }) => {
+  const remember = (key: string, next: Delivered) => {
     states.delete(key);
     states.set(key, next);
     while (states.size > STATE_MAX) {
@@ -964,14 +972,16 @@ export function createListener(
       if (known?.deleted === true && event.change !== "deleted") {
         return dropped("deleted_already");
       }
-      const editStamp = event.message?.editedTs ?? event.eventTs;
-      if (
-        event.change === "edited" &&
-        known?.editedTs != null &&
-        editStamp !== null &&
-        compareTs(editStamp, known.editedTs) <= 0
-      ) {
-        return dropped("stale_edit");
+      const editedTs = event.message?.editedTs ?? null;
+      const editStamp = event.eventTs ?? editedTs;
+      if (event.change === "edited" && known !== undefined) {
+        const older =
+          editStamp !== null &&
+          known.editStamp !== null &&
+          compareTs(editStamp, known.editStamp) <= 0;
+        // The same edit sent again with nothing to tell (a reply under it was deleted).
+        const resent = event.unchanged && editedTs !== null && editedTs === known.editedTs;
+        if (older || resent) return dropped("stale_edit");
       }
       let verdict = await decide(app, event, interested);
       // A deletion that cannot be placed because Slack did not answer is waited for and asked again: it is told to nobody while there
@@ -1117,8 +1127,12 @@ export function createListener(
       if (outcome.result === "delivered") {
         remember(key, {
           deleted: event.change === "deleted" || known?.deleted === true,
+          editStamp:
+            event.change === "edited" && editStamp !== null
+              ? editStamp
+              : (known?.editStamp ?? null),
           editedTs:
-            event.change === "edited" && editStamp !== null ? editStamp : (known?.editedTs ?? null),
+            event.change === "edited" && editedTs !== null ? editedTs : (known?.editedTs ?? null),
         });
         return { status: "delivered", deliveryId, visibleTo: delivered.visibleTo };
       }

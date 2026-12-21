@@ -12,6 +12,7 @@ export {
   SlackError,
   type SlackErrorDetails,
   type SlackErrorKind,
+  type SlackFailure,
 } from "./errors.ts";
 export type {
   ConnectionStatus,
