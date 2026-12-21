@@ -65,6 +65,16 @@ export const installCorrelation: GroupInstaller = (ctx) => {
     if (list.length === 0) pending.delete(item.call.url);
     count -= 1;
   };
+  /** The entry carries the full address without the hash; the page may have asked with a relative one. */
+  const fullUrl = (url: string): string => {
+    try {
+      const full = new URL(url, env.window?.location?.href);
+      full.hash = "";
+      return full.href;
+    } catch {
+      return url;
+    }
+  };
   // A copy: `drop` changes the map while the caller walks it.
   const allPending = (): Pending[] => Array.from(pending.values()).flat();
   const totalOf = (call: CallTiming): number => Math.max(0, call.endedAt - call.startedAt);
@@ -115,8 +125,9 @@ export const installCorrelation: GroupInstaller = (ctx) => {
     });
   };
 
-  hooks.onCall = (call) =>
+  hooks.onCall = (captured) =>
     guard(() => {
+      const call = { ...captured, url: fullUrl(captured.url) };
       if (count >= MAX_PENDING) {
         aggregator.addApiCall({ totalMs: totalOf(call) });
         return;
@@ -137,7 +148,7 @@ export const installCorrelation: GroupInstaller = (ctx) => {
     (entries) =>
       guard(() => {
         for (const entry of entries) {
-          const list = pending.get(String(entry.name ?? ""));
+          const list = pending.get(fullUrl(String(entry.name ?? "")));
           const item = list?.[0];
           if (item) settle(item, entry);
         }
