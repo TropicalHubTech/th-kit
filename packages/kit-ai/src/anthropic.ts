@@ -246,16 +246,20 @@ function promptTokens(usage: AnthropicUsage | undefined): number | null {
         (count(usage?.cache_read_input_tokens) ?? 0);
 }
 
+/** The answer was declined, or never matched the schema: what came may be cut anywhere, a tool's input included. */
+const isUnusable = (message: AnthropicMessage): boolean =>
+  message.stop_reason === "refusal" || message.stop_reason === "schema_enforcement_failed";
+
 function resultOf(message: AnthropicMessage, model: string): CompletionResult {
-  const content = Array.isArray(message.content) ? message.content : [];
+  // An unusable answer gives no text and no tool to run. The call was paid, so its tokens still count.
+  const content = Array.isArray(message.content) && !isUnusable(message) ? message.content : [];
   const toolCalls: ToolCall[] = content.flatMap((block) =>
     block.type === "tool_use" && block.id && block.name
       ? [{ id: block.id, name: block.name, input: block.input ?? {} }]
       : [],
   );
   return {
-    // A refusal is no answer, whatever was written before it. The call was paid, so its tokens still count.
-    content: message.stop_reason === "refusal" ? "" : textOf(content),
+    content: textOf(content),
     model: message.model ?? model,
     inputTokens: promptTokens(message.usage),
     outputTokens: count(message.usage?.output_tokens),
@@ -337,7 +341,7 @@ export function createAnthropicProvider(options: AnthropicOptions): AiProvider {
         throw new AiProviderError("refused", `Messages API ${response.status}`);
       if (!response.ok) throw new AiProviderError("unavailable", `Messages API ${response.status}`);
       const message = await readAnthropicMessage(response, { onText: call.onText });
-      if (message.stop_reason === "refusal") call.onText?.("");
+      if (isUnusable(message)) call.onText?.("");
       return resultOf(message, request.model);
     },
   };

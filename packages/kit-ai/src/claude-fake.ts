@@ -109,7 +109,7 @@ export function successLine(output: unknown, usage: Record<string, number> = {})
     result: JSON.stringify(output),
     structured_output: output,
     modelUsage: {
-      "claude-sonnet-5-5": {
+      "claude-sonnet-5-6": {
         inputTokens: 100,
         outputTokens: 20,
         cacheReadInputTokens: 3,
