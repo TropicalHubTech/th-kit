@@ -424,6 +424,12 @@ describe("validate", () => {
     ).toContain("quotes");
   });
 
+  test("a link that is not a valid address is an error of that skill, not a crash of the command", () => {
+    expect(
+      errorsOf(skillDir("odd", { "SKILL.md": skillText("odd", "d", "[x](100%.md)\n") })),
+    ).toContain('link "100%.md"');
+  });
+
   test("refuses broken and escaping relative links, oversized files and obvious secrets", () => {
     expect(
       errorsOf(

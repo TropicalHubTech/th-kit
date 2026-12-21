@@ -124,7 +124,12 @@ export function validateSkillDir(directory: string): SkillReport {
   for (const file of markdownFiles) {
     const content = readFileSync(file.absolutePath, "utf8");
     for (const link of relativeLinks(content)) {
-      const clean = decodeURI(link.split(/[#?]/)[0] ?? "");
+      let clean = link.split(/[#?]/)[0] ?? "";
+      try {
+        clean = decodeURI(clean);
+      } catch {
+        // A stray "%": looked for as it is written.
+      }
       if (clean === "") continue;
       const base = dirname(join(root, file.relativePath));
       const target = resolve(base, clean);
