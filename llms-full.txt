@@ -2238,7 +2238,7 @@ The package ships the `tropicalhub-kit-react` agent skill in `skills/` (installa
 
 ---
 
-# @tropicalhub/kit-realtime 0.2.3
+# @tropicalhub/kit-realtime 0.3.0
 
 # @tropicalhub/kit-realtime
 

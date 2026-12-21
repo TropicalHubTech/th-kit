@@ -155,7 +155,7 @@
     },
     "packages/kit-realtime": {
       "name": "@tropicalhub/kit-realtime",
-      "version": "0.2.3",
+      "version": "0.3.0",
     },
     "packages/kit-realtime-client": {
       "name": "@tropicalhub/kit-realtime-client",
