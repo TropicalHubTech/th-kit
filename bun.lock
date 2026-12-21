@@ -45,7 +45,7 @@
     },
     "packages/kit-ai": {
       "name": "@tropicalhub/kit-ai",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "dependencies": {
         "@tropicalhub/kit-tools": "workspace:*",
       },
@@ -110,7 +110,7 @@
     },
     "packages/kit-eval": {
       "name": "@tropicalhub/kit-eval",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "dependencies": {
         "@tropicalhub/kit-ai": "workspace:*",
         "@tropicalhub/kit-tools": "workspace:*",
@@ -180,7 +180,7 @@
     },
     "packages/kit-workflow": {
       "name": "@tropicalhub/kit-workflow",
-      "version": "0.3.1",
+      "version": "0.3.2",
       "dependencies": {
         "@tropicalhub/kit-ai": "workspace:*",
         "@tropicalhub/kit-queue": "workspace:*",

@@ -1,5 +1,11 @@
 # @tropicalhub/kit-ai
 
+## 0.4.2
+
+### Patch Changes
+
+- Release kit-ai on kit-tools 0.2.0. The registry refuses 0.4.1, which was staged once and can never be reused.
+
 ## 0.4.1
 
 ### Patch Changes
