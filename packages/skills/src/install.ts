@@ -51,7 +51,7 @@ interface Marker {
   hash: string;
 }
 
-export type ActionKind = "installed" | "updated" | "unchanged" | "pruned" | "refused";
+export type ActionKind = "installed" | "updated" | "unchanged" | "kept" | "pruned" | "refused";
 
 export interface Action {
   kind: ActionKind;
@@ -170,8 +170,8 @@ function orphansIn(folder: string, discovery: Discovery): Orphan[] {
     });
 }
 
-const notInstalled = ({ skill, packageName }: Orphan): string =>
-  `${packageName} is declared in package.json but not installed, so its skill "${skill}" was kept as it is; run your package manager's install, then th-skills install`;
+const notInstalled = ({ packageName }: Orphan): string =>
+  `${packageName} is declared in package.json but not installed; to refresh it, run your package manager's install, then th-skills install`;
 
 function writeSkill(folder: string, source: SkillSource): void {
   const tag = `${process.pid}-${Date.now()}`;
@@ -223,7 +223,6 @@ export function installSkills(options: SkillOptions): InstallResult {
     result.ok = false;
     return result;
   }
-  const keptForMissing = new Set<string>();
   for (const relativeFolder of folders) {
     const folder = join(base, ...relativeFolder.split("/"));
     try {
@@ -274,7 +273,13 @@ export function installSkills(options: SkillOptions): InstallResult {
     if (!options.global)
       for (const orphan of orphansIn(folder, discovery)) {
         if (orphan.isMissing) {
-          keptForMissing.add(notInstalled(orphan));
+          // Not a failure: a production install leaves the devDependencies out on purpose.
+          result.actions.push({
+            kind: "kept",
+            skill: orphan.skill,
+            folder: relativeFolder,
+            detail: notInstalled(orphan),
+          });
           continue;
         }
         if (!options.dryRun) rmSync(join(folder, orphan.skill), { recursive: true, force: true });
@@ -286,8 +291,14 @@ export function installSkills(options: SkillOptions): InstallResult {
         });
       }
   }
-  result.errors.push(...keptForMissing);
-  if (!options.global && options.updateInstructionFiles && result.errors.length === 0)
+  // With a package missing the list is incomplete: the block stays as it was.
+  const isComplete = !result.actions.some((action) => action.kind === "kept");
+  if (
+    !options.global &&
+    options.updateInstructionFiles &&
+    result.errors.length === 0 &&
+    isComplete
+  )
     result.instructionFiles = syncInstructionFiles(base, discovery.skills, folders, options.dryRun);
   result.ok = result.ok && result.errors.length === 0;
   return result;

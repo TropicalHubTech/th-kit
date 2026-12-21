@@ -201,8 +201,12 @@ describe("discovery and install", () => {
     // A fresh clone: the skills are committed, node_modules is not.
     rmSync(join(project, "node_modules"), { recursive: true });
     const result = installSkills(options());
-    expect(result.ok).toBe(false);
-    expect(result.errors.join()).toContain("@tropicalhub/kit-mail");
+    expect(result.ok).toBe(true);
+    expect(result.actions.find((action) => action.skill === "mail-usage")).toMatchObject({
+      kind: "kept",
+      detail: expect.stringContaining("@tropicalhub/kit-mail"),
+    });
+    expect(checkSkills(options()).ok).toBe(false);
     expect(existsSync(join(claude("mail-usage"), "SKILL.md"))).toBe(true);
     expect(readFileSync(join(project, "AGENTS.md"), "utf8")).toBe(instructions);
     // Nobody declares this one any more.
@@ -491,6 +495,21 @@ describe("command line", () => {
     expect(run(["--version"], project).out.trim()).toMatch(/^\d+\.\d+\.\d+/);
     expect(run(["--help"], project).out).toContain("th-skills validate");
     expect(run(["list"], project).out).toContain("mail-usage");
+  });
+
+  test("a postinstall that skips the devDependencies keeps their skills and exits 0, while check exits 1", () => {
+    makePackage(hoisted(), "kit-mail", "0.3.0", { "mail-usage": skillText("mail-usage") });
+    write(
+      join(project, "package.json"),
+      JSON.stringify({ name: "app", devDependencies: { "@tropicalhub/kit-mail": "^0.3.0" } }),
+    );
+    expect(run(["install"], project).code).toBe(0);
+    rmSync(join(project, "node_modules"), { recursive: true });
+    const again = run(["install"], project);
+    expect(again.code).toBe(0);
+    expect(again.out).toContain("kept      .claude/skills/mail-usage");
+    expect(existsSync(join(claude("mail-usage"), "SKILL.md"))).toBe(true);
+    expect(run(["check"], project).code).toBe(1);
   });
 
   test("validate exits 1 on a bad skill and 0 on a good one", () => {
