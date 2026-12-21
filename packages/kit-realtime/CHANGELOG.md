@@ -1,5 +1,16 @@
 # @tropicalhub/kit-realtime
 
+## 0.3.0
+
+### Minor Changes
+
+- 90838df: Access that changes is applied at once: `accessChanged([personId])`, written to the outbox in the transaction of the change, closes the connections of those people (`CloseCode.AccessChanged`) so that the session, the administrator flag and every channel are authorized again. Fixed: handshakes that arrive together no longer slip past `maxConnections` and `maxConnectionsPerIp`; a channel name is normalised when it is built, so a UUID in capitals no longer listens to a channel nobody writes to, and the hub refuses such a name (`forbidden`) instead of accepting a subscription that never hears; leaving a channel and asking for it again is no longer undone by a late failure of the first request. `limits.maxSubscriptionsPerConnection` (default 16, as before) replaces the fixed cap, and the default burst follows it.
+- bf1b12b: A connection no longer keeps hearing after the person loses access, until the next session check. `hub.disconnect({ userId })` or `hub.disconnect({ sessionId })` closes those sockets on the spot with `CloseCode.SessionEnded` (and a handshake that was being authenticated is closed as it opens), and `hub.revalidate({ userId })` asks `canSubscribe` again of their live subscriptions: the ones no longer allowed are dropped and answered `forbidden`, the others are left as they were, with no event missed. Call them after the commit that took the access away; they act on one instance only, so with several the call must reach all of them (`accessChanged` already does through the outbox). `revalidate` takes `{ isAdmin }` as a second argument for a change of the administrator flag.
+
+### Patch Changes
+
+- bfdd72d: Fixed: after a time with nobody connected, the events of the last seconds are no longer published as news to whoever arrives first, and an access change made before the person signed in no longer closes their connection. A row that commits after others with a higher id now reaches who was away at that moment and resumes. More than 1000 rows in the sweep window are all read (`readRecent` takes the last id of the page before; an outbox without it keeps working with one page). The cursor of a first subscription is the last id that is committed (`position()` answers it as `newest`), no longer one that may belong to a transaction still open, on this instance or on another. A resume that would not fit in `backpressureBytes` says `resync` instead of closing the socket over and over, and the hub goes on following the outbox for `sweepWindowSeconds` after the last one leaves. No read of the outbox is waited for longer than `readTimeoutMs` (5 s): the first handshakes then get a 503 and try again, reported as `realtime_catch_up_failed`, and a sweep that hangs no longer stops the next ones or `stop()`.
+
 ## 0.2.3
 
 ### Patch Changes
