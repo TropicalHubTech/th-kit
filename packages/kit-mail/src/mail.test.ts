@@ -299,13 +299,13 @@ describe("recipients and suppression", () => {
       status: "skipped",
       reason: "no_deliverable_recipient",
     });
-    await offer(["Ana Lima <Ana@Example.com>"]);
-    expect(provider.sent[0]?.headers?.["List-Unsubscribe"]).toContain("a=ana%40example.com&");
+    await offer(["Buyer <Buyer@Example.com>"]);
+    expect(provider.sent[0]?.headers?.["List-Unsubscribe"]).toContain("a=buyer%40example.com&");
     await mailer.deliver(
-      { template: "welcome", to: ["Ana Lima <Ana@Example.com>", "ana@example.com"], props },
+      { template: "welcome", to: ["Buyer <Buyer@Example.com>", "buyer@example.com"], props },
       "welcome-1",
     );
-    expect(provider.sent.at(-1)?.to).toEqual(["Ana Lima <ana@example.com>"]);
+    expect(provider.sent.at(-1)?.to).toEqual(["Buyer <buyer@example.com>"]);
   });
 
   test("opt-out mail is one recipient per job, because the unsubscribe link is personal", async () => {
