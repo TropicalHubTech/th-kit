@@ -69,8 +69,8 @@
       "budgetBytes": 9700
     },
     "kit-mcp": {
-      "gzipBytes": 5193,
-      "budgetBytes": 5300
+      "gzipBytes": 5482,
+      "budgetBytes": 5600
     },
     "kit-realtime": {
       "gzipBytes": 6029,
@@ -116,8 +116,16 @@
       "gzipBytes": 440,
       "budgetBytes": 600
     },
+    "kit-auth/oauth": {
+      "gzipBytes": 11394,
+      "budgetBytes": 11500
+    },
+    "kit-auth/oauth-postgres": {
+      "gzipBytes": 1926,
+      "budgetBytes": 2200
+    },
     "kit-auth/http": {
-      "gzipBytes": 3033,
+      "gzipBytes": 3036,
       "budgetBytes": 3100
     },
     "kit-auth/client": {
