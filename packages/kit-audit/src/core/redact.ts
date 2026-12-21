@@ -56,7 +56,8 @@ type RedactedKind = "email" | "cpf" | "cnpj" | "phone" | "secret";
 const EMAIL =
   /(?<![\p{L}\p{M}\p{N}_.+-])[\p{L}\p{M}\p{N}_.+-]+(?:@|%40)[\p{L}\p{M}\p{N}_-]+(?:\.[\p{L}\p{M}\p{N}_-]+)+/giu;
 // Candidates are matched loosely, then validated.
-const CNPJ = /(?<!\d)\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}(?!\d)/g;
+const CNPJ =
+  /(?<!\d)\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}(?!\d)|(?<![\dA-Za-z])[\dA-Z]{2}\.?[\dA-Z]{3}\.?[\dA-Z]{3}\/?[\dA-Z]{4}-?\d{2}(?![\dA-Za-z])/g;
 const CPF = /(?<![\d.])\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?![\d-])/g;
 const PHONE = new RegExp(
   [
@@ -114,7 +115,11 @@ function allSame(digits: string): boolean {
 }
 
 function checkDigit(digits: string, weights: number[]): number {
-  const sum = weights.reduce((total, weight, index) => total + Number(digits[index]) * weight, 0);
+  // A digit counts for itself; a letter of the newer CNPJ, for its character code less 48.
+  const sum = weights.reduce(
+    (total, weight, index) => total + (digits.charCodeAt(index) - 48) * weight,
+    0,
+  );
   const rest = sum % 11;
   return rest < 2 ? 0 : 11 - rest;
 }
@@ -128,10 +133,10 @@ export function isValidCpf(value: string): boolean {
   return first === Number(digits[9]) && second === Number(digits[10]);
 }
 
-/** Whether the value has 14 digits with valid CNPJ check digits (punctuation ignored, repeated digits refused). */
+/** Whether the value is a CNPJ, of digits or with letters, with valid check digits (punctuation ignored, repeated digits refused). */
 export function isValidCnpj(value: string): boolean {
-  const digits = value.replace(/\D/g, "");
-  if (digits.length !== 14 || allSame(digits)) return false;
+  const digits = value.replace(/[^\dA-Z]/g, "");
+  if (!/^[\dA-Z]{12}\d{2}$/.test(digits) || allSame(digits)) return false;
   const first = checkDigit(digits, [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
   const second = checkDigit(digits, [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
   return first === Number(digits[12]) && second === Number(digits[13]);

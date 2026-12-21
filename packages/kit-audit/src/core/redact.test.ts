@@ -46,6 +46,13 @@ describe("createTextRedactor", () => {
     expect(redact("empresa 11222333000182")).toBe("empresa 11222333000182");
   });
 
+  it("hides a CNPJ with letters, and leaves alone a code that only has its size", () => {
+    expect(isValidCnpj("12.ABC.345/01DE-35")).toBe(true);
+    expect(isValidCnpj("12.ABC.345/01DE-36")).toBe(false);
+    expect(redact("empresa 12.ABC.345/01DE-35 e 12ABC34501DE35")).toBe("empresa [cnpj] e [cnpj]");
+    expect(redact("item 12ABC34501DE36")).toBe("item 12ABC34501DE36");
+  });
+
   it("hides phones written the usual ways but not bare digit runs", () => {
     expect(redact("tel (11) 98765-4321")).toBe("tel [telefone]");
     expect(redact("tel +55 11 98765-4321")).toBe("tel [telefone]");
