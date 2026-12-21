@@ -122,7 +122,8 @@ export const budgets: Budget[] = [
     maxGzipBytes: 1_700,
   },
   { name: "kit-ai", entry: "packages/kit-ai/dist/index.js", target: "bun", maxGzipBytes: 9_700 },
-  { name: "kit-mcp", entry: "packages/kit-mcp/dist/index.js", target: "bun", maxGzipBytes: 5_300 },
+  // Presentation per revision and the 401 that points to the authorization server.
+  { name: "kit-mcp", entry: "packages/kit-mcp/dist/index.js", target: "bun", maxGzipBytes: 5_600 },
   {
     name: "kit-realtime (server)",
     entry: "packages/kit-realtime/dist/index.js",
@@ -190,6 +191,18 @@ export const budgets: Budget[] = [
     entry: "packages/kit-auth/dist/saml-postgres.js",
     target: "bun",
     maxGzipBytes: 600,
+  },
+  {
+    name: "kit-auth/oauth (server)",
+    entry: "packages/kit-auth/dist/oauth.js",
+    target: "bun",
+    maxGzipBytes: 11_500,
+  },
+  {
+    name: "kit-auth/oauth/postgres (server)",
+    entry: "packages/kit-auth/dist/oauth-postgres.js",
+    target: "bun",
+    maxGzipBytes: 2_200,
   },
   {
     name: "kit-auth/http (server)",

@@ -1,11 +1,12 @@
 {
   "name": "@tropicalhub/kit-auth",
   "version": "0.2.0",
-  "description": "Declarative login and sessions: e-mailed one-time codes, argon2id passwords, revocable sessions, request limits, SAML single sign-on, Bun.serve routes, browser client and React hooks, memory and Postgres stores, conformance suite.",
+  "description": "Declarative login and sessions: e-mailed one-time codes, argon2id passwords, revocable sessions, request limits, SAML single sign-on, an OAuth server for the assistants that connect, Bun.serve routes, browser client and React hooks, memory and Postgres stores, conformance suite.",
   "keywords": [
     "auth",
     "bun",
     "login",
+    "oauth",
     "otp",
     "password",
     "rate-limit",
@@ -90,6 +91,21 @@
       "types": "./dist/saml-testing.d.ts",
       "bun": "./src/saml-testing.ts",
       "import": "./dist/saml-testing.js"
+    },
+    "./oauth": {
+      "types": "./dist/oauth.d.ts",
+      "bun": "./src/oauth.ts",
+      "import": "./dist/oauth.js"
+    },
+    "./oauth/postgres": {
+      "types": "./dist/oauth-postgres.d.ts",
+      "bun": "./src/oauth-postgres.ts",
+      "import": "./dist/oauth-postgres.js"
+    },
+    "./oauth/testing": {
+      "types": "./dist/oauth-testing.d.ts",
+      "bun": "./src/oauth-testing.ts",
+      "import": "./dist/oauth-testing.js"
     },
     "./testing": {
       "types": "./dist/testing.d.ts",

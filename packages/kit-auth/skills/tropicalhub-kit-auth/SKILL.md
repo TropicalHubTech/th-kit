@@ -1,6 +1,6 @@
 ---
 name: tropicalhub-kit-auth
-description: Guides correct use of @tropicalhub/kit-auth, declarative login and sessions for Bun (defineAuth, createAuthRoutes from @tropicalhub/kit-auth/http, createPostgresAuthStore from /postgres, createAuthClient and createFakeAuthClient from /client, AuthProvider and useAuth from /react, runAuthConformance from /testing, defineSaml and createSamlRoutes from /saml). Use when the user asks for login, sign in, sign out, sessions, session cookies, one-time codes or OTP by e-mail, passwordless login, passwords, password reset, sign out everywhere, rate limiting of login, account enumeration, single sign-on or SSO, SAML, ACS URL, entity ID, Microsoft Entra ID or Google Workspace login, CSRF or Origin checks on login routes, or when code imports @tropicalhub/kit-auth. Also use to move an existing hand-written login to the kit and to test it with the fakes.
+description: Guides correct use of @tropicalhub/kit-auth, declarative login and sessions for Bun (defineAuth, createAuthRoutes from @tropicalhub/kit-auth/http, createPostgresAuthStore from /postgres, createAuthClient and createFakeAuthClient from /client, AuthProvider and useAuth from /react, runAuthConformance from /testing, defineSaml and createSamlRoutes from /saml, defineOAuthServer from /oauth). Use when the user asks for login, sign in, sign out, sessions, session cookies, one-time codes or OTP by e-mail, passwordless login, passwords, password reset, sign out everywhere, rate limiting of login, account enumeration, single sign-on or SSO, SAML, OAuth for an MCP server or an assistant (Claude custom connector, authorization server, PKCE, consent screen, connected apps), ACS URL, entity ID, Microsoft Entra ID or Google Workspace login, CSRF or Origin checks on login routes, or when code imports @tropicalhub/kit-auth. Also use to move an existing hand-written login to the kit and to test it with the fakes.
 ---
 
 # @tropicalhub/kit-auth
@@ -23,6 +23,19 @@ Login is a declaration: `defineAuth({ secret, store, accounts, methods, deliverC
 4. In `signIn`, find the account by `identity.email` and open its session, or throw `new SamlError("no_account")`. Whether a person without an account gets one is a business rule: ask.
 
 Pitfalls: anything in front that redirects `POST /auth/saml/acs` (a login wall, a trailing slash rule) breaks every sign-in; `failurePage` must be a page that does not start a sign-in by itself, or a refused person goes round for ever; certificates of the provider expire, so agree on who sends the new metadata.
+
+## OAuth for assistants (MCP)
+
+Use `defineOAuthServer` from `@tropicalhub/kit-auth/oauth` when people should connect an assistant (Claude, for example) to your MCP server by pasting its URL and clicking Allow, with no key to copy. Keys remain for terminals and scripts.
+
+1. Apply `sql/auth.sql`; `createPostgresOAuthStore(sql)` from `/oauth/postgres`.
+2. `defineOAuthServer({ issuer, resources: [mcpUrl], scopes, secret, store, currentSubject, redirectToSignIn, renderConsent, subjectStillActive, onGrant, onRevoke, trustedProxyHops })`; mount `oauth.routes` beside yours.
+3. Write the consent page: it receives `ticket` and shows `oauth.describe(...)` (name, `client.host`, `redirectHost`, scopes) with Allow and Cancel; the route behind them checks the session and the Origin and calls `oauth.decide(...)`, then redirects to `redirectTo`.
+4. In the MCP door, `authenticate` calls `oauth.verifyAccessToken(request, { resource })`; pass `resourceMetadataUrl: oauth.resourceMetadataUrl()` and `challengeScope: oauth.challengeScope` to `createMcpServer` so the 401 points to the discovery documents.
+5. If the application has a gate in front (an access code), the documents and the token, registration and revocation endpoints must pass it without a session: the assistant's servers call them.
+6. Show `listGrants(subject)` to the person and let them `revokeGrant`. Call `revokeAllOf(subject)` when they leave.
+
+Pitfalls: a scope's meaning is checked by you at every call, from `token.scopes`, never assumed; the app's name is self-asserted, so show the host beside it; `issuer` and `resources` must be the public origin and URL exactly as people enter them; Claude reaches only the default HTTPS port.
 
 ## Right patterns
 

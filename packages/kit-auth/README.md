@@ -211,6 +211,55 @@ Anybody can open the start and the ACS, and each costs a row or a signature chec
 
 Not covered: encrypted assertions, signed requests (a provider that demands them is refused at boot) and single logout. Signing out here does not sign out of the provider.
 
+### OAuth: assistants that connect in a person's name
+
+`@tropicalhub/kit-auth/oauth` is an OAuth 2.1 authorization server for the apps that agents and assistants connect to (an MCP server above all). A person who is already signed in to your application allows an assistant, with a click, to act in their name; the assistant receives short-lived tokens, and they stop working the moment the person takes the permission back or leaves. No key is copied by hand. Sessions, the consent page and what a scope means stay yours.
+
+```ts
+import { defineOAuthServer } from "@tropicalhub/kit-auth/oauth";
+import { createPostgresOAuthStore } from "@tropicalhub/kit-auth/oauth/postgres"; // tables in sql/auth.sql
+import { createMcpServer, resourceMetadataUrl } from "@tropicalhub/kit-mcp";
+
+const oauth = defineOAuthServer({
+  issuer: "https://app.example.com", // an origin: documents and tokens name it exactly
+  resources: ["https://app.example.com/mcp"], // what the tokens open; the URL people paste into the assistant
+  scopes: ["read", "write"], // yours to give meaning to
+  secret: Bun.env.AUTH_SECRET!, // signs the consent request
+  store: createPostgresOAuthStore(sql),
+  currentSubject: async (request) => (await http.authenticate(request))?.account.id ?? null,
+  redirectToSignIn: ({ returnTo }) =>
+    Response.redirect(`/login?next=${encodeURIComponent(returnTo)}`),
+  renderConsent: ({ ticket }) => Response.redirect(`/oauth/consent?ticket=${ticket}`), // or answer the HTML
+  subjectStillActive: async (id) => (await accounts.findById(id))?.active === true,
+  onGrant: (grant) => publish("connected-app", grant), // also onUse, onRevoke(grant, reason)
+  trustedProxyHops: 1,
+});
+
+Bun.serve({ routes: { ...http.routes, ...oauth.routes, ...yourRoutes } });
+// the MCP door: 401 points to the metadata, and a token is verified at every request
+createMcpServer({
+  /* ... */ resourceMetadataUrl: oauth.resourceMetadataUrl(),
+  challengeScope: oauth.challengeScope,
+  authenticate: async (request) => {
+    const token = await oauth.verifyAccessToken(request, {
+      resource: "https://app.example.com/mcp",
+    });
+    return token ? { principal: token.subject, claims: { scopes: token.scopes } } : null;
+  },
+});
+```
+
+- **Mounted:** `/.well-known/oauth-authorization-server` (RFC 8414), `/.well-known/oauth-protected-resource` and the one with each resource's path (RFC 9728), and `/oauth/authorize` (GET), `/oauth/token`, `/oauth/register` (dynamic registration) and `/oauth/revoke` (POST), all under the paths you may change with `paths`. Let the assistants' servers reach the documents and the token, registration and revocation endpoints without a session (they call them from their own servers); only `/oauth/authorize` needs the person's browser.
+- **The handshake.** `/oauth/authorize` checks the app and the redirect address first (a bad one is never redirected to), then asks `currentSubject`; with nobody signed in it answers `redirectToSignIn` with the path and query to come back to. With a person, it calls `renderConsent` with a signed `ticket` and the `details` to show (name, the host that serves the app's document, the redirect host, scopes). Your consent route calls `oauth.decide({ ticket, subject, approve, scopes })` and sends the browser to the `redirectTo` it returns. `oauth.describe({ ticket, subject })` re-reads the details for a page of yours. The ticket is valid for its person only, for 10 minutes, and can be answered once. **The consent page must not be framed:** answer it with `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY` (the kit sets them on everything `/oauth/authorize` answers, but your page and the route behind it are yours).
+- **Scopes.** The person may allow fewer scopes than asked, never more. `impliedScopes: { write: ["read"] }` makes asking for one ask for the other too (an app that asks only for `write` can then connect). An app that asks for none gets `defaultScopes` (all by default). `offline_access` is accepted and ignored: a refresh token is always issued.
+- **Rules the kit enforces.** PKCE with S256 only; codes live one minute, are spent once, and a second use ends the grant that the first made; tokens (`oauth_at_…` 15 minutes, `oauth_rt_…` 30 days, a grant 180 days) are stored only as hashes; a refresh token is spent at each renewal and a spent one presented again ends the whole grant; every token is for one `resource` (RFC 8707) and `verifyAccessToken` refuses it for another; `subjectStillActive` is asked at every verification, renewal and exchange, so a person who left loses their tokens at once. Redirect addresses are `https` or `http` on localhost, with no fragment, matched exactly (a registered localhost address matches any port, RFC 8252). Only public clients (`none`) exist.
+- **Who the app is.** `clientRegistration.metadata` (default on) reads a Client ID Metadata Document from the `client_id` URL: https, default port, the name is resolved once, by the very lookup the connection uses, so the address that was checked is the one that is connected (a resolver that changes its answer reaches nothing), and every address must be public (IPv6 is an allowlist: only 2000::/3, with IPv4 written inside IPv6 decoded and judged as IPv4); no redirect, 5 s, 32 KB, the document must name itself. Reading a document has its own limit per network (`metadataFetchesPerMinute`, 30) and a cap of documents in flight (`maxConcurrentMetadataFetches`, 8), apart from the token limit. The app is always told only `The app could not be verified.`; the reason goes to `onError`. `allowClientIds` names the exact `client_id` URLs that may identify apps (a whole host is a wide trust: `allowHosts` exists for it, and both may be given). A host that is down for a moment answers the app `temporarily_unavailable` (503), never `invalid_client`. `clientRegistration.dynamic` (default on) is RFC 7591 for older clients; it asks for nothing, and is limited per network, in total, and in how many apps nobody allowed one network may hold (`maxUnusedAppsPerNetwork`, 20): past it the network replaces its own oldest once it is an hour old, and a full table makes room the same way, so registering cannot lock others out. An app names itself: show its name next to `client.host` and `redirectHost`, never alone.
+- **Limits and errors.** `limits` count per network (registration per hour, token requests, authorizations and document reads per minute). They live in the memory of one process, so a second process or a restart counts on its own: pass `rateLimiter: { hit(key, max, windowMs, at) }` over a shared store when several processes serve the endpoints. Bodies are bounded before they are read (8 KB for token, 16 KB for registration). the assistants' servers share addresses, so the defaults are generous; set `trustedProxyHops` as for `createAuthRoutes`. Errors are the JSON of RFC 6749 (`error`, `error_description`), `429` with `retry-after` when limited; `invalid_client` is a `400` (a `401` with `WWW-Authenticate` only answers a client that sent credentials in the `Authorization` header, RFC 6749 section 5.2); a failing hook reaches `onError` and never changes the answer, except `onGrant`: write your audit there, and if it throws the grant is ended before any token leaves (`503`, the app asks again). Nothing secret is ever logged or returned in an error.
+- **Grants.** `listGrants(subject)`, `revokeGrant(subject, grantId)` (only the person's own) and `revokeAllOf(subject)` (when they leave). A grant carries a `version` that rises at each change, for screens that update live. `onRevoke` says why: `person`, `client`, `reuse`, `code_reuse`, `inactive` or `not_recorded` (`onGrant` threw: the grant was ended before any token left; if even that fails, `onError` gets an error that says to revoke it by hand). Run `purgeOAuth(store)` (or `oauth.purge()`) from a job once a day: it removes expired codes and tokens, answered consent requests, grants ended 30 days ago and registered apps no person ever allowed after `registeredClientDays` (7). The cap on registrations counts only those unused apps. A request whose consent ticket or way back would pass 3000 and 3800 characters is refused to the app with `invalid_request`. A limiter of your own that rejects or answers something that is not a number refuses the request (and is reported).
+- **Declare the next one.** A second application declares the same: its own `issuer`, `resources`, `scopes`, the five hooks and a store; nothing else changes.
+- **Test.** `createMemoryOAuthStore` for tests; `createPkcePair` and `runOAuthStoreConformance` come from `/oauth/testing`, and a store of your own must pass the conformance. The fakes never go to a deployed environment: pass `metadata.allowPrivateHosts` only in tests.
+- Not covered: confidential clients and client secrets, the implicit and password grants, token introspection, JWT access tokens and a CORS answer for browser-only clients.
+
 ### Request limits
 
 | Counted per 15 minutes                                 | Code requests | Password tries |
@@ -239,7 +288,7 @@ Every sign-in leaves a signed proof in the browser (the `__Host-auth_known` cook
 
 `GET /auth/methods`, `GET /auth/session`, and `POST` on `/auth/code`, `/auth/code/verify`, `/auth/password`, `/auth/password/set`, `/auth/password/reset/code`, `/auth/password/reset`, `/auth/sign-out`, `/auth/sign-out-all`. Routes of a method that is off do not exist.
 
-Every `POST` needs an `Origin` from `origins`. Errors answer `{ error: { code, message, field?, retryAfterSeconds? } }`, never a technical message: unexpected failures are `unavailable` and reach your `onError`.
+Every `POST` needs an `Origin` from `origins`, and when the browser sends `Sec-Fetch-Site` as `cross-site` or `none` it is refused (OWASP: Fetch Metadata first, Origin as the fallback). `same-site` and `same-origin` go on to the exact `Origin` list, which is what keeps sibling hosts (test and production) apart and lets an API on another origin of your own site work; a client that does not send the header is judged by the `Origin` alone. The OAuth endpoints (`token`, `register`, `revoke`) and `/mcp` take no cookie and so do not go through this check. Errors answer `{ error: { code, message, field?, retryAfterSeconds? } }`, never a technical message: unexpected failures are `unavailable` and reach your `onError`.
 
 ### Without the adapter
 

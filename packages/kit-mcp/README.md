@@ -32,7 +32,7 @@
 | `tools/list` of public / all tools (20 declared)        | <!-- bench:mcp.listPublic.requestsPerSecond -->37,469 / <!-- bench:mcp.listAuthenticated.requestsPerSecond -->33,672 requests per second |
 | Server CPU per call: kit / hand-written minimal handler | <!-- bench:mcp.callPublic.serverCpuMicrosPerRequest -->29.5 µs / <!-- bench:mcp.floor.serverCpuMicrosPerRequest -->20.9 µs               |
 | p99 at 64 connections                                   | <!-- bench:mcp.callPublic.p99Ms -->3.1 ms                                                                                                |
-| Size (gzip)                                             | <!-- bench:size.sizes.kit-mcp.gzipBytes /1000 -->5.2 KB                                                                                  |
+| Size (gzip)                                             | <!-- bench:size.sizes.kit-mcp.gzipBytes /1000 -->5.5 KB                                                                                  |
 
 Loopback, no TLS, a tool that echoes its input and an authentication hook that compares a string.
 

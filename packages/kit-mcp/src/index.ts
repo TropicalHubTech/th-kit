@@ -25,3 +25,8 @@ export {
   type McpTool,
   type McpToolResult,
 } from "./protocol.ts";
+export {
+  protectedResourceMetadata,
+  resourceMetadataUrl,
+  type ProtectedResourceMetadata,
+} from "./resource-metadata.ts";
