@@ -10,7 +10,11 @@ export interface ParsedMessageEvent {
   change: MessageChange;
   eventId: string | null;
   channelId: string;
-  /** From `channel_type`; null when the event does not carry it. */
+  /**
+   * From `channel_type`; null when the event does not carry it or says something its own id contradicts (a public channel whose id
+   * starts with `D` or `G`, a direct message whose id starts with `C`): that conversation is judged as a private one, never as a
+   * public one.
+   */
   kind: ConversationKind | null;
   /** The message as it is now (null for a deletion). */
   message: SlackMessage | null;
@@ -58,7 +62,12 @@ export interface ParsedAccessEvent {
   channelId: string;
   /** Who left, when the event says. */
   userId: string | null;
-  /** False only when the event's own name says the conversation is a public channel (`channel_*`): anything else is taken as private. */
+  /** The workspace of that person (the event's `team`, else the payload's `team_id`); null when neither says. A person is matched by both. */
+  userTeamId: string | null;
+  /**
+   * False when the event's own name says the conversation is a public channel (`channel_*`), and for a conversion to private (the
+   * channel WAS public: its id is no secret); anything else is taken as private.
+   */
   private: boolean;
   /** For `channel_id_changed`: the id the conversation has now. */
   newChannelId: string | null;
@@ -79,6 +88,17 @@ const ACCESS_EVENTS: Record<string, AccessReason> = {
 
 /** Message subtypes that carry words from a person or an app. The rest (joins, topic changes) are not messages for the project. */
 const DELIVERED_SUBTYPES = new Set(["thread_broadcast", "file_share", "me_message", "bot_message"]);
+
+/**
+ * What the first letter of an id allows for each kind: `C` a public channel, `D` a direct message, and a private channel or group
+ * chat is neither (`C` for a new private channel, `G` for an old one or a group chat).
+ */
+const ID_PREFIX: Record<ConversationKind, RegExp> = {
+  public_channel: /^C/,
+  private_channel: /^[^D]/,
+  im: /^D/,
+  mpim: /^[^D]/,
+};
 
 const text = (value: unknown): string | null =>
   typeof value === "string" && value !== "" ? value : null;
@@ -120,6 +140,7 @@ export function parseEvent(payload: unknown): ParsedEvent | null {
       teamId: text(payload.team_id),
       channelId: oldId,
       userId: null,
+      userTeamId: null,
       private: true,
       newChannelId: newId,
     };
@@ -136,20 +157,38 @@ export function parseEvent(payload: unknown): ParsedEvent | null {
       teamId: text(payload.team_id),
       channelId: channel,
       // Who left: `user` for somebody leaving a channel, and, for the person's own leave event, the actor when the event names one.
+      userTeamId: text(inner.team) ?? text(payload.team_id),
       userId:
         accessReason === "member_left"
           ? text(inner.user)
           : accessReason === "channel_left"
             ? (text(inner.actor_id) ?? text(inner.user))
             : null,
-      private: accessReason === "converted_to_private" || !name.startsWith("channel_"),
+      private: !name.startsWith("channel_"),
       newChannelId: null,
     };
   }
   if (inner.type !== "message") return null;
   const channelId = text(inner.channel);
   if (!channelId) return null;
-  const kind = KIND_OF_CHANNEL_TYPE[text(inner.channel_type) ?? ""] ?? null;
+  const stated = KIND_OF_CHANNEL_TYPE[text(inner.channel_type) ?? ""] ?? null;
+  const kind = stated !== null && ID_PREFIX[stated].test(channelId) ? stated : null;
+  const subtype = text(inner.subtype);
+  // The channel was public until now: Slack says so as a message of the channel itself (whether and to whom it is delivered is not
+  // documented, so the kit also notices a conversion at the next message of the channel).
+  if (subtype === "channel_convert_to_private") {
+    return {
+      type: "access",
+      reason: "converted_to_private",
+      eventId,
+      teamId: text(payload.team_id),
+      channelId,
+      userId: null,
+      userTeamId: null,
+      private: false,
+      newChannelId: null,
+    };
+  }
   const base = {
     type: "message" as const,
     eventId,
@@ -161,7 +200,6 @@ export function parseEvent(payload: unknown): ParsedEvent | null {
     eventTs: text(inner.event_ts),
     isExternallyShared: payload.is_ext_shared_channel === true,
   };
-  const subtype = text(inner.subtype);
   if (subtype === "message_deleted") {
     const ts = text(inner.deleted_ts);
     if (!ts) return null;

@@ -120,7 +120,7 @@ describe("delivery", () => {
     await world.stop();
   });
 
-  test("a deletion whose audience cannot be known goes to its own callback, as an identity only; an edit is not passed on", async () => {
+  test("a deletion in a public channel whose audience cannot be known goes to its own callback, as an identity only; an edit is not passed on", async () => {
     const lost: DeletionWithoutAudience[] = [];
     const { world, alice } = await oneWorkspace({
       listen: { onDeletionWithoutAudience: (deletion) => void lost.push(deletion) },
@@ -138,11 +138,9 @@ describe("delivery", () => {
     await session.remove({ channel: "GPRIV1", ts: inPrivate.ts });
     await world.settle();
     expect(world.delivered).toEqual([]);
-    // Two conversations are handled side by side: in no fixed order.
-    lost.sort((left, right) => left.identity.channelId.localeCompare(right.identity.channelId));
+    // A private conversation is never named on a failure to read who is in it.
     expect(lost).toEqual([
       { appId: "A1", teamId: "T1", identity: { channelId: "CGEN1", ts: inPublic.ts } },
-      { appId: "A1", teamId: "T1", identity: { channelId: "GPRIV1", ts: inPrivate.ts } },
     ]);
     await world.stop();
   });
@@ -185,11 +183,12 @@ describe("delivery", () => {
     await world.settle();
     expect(lost).toEqual([]);
     await world.slack.connections.setListening(alice.id, "owner-alice", {
-      kinds: ["private_channel"],
+      kinds: ["public_channel"],
     });
-    const second = await session.send({ channel: "GPRIV1", text: "private again" });
+    const second = await session.send({ channel: "CGEN1", text: "public again" });
     await world.settle();
-    await session.remove({ channel: "GPRIV1", ts: second.ts });
+    world.fake.failNext({ method: "apps.event.authorizations.list", status: 500, times: 100 });
+    await session.remove({ channel: "CGEN1", ts: second.ts });
     await world.settle();
     expect(lost).toHaveLength(1);
     // The project could not take it: the entry stays for the next upkeep, which reports it.

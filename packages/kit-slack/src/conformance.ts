@@ -399,6 +399,7 @@ const entry = (id: string, instance: string) => ({
   channelId: "C1",
   ts: "1700000000.000100",
   eventId: null,
+  eventTs: "1700000000.000200",
   change: "created" as const,
   kind: "public_channel" as const,
   connectionIds: ["A1:T1:UALICE"],

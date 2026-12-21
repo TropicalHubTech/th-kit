@@ -328,11 +328,25 @@ describe("losing access is an event", () => {
     await world.stop();
   });
 
-  test("a public channel that becomes private is told to the project", async () => {
+  test("a public channel that becomes private is told to the project at its next message, once", async () => {
     const { world, changes } = await watching();
+    world.fake.say({ channel: "CGEN1", user: "UBOB", text: "while it was public" });
+    await world.settle();
     world.fake.convertToPrivate("CGEN1");
     await world.settle();
-    expect(changes.map((change) => change.reason)).toEqual(["converted_to_private"]);
+    // Slack's event for it does not reach an app of person tokens: nothing is told until the channel speaks again.
+    expect(changes).toEqual([]);
+    world.fake.say({ channel: "CGEN1", user: "UBOB", text: "now private" });
+    world.fake.say({ channel: "CGEN1", user: "UBOB", text: "and again" });
+    await world.settle();
+    expect(changes).toEqual([
+      expect.objectContaining({
+        reason: "converted_to_private",
+        channelId: "CGEN1",
+        userId: null,
+        affected: null,
+      }),
+    ]);
     const audience = await world.slack.recheckAudience({ appId: "A1", channelId: "CGEN1" });
     // The members of the conversation still see it; the ones who were never in it do not (bob has no connection).
     expect(audience.canSee).toHaveLength(2);

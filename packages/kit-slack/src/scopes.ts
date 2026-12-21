@@ -19,7 +19,10 @@ export interface CapabilitySpec {
   userScopes: readonly string[];
   /** The event the app subscribes to on behalf of users, when the capability is about listening. */
   userEvent?: string;
-  /** Events that say somebody may no longer see a conversation (names not confirmed against a real workspace). */
+  /**
+   * Events that say somebody may no longer see a conversation. Slack's manifest validator accepts only the events a person's token
+   * can be subscribed to: `channel_converted_to_private` is refused ("Invalid user event types"), so it is never emitted.
+   */
   accessEvents?: readonly string[];
   /** What it allows, in one line. */
   summary: string;
@@ -34,7 +37,6 @@ export const SLACK_CAPABILITIES: Readonly<Record<SlackCapability, CapabilitySpec
       "channel_left",
       "channel_archive",
       "channel_deleted",
-      "channel_converted_to_private",
       "channel_id_changed",
     ],
     summary: "read and listen to public channels",

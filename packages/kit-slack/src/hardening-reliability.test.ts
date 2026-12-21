@@ -144,6 +144,9 @@ describe("what was acknowledged is not lost in silence", () => {
         teamId: "T1",
         change: "edited",
         identity: { channelId: "CGEN1", ts: "1700000000.000100" },
+        messageTs: "1700000000.000100",
+        eventTs: null,
+        eventId: "Ev1",
         // The connection that is gone is not named.
         connections: [{ connectionId: "A1:T1:UALICE", ownerId: "owner-alice" }],
         reason: "recovered",

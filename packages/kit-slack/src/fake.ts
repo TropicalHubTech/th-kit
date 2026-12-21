@@ -1441,22 +1441,13 @@ export function createFakeSlack(options: FakeSlackOptions) {
         });
       }
     },
-    /** A public channel becomes private. */
+    /**
+     * A public channel becomes private, and nothing is told: the event `channel_converted_to_private` does not reach an app that has
+     * only person tokens (Slack's manifest validator refuses it as a user event), so the fake does not pretend it does.
+     */
     convertToPrivate(channel: string) {
       const conversation = conversations.get(channel);
-      if (!conversation) return;
-      conversation.kind = "private_channel";
-      for (const teamId of teamsOf(conversation)) {
-        const app = [...apps.values()].find((candidate) => candidate.teamId === teamId);
-        if (!app) continue;
-        emit(app.appId, {
-          type: "event_callback",
-          team_id: teamId,
-          api_app_id: app.appId,
-          event_id: nextId("Ev"),
-          event: { type: "channel_converted_to_private", channel, event_ts: nextTs() },
-        });
-      }
+      if (conversation) conversation.kind = "private_channel";
     },
     /** A channel id changes (Slack says so with `channel_id_changed`). */
     changeChannelId(oldId: string, newId: string) {

@@ -1,7 +1,10 @@
 // The token of a connection: handed out from the store, refreshed before it expires when rotation is on, and never copied anywhere
 // else. One refresh at a time per connection in this process; across processes the store's compare-and-swap decides, and a
-// process that lost the race uses the tokens of the winner instead of failing the connection.
+// process that lost the race uses the tokens of the winner instead of failing the connection. Tokens that were rotated and stored
+// outlive a `needs_reauth` that a loser marked before they landed: that reason (and only that one) is lifted.
+import { DeadlineError } from "./deadline.ts";
 import { SlackError, isSlackError } from "./errors.ts";
+import { patchConnection } from "./patch.ts";
 import type { Transport } from "./transport.ts";
 import { isObject } from "./transport.ts";
 import type {
@@ -129,6 +132,21 @@ export function createCredentialManager(options: {
     return null;
   }
 
+  /**
+   * Valid tokens are stored, so a `needs_reauth` marked by a refresh that lost the race (or by a read that was stale) is wrong and
+   * is lifted. Only that reason: a pause, a revocation and a connection the owner removed stay as they are.
+   */
+  async function liftStaleReauth(connectionId: string) {
+    try {
+      if ((await store.get(connectionId))?.status !== "needs_reauth") return;
+      await patchConnection(store, connectionId, (current) =>
+        current.status === "needs_reauth" ? { ...current, status: "active" } : current,
+      );
+    } catch {
+      /* the tokens are stored; the next refresh lifts it */
+    }
+  }
+
   async function refreshOnce(connectionId: string): Promise<SlackCredentials> {
     const [connection, credentials] = await load(connectionId);
     try {
@@ -141,11 +159,17 @@ export function createCredentialManager(options: {
           saved = await store.saveCredentials(connectionId, next, credentials.version);
           break;
         } catch (error) {
+          // A write that answers late may still land: when it does, the tokens it stored are the ones that live.
+          if (error instanceof DeadlineError)
+            void error.late.then((landed) => (landed ? liftStaleReauth(connectionId) : undefined));
           if (attempt >= 2) throw error;
           await transport.sleep(100 * 2 ** attempt);
         }
       }
-      if (saved) return saved;
+      if (saved) {
+        await liftStaleReauth(connectionId);
+        return saved;
+      }
       // Another process refreshed first: its tokens are the ones that live now.
       const [, current] = await load(connectionId);
       return current;
@@ -156,7 +180,15 @@ export function createCredentialManager(options: {
       const winner = await newerThan(connectionId, credentials.version, refused ? winnerWaitMs : 0);
       if (winner) return winner;
       // The refusal is what the caller is told, whatever happens to the store meanwhile.
-      if (refused) await options.needsReauth(connection.id).catch(() => undefined);
+      if (refused) {
+        await options.needsReauth(connection.id).catch(() => undefined);
+        // The winner may have written between the last look and the mark: its tokens are the ones that live.
+        const landed = await newerThan(connectionId, credentials.version, 0).catch(() => null);
+        if (landed) {
+          await liftStaleReauth(connectionId);
+          return landed;
+        }
+      }
       throw error;
     }
   }

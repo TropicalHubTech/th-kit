@@ -596,8 +596,8 @@ describe("an event Slack must send again is not acknowledged", () => {
 });
 
 describe("what the kit does not know it does not assume", () => {
-  test("a conversation whose kind neither the event nor Slack gives is not taken for a public one", async () => {
-    const { world } = await aliceWorld();
+  test("a conversation whose kind the event does not give is not taken for a public one: who is in it is read", async () => {
+    const { world, alice } = await aliceWorld();
     world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "kind lost" });
     await world.settle();
     world.delivered.length = 0;
@@ -608,11 +608,13 @@ describe("what the kit does not know it does not assume", () => {
     delete payload.event.channel_type;
     payload.event_id = "EvOther";
     payload.event.ts = "1.000001";
-    expect(await world.slack.listener.receive("A1", payload)).toEqual({
-      status: "dropped",
-      reason: "kind_unknown",
+    const before = world.fake.calls().filter((call) => call.method === "conversations.members");
+    expect(await world.slack.listener.receive("A1", payload)).toMatchObject({
+      status: "delivered",
+      visibleTo: [alice.id],
     });
-    expect(world.delivered).toEqual([]);
+    const after = world.fake.calls().filter((call) => call.method === "conversations.members");
+    expect(after.length).toBeGreaterThan(before.length);
     await world.stop();
   });
 
@@ -732,6 +734,9 @@ describe("what the project hears is never more than who listens, and never less"
         identity: null,
         connections: [{ connectionId: carol.id, ownerId: "owner-carol" }],
         reason: "membership_unverified",
+        messageTs: expect.any(String),
+        eventTs: expect.any(String),
+        eventId: expect.any(String),
       },
     ]);
     await world.stop();
@@ -824,17 +829,8 @@ describe("what the project hears is never more than who listens, and never less"
       0,
     );
     await world.slack.listener.maintain();
-    // Nobody can be placed in a conversation of no known kind: she is told by connection only, never with the conversation.
-    expect(undelivered).toEqual([
-      {
-        appId: "A1",
-        teamId: "T1",
-        change: "created",
-        identity: null,
-        connections: [{ connectionId: alice.id, ownerId: "owner-alice" }],
-        reason: "recovered",
-      },
-    ]);
+    // With no kind the conversation is judged as every private kind its id allows: she hears none of them, so she is told nothing.
+    expect(undelivered).toEqual([]);
     await world.stop();
   });
 

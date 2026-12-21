@@ -1,6 +1,6 @@
 // createSlack: the apps, the stores and what hangs from them. Sessions are always bound to ONE connection and to its owner.
 import { markNeedsReauth, patchConnection } from "./patch.ts";
-import { isNotMember, peopleIn, standingOf } from "./audience.ts";
+import { connectionsOf, isNotMember, peopleIn, standingOf } from "./audience.ts";
 import { createCallers, type Caller } from "./caller.ts";
 import { createCredentialManager, resolveSecret } from "./credentials.ts";
 import {
@@ -635,6 +635,39 @@ export function createSlack(options: SlackOptions): Slack {
           log?.({ event: "callback_failed", name }),
         );
       };
+      // A stop ends every wait of this listen, so no retry is left behind it.
+      const stopping = new AbortController();
+      /**
+       * Calls `onGap` until the project takes it (it may reject or be late), waiting longer each time; always tried once. True when
+       * taken; false when the listen stopped first, and then nothing is lost: the next start reports the gap again (at least once).
+       */
+      const gapTaken = async (call: () => void | Promise<void>) => {
+        const base = listenOptions.baseBackoffMs ?? 500;
+        const ceiling = listenOptions.maxBackoffMs ?? 30_000;
+        for (let attempt = 0; ; attempt++) {
+          try {
+            await within(call, listenOptions.callbackTimeoutMs ?? 10_000, "onGap");
+            return true;
+          } catch {
+            log?.({ event: "callback_failed", name: "onGap" });
+          }
+          if (stopping.signal.aborted) return false;
+          const step = Math.min(ceiling, base * 2 ** Math.min(attempt, 16));
+          const delay = Math.floor(step / 2 + (listenOptions.random ?? Math.random)() * (step / 2));
+          await new Promise<void>((resolve) => {
+            const timer = setTimeout(resolve, delay);
+            stopping.signal.addEventListener(
+              "abort",
+              () => {
+                clearTimeout(timer);
+                resolve();
+              },
+              { once: true },
+            );
+          });
+          if (stopping.signal.aborted) return false;
+        }
+      };
       connectionLost = (connection) =>
         callProject("onConnectionLost", () =>
           listenOptions.onConnectionLost?.(connection, "needs_reauth"),
@@ -650,6 +683,10 @@ export function createSlack(options: SlackOptions): Slack {
             lastFrameKnown = false;
             log?.({ event: "journal_last_frame_failed", appId: app.appId });
           }
+          // Gaps the project has not taken yet, delivered one after the other: while any is owed the last frame stays where it was,
+          // so a process that dies meanwhile still starts the next run from before the hole.
+          let gapsOwed = 0;
+          let gapTurn: Promise<unknown> = Promise.resolve();
           runners.set(
             app.appId,
             createSocketRunner({
@@ -658,32 +695,39 @@ export function createSlack(options: SlackOptions): Slack {
               accept: (appId, payload) => shared.accept(appId, payload),
               lastFrameAt,
               lastFrameKnown,
-              onFrame: (at) =>
-                void Promise.resolve()
-                  .then(() => journal.saveLastFrame(app.appId, at))
-                  .catch(() => {
-                    log?.({ event: "journal_last_frame_failed", appId: app.appId });
-                  }),
+              onFrame: (at) => {
+                if (gapsOwed === 0)
+                  void Promise.resolve()
+                    .then(() => journal.saveLastFrame(app.appId, at))
+                    .catch(() => {
+                      log?.({ event: "journal_last_frame_failed", appId: app.appId });
+                    });
+              },
               ...(listenOptions.onGap
                 ? {
-                    onGap: (gap) =>
-                      callProject("onGap", async () =>
-                        listenOptions.onGap?.({
-                          ...gap,
-                          teamId: app.teamId,
-                          connections: await store.listByTeam(app.appId, app.teamId).then(
-                            (found) =>
-                              found
-                                .filter(
-                                  (connection) =>
-                                    connection.status === "active" &&
-                                    connection.listening.kinds.length > 0,
-                                )
-                                .map(({ id, ownerId }) => ({ connectionId: id, ownerId })),
-                            () => null,
-                          ),
-                        }),
-                      ),
+                    onGap: (gap) => {
+                      gapsOwed++;
+                      gapTurn = gapTurn.then(async () => {
+                        const taken = await gapTaken(async () =>
+                          listenOptions.onGap?.({
+                            ...gap,
+                            teamId: app.teamId,
+                            connections: await connectionsOf(store, app).then(
+                              (found) =>
+                                found
+                                  .filter(
+                                    (connection) =>
+                                      connection.status === "active" &&
+                                      connection.listening.kinds.length > 0,
+                                  )
+                                  .map(({ id, ownerId }) => ({ connectionId: id, ownerId })),
+                              () => null,
+                            ),
+                          }),
+                        );
+                        if (taken) gapsOwed--;
+                      });
+                    },
                   }
                 : {}),
               onFatal: (reason) =>
@@ -719,6 +763,7 @@ export function createSlack(options: SlackOptions): Slack {
       }
       return {
         stop: async (stopOptions = {}) => {
+          stopping.abort();
           await Promise.all([...runners.values()].map((runner) => runner.stop()));
           return shared.drain(stopOptions.timeoutMs ?? 10_000);
         },
@@ -782,9 +827,7 @@ export function createSlack(options: SlackOptions): Slack {
       const cannotSee: string[] = [];
       const unknown: string[] = [];
       const asked: { connection: SlackConnection; info: SlackConversation }[] = [];
-      const connections = (await store.listByTeam(app.appId, app.teamId)).filter(
-        (connection) => connection.appId === app.appId && connection.teamId === app.teamId,
-      );
+      const connections = await connectionsOf(store, app);
       for (const connection of connections) {
         // The owner's decision is judged before Slack is asked anything: a paused connection, an excluded or unchosen conversation
         // is "cannot see" without a call.

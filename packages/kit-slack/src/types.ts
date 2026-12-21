@@ -100,7 +100,10 @@ export interface ConnectionStore {
 }
 
 /**
- * What the project's journal keeps about an event it acknowledged: who and where, never the text. An entry belongs to the process
+ * What the project's journal keeps about an event it acknowledged: who and where, never the text. It holds the conversation and the
+ * ts BEFORE anybody is confirmed to be in it, because a crash then must still be recoverable: the journal is the project's own store
+ * (the same trust boundary as its connection store), an entry lives only until the project was told the outcome, and the dedupe
+ * store and the log never get the conversation or the ts of a private conversation nobody is confirmed in. An entry belongs to the process
  * that is handling it (`instance`) for as long as its lease holds; that process renews it while it works. The lease is kept by the
  * journal, on its own clock: the kit only says how long a lease lasts.
  */
@@ -112,6 +115,8 @@ export interface DeliveryJournalEntry {
   channelId: string;
   ts: string;
   eventId: string | null;
+  /** The event's own clock (`event_ts`), so a recovered notice can be ordered against another about the same message. Absent in an old entry. */
+  eventTs?: string | null;
   /** A new message, an edit or a deletion. */
   change: "created" | "edited" | "deleted";
   /** What the event said the conversation is, when it said: null is treated as private. */

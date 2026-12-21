@@ -347,7 +347,10 @@ export const budgets: Budget[] = [
     // 28_400 after the eighth review (+400 B): one deadline at the boundary for everything the project provides (stores, journal,
     // secrets, fetch) replaces the per-site ones, a token that stopped working is told once and its listeners are told, and a stop ends the
     // deadlines of the work still running.
-    maxGzipBytes: 28_400,
+    // 29_100 after the ninth review (+700 B): a token refresh that lands late lifts only the needs_reauth a loser marked, an unanswered
+    // gap or app token is retried and named, the dedupe store sees the event id alone until somebody is confirmed, a conversation turned
+    // private is told, a read that fails is told and not dropped, and every connection a store returns is filtered by app, team and owner.
+    maxGzipBytes: 29_100,
     external: ["@tropicalhub/kit-tools"],
   },
   {

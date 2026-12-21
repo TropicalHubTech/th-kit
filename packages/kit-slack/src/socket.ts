@@ -276,7 +276,24 @@ export function createSocketRunner(options: SocketOptions): SocketRunner {
     opening.add(reserved);
     let socket: SocketLike | null = null;
     try {
-      const token = await resolveSecret(options.app.appToken);
+      // The app token comes from the project: one that never answers (or fails) is its own reason, retried with waiting like any
+      // other, and a stop does not wait for it.
+      const token = await new Promise<string>((resolve, reject) => {
+        const onStop = () => reject(stoppedError());
+        signal.addEventListener("abort", onStop, { once: true });
+        resolveSecret(options.app.appToken)
+          .then(resolve, () =>
+            reject(
+              new SlackError({
+                kind: "unavailable",
+                operation: "socket",
+                code: "app_token_unavailable",
+                hint: "The app token did not come from the project (it failed, is empty or did not answer in time): it is asked again with waiting.",
+              }),
+            ),
+          )
+          .finally(() => signal.removeEventListener("abort", onStop));
+      });
       const body = await transport.call({
         method: "apps.connections.open",
         token,

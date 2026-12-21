@@ -10,13 +10,37 @@ import { membersOf } from "./conversations.ts";
 import { isSlackError } from "./errors.ts";
 import { directPeersAllow, listenRefusal } from "./listening.ts";
 import { isObject, type Transport } from "./transport.ts";
-import type { ConversationKind, SlackAppConfig, SlackConnection } from "./types.ts";
+import type {
+  ConnectionStore,
+  ConversationKind,
+  SlackAppConfig,
+  SlackConnection,
+} from "./types.ts";
 import { limiterKeyOf, resolveSecret } from "./credentials.ts";
+import { isOwnerId } from "./ids.ts";
 
 const nonEmptyValue = (value: unknown): boolean =>
   typeof value === "string"
     ? value !== ""
     : value !== null && value !== undefined && value !== false;
+
+/**
+ * What a connection store holds for one app and workspace, kept to exactly that: a store is not taken at its word. A connection is
+ * of this app and this workspace, its id is the one its own fields make (`appId:teamId:slackUserId`) and it has an owner. Its status
+ * and listening are judged by whoever asks.
+ */
+export async function connectionsOf(
+  store: ConnectionStore,
+  app: { appId: string; teamId: string },
+): Promise<SlackConnection[]> {
+  return (await store.listByTeam(app.appId, app.teamId)).filter(
+    (connection) =>
+      connection.appId === app.appId &&
+      connection.teamId === app.teamId &&
+      connection.id === `${connection.appId}:${connection.teamId}:${connection.slackUserId}` &&
+      isOwnerId(connection.ownerId),
+  );
+}
 
 export interface AuthorizationEntry {
   teamId: string;
@@ -107,7 +131,6 @@ export type DropReason =
   | "visibility_unknown"
   | "no_connection_listening"
   | "no_authorization_matches"
-  | "kind_unknown"
   | "not_listened"
   | "direct_peer_not_allowed"
   | "not_a_member"
@@ -196,9 +219,23 @@ export type Standing =
  */
 export function standingOf(
   connection: SlackConnection,
-  conversation: { id: string; kind: ConversationKind; names?: readonly string[] },
+  conversation: { id: string; kind: ConversationKind | null; names?: readonly string[] },
   people: readonly string[] | null,
 ): Standing {
+  // A kind the event did not state (or stated against the conversation's own id) is never taken for a public one: it is private, and
+  // judged as every private kind its id allows, so the person is in only if they are in as each of them.
+  if (conversation.kind === null) {
+    const kinds: ConversationKind[] = conversation.id.startsWith("D")
+      ? ["im"]
+      : conversation.id.startsWith("G")
+        ? ["private_channel", "mpim"]
+        : ["private_channel"];
+    for (const kind of kinds) {
+      const standing = standingOf(connection, { ...conversation, kind }, people);
+      if (standing !== "in") return standing;
+    }
+    return "in";
+  }
   if (listenRefusal(connection, conversation) !== null) return "not_listened";
   if (conversation.kind === "public_channel") return "in";
   if (people === null) return "membership_unverified";
