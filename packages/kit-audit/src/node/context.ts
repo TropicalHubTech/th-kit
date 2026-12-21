@@ -18,6 +18,11 @@ export function runWithAuditContext<T>(context: AuditRequestContext, run: () => 
   return storage.run(context, run);
 }
 
+/** Runs `run` outside any request, so what it does is not recorded under the one being handled. */
+export function runOutsideAuditContext<T>(run: () => T): T {
+  return storage.exit(run);
+}
+
 /** Returns the context of the request being handled, or `undefined` outside one. */
 export function currentAuditContext(): AuditRequestContext | undefined {
   return storage.getStore();
