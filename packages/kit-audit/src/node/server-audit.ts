@@ -362,7 +362,7 @@ export function createServerAudit(options: ServerAuditOptions) {
           const described = describeRequest(
             withLazyBody(
               {
-                method: init?.method ?? "GET",
+                method: init?.method ?? (input as { method?: string }).method ?? "GET",
                 path: `${url.host}${url.pathname}`,
                 status,
                 ms: timers.now() - startedAt,

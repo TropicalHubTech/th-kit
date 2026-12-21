@@ -388,6 +388,17 @@ describe("captureOutgoingFetch", () => {
     expect(JSON.stringify(sent)).not.toContain("secret");
   });
 
+  it("reads the method from a Request object, as fetch does", async () => {
+    const t = outgoing(async () => ({ status: 200 }) as Response);
+    const ex = exchange({ method: "GET", url: "/x" });
+    run(t.audit, ex, () => {
+      void t.host.fetch(new Request("https://dep.test/things", { method: "DELETE" }));
+    });
+    await vi.advanceTimersByTimeAsync(12_000);
+    const texts = sent.flatMap((b) => b.events.map((e) => e.text));
+    expect(texts).toEqual(["DELETE dep.test/things → 200 (0 ms) · req gen-1"]);
+  });
+
   it("does not audit the calls its own transport makes to deliver the record", async () => {
     const host = {
       fetch: (async () => ({ status: 200 })) as unknown as typeof fetch,
