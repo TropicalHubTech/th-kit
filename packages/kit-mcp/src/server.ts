@@ -41,9 +41,9 @@ export interface McpLimits {
   maxBodyBytes: number;
   /** Tool calls one caller may make per minute. */
   callsPerMinute: number;
-  /** Tool calls running at once on this server. */
+  /** Tool calls running at once on this server. One that timed out counts until its tool really ends. */
   maxConcurrentCalls: number;
-  /** A tool that runs longer is reported as failed (the client gets an error result; the tool is not cancelled). */
+  /** A tool that runs longer is reported as failed (the client gets an error result) and the `signal` of `createContext` is aborted. A tool that ignores it goes on. */
   callTimeoutMs: number;
 }
 
@@ -80,13 +80,26 @@ export interface McpServerOptions<Context extends ToolContext = ToolContext> {
    * anonymous and only `public` tools are listed and callable.
    */
   authenticate?: (request: Request) => Promise<McpPrincipal | null> | McpPrincipal | null;
-  /** The tool context for a call (add your database handle, tenant). Default: `{ principal }`. */
-  createContext?: (caller: McpPrincipal, request: Request) => Context;
+  /**
+   * The tool context for a call (add your database handle, tenant). Default: `{ principal }`. Put `call.signal` in it and hand it to
+   * what the tool waits for (`fetch(url, { signal })`): it is aborted when the call takes longer than `callTimeoutMs`.
+   */
+  createContext?: (
+    caller: McpPrincipal,
+    request: Request,
+    call: { signal: AbortSignal },
+  ) => Context;
   /** Origins allowed when the request carries an `Origin` header (browsers). Default none: any Origin is refused (403). */
   allowedOrigins?: readonly string[];
   /** Path of the MCP endpoint. Default `/mcp`. */
   path?: string;
   limits?: Partial<McpLimits>;
+  /**
+   * How many proxies in front of this server append to `x-forwarded-for`: an anonymous caller is counted by the entry that many places
+   * from the right, the only ones it cannot write itself. Default 1. With 0 the header is ignored and the address of the connection
+   * counts. Signed-in callers are counted by their principal.
+   */
+  trustedProxyHops?: number;
   /** Realm for the 401 `WWW-Authenticate` header. */
   realm?: string;
   /**
@@ -99,9 +112,17 @@ export interface McpServerOptions<Context extends ToolContext = ToolContext> {
   now?: () => number;
 }
 
+/** What tells the address a request came from: the server `Bun.serve` hands to its `fetch`. */
+export interface McpConnection {
+  requestIP(request: Request): { address: string } | null;
+}
+
 export interface McpServer {
-  /** Handles one request; a path other than the endpoint answers 404. */
-  fetch(request: Request): Promise<Response>;
+  /**
+   * Handles one request; a path other than the endpoint answers 404. `Bun.serve({ fetch: mcp.fetch })` passes the server, which knows
+   * the address of the connection.
+   */
+  fetch(request: Request, server?: McpConnection): Promise<Response>;
   readonly path: string;
 }
 
@@ -152,6 +173,11 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
   const path = options.path ?? "/mcp";
   const limits = { ...DEFAULT_MCP_LIMITS, ...options.limits };
   const now = options.now ?? Date.now;
+  const proxyHops = options.trustedProxyHops ?? 1;
+  if (!Number.isInteger(proxyHops) || proxyHops < 0)
+    throw new Error(
+      `createMcpServer: trustedProxyHops must be a whole number, 0 or more, got ${proxyHops}.`,
+    );
   const allowedOrigins = new Set(options.allowedOrigins ?? []);
   const realm = options.realm ?? "mcp";
   // RFC 6750 section 3: without credentials the challenge carries no error; with a credential that did not count it says so.
@@ -221,9 +247,20 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
   // Apart: anybody can invent anonymous addresses, and filling that table must not empty the one of the signed-in callers.
   const signedIn: Windows = new Map();
   const anonymous: Windows = new Map();
-  const takeCall = (principal: string | null, request: Request): boolean => {
+  const clientKey = (request: Request, connection: McpConnection | undefined): string => {
+    const entry =
+      proxyHops > 0
+        ? request.headers.get("x-forwarded-for")?.split(",").at(-proxyHops)?.trim()
+        : undefined;
+    return entry || (connection?.requestIP(request)?.address ?? "local");
+  };
+  const takeCall = (
+    principal: string | null,
+    request: Request,
+    connection: McpConnection | undefined,
+  ): boolean => {
     const windows = principal === null ? anonymous : signedIn;
-    const key = principal ?? clientKey(request);
+    const key = principal ?? clientKey(request, connection);
     const at = now();
     let window = windows.get(key);
     if (!window || at - window.start >= 60_000) {
@@ -245,28 +282,30 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
     const tool = options.registry.get(name);
     // A tool the caller may not see answers like one that does not exist.
     if (!tool || (tool.access === "authenticated" && caller.principal === null)) return null;
+    const controller = new AbortController();
     const context = options.createContext
-      ? options.createContext(caller, request)
+      ? options.createContext(caller, request, { signal: controller.signal })
       : ({ principal: caller.principal } as ToolContext);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<"timeout">((resolve) => {
       timer = setTimeout(() => resolve("timeout"), limits.callTimeoutMs);
     });
     running += 1;
+    // The place is given back when the tool ends, not when the client stops waiting: work left behind is still work.
+    const work = runTool(tool, args ?? {}, context, {
+      explain: true,
+      onError: (error) => report(error, { tool: name }),
+    }).finally(() => {
+      running -= 1;
+    });
     let outcome;
     try {
-      outcome = await Promise.race([
-        runTool(tool, args ?? {}, context, {
-          explain: true,
-          onError: (error) => report(error, { tool: name }),
-        }),
-        timeout,
-      ]);
+      outcome = await Promise.race([work, timeout]);
     } finally {
-      running -= 1;
       clearTimeout(timer);
     }
     if (outcome === "timeout") {
+      controller.abort(new DOMException("The tool took too long", "TimeoutError"));
       report(new Error(`tool "${name}" took longer than ${limits.callTimeoutMs} ms`), {
         tool: name,
       });
@@ -287,9 +326,9 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
   }
 
   /** Never rejects: the default error page of `Bun.serve` shows the message and the source to whoever called. */
-  async function fetch(request: Request): Promise<Response> {
+  async function fetch(request: Request, connection?: McpConnection): Promise<Response> {
     try {
-      return await answer(request);
+      return await answer(request, connection);
     } catch (error) {
       // A client that left in the middle of its request is not a defect.
       if (!request.signal.aborted) report(error, {});
@@ -297,7 +336,10 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
     }
   }
 
-  async function answer(request: Request): Promise<Response> {
+  async function answer(
+    request: Request,
+    connection: McpConnection | undefined,
+  ): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname !== path) return reply(404, { error: "not found" });
     const origin = request.headers.get("origin");
@@ -435,7 +477,10 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
             { code: ErrorCode.InvalidParams, message: "params.name is required" },
             400,
           );
-        if (running >= limits.maxConcurrentCalls || !takeCall(caller.principal, request))
+        if (
+          running >= limits.maxConcurrentCalls ||
+          !takeCall(caller.principal, request, connection)
+        )
           return failure(
             id,
             { code: ErrorCode.RateLimited, message: "Too many calls, try again shortly" },
@@ -466,9 +511,6 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
 
   return { fetch, path };
 }
-
-const clientKey = (request: Request): string =>
-  request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
 
 /** `Mcp-Name` may travel as `=?base64?...?=` when it is not plain ASCII. */
 function decodeHeaderValue(value: string | null): string | null {
