@@ -127,7 +127,7 @@ export const budgets: Budget[] = [
     name: "kit-realtime (server)",
     entry: "packages/kit-realtime/dist/index.js",
     target: "bun",
-    maxGzipBytes: 5_650,
+    maxGzipBytes: 6_100,
   },
   {
     name: "kit-queue (server)",

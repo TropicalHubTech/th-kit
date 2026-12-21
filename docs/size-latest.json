@@ -73,8 +73,8 @@
       "budgetBytes": 3700
     },
     "kit-realtime": {
-      "gzipBytes": 5577,
-      "budgetBytes": 5650
+      "gzipBytes": 6029,
+      "budgetBytes": 6100
     },
     "kit-queue": {
       "gzipBytes": 7893,

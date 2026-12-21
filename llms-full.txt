@@ -2275,6 +2275,8 @@ await appendEvent(tx, accessChanged([personId]));
 
 Every hub closes the connections of those people with `CloseCode.AccessChanged`, and kit-realtime-client comes back at once: the session and the administrator flag are read again, each channel is authorized again, and the ones they keep resume with nothing missed. What they lost answers `forbidden` (`onForbidden`); what was refused before is asked for again, so access gained shows without a reload. Without this event a subscription goes on until the socket closes.
 
+**Cutting now, in this process.** After the commit that took the access away, call `hub.disconnect({ userId })` or `hub.disconnect({ sessionId })` to close those sockets at once with `CloseCode.SessionEnded` (the client comes back through `authenticate`), or `await hub.revalidate({ userId })` to run `canSubscribe` again on their live subscriptions: the ones no longer allowed are dropped and answered `forbidden` (`onForbidden`), the others are untouched. Pass `{ isAdmin }` as the second argument when the administrator flag changed (a connection keeps the one it opened with). The match is exactly one of `userId` or `sessionId`. Both calls act on this instance only: with several instances the call must reach all of them (`accessChanged` does, through the outbox).
+
 ## Starting the hub
 
 ```ts
@@ -2337,6 +2339,7 @@ The package ships the `tropicalhub-kit-realtime` agent skill in `skills/` (insta
 - `const CloseCode`: WebSocket close codes the server uses on purpose.
 - `function compareEventIds(a: string, b: string): number`: Numeric comparison of two event ids (strings, because a bigint does not fit a JSON number).
 - `interface ConnectionData`
+- `type ConnectionMatch`: Who a cut reaches: every connection of one person, or every connection of one session (never both, never neither).
 - `function createChannelRegistry(`: Kinds are unique and no two share a prefix and suffix, or the server does not start.
 - `function createMemoryOutbox(options:`
 - `function createRealtimeHub(options: HubOptions)`
@@ -2368,6 +2371,7 @@ The package ships the `tropicalhub-kit-realtime` agent skill in `skills/` (insta
 - `type RealtimeHub`
 - `type ServerMessage`
 - `interface Viewer`
+- `interface ViewerUpdate`: What a person is now, when it changed together with the access (the connection keeps what it opened with otherwise).
 
 ### `@tropicalhub/kit-realtime/protocol`
 
@@ -3317,7 +3321,7 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 | `kit-tools`                              | <!-- bench:size.sizes.kit-tools.gzipBytes -->1,385 B                           | <!-- bench:size.sizes.kit-tools.budgetBytes -->1,550 B                           |                                                                                                                             |
 | `kit-ai`                                 | <!-- bench:size.sizes.kit-ai.gzipBytes -->9,264 B                              | <!-- bench:size.sizes.kit-ai.budgetBytes -->9,400 B                              | gateway and fake, cost ledger, loop, defenses                                                                               |
 | `kit-mcp`                                | <!-- bench:size.sizes.kit-mcp.gzipBytes -->3,324 B                             | <!-- bench:size.sizes.kit-mcp.budgetBytes -->3,700 B                             |                                                                                                                             |
-| `kit-realtime` (server)                  | <!-- bench:size.sizes.kit-realtime.gzipBytes -->5,577 B                        | <!-- bench:size.sizes.kit-realtime.budgetBytes -->5,650 B                        | hub, channels, outbox                                                                                                       |
+| `kit-realtime` (server)                  | <!-- bench:size.sizes.kit-realtime.gzipBytes -->6,029 B                        | <!-- bench:size.sizes.kit-realtime.budgetBytes -->6,100 B                        | hub, channels, outbox                                                                                                       |
 | `kit-queue` (server)                     | <!-- bench:size.sizes.kit-queue.gzipBytes -->7,893 B                           | <!-- bench:size.sizes.kit-queue.budgetBytes -->8,300 B                           | definition, worker, recurring jobs, memory                                                                                  |
 | `kit-queue/postgres` (server)            | <!-- bench:size.sizes.kit-queue/postgres.gzipBytes -->2,978 B                  | <!-- bench:size.sizes.kit-queue/postgres.budgetBytes -->3,000 B                  | Postgres repository and driver                                                                                              |
 | `kit-mail` (server)                      | <!-- bench:size.sizes.kit-mail.gzipBytes -->7,046 B                            | <!-- bench:size.sizes.kit-mail.budgetBytes -->7,100 B                            | providers, templates, layout, suppression                                                                                   |
