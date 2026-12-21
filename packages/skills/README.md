@@ -99,8 +99,6 @@ In **your own project** (the one that consumes the packages), a `postinstall` sc
 }
 ```
 
-An install that skips the devDependencies (a production image) keeps the skills of the packages it left out and still exits `0`. The script itself needs the command, though: if you run such an install, move `@tropicalhub/skills` to `dependencies`, or the shell will not find `th-skills` and the install fails.
-
 Does any of your installs skip the devDependencies (`bun install --production`, `npm install --omit=dev`, a Docker image)? Then declare `@tropicalhub/skills` in `dependencies` instead: `postinstall` still runs there, and without the `th-skills` command it fails the whole install. The skills of packages left out are kept as they are.
 
 Drop `--no-agents-md` if you want the `AGENTS.md` block refreshed too. Commit `.claude/skills` and `.agents/skills` (recommended, so agents work without an install step) or add them to `.gitignore` and rely on the hook.
