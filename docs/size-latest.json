@@ -61,16 +61,16 @@
       "budgetBytes": 700
     },
     "kit-tools": {
-      "gzipBytes": 1385,
-      "budgetBytes": 1550
+      "gzipBytes": 1598,
+      "budgetBytes": 1700
     },
     "kit-ai": {
-      "gzipBytes": 9345,
-      "budgetBytes": 9400
+      "gzipBytes": 9547,
+      "budgetBytes": 9700
     },
     "kit-mcp": {
-      "gzipBytes": 3324,
-      "budgetBytes": 3700
+      "gzipBytes": 5193,
+      "budgetBytes": 5300
     },
     "kit-realtime": {
       "gzipBytes": 6029,

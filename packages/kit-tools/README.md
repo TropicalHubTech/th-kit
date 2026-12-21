@@ -31,7 +31,7 @@ Access check, input validation, execution and output validation add <!-- bench:t
 | Overhead of `runTool` over calling the function | <!-- bench:tools.runToolOverheadMicros -->0.32 µs                         |
 | Registry lookup plus `runTool`, one thread      | <!-- bench:tools.callsPerSecond /1000000 -->2.29 million calls per second |
 | Validate a typical input                        | <!-- bench:tools.validateInputMicros -->0.078 µs                          |
-| Size (gzip)                                     | <!-- bench:size.sizes.kit-tools.gzipBytes /1000 -->1.4 KB                 |
+| Size (gzip)                                     | <!-- bench:size.sizes.kit-tools.gzipBytes /1000 -->1.6 KB                 |
 
 The tool body does nothing and the schema is small (two properties); a large schema costs more.
 

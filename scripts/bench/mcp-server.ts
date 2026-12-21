@@ -48,6 +48,8 @@ const mcp = createMcpServer({
   name: "bench",
   version: "1.0.0",
   registry,
+  // The benchmark tools carry no titles or hints on purpose: the listing is the size it was measured at.
+  onWarning: () => {},
   // One load client: rate limiting would only measure itself, so the limits are out of the way.
   limits: { callsPerMinute: 1_000_000_000, maxConcurrentCalls: 100_000 },
   ...(mode === "auth"

@@ -1,3 +1,5 @@
+import type { ToolAnnotations, ToolIcon } from "@tropicalhub/kit-tools";
+
 // MCP protocol constants and JSON-RPC shapes (spec 2026-07-28 with the legacy initialize era still served).
 
 export const MODERN_VERSION = "2026-07-28";
@@ -43,8 +45,21 @@ export interface McpToolResult {
   resultType?: "complete";
 }
 
+/** The server's identity in `initialize` and `_meta`: the fields grow with the revision (see `serverInfoFor`). */
+export interface McpServerInfo {
+  name: string;
+  version: string;
+  title?: string;
+  description?: string;
+  websiteUrl?: string;
+  icons?: ToolIcon[];
+}
+
 export interface McpTool {
   name: string;
+  title?: string;
+  icons?: ToolIcon[];
+  annotations?: ToolAnnotations & { title?: string };
   description: string;
   inputSchema: Record<string, unknown>;
   outputSchema?: Record<string, unknown>;

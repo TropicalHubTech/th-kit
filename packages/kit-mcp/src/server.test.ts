@@ -38,6 +38,8 @@ const registry = createToolRegistry([echo, whoami, slow]);
 const mcp = serveMcp({
   name: "test-server",
   version: "1.2.3",
+  // These fixtures predate titles and hints; presentation.test.ts is where those are proved.
+  onWarning: () => {},
   registry,
   authenticate: (request) => {
     const token = request.headers.get("authorization");
@@ -174,6 +176,7 @@ describe("transport rules", () => {
     const response = await createMcpServer({
       name: "cap",
       version: "1",
+      onWarning: () => {},
       registry,
       limits: { maxBodyBytes: 512 },
     }).fetch(
@@ -280,6 +283,7 @@ describe("limits", () => {
     const limited = serveMcp({
       name: "limited",
       version: "1",
+      onWarning: () => {},
       registry,
       limits: { callsPerMinute: 2 },
     });

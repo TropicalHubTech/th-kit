@@ -14,9 +14,45 @@ export interface ToolContext {
   principal: string | null;
 }
 
+/** `"48x48"` for a size a raster file really has, `"any"` for a scalable format. */
+export type ToolIconSize = `${number}x${number}` | "any";
+
+/** An icon an interface can show next to a tool or a server (the shape the MCP spec calls `Icon`). */
+export interface ToolIcon {
+  /** An absolute https URL, or a `data:` URI with base64 image data. */
+  src: string;
+  /** What the file is; clients must draw PNG and JPEG, and should draw SVG and WebP. */
+  mimeType?: "image/png" | "image/jpeg" | "image/webp" | "image/svg+xml";
+  /** One entry per size the file really has. */
+  sizes?: readonly ToolIconSize[];
+  /** The background it was drawn for: `light` for a light background, `dark` for a dark one. */
+  theme?: "light" | "dark";
+}
+
+/**
+ * What an assistant may assume about a tool before it calls it. The MCP spec calls all of them hints: an assistant uses them to
+ * decide when to ask the person, never as a guarantee. Defaults when absent: not read-only, destructive, not idempotent, open world.
+ */
+export interface ToolAnnotations {
+  /** The tool changes nothing. */
+  readOnlyHint?: boolean;
+  /** The tool may delete or overwrite (true), or only adds (false). Meaningful only when it is not read-only. */
+  destructiveHint?: boolean;
+  /** Calling it again with the same arguments has no further effect. Meaningful only when it is not read-only. */
+  idempotentHint?: boolean;
+  /** The tool reaches the outside world (the web, other people's systems), or only what this server owns (false). */
+  openWorldHint?: boolean;
+}
+
 export interface ToolDefinition<Input = any, Output = any, Context extends ToolContext = any> {
   /** snake_case, 3 to 41 characters; unique in a registry. */
   name: string;
+  /** What a person reads in the list of tools, in their language. Without it the name is shown. */
+  title?: string;
+  /** Shown next to the title by clients that draw icons. */
+  icons?: readonly ToolIcon[];
+  /** Hints for the assistant about the effect of the tool; sent to MCP clients. */
+  annotations?: ToolAnnotations;
   /** For the model or the remote agent: what it does and when to use it. */
   description: string;
   access: ToolAccess;
@@ -35,6 +71,7 @@ export interface ToolSpec {
 }
 
 const NAME = /^[a-z][a-z0-9_]{2,40}$/;
+const HINTS = ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"];
 
 /** Declares a tool and checks the declaration now: an incomplete one throws with the fix, at boot instead of at the first call. */
 export function defineTool<Input, Output, Context extends ToolContext = ToolContext>(
@@ -45,6 +82,18 @@ export function defineTool<Input, Output, Context extends ToolContext = ToolCont
     throw new Error(`${who}: the name must be snake_case, 3 to 41 characters`);
   if (definition.description.trim() === "")
     throw new Error(`${who}: a description for the model is required`);
+  if (definition.title !== undefined && definition.title.trim() === "")
+    throw new Error(`${who}: the title must not be empty; leave it out to show the name`);
+  const hints = definition.annotations;
+  if (hints) {
+    for (const [hint, value] of Object.entries(hints))
+      if (!HINTS.includes(hint) || typeof value !== "boolean")
+        throw new Error(`${who}: annotations take only ${HINTS.join(", ")}, each true or false`);
+    if (hints.readOnlyHint && (hints.destructiveHint || hints.idempotentHint))
+      throw new Error(
+        `${who}: a read-only tool changes nothing, so destructiveHint and idempotentHint must be left out`,
+      );
+  }
   if (definition.access !== "public" && definition.access !== "authenticated")
     throw new Error(`${who}: declare access as "public" or "authenticated"`);
   if (definition.inputSchema.type !== "object")

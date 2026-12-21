@@ -119,10 +119,10 @@ export const budgets: Budget[] = [
     name: "kit-tools",
     entry: "packages/kit-tools/dist/index.js",
     target: "bun",
-    maxGzipBytes: 1_550,
+    maxGzipBytes: 1_700,
   },
-  { name: "kit-ai", entry: "packages/kit-ai/dist/index.js", target: "bun", maxGzipBytes: 9_400 },
-  { name: "kit-mcp", entry: "packages/kit-mcp/dist/index.js", target: "bun", maxGzipBytes: 3_700 },
+  { name: "kit-ai", entry: "packages/kit-ai/dist/index.js", target: "bun", maxGzipBytes: 9_700 },
+  { name: "kit-mcp", entry: "packages/kit-mcp/dist/index.js", target: "bun", maxGzipBytes: 5_300 },
   {
     name: "kit-realtime (server)",
     entry: "packages/kit-realtime/dist/index.js",
