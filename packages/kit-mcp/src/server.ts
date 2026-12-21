@@ -203,8 +203,13 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
   const capabilities = { tools: {} };
 
   let running = 0;
-  const windows = new Map<string, { start: number; count: number }>();
-  const takeCall = (key: string): boolean => {
+  type Windows = Map<string, { start: number; count: number }>;
+  // Apart: anybody can invent anonymous addresses, and filling that table must not empty the one of the signed-in callers.
+  const signedIn: Windows = new Map();
+  const anonymous: Windows = new Map();
+  const takeCall = (principal: string | null, request: Request): boolean => {
+    const windows = principal === null ? anonymous : signedIn;
+    const key = principal ?? clientKey(request);
     const at = now();
     let window = windows.get(key);
     if (!window || at - window.start >= 60_000) {
@@ -398,10 +403,7 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
             { code: ErrorCode.InvalidParams, message: "params.name is required" },
             400,
           );
-        if (
-          running >= limits.maxConcurrentCalls ||
-          !takeCall(caller.principal ?? clientKey(request))
-        )
+        if (running >= limits.maxConcurrentCalls || !takeCall(caller.principal, request))
           return failure(
             id,
             { code: ErrorCode.RateLimited, message: "Too many calls, try again shortly" },
@@ -434,7 +436,7 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
 }
 
 const clientKey = (request: Request): string =>
-  `anon:${request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local"}`;
+  request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
 
 /** `Mcp-Name` may travel as `=?base64?...?=` when it is not plain ASCII. */
 function decodeHeaderValue(value: string | null): string | null {

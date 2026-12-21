@@ -316,6 +316,36 @@ describe("transport rules", () => {
 });
 
 describe("limits", () => {
+  test("a flood of anonymous callers does not give a signed-in caller a new allowance", async () => {
+    const server = createMcpServer({
+      name: "flooded",
+      version: "1.0.0",
+      onWarning: () => {},
+      registry: createToolRegistry([echo]),
+      authenticate: (request) => ({
+        principal: request.headers.has("authorization") ? "user-1" : null,
+      }),
+      limits: { callsPerMinute: 1 },
+      now: () => 0,
+    });
+    const call = async (headers: Record<string, string>) => {
+      const params = { name: "echo_text", arguments: { text: "hi" } };
+      const response = await server.fetch(
+        new Request("http://localhost/mcp", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params }),
+        }),
+      );
+      return response.status;
+    };
+    const signedInCall = () => call({ authorization: "Bearer good" });
+    expect(await signedInCall()).toBe(200);
+    expect(await signedInCall()).toBe(429);
+    for (let index = 0; index <= 10_002; index += 1)
+      await call({ "x-forwarded-for": `address-${index}` });
+    expect(await signedInCall()).toBe(429);
+  });
   test("calls over the per-minute allowance are refused (429) and the rest of the server keeps working", async () => {
     const limited = serveMcp({
       name: "limited",
