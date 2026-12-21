@@ -647,4 +647,17 @@ describe("records with more associations than one answer holds", () => {
     expect(found.associations).toEqual({ companies: ["c1"], "line items": ["1", "2", "3"] });
     expect(sent.slice(1).every((path) => path.endsWith("/7/associations/line_items"))).toBe(true);
   });
+
+  test("batchList reads the second page of any number of records", async () => {
+    const ids = Array.from({ length: 1_001 }, (_, index) => String(index));
+    const { hubspot } = portal((_path, _query, body) => ({
+      results: (body as { inputs: { id: string; after?: string }[] }).inputs.map((input) => ({
+        from: { id: input.id },
+        to: [{ toObjectId: input.after === undefined ? 1 : 2, associationTypes: [] }],
+        ...(input.after === undefined ? { paging: { next: { after: "a" } } } : {}),
+      })),
+    }));
+    const found = await hubspot.associations.batchList("contacts", "companies", ids);
+    expect([...found.values()].filter((linked) => linked.length === 2)).toHaveLength(ids.length);
+  });
 });

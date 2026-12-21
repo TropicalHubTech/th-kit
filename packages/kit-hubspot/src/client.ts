@@ -437,8 +437,8 @@ export function createHubspot(options: HubspotOptions): Hubspot {
       async batchList(fromType, toType, ids) {
         const operation = label("associations.batchList", fromType, toType);
         const found = new Map<string, Association[]>();
-        const guardCursor = cursorGuard(operation);
-        // A record with more associations than one answer holds comes back with its own cursor.
+        // A record with more associations than one answer holds comes back with its own cursor, and has its own page limit.
+        const guards = new Map<string, (after: string) => void>();
         let pending: { id: string; after?: string }[] = [...new Set(ids)].map((id) => ({ id }));
         while (pending.length > 0) {
           const call = prepare("associations.batchList", {
@@ -466,7 +466,9 @@ export function createHubspot(options: HubspotOptions): Hubspot {
             ]);
             const after = nextCursor(result);
             if (after !== null) {
-              guardCursor(`${id} ${after}`);
+              const guardCursor = guards.get(id) ?? cursorGuard(operation);
+              guards.set(id, guardCursor);
+              guardCursor(after);
               pending.push({ id, after });
             }
           }
