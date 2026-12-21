@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { createChannelRegistry, defineChannel } from "./channels.ts";
+import { createChannelRegistry, defineChannel, type ParsedChannel } from "./channels.ts";
 import { createRealtimeHub, type ConnectionData, type HubOptions } from "./hub.ts";
 import { accessChanged, createMemoryOutbox, type OutboxRow } from "./outbox.ts";
 import { defineChannelFormat, type ServerMessage } from "./protocol.ts";
@@ -1129,6 +1129,38 @@ describe("declarations", () => {
         defineChannel(clash, { by: "admin" }),
       ]),
     ).toThrow("same prefix");
+  });
+  test("a name that fits two declarations belongs to the most specific one, whatever the order they were declared in", async () => {
+    const room = defineChannel(
+      defineChannelFormat<{ said: object }>({
+        kind: "room",
+        prefix: "room:",
+        key: "identifier",
+        events: ["said"],
+      }),
+      { by: "public" },
+    );
+    const staff = defineChannel(
+      defineChannelFormat<{ said: object }>({
+        kind: "room-staff",
+        prefix: "room:",
+        suffix: "-staff",
+        key: "identifier",
+        events: ["said"],
+      }),
+      { by: "admin" },
+    );
+    for (const channels of [
+      createChannelRegistry([room, staff]),
+      createChannelRegistry([staff, room]),
+    ]) {
+      const parsed = channels.parse(staff.format.name("5"));
+      expect(parsed).toEqual({ kind: "room-staff", key: "5" });
+      expect(
+        await channels.canSubscribe({ userId: null, isAdmin: false }, parsed as ParsedChannel),
+      ).toBe(false);
+      expect(channels.parse("room:5")).toEqual({ kind: "room", key: "5" });
+    }
   });
   test("a token channel must say how the thing is looked up", () => {
     expect(() => defineChannel(orderFormat, { by: "token" } as never)).toThrow("exists(key)");
