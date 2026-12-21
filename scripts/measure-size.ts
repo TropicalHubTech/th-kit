@@ -350,7 +350,9 @@ export const budgets: Budget[] = [
     // 29_100 after the ninth review (+700 B): a token refresh that lands late lifts only the needs_reauth a loser marked, an unanswered
     // gap or app token is retried and named, the dedupe store sees the event id alone until somebody is confirmed, a conversation turned
     // private is told, a read that fails is told and not dropped, and every connection a store returns is filtered by app, team and owner.
-    maxGzipBytes: 29_100,
+    // 29_400 after the tenth review (+300 B): the body of an answer is under the same deadline as its headers, a lost needs_reauth
+    // notice is told again until accepted, and a stop ends the waits of the gap and project callbacks.
+    maxGzipBytes: 29_400,
     external: ["@tropicalhub/kit-tools"],
   },
   {

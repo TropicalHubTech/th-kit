@@ -567,7 +567,7 @@ export function createSlack(options: SlackOptions): Slack {
     return next;
   }
 
-  const listener = (listen: ListenOptions): Listener =>
+  const listener = (listen: ListenOptions) =>
     createListener({
       apps,
       store,
@@ -629,14 +629,18 @@ export function createSlack(options: SlackOptions): Slack {
       // What a process that is gone left in the journal is taken over from the start on, in the background: the sockets do not wait for it.
       void shared.start().catch(() => undefined);
       const runners = new Map<string, ReturnType<typeof createSocketRunner>>();
+      // A stop ends every wait of this listen, so no retry and no deadline is left behind it.
+      const stopping = new AbortController();
       // A callback of the project is awaited with a deadline and its failure never reaches the process.
       const callProject = (name: string, call: () => void | Promise<void> | undefined) => {
-        void within(call, listenOptions.callbackTimeoutMs ?? 10_000, name).catch(() =>
-          log?.({ event: "callback_failed", name }),
-        );
+        void within(
+          call,
+          listenOptions.callbackTimeoutMs ?? 10_000,
+          name,
+          "unavailable",
+          stopping.signal,
+        ).catch(() => log?.({ event: "callback_failed", name }));
       };
-      // A stop ends every wait of this listen, so no retry is left behind it.
-      const stopping = new AbortController();
       /**
        * Calls `onGap` until the project takes it (it may reject or be late), waiting longer each time; always tried once. True when
        * taken; false when the listen stopped first, and then nothing is lost: the next start reports the gap again (at least once).
@@ -646,7 +650,13 @@ export function createSlack(options: SlackOptions): Slack {
         const ceiling = listenOptions.maxBackoffMs ?? 30_000;
         for (let attempt = 0; ; attempt++) {
           try {
-            await within(call, listenOptions.callbackTimeoutMs ?? 10_000, "onGap");
+            await within(
+              call,
+              listenOptions.callbackTimeoutMs ?? 10_000,
+              "onGap",
+              "unavailable",
+              stopping.signal,
+            );
             return true;
           } catch {
             log?.({ event: "callback_failed", name: "onGap" });
@@ -668,10 +678,7 @@ export function createSlack(options: SlackOptions): Slack {
           if (stopping.signal.aborted) return false;
         }
       };
-      connectionLost = (connection) =>
-        callProject("onConnectionLost", () =>
-          listenOptions.onConnectionLost?.(connection, "needs_reauth"),
-        );
+      connectionLost = (connection) => void shared.lost(connection);
       if (listenOptions.socket !== false) {
         for (const app of apps.values()) {
           let lastFrameAt: number | null = null;

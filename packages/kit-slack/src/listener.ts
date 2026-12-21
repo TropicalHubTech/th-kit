@@ -113,11 +113,13 @@ export interface Undelivered {
    */
   identity: { channelId: string; ts: string } | null;
   /**
-   * The `ts` of the message the event is about and Slack's clock for the event (`event_ts`), said even when `identity` is null (a ts
-   * alone names no conversation): a creation notice and a deletion notice of the same message share `messageTs`, and `eventTs` orders
-   * them, so a recovered creation is never shown after its deletion. `eventId` is the event's own id.
+   * The `ts` of the message the event is about, Slack's clock for the event (`event_ts`) and the event's own id, said only where
+   * `identity` is said or the conversation is a public channel. Null when nobody could be confirmed in a conversation that may be
+   * private: those are private data of it, and a person who may not be in it is told none of them. A creation notice and a
+   * deletion notice of the same message share `messageTs`, and `eventTs` orders them, so a recovered creation is never shown after
+   * its deletion (for the people confirmed in the conversation).
    */
-  messageTs: string;
+  messageTs: string | null;
   eventTs: string | null;
   eventId: string | null;
   /**
@@ -202,7 +204,8 @@ export interface ListenerOptions {
   /**
    * A connection whose tokens Slack revoked (or whose app was uninstalled) is forgotten once this resolved: when it fails the
    * connection is kept and Slack sends the event again. A connection whose token stopped working (`needs_reauth`) is kept, and this
-   * is called once, when it stopped.
+   * is called when it stopped, and again at every upkeep until the project takes it (and after a restart, for each connection still
+   * waiting): at least once, so handle it twice.
    */
   onConnectionLost?: Callback<[connection: SlackConnection, reason: ConnectionLostReason]>;
   /** An acknowledged message that did not reach the project, and why. Never carries the text. */
@@ -313,7 +316,9 @@ const asListening = (connection: SlackConnection): SlackConnection =>
 const hasStanding = (judged: readonly { standing: Standing }[], standing: Standing) =>
   judged.some((item) => item.standing === standing);
 
-export function createListener(options: ListenerOptions): Listener {
+export function createListener(
+  options: ListenerOptions,
+): Listener & { lost(connection: SlackConnection): Promise<void> } {
   const { apps, transport, callers } = options;
   const { store, journal } = options;
   const dedupe = options.dedupe ?? createMemoryDedupe({ now: transport.now });
@@ -359,15 +364,17 @@ export function createListener(options: ListenerOptions): Listener {
 
   // The public channels a message was seen in, to notice one that became private (see `message`). In memory and bounded: it does not
   // survive a restart, and says nothing about who is in a conversation.
-  const publicSeen = new Set<string>();
-  const rememberPublic = (key: string) => {
-    publicSeen.delete(key);
-    publicSeen.add(key);
-    while (publicSeen.size > STATE_MAX) {
-      const oldest = publicSeen.values().next();
-      if (oldest.done) break;
-      publicSeen.delete(oldest.value);
-    }
+  // null: seen public; a ts: seen private after being public since then, so an event of it from before is a late one and does not
+  // make the channel public again.
+  const seen = new Map<string, string | null>();
+  const mark = (key: string, since: string | null) => {
+    seen.delete(key);
+    seen.set(key, since);
+    if (seen.size > STATE_MAX) seen.delete(seen.keys().next().value as string);
+  };
+  const rememberPublic = (key: string, at: string | null = null) => {
+    const since = seen.get(key);
+    if (since == null || (at !== null && compareTs(at, since) > 0)) mark(key, null);
   };
 
   // ----- who is in a conversation, and who hears it: read now, never remembered -----
@@ -506,7 +513,10 @@ export function createListener(options: ListenerOptions): Listener {
       );
     const { appId, teamId, change, channelId, ts, eventTs, eventId } = pending;
     let taken = true;
-    // Who could not be asked is told by connection, without naming the conversation: they backfill what they listen to.
+    // Who could not be asked is told by connection, without naming the conversation or anything of the message: they backfill what
+    // they listen to. A public channel hides nothing.
+    const open = pending.kind === "public_channel";
+    const hidden = { messageTs: null, eventTs: null, eventId: null };
     for (const [ids, identity] of [
       [confirmed, { channelId, ts }],
       [unknown, null],
@@ -517,9 +527,7 @@ export function createListener(options: ListenerOptions): Listener {
         teamId,
         change,
         identity,
-        messageTs: ts,
-        eventTs,
-        eventId,
+        ...(identity || open ? { messageTs: ts, eventTs, eventId } : hidden),
         connections: await paired(ids),
         reason,
       };
@@ -690,8 +698,8 @@ export function createListener(options: ListenerOptions): Listener {
       : true;
     if (!told) throw new Error("access_callback_failed");
     // The channel is private from now on: a message of it is not a conversion to tell again.
-    if (event.reason === "converted_to_private")
-      publicSeen.delete(`${app.appId}|${event.channelId}`);
+    const key = `${app.appId}|${event.channelId}`;
+    if (event.reason === "converted_to_private" && seen.get(key) === null) seen.delete(key);
     return { status: "ignored" };
   }
 
@@ -883,8 +891,9 @@ export function createListener(options: ListenerOptions): Listener {
     // A public channel that answers as a private one is a conversion: the project is told before the message is judged, whoever
     // listens (the id of a channel that was public is no secret). Told again at the next message when the project could not take it.
     const seenKey = `${app.appId}|${event.channelId}`;
-    if (event.kind === "public_channel") rememberPublic(seenKey);
-    else if (event.kind === "private_channel" && publicSeen.delete(seenKey)) {
+    if (event.kind === "public_channel") rememberPublic(seenKey, event.eventTs ?? event.ts);
+    else if (event.kind === "private_channel" && seen.get(seenKey) === null) {
+      mark(seenKey, event.eventTs ?? event.ts);
       // Taken off before the project is asked: two messages arriving together tell it once.
       try {
         await access(app, {
@@ -899,7 +908,8 @@ export function createListener(options: ListenerOptions): Listener {
           newChannelId: null,
         });
       } catch {
-        rememberPublic(seenKey);
+        // Not told: it is told at the next message, so the channel is public again until then.
+        mark(seenKey, null);
         log({ event: "conversion_not_told", ...where });
       }
     }
@@ -1265,7 +1275,35 @@ export function createListener(options: ListenerOptions): Listener {
   const handBack = () =>
     journal.release(instance).catch(() => log({ event: "journal_release_failed" }));
 
+  // The connections whose `needs_reauth` the project took, and the ones being told now: each is told again only while it is owed.
+  const told = new Set<string>();
+  async function lost(connection: SlackConnection, fresh = true): Promise<void> {
+    const { id } = connection;
+    if (fresh) told.delete(id);
+    if (!options.onConnectionLost || told.has(id)) return;
+    told.add(id);
+    if (
+      !(await tell("onConnectionLost", () =>
+        options.onConnectionLost?.(connection, "needs_reauth"),
+      ))
+    )
+      told.delete(id);
+  }
+  /** What the project has not taken yet about a connection that needs the person again. */
+  async function reauthOwed(): Promise<void> {
+    if (!options.onConnectionLost) return;
+    for (const app of apps.values())
+      for (const connection of await connectionsOf(store, app).catch(() => []))
+        if (connection.status === "needs_reauth" && !closing) await lost(connection, false);
+  }
+
   async function maintain(): Promise<{ recovered: number }> {
+    const result = await upkeepOfJournal();
+    if (!closing) await reauthOwed();
+    return result;
+  }
+
+  async function upkeepOfJournal(): Promise<{ recovered: number }> {
     if (closing || maintaining) return { recovered: 0 };
     maintaining = true;
     let recovered = 0;
@@ -1453,6 +1491,7 @@ export function createListener(options: ListenerOptions): Listener {
       return { unfinished };
     },
     maintain,
+    lost,
     async start() {
       closing = false;
       if (stopping.signal.aborted) stopping = new AbortController();

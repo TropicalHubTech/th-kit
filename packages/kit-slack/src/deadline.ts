@@ -48,8 +48,14 @@ export function within<T>(
         ),
       ms,
     );
-    stop?.addEventListener("abort", () => clearTimeout(timer), { once: true });
-    started.then(resolve, reject).finally(() => clearTimeout(timer));
+    // The listener on `stop` goes when the work ends: one signal does not hold one listener per call.
+    const onStop = () => clearTimeout(timer);
+    if (stop?.aborted) onStop();
+    else stop?.addEventListener("abort", onStop, { once: true });
+    started.then(resolve, reject).finally(() => {
+      clearTimeout(timer);
+      stop?.removeEventListener("abort", onStop);
+    });
   });
 }
 

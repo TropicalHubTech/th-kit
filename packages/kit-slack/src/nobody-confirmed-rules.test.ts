@@ -114,7 +114,9 @@ describe("somebody Slack said is not in a conversation is not a person who could
       expect.objectContaining({
         identity: null,
         change: "deleted",
-        messageTs: sent.ts,
+        messageTs: null,
+        eventTs: null,
+        eventId: null,
         reason: "membership_unverified",
         connections: [{ connectionId: "A1:T1:UBOB", ownerId: "o-b" }],
       }),

@@ -734,9 +734,10 @@ describe("what the project hears is never more than who listens, and never less"
         identity: null,
         connections: [{ connectionId: carol.id, ownerId: "owner-carol" }],
         reason: "membership_unverified",
-        messageTs: expect.any(String),
-        eventTs: expect.any(String),
-        eventId: expect.any(String),
+        // Somebody who may not be in the conversation is told nothing of the message.
+        messageTs: null,
+        eventTs: null,
+        eventId: null,
       },
     ]);
     await world.stop();

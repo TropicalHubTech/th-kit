@@ -187,6 +187,34 @@ describe("a public channel that became private reaches the project", () => {
   });
 });
 
+describe("a late public event of a channel that is private now", () => {
+  test("does not make it public again: the conversion is told once", async () => {
+    const changes: AccessChanged[] = [];
+    const world = await createTestWorld({
+      listen: { maintainEveryMs: 0, onAccessChanged: (change) => void changes.push(change) },
+    });
+    await world.connect({ appId: "A1", userId: "UALICE", ownerId: "o-a", hears: everything });
+    world.fake.say({ channel: "CGEN1", user: "UBOB", text: "public" });
+    await world.settle();
+    const earlier = structuredClone(world.fake.emitted().at(-1)?.payload) as {
+      event_id: string;
+      event: { ts: string; event_ts?: string };
+    };
+    world.fake.convertToPrivate("CGEN1");
+    world.fake.say({ channel: "CGEN1", user: "UALICE", text: "private now" });
+    await world.settle();
+    // Slack sends an older event again, as another delivery.
+    earlier.event_id = "EvLate1";
+    earlier.event.ts = "1699999999.000001";
+    delete earlier.event.event_ts;
+    await world.slack.listener.receive("A1", earlier);
+    world.fake.say({ channel: "CGEN1", user: "UALICE", text: "still private" });
+    await world.settle();
+    expect(changes.map((change) => change.reason)).toEqual(["converted_to_private"]);
+    await world.stop();
+  });
+});
+
 describe("the manifest asks Slack only for events a person token can have", () => {
   test("every capability together emits exactly the events the validator accepted", () => {
     const capabilities = Object.keys(SLACK_CAPABILITIES) as SlackCapability[];

@@ -87,6 +87,34 @@ describe("a token that stops working while a message is decided", () => {
     await world.stop();
   });
 
+  test("a project that could not take the notice is told again at the upkeep, and not once it took it", async () => {
+    let taking = false;
+    const calls: string[] = [];
+    const world = await createTestWorld({
+      listen: {
+        maintainEveryMs: 0,
+        onConnectionLost: (connection) => {
+          calls.push(connection.id);
+          if (!taking) throw new Error("project down");
+        },
+      },
+    });
+    await world.connect({ appId: "A1", userId: "UALICE", ownerId: "o-a", hears: everything });
+    world.fake.failNext({ method: "conversations.members", error: "invalid_auth", times: 10 });
+    world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "token is dead" });
+    await until(() => calls.length === 1);
+    await world.settle();
+    await world.slack.listener.maintain();
+    expect(calls.length).toBeGreaterThan(1);
+    taking = true;
+    await world.slack.listener.maintain();
+    const taken = calls.length;
+    await world.slack.listener.maintain();
+    await world.slack.listener.maintain();
+    expect(calls).toHaveLength(taken);
+    await world.stop();
+  });
+
   test("a pause is the owner's decision: it stays paused and nobody is told", async () => {
     let offline = false;
     let fake: FakeSlack | undefined;

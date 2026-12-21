@@ -190,11 +190,19 @@ export function createTransport(options: TransportOptions = {}): Transport {
       hint: "baseUrl must be https (plain http only for a loopback host)",
     });
   const timeoutMs = options.timeoutMs ?? 15_000;
-  // A fetch of the project that ignores the abort signal is cut here too: the answer to a write that was cut is `unknown_outcome`.
-  const send: SlackFetch = options.fetch
-    ? (target, init) =>
-        within(() => options.fetch?.(target, init) as Promise<Response>, timeoutMs, "fetch")
-    : (target, init) => fetch(target, init);
+  const raw: SlackFetch = options.fetch ?? ((target, init) => fetch(target, init));
+  // A fetch of the project that ignores the abort signal is cut at the deadline too, and so is a body that never ends: a write that
+  // was cut is `unknown_outcome`. The other fetches (files) read their own body: only the headers are waited for there.
+  const send: SlackFetch = (target, init) => within(() => raw(target, init), timeoutMs, "fetch");
+  const exchange = (target: string, init: RequestInit) =>
+    within(
+      async () => {
+        const response = await raw(target, init);
+        return { response, text: await response.text().catch(() => "") };
+      },
+      timeoutMs,
+      "fetch",
+    );
   const sleep: Sleep = options.sleep
     ? (ms) => (options.sleep as (ms: number) => Promise<void>)(ms)
     : (ms, signal) =>
@@ -236,10 +244,11 @@ export function createTransport(options: TransportOptions = {}): Transport {
         await sleep(wait, request.signal);
       }
       let response: Response;
+      let text: string;
       try {
         const isGet = GET_METHODS.has(method);
         const query = encode(request.params ?? {});
-        response = await send(
+        ({ response, text } = await exchange(
           isGet && query !== "" ? `${base}/${method}?${query}` : `${base}/${method}`,
           {
             method: isGet ? "GET" : "POST",
@@ -255,7 +264,7 @@ export function createTransport(options: TransportOptions = {}): Transport {
               ? AbortSignal.any([AbortSignal.timeout(timeoutMs), request.signal])
               : AbortSignal.timeout(timeoutMs),
           },
-        );
+        ));
       } catch (cause) {
         if (access === "write")
           throw new SlackError({
@@ -275,7 +284,6 @@ export function createTransport(options: TransportOptions = {}): Transport {
           cause,
         });
       }
-      const text = await response.text().catch(() => "");
       let body: SlackBody = {};
       try {
         const parsed: unknown = text ? JSON.parse(text) : {};

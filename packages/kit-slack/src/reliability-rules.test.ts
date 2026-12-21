@@ -4,6 +4,7 @@
 // race waits for the winner.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createSlack } from "./client.ts";
+import { within } from "./deadline.ts";
 import {
   createMemoryConnectionStore,
   createMemoryJournal,
@@ -388,6 +389,42 @@ describe("a stop leaves nothing waiting", () => {
       await tick(30);
       await world.listening.stop({ timeoutMs: 20 });
       await tick(20);
+      expect([...watched.live]).toEqual([]);
+    } finally {
+      watched.restore();
+    }
+  });
+
+  test("a gap the project never answers leaves no deadline timer after the stop", async () => {
+    const watched = watchTimers();
+    try {
+      let asked = 0;
+      const world = await createTestWorld({
+        listen: {
+          maintainEveryMs: 0,
+          onGap: () => {
+            asked += 1;
+            return new Promise<void>(() => undefined);
+          },
+        },
+      });
+      await world.connect({ appId: "A1", userId: "UALICE", ownerId: "o", hears: everything });
+      world.fake.dropConnections("A1");
+      await until(() => asked > 0);
+      await world.listening.stop({ timeoutMs: 20 });
+      await tick(20);
+      expect([...watched.live]).toEqual([]);
+    } finally {
+      watched.restore();
+    }
+  });
+
+  test("a deadline whose stop signal is already aborted never sets its timer", async () => {
+    const watched = watchTimers();
+    try {
+      const stopped = AbortSignal.abort();
+      void within(() => new Promise<void>(() => undefined), 60_000, "late", "unavailable", stopped);
+      await tick(5);
       expect([...watched.live]).toEqual([]);
     } finally {
       watched.restore();

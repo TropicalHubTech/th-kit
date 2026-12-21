@@ -3,6 +3,7 @@
 // blindly, and the kit works again once the project's side is back. The methods tested are the ones the interfaces name: a method
 // added to an interface does not compile until it is classified in `deadline.ts`, and does not pass until the workload reaches it.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { getEventListeners } from "node:events";
 import {
   bounded,
   DEDUPE_METHODS,
@@ -10,6 +11,7 @@ import {
   STATES_METHODS,
   STORE_METHODS,
   type Access,
+  within,
 } from "./deadline.ts";
 import { isSlackError } from "./errors.ts";
 import {
@@ -24,6 +26,7 @@ import {
   createMemoryStateStore,
 } from "./memory.ts";
 import { createTestWorld, type FakeSlack } from "./testing.ts";
+import { createTransport } from "./transport.ts";
 import type { DeliveryJournal, SlackAppConfig } from "./types.ts";
 
 const tick = (ms = 0) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -387,4 +390,40 @@ describe("whatever the project provides, when it never answers", () => {
       expect(rejections).toEqual([]);
     },
   );
+});
+
+describe("the deadline covers the whole exchange and holds nothing after it", () => {
+  test.each([
+    ["read", "unavailable"],
+    ["write", "unknown_outcome"],
+  ] as const)("a %s whose body never ends fails as %s at the deadline", async (access, kind) => {
+    const transport = createTransport({
+      fetch: async () => new Response(new ReadableStream({ start() {} }), { status: 200 }),
+      timeoutMs: 100,
+      maxAttempts: 1,
+    });
+    const outcome = await Promise.race([
+      transport.call({ method: "chat.postMessage", token: "x", access, limiterKey: "k" }).then(
+        () => null,
+        (error: unknown) => error,
+      ),
+      tick(3000).then(() => "hung"),
+    ]);
+    expect(outcome).not.toBe("hung");
+    expect(isSlackError(outcome, kind)).toBe(true);
+  });
+
+  test("a signal holds no listener of a deadline whose work has ended", async () => {
+    const stop = new AbortController();
+    for (let call = 0; call < 50; call++)
+      await within(async () => call, 1000, "work", "unavailable", stop.signal);
+    await within(
+      () => Promise.reject(new Error("failed")),
+      1000,
+      "work",
+      "unavailable",
+      stop.signal,
+    ).catch(() => undefined);
+    expect(getEventListeners(stop.signal, "abort")).toHaveLength(0);
+  });
 });
