@@ -119,7 +119,10 @@ export interface OAuthStore {
    * there is none to end (unknown, somebody else's or already revoked).
    */
   revokeGrant(id: string, at: Date, subject?: string): Promise<OAuthGrantRecord | null>;
-  /** Ends every live grant of a person. */
+  /**
+   * Ends every live grant of a person and voids the codes they were given that have no grant yet, spent or not: `takeCode` then
+   * answers `reused` and `createGrant` refuses. A grant being written at that moment is either refused or ended here.
+   */
   revokeGrantsOf(subject: string, at: Date): Promise<OAuthGrantRecord[]>;
   /**
    * Removes what stopped counting: codes, tokens, answered consent requests and ended grants that ended before `before`, and the
@@ -242,6 +245,11 @@ export function createMemoryOAuthStore(): OAuthStore {
       return end(grant, at);
     },
     async revokeGrantsOf(subject, at) {
+      for (const [hash, code] of codes)
+        if (code.subject === subject && code.grantId === null) {
+          code.usedAt ??= at;
+          replayed.add(hash);
+        }
       return [...grants.values()]
         .filter((grant) => grant.subject === subject && !grant.revokedAt)
         .map((grant) => end(grant, at));

@@ -217,7 +217,10 @@ export function createPostgresOAuthStore(sql: SQL): OAuthStore {
       });
     },
     async revokeGrantsOf(subject, at) {
-      return sql.begin(async (tx) => {
+      return sql.begin("ISOLATION LEVEL READ COMMITTED", async (tx) => {
+        // The codes first: this waits for a grant being written from one of them, and the next statement then sees that grant.
+        await tx`UPDATE kit_auth_oauth_codes SET grant_id = ${REPLAYED}, used_at = COALESCE(used_at, ${at})
+          WHERE subject = ${subject} AND grant_id IS NULL`;
         const rows =
           (await tx`UPDATE kit_auth_oauth_grants SET revoked_at = ${at}, version = version + 1
           WHERE subject = ${subject} AND revoked_at IS NULL RETURNING *`) as Row[];

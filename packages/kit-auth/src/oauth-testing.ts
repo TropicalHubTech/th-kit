@@ -226,6 +226,37 @@ export function runOAuthStoreConformance(
       expect((await store.findGrant(other.id))?.revokedAt).toBeNull();
     });
 
+    test("ending every grant of a person voids the codes they were given, spent or not, and nobody else's", async () => {
+      const { store } = await setup();
+      const f = fixtures();
+      await store.saveClient(f.client);
+      const mine = f.grant();
+      const [waiting, taken, other] = [f.code(mine.subject), f.code(mine.subject), f.code("other")];
+      for (const code of [waiting, taken, other]) await store.insertCode(code);
+      await store.takeCode(taken.hash, START);
+      await store.revokeGrantsOf(mine.subject, START);
+      expect(await store.takeCode(waiting.hash, START)).toMatchObject({ reused: true });
+      expect(await store.createGrant(mine, [], taken.hash)).toBe(false);
+      expect(await store.takeCode(other.hash, START)).toMatchObject({ reused: false });
+    });
+
+    test("a grant written while the person is being revoked never stays live", async () => {
+      const { store } = await setup();
+      for (let round = 0; round < 10; round += 1) {
+        const f = fixtures();
+        await store.saveClient(f.client);
+        const grant = f.grant();
+        const code = f.code(grant.subject);
+        await store.insertCode(code);
+        await store.takeCode(code.hash, START);
+        await Promise.all([
+          store.createGrant(grant, [], code.hash),
+          store.revokeGrantsOf(grant.subject, START),
+        ]);
+        expect(await store.listGrants(grant.subject, START)).toEqual([]);
+      }
+    });
+
     test("unused registered clients are counted and evicted per network, oldest first, and only those old enough", async () => {
       const { store } = await setup();
       const network = `net-${crypto.randomUUID()}`;
