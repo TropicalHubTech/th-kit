@@ -2016,6 +2016,7 @@ Or `createMcpServer(options).fetch` inside your own `Bun.serve`.
 - Origin: any `Origin` outside `allowedOrigins` gets a 403. GET and DELETE get a 405. A notification gets a 202. The `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` headers are checked against the body (`-32020`); an unknown version returns `-32022` with the supported ones.
 - Limits (`limits`): maximum body size counted while reading (413), calls per minute per caller (429), concurrent calls, time per call. No GET stream and no session.
 - `outputSchema` and `structuredContent` only for tools with an object output.
+- `presentation` (title, description, website, icons) and each tool's `title`, `icons` and `annotations` are checked at creation and sent only in the fields the negotiated revision defines. A tool without a title or an explicit `readOnlyHint` (and, if it writes, `destructiveHint` and `idempotentHint`) is a warning, or an error with `conformance: "error"`. Where each assistant takes the icon from: README, section "Presentation".
 
 ## Testing
 
@@ -2031,18 +2032,25 @@ This package ships an agent skill in `skills/tropicalhub-kit-mcp/` (`SKILL.md` w
 
 ### `@tropicalhub/kit-mcp`
 
+- `function conformanceProblems(tools: readonly ToolDefinition[]): string[]`: What assistants ask a tool to declare: a title, and the hints that decide when they stop to ask the person.
 - `function createMcpServer<Context extends ToolContext`
 - `const DEFAULT_MCP_LIMITS: McpLimits`
 - `const ErrorCode`
+- `function iconProblems(icons: readonly ToolIcon[], where: string): string[]`: The problems of a list of icons, each saying what to change.
 - `interface JsonRpcError`
 - `const LEGACY_VERSIONS`
+- `type McpConformance`: What to do when a tool lacks a title or a hint the assistants ask for: `warn` keeps the server up, `error` refuses to boot.
+- `interface McpIcon extends ToolIcon`: An icon of the server.
 - `interface McpLimits`
+- `interface McpPresentation`: What a person sees of the server in an assistant's list of connectors.
 - `interface McpPrincipal`: Who is calling, as the auth hook resolved it.
 - `interface McpServer`
+- `interface McpServerInfo`: The server's identity in `initialize` and `_meta`: the fields grow with the revision (see `serverInfoFor`).
 - `interface McpServerOptions<Context extends ToolContext`
 - `interface McpTool`
 - `interface McpToolResult`
 - `const MODERN_VERSION`
+- `function presentationProblems(presentation: McpPresentation): string[]`: The problems of a presentation, empty when it is fine.
 - `function serveMcp<Context extends ToolContext`: Convenience: serves the MCP endpoint on its own `Bun.serve` (port 0 picks a free one).
 - `const SUPPORTED_VERSIONS: readonly string[]`
 
@@ -2588,9 +2596,12 @@ This package ships an agent skill in `skills/tropicalhub-kit-tools/` (`SKILL.md`
 - `async function runTool(`: The one place a tool runs: authorisation, input check, execution, output check.
 - `interface RunToolOptions`
 - `type ToolAccess`: `public`: anyone.
+- `interface ToolAnnotations`: What an assistant may assume about a tool before it calls it.
 - `interface ToolContext`: What every call carries.
 - `interface ToolDefinition<Input`
 - `type ToolFailure`
+- `interface ToolIcon`: An icon an interface can show next to a tool or a server (the shape the MCP spec calls `Icon`).
+- `type ToolIconSize`: `"48x48"` for a size a raster file really has, `"any"` for a scalable format.
 - `interface ToolRegistry`
 - `type ToolRunResult`
 - `interface ToolSpec`: What the model (or the remote client) sees of a tool.
@@ -3365,9 +3376,9 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 | `kit-realtime/protocol` (client)         | <!-- bench:size.sizes.kit-realtime/protocol.gzipBytes -->1,335 B               | <!-- bench:size.sizes.kit-realtime/protocol.budgetBytes -->1,450 B               | no server code (checked)                                                                                                    |
 | `kit-realtime-client`                    | <!-- bench:size.sizes.kit-realtime-client.gzipBytes -->2,264 B                 | <!-- bench:size.sizes.kit-realtime-client.budgetBytes -->2,350 B                 | no server code (checked)                                                                                                    |
 | `kit-react`                              | <!-- bench:size.sizes.kit-react.gzipBytes -->496 B                             | <!-- bench:size.sizes.kit-react.budgetBytes -->700 B                             | with `react` external                                                                                                       |
-| `kit-tools`                              | <!-- bench:size.sizes.kit-tools.gzipBytes -->1,385 B                           | <!-- bench:size.sizes.kit-tools.budgetBytes -->1,550 B                           |                                                                                                                             |
-| `kit-ai`                                 | <!-- bench:size.sizes.kit-ai.gzipBytes -->9,264 B                              | <!-- bench:size.sizes.kit-ai.budgetBytes -->9,400 B                              | gateway and fake, cost ledger, loop, defenses                                                                               |
-| `kit-mcp`                                | <!-- bench:size.sizes.kit-mcp.gzipBytes -->3,324 B                             | <!-- bench:size.sizes.kit-mcp.budgetBytes -->3,700 B                             |                                                                                                                             |
+| `kit-tools`                              | <!-- bench:size.sizes.kit-tools.gzipBytes -->1,598 B                           | <!-- bench:size.sizes.kit-tools.budgetBytes -->1,700 B                           |                                                                                                                             |
+| `kit-ai`                                 | <!-- bench:size.sizes.kit-ai.gzipBytes -->9,547 B                              | <!-- bench:size.sizes.kit-ai.budgetBytes -->9,700 B                              | gateway and fake, cost ledger, loop, defenses                                                                               |
+| `kit-mcp`                                | <!-- bench:size.sizes.kit-mcp.gzipBytes -->5,167 B                             | <!-- bench:size.sizes.kit-mcp.budgetBytes -->5,300 B                             |                                                                                                                             |
 | `kit-realtime` (server)                  | <!-- bench:size.sizes.kit-realtime.gzipBytes -->6,029 B                        | <!-- bench:size.sizes.kit-realtime.budgetBytes -->6,100 B                        | hub, channels, outbox                                                                                                       |
 | `kit-queue` (server)                     | <!-- bench:size.sizes.kit-queue.gzipBytes -->7,893 B                           | <!-- bench:size.sizes.kit-queue.budgetBytes -->8,300 B                           | definition, worker, recurring jobs, memory                                                                                  |
 | `kit-queue/postgres` (server)            | <!-- bench:size.sizes.kit-queue/postgres.gzipBytes -->2,978 B                  | <!-- bench:size.sizes.kit-queue/postgres.budgetBytes -->3,000 B                  | Postgres repository and driver                                                                                              |
@@ -4270,6 +4281,17 @@ export const startMcp = () =>
   serveMcp({
     name: "stock-server",
     version: "0.1.0",
+    // How the server looks in an assistant's list of connectors. A PNG at 48, 96 and 192 pixels covers every client.
+    presentation: {
+      title: "Stock",
+      description: "Check whether an item is in stock and see your own orders.",
+      websiteUrl: "https://stock.example.com",
+      icons: [48, 96, 192].map((side) => ({
+        src: `https://stock.example.com/brand/mark-${side}.png`,
+        mimeType: "image/png" as const,
+        sizes: [`${side}x${side}` as const],
+      })),
+    },
     registry,
     authenticate: (request) => {
       const header = request.headers.get("authorization");
@@ -4734,6 +4756,8 @@ export const STOCK = new Map([
 
 export const checkStock = defineTool<{ sku: string }, { name: string; inStock: boolean }>({
   name: "check_stock",
+  title: "Check stock",
+  annotations: { readOnlyHint: true, openWorldHint: false },
   description:
     "Tells whether an item is in stock. Ask for it when the person wants to know if something is available.",
   access: "public",
@@ -4758,6 +4782,8 @@ export const checkStock = defineTool<{ sku: string }, { name: string; inStock: b
 /** A tool that needs a signed-in caller: the principal comes from the session, never from the arguments. */
 export const myOrders = defineTool<Record<string, never>, { count: number }, ToolContext>({
   name: "my_orders",
+  title: "My orders",
+  annotations: { readOnlyHint: true, openWorldHint: false },
   description: "How many orders the signed-in person has.",
   access: "authenticated",
   inputSchema: { type: "object", additionalProperties: false },

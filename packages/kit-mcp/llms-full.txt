@@ -32,6 +32,7 @@ Or `createMcpServer(options).fetch` inside your own `Bun.serve`.
 - Origin: any `Origin` outside `allowedOrigins` gets a 403. GET and DELETE get a 405. A notification gets a 202. The `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` headers are checked against the body (`-32020`); an unknown version returns `-32022` with the supported ones.
 - Limits (`limits`): maximum body size counted while reading (413), calls per minute per caller (429), concurrent calls, time per call. No GET stream and no session.
 - `outputSchema` and `structuredContent` only for tools with an object output.
+- `presentation` (title, description, website, icons) and each tool's `title`, `icons` and `annotations` are checked at creation and sent only in the fields the negotiated revision defines. A tool without a title or an explicit `readOnlyHint` (and, if it writes, `destructiveHint` and `idempotentHint`) is a warning, or an error with `conformance: "error"`. Where each assistant takes the icon from: README, section "Presentation".
 
 ## Testing
 
@@ -47,18 +48,25 @@ This package ships an agent skill in `skills/tropicalhub-kit-mcp/` (`SKILL.md` w
 
 ### `@tropicalhub/kit-mcp`
 
+- `function conformanceProblems(tools: readonly ToolDefinition[]): string[]`: What assistants ask a tool to declare: a title, and the hints that decide when they stop to ask the person.
 - `function createMcpServer<Context extends ToolContext`
 - `const DEFAULT_MCP_LIMITS: McpLimits`
 - `const ErrorCode`
+- `function iconProblems(icons: readonly ToolIcon[], where: string): string[]`: The problems of a list of icons, each saying what to change.
 - `interface JsonRpcError`
 - `const LEGACY_VERSIONS`
+- `type McpConformance`: What to do when a tool lacks a title or a hint the assistants ask for: `warn` keeps the server up, `error` refuses to boot.
+- `interface McpIcon extends ToolIcon`: An icon of the server.
 - `interface McpLimits`
+- `interface McpPresentation`: What a person sees of the server in an assistant's list of connectors.
 - `interface McpPrincipal`: Who is calling, as the auth hook resolved it.
 - `interface McpServer`
+- `interface McpServerInfo`: The server's identity in `initialize` and `_meta`: the fields grow with the revision (see `serverInfoFor`).
 - `interface McpServerOptions<Context extends ToolContext`
 - `interface McpTool`
 - `interface McpToolResult`
 - `const MODERN_VERSION`
+- `function presentationProblems(presentation: McpPresentation): string[]`: The problems of a presentation, empty when it is fine.
 - `function serveMcp<Context extends ToolContext`: Convenience: serves the MCP endpoint on its own `Bun.serve` (port 0 picks a free one).
 - `const SUPPORTED_VERSIONS: readonly string[]`
 

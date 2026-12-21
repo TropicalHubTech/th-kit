@@ -20,6 +20,14 @@ One path (`/mcp` by default, `path` option). Only `POST` carries JSON-RPC; `GET`
 | `tools/call`      | A tool result, or a JSON-RPC error for an unknown or hidden tool            |
 | anything else     | `-32601 Method not found`                                                   |
 
+## What each revision carries of the presentation
+
+| Revision               | Server identity (`serverInfo`, or `_meta` in 2026-07-28) | Tool                                             |
+| ---------------------- | -------------------------------------------------------- | ------------------------------------------------ |
+| 2025-03-26             | `name`, `version`                                        | `annotations` (the title as `annotations.title`) |
+| 2025-06-18             | adds `title`                                             | adds `title`                                     |
+| 2025-11-25, 2026-07-28 | adds `description`, `websiteUrl`, `icons`                | adds `icons`                                     |
+
 ## Error codes (`ErrorCode`)
 
 `ParseError` -32700, `InvalidRequest` -32600, `MethodNotFound` -32601, `InvalidParams` -32602, `InternalError` -32603, `HeaderMismatch` -32020, `UnsupportedProtocolVersion` -32022, `RateLimited` -32029 (HTTP 429). Exported constants: `MODERN_VERSION`, `LEGACY_VERSIONS`, `SUPPORTED_VERSIONS`, `DEFAULT_MCP_LIMITS`.

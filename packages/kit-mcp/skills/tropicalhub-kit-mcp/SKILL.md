@@ -1,6 +1,6 @@
 ---
 name: tropicalhub-kit-mcp
-description: Exposes tools to external AI agents as an MCP (Model Context Protocol) server over HTTP with @tropicalhub/kit-mcp on plain Bun.serve. Use when code imports "@tropicalhub/kit-mcp", or the user asks to build or secure an MCP server, expose the same tools an assistant uses to Claude, Cursor or other MCP clients, authenticate MCP callers with a bearer token, rate limit or size limit an MCP endpoint, give tools a database or tenant context, or test an MCP endpoint. Covers serveMcp, createMcpServer, authenticate, createContext, allowedOrigins, limits, hidden authenticated tools, isError results, protocol headers and createMcpTestClient.
+description: Exposes tools to external AI agents as an MCP (Model Context Protocol) server over HTTP with @tropicalhub/kit-mcp on plain Bun.serve. Use when code imports "@tropicalhub/kit-mcp", or the user asks to build or secure an MCP server, expose the same tools an assistant uses to Claude, Cursor or other MCP clients, authenticate MCP callers with a bearer token, rate limit or size limit an MCP endpoint, give tools a database or tenant context, or test an MCP endpoint. Covers serveMcp, createMcpServer, presentation (title, icons, website), tool titles and annotations, authenticate, createContext, allowedOrigins, limits, hidden authenticated tools, isError results, protocol headers and createMcpTestClient.
 ---
 
 # @tropicalhub/kit-mcp
@@ -174,6 +174,38 @@ export const limited = createMcpServer({
 
 Defaults: `maxBodyBytes` 64 KiB (`413`, counted while streaming), `callsPerMinute` 120 per caller (`429`), `maxConcurrentCalls` 32 (`429`), `callTimeoutMs` 30000.
 
+## Pattern 6: presentation and tool hints
+
+```ts
+const mcp = serveMcp({
+  name: "stock-server",
+  version: "1.0.0",
+  registry,
+  presentation: {
+    title: "Stock",
+    description: "Check whether an item is in stock.",
+    websiteUrl: "https://stock.example.com",
+    icons: [
+      {
+        src: "https://stock.example.com/brand/mark-light-48.png",
+        mimeType: "image/png",
+        sizes: ["48x48"],
+        theme: "light",
+      },
+      {
+        src: "https://stock.example.com/brand/mark-dark-48.png",
+        mimeType: "image/png",
+        sizes: ["48x48"],
+        theme: "dark",
+      },
+    ],
+  },
+  conformance: "error",
+});
+```
+
+Every `defineTool` also takes `title` and `annotations` (`readOnlyHint`, and for a tool that is not read-only `destructiveHint` and `idempotentHint`; `openWorldHint: false` when it only touches what the server owns). `conformance: "warn"` (default) prints what is missing; `"error"` refuses to boot. Icons must be absolute `https` URLs or `data:` URIs, one of them 48x48 or bigger, and both `light` and `dark` when `theme` is used. The server sends each revision only the fields it defines. Claude's custom connectors show the favicon of the server's domain, not these icons: also serve `/favicon.ico` and a PNG at the origin, outside any login.
+
 ## What the caller sees
 
 - Tool failures (bad input, exception, bad output, timeout) are a normal result with `isError: true` and a text the agent can act on, for example `bad_input: $.sku: expected string, got integer`. The schema problems are included on purpose (MCP always runs `runTool` with `explain`).
@@ -195,7 +227,9 @@ Defaults: `maxBodyBytes` 64 KiB (`413`, counted while streaming), `callsPerMinut
 10. **Stateless means: no session ids, no SSE, no batching, no resources or prompts.** A client that requires them will not work with this server; a client that sends batched JSON-RPC gets `400`.
 11. **Protocol headers are checked.** For 2026-07-28 requests, `MCP-Protocol-Version`, `Mcp-Method` and (for `tools/call`) `Mcp-Name` must match the body and `params._meta`, else `-32020`. A request with no version header is treated as legacy. Hand-written curl calls often fail here; use `createMcpTestClient` in tests.
 12. **Keep tool output small and flat.** It is JSON-stringified into `content` for every call, and the request body limit is 64 KiB.
-13. **Stop test servers.** `serveMcp` in a test needs `await mcp.stop()` (for example in `afterAll`), or the process keeps its port.
+13. **Presentation is checked at creation and throws.** An `http` icon, a relative path, a size such as `"48 96"`, no icon of 48x48 or bigger, or a theme without its pair stops the boot with the fix in the message.
+14. **A create tool with an optional client `id` is not idempotent without it.** Declare `idempotentHint: false` and say in the description that sending the `id` makes a retry safe; `true` would invite an assistant to repeat a call that then duplicates.
+15. **Stop test servers.** `serveMcp` in a test needs `await mcp.stop()` (for example in `afterAll`), or the process keeps its port.
 
 ## Test it
 
@@ -300,6 +334,7 @@ test("an output that breaks the schema is an error result, not data", async () =
 - [ ] A custom tool context has a matching `createContext`; identity comes from the principal, not arguments.
 - [ ] Origins, limits, `hostname` and `port` are set for the deployment; TLS terminates in front.
 - [ ] Mutating tools are idempotent (timeouts do not cancel them) and no tool descriptions or schemas hold secrets.
+- [ ] Every tool has a `title` and an explicit `readOnlyHint` (plus `destructiveHint` and `idempotentHint` when it writes), and the server has a `presentation`.
 - [ ] Tests cover the listing, a happy call, a bad argument and a refused caller; test servers are stopped.
 - [ ] `bun test`, typecheck and lint are clean.
 
