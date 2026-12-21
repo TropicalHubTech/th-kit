@@ -7,7 +7,9 @@ import {
   DecisionAlreadyAnsweredError,
   DecisionInvalidError,
   DecisionNotOpenError,
+  GateNotOpenError,
   HeldSignalError,
+  RunAlreadyExistsError,
   WorkflowDeclarationError,
 } from "./index.ts";
 import { createWorkflowQueue } from "./queue.ts";
@@ -298,6 +300,35 @@ describe("workflow on kit-queue: one job per step", () => {
     await drain();
     expect(effects.published).toHaveLength(1);
     expect((await engine.getView("p6")).state.intervention?.cause).toBe("not_retryable");
+    await worker.stop();
+  });
+
+  test("a start or a decision whose step was never enqueued is healed by the same call again, which is still refused", async () => {
+    const driver = createMemoryQueue();
+    const enqueueJob = driver.store.enqueue.bind(driver.store);
+    let outages = 0;
+    driver.store.enqueue = async (job) => {
+      if (outages-- > 0) throw new Error("the queue is unavailable");
+      return enqueueJob(job);
+    };
+    const effects: Shared["effects"] = { published: [], shipped: [] };
+    const { engine, queue, worker, drain } = build(undefined, {
+      effects,
+      store: createMemoryEventStore(),
+      driver,
+    });
+    const start = () => queue.start({ runId: "p8", input: { topic: "t" } });
+    const decide = () => queue.decide("p8", "legal", { decision: "approve", decidedBy: "r" });
+    outages = 1;
+    await expect(start()).rejects.toThrow("the queue is unavailable");
+    await expect(start()).rejects.toBeInstanceOf(RunAlreadyExistsError);
+    await drain();
+    expect((await engine.getView("p8")).state.currentStage).toBe("legal");
+    outages = 1;
+    await expect(decide()).rejects.toThrow("the queue is unavailable");
+    await expect(decide()).rejects.toBeInstanceOf(GateNotOpenError);
+    await drain();
+    expect((await engine.getView("p8")).state.currentStage).toBe("review");
     await worker.stop();
   });
 
