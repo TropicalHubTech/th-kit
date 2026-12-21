@@ -403,6 +403,30 @@ describe("hub over a real socket", () => {
     await hub.stop();
   });
 
+  test("what one screen missed long ago is replayed to it alone, not told as news to who is on the channel", async () => {
+    let clock = Date.now();
+    const outbox = createMemoryOutbox({ now: () => clock });
+    const { open, hub } = await rig({ outbox, now: () => clock });
+    const channel = `order:${TOKEN}`;
+    const rows: OutboxRow[] = [];
+    for (let index = 0; index < 3; index++)
+      rows.push(await outbox.append({ channel, event: "order.paid" }));
+    clock += 600_000;
+    const fresh = await open();
+    fresh.send({ type: "subscribe", channel });
+    await fresh.next((message) => message.type === "subscribed");
+    const back = await open();
+    back.send({ type: "subscribe", channel, after: rows[0]?.id });
+    await back.next(eventOf(rows[2]?.id as string));
+    const live = await outbox.append({ channel, event: "order.paid" });
+    for (const client of [fresh, back]) await client.next(eventOf(live.id));
+    const idsOf = (client: Client) =>
+      client.messages.flatMap((message) => (message.type === "event" ? [message.id] : []));
+    expect(idsOf(fresh)).toEqual([live.id]);
+    expect(idsOf(back)).toEqual([rows[1]?.id as string, rows[2]?.id as string, live.id]);
+    await hub.idle();
+  });
+
   test("more missed rows than a replay holds say resync, and no page of them is taken for news", async () => {
     const { open, outbox, hub } = await rig({ sweepMs: 60_000 });
     const channel = `order:${TOKEN}`;

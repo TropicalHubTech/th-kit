@@ -437,6 +437,7 @@ export function createRealtimeHub(options: HubOptions) {
       const arrived = state.seq - startSeq;
       // More events arrived than the ring holds: the gap cannot be closed from memory.
       if (arrived > state.ring.length) resync = true;
+      const highestBefore = highestId;
       if (isAfter(position.cursor, highestId)) highestId = position.cursor;
       const kept = after === undefined ? undefined : late.get(channel);
       if (kept && kept.cutAt >= now() - SEEN_KEPT_MS) resync = true;
@@ -450,8 +451,11 @@ export function createRealtimeHub(options: HubOptions) {
       if (!resync) {
         for (const frame of frames) ws.send(frame);
         // Replayed rows count as delivered: ingest marks them seen (a later sweep cannot publish them again) and, when the push path
-        // had not reached them yet, hands them to the channel's other members. This socket joins the topic after.
-        for (const row of position.replay) ingest(row);
+        // had not reached them yet, hands them to the channel's other members. This socket joins the topic after. A row that is
+        // neither new to the hub nor inside the sweep's window was delivered, or read over HTTP, long ago: only this socket missed it.
+        const oldest = now() - sweepWindowSeconds * 1_000;
+        for (const row of position.replay)
+          if (isAfter(row.id, highestBefore) || Date.parse(row.createdAt) >= oldest) ingest(row);
       }
       for (const entry of state.ring)
         if (entry.seq > startSeq && !sentIds.has(entry.id)) ws.send(entry.frame);
