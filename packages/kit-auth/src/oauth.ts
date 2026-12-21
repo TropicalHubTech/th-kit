@@ -931,8 +931,12 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
     const access = newToken("access", grant, at);
     const refresh = newToken("refresh", grant, at);
     // The app may be gone (a purge came after the code was made): no grant outlives its app.
-    if (!(await store.createGrant(grant, [access.record, refresh.record], record.hash)))
+    if (!(await store.createGrant(grant, [access.record, refresh.record], record.hash))) {
+      // The app is still there: the code was presented again meanwhile, so this exchange cannot be trusted either.
+      if (await store.findClient(client.id))
+        throw new OAuthError("invalid_grant", "The code was already used.");
       throw new OAuthError("invalid_client", "The app could not be verified.");
+    }
     const made = await viewOf(grant);
     try {
       await declaration.onGrant?.(made);

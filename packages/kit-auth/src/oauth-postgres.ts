@@ -41,6 +41,9 @@ const toGrant = (row: Row): OAuthGrantRecord => ({
   expiresAt: new Date(row.expires_at as string),
 });
 
+/** In the place of the grant of a code that was presented again before its grant was written: no grant may be tied to it. */
+const REPLAYED = "replayed";
+
 const toCode = (row: Row): OAuthCodeRecord => ({
   hash: row.hash as string,
   clientId: row.client_id as string,
@@ -51,7 +54,7 @@ const toCode = (row: Row): OAuthCodeRecord => ({
   challenge: row.challenge as string,
   expiresAt: new Date(row.expires_at as string),
   usedAt: optionalDate(row.used_at),
-  grantId: (row.grant_id as string | null) ?? null,
+  grantId: row.grant_id === REPLAYED ? null : ((row.grant_id as string | null) ?? null),
 });
 
 const toToken = (row: Row): OAuthTokenRecord => ({
@@ -117,15 +120,21 @@ export function createPostgresOAuthStore(sql: SQL): OAuthStore {
       const taken = await sql`UPDATE kit_auth_oauth_codes SET used_at = ${at}
         WHERE hash = ${hash} AND used_at IS NULL RETURNING *`;
       if (taken[0]) return { code: toCode(taken[0] as Row), reused: false };
-      const rows = await sql`SELECT * FROM kit_auth_oauth_codes WHERE hash = ${hash}`;
+      // Waits for a grant being written for the code, and marks a code that has none yet so that none is.
+      const rows =
+        await sql`UPDATE kit_auth_oauth_codes SET grant_id = COALESCE(grant_id, ${REPLAYED})
+        WHERE hash = ${hash} RETURNING *`;
       return rows[0] ? { code: toCode(rows[0] as Row), reused: true } : null;
     },
     async createGrant(grant, tokens, codeHash) {
-      return sql.begin(async (tx) => {
+      return sql.begin("ISOLATION LEVEL READ COMMITTED", async (tx) => {
         // Held while the grant is written: a purge cannot take the app away in between.
         const app =
           await tx`SELECT 1 FROM kit_auth_oauth_clients WHERE id = ${grant.clientId} FOR SHARE`;
         if (app.length === 0) return false;
+        const [code] =
+          (await tx`SELECT grant_id FROM kit_auth_oauth_codes WHERE hash = ${codeHash} FOR UPDATE`) as Row[];
+        if (code?.grant_id === REPLAYED) return false;
         await tx`INSERT INTO kit_auth_oauth_grants (id, version, subject, client_id, scopes, resource, created_at, last_used_at, revoked_at, expires_at)
           VALUES (${grant.id}, ${grant.version}, ${grant.subject}, ${grant.clientId}, ${json(grant.scopes)}::jsonb, ${grant.resource},
             ${grant.createdAt}, ${grant.lastUsedAt}, ${grant.revokedAt}, ${grant.expiresAt})`;

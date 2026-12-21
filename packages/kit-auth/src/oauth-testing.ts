@@ -142,6 +142,24 @@ export function runOAuthStoreConformance(
       expect(await store.findToken(hashToken("nothing"))).toBeNull();
     });
 
+    test("a code presented again before its grant is written makes no grant", async () => {
+      const { store } = await setup();
+      const f = fixtures();
+      await store.saveClient(f.client);
+      const grant = f.grant();
+      const access = f.token("access", grant.id);
+      const code = f.code(grant.subject);
+      await store.insertCode(code);
+      await store.takeCode(code.hash, START);
+      expect(await store.takeCode(code.hash, START)).toMatchObject({
+        reused: true,
+        code: { grantId: null },
+      });
+      expect(await store.createGrant(grant, [access], code.hash)).toBe(false);
+      expect(await store.findGrant(grant.id)).toBeNull();
+      expect(await store.findToken(access.hash)).toBeNull();
+    });
+
     test("a refresh token is spent by exactly one caller, which writes the next pair; the other is told it was reused", async () => {
       const { store, f, grant, refresh } = await issued();
       const results = await Promise.all(
