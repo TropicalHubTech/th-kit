@@ -22,6 +22,13 @@ describe("createTextRedactor", () => {
     expect(redact("contato jane.doe+x@mail.example.com.br ok")).toBe("contato [e-mail] ok");
   });
 
+  it("hides an e-mail with accents whole, and one escaped by an address", () => {
+    expect(redact("de joão.é@exámple.com")).toBe("de [e-mail]");
+    expect(redact("GET https://x.test/u/ana%40example.com falhou")).toBe(
+      "GET https://x.test/u/[e-mail] falhou",
+    );
+  });
+
   it("hides a valid CPF with or without punctuation, and a punctuated one even if invalid", () => {
     expect(redact("cpf 529.982.247-25")).toBe("cpf [cpf]");
     expect(redact("cpf 52998224725 fim")).toBe("cpf [cpf] fim");

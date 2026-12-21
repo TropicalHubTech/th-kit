@@ -2,7 +2,7 @@
  * Navigation inside a single-page app: `pushState`, `replaceState`, back and
  * forward. Only the path is recorded: the query and the hash can carry data.
  */
-import type { AuditKind } from "../core/index.ts";
+import { recordablePath, type RequestDescribeOptions, type AuditKind } from "../core/index.ts";
 import type { BrowserLocale } from "./locale.ts";
 import type { TapTarget } from "./taps.ts";
 
@@ -13,8 +13,8 @@ type HistoryLike = {
 
 type LocationLike = { pathname: string };
 
-/** Options of `installNavigationTap`. */
-export type NavigationOptions = {
+/** Options of `installNavigationTap`. `maskOpaquePaths` and `sanitizeText` clean the path as in the request lines. */
+export type NavigationOptions = Pick<RequestDescribeOptions, "maskOpaquePaths" | "sanitizeText"> & {
   /** Writes one line to the audit; receives only the path, never the query or hash. */
   record: (kind: AuditKind, text: string) => void;
   /** Sentences used for the navigation line. */
@@ -36,7 +36,10 @@ export function installNavigationTap(options: NavigationOptions): () => void {
 
   const note = () => {
     try {
-      options.record("nav", options.locale.navigated(win.location.pathname));
+      options.record(
+        "nav",
+        options.locale.navigated(recordablePath(win.location.pathname, options)),
+      );
     } catch {
       // Never bother the app.
     }
