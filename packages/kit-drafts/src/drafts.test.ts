@@ -201,6 +201,36 @@ test("a list of the account asked for before a write ended neither takes the dra
   expect(store.read("client:new")).toBeNull();
 });
 
+test("the account answers before the browser has read its drafts: the newer one, still not sent, is not written over", async () => {
+  const account = createFakeDraftAccount();
+  const clock = createFakeClock();
+  const storage = memoryDraftStorage();
+  const store = () => createDraftStore({ storage, account, clock });
+  const before = store();
+  before.keep("note:new", { text: "old" }, null);
+  await before.push();
+  account.isOnline = false;
+  clock.advance(1_000);
+  before.keep("note:new", { text: "typed offline" }, null);
+  await before.flush();
+
+  account.isOnline = true;
+  const disk = Promise.withResolvers<void>();
+  const reloaded = createDraftStore({
+    storage: { ...storage, readAll: () => disk.promise.then(() => storage.readAll()) },
+    account,
+    clock,
+  });
+  const loading = reloaded.load();
+  const pulling = reloaded.pull();
+  // The account has every chance to answer first.
+  for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
+  disk.resolve();
+  await Promise.all([loading, pulling]);
+  expect(reloaded.read("note:new")?.values).toEqual({ text: "typed offline" });
+  expect(storage.kept.get("note:new")?.values).toEqual({ text: "typed offline" });
+});
+
 test("leaving the account leaves nothing of the person in the browser", async () => {
   const storage = memoryDraftStorage();
   const store = createDraftStore({

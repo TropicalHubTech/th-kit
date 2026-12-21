@@ -73,6 +73,7 @@ export function createDraftStore(options: DraftStoreOptions) {
   const states = new Map<string, DraftState>();
   const listeners = new Set<Listener>();
   let isLoaded = false;
+  let loading: Promise<void> | null = null;
   let cancelDevice: (() => void) | null = null;
   let cancelAccount: (() => void) | null = null;
   let pushing: Promise<void> | null = null;
@@ -177,30 +178,37 @@ export function createDraftStore(options: DraftStoreOptions) {
     }
   }
 
+  async function readDevice(): Promise<void> {
+    let kept: KeptDraft[] = [];
+    try {
+      kept = await storage.readAll();
+    } catch (error) {
+      onError?.(error, "storage_read");
+    }
+    const at = now();
+    for (const draft of kept) {
+      if (isExpired(draft, at, lifetimeDays)) {
+        await storage.remove(draft.key).catch(() => undefined);
+        continue;
+      }
+      // Typed before the browser answered: what is in the page is newer.
+      if (!drafts.has(draft.key)) settle(draft);
+    }
+    isLoaded = true;
+    notify();
+  }
+
   return {
     /** Reads what the browser kept. Before it is done every key reads as having no draft. */
-    async load(): Promise<void> {
-      let kept: KeptDraft[] = [];
-      try {
-        kept = await storage.readAll();
-      } catch (error) {
-        onError?.(error, "storage_read");
-      }
-      const at = now();
-      for (const draft of kept) {
-        if (isExpired(draft, at, lifetimeDays)) {
-          await storage.remove(draft.key).catch(() => undefined);
-          continue;
-        }
-        // Typed before the browser answered: what is in the page is newer.
-        if (!drafts.has(draft.key)) settle(draft);
-      }
-      isLoaded = true;
-      notify();
+    load(): Promise<void> {
+      loading ??= readDevice().finally(() => (loading = null));
+      return loading;
     },
 
     /** Brings what the account has: what another browser wrote after this one wins here too. */
     async pull(): Promise<void> {
+      // What the browser kept may be newer than the account, and is not known before it is read.
+      await loading;
       // What the list says is from before the writes that end while it travels: it cannot take those away.
       const before = new Map(drafts);
       let listed: Draft[];
