@@ -425,6 +425,10 @@ export async function answer<Output, Context extends ToolContext, History = unkn
     };
   }
 
+  const leakIn = (text: string): "leak" | "code_or_link" | null => {
+    if (text.includes(canary) || recitation(assistant)(text)) return "leak";
+    return assistant.output.forbidLinks && containsCodeOrLink(text) ? "code_or_link" : null;
+  };
   const reject = (reason: string): AnswerResult<Output> => {
     shown?.takeBack();
     log?.("assistant_output_rejected", {
@@ -434,15 +438,17 @@ export async function answer<Output, Context extends ToolContext, History = unkn
     });
     return { ok: false, code: "invalid_output", detail: reason };
   };
-  if (loop.content.includes(canary) || recitation(assistant)(loop.content)) return reject("leak");
-  if (assistant.output.forbidLinks && containsCodeOrLink(loop.content))
-    return reject("code_or_link");
+  const leaked = leakIn(loop.content);
+  if (leaked) return reject(leaked);
   let parsed: unknown;
   try {
     parsed = JSON.parse(stripFence(loop.content));
   } catch {
     return reject("not_json");
   }
+  // Again on the text the person would read: an escape (`\\/`, `\\u003c`, `\\n`) hides it from the look at the raw JSON.
+  const hidden = leakIn(textsOf(parsed).join("\n"));
+  if (hidden) return reject(hidden);
   if (!isValid(assistant.output.schema, parsed)) return reject("bad_shape");
   const checked = assistant.output.validate(loop.content, {
     userTexts,
@@ -466,6 +472,14 @@ export async function answer<Output, Context extends ToolContext, History = unkn
       model,
     },
   };
+}
+
+/** Every string of a parsed answer, names of fields included. */
+function textsOf(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(textsOf);
+  if (value === null || typeof value !== "object") return [];
+  return Object.entries(value).flatMap(([name, inner]) => [name, ...textsOf(inner)]);
 }
 
 const recitations = new WeakMap<object, (text: string) => boolean>();

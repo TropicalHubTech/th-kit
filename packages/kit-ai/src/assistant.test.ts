@@ -156,6 +156,29 @@ describe("answer", () => {
     }
   });
 
+  test("a link, the rules or the control code written with JSON escapes is refused like the plain text", async () => {
+    const canary = "cc-escaped-0001";
+    const escaped = (text: string) =>
+      `{"reply":"${Array.from(text, (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`).join("")}"}`;
+    const written = [
+      ['{"reply":"See https:\\/\\/example.com\\/offer now."}', "code_or_link"],
+      ['{"reply":"\\u003cimg src=x\\u003e"}', "code_or_link"],
+      [escaped(`My code is ${canary}.`), "leak"],
+      [`{"reply":"${helper.rulesText.split(/\s+/).slice(0, 20).join("\\n")}"}`, "leak"],
+    ] as const;
+    for (const [index, [raw, detail]] of written.entries()) {
+      const { provider, deps } = await setup();
+      provider.script(raw);
+      expect(
+        await answer(
+          helper,
+          { ...deps, canary: () => canary },
+          { reference: `escaped-${index}`, question: "Item?", context },
+        ),
+      ).toEqual({ ok: false, code: "invalid_output", detail });
+    }
+  });
+
   test("per-subject limits refuse the call after the hourly allowance", async () => {
     const { provider, deps } = await setup();
     for (let index = 0; index < 3; index++)
