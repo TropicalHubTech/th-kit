@@ -1,16 +1,18 @@
 /**
  * Ready-made redactors for the `sanitizeText` hook: e-mail, Brazilian CPF,
- * CNPJ and phone numbers. Text that merely looks like one is left alone:
+ * CNPJ and phone numbers, and secrets (the query of an address, tokens and
+ * passwords). Text that merely looks like one is left alone:
  * CPF and CNPJ need valid check digits (unless written with punctuation),
  * and a bare run of digits is never taken for a phone.
  */
 
 import type { TextSanitizer } from "./event.ts";
+import { maskOpaqueSegments } from "./request.ts";
 
 /**
  * The effective `sanitizeText` of a session: a function, `false` to turn
- * redaction off, or nothing for the default redactor (e-mail, CPF, CNPJ and
- * Brazilian phone numbers). Used by every adapter so that all texts go
+ * redaction off, or nothing for the default redactor (e-mail, CPF, CNPJ,
+ * Brazilian phone numbers and secrets). Used by every adapter so that all texts go
  * through the same hook before they are cut.
  */
 export type SanitizeTextOption = TextSanitizer | false | undefined;
@@ -35,11 +37,20 @@ export type RedactOptions = {
   cnpj?: boolean;
   /** Redact Brazilian phone numbers. Default: true. */
   phone?: boolean;
+  /**
+   * Redact secrets: the user, query, hash and opaque segments of an address,
+   * `Bearer` and `Basic` credentials, signed tokens (JWT), keys with a known
+   * prefix, and the value of a field named as a password, token, secret or key
+   * (`password=x`, `"token":"x"`). Default: true.
+   */
+  secret?: boolean;
   /** Extra rules, applied after the built-in ones. Default: none. */
   custom?: ReadonlyArray<{ pattern: RegExp; replacement: string }>;
-  /** What replaces each kind of data. Default: `[e-mail]`, `[cpf]`, `[cnpj]`, `[telefone]`. */
-  placeholders?: Partial<Record<"email" | "cpf" | "cnpj" | "phone", string>>;
+  /** What replaces each kind of data. Default: `[e-mail]`, `[cpf]`, `[cnpj]`, `[telefone]`, `[segredo]`. */
+  placeholders?: Partial<Record<RedactedKind, string>>;
 };
+
+type RedactedKind = "email" | "cpf" | "cnpj" | "phone" | "secret";
 
 // Starts only where a word starts: a long text without `@` is read once, not once per letter.
 const EMAIL =
@@ -56,6 +67,47 @@ const PHONE = new RegExp(
   ].join("|"),
   "g",
 );
+
+const WORD = /[^\s"'<>`]+/g;
+const SCHEME = /[a-z][a-z0-9+.-]{1,19}:\/\//i;
+const SECRET_NAME =
+  "(?:password|passwd|pwd|senha|secret|token|api[_-]?key|authorization|signature)";
+const NAMED_VALUE = new RegExp(`(${SECRET_NAME}=)[^\\s"'&;,]+`, "gi");
+const NAMED_JSON_VALUE = new RegExp(`(${SECRET_NAME}(["'])\\s*:\\s*(["']))[^"']+`, "gi");
+const CREDENTIALS = /\b(bearer|basic)\s+(?=[a-z_.~+/-]*\d)[\w.~+/-]{12,}=*/gi;
+const SIGNED_TOKEN = /\beyJ[\w-]{4,}\.[\w-]+(?:\.[\w-]*)?/g;
+const KNOWN_KEY =
+  /(?<![\w-])(?:(?:sk|pk|rk|gh[opsur]|xox[abeprs]|pat-(?:na|eu|ap)\d)[-_]|github_pat_|AKIA)(?=[a-z_-]*\d)[\w-]{12,}/gi;
+
+/** What a request line would keep of an address found in a text: no user, query, hash or opaque segment. */
+function redactAddress(word: string): string {
+  const scheme = SCHEME.exec(word);
+  const start = scheme ? scheme.index + scheme[0].length : 0;
+  const rest = word.slice(start);
+  const cut = scheme ? rest.search(/[?#]/) : rest.indexOf("?");
+  // Without a scheme, only a path followed by `?name=` is an address.
+  if (!scheme && (cut < 0 || !rest.slice(0, cut).includes("/") || !rest.includes("=", cut))) {
+    return word;
+  }
+  const ending = cut < 0 ? "" : (/[)\].,;:]{1,3}$/.exec(rest)?.[0] ?? "");
+  let address = cut < 0 ? rest : rest.slice(0, cut);
+  if (scheme) {
+    const host = address.split("/", 1)[0] ?? "";
+    address = address.slice(host.lastIndexOf("@") + 1);
+  }
+  return `${word.slice(0, start)}${maskOpaqueSegments(address)}${ending}`;
+}
+
+function redactSecrets(text: string, placeholder: string): string {
+  // A function, so a `$` in the placeholder is never read as a group.
+  return text
+    .replace(WORD, redactAddress)
+    .replace(CREDENTIALS, (_, scheme: string) => `${scheme} ${placeholder}`)
+    .replace(SIGNED_TOKEN, () => placeholder)
+    .replace(KNOWN_KEY, () => placeholder)
+    .replace(NAMED_VALUE, (_, name: string) => `${name}${placeholder}`)
+    .replace(NAMED_JSON_VALUE, (_, name: string) => `${name}${placeholder}`);
+}
 
 function allSame(digits: string): boolean {
   return /^(\d)\1+$/.test(digits);
@@ -89,16 +141,15 @@ const PUNCTUATION = /[.\-/]/;
 
 /**
  * Builds a `sanitizeText` function that replaces e-mail, CPF, CNPJ and
- * Brazilian phone numbers (and any custom rule) with placeholders.
+ * Brazilian phone numbers, secrets (and any custom rule) with placeholders.
  *
  * @example
  * const redact = createTextRedactor({ phone: false })
  * redact('write to someone@example.com') // 'write to [e-mail]'
  */
 export function createTextRedactor(options: RedactOptions = {}): (text: string) => string {
-  const on = (key: "email" | "cpf" | "cnpj" | "phone") => options[key] !== false;
-  const mark = (key: "email" | "cpf" | "cnpj" | "phone", fallback: string) =>
-    options.placeholders?.[key] ?? fallback;
+  const on = (key: RedactedKind) => options[key] !== false;
+  const mark = (key: RedactedKind, fallback: string) => options.placeholders?.[key] ?? fallback;
 
   // A custom rule replaces every occurrence, with or without the `g` flag.
   const customRules = (options.custom ?? []).map((rule) => ({
@@ -109,7 +160,8 @@ export function createTextRedactor(options: RedactOptions = {}): (text: string) 
   }));
 
   return (text) => {
-    let out = text;
+    // Before the e-mail: the `user:password@host` of an address looks like one.
+    let out = on("secret") ? redactSecrets(text, mark("secret", "[segredo]")) : text;
     if (on("email")) out = out.replace(EMAIL, mark("email", "[e-mail]"));
     if (on("cnpj")) {
       out = out.replace(CNPJ, (found) => (isValidCnpj(found) ? mark("cnpj", "[cnpj]") : found));

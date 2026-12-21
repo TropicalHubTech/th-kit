@@ -72,7 +72,7 @@ const { status, json } = await handle(objectId, body);
 
 1. A password, a token, the value of a body and a query are never recorded: only the method, the path, the names of the fields and the status.
 2. The audit never throws into the screen or the server, and never audits itself: give `ignoreUrl` the address of its own route.
-3. Any text is redacted of e-mails, phones and Brazilian documents before it is cut. The value of an edited field is recorded, up to 40 characters, unless you name the field in `redactedFields` or its scope in `redactedScopes`: then only filled or empty. Name every field that holds personal data. Turning the redaction off is a decision of the project.
+3. Any text is redacted of e-mails, phones, Brazilian documents and secrets (the query and the opaque parts of an address, tokens, keys, `password=x`) before it is cut. The value of an edited field is recorded, up to 40 characters, unless you name the field in `redactedFields` or its scope in `redactedScopes`: then only filled or empty. Name every field that holds personal data. Turning the redaction off is a decision of the project.
 4. `userId` is what the screen says. It proves nothing about who the person is.
 5. Opening the screen again opens another session and never erases the one before. What is lost or pruned leaves a line that says so.
 6. The labels of the stored record are Portuguese (`clique`, `edita`, `ERRO`). They are the format of data that already exists: do not translate them.
