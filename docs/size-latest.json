@@ -117,7 +117,7 @@
       "budgetBytes": 600
     },
     "kit-auth/oauth": {
-      "gzipBytes": 11394,
+      "gzipBytes": 11382,
       "budgetBytes": 11500
     },
     "kit-auth/oauth-postgres": {

@@ -345,6 +345,37 @@ describe("the client documents", () => {
     expect(reasons.join()).toMatch(/public address/);
   });
 
+  test("grants a document lists beyond what this server gives are ignored, and the app still connects", async () => {
+    const t = setup();
+    const pkce = createPkcePair();
+    t.documents.set(DOCUMENT_URL, {
+      client_id: DOCUMENT_URL,
+      client_name: "Assistant",
+      redirect_uris: [CALLBACK],
+      grant_types: [
+        "authorization_code",
+        "refresh_token",
+        "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      ],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    });
+    const { code } = await t.getCode(DOCUMENT_URL, pkce.challenge);
+    expect((await t.exchange(DOCUMENT_URL, code, pkce.verifier)).response.status).toBe(200);
+    // A document that cannot take a code is still no app.
+    const other = setup();
+    other.documents.set(DOCUMENT_URL, {
+      client_id: DOCUMENT_URL,
+      redirect_uris: [CALLBACK],
+      grant_types: ["urn:ietf:params:oauth:grant-type:jwt-bearer"],
+    });
+    const refused = (await other.authorizeRequest(
+      other.base(DOCUMENT_URL, createPkcePair().challenge),
+      "ana",
+    ))!;
+    expect(refused.status).toBe(400);
+  });
+
   test("only hosts that are allowed may identify apps, when the declaration limits them", async () => {
     const t = setup({
       clientRegistration: {
