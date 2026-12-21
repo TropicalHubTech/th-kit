@@ -16,7 +16,7 @@ import {
   type WrapOptions,
 } from "./guard.ts";
 import type { CostLedger, FeatureDefaults, ReserveRefusal } from "./ledger.ts";
-import { estimateLoopCostMicros, runToolLoop, type ToolRun } from "./loop.ts";
+import { attachedCharactersOf, estimateLoopCostMicros, runToolLoop, type ToolRun } from "./loop.ts";
 import { defaultPricing, type Pricing } from "./pricing.ts";
 import { defaultScreen, type Screen } from "./screen.ts";
 import type { AiProvider, CompletionRequest } from "./types.ts";
@@ -338,7 +338,26 @@ export async function answer<Output, Context extends ToolContext, History = unkn
     ...(assistant.wrap ? { wrap: assistant.wrap } : {}),
   });
   const model = feature.model ?? provider.defaultModel;
-  let promptCharacters = prompt.system.length;
+  const request: CompletionRequest = {
+    model,
+    system: prompt.system,
+    messages: prompt.messages,
+    schemaName: assistant.schemaName,
+    schema: assistant.output.schema as Record<string, unknown>,
+    maxOutputTokens: assistant.limits.maxOutputTokens,
+    temperature: assistant.limits.temperature,
+    ...(assistant.onDemandTools.length > 0
+      ? {
+          tools: assistant.onDemandTools.map((tool) => ({
+            name: tool.name,
+            description: tool.description,
+            inputSchema: tool.inputSchema as Record<string, unknown>,
+          })),
+        }
+      : {}),
+  };
+  // Everything that is sent is paid for: the texts, the answer's schema and the tools.
+  let promptCharacters = prompt.system.length + attachedCharactersOf(request);
   for (const message of prompt.messages) promptCharacters += message.content.length;
   const reservedMicros = estimateLoopCostMicros(
     model,
@@ -362,24 +381,6 @@ export async function answer<Output, Context extends ToolContext, History = unkn
       ? { ok: false, code: "duplicate" }
       : { ok: false, code: REFUSAL_CODE[reservation.reason] };
 
-  const request: CompletionRequest = {
-    model,
-    system: prompt.system,
-    messages: prompt.messages,
-    schemaName: assistant.schemaName,
-    schema: assistant.output.schema as Record<string, unknown>,
-    maxOutputTokens: assistant.limits.maxOutputTokens,
-    temperature: assistant.limits.temperature,
-    ...(assistant.onDemandTools.length > 0
-      ? {
-          tools: assistant.onDemandTools.map((tool) => ({
-            name: tool.name,
-            description: tool.description,
-            inputSchema: tool.inputSchema as Record<string, unknown>,
-          })),
-        }
-      : {}),
-  };
   const shown =
     deps.onText &&
     assistant.output.stream?.open(
@@ -446,7 +447,7 @@ export async function answer<Output, Context extends ToolContext, History = unkn
   } catch {
     return reject("not_json");
   }
-  // Again on the text the person would read: an escape (`\\/`, `\\u003c`, `\\n`) hides it from the look at the raw JSON.
+  // Again on the text the person would read: an escape (`\/`, `\u003c`, `\n`) hides it from the look at the raw JSON.
   const hidden = leakIn(textsOf(parsed).join("\n"));
   if (hidden) return reject(hidden);
   if (!isValid(assistant.output.schema, parsed)) return reject("bad_shape");

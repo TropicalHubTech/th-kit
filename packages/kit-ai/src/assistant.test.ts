@@ -9,6 +9,7 @@ import {
 } from "./assistant.ts";
 import { askForTools, createFakeProvider } from "./fake.ts";
 import { createMemoryLedger } from "./ledger.ts";
+import { createPricing } from "./pricing.ts";
 import { createScreen } from "./screen.ts";
 import { runAbuseSuite } from "./testing.ts";
 import { toolResultText, scrubPersonalData, wrapUserText } from "./guard.ts";
@@ -178,6 +179,47 @@ describe("answer", () => {
         ),
       ).toEqual({ ok: false, code: "invalid_output", detail });
     }
+  });
+
+  test("a call without reported usage costs its whole request, tools and answer schema included, within the reservation", async () => {
+    // A dollar per million tokens in, nothing out: the cost is the size of what was sent.
+    const pricing = createPricing({
+      fallback: { inputUsdMicrosPerMillionTokens: 1_000_000, outputUsdMicrosPerMillionTokens: 0 },
+    });
+    const { provider, ledger, deps } = await setup();
+    await ledger.update(helper.key, { model: "vendor/priced" });
+    const unmetered = {
+      defaultModel: provider.defaultModel,
+      complete: async (...input: Parameters<typeof provider.complete>) => ({
+        ...(await provider.complete(...input)),
+        inputTokens: null,
+        outputTokens: null,
+      }),
+    };
+    let reservedMicros = 0;
+    const watched = {
+      ...ledger,
+      reserve: (input: Parameters<typeof ledger.reserve>[0]) => {
+        reservedMicros = input.estimatedMicros;
+        return ledger.reserve(input);
+      },
+    };
+    provider.script({ reply: "It is item-7." });
+    const result = await answer(
+      helper,
+      { ...deps, provider: unmetered, ledger: watched, pricing },
+      { reference: "unmetered", question: "Item 7?", context },
+    );
+    if (!result.ok) throw new Error(result.code);
+    const sent = provider.calls[0]!;
+    const characters = [
+      sent.system,
+      ...sent.messages.map((message) => message.content),
+      JSON.stringify(sent.tools),
+      JSON.stringify(sent.schema),
+    ].join("").length;
+    expect(result.usage.costMicros).toBeGreaterThanOrEqual(Math.ceil(characters / 3));
+    expect(result.usage.costMicros).toBeLessThanOrEqual(reservedMicros);
   });
 
   test("a screen rule with the global flag refuses the same attack every time", () => {

@@ -136,6 +136,19 @@ const charactersOf = (request: CompletionRequest): number => {
   return total;
 };
 
+/**
+ * What a request sends besides its texts: the answer's schema, the tools and what the model asked them for. It is paid like the
+ * rest of the prompt.
+ */
+export const attachedCharactersOf = (request: CompletionRequest): number => {
+  let total = JSON.stringify(request.schema).length;
+  if (request.tools) total += JSON.stringify(request.tools).length;
+  for (const message of request.messages)
+    if (message.role !== "tool" && message.toolCalls)
+      total += JSON.stringify(message.toolCalls).length;
+  return total;
+};
+
 export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult> {
   const { provider, tools, toolContext } = input;
   const pricing = input.pricing ?? defaultPricing;
@@ -151,6 +164,8 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
   };
   // The prompt size is tracked as it grows instead of being re-summed every step.
   let characters = charactersOf(input.request);
+  // Counts in what an unreported call is charged, not in the stop below: callers size `budgetMicros` by the texts.
+  let attached = attachedCharactersOf(input.request);
   const { onText } = input;
   let isShowing = false;
   const options: CallOptions = {
@@ -175,6 +190,11 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
     const estimate = pricing.estimateCostMicros(request.model, characters, request.maxOutputTokens);
     if (usage.costMicros + estimate > input.budgetMicros)
       return { ok: false, reason: "budget", toolRuns, ...usage };
+    const assumedCost = pricing.estimateCostMicros(
+      request.model,
+      characters + attached,
+      request.maxOutputTokens,
+    );
 
     usage.steps = step;
     let completion;
@@ -185,19 +205,19 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
       const code = error instanceof AiProviderError ? error.code : "unavailable";
       input.onExchange?.({ step, request, failure: code });
       if (MAYBE_CHARGED.includes(code)) {
-        usage.costMicros += estimate;
+        usage.costMicros += assumedCost;
         usage.isEstimated = true;
       }
       return { ok: false, reason: "provider", providerCode: code, toolRuns, ...usage };
     }
     const reported = completion.inputTokens !== null && completion.outputTokens !== null;
-    const inputTokens = completion.inputTokens ?? estimateTokens(characters);
+    const inputTokens = completion.inputTokens ?? estimateTokens(characters + attached);
     const outputTokens = completion.outputTokens ?? request.maxOutputTokens;
     usage.inputTokens += inputTokens;
     usage.outputTokens += outputTokens;
     const callCost =
       completion.costMicros ??
-      (reported ? pricing.costMicros(request.model, inputTokens, outputTokens) : estimate);
+      (reported ? pricing.costMicros(request.model, inputTokens, outputTokens) : assumedCost);
     const isEstimated = completion.costMicros === undefined && !reported;
     usage.costMicros += callCost;
     usage.isEstimated ||= isEstimated;
@@ -225,6 +245,7 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
       ...(completion.replay === undefined ? {} : { replay: completion.replay }),
     });
     characters += completion.content.length;
+    attached += JSON.stringify(honoured).length;
     for (const call of honoured) {
       const tool = byName.get(call.name);
       let content: string;
