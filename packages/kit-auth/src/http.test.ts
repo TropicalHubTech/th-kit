@@ -130,6 +130,34 @@ describe("auth routes", () => {
     expect(app.http.isAllowedOrigin(new Request(APP, { headers: { origin: APP } }))).toBe(true);
   });
 
+  test("Fetch Metadata that is not same-origin refuses a state change even from an allowed Origin; without it, the Origin decides", async () => {
+    const app = serve();
+    const { session } = await signIn(app);
+    for (const site of ["cross-site", "same-site", "none", ""]) {
+      const refused = await app.post(
+        "/sign-out-all",
+        {},
+        { cookie: session, origin: APP, "sec-fetch-site": site },
+      );
+      expect(refused.status).toBe(403);
+      expect(
+        app.http.isAllowedOrigin(
+          new Request(APP, { headers: { origin: APP, "sec-fetch-site": site } }),
+        ),
+      ).toBe(false);
+    }
+    expect((await fetch(app.url("/session"), { headers: { cookie: session } })).status).toBe(200);
+    const sameOrigin = new Request(APP, {
+      headers: { origin: APP, "sec-fetch-site": "same-origin" },
+    });
+    expect(app.http.isAllowedOrigin(sameOrigin)).toBe(true);
+    // A foreign Origin is still refused when the header says same-origin.
+    const foreign = new Request(APP, {
+      headers: { origin: "https://evil.example.test", "sec-fetch-site": "same-origin" },
+    });
+    expect(app.http.isAllowedOrigin(foreign)).toBe(false);
+  });
+
   test("with no trusted proxy the forwarded header is ignored; with one, only its last entry counts", async () => {
     const limits = { codeRequests: { maxPerNetwork: 1 } };
     const direct = serve({}, { limits });

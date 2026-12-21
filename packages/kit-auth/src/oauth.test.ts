@@ -650,6 +650,23 @@ describe("the answers", () => {
     ).toBe(201);
   });
 
+  test("the endpoints that need no cookie answer a request that Fetch Metadata calls cross-site", async () => {
+    const t = setup();
+    const response = await t.call("POST", "/oauth/register", {
+      headers: { "content-type": "application/json", "sec-fetch-site": "cross-site" },
+      body: JSON.stringify({ redirect_uris: [CALLBACK] }),
+    });
+    expect(response.status).toBe(201);
+    const token = await t.call("POST", "/oauth/token", {
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        "sec-fetch-site": "cross-site",
+      },
+      body: "grant_type=x",
+    });
+    expect(token.status).toBe(400);
+  });
+
   test("a failing hook does not change what the app is told, and reaches onError", async () => {
     const errors: unknown[] = [];
     const t = setup({

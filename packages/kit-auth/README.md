@@ -288,7 +288,7 @@ Every sign-in leaves a signed proof in the browser (the `__Host-auth_known` cook
 
 `GET /auth/methods`, `GET /auth/session`, and `POST` on `/auth/code`, `/auth/code/verify`, `/auth/password`, `/auth/password/set`, `/auth/password/reset/code`, `/auth/password/reset`, `/auth/sign-out`, `/auth/sign-out-all`. Routes of a method that is off do not exist.
 
-Every `POST` needs an `Origin` from `origins`. Errors answer `{ error: { code, message, field?, retryAfterSeconds? } }`, never a technical message: unexpected failures are `unavailable` and reach your `onError`.
+Every `POST` needs an `Origin` from `origins`, and when the browser sends `Sec-Fetch-Site` it must say `same-origin` (`same-site` is refused: test and production are sibling hosts); a client that does not send the header is judged by the `Origin` alone. The OAuth endpoints (`token`, `register`, `revoke`) and `/mcp` take no cookie and so do not go through this check. Errors answer `{ error: { code, message, field?, retryAfterSeconds? } }`, never a technical message: unexpected failures are `unavailable` and reach your `onError`.
 
 ### Without the adapter
 

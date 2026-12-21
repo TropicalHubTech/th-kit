@@ -117,7 +117,7 @@
       "budgetBytes": 600
     },
     "kit-auth/http": {
-      "gzipBytes": 3003,
+      "gzipBytes": 3033,
       "budgetBytes": 3100
     },
     "kit-auth/client": {

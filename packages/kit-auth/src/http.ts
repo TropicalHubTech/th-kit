@@ -171,6 +171,10 @@ export function createAuthRoutes<Account extends AccountRef = AccountRef>(
   const clearSession = `${sessionCookie}=; ${attributes}; Max-Age=0`;
 
   const isAllowedOrigin = (request: Request): boolean => {
+    // Fetch Metadata first, when the browser sends it: only a request from this very origin passes. `same-site` is refused, since
+    // sibling hosts (test and production) share a site. A client that does not send it is judged by the Origin alone, as before.
+    const site = request.headers.get("sec-fetch-site");
+    if (site !== null && site !== "same-origin") return false;
     const origin = request.headers.get("origin");
     return origin !== null && allowed.has(origin);
   };
