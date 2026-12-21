@@ -109,7 +109,11 @@ interface ChannelState {
   cancelRetry: (() => void) | null;
 }
 
-const RECENT_IDS = 128;
+/**
+ * More than a resume may send again: the server keeps up to `maxReplay` (200) late rows per channel and repeats them on every
+ * resume of the next two minutes. With fewer ids than that, each repeated event pushes out the id of the next one.
+ */
+const RECENT_IDS = 1_024;
 
 export function createRealtimeClient(options: ClientOptions): RealtimeClient {
   const schedule =

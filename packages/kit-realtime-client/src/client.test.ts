@@ -215,6 +215,22 @@ describe("realtime client", () => {
     expect([first.log.resyncs, second.log.resyncs]).toEqual([1, 1]);
   });
 
+  test("late rows sent again on every resume are heard once, however many the server may keep", async () => {
+    const h = createFakeSocketHarness();
+    const { log, subscriber } = recorder();
+    h.client.subscribe("order:t", subscriber);
+    const late = Array.from({ length: 200 }, (_, index) => String(index + 1));
+    h.last().open();
+    h.last().receive({ type: "subscribed", channel: "order:t", cursor: "500", resync: true });
+    for (const id of late) h.last().receive(event(id));
+    h.last().drop();
+    await h.advance(1_000);
+    h.last().open();
+    h.last().receive({ type: "subscribed", channel: "order:t", cursor: "500", resync: false });
+    for (const id of late) h.last().receive(event(id));
+    expect(log.events).toEqual(late);
+  });
+
   test("two subscribers on one channel both hear every event", () => {
     const h = createFakeSocketHarness();
     const one = recorder();
