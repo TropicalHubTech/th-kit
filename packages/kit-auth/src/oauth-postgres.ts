@@ -77,6 +77,21 @@ export function createPostgresOAuthStore(sql: SQL): OAuthStore {
     return rows.map(toGrant);
   }
 
+  /**
+   * Removes the clients `pick` locks, those a grant came to use excepted. Two statements under READ COMMITTED: a lock alone does
+   * not make a waiting DELETE look again, so what was committed while picking is only seen by the second. A client somebody is
+   * allowing right now is locked and left for the next time.
+   */
+  const removeUnused = (pick: (tx: SQL) => Promise<Row[]>): Promise<number> =>
+    sql.begin("ISOLATION LEVEL READ COMMITTED", async (tx) => {
+      const ids = (await pick(tx)).map((row) => row.id as string);
+      if (ids.length === 0) return 0;
+      const gone =
+        await tx`DELETE FROM kit_auth_oauth_clients c WHERE c.id IN (SELECT jsonb_array_elements_text(${json(ids)}::text::jsonb))
+        AND NOT EXISTS (SELECT 1 FROM kit_auth_oauth_grants g WHERE g.client_id = c.id) RETURNING c.id`;
+      return gone.length;
+    }) as Promise<number>;
+
   return {
     async saveClient(client) {
       await sql`INSERT INTO kit_auth_oauth_clients (id, kind, name, uri, logo_uri, redirect_uris, created_at, expires_at, network)
@@ -97,13 +112,13 @@ export function createPostgresOAuthStore(sql: SQL): OAuthStore {
       return row?.total as number;
     },
     async evictUnusedRegisteredClients(olderThan, count, network) {
-      const gone = await sql`DELETE FROM kit_auth_oauth_clients WHERE id IN (
-        SELECT c.id FROM kit_auth_oauth_clients c
-        WHERE c.kind = 'registered' AND c.created_at < ${olderThan}
-          AND (${network ?? null}::text IS NULL OR c.network = ${network ?? null})
-          AND NOT EXISTS (SELECT 1 FROM kit_auth_oauth_grants g WHERE g.client_id = c.id)
-        ORDER BY c.created_at ASC LIMIT ${Math.max(0, count)}) RETURNING id`;
-      return gone.length;
+      return removeUnused(
+        (tx) => tx`SELECT c.id FROM kit_auth_oauth_clients c
+          WHERE c.kind = 'registered' AND c.created_at < ${olderThan}
+            AND (${network ?? null}::text IS NULL OR c.network = ${network ?? null})
+            AND NOT EXISTS (SELECT 1 FROM kit_auth_oauth_grants g WHERE g.client_id = c.id)
+          ORDER BY c.created_at ASC LIMIT ${Math.max(0, count)} FOR UPDATE SKIP LOCKED`,
+      );
     },
     async claimTicket(id, expiresAt) {
       const claimed =
@@ -214,10 +229,13 @@ export function createPostgresOAuthStore(sql: SQL): OAuthStore {
       await sql`DELETE FROM kit_auth_oauth_tokens WHERE expires_at < ${before}`;
       await sql`DELETE FROM kit_auth_oauth_tickets WHERE expires_at < ${before}`;
       await sql`DELETE FROM kit_auth_oauth_grants WHERE COALESCE(revoked_at, expires_at) < ${before}`;
-      await sql`DELETE FROM kit_auth_oauth_clients c
-        WHERE ((c.kind = 'registered' AND c.created_at < ${unusedClientsBefore})
-            OR (c.kind = 'metadata' AND c.expires_at < ${before}))
-          AND NOT EXISTS (SELECT 1 FROM kit_auth_oauth_grants g WHERE g.client_id = c.id)`;
+      await removeUnused(
+        (tx) => tx`SELECT c.id FROM kit_auth_oauth_clients c
+          WHERE ((c.kind = 'registered' AND c.created_at < ${unusedClientsBefore})
+              OR (c.kind = 'metadata' AND c.expires_at < ${before}))
+            AND NOT EXISTS (SELECT 1 FROM kit_auth_oauth_grants g WHERE g.client_id = c.id)
+          FOR UPDATE SKIP LOCKED`,
+      );
     },
   };
 }
