@@ -197,6 +197,17 @@ describe("cron", () => {
     ).toBe("2030-03-09T14:00:00.000Z");
   });
 
+  test("a fixed hour that the end of daylight saving repeats fires once, and an every-hour schedule fires in both", () => {
+    // New York goes back on 2030-11-03: 01:30 happens at 05:30 and again at 06:30 UTC.
+    const first = new Date("2030-11-03T05:30:00.000Z");
+    expect(nextCronTime("30 1 * * *", first, "America/New_York").toISOString()).toBe(
+      "2030-11-04T06:30:00.000Z",
+    );
+    expect(nextCronTime("30 * * * *", first, "America/New_York").toISOString()).toBe(
+      "2030-11-03T06:30:00.000Z",
+    );
+  });
+
   test("bad expressions say what is wrong", () => {
     expect(() => parseCron("* * * *")).toThrow(/expected 5 fields/);
     expect(() => parseCron("61 * * * *")).toThrow(/minute.*outside 0-59/);
