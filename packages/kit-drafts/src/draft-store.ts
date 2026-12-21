@@ -76,6 +76,9 @@ export function createDraftStore(options: DraftStoreOptions) {
   let cancelDevice: (() => void) | null = null;
   let cancelAccount: (() => void) | null = null;
   let pushing: Promise<void> | null = null;
+  /** Lists being waited for, and what the account took away meanwhile: they may still bring it. Key and moment of the removal. */
+  let pulls = 0;
+  const removedDuringPull = new Map<string, string>();
 
   const notify = () => {
     // A new map for every change: who reads a snapshot sees that something moved.
@@ -138,6 +141,7 @@ export function createDraftStore(options: DraftStoreOptions) {
         try {
           if (draft.isRemoved) {
             await account.remove(draft.key);
+            if (pulls > 0) removedDuringPull.set(draft.key, draft.savedAt);
             if (drafts.get(draft.key) !== draft) continue;
             drafts.delete(draft.key);
             states.delete(draft.key);
@@ -197,8 +201,20 @@ export function createDraftStore(options: DraftStoreOptions) {
 
     /** Brings what the account has: what another browser wrote after this one wins here too. */
     async pull(): Promise<void> {
-      const listed = await account.list();
-      const inAccount = new Map(listed.map((draft) => [draft.key, draft]));
+      // What the list says is from before the writes that end while it travels: it cannot take those away.
+      const before = new Map(drafts);
+      let listed: Draft[];
+      pulls += 1;
+      try {
+        listed = (await account.list()).filter(({ key, savedAt }) => {
+          const removedAt = removedDuringPull.get(key);
+          return removedAt === undefined || Date.parse(savedAt) > Date.parse(removedAt);
+        });
+      } finally {
+        pulls -= 1;
+        if (pulls === 0) removedDuringPull.clear();
+      }
+      const inAccount = new Set(listed.map(({ key }) => key));
       let isChanged = false;
       for (const arriving of listed) {
         const here = drafts.get(arriving.key) ?? null;
@@ -216,13 +232,16 @@ export function createDraftStore(options: DraftStoreOptions) {
         isChanged = true;
       }
       // Gone from the account (sent or given up elsewhere, or old): gone here too, unless this browser has something newer to tell.
-      for (const draft of drafts.values())
-        if (draft.isSynced && !inAccount.has(draft.key)) {
+      for (const draft of drafts.values()) {
+        const known = before.get(draft.key);
+        const wasThere = known?.isSynced && known.savedAt === draft.savedAt;
+        if (draft.isSynced && wasThere && !inAccount.has(draft.key)) {
           drafts.delete(draft.key);
           states.delete(draft.key);
           await storage.remove(draft.key).catch(() => undefined);
           isChanged = true;
         }
+      }
       if (isChanged) notify();
       if ([...drafts.values()].some((draft) => !draft.isSynced)) scheduleAccount();
     },

@@ -168,6 +168,39 @@ test("what is typed while the browser is still writing is not undone when the wr
   expect(storage.kept.get("note:new")?.values).toEqual({ text: "hello" });
 });
 
+test("a list of the account asked for before a write ended neither takes the draft away nor brings back one already sent", async () => {
+  const account = createFakeDraftAccount();
+  const clock = createFakeClock();
+  const listed = Promise.withResolvers<void>();
+  const store = createDraftStore({
+    storage: memoryDraftStorage(),
+    account: {
+      ...account,
+      // The server answers with what it had when it was asked, and the answer takes long to arrive.
+      list: async () => {
+        const drafts = await account.list();
+        await listed.promise;
+        return drafts;
+      },
+    },
+    clock,
+  });
+  store.keep("client:new", { name: "Sent already" }, null);
+  await store.push();
+  const pulling = store.pull();
+  await Promise.resolve();
+  clock.advance(1_000);
+  store.keep("note:new", { text: "typed offline" }, null);
+  store.remove("client:new");
+  await store.push();
+  await store.push();
+  expect([...account.kept.keys()]).toEqual(["note:new"]);
+  listed.resolve();
+  await pulling;
+  expect(store.read("note:new")?.values).toEqual({ text: "typed offline" });
+  expect(store.read("client:new")).toBeNull();
+});
+
 test("leaving the account leaves nothing of the person in the browser", async () => {
   const storage = memoryDraftStorage();
   const store = createDraftStore({
