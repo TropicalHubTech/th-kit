@@ -144,7 +144,12 @@ export function conformanceProblems(tools: readonly ToolDefinition[]): string[] 
 
 /** The oldest revision that carries each field. ISO dates compare as text. */
 const SINCE_TITLE = "2025-06-18";
+/** `outputSchema` and `structuredContent` arrived in the same revision as the title. */
+const SINCE_STRUCTURED = SINCE_TITLE;
 const SINCE_ICONS = "2025-11-25";
+
+/** Whether the revision defines `outputSchema` and `structuredContent`: 2025-03-26 does not, and a strict client may refuse them. */
+export const hasStructuredOutput = (version: string): boolean => version >= SINCE_STRUCTURED;
 
 /** The revision a request speaks: the one in its header, or the oldest when it names none (the spec allows 2025-03-26). */
 export const eraOf = (header: string | null): string =>
@@ -187,7 +192,7 @@ export function describeToolFor(version: string, tool: ToolDefinition): McpTool 
     inputSchema: tool.inputSchema as Record<string, unknown>,
   };
   // Structured content is only promised for object outputs (the spec lets any JSON value, but clients expect an object).
-  if (tool.outputSchema.type === "object")
+  if (hasStructuredOutput(version) && tool.outputSchema.type === "object")
     described.outputSchema = tool.outputSchema as Record<string, unknown>;
   if (tool.title && version >= SINCE_TITLE) described.title = tool.title;
   if (tool.icons && tool.icons.length > 0 && version >= SINCE_ICONS)

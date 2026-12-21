@@ -181,7 +181,7 @@ serveMcp({ name: "stock-server", version: "1.0.0", registry, limits: { callsPerM
 - A failed tool call (bad input, exception, bad output, timeout) becomes a result with `isError: true` and text the agent can act on, including the schema problems. An unknown tool and a malformed request are JSON-RPC errors.
 - `GET` and `DELETE` answer `405`. Notifications answer `202`. Batches are not accepted.
 - `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` headers are checked against the body (`-32020` on mismatch). An unknown version answers `-32022` with the supported ones.
-- `outputSchema` and `structuredContent` are provided only for tools whose output is an object.
+- `outputSchema` and `structuredContent` are provided only for tools whose output is an object, and only to clients on `2025-06-18` or later (`2025-03-26` does not define them: it gets the answer as text).
 - Supported methods: `initialize`, `ping`, `server/discover`, `tools/list`, `tools/call`.
 - Exported constants: `MODERN_VERSION`, `LEGACY_VERSIONS`, `SUPPORTED_VERSIONS`, `ErrorCode`, `DEFAULT_MCP_LIMITS`.
 

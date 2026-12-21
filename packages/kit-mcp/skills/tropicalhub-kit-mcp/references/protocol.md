@@ -34,7 +34,7 @@ One path (`/mcp` by default, `path` option). Only `POST` carries JSON-RPC; `GET`
 
 ## Tool results
 
-Success: `{ content: [{ type: "text", text: JSON }], structuredContent? }`. `structuredContent` is the output object only when `outputSchema.type` is `"object"`. Failure: the same shape with `isError: true` and text `<reason>: <schema problems>` where `reason` is `forbidden`, `bad_input`, `failed` or `bad_output`, or `failed: the tool took too long`.
+Success: `{ content: [{ type: "text", text: JSON }], structuredContent? }`. `structuredContent` is the output object only when `outputSchema.type` is `"object"` and the request speaks `2025-06-18` or later; `2025-03-26` (the default when no version header is sent) gets the text only. Failure: the same shape with `isError: true` and text `<reason>: <schema problems>` where `reason` is `forbidden`, `bad_input`, `failed` or `bad_output`, or `failed: the tool took too long`.
 
 ## Order of checks on a request
 

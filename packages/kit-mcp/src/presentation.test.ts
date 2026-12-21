@@ -242,6 +242,40 @@ describe("each revision gets only the fields it defines", () => {
   });
 });
 
+describe("outputSchema and structuredContent only go to revisions that define them", () => {
+  const server = build();
+  const call = (version?: string) =>
+    legacyCall(server, "tools/call", { name: "read_things", arguments: {} }, version);
+
+  test("2025-03-26 (also what a request with no version header speaks) gets no outputSchema", async () => {
+    expect((await legacyCall(server, "tools/list", {})).tools[0].outputSchema).toBeUndefined();
+    expect(
+      (await legacyCall(server, "tools/list", {}, "2025-03-26")).tools[0].outputSchema,
+    ).toBeUndefined();
+  });
+  test("2025-03-26 gets the answer as text only, no structuredContent", async () => {
+    for (const version of [undefined, "2025-03-26"]) {
+      const result = await call(version);
+      expect(result.structuredContent).toBeUndefined();
+      expect(result.content).toEqual([{ type: "text", text: "{}" }]);
+    }
+  });
+  test("2025-06-18 is the first revision with outputSchema and structuredContent", async () => {
+    expect(
+      (await legacyCall(server, "tools/list", {}, "2025-06-18")).tools[0].outputSchema,
+    ).toEqual({
+      type: "object",
+    });
+    expect((await call("2025-06-18")).structuredContent).toEqual({});
+  });
+  test("later revisions keep them", async () => {
+    expect(
+      (await legacyCall(server, "tools/list", {}, "2025-11-25")).tools[0].outputSchema,
+    ).toBeDefined();
+    expect((await call("2025-11-25")).structuredContent).toEqual({});
+  });
+});
+
 describe("conformance: every tool has a title and explicit hints", () => {
   const warnings = (...tools: ReturnType<typeof makeTool>[]) => {
     const heard: string[] = [];

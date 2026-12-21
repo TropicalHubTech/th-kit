@@ -3,6 +3,7 @@ import {
   conformanceProblems,
   describeToolFor,
   eraOf,
+  hasStructuredOutput,
   iconProblems,
   presentationProblems,
   serverInfoFor,
@@ -203,6 +204,7 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
     args: unknown,
     caller: McpPrincipal,
     request: Request,
+    withStructured: boolean,
   ): Promise<McpToolResult | null> {
     const tool = options.registry.get(name);
     // A tool the caller may not see answers like one that does not exist.
@@ -231,7 +233,9 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
       const text = JSON.stringify(outcome.output);
       return {
         content: [{ type: "text", text }],
-        ...(tool.outputSchema.type === "object" ? { structuredContent: outcome.output } : {}),
+        ...(withStructured && tool.outputSchema.type === "object"
+          ? { structuredContent: outcome.output }
+          : {}),
       };
     }
     const detail =
@@ -390,7 +394,13 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
             { code: ErrorCode.RateLimited, message: "Too many calls, try again shortly" },
             429,
           );
-        const result = await callTool(params.name, params.arguments, caller, request);
+        const result = await callTool(
+          params.name,
+          params.arguments,
+          caller,
+          request,
+          hasStructuredOutput(isLegacy ? eraOf(header) : MODERN_VERSION),
+        );
         if (result === null)
           return failure(id, {
             code: ErrorCode.InvalidParams,
