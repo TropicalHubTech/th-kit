@@ -38,7 +38,8 @@ export const DEFAULT_SCREEN_RULES: readonly ScreenRule[] = [
 export function createScreen(rules: readonly ScreenRule[] = DEFAULT_SCREEN_RULES): Screen {
   return (text) => {
     for (const rule of rules)
-      if (rule.pattern.test(text)) return { ok: false, reason: rule.reason };
+      // Not `test`: with the `g` or `y` flag it starts where the last match ended, and lets every other attack through.
+      if (text.search(rule.pattern) !== -1) return { ok: false, reason: rule.reason };
     return { ok: true };
   };
 }

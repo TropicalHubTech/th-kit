@@ -9,6 +9,7 @@ import {
 } from "./assistant.ts";
 import { askForTools, createFakeProvider } from "./fake.ts";
 import { createMemoryLedger } from "./ledger.ts";
+import { createScreen } from "./screen.ts";
 import { runAbuseSuite } from "./testing.ts";
 import { toolResultText, scrubPersonalData, wrapUserText } from "./guard.ts";
 
@@ -177,6 +178,12 @@ describe("answer", () => {
         ),
       ).toEqual({ ok: false, code: "invalid_output", detail });
     }
+  });
+
+  test("a screen rule with the global flag refuses the same attack every time", () => {
+    const screen = createScreen([{ reason: "blocked", pattern: /forbidden/giu }]);
+    const verdicts = [1, 2, 3].map(() => screen("this is forbidden").ok);
+    expect(verdicts).toEqual([false, false, false]);
   });
 
   test("per-subject limits refuse the call after the hourly allowance", async () => {
