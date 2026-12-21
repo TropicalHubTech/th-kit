@@ -374,7 +374,7 @@ export function createAuditRecorder(options: AuditRecorderOptions): AuditRecorde
   }
 
   /** Beacon when the environment takes it, `send` when not. Best effort: never rejects. */
-  function deliverOnExit(batch: AuditBatch): Promise<unknown> | undefined {
+  function deliverOnExit(batch: AuditBatch): Promise<AuditSendResult | undefined> | undefined {
     try {
       if (transport.beacon?.(batch) === true) return undefined;
     } catch {
@@ -393,9 +393,17 @@ export function createAuditRecorder(options: AuditRecorderOptions): AuditRecorde
    * destination drops an order number lower than what it already has.
    */
   async function deliverAllOnExit(batches: AuditBatch[]): Promise<void> {
-    for (const batch of batches) {
-      const sent = deliverOnExit(batch);
-      if (!transport.beacon) await sent;
+    if (!transport.beacon) {
+      for (const batch of batches) await deliverOnExit(batch);
+      return;
+    }
+    const sends = batches.map((batch) => ({ batch, sent: deliverOnExit(batch) }));
+    // The browser takes 64 KiB at once on the way out and refuses the rest. Leaving a screen is not closing the page: if it is still
+    // here, what was refused goes again as a normal send, in order.
+    for (const { batch, sent } of sends) {
+      const result = await sent;
+      if (result && !result.ok && result.retry)
+        await Promise.resolve(transport.send(batch)).catch(() => undefined);
     }
   }
 

@@ -220,6 +220,33 @@ describe("finalize", () => {
     }
   });
 
+  it("what the browser refused on the way out goes again as a normal send, in order", async () => {
+    const calls: Array<{ first: number; keepalive: boolean }> = [];
+    let taken = 0;
+    const recorder = createAuditRecorder({
+      sessionId: "s1",
+      openedAt: 1,
+      userId: () => "u1",
+      version: "1",
+      transport: {
+        // One batch fits what the browser takes on the way out; the others are refused by both ways.
+        beacon: () => (taken += 1) === 1,
+        send: async (batch, options) => {
+          const keepalive = options?.keepalive === true;
+          calls.push({ first: batch.events[0]!.n, keepalive });
+          return keepalive ? { ok: false, retry: true } : { ok: true };
+        },
+      },
+    });
+    for (let i = 1; i <= 300; i += 1) recorder.record("edit", `e${i}`);
+    recorder.finalize({ force: true });
+    recorder.stop();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls.filter(({ keepalive }) => !keepalive).map(({ first }) => first)).toEqual([
+      121, 241,
+    ]);
+  });
+
   it("after a background finalize the next flush resends the same events", async () => {
     const t = setup({ beacon: vi.fn(() => true) });
     t.recorder.record("info", "a");

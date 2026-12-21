@@ -55,7 +55,7 @@ Identical consecutive `click`, `nav`, `error`, `warn` and `info` lines within 1.
 
 ## Transport
 
-A transport is `send(batch, { keepalive? })` returning `{ ok: true }`, `{ ok: false, retry: true }` or `{ ok: false, retry: false, fatal? }`. A throw counts as a retryable failure. `classifyHttpStatus` maps 2xx to ok, 404 and 405 to fatal (the recorder stops), 408, 429 and 5xx to retry except 500 and 502, which are refusals, and anything else to refused. An optional `beacon(batch) => boolean` delivers after the page dies; when it returns `false` the recorder falls back to `send(batch, { keepalive: true })`.
+A transport is `send(batch, { keepalive? })` returning `{ ok: true }`, `{ ok: false, retry: true }` or `{ ok: false, retry: false, fatal? }`. A throw counts as a retryable failure. `classifyHttpStatus` maps 2xx to ok, 404 and 405 to fatal (the recorder stops), 408, 429 and 5xx to retry except 500 and 502, which are refusals, and anything else to refused. An optional `beacon(batch) => boolean` delivers after the page dies; when it returns `false` the recorder falls back to `send(batch, { keepalive: true })`. The browser takes 64 KiB at once on the way out: with `force`, what it refused goes again as a normal `send`, which arrives when only the screen closed and is lost when the page did.
 
 ```ts
 import {
