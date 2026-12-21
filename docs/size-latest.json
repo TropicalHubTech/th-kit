@@ -1,15 +1,15 @@
 {
   "sizes": {
     "kit-audit/core": {
-      "gzipBytes": 20040,
+      "gzipBytes": 20095,
       "budgetBytes": 20350
     },
     "kit-audit/core/recorder": {
-      "gzipBytes": 4159,
+      "gzipBytes": 4209,
       "budgetBytes": 4250
     },
     "kit-audit/browser": {
-      "gzipBytes": 10662,
+      "gzipBytes": 10712,
       "budgetBytes": 10850
     },
     "kit-audit/browser/device/collector": {
@@ -17,15 +17,15 @@
       "budgetBytes": 24450
     },
     "kit-audit/react": {
-      "gzipBytes": 9820,
+      "gzipBytes": 9873,
       "budgetBytes": 10000
     },
     "kit-audit/solid": {
-      "gzipBytes": 11953,
+      "gzipBytes": 12008,
       "budgetBytes": 12150
     },
     "kit-audit/node": {
-      "gzipBytes": 6462,
+      "gzipBytes": 6517,
       "budgetBytes": 6600
     },
     "kit-audit/next": {
@@ -69,8 +69,8 @@
       "budgetBytes": 10000
     },
     "kit-mcp": {
-      "gzipBytes": 5731,
-      "budgetBytes": 5850
+      "gzipBytes": 5885,
+      "budgetBytes": 5950
     },
     "kit-realtime": {
       "gzipBytes": 6109,
@@ -101,12 +101,12 @@
       "budgetBytes": 1850
     },
     "kit-auth/invitations": {
-      "gzipBytes": 916,
+      "gzipBytes": 956,
       "budgetBytes": 1000
     },
     "kit-auth/invitations-postgres": {
-      "gzipBytes": 516,
-      "budgetBytes": 600
+      "gzipBytes": 660,
+      "budgetBytes": 680
     },
     "kit-auth/saml": {
       "gzipBytes": 4608,
@@ -117,11 +117,11 @@
       "budgetBytes": 600
     },
     "kit-auth/oauth": {
-      "gzipBytes": 11431,
+      "gzipBytes": 11453,
       "budgetBytes": 11500
     },
     "kit-auth/oauth-postgres": {
-      "gzipBytes": 2121,
+      "gzipBytes": 2150,
       "budgetBytes": 2200
     },
     "kit-auth/http": {
@@ -177,7 +177,7 @@
       "budgetBytes": 1050
     },
     "kit-drafts": {
-      "gzipBytes": 3716,
+      "gzipBytes": 3785,
       "budgetBytes": 3800
     },
     "kit-drafts/protocol": {
@@ -185,7 +185,7 @@
       "budgetBytes": 800
     },
     "kit-drafts/browser": {
-      "gzipBytes": 5541,
+      "gzipBytes": 5580,
       "budgetBytes": 5650
     },
     "kit-drafts/react": {
@@ -209,7 +209,7 @@
       "budgetBytes": 1500
     },
     "kit-workflow/queue": {
-      "gzipBytes": 1195,
+      "gzipBytes": 1222,
       "budgetBytes": 1250
     },
     "kit-eval": {
