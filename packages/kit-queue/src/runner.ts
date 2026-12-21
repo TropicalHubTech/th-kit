@@ -62,6 +62,9 @@ export interface RunnerStats {
 /** Waits between the tries of storing a success. The heartbeat keeps the lease meanwhile. */
 const COMPLETE_RETRY_MS = [50, 250, 1_000];
 
+/** A timer set for longer than this (about 24.8 days) fires at once. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
 interface InFlight {
   job: JobRecord;
   controller: AbortController;
@@ -271,7 +274,7 @@ export class QueueRunner {
   ): Promise<unknown> {
     const timer = setTimeout(
       () => controller.abort(new Error("job_timeout")),
-      definition.timeoutMs,
+      Math.min(definition.timeoutMs, MAX_TIMER_MS),
     );
     try {
       return await Promise.race([

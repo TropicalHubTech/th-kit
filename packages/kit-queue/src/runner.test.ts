@@ -158,3 +158,17 @@ test("a RetryLaterError whose delay is not a number of ms waits the declared bac
   await worker.processAvailable();
   expect((await queue.store.inspect(id))?.status).toBe("succeeded");
 });
+
+test("a timeout longer than a timer can hold (Infinity included) does not abort the job at once", async () => {
+  const queue = createMemoryQueue();
+  const job = defineJob({
+    kind: "no.timeout",
+    schema: asPayload,
+    timeoutMs: Number.POSITIVE_INFINITY,
+    handler: () => new Promise<void>((resolve) => setTimeout(resolve, 25)),
+  });
+  const worker = createWorker({ driver: queue, jobs: [job], queues: { default: 1 } });
+  const { id } = await enqueue(queue.store, job, {});
+  await worker.processAvailable();
+  expect(await queue.store.inspect(id)).toMatchObject({ status: "succeeded", lastError: null });
+});
