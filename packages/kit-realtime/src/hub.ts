@@ -166,6 +166,7 @@ interface ChannelState {
 
 const HEARTBEAT_TOPIC = "\u0000heartbeat";
 const HEARTBEAT_FRAME = '{"type":"heartbeat"}';
+/** How long delivered ids, late rows and cuts are remembered, at least: a longer sweep window stretches it. */
 const SEEN_KEPT_MS = 120_000;
 /** Kept by all channels together; over this, the ones kept for longest are given up and their channels say `resync`. */
 const MAX_LATE_ROWS = 5_000;
@@ -183,6 +184,8 @@ export function createRealtimeHub(options: HubOptions) {
   const heartbeatMs = options.heartbeatMs ?? HEARTBEAT_SECONDS * 1_000;
   const sessionCheckMs = options.sessionCheckMs ?? 60_000;
   const sweepWindowSeconds = options.sweepWindowSeconds ?? 30;
+  // An id forgotten while the sweep still reads its row would be delivered again.
+  const keptMs = Math.max(SEEN_KEPT_MS, sweepWindowSeconds * 1_000 + 60_000);
   const readTimeoutMs = options.readTimeoutMs ?? 5_000;
   const path = options.path ?? DEFAULT_REALTIME_PATH;
   const { outbox, channels: registry } = options;
@@ -348,7 +351,7 @@ export function createRealtimeHub(options: HubOptions) {
   };
 
   const sweep = () => {
-    const cutoff = now() - SEEN_KEPT_MS;
+    const cutoff = now() - keptMs;
     for (const [id, at] of seen) if (at < cutoff) seen.delete(id);
     for (const [channel, rows] of late) {
       const kept = rows.entries.filter((entry) => entry.at >= cutoff);
@@ -440,7 +443,7 @@ export function createRealtimeHub(options: HubOptions) {
       const highestBefore = highestId;
       if (isAfter(position.cursor, highestId)) highestId = position.cursor;
       const kept = after === undefined ? undefined : late.get(channel);
-      if (kept && kept.cutAt >= now() - SEEN_KEPT_MS) resync = true;
+      if (kept && kept.cutAt >= now() - keptMs) resync = true;
       const missed = (kept?.entries ?? []).filter((entry) => isAfter(after ?? "0", entry.id));
       const frames = [...missed.map((entry) => entry.frame), ...position.replay.map(frameOf)];
       // More than the socket may hold unsent: it would be closed, and come back for the same again.

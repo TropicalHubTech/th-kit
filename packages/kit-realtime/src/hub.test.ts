@@ -427,6 +427,31 @@ describe("hub over a real socket", () => {
     await hub.idle();
   });
 
+  test("a sweep window longer than two minutes does not deliver the same row again", async () => {
+    let clock = Date.now();
+    const outbox = createMemoryOutbox({ now: () => clock });
+    const { open, hub } = await rig({
+      outbox,
+      now: () => clock,
+      sweepWindowSeconds: 300,
+      sweepMs: 60_000,
+    });
+    const channel = `order:${TOKEN}`;
+    const client = await open();
+    client.send({ type: "subscribe", channel });
+    await client.next((message) => message.type === "subscribed");
+    const row = await outbox.append({ channel, event: "order.paid" });
+    await client.next(eventOf(row.id));
+    clock += 130_000;
+    hub.sweep();
+    await hub.idle();
+    const live = await outbox.append({ channel, event: "order.paid" });
+    await client.next(eventOf(live.id));
+    expect(
+      client.messages.flatMap((message) => (message.type === "event" ? [message.id] : [])),
+    ).toEqual([row.id, live.id]);
+  });
+
   test("more missed rows than a replay holds say resync, and no page of them is taken for news", async () => {
     const { open, outbox, hub } = await rig({ sweepMs: 60_000 });
     const channel = `order:${TOKEN}`;
