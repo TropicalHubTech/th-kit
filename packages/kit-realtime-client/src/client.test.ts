@@ -71,6 +71,31 @@ describe("realtime client", () => {
     expect(h.sockets).toHaveLength(4);
   });
 
+  test("a server that says hello and drops the connection every time is asked less and less, and the screen polls", async () => {
+    const h = createFakeSocketHarness({ maxDelayMs: 64_000 });
+    let polls = 0;
+    const { subscriber } = recorder({ poll: async () => void (polls += 1) });
+    h.client.subscribe("order:t", subscriber);
+    const waits: number[] = [];
+    for (let round = 0; round < 5; round++) {
+      h.last().open();
+      h.last().drop(CloseCode.PolicyViolation);
+      const opened = h.sockets.length;
+      let waited = 0;
+      for (; h.sockets.length === opened; waited += 750) await h.advance(750);
+      waits.push(waited);
+    }
+    expect(waits).toEqual([750, 1_500, 3_000, 6_000, 12_000]);
+    expect(polls).toBeGreaterThan(0);
+    // One that lasts until a heartbeat is a working connection again.
+    h.last().open();
+    h.last().receive({ type: "heartbeat" });
+    h.last().drop();
+    const opened = h.sockets.length;
+    await h.advance(750);
+    expect(h.sockets).toHaveLength(opened + 1);
+  });
+
   test("polls while the socket is down, stops when it is back, and honours the wait the route asks for", async () => {
     const h = createFakeSocketHarness();
     let polls = 0;

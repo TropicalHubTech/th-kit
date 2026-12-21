@@ -138,6 +138,9 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
   let current: RealtimeStatus = "idle";
   let socket: SocketLike | null = null;
   let failures = 0;
+  /** Connections in a row that said hello and died before a heartbeat: accepted, but not working. */
+  let briefConnections = 0;
+  let isProven = true;
   let cancelReconnect: (() => void) | null = null;
   let cancelWatchdog: (() => void) | null = null;
   let heartbeatMs = HEARTBEAT_SECONDS * 1000;
@@ -263,11 +266,18 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
       case "hello": {
         heartbeatMs = message.heartbeatSeconds * 1000;
         armWatchdog(heartbeatMs * 2);
-        failures = 0;
+        // Starting over on every hello would hammer a server that accepts and drops, and the screen would never poll.
+        failures = briefConnections;
+        isProven = false;
         stopPolling();
         setStatus("open");
         return;
       }
+      case "heartbeat":
+        isProven = true;
+        briefConnections = 0;
+        failures = 0;
+        return;
       case "subscribed": {
         const state = channels.get(message.channel);
         if (!state) return;
@@ -337,7 +347,11 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
     if (isClosed) return;
     // Asked by the server to come in again, as somebody else or with other permissions: not a failure, and nothing to wait for.
     const isInvited = code === CloseCode.SessionEnded || code === CloseCode.AccessChanged;
-    if (!isInvited) failures += 1;
+    if (!isInvited) {
+      failures += 1;
+      if (!isProven) briefConnections += 1;
+    }
+    isProven = true;
     if (failures >= failuresBeforePolling) beginPolling();
     else if (current !== "polling") setStatus("connecting");
     const wait = isInvited ? 0 : backoffMs(failures);
@@ -394,6 +408,8 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
           isOpen = false;
           closing?.close(1000, "idle");
           failures = 0;
+          briefConnections = 0;
+          isProven = true;
           setStatus("idle");
         }
       };
