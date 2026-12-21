@@ -149,7 +149,7 @@ const { status, json } = await handle(objectId, body);
 - `function createMinuteAggregator(options: MinuteAggregatorOptions): MinuteAggregator`: Creates the per-minute aggregator.
 - `function createMutationAuditor(options: MutationAuditorOptions)`: Creates the auditor that turns document store changes into audit events: edits by the user, summaries of server returns and line additions/removals.
 - `function createSystemTimers(): AuditTimers`: Creates timers backed by the real clock (`Date.now`, `setTimeout`, `clearTimeout`).
-- `function createTextRedactor(options: RedactOptions`: Builds a `sanitizeText` function that replaces e-mail, CPF, CNPJ and Brazilian phone numbers (and any custom rule) with placeholders.
+- `function createTextRedactor(options: RedactOptions`: Builds a `sanitizeText` function that replaces e-mail, CPF, CNPJ and Brazilian phone numbers, secrets (and any custom rule) with placeholders.
 - `type Culprit`: A script that weighed on the screen across summaries.
 - `function decodeField(text: string, spec: FieldSpec): unknown`: Reads one written value back; `undefined` when it does not fit the spec.
 - `function decodePairs(`: Reads the known pairs of a line; the first occurrence of a key wins; the sentence is ignored.
@@ -209,7 +209,7 @@ const { status, json } = await handle(objectId, body);
 - `function installAuditSink(next: AuditSink): ()`: Installs the sink that receives every `recordAudit` call and returns the function that removes it (only if it is still the same one).
 - `function installMutationAuditor(auditor: MutationAuditor): ()`: Connects the auditor to the store calls; returns who disconnects it.
 - `function isSessionSampled(seed: string, rate: number | undefined): boolean`: Whether a session is kept.
-- `function isValidCnpj(value: string): boolean`: Whether the value has 14 digits with valid CNPJ check digits (punctuation ignored, repeated digits refused).
+- `function isValidCnpj(value: string): boolean`: Whether the value is a CNPJ, of digits or with letters, with valid check digits (punctuation ignored, repeated digits refused).
 - `function isValidCpf(value: string): boolean`: Whether the value has 11 digits with valid CPF check digits (punctuation ignored, repeated digits refused).
 - `function joinLine(sentence: string, pairs: ReadonlyMap<string, string>): string`: Joins a sentence and pairs into the text of an event.
 - `function linearSlope(points: ReadonlyArray<readonly [number, number]>): number | undefined`: Least-squares slope of `y` over `x`; `undefined` with fewer than 2 points or no spread in `x`.
@@ -244,6 +244,7 @@ const { status, json } = await handle(objectId, body);
 - `type PendingEvent`: Event waiting in the buffer: it gets its order number when it is sent.
 - `function percentile(values: readonly unknown[], p: number): number | undefined`: Nearest-rank percentile: the value at rank `ceil(p / 100 * n)` of the sorted values (`p` 0 gives the minimum, 100 the maximum).
 - `const RAW_ONLY_DEVICE_KEYS: readonly string[]`: Raw inputs that never leave as they are: the renderer text and the byte counts become family and bands.
+- `function recordablePath(`: A path as it may be recorded: opaque segments masked and personal data redacted, percent-encoded or not.
 - `function recordAudit(kind: AuditKind, text: string, at?: number): void`: Reports a fact to the installed sink; does nothing when there is none.
 - `type RecordingMode`: How much the module collects: `full` for a few minutes on demand, `base` otherwise.
 - `function recordingModeAt(`: Mode in force at `nowSeconds`: `full` until `fullUntilSeconds`, `base` after (or without a deadline).
@@ -267,7 +268,7 @@ const { status, json } = await handle(objectId, body);
 - `function sanitizeDeviceSignals(raw: unknown): SanitizedDeviceSignals`: Keeps only what the schema allows and reduces what could identify: memory in bands, storage in bands, screen and viewport to multiples of 10, zoom to multiples of 5, GPU to a family (the renderer text and byte counts are
 - `function sanitizeResourceName(value: unknown, options: ResourceNameOptions`: Turns a script or resource URL into a safe name: no scheme, user, host, query or hash.
 - `function sanitizeScriptName(value: unknown, maxChars`: Turns a script URL or path into a name that tells which file weighs: only the last segment (no scheme, host, directory, query or hash), the extension kept, build hashes written as `[hash]` and UUIDs or long digit runs as
-- `type SanitizeTextOption`: The effective `sanitizeText` of a session: a function, `false` to turn redaction off, or nothing for the default redactor (e-mail, CPF, CNPJ and Brazilian phone numbers).
+- `type SanitizeTextOption`: The effective `sanitizeText` of a session: a function, `false` to turn redaction off, or nothing for the default redactor (e-mail, CPF, CNPJ, Brazilian phone numbers and secrets).
 - `const SCRIPT_HASH_PLACEHOLDER`: Written in place of a build hash (`index-[hash].js`): the same script groups across releases.
 - `const SCRIPT_ID_PLACEHOLDER`: Written in place of a UUID or a long run of digits.
 - `function seedToUnit(seed: string): number`: Maps a seed to a stable number in `[0, 1)`; the same seed always gives the same number.

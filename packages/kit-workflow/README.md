@@ -40,7 +40,7 @@ A step starts <!-- bench:workflow.wake.wakeP50Ms -->4.9 ms (p50) after the run i
 | Engine overhead per step, in-memory store: check / mixed agent | <!-- bench:workflow.engine.memory.checksStepMicros -->31.4 µs / <!-- bench:workflow.engine.memory.agentsStepMicros -->44.1 µs                                                                              |
 | Same step on the Postgres store                                | <!-- bench:workflow.engine.postgres.checksStepMs -->2.4 ms (mostly the commits)                                                                                                                            |
 | Memory per run paused at a gate (in-memory store)              | <!-- bench:workflow.memory.bytesPerPausedRun -->1,130 bytes                                                                                                                                                |
-| Size, core / `/postgres` / `/queue` (gzip)                     | <!-- bench:size.sizes.kit-workflow.gzipBytes /1000 -->17.8 KB / <!-- bench:size.sizes.kit-workflow/postgres.gzipBytes /1000 -->1.4 KB / <!-- bench:size.sizes.kit-workflow/queue.gzipBytes /1000 -->1.0 KB |
+| Size, core / `/postgres` / `/queue` (gzip)                     | <!-- bench:size.sizes.kit-workflow.gzipBytes /1000 -->17.8 KB / <!-- bench:size.sizes.kit-workflow/postgres.gzipBytes /1000 -->1.5 KB / <!-- bench:size.sizes.kit-workflow/queue.gzipBytes /1000 -->1.2 KB |
 
 The model is a fake that answers instantly: these are the engine's own costs. A run whose worker is killed resumes about one lease later, because the lease has to expire first. Sibling kit packages are not counted in the sizes.
 

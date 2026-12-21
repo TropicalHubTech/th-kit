@@ -118,9 +118,9 @@ What a page pays, minified and gzipped, checked in CI:
 
 | Import                                  | gzip                                                                                |
 | --------------------------------------- | ----------------------------------------------------------------------------------- |
-| `/browser`                              | <!-- bench:size.sizes.kit-audit/browser.gzipBytes /1000 -->9.9 KB                   |
-| `/react`, with the browser part         | <!-- bench:size.sizes.kit-audit/react.gzipBytes /1000 -->9.1 KB                     |
-| device data, loaded only when turned on | <!-- bench:size.sizes.kit-audit/browser/device/collector.gzipBytes /1000 -->23.5 KB |
+| `/browser`                              | <!-- bench:size.sizes.kit-audit/browser.gzipBytes /1000 -->10.7 KB                   |
+| `/react`, with the browser part         | <!-- bench:size.sizes.kit-audit/react.gzipBytes /1000 -->9.8 KB                     |
+| device data, loaded only when turned on | <!-- bench:size.sizes.kit-audit/browser/device/collector.gzipBytes /1000 -->24.1 KB |
 
 ## 🤖 For coding agents
 

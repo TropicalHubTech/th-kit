@@ -233,7 +233,7 @@ runHubspotHelpDeskConformance("my client on the fake", async () => fixtureOverAF
 
 | Part (gzip)                                  | Measured                                                              |
 | -------------------------------------------- | --------------------------------------------------------------------- |
-| Client, fake and webhooks                    | <!-- bench:size.sizes.kit-hubspot.gzipBytes /1000 -->18.6 KB          |
+| Client, fake and webhooks                    | <!-- bench:size.sizes.kit-hubspot.gzipBytes /1000 -->18.7 KB          |
 | Migration table, loaded only by legacy paths | <!-- bench:size.sizes.kit-hubspot/migration.gzipBytes /1000 -->9.6 KB |
 | `check` command                              | <!-- bench:size.sizes.kit-hubspot/cli.gzipBytes /1000 -->13.5 KB      |
 

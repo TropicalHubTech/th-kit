@@ -64,6 +64,7 @@ Nothing a person types is lost: drafts in the browser and in the account, the ne
 - `function draftKeyOf(`: The same place always gives the same key, and two places never share one.
 - `interface DraftPlace`: What a form says about itself to have a draft: the rest is the base's.
 - `interface DraftRefusal`: What the server said when a send that waited for the connection got there.
+- `class DraftRefusedError extends Error`: What `put` of a `DraftAccount` throws when the account will never take this draft as it is (too big, not a draft): it stays in the browser, the others go on, and it is only told again after it changes.
 - `type DraftState`: Where a draft is right now, as the sign beside the form says it.
 - `type DraftStep`: Where something went wrong without stopping the person: the draft still lives in the page.
 - `interface DraftStorage`: The browser's side: IndexedDB in the app, a map in tests.
