@@ -41,6 +41,9 @@ const toGrant = (row: Row): OAuthGrantRecord => ({
   expiresAt: new Date(row.expires_at as string),
 });
 
+/** In the place of the grant of a code that was presented again before its grant was written: no grant may be tied to it. */
+const REPLAYED = "replayed";
+
 const toCode = (row: Row): OAuthCodeRecord => ({
   hash: row.hash as string,
   clientId: row.client_id as string,
@@ -51,7 +54,7 @@ const toCode = (row: Row): OAuthCodeRecord => ({
   challenge: row.challenge as string,
   expiresAt: new Date(row.expires_at as string),
   usedAt: optionalDate(row.used_at),
-  grantId: (row.grant_id as string | null) ?? null,
+  grantId: row.grant_id === REPLAYED ? null : ((row.grant_id as string | null) ?? null),
 });
 
 const toToken = (row: Row): OAuthTokenRecord => ({
@@ -74,6 +77,21 @@ export function createPostgresOAuthStore(sql: SQL): OAuthStore {
     return rows.map(toGrant);
   }
 
+  /**
+   * Removes the clients `pick` locks, those a grant came to use excepted. Two statements under READ COMMITTED: a lock alone does
+   * not make a waiting DELETE look again, so what was committed while picking is only seen by the second. A client somebody is
+   * allowing right now is locked and left for the next time.
+   */
+  const removeUnused = (pick: (tx: SQL) => Promise<Row[]>): Promise<number> =>
+    sql.begin("ISOLATION LEVEL READ COMMITTED", async (tx) => {
+      const ids = (await pick(tx)).map((row) => row.id as string);
+      if (ids.length === 0) return 0;
+      const gone =
+        await tx`DELETE FROM kit_auth_oauth_clients c WHERE c.id IN (SELECT jsonb_array_elements_text(${json(ids)}::text::jsonb))
+        AND NOT EXISTS (SELECT 1 FROM kit_auth_oauth_grants g WHERE g.client_id = c.id) RETURNING c.id`;
+      return gone.length;
+    }) as Promise<number>;
+
   return {
     async saveClient(client) {
       await sql`INSERT INTO kit_auth_oauth_clients (id, kind, name, uri, logo_uri, redirect_uris, created_at, expires_at, network)
@@ -94,13 +112,13 @@ export function createPostgresOAuthStore(sql: SQL): OAuthStore {
       return row?.total as number;
     },
     async evictUnusedRegisteredClients(olderThan, count, network) {
-      const gone = await sql`DELETE FROM kit_auth_oauth_clients WHERE id IN (
-        SELECT c.id FROM kit_auth_oauth_clients c
-        WHERE c.kind = 'registered' AND c.created_at < ${olderThan}
-          AND (${network ?? null}::text IS NULL OR c.network = ${network ?? null})
-          AND NOT EXISTS (SELECT 1 FROM kit_auth_oauth_grants g WHERE g.client_id = c.id)
-        ORDER BY c.created_at ASC LIMIT ${Math.max(0, count)}) RETURNING id`;
-      return gone.length;
+      return removeUnused(
+        (tx) => tx`SELECT c.id FROM kit_auth_oauth_clients c
+          WHERE c.kind = 'registered' AND c.created_at < ${olderThan}
+            AND (${network ?? null}::text IS NULL OR c.network = ${network ?? null})
+            AND NOT EXISTS (SELECT 1 FROM kit_auth_oauth_grants g WHERE g.client_id = c.id)
+          ORDER BY c.created_at ASC LIMIT ${Math.max(0, count)} FOR UPDATE SKIP LOCKED`,
+      );
     },
     async claimTicket(id, expiresAt) {
       const claimed =
@@ -117,15 +135,21 @@ export function createPostgresOAuthStore(sql: SQL): OAuthStore {
       const taken = await sql`UPDATE kit_auth_oauth_codes SET used_at = ${at}
         WHERE hash = ${hash} AND used_at IS NULL RETURNING *`;
       if (taken[0]) return { code: toCode(taken[0] as Row), reused: false };
-      const rows = await sql`SELECT * FROM kit_auth_oauth_codes WHERE hash = ${hash}`;
+      // Waits for a grant being written for the code, and marks a code that has none yet so that none is.
+      const rows =
+        await sql`UPDATE kit_auth_oauth_codes SET grant_id = COALESCE(grant_id, ${REPLAYED})
+        WHERE hash = ${hash} RETURNING *`;
       return rows[0] ? { code: toCode(rows[0] as Row), reused: true } : null;
     },
     async createGrant(grant, tokens, codeHash) {
-      return sql.begin(async (tx) => {
+      return sql.begin("ISOLATION LEVEL READ COMMITTED", async (tx) => {
         // Held while the grant is written: a purge cannot take the app away in between.
         const app =
           await tx`SELECT 1 FROM kit_auth_oauth_clients WHERE id = ${grant.clientId} FOR SHARE`;
         if (app.length === 0) return false;
+        const [code] =
+          (await tx`SELECT grant_id FROM kit_auth_oauth_codes WHERE hash = ${codeHash} FOR UPDATE`) as Row[];
+        if (code?.grant_id === REPLAYED) return false;
         await tx`INSERT INTO kit_auth_oauth_grants (id, version, subject, client_id, scopes, resource, created_at, last_used_at, revoked_at, expires_at)
           VALUES (${grant.id}, ${grant.version}, ${grant.subject}, ${grant.clientId}, ${json(grant.scopes)}::jsonb, ${grant.resource},
             ${grant.createdAt}, ${grant.lastUsedAt}, ${grant.revokedAt}, ${grant.expiresAt})`;
@@ -193,7 +217,10 @@ export function createPostgresOAuthStore(sql: SQL): OAuthStore {
       });
     },
     async revokeGrantsOf(subject, at) {
-      return sql.begin(async (tx) => {
+      return sql.begin("ISOLATION LEVEL READ COMMITTED", async (tx) => {
+        // The codes first: this waits for a grant being written from one of them, and the next statement then sees that grant.
+        await tx`UPDATE kit_auth_oauth_codes SET grant_id = ${REPLAYED}, used_at = COALESCE(used_at, ${at})
+          WHERE subject = ${subject} AND grant_id IS NULL`;
         const rows =
           (await tx`UPDATE kit_auth_oauth_grants SET revoked_at = ${at}, version = version + 1
           WHERE subject = ${subject} AND revoked_at IS NULL RETURNING *`) as Row[];
@@ -205,10 +232,13 @@ export function createPostgresOAuthStore(sql: SQL): OAuthStore {
       await sql`DELETE FROM kit_auth_oauth_tokens WHERE expires_at < ${before}`;
       await sql`DELETE FROM kit_auth_oauth_tickets WHERE expires_at < ${before}`;
       await sql`DELETE FROM kit_auth_oauth_grants WHERE COALESCE(revoked_at, expires_at) < ${before}`;
-      await sql`DELETE FROM kit_auth_oauth_clients c
-        WHERE ((c.kind = 'registered' AND c.created_at < ${unusedClientsBefore})
-            OR (c.kind = 'metadata' AND c.expires_at < ${before}))
-          AND NOT EXISTS (SELECT 1 FROM kit_auth_oauth_grants g WHERE g.client_id = c.id)`;
+      await removeUnused(
+        (tx) => tx`SELECT c.id FROM kit_auth_oauth_clients c
+          WHERE ((c.kind = 'registered' AND c.created_at < ${unusedClientsBefore})
+              OR (c.kind = 'metadata' AND c.expires_at < ${before}))
+            AND NOT EXISTS (SELECT 1 FROM kit_auth_oauth_grants g WHERE g.client_id = c.id)
+          FOR UPDATE SKIP LOCKED`,
+      );
     },
   };
 }

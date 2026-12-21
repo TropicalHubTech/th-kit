@@ -1,3 +1,4 @@
+import type { ToolContext } from "@tropicalhub/kit-tools";
 import {
   AiProviderError,
   defaultPricing,
@@ -558,8 +559,11 @@ export function createWorkflowEngine<Input = unknown>(
     const stageContext = context(current, stage, attempt);
 
     let input: unknown;
+    let toolContext: ToolContext;
     try {
       input = parseWith(spec.input.schema, await spec.input.build(stageContext));
+      // Here and not at the call: past this point the ledger holds a reservation that a throw would leave open.
+      toolContext = spec.toolContext?.(stageContext) ?? { principal: null };
     } catch (error) {
       return failStage(driver, current, running, {
         kind: "input_error",
@@ -603,7 +607,12 @@ export function createWorkflowEngine<Input = unknown>(
     let budgetMicros = Number.MAX_SAFE_INTEGER;
     if (deps.ledger) {
       await ensureLedger();
-      const characters = spec.system.length + userText.length;
+      // Everything that is sent is paid for: the texts, the answer's schema and the tools.
+      const characters =
+        spec.system.length +
+        userText.length +
+        JSON.stringify(request.schema).length +
+        (request.tools ? JSON.stringify(request.tools).length : 0);
       budgetMicros = estimateLoopCostMicros(model, characters, maxOutputTokens, maxSteps, pricing);
       const reserved = await deps.ledger.reserve({
         featureKey: workflow.key,
@@ -648,7 +657,7 @@ export function createWorkflowEngine<Input = unknown>(
       provider,
       request,
       tools: tools.map((tool) => fenced(driver, tool, "execute")),
-      toolContext: spec.toolContext?.(stageContext) ?? { principal: null },
+      toolContext,
       maxSteps,
       budgetMicros,
       pricing,

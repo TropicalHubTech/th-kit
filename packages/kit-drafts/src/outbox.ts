@@ -74,6 +74,14 @@ export function createOutbox(options: OutboxOptions) {
   let entries: readonly OutboxEntry[] = [];
   let sendingId: string | null = null;
   let flushing: Promise<void> | null = null;
+  /** Taken, refused, replaced or given up in this page: whatever still holds one of these must not send it or write it back. */
+  const gone = new Set<string>();
+  /** Kept only by the page: the browser could not store them. */
+  const unsaved = new Map<string, OutboxEntry>();
+  /** How far each entry got in this page, also when the browser could not store it. */
+  const sentCounts = new Map<string, number>();
+  /** Grows with what a reading that already started cannot have seen. */
+  let version = 0;
   const listeners = new Set<Listener>();
   const notify = () => {
     for (const listener of listeners) listener();
@@ -82,19 +90,24 @@ export function createOutbox(options: OutboxOptions) {
     entries = next;
     notify();
   };
-  const read = async () => {
-    try {
-      const kept = await storage.readAll();
-      return kept.toSorted((one, other) => one.queuedAt.localeCompare(other.queuedAt));
-    } catch {
-      return [...entries];
-    }
+  const read = async (): Promise<OutboxEntry[]> => {
+    const at = version;
+    const kept = await storage.readAll().catch(() => entries);
+    if (at !== version) return read();
+    return [...kept.filter(({ id }) => !unsaved.has(id)), ...unsaved.values()]
+      .filter(({ id }) => !gone.has(id))
+      .map((entry) => ({
+        ...entry,
+        sentCount: Math.max(entry.sentCount, sentCounts.get(entry.id) ?? 0),
+      }))
+      .toSorted((one, other) => one.queuedAt.localeCompare(other.queuedAt));
   };
 
   async function sendAll(): Promise<void> {
     // Another tab may have sent some while this one waited for its turn.
     set(await read());
     for (const entry of entries) {
+      if (gone.has(entry.id)) continue;
       let { sentCount } = entry;
       sendingId = entry.id;
       notify();
@@ -106,17 +119,22 @@ export function createOutbox(options: OutboxOptions) {
             idempotencyKey: request.idempotencyKey ?? `${entry.id}:${index}`,
           });
           if (result.outcome === "unreached") return;
+          // Given up or replaced on the way: nobody waits for this answer, and the rest does not go.
+          if (gone.has(entry.id)) break;
           if (result.outcome === "refused") {
-            await storage.remove(entry.id);
+            gone.add(entry.id);
+            await storage.remove(entry.id).catch(() => undefined);
             set(entries.filter(({ id }) => id !== entry.id));
             options.onRefused?.(entry, { code: result.code, fields: result.fields });
             break;
           }
           sentCount += 1;
-          await storage.write({ ...entry, sentCount });
+          sentCounts.set(entry.id, sentCount);
+          await storage.write({ ...entry, sentCount }).catch(() => undefined);
         }
-        if (sentCount === entry.requests.length) {
-          await storage.remove(entry.id);
+        if (sentCount === entry.requests.length && !gone.has(entry.id)) {
+          gone.add(entry.id);
+          await storage.remove(entry.id).catch(() => undefined);
           set(entries.filter(({ id }) => id !== entry.id));
           options.onTaken?.(entry);
         }
@@ -134,10 +152,27 @@ export function createOutbox(options: OutboxOptions) {
 
     /** Replaces what waited for the same draft: the last send is the one the person meant. */
     async add(entry: OutboxEntry): Promise<void> {
-      const replaced = entries.filter((known) => known.draftKey === entry.draftKey);
-      for (const known of replaced) await storage.remove(known.id).catch(() => undefined);
-      await storage.write(entry).catch(() => undefined);
-      set([...entries.filter((known) => known.draftKey !== entry.draftKey), entry]);
+      const replace = () => {
+        const replaced = entries.filter(
+          ({ id, draftKey }) => draftKey === entry.draftKey && id !== entry.id,
+        );
+        for (const { id } of replaced) gone.add(id);
+        return replaced;
+      };
+      gone.delete(entry.id);
+      const replaced = replace();
+      // Written before the other is taken away: a page closed in between loses neither.
+      try {
+        await storage.write(entry);
+        unsaved.delete(entry.id);
+      } catch {
+        unsaved.set(entry.id, entry);
+      }
+      version += 1;
+      // Again: another send of the same draft may have been added while this one was written.
+      replaced.push(...replace());
+      set([...entries.filter(({ draftKey }) => draftKey !== entry.draftKey), entry]);
+      for (const { id } of replaced) await storage.remove(id).catch(() => undefined);
     },
 
     /** Sends everything that waits, one at a time, and stops at the first that does not reach the server. */
@@ -150,8 +185,9 @@ export function createOutbox(options: OutboxOptions) {
 
     /** The person gave it up: the draft stays as it was. */
     async discard(draftKey: string): Promise<void> {
-      const gone = entries.filter((entry) => entry.draftKey === draftKey);
-      for (const entry of gone) await storage.remove(entry.id).catch(() => undefined);
+      const given = entries.filter((entry) => entry.draftKey === draftKey);
+      for (const { id } of given) gone.add(id);
+      for (const { id } of given) await storage.remove(id).catch(() => undefined);
       set(entries.filter((entry) => entry.draftKey !== draftKey));
     },
 
@@ -160,7 +196,9 @@ export function createOutbox(options: OutboxOptions) {
     isWaiting: (draftKey: string): boolean => entries.some((entry) => entry.draftKey === draftKey),
 
     async clear(): Promise<void> {
+      for (const { id } of entries) gone.add(id);
       await storage.clear();
+      version += 1;
       set([]);
     },
 

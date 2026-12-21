@@ -146,7 +146,7 @@ Another job is another `defineJob`; another queue is just a new name in `queues`
 - `interface RecurringSpec<P>`
 - `class RetryLaterError extends Error`: Try again, but not before this delay (a provider's Retry-After).
 - `interface RunnerStats`
-- `function safeErrorMessage(error: unknown): string`: One line, bounded, no stack and no cause chain: safe for a `last_error` column and for logs.
+- `function safeErrorMessage(error: unknown): string`: One line, bounded, no stack, no cause chain and no control characters (Postgres refuses a NUL in a text): safe for a `last_error` column and for logs.
 - `const silentLogger: QueueLogger`
 - `interface SqlRunner`: The smallest SQL surface the queue needs.
 - `const systemClock: Clock`

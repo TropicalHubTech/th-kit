@@ -285,6 +285,29 @@ describe("recipients and suppression", () => {
     ).toBeUndefined();
   });
 
+  test("an address written with a name obeys the same rules, by the address inside it", async () => {
+    const suppression = createMemorySuppressionList();
+    suppression.add("quiet@example.com");
+    const { mailer, provider } = setup({ suppression });
+    const offer = (to: string[]) =>
+      mailer.deliver({ template: "promo", to, props: { offer: "-10%" } }, crypto.randomUUID());
+    expect(await offer(["Quiet <quiet@example.com>"])).toEqual({
+      status: "skipped",
+      reason: "suppressed",
+    });
+    expect(await offer(["Erased <x@erased.invalid>"])).toEqual({
+      status: "skipped",
+      reason: "no_deliverable_recipient",
+    });
+    await offer(["Buyer <Buyer@Example.com>"]);
+    expect(provider.sent[0]?.headers?.["List-Unsubscribe"]).toContain("a=buyer%40example.com&");
+    await mailer.deliver(
+      { template: "welcome", to: ["Buyer <Buyer@Example.com>", "buyer@example.com"], props },
+      "welcome-1",
+    );
+    expect(provider.sent.at(-1)?.to).toEqual(["Buyer <buyer@example.com>"]);
+  });
+
   test("opt-out mail is one recipient per job, because the unsubscribe link is personal", async () => {
     const { mailer, store } = setup();
     await expect(
@@ -413,6 +436,20 @@ describe("unsubscribe over http, per-recipient render context, attachments, secr
 });
 
 describe("layout", () => {
+  test("a link refused for not being absolute never puts its token in the error, which is stored with the job", async () => {
+    const { mailer, worker, store } = setup();
+    const { id } = await mailer.enqueue(store, {
+      template: "welcome",
+      to: "buyer@example.com",
+      props: { name: "Sam", link: "undefined/reset/SECRET-TOKEN-123" },
+    });
+    await worker.processAvailable();
+    const job = await store.inspect(id);
+    expect(job).toMatchObject({ status: "failed", payload: {} });
+    expect(job?.lastError).toContain("undefined/");
+    expect(job?.lastError).not.toContain("SECRET-TOKEN-123");
+  });
+
   test("user text is escaped, links are restricted to http(s) and mailto, and the plain-text twin carries the same content", () => {
     const { html, text } = mailLayout({
       title: "Hi <b>",

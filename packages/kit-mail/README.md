@@ -32,7 +32,7 @@ A typical transactional mail renders to HTML and its plain-text twin in <!-- ben
 | Render (layout with 8 blocks, HTML and text)           | <!-- bench:mail.renderMicros -->9.9 µs, <!-- bench:mail.rendersPerSecond -->101,061 per second                            |
 | `mailer.enqueue` (validation and job, in-memory queue) | <!-- bench:mail.enqueueMicros -->5.2 µs                                                                                   |
 | `mailer.deliver` with the fake provider                | <!-- bench:mail.deliverMicros -->16.7 µs                                                                                  |
-| Size, core / `/queue` (gzip)                           | <!-- bench:size.sizes.kit-mail.gzipBytes /1000 -->9.3 KB / <!-- bench:size.sizes.kit-mail/queue.gzipBytes /1000 -->2.0 KB |
+| Size, core / `/queue` (gzip)                           | <!-- bench:size.sizes.kit-mail.gzipBytes /1000 -->9.5 KB / <!-- bench:size.sizes.kit-mail/queue.gzipBytes /1000 -->2.1 KB |
 
 No network and no database: the Postgres insert of a real enqueue and the provider's call cost far more than the kit does.
 

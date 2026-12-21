@@ -23,6 +23,7 @@ import {
   type MailTemplate,
   type SuppressionList,
 } from "./index.ts";
+import { normalizeRecipient } from "./types.ts";
 
 export interface MailPayload {
   template: string;
@@ -71,7 +72,7 @@ export interface SendMailInput {
   tags?: Record<string, string>;
   /** Files to attach, as bytes. */
   attachments?: readonly { filename: string; contentType: string; content: Uint8Array }[];
-  /** Same key on the queue never enqueues twice, and it is the provider's idempotency key. Default: the job id. */
+  /** Same key on the queue never enqueues twice. The provider's own idempotency key is always `<kind>:<job id>`. */
   idempotencyKey?: string;
   runAt?: Date;
 }
@@ -117,34 +118,34 @@ export function createMailer(options: MailerOptions): Mailer {
     const template = registry.get(payload.template);
     if (!template) throw new PermanentJobError(`unknown_template: ${payload.template}`);
     const seen = new Set<string>();
-    let recipients: string[] = [];
+    let recipients: { address: string; recipient: string }[] = [];
     for (const raw of payload.to) {
-      const address = raw.trim().toLowerCase();
+      const { address, recipient } = normalizeRecipient(raw);
       const domain = address.split("@")[1] ?? "";
       // Addresses on the reserved ".invalid" domain (RFC 2606) are what erased accounts are anonymised to: nothing may leave.
       if (seen.has(address) || !isPlausibleAddress(address) || domain.endsWith(".invalid"))
         continue;
       seen.add(address);
-      recipients.push(address);
+      recipients.push({ address, recipient });
     }
     if (recipients.length === 0) return { status: "skipped", reason: "no_deliverable_recipient" };
     if (template.optOut) {
-      const kept: string[] = [];
-      for (const address of recipients)
+      const kept: typeof recipients = [];
+      for (const entry of recipients)
         if (
-          !(await suppression.isSuppressed(address, {
+          !(await suppression.isSuppressed(entry.address, {
             template: template.key,
             category: template.category,
           }))
         )
-          kept.push(address);
+          kept.push(entry);
       if (kept.length === 0) return { status: "skipped", reason: "suppressed" };
       recipients = kept;
     }
-    const first = recipients[0] as string;
+    const first = recipients[0] as (typeof recipients)[number];
     const unsubscribeUrl = template.optOut
       ? await (options.unsubscribeUrl as NonNullable<MailerOptions["unsubscribeUrl"]>)({
-          address: first,
+          address: first.address,
           template: template.key,
           category: template.category,
         })
@@ -171,7 +172,7 @@ export function createMailer(options: MailerOptions): Mailer {
     try {
       const result = await options.provider.send({
         from: options.from,
-        to: template.optOut ? [first] : recipients,
+        to: (template.optOut ? [first] : recipients).map(({ recipient }) => recipient),
         subject: rendered.subject,
         html: rendered.html,
         text: rendered.text,

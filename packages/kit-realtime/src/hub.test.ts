@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { createChannelRegistry, defineChannel } from "./channels.ts";
+import { createChannelRegistry, defineChannel, type ParsedChannel } from "./channels.ts";
 import { createRealtimeHub, type ConnectionData, type HubOptions } from "./hub.ts";
 import { accessChanged, createMemoryOutbox, type OutboxRow } from "./outbox.ts";
 import { defineChannelFormat, type ServerMessage } from "./protocol.ts";
@@ -401,6 +401,78 @@ describe("hub over a real socket", () => {
     isHung = true;
     hub.sweep();
     await hub.stop();
+  });
+
+  test("what one screen missed long ago is replayed to it alone, not told as news to who is on the channel", async () => {
+    let clock = Date.now();
+    const outbox = createMemoryOutbox({ now: () => clock });
+    const { open, hub } = await rig({ outbox, now: () => clock });
+    const channel = `order:${TOKEN}`;
+    const rows: OutboxRow[] = [];
+    for (let index = 0; index < 3; index++)
+      rows.push(await outbox.append({ channel, event: "order.paid" }));
+    clock += 600_000;
+    const fresh = await open();
+    fresh.send({ type: "subscribe", channel });
+    await fresh.next((message) => message.type === "subscribed");
+    const back = await open();
+    back.send({ type: "subscribe", channel, after: rows[0]?.id });
+    await back.next(eventOf(rows[2]?.id as string));
+    const live = await outbox.append({ channel, event: "order.paid" });
+    for (const client of [fresh, back]) await client.next(eventOf(live.id));
+    const idsOf = (client: Client) =>
+      client.messages.flatMap((message) => (message.type === "event" ? [message.id] : []));
+    expect(idsOf(fresh)).toEqual([live.id]);
+    expect(idsOf(back)).toEqual([rows[1]?.id as string, rows[2]?.id as string, live.id]);
+    await hub.idle();
+  });
+
+  test("a sweep window longer than two minutes does not deliver the same row again", async () => {
+    let clock = Date.now();
+    const outbox = createMemoryOutbox({ now: () => clock });
+    const { open, hub } = await rig({
+      outbox,
+      now: () => clock,
+      sweepWindowSeconds: 300,
+      sweepMs: 60_000,
+    });
+    const channel = `order:${TOKEN}`;
+    const client = await open();
+    client.send({ type: "subscribe", channel });
+    await client.next((message) => message.type === "subscribed");
+    const row = await outbox.append({ channel, event: "order.paid" });
+    await client.next(eventOf(row.id));
+    clock += 130_000;
+    hub.sweep();
+    await hub.idle();
+    const live = await outbox.append({ channel, event: "order.paid" });
+    await client.next(eventOf(live.id));
+    expect(
+      client.messages.flatMap((message) => (message.type === "event" ? [message.id] : [])),
+    ).toEqual([row.id, live.id]);
+  });
+
+  test("a subscription whose replay never answers says unavailable, so the client asks again", async () => {
+    const outbox = createMemoryOutbox();
+    let isHung = true;
+    const { open } = await rig({
+      outbox: {
+        ...outbox,
+        position: () => (isHung ? new Promise(() => {}) : outbox.position()),
+      },
+      readTimeoutMs: 1,
+    });
+    const channel = `order:${TOKEN}`;
+    const client = await open();
+    client.send({ type: "subscribe", channel });
+    expect(await client.next((message) => message.type === "error")).toEqual({
+      type: "error",
+      code: "unavailable",
+      channel,
+    });
+    isHung = false;
+    client.send({ type: "subscribe", channel });
+    await client.next((message) => message.type === "subscribed");
   });
 
   test("more missed rows than a replay holds say resync, and no page of them is taken for news", async () => {
@@ -1057,6 +1129,38 @@ describe("declarations", () => {
         defineChannel(clash, { by: "admin" }),
       ]),
     ).toThrow("same prefix");
+  });
+  test("a name that fits two declarations belongs to the most specific one, whatever the order they were declared in", async () => {
+    const room = defineChannel(
+      defineChannelFormat<{ said: object }>({
+        kind: "room",
+        prefix: "room:",
+        key: "identifier",
+        events: ["said"],
+      }),
+      { by: "public" },
+    );
+    const staff = defineChannel(
+      defineChannelFormat<{ said: object }>({
+        kind: "room-staff",
+        prefix: "room:",
+        suffix: "-staff",
+        key: "identifier",
+        events: ["said"],
+      }),
+      { by: "admin" },
+    );
+    for (const channels of [
+      createChannelRegistry([room, staff]),
+      createChannelRegistry([staff, room]),
+    ]) {
+      const parsed = channels.parse(staff.format.name("5"));
+      expect(parsed).toEqual({ kind: "room-staff", key: "5" });
+      expect(
+        await channels.canSubscribe({ userId: null, isAdmin: false }, parsed as ParsedChannel),
+      ).toBe(false);
+      expect(channels.parse("room:5")).toEqual({ kind: "room", key: "5" });
+    }
   });
   test("a token channel must say how the thing is looked up", () => {
     expect(() => defineChannel(orderFormat, { by: "token" } as never)).toThrow("exists(key)");

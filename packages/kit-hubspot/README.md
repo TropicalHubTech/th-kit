@@ -36,7 +36,7 @@ This client calls the REST API and not HubSpot's CLIs: a personal access key is 
 
 | Call                                           | HubSpot endpoint (`/crm/objects/2026-09/...`) | May be repeated by the client                 |
 | ---------------------------------------------- | --------------------------------------------- | --------------------------------------------- |
-| `get(type, id, { properties, associations })`  | `GET {type}/{id}`, also by `idProperty`       | yes                                           |
+| `get(type, id, { properties, associations })`  | `GET {type}/{id}`, also by `idProperty`       | yes; every associated id, all pages followed  |
 | `batchGet(type, ids, options)`                 | `POST {type}/batch/read`, 100 ids at a time   | yes; ids not found come back in `missing`     |
 | `search(type, query)`, `searchAll`             | `POST {type}/search`                          | yes; a repeated page cursor stops the listing |
 | `create(type, { properties, associations })`   | `POST {type}`                                 | only after a 429                              |
@@ -233,7 +233,7 @@ runHubspotHelpDeskConformance("my client on the fake", async () => fixtureOverAF
 
 | Part (gzip)                                  | Measured                                                              |
 | -------------------------------------------- | --------------------------------------------------------------------- |
-| Client, fake and webhooks                    | <!-- bench:size.sizes.kit-hubspot.gzipBytes /1000 -->18.6 KB          |
+| Client, fake and webhooks                    | <!-- bench:size.sizes.kit-hubspot.gzipBytes /1000 -->18.7 KB          |
 | Migration table, loaded only by legacy paths | <!-- bench:size.sizes.kit-hubspot/migration.gzipBytes /1000 -->9.6 KB |
 | `check` command                              | <!-- bench:size.sizes.kit-hubspot/cli.gzipBytes /1000 -->13.5 KB      |
 

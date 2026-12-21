@@ -16,7 +16,7 @@
 
 - 🧾 **A trail for people, not a log dump.** Each event is one short sentence, in order, inside a session.
 - 📦 **Delivery you can trust.** Batches, numbers per event, retries with backoff, no duplicates, and a last delivery when the page closes. A gap is reported, not hidden.
-- 🛡️ **Privacy first.** Values of bodies, queries, tokens and passwords never enter. E-mails, phones and Brazilian documents are redacted before the text is cut.
+- 🛡️ **Privacy first.** Values of bodies, queries, tokens and passwords never enter. E-mails, phones, Brazilian documents and the secrets inside an error message are redacted before the text is cut.
 - 🪶 **Never in the way.** An error in the audit stays in the audit.
 - 🔌 **One package, the parts you import.** Browser, React, Solid, Node and Next.js on one side; HubSpot, file and OpenTelemetry on the other. Frameworks are optional peers.
 - 🩺 **The device too, if you want.** Memory, network, long tasks and web vitals, to know whether it is the system or the machine.
@@ -118,9 +118,9 @@ What a page pays, minified and gzipped, checked in CI:
 
 | Import                                  | gzip                                                                                |
 | --------------------------------------- | ----------------------------------------------------------------------------------- |
-| `/browser`                              | <!-- bench:size.sizes.kit-audit/browser.gzipBytes /1000 -->9.9 KB                   |
-| `/react`, with the browser part         | <!-- bench:size.sizes.kit-audit/react.gzipBytes /1000 -->9.1 KB                     |
-| device data, loaded only when turned on | <!-- bench:size.sizes.kit-audit/browser/device/collector.gzipBytes /1000 -->23.5 KB |
+| `/browser`                              | <!-- bench:size.sizes.kit-audit/browser.gzipBytes /1000 -->10.7 KB                  |
+| `/react`, with the browser part         | <!-- bench:size.sizes.kit-audit/react.gzipBytes /1000 -->9.9 KB                     |
+| device data, loaded only when turned on | <!-- bench:size.sizes.kit-audit/browser/device/collector.gzipBytes /1000 -->24.1 KB |
 
 ## 🤖 For coding agents
 

@@ -76,7 +76,7 @@
     "registry": "https://registry.npmjs.org/"
   },
   "peerDependencies": {
-    "react": "^19"
+    "react": "^19.2.0"
   },
   "peerDependenciesMeta": {
     "react": {

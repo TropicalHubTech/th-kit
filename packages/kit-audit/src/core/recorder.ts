@@ -358,19 +358,52 @@ export function createAuditRecorder(options: AuditRecorderOptions): AuditRecorde
     const batch = buildBatch(events);
     // Leaving for the background is not leaving for good: keep the batch so
     // the next flush resends it (the destination dedups by `n`) if the beacon was lost.
-    if (!finalizeOptions.force) pending = batch;
-    let delivered = false;
-    try {
-      delivered = transport.beacon?.(batch) === true;
-    } catch {
-      delivered = false;
+    if (!finalizeOptions.force) {
+      pending = batch;
+      void deliverOnExit(batch);
+      return;
     }
-    if (!delivered) {
-      try {
-        void Promise.resolve(transport.send(batch, { keepalive: true })).catch(() => undefined);
-      } catch {
-        // Delivery on exit is best effort.
-      }
+    // There is no next flush: what does not fit one batch goes in others.
+    const batches = [batch];
+    while (state.buffer.length > 0) {
+      const more = takeEvents(state, locale);
+      if (more.length === 0) break;
+      batches.push(buildBatch(more));
+    }
+    void deliverAllOnExit(batches);
+  }
+
+  /** Beacon when the environment takes it, `send` when not. Best effort: never rejects. */
+  function deliverOnExit(batch: AuditBatch): Promise<AuditSendResult | undefined> | undefined {
+    try {
+      if (transport.beacon?.(batch) === true) return undefined;
+    } catch {
+      // Falls to `send`.
+    }
+    try {
+      return Promise.resolve(transport.send(batch, { keepalive: true })).catch(() => undefined);
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * A dying page runs nothing later, so with a beacon all of them leave now.
+   * A host without one (a server) stays alive: one after the other, since the
+   * destination drops an order number lower than what it already has.
+   */
+  async function deliverAllOnExit(batches: AuditBatch[]): Promise<void> {
+    if (!transport.beacon) {
+      for (const batch of batches) await deliverOnExit(batch);
+      return;
+    }
+    const sends = batches.map((batch) => ({ batch, sent: deliverOnExit(batch) }));
+    // The browser takes 64 KiB at once on the way out and refuses the rest. Leaving a screen is not closing the page: if it is still
+    // here, what was refused goes again as a normal send, in order.
+    for (const { batch, sent } of sends) {
+      const result = await sent;
+      if (result && !result.ok && result.retry)
+        await Promise.resolve(transport.send(batch)).catch(() => undefined);
     }
   }
 

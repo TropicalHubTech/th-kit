@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { requestPtBR } from "./locale/pt-br.ts";
+import { createTextRedactor } from "./redact.ts";
 import {
   DEFAULT_SLOW_READ_MS as SLOW_READ_MS,
   describeRequest as describeWith,
@@ -230,6 +231,12 @@ describe("opaque path segments", () => {
         sanitizeText: (text) => text.replace(/[\w.]+@[\w.]+/, "[e-mail]"),
       }),
     ).toContain("/users/[e-mail]/notes");
+  });
+
+  it("redacts personal data the address carries percent-encoded, and keeps the rest as it came", () => {
+    const sanitizeText = createTextRedactor();
+    const path = `/users/${encodeURIComponent("joão@example.com")}/${encodeURIComponent("529.982.247-25")}/${encodeURIComponent("(11) 98765-4321")}/a%20b`;
+    expect(run(path, { sanitizeText })).toContain("/users/[e-mail]/[cpf]/[telefone]/a%20b ");
   });
 });
 

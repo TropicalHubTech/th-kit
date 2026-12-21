@@ -27,7 +27,7 @@
 
 ## ⚡ Performance
 
-The runner adds no work of its own beyond the calls it makes: the cost of an eval is the model calls of the step, of the judge and of the proposer, which each report tokens and cost. Size (gzip): <!-- bench:size.sizes.kit-eval.gzipBytes /1000 -->9.3 KB.
+The runner adds no work of its own beyond the calls it makes: the cost of an eval is the model calls of the step, of the judge and of the proposer, which each report tokens and cost. Size (gzip): <!-- bench:size.sizes.kit-eval.gzipBytes /1000 -->9.4 KB.
 
 ## 📦 Install
 

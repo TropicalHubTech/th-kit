@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createMemoryLedger, type CostLedger, type FeatureDefaults } from "./ledger.ts";
-import { createPostgresLedger, fromBunSql } from "./postgres.ts";
+import { createPostgresLedger, fromBunSql, type Transactional } from "./postgres.ts";
 
 const defaults: FeatureDefaults = {
   enabled: true,
@@ -166,6 +166,52 @@ contract(
   },
   !url,
 );
+
+describe.skipIf(!url)("a scope shared by two features (postgres)", () => {
+  test("two features racing for the last room of the scope: only one gets it", async () => {
+    if (!sql) throw new Error("no database");
+    const pool = fromBunSql(sql);
+    await sql.unsafe(await Bun.file(new URL("../sql/ai-ledger.sql", import.meta.url)).text());
+    await sql.unsafe("TRUNCATE ai_features, ai_usage");
+    const reached = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
+    // The first feature stops between its check of the scope and its insert.
+    const paused: Transactional = {
+      ...pool,
+      transaction: (run) =>
+        pool.transaction((tx) =>
+          run({
+            query: async (text, params) => {
+              if (text.includes("INSERT INTO ai_usage")) {
+                reached.resolve();
+                await released.promise;
+              }
+              return tx.query(text, params);
+            },
+          }),
+        ),
+    };
+    const slow = createPostgresLedger(paused);
+    const quick = createPostgresLedger(pool);
+    for (const key of ["one", "two"]) await quick.ensure(key, defaults);
+    const first = reserve(slow, "a", { featureKey: "one", scope: "chat", estimatedMicros: 400 });
+    await reached.promise;
+    let isDone = false;
+    const second = reserve(quick, "b", {
+      featureKey: "two",
+      scope: "chat",
+      estimatedMicros: 400,
+    }).finally(() => {
+      isDone = true;
+    });
+    const isWaiting = async () =>
+      (await sql`SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`).length > 0;
+    while (!isDone && !(await isWaiting())) await Bun.sleep(5);
+    released.resolve();
+    expect((await first).ok).toBe(true);
+    expect(await second).toEqual({ ok: false, reason: "scope" });
+  });
+});
 
 describe.skipIf(!url)("ledger upgrade from a table without lock_version", () => {
   test("running the shipped sql adds the column once and keeps existing switches", async () => {

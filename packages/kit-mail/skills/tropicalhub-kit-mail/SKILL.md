@@ -222,7 +222,7 @@ If the brand needs something the layout does not accept, fix it in the layout (a
 
 - No worker draining queue `mail` with `jobs: [mailer.job]` means mail sits queued forever. The `kit-queue` migration (`sql/queue.sql`) must be applied.
 - Without `idempotencyKey` every `enqueue` creates a new mail (a double click sends twice). Idempotency keys live as long as the job rows (until retention purges them).
-- The mailer lowercases and dedupes `to` as given and checks `.invalid` on the raw string: pass bare addresses (`a@b.com`), not `"Name <a@b.com>"`. Addresses on `.invalid` (anonymized accounts) and malformed ones are dropped; with none left the job is skipped, not failed.
+- `to` takes bare addresses (`a@b.com`) or `"Name <a@b.com>"`: duplicates, `.invalid` and suppression look at the address inside, in small letters. Addresses on `.invalid` (anonymized accounts) and malformed ones are dropped; with none left the job is skipped, not failed.
 - Props are stored as JSON in the job payload until the mail is sent or dies, then wiped (`sensitivePayload`). Pass only what the template needs; no functions, Dates become strings. A dead mail cannot be retried by an operator: enqueue again.
 - `optOut: true` without `unsubscribeUrl` in `createMailer` throws at boot. Unsubscribe links must be https; `allowInsecureUnsubscribe: true` is for local dev and E2E only.
 - Do not mark login codes or receipts `optOut` (they could be suppressed away), and do not send marketing as transactional (it ignores opt-outs).

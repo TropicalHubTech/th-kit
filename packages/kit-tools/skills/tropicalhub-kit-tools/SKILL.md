@@ -132,7 +132,7 @@ if (!result.ok) {
 | `failed`     | `execute` threw (the cause is swallowed)                |
 | `bad_output` | the returned value does not fit `outputSchema`          |
 
-`explain: true` adds the schema problems. Use it for developers and remote agents; never show it to end users.
+`onError: (error) => ...` tells the host why a call ended in `failed` or `bad_output`; the caller never sees it. `explain: true` adds the schema problems. Use it for developers and remote agents; never show it to end users.
 
 ### 4. Validate any value against a schema
 

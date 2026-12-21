@@ -51,7 +51,7 @@ interface Marker {
   hash: string;
 }
 
-export type ActionKind = "installed" | "updated" | "unchanged" | "pruned" | "refused";
+export type ActionKind = "installed" | "updated" | "unchanged" | "kept" | "pruned" | "refused";
 
 export interface Action {
   kind: ActionKind;
@@ -142,13 +142,36 @@ function stateOf(destination: string, source: SkillSource): SkillState {
   }
 }
 
-function orphansIn(folder: string, wanted: Set<string>): string[] {
+interface Orphan {
+  skill: string;
+  packageName: string;
+  /** Its package is still declared, only not installed: the skill is not an orphan until somebody removes the dependency. */
+  isMissing: boolean;
+}
+
+function orphansIn(folder: string, discovery: Discovery): Orphan[] {
   if (!exists(folder)) return [];
+  const wanted = new Set(discovery.skills.map((skill) => skill.name));
+  const missing = new Set(discovery.missingPackages);
   return readdirSync(folder)
     .filter((entry) => !entry.startsWith(".") && !wanted.has(entry))
-    .filter((entry) => readMarker(join(folder, entry))?.skill === entry)
-    .sort();
+    .sort()
+    .flatMap((entry) => {
+      const marker = readMarker(join(folder, entry));
+      return marker?.skill === entry
+        ? [
+            {
+              skill: entry,
+              packageName: marker.package,
+              isMissing: missing.has(marker.package),
+            },
+          ]
+        : [];
+    });
 }
+
+const notInstalled = ({ packageName }: Orphan): string =>
+  `${packageName} is declared in package.json but not installed; to refresh it, run your package manager's install, then th-skills install`;
 
 function writeSkill(folder: string, source: SkillSource): void {
   const tag = `${process.pid}-${Date.now()}`;
@@ -200,7 +223,6 @@ export function installSkills(options: SkillOptions): InstallResult {
     result.ok = false;
     return result;
   }
-  const wanted = new Set(discovery.skills.map((skill) => skill.name));
   for (const relativeFolder of folders) {
     const folder = join(base, ...relativeFolder.split("/"));
     try {
@@ -249,17 +271,29 @@ export function installSkills(options: SkillOptions): InstallResult {
       }
     }
     if (!options.global)
-      for (const orphan of orphansIn(folder, wanted)) {
-        if (!options.dryRun) rmSync(join(folder, orphan), { recursive: true, force: true });
+      for (const orphan of orphansIn(folder, discovery)) {
+        if (orphan.isMissing) {
+          // Not a failure: a production install leaves the devDependencies out on purpose.
+          result.actions.push({
+            kind: "kept",
+            skill: orphan.skill,
+            folder: relativeFolder,
+            detail: notInstalled(orphan),
+          });
+          continue;
+        }
+        if (!options.dryRun) rmSync(join(folder, orphan.skill), { recursive: true, force: true });
         result.actions.push({
           kind: "pruned",
-          skill: orphan,
+          skill: orphan.skill,
           folder: relativeFolder,
           detail: "its package is no longer installed",
         });
       }
   }
-  if (!options.global && options.updateInstructionFiles && result.errors.length === 0)
+  // With a package missing the list is incomplete: the block stays as it was.
+  const isComplete = !result.actions.some((action) => action.kind === "kept");
+  if (!options.global && options.updateInstructionFiles && result.errors.length === 0 && isComplete)
     result.instructionFiles = syncInstructionFiles(base, discovery.skills, folders, options.dryRun);
   result.ok = result.ok && result.errors.length === 0;
   return result;
@@ -285,7 +319,6 @@ export function checkSkills(options: SkillOptions): CheckResult {
   const base = resolveBase(options, discovery);
   const folders = targetFolders(options.target);
   const problems: Problem[] = [];
-  const wanted = new Set(discovery.skills.map((skill) => skill.name));
   for (const relativeFolder of folders) {
     const folder = join(base, ...relativeFolder.split("/"));
     for (const source of discovery.skills) {
@@ -313,12 +346,14 @@ export function checkSkills(options: SkillOptions): CheckResult {
         });
     }
     if (!options.global)
-      for (const orphan of orphansIn(folder, wanted))
+      for (const orphan of orphansIn(folder, discovery))
         problems.push({
           folder: relativeFolder,
-          skill: orphan,
+          skill: orphan.skill,
           problem: "orphan",
-          detail: "its package is no longer installed",
+          detail: orphan.isMissing
+            ? `${orphan.packageName} is declared but not installed; run your package manager's install first`
+            : "its package is no longer installed",
         });
   }
   if (!options.global && options.updateInstructionFiles && discovery.errors.length === 0)

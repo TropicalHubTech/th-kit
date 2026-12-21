@@ -55,6 +55,20 @@ describe("runTool", () => {
     });
     expect(explained).toEqual({ ok: false, reason: "bad_input", problems: ["$.text: too long"] });
   });
+  test("a field named after something every object has is still a field the schema does not list", async () => {
+    const seen: unknown[] = [];
+    const spy = { ...echo, execute: async (input: unknown) => void seen.push(input) };
+    // As they come from the wire: `JSON.parse` makes `__proto__` a field like any other.
+    for (const text of [
+      '{"text":"hi","__proto__":{"isAdmin":true}}',
+      '{"text":"hi","constructor":{"isAdmin":true}}',
+    ]) {
+      const refused = await runTool(spy, JSON.parse(text), anonymous, { explain: true });
+      expect(refused).toMatchObject({ ok: false, reason: "bad_input" });
+      expect((refused as { problems: string[] }).problems[0]).toContain("not allowed");
+    }
+    expect(seen).toEqual([]);
+  });
   test("a throwing tool and an output that breaks the schema both fail without leaking the cause", async () => {
     const boom = {
       ...echo,
@@ -67,6 +81,33 @@ describe("runTool", () => {
     expect(await runTool(wrong, { text: "x" }, anonymous)).toEqual({
       ok: false,
       reason: "bad_output",
+    });
+  });
+});
+
+describe("onError", () => {
+  test("tells the host why a tool failed, and the caller still learns nothing", async () => {
+    const cause = new Error("db password is hunter2");
+    const errors: unknown[] = [];
+    const onError = (error: unknown) => void errors.push(error);
+    const boom = { ...echo, execute: () => Promise.reject(cause) };
+    expect(await runTool(boom, { text: "x" }, anonymous, { onError })).toEqual({
+      ok: false,
+      reason: "failed",
+    });
+    expect(errors).toEqual([cause]);
+    const wrong = { ...echo, execute: async () => ({ text: 5 }) };
+    await runTool(wrong, { text: "x" }, anonymous, { onError });
+    expect(String(errors[1])).toContain("$.text: expected string, got integer");
+  });
+  test("one that throws does not change the answer", async () => {
+    const boom = { ...echo, execute: () => Promise.reject(new Error("x")) };
+    const onError = () => {
+      throw new Error("broken hook");
+    };
+    expect(await runTool(boom, { text: "x" }, anonymous, { onError })).toEqual({
+      ok: false,
+      reason: "failed",
     });
   });
 });

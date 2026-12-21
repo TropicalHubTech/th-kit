@@ -62,6 +62,7 @@ function runInstall(args: ParsedArgs, out: (line: string) => void, style: Style)
       installed: style.green("installed"),
       updated: style.cyan("updated  "),
       unchanged: style.dim("unchanged"),
+      kept: style.yellow("kept     "),
       pruned: style.yellow("pruned   "),
       refused: style.red("refused  "),
     };
@@ -73,7 +74,13 @@ function runInstall(args: ParsedArgs, out: (line: string) => void, style: Style)
       out(
         `${prefix}${file.change === "updated" ? style.cyan("updated  ") : file.change === "malformed" ? style.red("skipped  ") : style.dim("unchanged")} ${file.file}${file.change === "malformed" ? style.dim(" (unbalanced th-skills markers; fix them by hand)") : ""}`,
       );
-    const changed = result.actions.filter((action) => action.kind !== "unchanged").length;
+    if (args.agentsMd && result.actions.some((action) => action.kind === "kept"))
+      out(
+        "The th-skills block of AGENTS.md / CLAUDE.md was left as it was: not every declared package is installed.",
+      );
+    const changed = result.actions.filter(
+      (action) => action.kind !== "unchanged" && action.kind !== "kept",
+    ).length;
     out(
       `${result.ok ? style.green("done") : style.red("finished with problems")}: ${result.discovery.skills.length} skill(s), ${changed} change(s)${args.dryRun ? " (nothing written)" : ""}.`,
     );

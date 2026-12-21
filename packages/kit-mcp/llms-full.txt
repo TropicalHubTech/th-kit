@@ -56,6 +56,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-mcp/` (`SKILL.md` w
 - `interface JsonRpcError`
 - `const LEGACY_VERSIONS`
 - `type McpConformance`: What to do when a tool lacks a title or a hint the assistants ask for: `warn` keeps the server up, `error` refuses to boot.
+- `interface McpConnection`: What tells the address a request came from: the server `Bun.serve` hands to its `fetch`.
 - `interface McpIcon extends ToolIcon`: An icon of the server.
 - `interface McpLimits`
 - `interface McpPresentation`: What a person sees of the server in an assistant's list of connectors.

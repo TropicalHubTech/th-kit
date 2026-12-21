@@ -719,6 +719,9 @@ export function defineAuth<Account extends AccountRef = AccountRef>(
         const current = await accounts.findById(account.id);
         if (!current?.active || !isAddressOf(current, email)) throw refusedCode();
         assertHeld();
+        // The other codes of the account die here, also one whose new password is being hashed: only one reset wins. A password
+        // change does not do this, so one made from a stolen session never stops the owner's reset.
+        await store.voidCodes(account.id, now());
         return replacePassword(account.id, hash);
       });
       // Whoever owns the address is not locked out by the tries made before.

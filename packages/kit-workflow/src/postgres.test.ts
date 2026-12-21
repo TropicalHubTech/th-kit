@@ -94,6 +94,27 @@ describe.skipIf(!url)("postgres specifics", () => {
     ).rejects.toBeInstanceOf(ConcurrencyError);
   });
 
+  test("text Postgres refuses inside a payload is stored with a replacement character, and the answer is what was stored", async () => {
+    const { store } = await freshStore();
+    const runId = `refused-text-${crypto.randomUUID()}`;
+    const input = {
+      nul: "a\u0000b",
+      "key\u0000": "cut emoji \ud83d",
+      whole: "\u{1f600}",
+      escaped: "\\u0000 as text",
+    };
+    const appended = await store.append(runId, 0, [{ type: "run_started", workflow: "w", input }]);
+    expect(appended[0]).toMatchObject({
+      input: {
+        nul: "a\ufffdb",
+        "key\ufffd": "cut emoji \ufffd",
+        whole: "\u{1f600}",
+        escaped: "\\u0000 as text",
+      },
+    });
+    expect(await store.load(runId)).toEqual(appended);
+  });
+
   test("isUniqueViolation ignores other errors", () => {
     expect(isUniqueViolation({ errno: "40001" })).toBe(false);
     expect(isUniqueViolation({ code: "23505" })).toBe(false);

@@ -188,6 +188,31 @@ describe("discovery and install", () => {
     expect(readFileSync(join(claude("my-own"), "SKILL.md"), "utf8")).toBe("mine\n");
   });
 
+  test("a declared package that is not installed yet keeps its committed skills, and says what to run", () => {
+    makePackage(hoisted(), "kit-mail", "0.3.0", { "mail-usage": skillText("mail-usage") });
+    makePackage(hoisted(), "kit-old", "1.0.0", { "old-usage": skillText("old-usage") });
+    write(join(project, "AGENTS.md"), "# Mine\n");
+    write(
+      join(project, "apps", "web", "package.json"),
+      JSON.stringify({ name: "web", dependencies: { "@tropicalhub/kit-mail": "^0.3.0" } }),
+    );
+    installSkills(options());
+    const instructions = readFileSync(join(project, "AGENTS.md"), "utf8");
+    // A fresh clone: the skills are committed, node_modules is not.
+    rmSync(join(project, "node_modules"), { recursive: true });
+    const result = installSkills(options());
+    expect(result.ok).toBe(true);
+    expect(result.actions.find((action) => action.skill === "mail-usage")).toMatchObject({
+      kind: "kept",
+      detail: expect.stringContaining("@tropicalhub/kit-mail"),
+    });
+    expect(checkSkills(options()).ok).toBe(false);
+    expect(existsSync(join(claude("mail-usage"), "SKILL.md"))).toBe(true);
+    expect(readFileSync(join(project, "AGENTS.md"), "utf8")).toBe(instructions);
+    // Nobody declares this one any more.
+    expect(existsSync(claude("old-usage"))).toBe(false);
+  });
+
   test("two packages with the same skill name is a clear error and nothing is written", () => {
     makePackage(hoisted(), "kit-mail", "0.3.0", { shared: skillText("shared") });
     makePackage(hoisted(), "kit-queue", "0.2.0", { shared: skillText("shared") });
@@ -403,6 +428,12 @@ describe("validate", () => {
     ).toContain("quotes");
   });
 
+  test("a link that is not a valid address is an error of that skill, not a crash of the command", () => {
+    expect(
+      errorsOf(skillDir("odd", { "SKILL.md": skillText("odd", "d", "[x](100%.md)\n") })),
+    ).toContain('link "100%.md"');
+  });
+
   test("refuses broken and escaping relative links, oversized files and obvious secrets", () => {
     expect(
       errorsOf(
@@ -464,6 +495,21 @@ describe("command line", () => {
     expect(run(["--version"], project).out.trim()).toMatch(/^\d+\.\d+\.\d+/);
     expect(run(["--help"], project).out).toContain("th-skills validate");
     expect(run(["list"], project).out).toContain("mail-usage");
+  });
+
+  test("a postinstall that skips the devDependencies keeps their skills and exits 0, while check exits 1", () => {
+    makePackage(hoisted(), "kit-mail", "0.3.0", { "mail-usage": skillText("mail-usage") });
+    write(
+      join(project, "package.json"),
+      JSON.stringify({ name: "app", devDependencies: { "@tropicalhub/kit-mail": "^0.3.0" } }),
+    );
+    expect(run(["install"], project).code).toBe(0);
+    rmSync(join(project, "node_modules"), { recursive: true });
+    const again = run(["install"], project);
+    expect(again.code).toBe(0);
+    expect(again.out).toContain("kept      .claude/skills/mail-usage");
+    expect(existsSync(join(claude("mail-usage"), "SKILL.md"))).toBe(true);
+    expect(run(["check"], project).code).toBe(1);
   });
 
   test("validate exits 1 on a bad skill and 0 on a good one", () => {

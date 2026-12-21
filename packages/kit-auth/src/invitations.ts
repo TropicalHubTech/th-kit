@@ -25,6 +25,12 @@ export interface InvitationStore {
   insert(record: InvitationRecord): Promise<void>;
   /** Retires every pending invitation of the account. */
   retireFor(accountId: string, at: Date): Promise<void>;
+  /**
+   * Retires every pending invitation of the record's account and inserts the record, as one change that waits for any other of the
+   * same account: of invitations issued at the same moment only the last one opens. Without it `issue` calls `retireFor` and then
+   * `insert`, and two at the same moment may both open.
+   */
+  replaceFor?(record: InvitationRecord, at: Date): Promise<void>;
   findByTokenHash(tokenHash: string): Promise<InvitationRecord | null>;
   /** True for exactly one caller, and only while the invitation is neither spent, retired nor expired. Atomic. */
   spend(id: string, at: Date): Promise<boolean>;
@@ -91,11 +97,10 @@ export function defineInvitations(declaration: InvitationsDeclaration): Invitati
   return {
     async issue({ accountId, createdBy }) {
       const at = now();
-      await store.retireFor(accountId, at);
       const token = generateToken();
       const id = crypto.randomUUID();
       const expiresAt = new Date(at.getTime() + validityMs);
-      await store.insert({
+      const record: InvitationRecord = {
         id,
         accountId,
         tokenHash: hashToken(token),
@@ -104,7 +109,12 @@ export function defineInvitations(declaration: InvitationsDeclaration): Invitati
         retiredAt: null,
         createdBy,
         createdAt: at,
-      });
+      };
+      if (store.replaceFor) await store.replaceFor(record, at);
+      else {
+        await store.retireFor(accountId, at);
+        await store.insert(record);
+      }
       return { id, token, expiresAt };
     },
 
@@ -127,14 +137,21 @@ export function defineInvitations(declaration: InvitationsDeclaration): Invitati
 /** The in-memory store: tests and local development. */
 export function createMemoryInvitationStore(): InvitationStore {
   const records = new Map<string, InvitationRecord>();
+  const retire = (accountId: string, at: Date) => {
+    for (const record of records.values())
+      if (record.accountId === accountId && !record.acceptedAt && !record.retiredAt)
+        record.retiredAt = at;
+  };
   return {
     async insert(record) {
       records.set(record.id, { ...record });
     },
     async retireFor(accountId, at) {
-      for (const record of records.values())
-        if (record.accountId === accountId && !record.acceptedAt && !record.retiredAt)
-          record.retiredAt = at;
+      retire(accountId, at);
+    },
+    async replaceFor(record, at) {
+      retire(record.accountId, at);
+      records.set(record.id, { ...record });
     },
     async findByTokenHash(tokenHash) {
       for (const record of records.values())
