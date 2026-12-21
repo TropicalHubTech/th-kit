@@ -6,7 +6,10 @@ export class PermanentJobError extends Error {
   }
 }
 
-/** Try again, but not before this delay (a provider's Retry-After). Honoured only where the job declares more than one attempt. */
+/**
+ * Try again, but not before this delay (a provider's Retry-After). Honoured only where the job declares more than one attempt. A delay
+ * that is not a finite number waits the job's declared backoff instead.
+ */
 export class RetryLaterError extends Error {
   readonly delayMs: number;
   constructor(message: string, delayMs: number, options?: { cause?: unknown }) {

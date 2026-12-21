@@ -312,7 +312,7 @@ export class QueueRunner {
     try {
       if (canRetry) {
         const delayMs =
-          error instanceof RetryLaterError
+          error instanceof RetryLaterError && Number.isFinite(error.delayMs)
             ? error.delayMs
             : computeBackoffMs(job.attempts, definition.backoff, random);
         const owned = await connection.store.requeue(job.id, workerId, delayMs, message);

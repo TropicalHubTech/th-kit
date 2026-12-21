@@ -129,3 +129,32 @@ describe("hooks that throw", () => {
     expect(phases).toEqual(["purge"]);
   });
 });
+
+test("a RetryLaterError whose delay is not a number of ms waits the declared backoff", async () => {
+  const clock = createFakeClock();
+  const queue = createMemoryQueue({ clock });
+  const outcomes: JobOutcome<unknown, unknown>[] = [];
+  const job = defineJob({
+    kind: "rate.limited",
+    schema: asPayload,
+    attempts: 2,
+    backoff: { baseMs: 1_000, maxMs: 1_000 },
+    handler: async ({ attempt }) => {
+      // What `Number("Wed, 21 Oct 2015 07:28:00 GMT")` gives for a Retry-After sent as a date.
+      if (attempt === 1) throw new RetryLaterError("slow down", Number.NaN);
+    },
+  });
+  const worker = createWorker({
+    driver: queue,
+    jobs: [job],
+    queues: { default: 1 },
+    random: () => 1,
+    onOutcome: (outcome) => void outcomes.push(outcome),
+  });
+  const { id } = await enqueue(queue.store, job, {});
+  await worker.processAvailable();
+  expect(outcomes[0]).toMatchObject({ status: "retrying", delayMs: 1_000 });
+  clock.advance(1_000);
+  await worker.processAvailable();
+  expect((await queue.store.inspect(id))?.status).toBe("succeeded");
+});
