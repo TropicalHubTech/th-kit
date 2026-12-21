@@ -383,6 +383,29 @@ test("what is given up or replaced while the queue is going is not sent, not eve
   expect(await storage.readAll()).toEqual([]);
 });
 
+test("a browser that cannot store the queue still sends what was queued, and sends it once", async () => {
+  const storage = memoryOutboxStorage();
+  const full = () => Promise.reject(new Error("quota exceeded"));
+  const sent: string[] = [];
+  const send = async ({ path }: OutboxRequest): Promise<SendResult> => {
+    sent.push(path);
+    return { outcome: "taken" };
+  };
+  const unwritable = createOutbox({ storage: { ...storage, write: full }, send });
+  await unwritable.add(entryOf("invoice:new", [post("/a"), post("/b")]));
+  await unwritable.flush();
+  await unwritable.flush();
+  expect(sent).toEqual(["/a", "/b"]);
+  expect(unwritable.entries()).toEqual([]);
+
+  const unremovable = createOutbox({ storage: { ...storage, remove: full }, send });
+  await unremovable.add(entryOf("client:new", [post("/c")]));
+  await unremovable.flush();
+  await unremovable.flush();
+  expect(sent).toEqual(["/a", "/b", "/c"]);
+  expect(unremovable.entries()).toEqual([]);
+});
+
 test("a send cut in the middle goes on from the request that did not arrive, also after a reload", async () => {
   const storage = memoryOutboxStorage();
   const sent: string[] = [];

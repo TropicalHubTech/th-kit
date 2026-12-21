@@ -76,6 +76,10 @@ export function createOutbox(options: OutboxOptions) {
   let flushing: Promise<void> | null = null;
   /** Taken, refused, replaced or given up in this page: whatever still holds one of these must not send it or write it back. */
   const gone = new Set<string>();
+  /** Kept only by the page: the browser could not store them. */
+  const unsaved = new Map<string, OutboxEntry>();
+  /** How far each entry got in this page, also when the browser could not store it. */
+  const sentCounts = new Map<string, number>();
   /** Grows with what a reading that already started cannot have seen. */
   let version = 0;
   const listeners = new Set<Listener>();
@@ -88,15 +92,15 @@ export function createOutbox(options: OutboxOptions) {
   };
   const read = async (): Promise<OutboxEntry[]> => {
     const at = version;
-    try {
-      const kept = await storage.readAll();
-      if (at !== version) return read();
-      return kept
-        .filter(({ id }) => !gone.has(id))
-        .toSorted((one, other) => one.queuedAt.localeCompare(other.queuedAt));
-    } catch {
-      return [...entries];
-    }
+    const kept = await storage.readAll().catch(() => entries);
+    if (at !== version) return read();
+    return [...kept.filter(({ id }) => !unsaved.has(id)), ...unsaved.values()]
+      .filter(({ id }) => !gone.has(id))
+      .map((entry) => ({
+        ...entry,
+        sentCount: Math.max(entry.sentCount, sentCounts.get(entry.id) ?? 0),
+      }))
+      .toSorted((one, other) => one.queuedAt.localeCompare(other.queuedAt));
   };
 
   async function sendAll(): Promise<void> {
@@ -119,17 +123,18 @@ export function createOutbox(options: OutboxOptions) {
           if (gone.has(entry.id)) break;
           if (result.outcome === "refused") {
             gone.add(entry.id);
-            await storage.remove(entry.id);
+            await storage.remove(entry.id).catch(() => undefined);
             set(entries.filter(({ id }) => id !== entry.id));
             options.onRefused?.(entry, { code: result.code, fields: result.fields });
             break;
           }
           sentCount += 1;
-          await storage.write({ ...entry, sentCount });
+          sentCounts.set(entry.id, sentCount);
+          await storage.write({ ...entry, sentCount }).catch(() => undefined);
         }
         if (sentCount === entry.requests.length && !gone.has(entry.id)) {
           gone.add(entry.id);
-          await storage.remove(entry.id);
+          await storage.remove(entry.id).catch(() => undefined);
           set(entries.filter(({ id }) => id !== entry.id));
           options.onTaken?.(entry);
         }
@@ -157,7 +162,12 @@ export function createOutbox(options: OutboxOptions) {
       gone.delete(entry.id);
       const replaced = replace();
       // Written before the other is taken away: a page closed in between loses neither.
-      await storage.write(entry).catch(() => undefined);
+      try {
+        await storage.write(entry);
+        unsaved.delete(entry.id);
+      } catch {
+        unsaved.set(entry.id, entry);
+      }
       version += 1;
       // Again: another send of the same draft may have been added while this one was written.
       replaced.push(...replace());
