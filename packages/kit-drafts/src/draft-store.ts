@@ -104,7 +104,8 @@ export function createDraftStore(options: DraftStoreOptions) {
           // Without storage the draft still lives in the page and goes to the account.
           onError?.(error, "storage_write");
         }
-        settle(draft);
+        // Typed again while the browser was writing: that one is what counts.
+        if (drafts.get(key) === draft) settle(draft);
       }),
     );
     if (keys.length > 0) notify();

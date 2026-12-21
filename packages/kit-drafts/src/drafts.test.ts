@@ -140,6 +140,34 @@ test("sent in one browser, the draft is gone from the account and from the other
   expect(phone.read("holiday:new")).toBeNull();
 });
 
+test("what is typed while the browser is still writing is not undone when the write ends", async () => {
+  const storage = memoryDraftStorage();
+  const writes: PromiseWithResolvers<void>[] = [];
+  const store = createDraftStore({
+    storage: {
+      ...storage,
+      write: async (draft) => {
+        const gate = Promise.withResolvers<void>();
+        writes.push(gate);
+        await gate.promise;
+        await storage.write(draft);
+      },
+    },
+    account: createFakeDraftAccount(),
+    clock: createFakeClock(),
+  });
+  store.keep("note:new", { text: "hel" }, null);
+  const first = store.flush();
+  store.keep("note:new", { text: "hello" }, null);
+  for (const gate of writes.splice(0)) gate.resolve();
+  await first;
+  expect(store.read("note:new")?.values).toEqual({ text: "hello" });
+  const second = store.flush();
+  for (const gate of writes.splice(0)) gate.resolve();
+  await second;
+  expect(storage.kept.get("note:new")?.values).toEqual({ text: "hello" });
+});
+
 test("leaving the account leaves nothing of the person in the browser", async () => {
   const storage = memoryDraftStorage();
   const store = createDraftStore({
