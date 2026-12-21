@@ -187,6 +187,49 @@ export function runQueueConformance(
         expect(await claim()).toEqual([second.id]);
       }));
 
+    test("a stopping worker keeps the lease of what it still runs, so no other worker runs it again", () =>
+      scenario(async ({ clock, driver, store }) => {
+        let runs = 0;
+        const finish = Promise.withResolvers<undefined>();
+        const long = defineJob({
+          kind: "conformance.long",
+          schema: parsePayload,
+          attempts: 2,
+          timeoutMs: 600_000,
+          handler: async () => {
+            runs += 1;
+            await finish.promise;
+          },
+        });
+        const worker = (workerId: string) =>
+          createWorker({
+            driver: driver(),
+            jobs: [long],
+            queues: { default: 1 },
+            workerId,
+            timing: { ...FAST, heartbeatMs: 20 },
+          });
+        const leaving = worker("leaving");
+        const other = worker("other");
+        await leaving.start();
+        const { id } = await put(store, long);
+        await waitUntil(() => runs === 1);
+        const stopped = leaving.stop(30_000);
+        // Two leases go by while it drains, with beats between one look and the next.
+        for (let round = 0; round < 4; round++) {
+          clock.advance(FAST.leaseMs / 2);
+          await Bun.sleep(100);
+          await other.sweep();
+        }
+        const whileDraining = (await store.inspect(id))?.status;
+        finish.resolve(undefined);
+        await stopped;
+        expect(whileDraining).toBe("running");
+        expect((await store.inspect(id))?.status).toBe("succeeded");
+        expect(runs).toBe(1);
+        await other.stop();
+      }));
+
     test("concurrency key: workers claiming at once never run two jobs of the same key together", () =>
       scenario(async ({ driver, store }) => {
         const running = new Map<number, number>();

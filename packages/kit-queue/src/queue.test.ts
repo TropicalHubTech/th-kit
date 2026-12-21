@@ -237,6 +237,23 @@ describe("recurring jobs", () => {
     ]);
   });
 
+  test("a tick is not run while the previous one of the same entry still runs", async () => {
+    const clock = createFakeClock();
+    const queue = createMemoryQueue({ clock });
+    const entry = defineRecurring({ name: "sweep", job: tick, everyMs: 5_000, payload: {} });
+    const scheduler = createRecurringScheduler({ store: queue.store, entries: [entry], clock });
+    const claim = (workerId: string) =>
+      queue.store.claim({ queue: "default", workerId, kinds: [tick.kind], limit: 5 });
+    clock.advance(5_000);
+    await scheduler.fireDue();
+    const [first] = await claim("old");
+    clock.advance(5_000);
+    expect(await scheduler.fireDue()).toBe(1);
+    expect(await claim("new")).toEqual([]);
+    await queue.store.complete(first?.id ?? "", "old", { clearPayload: false });
+    expect(await claim("new")).toHaveLength(1);
+  });
+
   test("intervals align to the epoch so every process agrees", async () => {
     const clock = createFakeClock(new Date("2030-01-01T00:00:01.234Z"));
     const queue = createMemoryQueue({ clock });
