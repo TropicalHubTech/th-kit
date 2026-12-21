@@ -143,7 +143,7 @@ Eight digits, ten minutes, five tries, one use. Stored as an HMAC under `secret`
 
 ### Passwords
 
-Optional. `Bun.password` with argon2id, at least 10 characters, plus your own `check`. Unknown address, no password, inactive account and wrong password all answer `invalid_credentials` after one verification. Return `null` from `storage.findByEmail` for accounts that never chose a password. A reset or a change ends every other session, one change at a time per account.
+Optional. `Bun.password` with argon2id, at least 10 characters, plus your own `check`. Unknown address, no password, inactive account and wrong password all answer `invalid_credentials` after one verification. Return `null` from `storage.findByEmail` for accounts that never chose a password. A reset or a change ends every other session, one change at a time per account. A reset also voids the other codes of the account.
 
 A change needs the current password. A **first** password needs a fresh code (`requestPasswordReset`, then `resetPassword`): `setPassword` answers `code_required`, so a stolen session cannot give itself a way back in.
 
