@@ -1,5 +1,32 @@
 # @tropicalhub/kit-mcp
 
+## 0.2.0
+
+### Minor Changes
+
+- 66dc6f8: kit-auth: `@tropicalhub/kit-auth/oauth`, an OAuth 2.1 authorization server for the assistants that connect to an application (an MCP server above all). `defineOAuthServer` serves the discovery documents (RFC 8414 and RFC 9728), client registration by Client ID Metadata Document (with protection against requests to the internal network) or by dynamic registration, `/oauth/authorize` with a signed consent request that the application renders and answers with `decide`, and the token, registration and revocation endpoints. PKCE S256 only, single-use codes, refresh tokens that rotate (a spent one presented again ends the whole grant), tokens stored as hashes and bound to one resource (RFC 8707), strict redirect addresses, RFC 6749 JSON errors and per-network limits. `verifyAccessToken`, `listGrants`, `revokeGrant` and `revokeAllOf` let the application check tokens and show and end grants; `subjectStillActive` is asked at every verification so a person who leaves loses their tokens at once. Memory and Postgres stores (`/oauth/postgres`, tables in `sql/auth.sql`) and a conformance suite (`/oauth/testing`).
+
+  kit-mcp: the 401 can point to the protected resource metadata (`resourceMetadataUrl` and `challengeScope` options, `WWW-Authenticate: Bearer resource_metadata="..."`, `error="invalid_token"` when a token was sent), and `resourceMetadataUrl` and `protectedResourceMetadata` build the address and the RFC 9728 document.
+
+  kit-auth: `isAllowedOrigin` and every state-changing route now also read Fetch Metadata, as the OWASP CSRF cheat sheet recommends: when `Sec-Fetch-Site` is `cross-site` or `none` the request is refused with `origin_not_allowed`; `same-site` and `same-origin` go on to the exact `Origin` list, which keeps sibling hosts apart and lets an API on another origin of the same site work. Without the header the `Origin` check is exactly as before. The OAuth endpoints take no cookie and do not go through it.
+
+  kit-auth OAuth server hardening: the document of a client is fetched through one lookup whose answer is the address the socket connects to (no DNS rebinding), every address must be public (IPv6 by allowlist, IPv4 written inside IPv6 decoded), document reads have their own rate limit and a cap in flight, and the app is always told the same thing when it cannot be verified. `purgeOAuth(store)` for a job; registered apps nobody allowed are purged after a week and are the only ones the cap counts. `impliedScopes`, a consent request answered once, bodies bounded before they are read, an `onGrant` that fails closed, `invalid_client` as `400` unless credentials were sent, `frame-ancestors 'none'` on `/oauth/authorize`, and `rateLimiter` for limits shared by several processes.
+
+  kit-auth OAuth server, second round: `allowClientIds` (exact `client_id` URLs) beside `allowHosts`; a client document host that is down answers `temporarily_unavailable`, not `invalid_client`; registered apps keep the network that registered them, one network holds at most `maxUnusedAppsPerNetwork` (20) that nobody allowed and a full table evicts the oldest unused one that is at least an hour old, so registration cannot lock others out; `createGrant` refuses (`invalid_client`) when the app was purged meanwhile; consent ticket and sign-in return path are bounded; an injectable limiter that rejects or answers a non-number refuses and is reported; a grant that `onGrant` could not record is revoked with reason `not_recorded` (`onRevoke` is told) and a failing revoke is reported loudly. Store interface: `OAuthClientRecord.network`, `countUnusedRegisteredClients(network?)`, `evictUnusedRegisteredClients(olderThan, count, network?)`, `createGrant` returns a boolean; `sql/auth.sql` adds `kit_auth_oauth_clients.network` (idempotent).
+
+- d0e05be: How an MCP server and its tools present themselves in an assistant.
+
+  - `createMcpServer` and `serveMcp` take `presentation: { title, description, websiteUrl, icons }`. It is checked when the server is created, with messages that say the fix (icons are absolute `https` URLs or `data:` URIs, sizes are `"WIDTHxHEIGHT"` or `"any"`, at least one icon is 48x48 or bigger, `light` and `dark` come as a pair). It is sent in `initialize` `serverInfo` and in `_meta` of `server/discover` and `tools/list`, with only the fields the negotiated revision defines: `2025-03-26` gets `name` and `version`, `2025-06-18` adds `title`, `2025-11-25` and `2026-07-28` add `description`, `websiteUrl` and `icons`.
+  - `defineTool` (kit-tools) takes `title`, `icons` and `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), checked at declaration; kit-mcp sends them in `tools/list` (before `2025-06-18` the title travels as `annotations.title`).
+  - A conformance check at creation: every tool needs a `title` and an explicit `readOnlyHint`, and a tool that is not read-only also declares `destructiveHint` and `idempotentHint`. By default it warns (one message listing each tool and what to add, through `onWarning` or `console.warn`) so a server written before these fields keeps booting; `conformance: "error"` refuses to boot. `conformanceProblems`, `presentationProblems` and `iconProblems` are exported for tests.
+  - Fix: `outputSchema` in `tools/list` and `structuredContent` in `tools/call` are no longer sent to a client on `2025-03-26` (or one that sends no version header), because that revision does not define them; the answer stays in the text content. `2025-06-18` and later are unchanged.
+  - The README of kit-mcp has a "Presentation" section with where Claude, Claude Code, ChatGPT/Codex and Grok get the icon and which hints they read. Size budgets rise: kit-mcp 3.7 to 5.3 KB gzip, kit-tools 1.55 to 1.7 KB, kit-ai 9.4 to 9.7 KB (it bundles kit-tools).
+
+### Patch Changes
+
+- Updated dependencies [d0e05be]
+  - @tropicalhub/kit-tools@0.2.0
+
 ## 0.1.3
 
 ### Patch Changes
