@@ -436,6 +436,20 @@ describe("unsubscribe over http, per-recipient render context, attachments, secr
 });
 
 describe("layout", () => {
+  test("a link refused for not being absolute never puts its token in the error, which is stored with the job", async () => {
+    const { mailer, worker, store } = setup();
+    const { id } = await mailer.enqueue(store, {
+      template: "welcome",
+      to: "buyer@example.com",
+      props: { name: "Sam", link: "undefined/reset/SECRET-TOKEN-123" },
+    });
+    await worker.processAvailable();
+    const job = await store.inspect(id);
+    expect(job).toMatchObject({ status: "failed", payload: {} });
+    expect(job?.lastError).toContain("undefined/");
+    expect(job?.lastError).not.toContain("SECRET-TOKEN-123");
+  });
+
   test("user text is escaped, links are restricted to http(s) and mailto, and the plain-text twin carries the same content", () => {
     const { html, text } = mailLayout({
       title: "Hi <b>",
