@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { vi } from "../test-kit/vi.ts";
-import { AUDIT_TIMING, type AuditBatch } from "./event.ts";
+import { AUDIT_LIMITS, AUDIT_TIMING, type AuditBatch } from "./event.ts";
+import { createAuditRecorder } from "./recorder.ts";
 import type { AuditSendResult } from "./transport.ts";
 import { setup } from "./test-kit.ts";
 
@@ -173,6 +174,50 @@ describe("finalize", () => {
     t.recorder.record("info", "a");
     t.recorder.finalize({ force: true });
     expect(t.recorder.buffered).toBe(0);
+  });
+
+  it("a final finalize sends everything that is buffered, not only the first batch", async () => {
+    const t = setup();
+    for (let i = 1; i <= 300; i += 1) t.recorder.record("edit", `e${i}`);
+    t.recorder.finalize({ force: true });
+    t.recorder.stop();
+    await vi.advanceTimersByTimeAsync(0);
+    const events = t.sent.flatMap((batch) => batch.events);
+    expect(events.map((e) => e.n)).toEqual(Array.from({ length: 300 }, (_, index) => index + 1));
+    expect(Math.max(...t.sent.map((batch) => batch.events.length))).toBeLessThanOrEqual(
+      AUDIT_LIMITS.batchEvents,
+    );
+  });
+
+  it("without a beacon the batches of a final finalize go one after the other, in order", async () => {
+    let answer: Array<() => void> = [];
+    const firsts: number[] = [];
+    const recorder = createAuditRecorder({
+      sessionId: "s1",
+      openedAt: 1,
+      userId: () => "u1",
+      version: "1",
+      transport: {
+        send: (batch) => {
+          firsts.push(batch.events[0]!.n);
+          return new Promise((resolve) => answer.push(() => resolve({ ok: true })));
+        },
+      },
+    });
+    for (let i = 1; i <= 300; i += 1) recorder.record("edit", `e${i}`);
+    recorder.finalize({ force: true });
+    recorder.stop();
+    expect(firsts).toEqual([1]);
+    for (const expected of [
+      [1, 121],
+      [1, 121, 241],
+    ]) {
+      const waiting = answer;
+      answer = [];
+      for (const resolve of waiting) resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(firsts).toEqual(expected);
+    }
   });
 
   it("after a background finalize the next flush resends the same events", async () => {
