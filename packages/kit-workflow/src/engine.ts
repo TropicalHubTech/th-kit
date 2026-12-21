@@ -1,3 +1,4 @@
+import type { ToolContext } from "@tropicalhub/kit-tools";
 import {
   AiProviderError,
   defaultPricing,
@@ -558,8 +559,11 @@ export function createWorkflowEngine<Input = unknown>(
     const stageContext = context(current, stage, attempt);
 
     let input: unknown;
+    let toolContext: ToolContext;
     try {
       input = parseWith(spec.input.schema, await spec.input.build(stageContext));
+      // Here and not at the call: past this point the ledger holds a reservation that a throw would leave open.
+      toolContext = spec.toolContext?.(stageContext) ?? { principal: null };
     } catch (error) {
       return failStage(driver, current, running, {
         kind: "input_error",
@@ -648,7 +652,7 @@ export function createWorkflowEngine<Input = unknown>(
       provider,
       request,
       tools: tools.map((tool) => fenced(driver, tool, "execute")),
-      toolContext: spec.toolContext?.(stageContext) ?? { principal: null },
+      toolContext,
       maxSteps,
       budgetMicros,
       pricing,

@@ -17,7 +17,7 @@ import {
   VersionChangeNotAllowedError,
   WorkflowDeclarationError,
 } from "./index.ts";
-import { createFakeProvider, createPricing } from "@tropicalhub/kit-ai";
+import { createFakeProvider, createMemoryLedger, createPricing } from "@tropicalhub/kit-ai";
 import {
   createMemoryEventStore,
   runEventStoreConformance,
@@ -1350,4 +1350,43 @@ test("an approval that ends the run is final, one logged by 0.1.0 still lets a s
   // Approved again, by this release: now it is over.
   await engine.decide("old", "review", approval);
   expect((await engine.signal("old", changed("k2"))).state.status).toBe("done");
+});
+
+test("a tool context that cannot be built pauses the run as an input error, with no cost left reserved", async () => {
+  const price = { inputUsdMicrosPerMillionTokens: 1, outputUsdMicrosPerMillionTokens: 1 };
+  const pricing = createPricing({ prices: { "vendor/priced": price } });
+  const ledger = createMemoryLedger();
+  const provider = createFakeProvider({ defaultModel: "vendor/priced" });
+  const engine = createWorkflowEngine({
+    workflow: defineWorkflow({
+      key: "tenant",
+      stages: [
+        agentStage({
+          name: "write",
+          system: "Write.",
+          input: { schema: (value) => value, build: () => ({}) },
+          output: { schema: (value) => value },
+          toolContext: () => {
+            throw new Error("no tenant for this run");
+          },
+        }),
+      ],
+      ledger: {
+        enabled: true,
+        monthlyCeilingUsdMicros: 1_000_000,
+        scopeCeilingUsdMicros: 1_000_000,
+        subjectHourlyLimit: 100,
+        subjectDailyLimit: 100,
+      },
+    }),
+    store: createMemoryEventStore(),
+    provider,
+    pricing,
+    ledger,
+  });
+  const state = await engine.start({ runId: "t1", input: {} });
+  expect(state.status).toBe("needs_intervention");
+  expect(state.intervention?.reason).toContain("no tenant for this run");
+  expect(provider.calls).toHaveLength(0);
+  expect(await ledger.monthSpentMicros("tenant")).toBe(0);
 });
