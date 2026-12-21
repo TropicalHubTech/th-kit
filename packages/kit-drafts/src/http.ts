@@ -69,9 +69,12 @@ export function readDraftRefusal(body: unknown): Refusal {
   };
 }
 
+/** A session to renew, an answer that took too long, too many requests at once (a queue that goes all together). */
+const WAITS = new Set([401, 408, 429]);
+
 /**
  * Sends a request of the queue again, as it was, with its `Idempotency-Key`. What the server cannot answer now (no connection, its own
- * failure, a session to renew) waits; any other refusal goes back to the draft with the code and the fields the app's errors carry.
+ * failure, a session to renew, too many requests) waits; any other refusal goes back to the draft with the code and the fields the app's errors carry.
  */
 export function httpSend(
   readRefusal: (body: unknown) => Refusal = readDraftRefusal,
@@ -90,8 +93,7 @@ export function httpSend(
       return { outcome: "unreached" };
     }
     if (response.ok) return { outcome: "taken" };
-    if (response.status === 401 || response.status === 408 || response.status >= 500)
-      return { outcome: "unreached" };
+    if (WAITS.has(response.status) || response.status >= 500) return { outcome: "unreached" };
     return { outcome: "refused", ...readRefusal(await response.json().catch(() => null)) };
   };
 }

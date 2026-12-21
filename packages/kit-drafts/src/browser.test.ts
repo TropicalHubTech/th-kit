@@ -529,6 +529,7 @@ test("httpSend waits on what the server cannot answer now and returns the fields
     () => Promise.reject(new TypeError("Failed to fetch")),
     () => Promise.resolve(new Response(null, { status: 401 })),
     () => Promise.resolve(new Response(null, { status: 503 })),
+    () => Promise.resolve(new Response(null, { status: 429 })),
     () =>
       Promise.resolve(
         Response.json(
@@ -542,8 +543,9 @@ test("httpSend waits on what the server cannot answer now and returns the fields
   const send = httpSend(undefined, () => (answers.shift() as () => Promise<Response>)());
   const request: OutboxRequest = { method: "POST", path: "/x", body: {} };
   const results = [];
-  for (let index = 0; index < 6; index += 1) results.push(await send(request));
+  for (let index = 0; index < 7; index += 1) results.push(await send(request));
   expect(results).toEqual([
+    { outcome: "unreached" },
     { outcome: "unreached" },
     { outcome: "unreached" },
     { outcome: "unreached" },
