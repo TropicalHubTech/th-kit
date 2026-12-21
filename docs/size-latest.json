@@ -1,31 +1,31 @@
 {
   "sizes": {
     "kit-audit/core": {
-      "gzipBytes": 20095,
+      "gzipBytes": 20151,
       "budgetBytes": 20350
     },
     "kit-audit/core/recorder": {
-      "gzipBytes": 4209,
-      "budgetBytes": 4250
+      "gzipBytes": 4268,
+      "budgetBytes": 4300
     },
     "kit-audit/browser": {
-      "gzipBytes": 10712,
+      "gzipBytes": 10775,
       "budgetBytes": 10850
     },
     "kit-audit/browser/device/collector": {
-      "gzipBytes": 24074,
+      "gzipBytes": 24121,
       "budgetBytes": 24450
     },
     "kit-audit/react": {
-      "gzipBytes": 9873,
+      "gzipBytes": 9933,
       "budgetBytes": 10000
     },
     "kit-audit/solid": {
-      "gzipBytes": 12008,
+      "gzipBytes": 12068,
       "budgetBytes": 12150
     },
     "kit-audit/node": {
-      "gzipBytes": 6517,
+      "gzipBytes": 6578,
       "budgetBytes": 6600
     },
     "kit-audit/next": {

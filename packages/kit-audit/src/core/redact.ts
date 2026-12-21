@@ -82,6 +82,8 @@ const KNOWN_KEY =
 
 /** What a request line would keep of an address found in a text: no user, query, hash or opaque segment. */
 function redactAddress(word: string): string {
+  // Most words are no address: a look for the two marks costs far less than the pattern.
+  if (!word.includes("?") && !word.includes("://")) return word;
   const scheme = SCHEME.exec(word);
   const start = scheme ? scheme.index + scheme[0].length : 0;
   const rest = word.slice(start);
@@ -100,14 +102,17 @@ function redactAddress(word: string): string {
 }
 
 function redactSecrets(text: string, placeholder: string): string {
-  // A function, so a `$` in the placeholder is never read as a group.
-  return text
-    .replace(WORD, redactAddress)
+  // A function, so a `$` in the placeholder is never read as a group. Each pattern runs only on a text with a mark it needs.
+  let out = text.includes("?") || text.includes("://") ? text.replace(WORD, redactAddress) : text;
+  out = out
     .replace(CREDENTIALS, (_, scheme: string) => `${scheme} ${placeholder}`)
     .replace(SIGNED_TOKEN, () => placeholder)
-    .replace(KNOWN_KEY, () => placeholder)
-    .replace(NAMED_VALUE, (_, name: string) => `${name}${placeholder}`)
-    .replace(NAMED_JSON_VALUE, (_, name: string) => `${name}${placeholder}`);
+    .replace(KNOWN_KEY, () => placeholder);
+  if (out.includes("="))
+    out = out.replace(NAMED_VALUE, (_, name: string) => `${name}${placeholder}`);
+  if (out.includes(":"))
+    out = out.replace(NAMED_JSON_VALUE, (_, name: string) => `${name}${placeholder}`);
+  return out;
 }
 
 function allSame(digits: string): boolean {
@@ -167,7 +172,8 @@ export function createTextRedactor(options: RedactOptions = {}): (text: string) 
   return (text) => {
     // Before the e-mail: the `user:password@host` of an address looks like one.
     let out = on("secret") ? redactSecrets(text, mark("secret", "[segredo]")) : text;
-    if (on("email")) out = out.replace(EMAIL, mark("email", "[e-mail]"));
+    if (on("email") && (out.includes("@") || out.includes("%40")))
+      out = out.replace(EMAIL, mark("email", "[e-mail]"));
     if (on("cnpj")) {
       out = out.replace(CNPJ, (found) => (isValidCnpj(found) ? mark("cnpj", "[cnpj]") : found));
     }

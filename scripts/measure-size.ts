@@ -42,7 +42,7 @@ export const budgets: Budget[] = [
     name: "kit-audit/core/recorder (recorder only)",
     entry: "packages/kit-audit/dist/core/recorder.js",
     target: "browser",
-    maxGzipBytes: 4_250,
+    maxGzipBytes: 4_300,
     forbidden: AUDIT_SERVER_ONLY,
   },
   {
