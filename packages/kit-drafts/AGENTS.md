@@ -30,7 +30,7 @@ Nothing a person types is lost: drafts in the browser and in the account, the ne
 - A draft of restricted data (a salary, a contract value) is fine for its own writer, who may type it already. Never put drafts on a realtime channel or in a log.
 - Do not build a second `createBrowserDrafts` for the same person on one page: two runtimes send the same queue twice only when the lock is missing; give both the same `exclusively`.
 - `reconnected()` is for a signal the page does not see itself (a socket that came back). The `online` event is already wired.
-- The `fetch` you give carries the cookie and the headers your API asks for. A call that answers 4xx other than 401, 404 and 408 is a refusal of the draft route: the draft stays in the browser.
+- The `fetch` you give carries the cookie and the headers your API asks for. A call that answers 4xx other than 401, 404 and 408 is a refusal of the draft route: the draft stays in the browser, and on 400, 413, 415 and 422 the others go on and this one is only told again after it changes. An account of your own says the same by throwing `DraftRefusedError` from `put`.
 - The memory storages and repository are for tests. `runDraftStorageConformance` and `runDraftRepositoryConformance` run against a storage or repository of your own.
 - Do not test layout or text of the sign: test the rule (which draft wins, what is left out, what goes once).
 

@@ -1,4 +1,4 @@
-import type { DraftAccount } from "./draft-store.ts";
+import { type DraftAccount, DraftRefusedError } from "./draft-store.ts";
 import type { OutboxRequest, SendResult } from "./outbox.ts";
 import { type Draft, type DraftAddresses, parseDraft } from "./protocol.ts";
 
@@ -9,9 +9,12 @@ const asJson = (body: unknown, headers: Record<string, string> = {}): RequestIni
   body: JSON.stringify(body),
 });
 
+/** What a route answers about this body, and would answer again: malformed, too big, not JSON, not a draft. */
+const REFUSED_BODY = new Set([400, 413, 415, 422]);
+
 /**
  * The account over HTTP, with the fetch of the app (its cookie, its origin). A failure of any kind throws: the draft stays in the
- * browser and goes next time.
+ * browser and goes next time, or after it changes when the route refused what it says (`DraftRefusedError`).
  */
 export function httpDraftAccount(routes: DraftAddresses, fetcher: Fetch = fetch): DraftAccount {
   const call = async (path: string, init: RequestInit = {}) => {
@@ -20,6 +23,8 @@ export function httpDraftAccount(routes: DraftAddresses, fetcher: Fetch = fetch)
       credentials: "same-origin",
       ...init,
     });
+    if (init.method === "PUT" && REFUSED_BODY.has(response.status))
+      throw new DraftRefusedError(`drafts ${response.status}`);
     if (!response.ok && response.status !== 404) throw new Error(`drafts ${response.status}`);
     return response;
   };

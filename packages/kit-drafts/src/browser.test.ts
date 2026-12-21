@@ -460,6 +460,36 @@ test("leaving while the account still answers keeps nothing in the browser, and 
   otherTab.close();
 });
 
+test("a draft the account will never take does not hold the others back, and is only told again when it changes", async () => {
+  const { network, repository } = notesServer();
+  const runtime = createBrowserDrafts({
+    personId: "ana",
+    routes: "/api/drafts",
+    fetch: network.fetch,
+    storage: { drafts: memoryDraftStorage(), outbox: memoryOutboxStorage() },
+    clock: createFakeClock(),
+    channel: null,
+    environment: null,
+  });
+  await runtime.store.load();
+  const tooBig = "x".repeat(300 * 1024);
+  runtime.store.keep("report:new", { text: tooBig }, null);
+  runtime.store.keep("note:new", { text: "small" }, null);
+  await runtime.store.push();
+  await runtime.store.push();
+  expect((await repository.find("ana", "note:new"))?.values).toEqual({ text: "small" });
+  expect(runtime.store.state("report:new")).toBe("device");
+  const writesOf = (key: string) =>
+    network.received.filter(
+      ({ method, path }) => method === "PUT" && decodeURIComponent(path).endsWith(key),
+    ).length;
+  expect(writesOf("report:new")).toBe(1);
+  runtime.store.keep("report:new", { text: "shorter" }, null);
+  await runtime.store.push();
+  expect(runtime.store.state("report:new")).toBe("account");
+  runtime.stop();
+});
+
 test("httpSend waits on what the server cannot answer now and returns the fields of any other refusal", async () => {
   const answers = [
     () => Promise.reject(new TypeError("Failed to fetch")),

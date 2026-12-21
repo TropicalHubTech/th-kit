@@ -29,6 +29,14 @@ export interface DraftStorage {
   clear(): Promise<void>;
 }
 
+/**
+ * What `put` of a `DraftAccount` throws when the account will never take this draft as it is (too big, not a draft): it stays in the
+ * browser, the others go on, and it is only told again after it changes. Any other error means "not now" and stops the round.
+ */
+export class DraftRefusedError extends Error {
+  override name = "DraftRefusedError";
+}
+
 /** The account's side: the drafts route of the person. `remove` resolves also when there was nothing. */
 export interface DraftAccount {
   list(): Promise<Draft[]>;
@@ -79,6 +87,8 @@ export function createDraftStore(options: DraftStoreOptions) {
   let cancelDevice: (() => void) | null = null;
   let cancelAccount: (() => void) | null = null;
   let pushing: Promise<void> | null = null;
+  /** The very versions the account will not take. */
+  const refused = new WeakSet<KeptDraft>();
   /** Lists being waited for, and what the account took away meanwhile: they may still bring it. Key and moment of the removal. */
   let pulls = 0;
   const removedDuringPull = new Map<string, string>();
@@ -142,7 +152,7 @@ export function createDraftStore(options: DraftStoreOptions) {
       await writeDevice();
       for (const draft of drafts.values()) {
         if (generation !== mine) return;
-        if (draft.isSynced) continue;
+        if (draft.isSynced || refused.has(draft)) continue;
         try {
           if (draft.isRemoved) {
             await account.remove(draft.key);
@@ -167,7 +177,11 @@ export function createDraftStore(options: DraftStoreOptions) {
             settle(winner);
             await storage.write(winner);
           }
-        } catch {
+        } catch (error) {
+          if (error instanceof DraftRefusedError) {
+            refused.add(draft);
+            continue;
+          }
           // No connection: the browser still has it, and says so.
           return;
         } finally {
