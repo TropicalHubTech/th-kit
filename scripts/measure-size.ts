@@ -352,7 +352,9 @@ export const budgets: Budget[] = [
     // private is told, a read that fails is told and not dropped, and every connection a store returns is filtered by app, team and owner.
     // 29_400 after the tenth review (+300 B): the body of an answer is under the same deadline as its headers, a lost needs_reauth
     // notice is told again until accepted, and a stop ends the waits of the gap and project callbacks.
-    maxGzipBytes: 29_400,
+    // 29_800 after the eleventh review (+400 B): one end-of-run signal reaches every project call and network call of the listening run
+    // (timers and retries end at stop, no callback starts after it) while the calls the project makes itself keep working before and after a stop.
+    maxGzipBytes: 29_800,
     external: ["@tropicalhub/kit-tools"],
   },
   {

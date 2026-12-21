@@ -125,12 +125,15 @@ export async function downloadFile(
       });
     let response: Response;
     try {
-      response = await caller.transport.fetch(target.toString(), {
-        method: "GET",
-        redirect: "manual",
-        headers: target.host === origin ? { authorization: `Bearer ${token}` } : {},
-        signal: AbortSignal.timeout(60_000),
-      });
+      response = await caller.transport.fetch(
+        target.toString(),
+        {
+          method: "GET",
+          redirect: "manual",
+          headers: target.host === origin ? { authorization: `Bearer ${token}` } : {},
+        },
+        60_000,
+      );
     } catch (cause) {
       throw new SlackError({
         kind: "unavailable",
@@ -258,13 +261,16 @@ export async function uploadFile(
     });
   let response: Response;
   try {
-    response = await caller.transport.fetch(uploadUrl.toString(), {
-      method: "POST",
-      redirect: "error",
-      headers: { "content-type": "application/octet-stream" },
-      body: new Blob([new Uint8Array(input.bytes)]),
-      signal: AbortSignal.timeout(120_000),
-    });
+    response = await caller.transport.fetch(
+      uploadUrl.toString(),
+      {
+        method: "POST",
+        redirect: "error",
+        headers: { "content-type": "application/octet-stream" },
+        body: new Blob([new Uint8Array(input.bytes)]),
+      },
+      120_000,
+    );
   } catch (cause) {
     throw new SlackError({
       kind: "unavailable",

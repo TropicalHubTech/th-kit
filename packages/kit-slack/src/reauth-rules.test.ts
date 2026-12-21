@@ -2,6 +2,8 @@
 // project hears once that the connection needs the person to connect again. A pause is the owner's decision: it stays silent.
 import { describe, expect, test } from "bun:test";
 import type { ConnectionLostReason, Undelivered } from "./listener.ts";
+import { createMemoryConnectionStore } from "./memory.ts";
+import { patchConnection } from "./patch.ts";
 import { createTestWorld, type FakeSlack } from "./testing.ts";
 
 const tick = (ms = 0) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -112,6 +114,71 @@ describe("a token that stops working while a message is decided", () => {
     await world.slack.listener.maintain();
     await world.slack.listener.maintain();
     expect(calls).toHaveLength(taken);
+    await world.stop();
+  });
+
+  test("a connection lifted by a late refresh that stops working again is told again", async () => {
+    const store = createMemoryConnectionStore();
+    const lost: string[] = [];
+    const world = await createTestWorld({
+      slackOptions: { store },
+      listen: {
+        maintainEveryMs: 0,
+        onConnectionLost: (connection) => void lost.push(connection.id),
+      },
+    });
+    const alice = await world.connect({
+      appId: "A1",
+      userId: "UALICE",
+      ownerId: "o",
+      hears: everything,
+    });
+    const loseIt = async (text: string) => {
+      world.fake.failNext({ method: "conversations.members", error: "invalid_auth", times: 1 });
+      world.fake.say({ channel: "GPRIV1", user: "UCAROL", text });
+      await world.settle();
+    };
+    await loseIt("one");
+    await until(() => lost.length === 1);
+    await world.slack.listener.maintain();
+    expect(lost).toEqual([alice.id]);
+    // The tokens were fine after all, and the connection works again (what a late refresh does).
+    await patchConnection(store, alice.id, (current) => ({ ...current, status: "active" }));
+    await world.slack.listener.maintain();
+    await loseIt("two");
+    await until(() => lost.length === 2);
+    expect(lost).toEqual([alice.id, alice.id]);
+    await world.stop();
+  });
+
+  test("a connection whose token died between the attempts of a delivery is told once for the message", async () => {
+    const store = createMemoryConnectionStore();
+    const undelivered: Undelivered[] = [];
+    let attempts = 0;
+    const world = await createTestWorld({
+      slackOptions: { store },
+      listen: {
+        maintainEveryMs: 0,
+        deliveryAttempts: 3,
+        onUndelivered: (item) => void undelivered.push(item),
+        onMessage: async () => {
+          attempts += 1;
+          if (attempts === 1)
+            await patchConnection(store, "A1:T1:UALICE", (current) => ({
+              ...current,
+              status: "needs_reauth",
+            }));
+          throw new Error("handler failed");
+        },
+      },
+    });
+    await world.connect({ appId: "A1", userId: "UALICE", ownerId: "o", hears: everything });
+    await world.connect({ appId: "A1", userId: "UCAROL", ownerId: "c", hears: everything });
+    world.fake.say({ channel: "CGEN1", user: "UBOB", text: "tried again" });
+    await until(() => attempts >= 3);
+    await world.settle();
+    expect(attempts).toBeGreaterThanOrEqual(3);
+    expect(undelivered.filter((item) => item.reason === "membership_unverified")).toHaveLength(1);
     await world.stop();
   });
 

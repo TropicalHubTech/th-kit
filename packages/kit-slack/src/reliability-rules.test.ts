@@ -12,7 +12,7 @@ import {
 } from "./memory.ts";
 import type { Undelivered } from "./listener.ts";
 import { createSocketRunner, type SocketRunner } from "./socket.ts";
-import { createFakeSlack, createTestWorld } from "./testing.ts";
+import { createFakeSlack, createTestWorld, type FakeSlack } from "./testing.ts";
 import { createTransport } from "./transport.ts";
 import type { DeliveryJournal } from "./types.ts";
 
@@ -419,16 +419,184 @@ describe("a stop leaves nothing waiting", () => {
     }
   });
 
-  test("a deadline whose stop signal is already aborted never sets its timer", async () => {
+  test("a deadline whose stop signal is already aborted fails without starting the work or setting a timer", async () => {
     const watched = watchTimers();
     try {
-      const stopped = AbortSignal.abort();
-      void within(() => new Promise<void>(() => undefined), 60_000, "late", "unavailable", stopped);
-      await tick(5);
+      let started = false;
+      await expect(
+        within(
+          async () => void (started = true),
+          60_000,
+          "late",
+          "unavailable",
+          AbortSignal.abort(),
+        ),
+      ).rejects.toThrow();
+      expect(started).toBe(false);
       expect([...watched.live]).toEqual([]);
     } finally {
       watched.restore();
     }
+  });
+
+  test("a call to Slack or to the project that never answers leaves no timer after the stop, and the process can exit", async () => {
+    const watched = watchTimers();
+    try {
+      let fake: FakeSlack | undefined;
+      let hang = false;
+      const world = await createTestWorld({
+        onFake: (created) => void (fake = created),
+        slackOptions: {
+          timeoutMs: 4000,
+          projectTimeoutMs: 6000,
+          fetch: (url, init) =>
+            hang && url.includes("conversations.members")
+              ? new Promise<Response>(() => undefined)
+              : (fake as FakeSlack).fetch(url, init),
+        },
+        listen: {
+          maintainEveryMs: 0,
+          dedupe: {
+            claim: () => (hang ? new Promise<boolean>(() => undefined) : Promise.resolve(true)),
+            release: async () => undefined,
+          },
+        },
+      });
+      await world.connect({ appId: "A1", userId: "UALICE", ownerId: "o", hears: everything });
+      hang = true;
+      // One message waits on Slack (who is in the conversation), another on the dedupe store.
+      world.fake.say({ channel: "GPRIV1", user: "UCAROL", text: "waits on slack" });
+      world.fake.say({ channel: "CGEN1", user: "UCAROL", text: "waits on the store" });
+      await tick(50);
+      await world.listening.stop({ timeoutMs: 20 });
+      await tick(20);
+      expect([...watched.live]).toEqual([]);
+      expect(rejections).toEqual([]);
+    } finally {
+      watched.restore();
+    }
+  });
+
+  test("a stop is the end of a call's retries: no new attempt, and the wait before it ends", async () => {
+    const watched = watchTimers();
+    try {
+      const end = new AbortController();
+      let attempts = 0;
+      const transport = createTransport({
+        fetch: async () => {
+          attempts += 1;
+          return new Response("{}", { status: 500 });
+        },
+        stop: () => end.signal,
+        maxAttempts: 5,
+      });
+      const call = transport
+        .call({ method: "conversations.history", token: "x", access: "read", limiterKey: "k" })
+        .then(
+          () => null,
+          (error: unknown) => error,
+        );
+      await until(() => attempts === 1);
+      end.abort();
+      expect(await call).not.toBeNull();
+      await tick(450);
+      expect(attempts).toBe(1);
+      expect([...watched.live]).toEqual([]);
+    } finally {
+      watched.restore();
+    }
+  });
+
+  test("after the stop nothing is told to the project and nothing is written to the journal", async () => {
+    const inner = createMemoryJournal();
+    const writes: string[] = [];
+    const journal = Object.fromEntries(
+      Object.entries(inner).map(([name, method]) => [
+        name,
+        (...args: unknown[]) => {
+          writes.push(name);
+          return (method as (...args: unknown[]) => unknown)(...args);
+        },
+      ]),
+    ) as unknown as DeliveryJournal;
+    const told: string[] = [];
+    let finish: () => void = () => undefined;
+    const world = await createTestWorld({
+      slackOptions: { journal },
+      listen: {
+        maintainEveryMs: 0,
+        callbackTimeoutMs: 200,
+        onMessage: () => new Promise<void>((resolve) => void (finish = resolve)),
+        onConnectionLost: (connection) => {
+          told.push(connection.id);
+          return new Promise<void>(() => undefined);
+        },
+        onUndelivered: (notice) => void told.push(notice.reason),
+      },
+    });
+    const alice = await world.connect({
+      appId: "A1",
+      userId: "UALICE",
+      ownerId: "o",
+      hears: everything,
+    });
+    const session = await world.slack.session(alice.id, "o");
+    world.fake.say({ channel: "CGEN1", user: "UCAROL", text: "in hand" });
+    await until(() => inner.entries().length === 1);
+    await world.listening.stop({ timeoutMs: 20 });
+    const written = writes.length;
+    // The handler that was left running ends now, and a token that dies now is found by the next call of a person.
+    finish();
+    world.fake.revokeTokensSilently("A1", "UALICE");
+    await expect(session.person("UBOB")).rejects.toThrow();
+    await tick(300);
+    expect(writes).toHaveLength(written);
+    expect(told).toEqual([]);
+  });
+
+  test("what the project calls through the public API works after a stop, and a new listen delivers again", async () => {
+    const world = await createTestWorld({ listen: { maintainEveryMs: 0 } });
+    const alice = await world.connect({
+      appId: "A1",
+      userId: "UALICE",
+      ownerId: "o",
+      hears: everything,
+    });
+    await world.listening.stop({ timeoutMs: 20 });
+    expect((await world.slack.connections.get(alice.id, "o")).id).toBe(alice.id);
+    const session = await world.slack.session(alice.id, "o");
+    await session.send({ channel: "CGEN1", text: "after the stop" });
+    const heard: string[] = [];
+    const again = await world.slack.listen({
+      createSocket: (url) => world.fake.createSocket(url),
+      stableAfterMs: 0,
+      random: () => 0,
+      maintainEveryMs: 0,
+      onMessage: async (message) => void heard.push(message.message?.text ?? ""),
+    });
+    world.fake.say({ channel: "CGEN1", user: "UCAROL", text: "heard again" });
+    await until(() => heard.length === 1);
+    expect(heard).toEqual(["heard again"]);
+    await again.stop({ timeoutMs: 500 });
+  });
+
+  test("a start after a stop works again, and the journal answers again", async () => {
+    const inner = createMemoryJournal();
+    let recorded = 0;
+    const journal: DeliveryJournal = {
+      ...inner,
+      record: (entry, leaseMs) => (recorded++, inner.record(entry, leaseMs)),
+    };
+    const world = await createTestWorld({
+      slackOptions: { journal },
+      listen: { maintainEveryMs: 0 },
+    });
+    await world.connect({ appId: "A1", userId: "UALICE", ownerId: "o", hears: everything });
+    await world.listening.stop({ timeoutMs: 20 });
+    await world.slack.listener.start();
+    expect(await world.slack.listener.accept("A1", messageEvent)).toBe(true);
+    expect(recorded).toBe(1);
+    await world.stop();
   });
 
   test("a start after a stop does not wake the loop of the run that was stopped", async () => {

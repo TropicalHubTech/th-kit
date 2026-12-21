@@ -427,3 +427,28 @@ describe("the deadline covers the whole exchange and holds nothing after it", ()
     expect(getEventListeners(stop.signal, "abort")).toHaveLength(0);
   });
 });
+
+describe("an upload has its own deadline", () => {
+  test("a slow upload that is within its own limit is not cut at the deadline of a call", async () => {
+    let fake: FakeSlack | undefined;
+    const world = await createTestWorld({
+      onFake: (created) => void (fake = created),
+      slackOptions: {
+        timeoutMs: 150,
+        fetch: async (url, init) => {
+          if (url.includes("files.slack.com/upload")) await tick(300);
+          return (fake as FakeSlack).fetch(url, init);
+        },
+      },
+    });
+    const alice = await world.connect({ appId: "A1", userId: "UALICE", ownerId: "alice" });
+    const session = await world.slack.session(alice.id, "alice");
+    const uploaded = await session.upload({
+      filename: "a.txt",
+      bytes: new Uint8Array([1, 2, 3]),
+      channel: "GPRIV1",
+    });
+    expect(uploaded.fileId).toBeString();
+    await world.stop();
+  });
+});

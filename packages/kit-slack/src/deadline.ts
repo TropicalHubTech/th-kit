@@ -14,7 +14,7 @@ export class DeadlineError extends SlackError {
     super({
       kind,
       operation,
-      hint: "The project did not answer in time: what it was asked may or may not have happened.",
+      hint: "The project did not answer in time (or the client was stopped): what it was asked may or may not have happened.",
     });
   }
 }
@@ -22,8 +22,9 @@ export class DeadlineError extends SlackError {
 /**
  * Waits for work, but not longer than `ms`: a call that never answers has failed. Real time, never the injected clock. A call that
  * throws at once (not asynchronously) is a failure as well, never an exception that escapes, and what comes after the deadline is
- * swallowed. `kind` is `unknown_outcome` when what was asked must not be taken as undone (a write). `stop` ends the deadline (its
- * timer goes), not the work: a stopped listener leaves no timer behind, and what still runs is not failed after the stop.
+ * swallowed. `kind` is `unknown_outcome` when what was asked must not be taken as undone (a write). `stop` is the end of the run:
+ * what is waiting for work fails at once and its timer goes (the work is abandoned, its late answer swallowed), and after it work
+ * is not started: a stopped listener leaves no timer and starts no call of the project.
  */
 export function within<T>(
   work: Promise<T> | (() => Promise<T> | T),
@@ -33,25 +34,24 @@ export function within<T>(
   stop?: AbortSignal,
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const started = typeof work === "function" ? Promise.resolve().then(work) : work;
-    const timer = setTimeout(
-      () =>
-        reject(
-          new DeadlineError(
-            label,
-            kind,
-            started.then(
-              () => true,
-              () => false,
-            ),
-          ),
-        ),
-      ms,
+    const started = stop?.aborted
+      ? null
+      : typeof work === "function"
+        ? Promise.resolve().then(work)
+        : work;
+    const late = started?.then(
+      () => true,
+      () => false,
     );
+    const fail = () => reject(new DeadlineError(label, kind, late ?? Promise.resolve(false)));
+    if (started === null) return fail();
+    const timer = setTimeout(fail, ms);
+    const onStop = () => {
+      clearTimeout(timer);
+      fail();
+    };
     // The listener on `stop` goes when the work ends: one signal does not hold one listener per call.
-    const onStop = () => clearTimeout(timer);
-    if (stop?.aborted) onStop();
-    else stop?.addEventListener("abort", onStop, { once: true });
+    stop?.addEventListener("abort", onStop, { once: true });
     started.then(resolve, reject).finally(() => {
       clearTimeout(timer);
       stop?.removeEventListener("abort", onStop);
@@ -71,6 +71,7 @@ export function bounded<T extends object>(
   methods: Record<keyof T & string, Access>,
   ms: number,
   label: string,
+  stop?: (method: string) => AbortSignal | undefined,
 ): T {
   const call = target as Record<string, (...args: unknown[]) => Promise<unknown>>;
   return Object.fromEntries(
@@ -82,6 +83,7 @@ export function bounded<T extends object>(
           ms,
           `${label}.${name}`,
           access === "write" ? "unknown_outcome" : "unavailable",
+          stop?.(name),
         ),
     ]),
   ) as T;

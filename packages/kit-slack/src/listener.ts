@@ -189,6 +189,8 @@ export function createMemoryDedupe(
 type Callback<Args extends unknown[]> = (...args: Args) => void | Promise<void>;
 
 export interface ListenerOptions {
+  /** Called when its drain ended, after giving back what was in hand (see `createSlack`). */
+  onEnd?: () => void;
   apps: ReadonlyMap<string, SlackAppConfig>;
   store: ConnectionStore;
   transport: Transport;
@@ -1016,6 +1018,7 @@ export function createListener(
       // The decision took a few network calls, and a delivery may be tried again later: what the person decided meanwhile counts.
       // The WHOLE listening is judged again, by the same rule, on the connection as it is stored now (status, kinds, channels,
       // exclusions, scope, and the direct peers against who is in the conversation).
+      const toldLost = new Set<string>();
       const judgeAgain = async (
         candidates: readonly SlackConnection[],
         readPeople: (heard: SlackConnection[]) => Promise<readonly string[] | null>,
@@ -1035,7 +1038,10 @@ export function createListener(
             else heard.push(current);
           }
         }
-        if (lost.length > 0) await fail("membership_unverified", { confirmed: [], unknown: lost });
+        // Once for a message and a connection, however many attempts of the delivery judge it again.
+        const news = lost.filter((id) => !toldLost.has(id));
+        for (const id of news) toldLost.add(id);
+        if (news.length > 0) await fail("membership_unverified", { confirmed: [], unknown: news });
         if (heard.length === 0) return [];
         const people = await readPeople(heard);
         return heard.filter((current) => {
@@ -1294,7 +1300,8 @@ export function createListener(
     if (!options.onConnectionLost) return;
     for (const app of apps.values())
       for (const connection of await connectionsOf(store, app).catch(() => []))
-        if (connection.status === "needs_reauth" && !closing) await lost(connection, false);
+        if (connection.status !== "needs_reauth") told.delete(connection.id);
+        else if (!closing) await lost(connection, false);
   }
 
   async function maintain(): Promise<{ recovered: number }> {
@@ -1315,8 +1322,13 @@ export function createListener(
       try {
         taken = await journal.claimExpired(instance, leaseMs, 100);
         claimedNow = taken;
-      } catch {
+      } catch (error) {
         log({ event: "journal_claim_failed" });
+        // A claim abandoned at the stop can still land: what it took goes back.
+        if (closing && error instanceof DeadlineError)
+          void error.late.then((landed) => {
+            if (landed) void handBack();
+          });
         return { recovered };
       }
       // The whole batch is held from the moment it is claimed: telling the project about the first must not let the lease of the last run out.
@@ -1487,6 +1499,7 @@ export function createListener(
         inflight.clear();
         // What was queued and never started, and what was still running, goes back: another process takes it over at once.
         await handBack();
+        options.onEnd?.();
       }
       return { unfinished };
     },

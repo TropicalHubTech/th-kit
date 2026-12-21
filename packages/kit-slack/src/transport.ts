@@ -17,6 +17,8 @@ export interface TransportOptions {
   maxRetryWaitMs?: number;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
+  /** The end of the run a call belongs to, if any (see `createSlack`): the call, its retries and their waits end when it is aborted. */
+  stop?: () => AbortSignal | undefined;
 }
 
 /** Waits `ms`; a signal that is aborted ends the wait at once (and clears its timer), so a stop leaves nothing pending. */
@@ -121,7 +123,8 @@ export interface Transport {
   /** Waits and calls again after a 429 only when the wait is short enough. Exposed for the other fetches (files, upload). */
   readonly sleep: Sleep;
   readonly now: () => number;
-  readonly fetch: SlackFetch;
+  /** For the other fetches (files): the same deadline, stop and cut as a call, `timeoutMs` being their own deadline. */
+  readonly fetch: (url: string, init: RequestInit, timeoutMs?: number) => Promise<Response>;
 }
 
 export function classify(
@@ -193,16 +196,28 @@ export function createTransport(options: TransportOptions = {}): Transport {
   const raw: SlackFetch = options.fetch ?? ((target, init) => fetch(target, init));
   // A fetch of the project that ignores the abort signal is cut at the deadline too, and so is a body that never ends: a write that
   // was cut is `unknown_outcome`. The other fetches (files) read their own body: only the headers are waited for there.
-  const send: SlackFetch = (target, init) => within(() => raw(target, init), timeoutMs, "fetch");
-  const exchange = (target: string, init: RequestInit) =>
-    within(
+  const send = async (target: string, init: RequestInit, ms = timeoutMs) => {
+    const stop = options.stop?.();
+    const signal = AbortSignal.any(
+      [AbortSignal.timeout(ms), stop, init.signal].filter((one) => one != null),
+    );
+    return within(() => raw(target, { ...init, signal }), ms, "fetch", "unavailable", stop);
+  };
+  const exchange = async (target: string, init: RequestInit, stop?: AbortSignal) => {
+    const signal = AbortSignal.any(
+      [AbortSignal.timeout(timeoutMs), stop].filter((one) => one != null),
+    );
+    return within(
       async () => {
-        const response = await raw(target, init);
+        const response = await raw(target, { ...init, signal });
         return { response, text: await response.text().catch(() => "") };
       },
       timeoutMs,
       "fetch",
+      "unavailable",
+      stop,
     );
+  };
   const sleep: Sleep = options.sleep
     ? (ms) => (options.sleep as (ms: number) => Promise<void>)(ms)
     : (ms, signal) =>
@@ -228,10 +243,13 @@ export function createTransport(options: TransportOptions = {}): Transport {
       throw new SlackError({ kind: "validation", operation: method, hint: "bad method name" });
     const stopped = () =>
       new SlackError({ kind: "unavailable", operation: method, hint: "The call was stopped." });
+    // The caller's own signal and the end of the run are one: both stop the call, its retries and its waits.
+    const ends = [request.signal, options.stop?.()].filter((one) => one != null);
+    const stop = ends.length > 0 ? AbortSignal.any(ends) : undefined;
     let attempt = 0;
     for (;;) {
       attempt += 1;
-      if (request.signal?.aborted) throw stopped();
+      if (stop?.aborted) throw stopped();
       const wait = (blockedUntil.get(request.limiterKey) ?? 0) - now();
       if (wait > 0) {
         if (wait > maxRetryWaitMs)
@@ -241,7 +259,7 @@ export function createTransport(options: TransportOptions = {}): Transport {
             hint: hintFor("rate_limited"),
             retryAfterMs: wait,
           });
-        await sleep(wait, request.signal);
+        await sleep(wait, stop);
       }
       let response: Response;
       let text: string;
@@ -260,10 +278,8 @@ export function createTransport(options: TransportOptions = {}): Transport {
             },
             ...(isGet ? {} : { body: query }),
             redirect: "error",
-            signal: request.signal
-              ? AbortSignal.any([AbortSignal.timeout(timeoutMs), request.signal])
-              : AbortSignal.timeout(timeoutMs),
           },
+          stop,
         ));
       } catch (cause) {
         if (access === "write")
@@ -274,7 +290,7 @@ export function createTransport(options: TransportOptions = {}): Transport {
             cause,
           });
         if (attempt < maxAttempts) {
-          await sleep(200 * 2 ** (attempt - 1), request.signal);
+          await sleep(200 * 2 ** (attempt - 1), stop);
           continue;
         }
         throw new SlackError({
@@ -330,7 +346,7 @@ export function createTransport(options: TransportOptions = {}): Transport {
         body.error === undefined;
       const kind = notSlack ? "unavailable" : classify(rawCode, response.status, access);
       if (kind === "unavailable" && attempt < maxAttempts) {
-        await sleep(200 * 2 ** (attempt - 1), request.signal);
+        await sleep(200 * 2 ** (attempt - 1), stop);
         continue;
       }
       throw new SlackError({

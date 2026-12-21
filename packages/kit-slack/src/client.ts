@@ -1,4 +1,5 @@
 // createSlack: the apps, the stores and what hangs from them. Sessions are always bound to ONE connection and to its owner.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { markNeedsReauth, patchConnection } from "./patch.ts";
 import { connectionsOf, isNotMember, peopleIn, standingOf } from "./audience.ts";
 import { createCallers, type Caller } from "./caller.ts";
@@ -110,7 +111,8 @@ export interface ListenOptions {
   onDeliveryFailed?: ListenerOptions["onDeliveryFailed"];
   /**
    * The connection is forgotten after this resolved; when it fails the connection stays and Slack sends the event again. A token
-   * that stopped working (`needs_reauth`) keeps the connection: this is called once, when it stopped, and nothing is forgotten.
+   * that stopped working (`needs_reauth`) keeps the connection: this is told at least once (again at the upkeep until taken, not
+   * repeated once taken, and told again after a late refresh lifted it and it stopped again), and nothing is forgotten.
    */
   onConnectionLost?: ListenerOptions["onConnectionLost"];
   /**
@@ -302,8 +304,24 @@ export function createSlack(options: SlackOptions): Slack {
     throw new SlackDeclarationError("declare at least one app: createSlack({ apps: [...] })");
   // Everything the project provides answers within one deadline, set here once: no call site has to remember it.
   const deadlineMs = options.projectTimeoutMs ?? 5_000;
+  // The end of the listening run: a stop aborts it, and every call to the project and to Slack that the RUN made and was waiting
+  // for ends at once, its timer gone and its late answer swallowed; nothing new is started for the run until the next start. A call
+  // the project makes through the public API carries no signal, so it behaves the same before, during and after a stop.
+  let run = new AbortController();
+  const runOf = new AsyncLocalStorage<AbortSignal>();
+  const halt = () => runOf.getStore();
+  const inRun = <T>(work: () => T): T => runOf.run(run.signal, work);
+  // The run a start armed: the journal and the dedupe store, which only the run uses.
+  let ended: AbortSignal | undefined;
+  const arm = () => {
+    if (run.signal.aborted) run = new AbortController();
+    ended = run.signal;
+  };
+  const ending = () => ended;
   const secretOf = <T extends string | (() => string | Promise<string>)>(value: T): T =>
-    (typeof value === "function" ? () => within(value, deadlineMs, "secret") : value) as T;
+    (typeof value === "function"
+      ? () => within(value, deadlineMs, "secret", "unavailable", halt())
+      : value) as T;
   const apps = new Map<string, SlackAppConfig>();
   for (const app of options.apps) {
     if (apps.has(app.appId))
@@ -328,15 +346,17 @@ export function createSlack(options: SlackOptions): Slack {
       ...(app.signingSecret !== undefined ? { signingSecret: secretOf(app.signingSecret) } : {}),
     });
   }
-  const store = bounded(options.store, STORE_METHODS, deadlineMs, "store");
-  const states = bounded(options.states, STATES_METHODS, deadlineMs, "states");
+  const store = bounded(options.store, STORE_METHODS, deadlineMs, "store", halt);
+  const states = bounded(options.states, STATES_METHODS, deadlineMs, "states", halt);
   const journal = bounded(
     options.journal ?? createMemoryJournal(options.now ? { now: options.now } : {}),
     JOURNAL_METHODS,
     deadlineMs,
     "journal",
+    // Giving back what is in hand is what a stop does last: it is not abandoned by the stop.
+    (method) => (method === "release" ? undefined : ending()),
   );
-  const transport = createTransport(options);
+  const transport = createTransport({ ...options, stop: halt });
   // Told once, when a token stopped working; `listen` says where.
   let connectionLost: ((connection: SlackConnection) => void) | null = null;
   const needsReauth = (id: string) =>
@@ -567,44 +587,55 @@ export function createSlack(options: SlackOptions): Slack {
     return next;
   }
 
-  const listener = (listen: ListenOptions) =>
-    createListener({
-      apps,
-      store,
-      transport,
-      callers,
-      userToken: credentials.userToken,
-      needsReauth,
-      journal,
-      onMessage: listen.onMessage,
-      ...(listen.onDeliveryFailed ? { onDeliveryFailed: listen.onDeliveryFailed } : {}),
-      ...(listen.onConnectionLost ? { onConnectionLost: listen.onConnectionLost } : {}),
-      ...(listen.onUndelivered ? { onUndelivered: listen.onUndelivered } : {}),
-      ...(listen.onAccessChanged ? { onAccessChanged: listen.onAccessChanged } : {}),
-      ...(listen.onDeletionWithoutAudience
-        ? { onDeletionWithoutAudience: listen.onDeletionWithoutAudience }
-        : {}),
-      ...(listen.dedupe
-        ? { dedupe: bounded(listen.dedupe, DEDUPE_METHODS, deadlineMs, "dedupe") }
-        : {}),
-      ...(listen.deliveryAttempts !== undefined
-        ? { deliveryAttempts: listen.deliveryAttempts }
-        : {}),
-      ...(listen.handlerTimeoutMs !== undefined
-        ? { handlerTimeoutMs: listen.handlerTimeoutMs }
-        : {}),
-      ...(listen.handlerAbortGraceMs !== undefined
-        ? { handlerAbortGraceMs: listen.handlerAbortGraceMs }
-        : {}),
-      ...(listen.callbackTimeoutMs !== undefined
-        ? { callbackTimeoutMs: listen.callbackTimeoutMs }
-        : {}),
-      ...(listen.journalLeaseMs !== undefined ? { journalLeaseMs: listen.journalLeaseMs } : {}),
-      ...(listen.maintainEveryMs !== undefined ? { maintainEveryMs: listen.maintainEveryMs } : {}),
-      ...(listen.concurrency !== undefined ? { concurrency: listen.concurrency } : {}),
-      ...(listen.queueMax !== undefined ? { queueMax: listen.queueMax } : {}),
-      ...(log ? { log } : {}),
-    });
+  // What the listener does is the run's, whoever calls it (the socket, the upkeep, or the project's own web route).
+  const listener = (listen: ListenOptions) => {
+    const base = createListener(optionsOf(listen));
+    return {
+      ...base,
+      accept: (appId, payload) => inRun(() => base.accept(appId, payload)),
+      receive: (appId, payload) => inRun(() => base.receive(appId, payload)),
+      maintain: () => inRun(() => base.maintain()),
+      start: () => {
+        arm();
+        return inRun(() => base.start());
+      },
+    } as typeof base;
+  };
+  const optionsOf = (listen: ListenOptions): ListenerOptions => ({
+    apps,
+    store,
+    transport,
+    callers,
+    userToken: credentials.userToken,
+    needsReauth,
+    journal,
+    // The end of the drain, once what was in hand is given back, abandons what the run still asks of the project or Slack.
+    onEnd: () => run.abort(),
+    onMessage: listen.onMessage,
+    ...(listen.onDeliveryFailed ? { onDeliveryFailed: listen.onDeliveryFailed } : {}),
+    ...(listen.onConnectionLost ? { onConnectionLost: listen.onConnectionLost } : {}),
+    ...(listen.onUndelivered ? { onUndelivered: listen.onUndelivered } : {}),
+    ...(listen.onAccessChanged ? { onAccessChanged: listen.onAccessChanged } : {}),
+    ...(listen.onDeletionWithoutAudience
+      ? { onDeletionWithoutAudience: listen.onDeletionWithoutAudience }
+      : {}),
+    ...(listen.dedupe
+      ? { dedupe: bounded(listen.dedupe, DEDUPE_METHODS, deadlineMs, "dedupe", ending) }
+      : {}),
+    ...(listen.deliveryAttempts !== undefined ? { deliveryAttempts: listen.deliveryAttempts } : {}),
+    ...(listen.handlerTimeoutMs !== undefined ? { handlerTimeoutMs: listen.handlerTimeoutMs } : {}),
+    ...(listen.handlerAbortGraceMs !== undefined
+      ? { handlerAbortGraceMs: listen.handlerAbortGraceMs }
+      : {}),
+    ...(listen.callbackTimeoutMs !== undefined
+      ? { callbackTimeoutMs: listen.callbackTimeoutMs }
+      : {}),
+    ...(listen.journalLeaseMs !== undefined ? { journalLeaseMs: listen.journalLeaseMs } : {}),
+    ...(listen.maintainEveryMs !== undefined ? { maintainEveryMs: listen.maintainEveryMs } : {}),
+    ...(listen.concurrency !== undefined ? { concurrency: listen.concurrency } : {}),
+    ...(listen.queueMax !== undefined ? { queueMax: listen.queueMax } : {}),
+    ...(log ? { log } : {}),
+  });
 
   // The HTTP receiver shares one listener whose handler is set by `listen`. Before it there is nothing to deliver to: nothing
   // is accepted, so Slack's own retry covers the start.
@@ -624,6 +655,7 @@ export function createSlack(options: SlackOptions): Slack {
       return http ?? unconfigured;
     },
     async listen(listenOptions) {
+      arm();
       const shared = listener(listenOptions);
       http = shared;
       // What a process that is gone left in the journal is taken over from the start on, in the background: the sockets do not wait for it.
@@ -766,7 +798,7 @@ export function createSlack(options: SlackOptions): Slack {
             }),
           );
         }
-        await Promise.all([...runners.values()].map((runner) => runner.start()));
+        await Promise.all([...runners.values()].map((runner) => inRun(() => runner.start())));
       }
       return {
         stop: async (stopOptions = {}) => {
