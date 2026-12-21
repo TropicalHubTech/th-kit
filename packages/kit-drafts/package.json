@@ -1,6 +1,6 @@
 {
   "name": "@tropicalhub/kit-drafts",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Nothing a person types is lost: drafts kept in the browser (IndexedDB) and in the account, the newer one wins, a send without connection waits in a queue that survives a reload and goes once, a choice field by field when the record changed. Core with no framework, browser adapters, Bun routes with Postgres, React hooks.",
   "keywords": [
     "bun",

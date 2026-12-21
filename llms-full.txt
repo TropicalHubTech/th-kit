@@ -1301,7 +1301,7 @@ The fakes never go to a deployed environment: `defineAuth` takes the fake hasher
 
 ---
 
-# @tropicalhub/kit-drafts 0.0.0
+# @tropicalhub/kit-drafts 0.1.0
 
 # @tropicalhub/kit-drafts
 
