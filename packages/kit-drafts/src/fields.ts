@@ -2,6 +2,12 @@ import type { FieldValues } from "./protocol.ts";
 
 export type { FieldValues };
 
+const isFile = (value: unknown): boolean =>
+  (typeof Blob !== "undefined" && value instanceof Blob) ||
+  (typeof FileList !== "undefined" && value instanceof FileList);
+const holdsFile = (value: unknown): boolean =>
+  isFile(value) || (Array.isArray(value) && value.some(isFile));
+
 /**
  * What goes into the draft: every field but the ones left out (secrets, files), as plain JSON. A file is never kept, and its name is
  * kept by the form only when the form says so.
@@ -11,6 +17,8 @@ export function keptValues(values: object, exclude: readonly string[] = []): Fie
   return JSON.parse(
     JSON.stringify(
       Object.fromEntries(Object.entries(values).filter(([field]) => !left.has(field))),
+      // As JSON a file is `{}`, and the form would get that back in its place.
+      (_field, value: unknown) => (holdsFile(value) ? undefined : value),
     ),
   ) as FieldValues;
 }

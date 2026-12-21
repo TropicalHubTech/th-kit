@@ -31,6 +31,24 @@ test("a field left out is never kept, and never comes back from an older draft t
   expect(restored).toEqual({ email: "bia@example.com", code: "", file: null });
 });
 
+test("a file is never kept, alone, in a list or inside a value, and the form gets its own back", () => {
+  const file = new File(["%PDF"], "contract.pdf");
+  const kept = keptValues({
+    name: "Coffee",
+    contract: file,
+    annexes: [file],
+    cover: { file, n: 1 },
+  });
+  expect(kept).toEqual({ name: "Coffee", cover: { n: 1 } });
+  const starting = { name: "", contract: null, annexes: [] as File[], cover: { n: 0 } };
+  expect(restoredValues(starting, kept)).toEqual({
+    name: "Coffee",
+    contract: null,
+    annexes: [],
+    cover: { n: 1 },
+  });
+});
+
 test("a draft not written for 30 days has expired, and the browser drops it when it reads", async () => {
   const now = "2026-12-20T12:00:00.000Z";
   expect(isExpired({ savedAt: "2026-11-20T12:00:00.001Z" }, now)).toBe(false);
