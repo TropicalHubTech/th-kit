@@ -150,17 +150,18 @@ Bun.serve({
 
 ### ⚙️ Options
 
-| Option            | Purpose                                                                |
-| ----------------- | ---------------------------------------------------------------------- |
-| `name`, `version` | Reported in server info                                                |
-| `registry`        | The `ToolRegistry` to serve                                            |
-| `instructions`    | Natural-language guidance for the model on how to use the server       |
-| `authenticate`    | Resolves the caller, or `null` for `401`                               |
-| `createContext`   | Builds the tool context for a call                                     |
-| `allowedOrigins`  | Origins accepted when a request carries `Origin` (default none: `403`) |
-| `path`            | Endpoint path (default `/mcp`)                                         |
-| `realm`           | Realm of the `401` `WWW-Authenticate` header                           |
-| `limits`          | See below                                                              |
+| Option            | Purpose                                                                                         |
+| ----------------- | ----------------------------------------------------------------------------------------------- |
+| `name`, `version` | Reported in server info                                                                         |
+| `registry`        | The `ToolRegistry` to serve                                                                     |
+| `instructions`    | Natural-language guidance for the model on how to use the server                                |
+| `authenticate`    | Resolves the caller, or `null` for `401`                                                        |
+| `createContext`   | Builds the tool context for a call                                                              |
+| `onError`         | Told why a tool or a hook of yours failed (default `console.error`); the client never learns it |
+| `allowedOrigins`  | Origins accepted when a request carries `Origin` (default none: `403`)                          |
+| `path`            | Endpoint path (default `/mcp`)                                                                  |
+| `realm`           | Realm of the `401` `WWW-Authenticate` header                                                    |
+| `limits`          | See below                                                                                       |
 
 ### 🚦 Limits
 

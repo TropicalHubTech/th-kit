@@ -67,6 +67,11 @@ export interface McpServerOptions<Context extends ToolContext = ToolContext> {
   conformance?: McpConformance;
   /** Where the `"warn"` message goes. Default `console.warn`. */
   onWarning?: (message: string) => void;
+  /**
+   * Told what broke in your code: a tool that threw, took too long or answered outside its schema (`tool` says which), or a hook such as
+   * `authenticate`. The client never learns the cause. Default `console.error`.
+   */
+  onError?: (error: unknown, context: { tool?: string }) => void;
   /** Natural-language guidance for the model on how to use this server. */
   instructions?: string;
   registry: ToolRegistry;
@@ -202,6 +207,15 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
   };
   const capabilities = { tools: {} };
 
+  const report = (error: unknown, context: { tool?: string }): void => {
+    try {
+      if (options.onError) options.onError(error, context);
+      else console.error("[kit-mcp]", context.tool ?? "request", error);
+    } catch {
+      // A broken hook must not change the answer.
+    }
+  };
+
   let running = 0;
   type Windows = Map<string, { start: number; count: number }>;
   // Apart: anybody can invent anonymous addresses, and filling that table must not empty the one of the signed-in callers.
@@ -242,15 +256,22 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
     let outcome;
     try {
       outcome = await Promise.race([
-        runTool(tool, args ?? {}, context, { explain: true }),
+        runTool(tool, args ?? {}, context, {
+          explain: true,
+          onError: (error) => report(error, { tool: name }),
+        }),
         timeout,
       ]);
     } finally {
       running -= 1;
       clearTimeout(timer);
     }
-    if (outcome === "timeout")
+    if (outcome === "timeout") {
+      report(new Error(`tool "${name}" took longer than ${limits.callTimeoutMs} ms`), {
+        tool: name,
+      });
       return { content: [{ type: "text", text: "failed: the tool took too long" }], isError: true };
+    }
     if (outcome.ok) {
       const text = JSON.stringify(outcome.output);
       return {
@@ -265,7 +286,18 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
     return { content: [{ type: "text", text: `${outcome.reason}${detail}` }], isError: true };
   }
 
+  /** Never rejects: the default error page of `Bun.serve` shows the message and the source to whoever called. */
   async function fetch(request: Request): Promise<Response> {
+    try {
+      return await answer(request);
+    } catch (error) {
+      // A client that left in the middle of its request is not a defect.
+      if (!request.signal.aborted) report(error, {});
+      return failure(null, { code: ErrorCode.InternalError, message: "Internal error" }, 500);
+    }
+  }
+
+  async function answer(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname !== path) return reply(404, { error: "not found" });
     const origin = request.headers.get("origin");

@@ -315,6 +315,61 @@ describe("transport rules", () => {
   });
 });
 
+describe("what goes wrong in the host's code", () => {
+  const boom = defineTool<Record<string, never>, { ok: boolean }>({
+    name: "broken_tool",
+    description: "Always breaks.",
+    access: "public",
+    inputSchema: { type: "object", additionalProperties: false },
+    outputSchema: { type: "object" },
+    execute: () => Promise.reject(new Error("db password is hunter2")),
+  });
+  const build = (changes: Partial<Parameters<typeof createMcpServer>[0]>) => {
+    const reported: { error: unknown; tool?: string }[] = [];
+    const server = createMcpServer({
+      name: "broken",
+      version: "1.0.0",
+      onWarning: () => {},
+      registry: createToolRegistry([boom]),
+      onError: (error, context) => void reported.push({ error, ...context }),
+      ...changes,
+    });
+    const call = async () => {
+      const params = { name: "broken_tool", arguments: {} };
+      const response = await server.fetch(
+        new Request("http://localhost/mcp", {
+          method: "POST",
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params }),
+        }),
+      );
+      return { status: response.status, text: await response.text() };
+    };
+    return { call, reported };
+  };
+
+  test("a tool that throws is reported to the host, and the client learns only that it failed", async () => {
+    const { call, reported } = build({});
+    const { status, text } = await call();
+    expect(status).toBe(200);
+    expect(text).not.toContain("hunter2");
+    expect(reported).toEqual([{ error: new Error("db password is hunter2"), tool: "broken_tool" }]);
+  });
+
+  for (const hook of ["authenticate", "createContext"] as const)
+    test(`${hook} throwing answers a JSON-RPC internal error without the cause`, async () => {
+      const { call, reported } = build({
+        [hook]: () => {
+          throw new Error("db password is hunter2");
+        },
+      });
+      const { status, text } = await call();
+      expect(status).toBe(500);
+      expect(JSON.parse(text)).toMatchObject({ jsonrpc: "2.0", error: { code: -32603 } });
+      expect(text).not.toContain("hunter2");
+      expect(reported).toHaveLength(1);
+    });
+});
+
 describe("limits", () => {
   test("a flood of anonymous callers does not give a signed-in caller a new allowance", async () => {
     const server = createMcpServer({
