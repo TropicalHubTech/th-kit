@@ -194,6 +194,34 @@ describe("dev provider", () => {
     expect(envelope).toMatchObject({ subject: "Order 1 — Shop", to: ["buyer@example.com"] });
   });
 
+  test("a message larger than what the socket takes at once arrives whole", async () => {
+    let received = 0;
+    let tail = "";
+    const server = Bun.listen({
+      hostname: "127.0.0.1",
+      port: 0,
+      socket: {
+        open: (socket) => void socket.write("220 catcher ready\r\n"),
+        data(socket, chunk) {
+          received += chunk.byteLength;
+          tail = (tail + chunk.toString("latin1")).slice(-16);
+          if (tail.endsWith("\r\n.\r\n")) socket.write("250 queued\r\n");
+          else if (tail.endsWith("DATA\r\n")) socket.write("354 go ahead\r\n");
+          else if (tail.endsWith("QUIT\r\n")) socket.write("221 bye\r\n");
+          else if (chunk.byteLength < 200 && tail.endsWith("\r\n")) socket.write("250 ok\r\n");
+        },
+      },
+    });
+    cleanups.push(() => server.stop(true));
+    const content = new Uint8Array(12 * 1024 * 1024);
+    await createDevProvider({ smtp: `localhost:${server.port}` }).send({
+      ...message,
+      attachments: [{ filename: "big.bin", contentType: "application/octet-stream", content }],
+    });
+    // Base64 makes three bytes into four.
+    expect(received).toBeGreaterThan((content.byteLength * 4) / 3);
+  });
+
   test("an unreachable catcher is a retryable delivery error", async () => {
     const free = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
     const port = free.port;

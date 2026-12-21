@@ -56,6 +56,7 @@ export async function sendViaSmtp(
 
   let buffer = "";
   let wake: (() => void) | null = null;
+  let drained: (() => void) | null = null;
   let closed = false;
   const socket = await Bun.connect({
     hostname: target.host,
@@ -65,18 +66,38 @@ export async function sendViaSmtp(
         buffer += chunk.toString();
         wake?.();
       },
+      drain() {
+        drained?.();
+      },
       close() {
         closed = true;
         wake?.();
+        drained?.();
       },
       error() {
         closed = true;
         wake?.();
+        drained?.();
       },
     },
   }).catch((error: unknown) => {
     throw new MailDeliveryError("smtp_unreachable", { retryable: true, cause: error });
   });
+
+  /** The socket takes what fits in its buffer and answers how much: the rest waits for the drain. */
+  async function write(text: string): Promise<void> {
+    let rest: Uint8Array = Buffer.from(text);
+    for (;;) {
+      // Set before writing, so a drain that comes right after is not lost.
+      const drain = new Promise<void>((resolve) => {
+        drained = resolve;
+      });
+      rest = rest.subarray(Math.max(0, socket.write(rest)));
+      if (rest.byteLength === 0) return;
+      if (closed) throw new MailDeliveryError("smtp_connection_closed", { retryable: true });
+      await drain;
+    }
+  }
 
   // One reply may span several lines ("250-..." continues, "250 ..." ends it).
   async function readReply(): Promise<number> {
@@ -98,7 +119,7 @@ export async function sendViaSmtp(
   try {
     let step = 0;
     for (const entry of script) {
-      if (entry.send !== null) socket.write(`${entry.send}\r\n`);
+      if (entry.send !== null) await write(`${entry.send}\r\n`);
       const code = await readReply();
       step++;
       if (code !== entry.expect)
