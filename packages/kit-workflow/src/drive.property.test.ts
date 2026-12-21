@@ -559,9 +559,11 @@ async function runSchedule(topology: Topology, seed: number): Promise<string[]> 
         }
         await gated(() => {
           replica.claimed.delete(job.id);
-          return isFailed
-            ? memory.store.fail(job.id, replica.name, "failed", { clearPayload: false })
-            : memory.store.complete(job.id, replica.name, { clearPayload: false });
+          if (!isFailed)
+            return memory.store.complete(job.id, replica.name, { clearPayload: false });
+          // A reconciliation that looked before this write saw a job still running: only a later one can put the run back.
+          faults++;
+          return memory.store.fail(job.id, replica.name, "failed", { clearPayload: false });
         });
         replica.busyWorkers--;
       },
