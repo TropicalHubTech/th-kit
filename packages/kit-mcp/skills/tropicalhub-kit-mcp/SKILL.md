@@ -89,6 +89,8 @@ export const secured = serveMcp({
 });
 ```
 
+For OAuth clients (Claude custom connectors), pass `resourceMetadataUrl: resourceMetadataUrl("https://app.example.com/mcp")` (and `challengeScope`): the 401 then carries `resource_metadata` and the client can discover the authorization server. `@tropicalhub/kit-auth/oauth` gives the server and `verifyAccessToken` for `authenticate`.
+
 Returning `null` for a missing token means anonymous callers get `401` too, even for public tools. Return `{ principal: null }` when you want anonymous access to public tools.
 
 ## Pattern 3: a context for your tools

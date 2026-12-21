@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { createToolRegistry, defineTool, type ToolContext } from "@tropicalhub/kit-tools";
+import { protectedResourceMetadata, resourceMetadataUrl } from "./resource-metadata.ts";
 import { createMcpServer, serveMcp } from "./server.ts";
 import { createMcpTestClient } from "./testing.ts";
 import { MODERN_VERSION } from "./protocol.ts";
@@ -144,6 +145,42 @@ describe("transport rules", () => {
     const response = await post("{}", { authorization: "Bearer bad" });
     expect(response.status).toBe(401);
     expect(response.headers.get("www-authenticate")).toContain("Bearer");
+  });
+  test("the 401 points an OAuth client to the resource metadata, and says when a token did not count", async () => {
+    const guarded = createMcpServer({
+      name: "oauth-server",
+      version: "1.0.0",
+      registry,
+      authenticate: () => null,
+      resourceMetadataUrl: resourceMetadataUrl("https://app.example.com/mcp"),
+      challengeScope: "read write",
+    });
+    const request = (headers: Record<string, string>) =>
+      guarded.fetch(
+        new Request("https://app.example.com/mcp", { method: "POST", headers, body: "{}" }),
+      );
+    const bare = (await request({})).headers.get("www-authenticate");
+    expect(bare).toBe(
+      'Bearer realm="mcp", resource_metadata="https://app.example.com/.well-known/oauth-protected-resource/mcp", scope="read write"',
+    );
+    const stale = (await request({ authorization: "Bearer old" })).headers.get("www-authenticate");
+    expect(stale).toContain('error="invalid_token"');
+    expect(stale).toContain("resource_metadata=");
+  });
+  test("the resource metadata names the resource and its authorization servers", () => {
+    expect(resourceMetadataUrl("https://app.example.com")).toBe(
+      "https://app.example.com/.well-known/oauth-protected-resource",
+    );
+    expect(
+      protectedResourceMetadata({
+        resource: "https://app.example.com/mcp",
+        authorizationServers: ["https://app.example.com"],
+        scopes: ["read"],
+      }),
+    ).toMatchObject({ resource: "https://app.example.com/mcp", scopes_supported: ["read"] });
+    expect(() =>
+      protectedResourceMetadata({ resource: "https://a.example/mcp", authorizationServers: [] }),
+    ).toThrow(/authorization server/);
   });
   test("the body cap is enforced while streaming, even without a content-length", async () => {
     const big = JSON.stringify({

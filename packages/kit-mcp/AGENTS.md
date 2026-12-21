@@ -22,7 +22,7 @@ Or `createMcpServer(options).fetch` inside your own `Bun.serve`.
 
 ## Rules the server applies
 
-- `authenticate` returns `{ principal }`, or `null` for a 401 with `WWW-Authenticate`; without the hook every caller is anonymous and only sees `public` tools. The principal feeds `context.principal` (and `createContext` adds what the tool needs); it never comes from the body.
+- `authenticate` returns `{ principal }`, or `null` for a 401 with `WWW-Authenticate` (with `resourceMetadataUrl` it carries `resource_metadata="..."`, which is how an OAuth client such as Claude finds the authorization server, plus `error="invalid_token"` when a token was sent; `challengeScope` adds `scope`). `resourceMetadataUrl(resource)` and `protectedResourceMetadata({ resource, authorizationServers })` build the address and the RFC 9728 document; `@tropicalhub/kit-auth/oauth` serves both for you; without the hook every caller is anonymous and only sees `public` tools. The principal feeds `context.principal` (and `createContext` adds what the tool needs); it never comes from the body.
 - A tool the caller cannot see responds as nonexistent (`-32602 Unknown tool`), without revealing that it exists.
 - A tool failure (invalid input, exception, output outside the schema) becomes a result with `isError: true` and text the agent can act on (including the schema problems); an unknown tool and a malformed request are JSON-RPC errors.
 - Origin: any `Origin` outside `allowedOrigins` gets a 403. GET and DELETE get a 405. A notification gets a 202. The `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` headers are checked against the body (`-32020`); an unknown version returns `-32022` with the supported ones.
@@ -63,6 +63,9 @@ This package ships an agent skill in `skills/tropicalhub-kit-mcp/` (`SKILL.md` w
 - `interface McpToolResult`
 - `const MODERN_VERSION`
 - `function presentationProblems(presentation: McpPresentation): string[]`: The problems of a presentation, empty when it is fine.
+- `function protectedResourceMetadata(`: The JSON document of RFC 9728 for one resource.
+- `interface ProtectedResourceMetadata`
+- `function resourceMetadataUrl(resource: string): string`: Where RFC 9728 places the metadata of `resource`: the well-known suffix goes between the host and the path.
 - `function serveMcp<Context extends ToolContext`: Convenience: serves the MCP endpoint on its own `Bun.serve` (port 0 picks a free one).
 - `const SUPPORTED_VERSIONS: readonly string[]`
 

@@ -84,6 +84,13 @@ export interface McpServerOptions<Context extends ToolContext = ToolContext> {
   limits?: Partial<McpLimits>;
   /** Realm for the 401 `WWW-Authenticate` header. */
   realm?: string;
+  /**
+   * Where the protected resource metadata (RFC 9728) of this server is served. The 401 then carries `resource_metadata="..."`,
+   * which is how an OAuth client finds the authorization server. Build it with `resourceMetadataUrl(resource)`.
+   */
+  resourceMetadataUrl?: string;
+  /** Scopes the 401 asks the client to request, space separated (`scope="..."`). */
+  challengeScope?: string;
   now?: () => number;
 }
 
@@ -142,6 +149,16 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
   const now = options.now ?? Date.now;
   const allowedOrigins = new Set(options.allowedOrigins ?? []);
   const realm = options.realm ?? "mcp";
+  // RFC 6750 section 3: without credentials the challenge carries no error; with a credential that did not count it says so.
+  const challengeFor = (request: Request): string =>
+    [
+      `Bearer realm="${realm}"`,
+      ...(request.headers.has("authorization") ? ['error="invalid_token"'] : []),
+      ...(options.resourceMetadataUrl
+        ? [`resource_metadata="${options.resourceMetadataUrl}"`]
+        : []),
+      ...(options.challengeScope ? [`scope="${options.challengeScope}"`] : []),
+    ].join(", ");
   const all = options.registry.all();
   if (options.presentation) {
     const problems = presentationProblems(options.presentation);
@@ -257,11 +274,7 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
     if (options.authenticate) {
       const resolved = await options.authenticate(request);
       if (resolved === null)
-        return reply(
-          401,
-          { error: "unauthorized" },
-          { "www-authenticate": `Bearer realm="${realm}"` },
-        );
+        return reply(401, { error: "unauthorized" }, { "www-authenticate": challengeFor(request) });
       caller = resolved;
     }
 

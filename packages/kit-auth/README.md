@@ -211,6 +211,55 @@ Anybody can open the start and the ACS, and each costs a row or a signature chec
 
 Not covered: encrypted assertions, signed requests (a provider that demands them is refused at boot) and single logout. Signing out here does not sign out of the provider.
 
+### OAuth: assistants that connect in a person's name
+
+`@tropicalhub/kit-auth/oauth` is an OAuth 2.1 authorization server for the apps that agents and assistants connect to (an MCP server above all). A person who is already signed in to your application allows an assistant, with a click, to act in their name; the assistant receives short-lived tokens, and they stop working the moment the person takes the permission back or leaves. No key is copied by hand. Sessions, the consent page and what a scope means stay yours.
+
+```ts
+import { defineOAuthServer } from "@tropicalhub/kit-auth/oauth";
+import { createPostgresOAuthStore } from "@tropicalhub/kit-auth/oauth/postgres"; // tables in sql/auth.sql
+import { createMcpServer, resourceMetadataUrl } from "@tropicalhub/kit-mcp";
+
+const oauth = defineOAuthServer({
+  issuer: "https://app.example.com", // an origin: documents and tokens name it exactly
+  resources: ["https://app.example.com/mcp"], // what the tokens open; the URL people paste into the assistant
+  scopes: ["read", "write"], // yours to give meaning to
+  secret: Bun.env.AUTH_SECRET!, // signs the consent request
+  store: createPostgresOAuthStore(sql),
+  currentSubject: async (request) => (await http.authenticate(request))?.account.id ?? null,
+  redirectToSignIn: ({ returnTo }) =>
+    Response.redirect(`/login?next=${encodeURIComponent(returnTo)}`),
+  renderConsent: ({ ticket }) => Response.redirect(`/oauth/consent?ticket=${ticket}`), // or answer the HTML
+  subjectStillActive: async (id) => (await accounts.findById(id))?.active === true,
+  onGrant: (grant) => publish("connected-app", grant), // also onUse, onRevoke(grant, reason)
+  trustedProxyHops: 1,
+});
+
+Bun.serve({ routes: { ...http.routes, ...oauth.routes, ...yourRoutes } });
+// the MCP door: 401 points to the metadata, and a token is verified at every request
+createMcpServer({
+  /* ... */ resourceMetadataUrl: oauth.resourceMetadataUrl(),
+  challengeScope: oauth.challengeScope,
+  authenticate: async (request) => {
+    const token = await oauth.verifyAccessToken(request, {
+      resource: "https://app.example.com/mcp",
+    });
+    return token ? { principal: token.subject, claims: { scopes: token.scopes } } : null;
+  },
+});
+```
+
+- **Mounted:** `/.well-known/oauth-authorization-server` (RFC 8414), `/.well-known/oauth-protected-resource` and the one with each resource's path (RFC 9728), and `/oauth/authorize` (GET), `/oauth/token`, `/oauth/register` (dynamic registration) and `/oauth/revoke` (POST), all under the paths you may change with `paths`. Let the assistants' servers reach the documents and the token, registration and revocation endpoints without a session (they call them from their own servers); only `/oauth/authorize` needs the person's browser.
+- **The handshake.** `/oauth/authorize` checks the app and the redirect address first (a bad one is never redirected to), then asks `currentSubject`; with nobody signed in it answers `redirectToSignIn` with the path and query to come back to. With a person, it calls `renderConsent` with a signed `ticket` and the `details` to show (name, the host that serves the app's document, the redirect host, scopes). Your consent route calls `oauth.decide({ ticket, subject, approve, scopes })` and sends the browser to the `redirectTo` it returns. `oauth.describe({ ticket, subject })` re-reads the details for a page of yours. The ticket is valid for its person only, for 10 minutes.
+- **Scopes.** The person may allow fewer scopes than asked, never more. An app that asks for none gets `defaultScopes` (all by default). `offline_access` is accepted and ignored: a refresh token is always issued.
+- **Rules the kit enforces.** PKCE with S256 only; codes live one minute, are spent once, and a second use ends the grant that the first made; tokens (`oauth_at_…` 15 minutes, `oauth_rt_…` 30 days, a grant 180 days) are stored only as hashes; a refresh token is spent at each renewal and a spent one presented again ends the whole grant; every token is for one `resource` (RFC 8707) and `verifyAccessToken` refuses it for another; `subjectStillActive` is asked at every verification, renewal and exchange, so a person who left loses their tokens at once. Redirect addresses are `https` or `http` on localhost, with no fragment, matched exactly (a registered localhost address matches any port, RFC 8252). Only public clients (`none`) exist.
+- **Who the app is.** `clientRegistration.metadata` (default on) reads a Client ID Metadata Document from the `client_id` URL: https, default port, a host that resolves only to public addresses, no redirect, 5 s, 32 KB, the document must name itself. `allowHosts` limits who may identify apps. `clientRegistration.dynamic` (default on) is RFC 7591 for older clients; it asks for nothing and is limited per network and in total. An app names itself: show its name next to `client.host` and `redirectHost`, never alone.
+- **Limits and errors.** `limits` count per network in memory (registration per hour, token requests and authorizations per minute): the assistants' servers share addresses, so the defaults are generous; set `trustedProxyHops` as for `createAuthRoutes`. Errors are the JSON of RFC 6749 (`error`, `error_description`), `429` with `retry-after` when limited; a failing hook reaches `onError` and never changes the answer. Nothing secret is ever logged or returned in an error.
+- **Grants.** `listGrants(subject)`, `revokeGrant(subject, grantId)` (only the person's own) and `revokeAllOf(subject)` (when they leave). A grant carries a `version` that rises at each change, for screens that update live. `onRevoke` says why: `person`, `client`, `reuse`, `code_reuse` or `inactive`. Call `purge()` from a job now and then.
+- **Declare the next one.** A second application declares the same: its own `issuer`, `resources`, `scopes`, the five hooks and a store; nothing else changes.
+- **Test.** `createMemoryOAuthStore` for tests; `createPkcePair` and `runOAuthStoreConformance` come from `/oauth/testing`, and a store of your own must pass the conformance. The fakes never go to a deployed environment: pass `metadata.allowPrivateHosts` only in tests.
+- Not covered: confidential clients and client secrets, the implicit and password grants, token introspection, JWT access tokens and a CORS answer for browser-only clients.
+
 ### Request limits
 
 | Counted per 15 minutes                                 | Code requests | Password tries |

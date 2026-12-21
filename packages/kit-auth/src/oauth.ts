@@ -1,0 +1,1044 @@
+// An OAuth 2.1 authorization server for the apps that agents and assistants connect to (MCP servers above all): a person who is
+// already signed in to the application allows an assistant to act in their name, and the assistant receives short-lived tokens
+// that stop working the moment the person takes the permission back or leaves.
+//
+// The kit keeps what is the same in every application: the discovery documents (RFC 8414, RFC 9728), client registration (a
+// metadata document the app hosts, or dynamic registration), the authorization code with PKCE S256, tokens bound to one resource
+// (RFC 8707), refresh tokens that rotate, and the answers of RFC 6749. What is the application's stays in hooks: who the person is
+// (its session), the consent page and what each scope means, whether the person still counts, and what to tell the screens.
+import { createHash, timingSafeEqual } from "node:crypto";
+import { clientAddress, networkKeys } from "./network.ts";
+import { generateToken, hashToken, keyedHash, safeEqualHex } from "./crypto.ts";
+import { AuthDeclarationError } from "./errors.ts";
+import type { PeerSource } from "./http.ts";
+import {
+  fetchClientMetadata,
+  isLoopbackHost,
+  isMetadataClientId,
+  matchesRedirect,
+  OAuthClientError,
+  readClientMetadata,
+  type ClientMetadataInput,
+  type MetadataFetching,
+} from "./oauth-client.ts";
+import type {
+  OAuthClientRecord,
+  OAuthGrantRecord,
+  OAuthStore,
+  OAuthTokenRecord,
+} from "./oauth-store.ts";
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 3_600_000;
+const DAY_MS = 86_400_000;
+const MAX_FORM_BYTES = 8_192;
+const MAX_REGISTRATION_BYTES = 16_384;
+const MAX_STATE_LENGTH = 1_024;
+const OFFLINE_ACCESS = "offline_access";
+const VERIFIER = /^[\w\-.~]{43,128}$/;
+const CHALLENGE = /^[\w-]{43}$/;
+
+/** A refusal of the protocol: `code` is the RFC 6749 name, `description` says what to change. */
+export type OAuthErrorCode =
+  | "invalid_request"
+  | "invalid_client"
+  | "invalid_grant"
+  | "unauthorized_client"
+  | "unsupported_grant_type"
+  | "unsupported_response_type"
+  | "invalid_scope"
+  | "invalid_target"
+  | "access_denied"
+  | "invalid_client_metadata"
+  | "invalid_redirect_uri"
+  | "temporarily_unavailable";
+
+export class OAuthError extends Error {
+  readonly code: OAuthErrorCode;
+  constructor(code: OAuthErrorCode, description: string) {
+    super(description);
+    this.name = "OAuthError";
+    this.code = code;
+  }
+}
+
+export interface OAuthLifetimes {
+  /** An authorization code, from the person's answer to the token request. Default 1 minute. */
+  codeMs?: number;
+  /** An access token. Default 15 minutes. */
+  accessMs?: number;
+  /** A refresh token: every exchange gives a new one this long. Default 30 days. */
+  refreshMs?: number;
+  /** A grant, however often it is renewed. The person allows again after it. Default 180 days. */
+  grantMs?: number;
+  /** The consent screen, from the app's request to the person's answer. Default 10 minutes. */
+  consentMs?: number;
+}
+
+export interface OAuthLimits {
+  /** Registrations from one network in an hour. Default 120: Claude's servers share their addresses. */
+  registerPerHour?: number;
+  /** Token and revocation requests from one network in a minute. Default 600. */
+  tokenPerMinute?: number;
+  /** Authorization requests from one network in a minute. Default 120. */
+  authorizePerMinute?: number;
+  /** Clients registered dynamically and not yet purged. Default 2000. */
+  maxRegisteredClients?: number;
+}
+
+export interface OAuthClientRegistration {
+  /**
+   * Apps identified by the URL of a document they host (Client ID Metadata Documents). The way Claude and the MCP revision of
+   * 2026-07-28 prefer. `false` turns it off. Default on.
+   */
+  metadata?: false | MetadataFetching;
+  /** Apps that register themselves (RFC 7591). Deprecated by the MCP revision of 2026-07-28 but what older clients speak. Default on. */
+  dynamic?: false | { registeredClientDays?: number };
+}
+
+/** A grant as the application sees it: the permission, the app it names and when it was used. No secret. */
+export interface OAuthGrant {
+  id: string;
+  version: number;
+  subject: string;
+  clientId: string;
+  clientName: string;
+  clientUri: string | null;
+  scopes: string[];
+  resource: string;
+  createdAt: Date;
+  lastUsedAt: Date | null;
+  revokedAt: Date | null;
+  expiresAt: Date;
+}
+
+export type OAuthRevocation = "person" | "client" | "reuse" | "code_reuse" | "inactive";
+
+/** What the consent screen shows about the request. Every value that came from the app is self-asserted. */
+export interface ConsentDetails {
+  client: {
+    id: string;
+    name: string;
+    uri: string | null;
+    logoUri: string | null;
+    kind: "registered" | "metadata";
+    /** For an app identified by a document: the host that serves it. The name is the app's word; this is not. */
+    host: string | null;
+  };
+  /** Where the person is sent back to: show the host. */
+  redirectHost: string;
+  redirectIsLoopback: boolean;
+  /** What the app asks for, in the order declared. The person may allow a part of it. */
+  scopes: string[];
+  resource: string;
+  expiresAt: Date;
+}
+
+export interface VerifiedToken {
+  subject: string;
+  scopes: string[];
+  grantId: string;
+  clientId: string;
+}
+
+export interface OAuthDeclaration {
+  /** The origin of this server, as clients reach it (`https://app.example.com`). Tokens and documents name it exactly. */
+  issuer: string;
+  /** The URLs clients enter for the servers that accept the tokens (`https://app.example.com/mcp`). A token is for one. */
+  resources: readonly string[];
+  /** The scopes an app may ask for. Their meaning is yours: the kit only carries them. */
+  scopes: readonly string[];
+  /** What an app that asks for none gets to choose from. Default all. */
+  defaultScopes?: readonly string[];
+  /** 32 or more random characters, outside the repository: signs the consent request. */
+  secret: string;
+  store: OAuthStore;
+  clientRegistration?: OAuthClientRegistration;
+  /** The signed-in person of this request (your session), or null. Never read the answer of an unverified cookie. */
+  currentSubject(request: Request): Promise<string | null> | string | null;
+  /** The page that signs a person in and comes back to `returnTo` (a path with its query). Answer a redirect to your sign-in. */
+  redirectToSignIn(input: { request: Request; returnTo: string }): Response | Promise<Response>;
+  /**
+   * The consent page: answer the HTML, or redirect to a page of yours with `ticket` in it. The person's answer goes to
+   * `server.decide({ ticket, subject, approve, scopes })` from a route of yours that checks the session and the Origin.
+   */
+  renderConsent(input: {
+    request: Request;
+    subject: string;
+    ticket: string;
+    details: ConsentDetails;
+  }): Response | Promise<Response>;
+  /** Whether the person still counts. Asked at every token request, so a person who left loses their tokens at once. */
+  subjectStillActive(subject: string): Promise<boolean> | boolean;
+  /** A person allowed an app (a grant was made). */
+  onGrant?: (grant: OAuthGrant) => void | Promise<void>;
+  /** A grant was used for the first time in an hour (at most once an hour). */
+  onUse?: (grant: OAuthGrant) => void | Promise<void>;
+  /** A grant ended: the person took it back, the app did, a refresh token was copied, or the person left. */
+  onRevoke?: (grant: OAuthGrant, reason: OAuthRevocation) => void | Promise<void>;
+  /** Every refusal that is not the visitor's mistake and every failure of a hook, for your log. Never carries a secret. */
+  onError?: (error: unknown) => void;
+  lifetimes?: OAuthLifetimes;
+  limits?: OAuthLimits;
+  /** Proxies between the visitor and the server, for the address the limits count: 0 when Bun is reached directly. Default 0. */
+  trustedProxyHops?: 0 | 1;
+  /** Paths of the endpoints, default `/oauth/authorize`, `/oauth/token`, `/oauth/register` and `/oauth/revoke`. */
+  paths?: Partial<Record<"authorize" | "token" | "register" | "revoke", string>>;
+  /** Start of the tokens, so a leaked one says what it is. Default `oauth`. */
+  tokenPrefix?: string;
+  /** Tests only: the clock. */
+  now?: () => Date;
+}
+
+export type OAuthHandler = (request: Request, server: PeerSource) => Promise<Response>;
+
+export interface OAuthServer {
+  /** Give to `Bun.serve({ routes })`: the discovery documents and the four endpoints. */
+  routes: Record<string, { GET: OAuthHandler } | { POST: OAuthHandler }>;
+  /** The scopes to ask in the 401 of the protected resource (`scope="..."`). */
+  challengeScope: string;
+  /** Where the protected resource metadata of a resource is (the first one by default): what the 401 points to. */
+  resourceMetadataUrl(resource?: string): string;
+  /** The RFC 8414 document, as served. */
+  authorizationServerMetadata(): Record<string, unknown>;
+  /** The RFC 9728 document of a resource, as served. */
+  protectedResourceMetadata(resource?: string): Record<string, unknown>;
+  /** What a consent ticket asks, for the page. Null when the ticket is unknown, expired, tampered with or the person's other. */
+  describe(input: { ticket: string; subject: string }): Promise<ConsentDetails | null>;
+  /**
+   * The person's answer. Where to send the browser next: the app's `redirect_uri` with the code (or `access_denied`). `scopes` are
+   * the ones allowed, among those asked (default all asked). Throws `OAuthError` when the ticket does not count or `scopes` goes
+   * beyond what was asked.
+   */
+  decide(input: {
+    ticket: string;
+    subject: string;
+    approve: boolean;
+    scopes?: readonly string[];
+  }): Promise<{ redirectTo: string }>;
+  /**
+   * Who an access token (or a request carrying it as `Authorization: Bearer`) is, or null: unknown, expired, taken back, for
+   * another resource, or of a person who no longer counts. Every answer comes from the store, so taking back is immediate.
+   */
+  verifyAccessToken(
+    input: Request | string,
+    options?: { resource?: string },
+  ): Promise<VerifiedToken | null>;
+  /** The live grants of a person, oldest first. */
+  listGrants(subject: string): Promise<OAuthGrant[]>;
+  /** Ends a grant of this person and every token it made. The grant, or null when there is none of theirs to end. */
+  revokeGrant(subject: string, grantId: string): Promise<OAuthGrant | null>;
+  /** Ends every grant of a person (call it when they leave). */
+  revokeAllOf(subject: string, reason?: OAuthRevocation): Promise<OAuthGrant[]>;
+  /** Removes what stopped counting. Call it from a job now and then. */
+  purge(): Promise<void>;
+}
+
+function duration(where: string, value: number | undefined, fallback: number): number {
+  const chosen = value ?? fallback;
+  if (!Number.isInteger(chosen) || chosen < 1 || chosen > 3_650 * DAY_MS)
+    throw new AuthDeclarationError(
+      `${where} must be a whole number of milliseconds from 1 to ${3_650 * DAY_MS}, got ${chosen}.`,
+    );
+  return chosen;
+}
+
+function count(where: string, value: number | undefined, fallback: number): number {
+  const chosen = value ?? fallback;
+  if (!Number.isInteger(chosen) || chosen < 1)
+    throw new AuthDeclarationError(`${where} must be a whole number from 1, got ${chosen}.`);
+  return chosen;
+}
+
+const originOf = (where: string, value: string): URL => {
+  if (!URL.canParse(value))
+    throw new AuthDeclarationError(
+      `${where} must be an absolute URL such as https://app.example.com.`,
+    );
+  return new URL(value);
+};
+
+/** A resource compares the way URLs do, without a trailing slash: the form clients are told to send. */
+const canonical = (resource: string): string => {
+  const url = new URL(resource);
+  return `${url.origin}${url.pathname === "/" ? "" : url.pathname.replace(/\/$/, "")}`;
+};
+
+const NO_STORE = { "cache-control": "no-store", pragma: "no-cache" } as const;
+
+const jsonResponse = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json", ...NO_STORE, ...headers },
+  });
+
+const errorResponse = (
+  error: OAuthErrorCode,
+  description: string,
+  status = 400,
+  headers: Record<string, string> = {},
+) => jsonResponse({ error, error_description: description }, status, headers);
+
+const bearerOf = (request: Request): string | null =>
+  /^Bearer +(\S+)$/i.exec(request.headers.get("authorization") ?? "")?.[1] ?? null;
+
+/** Fixed windows by key, in memory: a restart gives a fresh start, which nobody outside can cause. */
+function createLimiter(now: () => Date) {
+  const windows = new Map<string, { start: number; count: number }>();
+  return (key: string, max: number, windowMs: number): number => {
+    const at = now().getTime();
+    let window = windows.get(key);
+    if (!window || at - window.start >= windowMs) {
+      if (windows.size > 10_000)
+        for (const [known, other] of windows)
+          if (at - other.start >= windowMs) windows.delete(known);
+      window = { start: at, count: 0 };
+      windows.set(key, window);
+    }
+    window.count += 1;
+    return window.count <= max ? 0 : Math.max(1, Math.ceil((window.start + windowMs - at) / 1000));
+  };
+}
+
+/** Declares the authorization server of an application. A wrong declaration fails now, with the fix in the message. */
+export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
+  const issuerUrl = originOf("issuer", declaration.issuer);
+  const isLoopbackIssuer = isLoopbackHost(issuerUrl.hostname);
+  if (issuerUrl.protocol !== "https:" && !isLoopbackIssuer)
+    throw new AuthDeclarationError(
+      `issuer ${declaration.issuer} must be https (http is only for localhost): tokens and codes travel over it.`,
+    );
+  if (declaration.issuer !== issuerUrl.origin)
+    throw new AuthDeclarationError(
+      `issuer must be an origin without a path or a trailing slash: use ${issuerUrl.origin}.`,
+    );
+  const issuer = issuerUrl.origin;
+  if (declaration.resources.length === 0)
+    throw new AuthDeclarationError(
+      "resources must list at least one URL that accepts the tokens, such as https://app.example.com/mcp.",
+    );
+  const resources = declaration.resources.map((resource) => {
+    const url = originOf("each resource", resource);
+    if (url.hash)
+      throw new AuthDeclarationError(`resource ${resource} must not have a fragment (RFC 8707).`);
+    return canonical(resource);
+  });
+  if (declaration.scopes.length === 0)
+    throw new AuthDeclarationError("scopes must name at least one scope an app may ask for.");
+  for (const scope of declaration.scopes)
+    if (!/^[\x21\x23-\x5b\x5d-\x7e]+$/.test(scope) || scope === OFFLINE_ACCESS)
+      throw new AuthDeclarationError(
+        `scope "${scope}" is not valid: use visible characters without spaces or quotes, and leave ${OFFLINE_ACCESS} out (refresh tokens are always issued).`,
+      );
+  const scopes = [...new Set(declaration.scopes)];
+  const defaultScopes = [...(declaration.defaultScopes ?? scopes)];
+  if (defaultScopes.length === 0 || defaultScopes.some((scope) => !scopes.includes(scope)))
+    throw new AuthDeclarationError("defaultScopes must be a non-empty part of scopes.");
+  if (typeof declaration.secret !== "string" || declaration.secret.length < 32)
+    throw new AuthDeclarationError(
+      "secret must have 32 or more random characters (openssl rand -base64 32), kept outside the repository.",
+    );
+  const registration = declaration.clientRegistration ?? {};
+  const metadataPolicy = registration.metadata === false ? null : (registration.metadata ?? {});
+  const dynamicPolicy = registration.dynamic === false ? null : (registration.dynamic ?? {});
+  if (!metadataPolicy && !dynamicPolicy)
+    throw new AuthDeclarationError(
+      "clientRegistration turns both ways off: leave metadata or dynamic on, or no app can ever be known.",
+    );
+  const prefix = declaration.tokenPrefix ?? "oauth";
+  if (!/^[a-z][a-z0-9]{1,15}$/.test(prefix))
+    throw new AuthDeclarationError("tokenPrefix must be 2 to 16 lowercase letters or digits.");
+
+  const lifetimes = {
+    code: duration("lifetimes.codeMs", declaration.lifetimes?.codeMs, MINUTE_MS),
+    access: duration("lifetimes.accessMs", declaration.lifetimes?.accessMs, 15 * MINUTE_MS),
+    refresh: duration("lifetimes.refreshMs", declaration.lifetimes?.refreshMs, 30 * DAY_MS),
+    grant: duration("lifetimes.grantMs", declaration.lifetimes?.grantMs, 180 * DAY_MS),
+    consent: duration("lifetimes.consentMs", declaration.lifetimes?.consentMs, 10 * MINUTE_MS),
+  };
+  const limits = {
+    registerPerHour: count("limits.registerPerHour", declaration.limits?.registerPerHour, 120),
+    tokenPerMinute: count("limits.tokenPerMinute", declaration.limits?.tokenPerMinute, 600),
+    authorizePerMinute: count(
+      "limits.authorizePerMinute",
+      declaration.limits?.authorizePerMinute,
+      120,
+    ),
+    maxRegisteredClients: count(
+      "limits.maxRegisteredClients",
+      declaration.limits?.maxRegisteredClients,
+      2_000,
+    ),
+  };
+  const paths = {
+    authorize: declaration.paths?.authorize ?? "/oauth/authorize",
+    token: declaration.paths?.token ?? "/oauth/token",
+    register: declaration.paths?.register ?? "/oauth/register",
+    revoke: declaration.paths?.revoke ?? "/oauth/revoke",
+  };
+  for (const [name, path] of Object.entries(paths))
+    if (!path.startsWith("/")) throw new AuthDeclarationError(`paths.${name} must start with "/".`);
+
+  const { store } = declaration;
+  const now = declaration.now ?? (() => new Date());
+  const take = createLimiter(now);
+  const hops = declaration.trustedProxyHops ?? 0;
+  const ticketKey = keyedHash(declaration.secret, "oauth-ticket-key", issuer);
+  const accessPattern = new RegExp(`^${prefix}_at_[\\w-]{43}$`);
+  const refreshPattern = new RegExp(`^${prefix}_rt_[\\w-]{43}$`);
+
+  const report = (error: unknown) => {
+    try {
+      declaration.onError?.(error);
+    } catch {
+      // A failing reporter must not change the answer.
+    }
+  };
+  /** A hook that fails must not change what the person or the app is told. */
+  const tell = async (run: () => void | Promise<void> | undefined) => {
+    try {
+      await run();
+    } catch (error) {
+      report(error);
+    }
+  };
+
+  const networkOf = (request: Request, server: PeerSource): string =>
+    networkKeys(
+      clientAddress({
+        forwardedFor: request.headers.get("x-forwarded-for"),
+        peer: server.requestIP(request)?.address ?? "unknown",
+        trustedProxyHops: hops,
+      }),
+      64,
+    ).network;
+  const tooMany = (wait: number) =>
+    errorResponse("temporarily_unavailable", "Too many requests: wait and try again.", 429, {
+      "retry-after": String(wait),
+    });
+
+  // ---- documents ---------------------------------------------------------------------------------------------------------------
+  const pathOfResource = (resource: string) => new URL(resource).pathname;
+  const metadataPathOf = (resource: string) =>
+    `/.well-known/oauth-protected-resource${pathOfResource(resource) === "/" ? "" : pathOfResource(resource)}`;
+  const resourceName = (resource?: string): string => {
+    const wanted = canonical(resource ?? (resources[0] as string));
+    if (!resources.includes(wanted))
+      throw new AuthDeclarationError(
+        `${resource} is not one of the declared resources: ${resources.join(", ")}.`,
+      );
+    return wanted;
+  };
+  const authorizationServerMetadata = () => ({
+    issuer,
+    authorization_endpoint: `${issuer}${paths.authorize}`,
+    token_endpoint: `${issuer}${paths.token}`,
+    revocation_endpoint: `${issuer}${paths.revoke}`,
+    ...(dynamicPolicy ? { registration_endpoint: `${issuer}${paths.register}` } : {}),
+    scopes_supported: [...scopes, OFFLINE_ACCESS],
+    response_types_supported: ["code"],
+    response_modes_supported: ["query"],
+    grant_types_supported: ["authorization_code", "refresh_token"],
+    token_endpoint_auth_methods_supported: ["none"],
+    revocation_endpoint_auth_methods_supported: ["none"],
+    code_challenge_methods_supported: ["S256"],
+    authorization_response_iss_parameter_supported: true,
+    ...(metadataPolicy ? { client_id_metadata_document_supported: true } : {}),
+  });
+  const protectedResourceMetadata = (resource?: string) => ({
+    resource: resourceName(resource),
+    authorization_servers: [issuer],
+    bearer_methods_supported: ["header"],
+    scopes_supported: [...scopes],
+  });
+  const publicJson = (body: unknown) =>
+    new Response(JSON.stringify(body), {
+      headers: {
+        "content-type": "application/json",
+        "cache-control": "public, max-age=60",
+        "access-control-allow-origin": "*",
+      },
+    });
+
+  // ---- the consent request, signed so nothing about it is stored until the person answers --------------------------------------
+  interface Ticket {
+    c: string;
+    r: string;
+    s: string[];
+    st: string | null;
+    ch: string;
+    res: string;
+    sub: string;
+    exp: number;
+  }
+  const sealTicket = (ticket: Ticket): string => {
+    const body = Buffer.from(JSON.stringify(ticket)).toString("base64url");
+    return `${body}.${keyedHash(ticketKey, "ticket", body)}`;
+  };
+  const openTicket = (value: string, subject: string): Ticket | null => {
+    const [body = "", signature = ""] = value.split(".");
+    if (!body || !/^[\da-f]{64}$/.test(signature)) return null;
+    if (!safeEqualHex(keyedHash(ticketKey, "ticket", body), signature)) return null;
+    try {
+      const ticket = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as Ticket;
+      return ticket.exp > now().getTime() && ticket.sub === subject ? ticket : null;
+    } catch {
+      return null;
+    }
+  };
+
+  // ---- clients -----------------------------------------------------------------------------------------------------------------
+  async function resolveClient(clientId: string): Promise<OAuthClientRecord> {
+    const at = now();
+    const known = await store.findClient(clientId);
+    if (known && (known.kind === "registered" || (known.expiresAt && known.expiresAt > at)))
+      return known;
+    if (!isMetadataClientId(clientId) || !metadataPolicy)
+      throw new OAuthError("invalid_client", "Unknown client_id.");
+    try {
+      const client = await fetchClientMetadata(clientId, metadataPolicy, at);
+      await store.saveClient(client);
+      return client;
+    } catch (error) {
+      // A stale copy still says who the app is, if its host is down for a moment.
+      if (known && !(error instanceof OAuthClientError)) return known;
+      throw new OAuthError(
+        "invalid_client",
+        error instanceof OAuthClientError
+          ? error.message
+          : "The client metadata could not be read.",
+      );
+    }
+  }
+
+  const clientViewOf = (client: OAuthClientRecord): ConsentDetails["client"] => ({
+    id: client.id,
+    name: client.name,
+    uri: client.uri,
+    logoUri: client.logoUri,
+    kind: client.kind,
+    host: client.kind === "metadata" ? new URL(client.id).host : null,
+  });
+
+  const viewOf = async (grant: OAuthGrantRecord): Promise<OAuthGrant> => {
+    const client = await store.findClient(grant.clientId);
+    return {
+      id: grant.id,
+      version: grant.version,
+      subject: grant.subject,
+      clientId: grant.clientId,
+      clientName: client?.name ?? "App",
+      clientUri: client?.uri ?? null,
+      scopes: grant.scopes,
+      resource: grant.resource,
+      createdAt: grant.createdAt,
+      lastUsedAt: grant.lastUsedAt,
+      revokedAt: grant.revokedAt,
+      expiresAt: grant.expiresAt,
+    };
+  };
+
+  async function ended(grant: OAuthGrantRecord | null, reason: OAuthRevocation) {
+    if (!grant) return null;
+    const view = await viewOf(grant);
+    await tell(() => declaration.onRevoke?.(view, reason));
+    return view;
+  }
+
+  // ---- the authorization endpoint ------------------------------------------------------------------------------------------------
+  const redirectUrl = (redirectUri: string, params: Record<string, string | null>): string => {
+    const url = new URL(redirectUri);
+    for (const [name, value] of Object.entries({ ...params, iss: issuer }))
+      if (value !== null) url.searchParams.set(name, value);
+    return url.toString();
+  };
+  const redirectWith = (redirectUri: string, params: Record<string, string | null>): Response =>
+    new Response(null, {
+      status: 302,
+      headers: { location: redirectUrl(redirectUri, params), ...NO_STORE },
+    });
+
+  const resourceOf = (values: string[]): string => {
+    if (values.length > 1) throw new OAuthError("invalid_target", "Name one resource.");
+    if (values.length === 0) {
+      if (resources.length === 1) return resources[0] as string;
+      throw new OAuthError("invalid_target", "Name the resource the token is for (resource).");
+    }
+    if (!URL.canParse(values[0] as string) || !resources.includes(canonical(values[0] as string)))
+      throw new OAuthError(
+        "invalid_target",
+        "This server does not issue tokens for that resource.",
+      );
+    return canonical(values[0] as string);
+  };
+
+  async function authorize(request: Request, server: PeerSource): Promise<Response> {
+    const wait = take(
+      `authorize:${networkOf(request, server)}`,
+      limits.authorizePerMinute,
+      MINUTE_MS,
+    );
+    if (wait > 0) return tooMany(wait);
+    const url = new URL(request.url);
+    const query = url.searchParams;
+    let client: OAuthClientRecord;
+    const redirectUri = query.get("redirect_uri");
+    try {
+      const clientId = query.get("client_id");
+      if (!clientId) throw new OAuthError("invalid_request", "client_id is required.");
+      client = await resolveClient(clientId);
+      if (!redirectUri || !matchesRedirect(client.redirectUris, redirectUri))
+        throw new OAuthError(
+          "invalid_request",
+          "redirect_uri is missing or is not one this app registered.",
+        );
+    } catch (error) {
+      // Neither the app nor the address can be trusted yet: the browser is not sent anywhere.
+      if (error instanceof OAuthError) return errorResponse(error.code, error.message);
+      report(error);
+      return errorResponse("temporarily_unavailable", "Try again.", 503);
+    }
+    const state = query.get("state");
+    const back = (code: OAuthErrorCode, description: string) =>
+      redirectWith(redirectUri as string, { error: code, error_description: description, state });
+    if (state !== null && state.length > MAX_STATE_LENGTH)
+      return back("invalid_request", "state is too long.");
+    if (query.get("response_type") !== "code")
+      return back("unsupported_response_type", "Only response_type=code is supported.");
+    const challenge = query.get("code_challenge") ?? "";
+    if (query.get("code_challenge_method") !== "S256" || !CHALLENGE.test(challenge))
+      return back(
+        "invalid_request",
+        "PKCE is required: code_challenge with code_challenge_method=S256.",
+      );
+    let resource: string;
+    let asked: string[];
+    try {
+      resource = resourceOf(query.getAll("resource"));
+      const named = (query.get("scope") ?? "").split(" ").filter(Boolean);
+      const unknown = named.filter((scope) => scope !== OFFLINE_ACCESS && !scopes.includes(scope));
+      if (unknown.length > 0)
+        throw new OAuthError("invalid_scope", `Unknown scope: ${unknown[0]}.`);
+      const real = named.filter((scope) => scope !== OFFLINE_ACCESS);
+      asked = real.length > 0 ? scopes.filter((scope) => real.includes(scope)) : defaultScopes;
+    } catch (error) {
+      if (error instanceof OAuthError) return back(error.code, error.message);
+      throw error;
+    }
+
+    const subject = await declaration.currentSubject(request);
+    if (subject === null)
+      return declaration.redirectToSignIn({ request, returnTo: `${url.pathname}${url.search}` });
+    if (!(await declaration.subjectStillActive(subject)))
+      return back("access_denied", "This account cannot allow apps.");
+
+    const expiresAt = new Date(now().getTime() + lifetimes.consent);
+    const ticket = sealTicket({
+      c: client.id,
+      r: redirectUri as string,
+      s: asked,
+      st: state,
+      ch: challenge,
+      res: resource,
+      sub: subject,
+      exp: expiresAt.getTime(),
+    });
+    return declaration.renderConsent({
+      request,
+      subject,
+      ticket,
+      details: detailsOf(client, redirectUri as string, asked, resource, expiresAt),
+    });
+  }
+
+  const detailsOf = (
+    client: OAuthClientRecord,
+    redirectUri: string,
+    asked: string[],
+    resource: string,
+    expiresAt: Date,
+  ): ConsentDetails => {
+    const redirect = new URL(redirectUri);
+    return {
+      client: clientViewOf(client),
+      redirectHost: redirect.host,
+      redirectIsLoopback: isLoopbackHost(redirect.hostname),
+      scopes: asked,
+      resource,
+      expiresAt,
+    };
+  };
+
+  const describe: OAuthServer["describe"] = async ({ ticket, subject }) => {
+    const opened = openTicket(ticket, subject);
+    const client = opened && (await store.findClient(opened.c));
+    return opened && client
+      ? detailsOf(client, opened.r, opened.s, opened.res, new Date(opened.exp))
+      : null;
+  };
+
+  // ---- token endpoint ------------------------------------------------------------------------------------------------------------
+  async function readForm(request: Request): Promise<URLSearchParams> {
+    if (!(request.headers.get("content-type") ?? "").includes("application/x-www-form-urlencoded"))
+      throw new OAuthError("invalid_request", "Send application/x-www-form-urlencoded.");
+    const text = await request.text();
+    if (text.length > MAX_FORM_BYTES)
+      throw new OAuthError("invalid_request", "The request is too large.");
+    return new URLSearchParams(text);
+  }
+
+  const newToken = (kind: "access" | "refresh", grant: OAuthGrantRecord, at: Date) => {
+    const secret = `${prefix}_${kind === "access" ? "at" : "rt"}_${generateToken()}`;
+    const lifetime = kind === "access" ? lifetimes.access : lifetimes.refresh;
+    const expiresAt = new Date(Math.min(at.getTime() + lifetime, grant.expiresAt.getTime()));
+    const record: OAuthTokenRecord = {
+      hash: hashToken(secret),
+      kind,
+      grantId: grant.id,
+      expiresAt,
+      usedAt: null,
+    };
+    return { secret, record };
+  };
+
+  const tokenAnswer = (
+    grant: OAuthGrantRecord,
+    access: { secret: string; record: OAuthTokenRecord },
+    refresh: { secret: string },
+    at: Date,
+  ) =>
+    jsonResponse({
+      access_token: access.secret,
+      token_type: "Bearer",
+      expires_in: Math.max(
+        1,
+        Math.floor((access.record.expiresAt.getTime() - at.getTime()) / 1000),
+      ),
+      refresh_token: refresh.secret,
+      scope: grant.scopes.join(" "),
+    });
+
+  async function exchangeCode(form: URLSearchParams): Promise<Response> {
+    const client = await resolveClient(form.get("client_id") ?? "");
+    const code = form.get("code") ?? "";
+    if (!code || code.length > 200) throw new OAuthError("invalid_grant", "The code is not valid.");
+    const at = now();
+    const taken = await store.takeCode(hashToken(code), at);
+    if (!taken) throw new OAuthError("invalid_grant", "The code is not valid.");
+    if (taken.reused) {
+      // Somebody presented a code twice: whatever the first presentation made cannot be trusted.
+      if (taken.code.grantId)
+        await ended(await store.revokeGrant(taken.code.grantId, at), "code_reuse");
+      throw new OAuthError("invalid_grant", "The code was already used.");
+    }
+    const record = taken.code;
+    const verifier = form.get("code_verifier") ?? "";
+    const proof = createHash("sha256").update(verifier).digest("base64url");
+    if (
+      record.expiresAt <= at ||
+      record.clientId !== client.id ||
+      form.get("redirect_uri") !== record.redirectUri ||
+      !VERIFIER.test(verifier) ||
+      proof.length !== record.challenge.length ||
+      !timingSafeEqual(Buffer.from(proof), Buffer.from(record.challenge))
+    )
+      throw new OAuthError(
+        "invalid_grant",
+        "The code, the app, the redirect_uri or the code_verifier do not match.",
+      );
+    const resource = form.get("resource");
+    if (resource !== null && (!URL.canParse(resource) || canonical(resource) !== record.resource))
+      throw new OAuthError(
+        "invalid_target",
+        "The resource is not the one the code was issued for.",
+      );
+    if (!(await declaration.subjectStillActive(record.subject)))
+      throw new OAuthError("invalid_grant", "The account no longer counts.");
+    const grant: OAuthGrantRecord = {
+      id: crypto.randomUUID(),
+      version: 1,
+      subject: record.subject,
+      clientId: client.id,
+      scopes: record.scopes,
+      resource: record.resource,
+      createdAt: at,
+      lastUsedAt: null,
+      revokedAt: null,
+      expiresAt: new Date(at.getTime() + lifetimes.grant),
+    };
+    const access = newToken("access", grant, at);
+    const refresh = newToken("refresh", grant, at);
+    await store.createGrant(grant, [access.record, refresh.record], record.hash);
+    const made = await viewOf(grant);
+    await tell(() => declaration.onGrant?.(made));
+    return tokenAnswer(grant, access, refresh, at);
+  }
+
+  async function renew(form: URLSearchParams): Promise<Response> {
+    const client = await resolveClient(form.get("client_id") ?? "");
+    const secret = form.get("refresh_token") ?? "";
+    const invalid = new OAuthError("invalid_grant", "The refresh token is not valid.");
+    if (!refreshPattern.test(secret)) throw invalid;
+    const hash = hashToken(secret);
+    const found = await store.findToken(hash);
+    if (!found || found.token.kind !== "refresh" || found.grant.clientId !== client.id)
+      throw invalid;
+    const at = now();
+    if (found.grant.revokedAt || found.grant.expiresAt <= at) throw invalid;
+    const asked = (form.get("scope") ?? "").split(" ").filter(Boolean);
+    if (asked.some((scope) => !found.grant.scopes.includes(scope)))
+      throw new OAuthError("invalid_scope", "A refresh cannot widen what the person allowed.");
+    const resource = form.get("resource");
+    if (
+      resource !== null &&
+      (!URL.canParse(resource) || canonical(resource) !== found.grant.resource)
+    )
+      throw new OAuthError("invalid_target", "The resource is not the one the grant is for.");
+    if (!(await declaration.subjectStillActive(found.grant.subject))) {
+      await ended(await store.revokeGrant(found.grant.id, at), "inactive");
+      throw invalid;
+    }
+    let issued:
+      | { access: ReturnType<typeof newToken>; refresh: ReturnType<typeof newToken> }
+      | undefined;
+    const rotation = await store.rotateRefresh(hash, at, (grant) => {
+      issued = { access: newToken("access", grant, at), refresh: newToken("refresh", grant, at) };
+      return [issued.access.record, issued.refresh.record];
+    });
+    if (rotation.status === "reused") {
+      // The same refresh token twice: one of the two callers is not the app. Nobody keeps what it made.
+      await ended(await store.revokeGrant(rotation.grantId, at), "reuse");
+      throw invalid;
+    }
+    if (rotation.status === "unknown" || !issued) throw invalid;
+    return tokenAnswer(rotation.grant, issued.access, issued.refresh, at);
+  }
+
+  const guardedForm =
+    (handler: (form: URLSearchParams, request: Request) => Promise<Response>): OAuthHandler =>
+    async (request, server) => {
+      const wait = take(`token:${networkOf(request, server)}`, limits.tokenPerMinute, MINUTE_MS);
+      if (wait > 0) return tooMany(wait);
+      try {
+        return await handler(await readForm(request), request);
+      } catch (error) {
+        if (error instanceof OAuthError)
+          return errorResponse(
+            error.code,
+            error.message,
+            error.code === "invalid_client" ? 401 : 400,
+          );
+        report(error);
+        return errorResponse("temporarily_unavailable", "Try again.", 503);
+      }
+    };
+
+  const tokenEndpoint = guardedForm(async (form) => {
+    const grantType = form.get("grant_type");
+    if (grantType === "authorization_code") return exchangeCode(form);
+    if (grantType === "refresh_token") return renew(form);
+    throw new OAuthError("unsupported_grant_type", "Use authorization_code or refresh_token.");
+  });
+
+  const revokeEndpoint = guardedForm(async (form) => {
+    const secret = form.get("token") ?? "";
+    // RFC 7009: the answer is the same for a token that does not exist, so nobody learns what is valid.
+    if (accessPattern.test(secret) || refreshPattern.test(secret)) {
+      const found = await store.findToken(hashToken(secret));
+      if (found && found.grant.clientId === form.get("client_id"))
+        await ended(await store.revokeGrant(found.grant.id, now()), "client");
+    }
+    return new Response(null, { status: 200, headers: NO_STORE });
+  });
+
+  // ---- registration ------------------------------------------------------------------------------------------------------------
+  const registerEndpoint: OAuthHandler = async (request, server) => {
+    if (!dynamicPolicy)
+      return errorResponse("invalid_request", "Dynamic registration is off.", 404);
+    const wait = take(`register:${networkOf(request, server)}`, limits.registerPerHour, HOUR_MS);
+    if (wait > 0) return tooMany(wait);
+    try {
+      if (!(request.headers.get("content-type") ?? "").includes("application/json"))
+        throw new OAuthError("invalid_client_metadata", "Send application/json.");
+      const text = await request.text();
+      if (text.length > MAX_REGISTRATION_BYTES)
+        throw new OAuthError("invalid_client_metadata", "The request is too large.");
+      let body: ClientMetadataInput;
+      try {
+        body = JSON.parse(text) as ClientMetadataInput;
+      } catch {
+        throw new OAuthError("invalid_client_metadata", "The body is not JSON.");
+      }
+      if (typeof body !== "object" || body === null || Array.isArray(body))
+        throw new OAuthError("invalid_client_metadata", "The body must be a JSON object.");
+      let metadata: ReturnType<typeof readClientMetadata>;
+      try {
+        // A client that asks for a secret is given a public client: RFC 7591 lets the server replace what it cannot grant.
+        metadata = readClientMetadata(body, { requireNoAuth: false });
+      } catch (error) {
+        const isRedirect = error instanceof OAuthClientError && /redirect/i.test(error.message);
+        throw new OAuthError(
+          isRedirect ? "invalid_redirect_uri" : "invalid_client_metadata",
+          error instanceof OAuthClientError ? error.message : "The metadata is not valid.",
+        );
+      }
+      if ((await store.countRegisteredClients()) >= limits.maxRegisteredClients)
+        return errorResponse(
+          "temporarily_unavailable",
+          "Too many apps are registered: try later.",
+          503,
+        );
+      const at = now();
+      const client: OAuthClientRecord = {
+        id: `client_${generateToken().slice(0, 22)}`,
+        kind: "registered",
+        ...metadata,
+        createdAt: at,
+        expiresAt: null,
+      };
+      await store.saveClient(client);
+      return jsonResponse(
+        {
+          client_id: client.id,
+          client_id_issued_at: Math.floor(at.getTime() / 1000),
+          client_name: client.name,
+          redirect_uris: client.redirectUris,
+          grant_types: ["authorization_code", "refresh_token"],
+          response_types: ["code"],
+          token_endpoint_auth_method: "none",
+          ...(client.uri ? { client_uri: client.uri } : {}),
+          ...(client.logoUri ? { logo_uri: client.logoUri } : {}),
+        },
+        201,
+      );
+    } catch (error) {
+      if (error instanceof OAuthError) return errorResponse(error.code, error.message);
+      report(error);
+      return errorResponse("temporarily_unavailable", "Try again.", 503);
+    }
+  };
+
+  // ---- the answer of the person --------------------------------------------------------------------------------------------------
+  const decide: OAuthServer["decide"] = async ({ ticket, subject, approve, scopes: allowed }) => {
+    const opened = openTicket(ticket, subject);
+    if (!opened)
+      throw new OAuthError(
+        "invalid_request",
+        "The consent request is not valid any more: start again from the app.",
+      );
+    if (!approve)
+      return { redirectTo: redirectUrl(opened.r, { error: "access_denied", state: opened.st }) };
+    const granted = [...new Set(allowed ?? opened.s)];
+    if (granted.length === 0 || granted.some((scope) => !opened.s.includes(scope)))
+      throw new OAuthError(
+        "invalid_scope",
+        "Allow at least one of the scopes the app asked for, and none beyond them.",
+      );
+    if (!(await declaration.subjectStillActive(subject)))
+      throw new OAuthError("access_denied", "This account cannot allow apps.");
+    const secret = generateToken();
+    await store.insertCode({
+      hash: hashToken(secret),
+      clientId: opened.c,
+      subject,
+      redirectUri: opened.r,
+      scopes: scopes.filter((scope) => granted.includes(scope)),
+      resource: opened.res,
+      challenge: opened.ch,
+      expiresAt: new Date(now().getTime() + lifetimes.code),
+      usedAt: null,
+      grantId: null,
+    });
+    return { redirectTo: redirectUrl(opened.r, { code: secret, state: opened.st }) };
+  };
+
+  // ---- verifying a token ---------------------------------------------------------------------------------------------------------
+  const verifyAccessToken: OAuthServer["verifyAccessToken"] = async (input, options) => {
+    const secret = typeof input === "string" ? input : bearerOf(input);
+    if (!secret || !accessPattern.test(secret)) return null;
+    const found = await store.findToken(hashToken(secret));
+    if (!found || found.token.kind !== "access") return null;
+    const at = now();
+    const { grant } = found;
+    if (found.token.expiresAt <= at || grant.revokedAt || grant.expiresAt <= at) return null;
+    // The audience: a token made for one resource opens no other.
+    const wanted = options?.resource ? canonical(options.resource) : null;
+    if (wanted ? grant.resource !== wanted : !resources.includes(grant.resource)) return null;
+    if (!(await declaration.subjectStillActive(grant.subject))) return null;
+    if (!grant.lastUsedAt || at.getTime() - grant.lastUsedAt.getTime() > HOUR_MS) {
+      const used = await store.touchGrant(grant.id, at);
+      if (used) {
+        const view = await viewOf(used);
+        await tell(() => declaration.onUse?.(view));
+      }
+    }
+    return {
+      subject: grant.subject,
+      scopes: grant.scopes,
+      grantId: grant.id,
+      clientId: grant.clientId,
+    };
+  };
+
+  const documentRoutes = Object.fromEntries(
+    [
+      ["/.well-known/oauth-authorization-server", authorizationServerMetadata],
+      ...resources.map(
+        (resource) =>
+          [metadataPathOf(resource), () => protectedResourceMetadata(resource)] as const,
+      ),
+      ["/.well-known/oauth-protected-resource", () => protectedResourceMetadata()],
+    ].map(([path, build]) => [
+      path as string,
+      { GET: async () => publicJson((build as () => unknown)()) },
+    ]),
+  );
+
+  return {
+    routes: {
+      ...documentRoutes,
+      [paths.authorize]: {
+        GET: async (request, server) => {
+          try {
+            return await authorize(request, server);
+          } catch (error) {
+            report(error);
+            return errorResponse("temporarily_unavailable", "Try again.", 503);
+          }
+        },
+      },
+      [paths.token]: { POST: tokenEndpoint },
+      [paths.revoke]: { POST: revokeEndpoint },
+      ...(dynamicPolicy ? { [paths.register]: { POST: registerEndpoint } } : {}),
+    },
+    challengeScope: scopes.join(" "),
+    resourceMetadataUrl: (resource) => `${issuer}${metadataPathOf(resourceName(resource))}`,
+    authorizationServerMetadata,
+    protectedResourceMetadata,
+    describe,
+    decide,
+    verifyAccessToken,
+    async listGrants(subject) {
+      return Promise.all((await store.listGrants(subject, now())).map(viewOf));
+    },
+    async revokeGrant(subject, grantId) {
+      return ended(await store.revokeGrant(grantId, now(), subject), "person");
+    },
+    async revokeAllOf(subject, reason = "inactive") {
+      const revoked = await store.revokeGrantsOf(subject, now());
+      return Promise.all(revoked.map(async (grant) => (await ended(grant, reason)) as OAuthGrant));
+    },
+    purge: () => store.purge(new Date(now().getTime() - 30 * DAY_MS)),
+  };
+}
+
+export {
+  createMemoryOAuthStore,
+  type OAuthClientRecord,
+  type OAuthCodeRecord,
+  type OAuthGrantRecord,
+  type OAuthRotation,
+  type OAuthStore,
+  type OAuthTokenRecord,
+} from "./oauth-store.ts";
+export type { MetadataFetching } from "./oauth-client.ts";
