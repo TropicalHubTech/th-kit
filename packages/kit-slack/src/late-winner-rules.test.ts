@@ -119,7 +119,8 @@ describe("a winner whose tokens land after the loser gave up", () => {
     const winning = winner.userToken(id).catch((error: unknown) => error);
     await winnerSaving;
     await expect(loser.userToken(id)).rejects.toThrow();
-    expect((await winning) instanceof SlackError).toBe(true);
+    // The tokens it rotated are used while the store does not answer, and saved when it does.
+    expect(await winning).toBe("new");
     release();
     const end = Date.now() + 2_000;
     while ((await store.get(id))?.status !== "active" && Date.now() < end)

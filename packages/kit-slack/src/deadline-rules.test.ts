@@ -365,13 +365,7 @@ describe("whatever the project provides, when it never answers", () => {
       expect(stopped).toBe(true);
 
       hung.clear();
-      if (target === "store.saveCredentials") {
-        // Slack rotated the tokens and they could not be saved: they are gone, so the person is told to connect again (it does not
-        // come back by itself).
-        expect(lost.length).toBeGreaterThan(0);
-        expect(rejections).toEqual([]);
-        return;
-      }
+      // Slack rotated the tokens and the save did not answer: they are kept and used, the person is not asked to connect again.
       // Once the project's side is back the kit works again, with a new listening on the same world.
       expect(lost).toEqual([]);
       const again = await world.slack.listen({

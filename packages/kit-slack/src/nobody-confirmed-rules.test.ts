@@ -503,25 +503,24 @@ describe("what a person who chose channels and hears direct chats is owed", () =
     await world.stop();
   });
 
-  test("an id the person chose that changes is told to the project, whatever the person hears", async () => {
+  test("the new id of a private conversation goes to who is in it, and to nobody who only named its id", async () => {
     const told: { channelId: string; newChannelId?: string }[] = [];
     const world = await createTestWorld({
-      listen: { onAccessChanged: (change) => void told.push(change) },
+      listen: { maintainEveryMs: 0, onAccessChanged: (change) => void told.push(change) },
     });
-    await world.connect({
-      appId: "A1",
-      userId: "UBOB",
-      ownerId: "o-b",
-      hears: { kinds: ["public_channel"], channels: ["CGEN1"] },
-    });
-    await world.slack.listener.receive("A1", {
-      type: "event_callback",
-      api_app_id: "A1",
-      team_id: "T1",
-      event_id: "EvIdc",
-      event: { type: "channel_id_changed", old_channel_id: "CGEN1", new_channel_id: "CNEW1" },
-    });
-    expect(told).toMatchObject([{ channelId: "CGEN1", newChannelId: "CNEW1" }]);
+    const hears = { kinds: ["private_channel"], channels: ["GPRIV1"] } as const;
+    // Carol is in GPRIV1, Bob is not: both chose its id.
+    const carol = await world.connect({ appId: "A1", userId: "UCAROL", ownerId: "o-c", hears });
+    const bob = await world.connect({ appId: "A1", userId: "UBOB", ownerId: "o-b", hears });
+    world.fake.changeChannelId("GPRIV1", "GNEW1");
+    await world.settle();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect((await world.slack.connections.get(carol.id, "o-c")).listening.channels).toEqual([
+      "GNEW1",
+    ]);
+    const kept = await world.slack.connections.get(bob.id, "o-b");
+    expect(kept.listening.channels).toEqual(["GPRIV1"]);
+    expect(told).toHaveLength(1);
     await world.stop();
   });
 });

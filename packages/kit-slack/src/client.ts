@@ -185,7 +185,7 @@ export interface ListenOptions {
 export interface Listening {
   /**
    * Stops the sockets, then waits up to `timeoutMs` (default 10000) for the work in hand. `unfinished` is what was left: it stays
-   * in the journal and is reported through `onUndelivered` ("restart") at the next start.
+   * in the journal and is reported through `onUndelivered` (`recovered`) at the next start.
    */
   stop(options?: { timeoutMs?: number }): Promise<{ unfinished: number }>;
   status(): Record<string, SocketStatus>;
@@ -728,7 +728,7 @@ export function createSlack(options: SlackOptions): Slack {
               onFrame: (at) => {
                 if (gapsOwed === 0)
                   void Promise.resolve()
-                    .then(() => journal.saveLastFrame(app.appId, at))
+                    .then(() => shared.inRun(() => journal.saveLastFrame(app.appId, at)))
                     .catch(() => {
                       log?.({ event: "journal_last_frame_failed", appId: app.appId });
                     });
@@ -742,17 +742,19 @@ export function createSlack(options: SlackOptions): Slack {
                           listenOptions.onGap?.({
                             ...gap,
                             teamId: app.teamId,
-                            connections: await connectionsOf(store, app).then(
-                              (found) =>
-                                found
-                                  .filter(
-                                    (connection) =>
-                                      connection.status === "active" &&
-                                      connection.listening.kinds.length > 0,
-                                  )
-                                  .map(({ id, ownerId }) => ({ connectionId: id, ownerId })),
-                              () => null,
-                            ),
+                            connections: await shared
+                              .inRun(() => connectionsOf(store, app))
+                              .then(
+                                (found) =>
+                                  found
+                                    .filter(
+                                      (connection) =>
+                                        connection.status === "active" &&
+                                        connection.listening.kinds.length > 0,
+                                    )
+                                    .map(({ id, ownerId }) => ({ connectionId: id, ownerId })),
+                                () => null,
+                              ),
                           }),
                         );
                         if (taken) gapsOwed--;
@@ -797,7 +799,7 @@ export function createSlack(options: SlackOptions): Slack {
         stop: async (stopOptions = {}) => {
           stopping.abort();
           await Promise.all([...runners.values()].map((runner) => runner.stop()));
-          return shared.drain(stopOptions.timeoutMs ?? 10_000);
+          return shared.inRun(() => shared.drain(stopOptions.timeoutMs ?? 10_000));
         },
         status: () =>
           Object.fromEntries([...runners].map(([appId, runner]) => [appId, runner.status()])),

@@ -58,8 +58,27 @@ export function createCallers(options: {
       userToken: () => credentials.userToken(connectionId),
       async call(method, params, access) {
         let usedToken = "";
+        // The owner may have paused it since the connection was read: a paused connection reads nothing, with any token.
+        if (access === "read" && (await store.get(connectionId))?.status === "paused")
+          throw new SlackError({
+            kind: "forbidden",
+            operation: method,
+            hint: "This connection is paused: it reads nothing.",
+          });
         const once = async (): Promise<SlackBody> => {
-          usedToken = await credentials.userToken(connectionId);
+          try {
+            usedToken = await credentials.userToken(connectionId);
+          } catch (error) {
+            // Failing to get a token happens before the request leaves: whatever the refresh was unsure of, this call was not sent.
+            throw isSlackError(error, "unknown_outcome")
+              ? new SlackError({
+                  kind: "unavailable",
+                  operation: method,
+                  hint: hintFor("unavailable"),
+                  cause: error,
+                })
+              : error;
+          }
           return transport.call({
             method,
             token: usedToken,

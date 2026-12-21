@@ -2,6 +2,7 @@
 import { wireText, type Mrkdwn } from "./text.ts";
 import type { Caller } from "./caller.ts";
 import { SlackDeclarationError, SlackError, isSlackError } from "./errors.ts";
+import { runOf, within } from "./deadline.ts";
 import { checkId, checkTs } from "./ids.ts";
 import { normalizeFile, type SlackFileRef } from "./messages.ts";
 import { hintFor, isObject } from "./transport.ts";
@@ -79,9 +80,11 @@ export async function fileInfo(
 export async function downloadFile(
   caller: Caller,
   file: SlackFileRef,
-  options: { maxBytes?: number; hosts?: readonly string[] } = {},
+  options: { maxBytes?: number; hosts?: readonly string[]; timeoutMs?: number } = {},
 ): Promise<DownloadedFile> {
   const maxBytes = options.maxBytes ?? FILE_MAX_BYTES_DEFAULT;
+  // The headers and the body are one deadline: a body that never ends is cut like an answer that never comes.
+  const timeoutMs = options.timeoutMs ?? 60_000;
   const hosts = options.hosts ?? DEFAULT_FILE_HOSTS;
   if (file.isExternal)
     throw new SlackError({
@@ -132,7 +135,7 @@ export async function downloadFile(
           redirect: "manual",
           headers: target.host === origin ? { authorization: `Bearer ${token}` } : {},
         },
-        60_000,
+        timeoutMs,
       );
     } catch (cause) {
       throw new SlackError({
@@ -182,17 +185,25 @@ export async function downloadFile(
     const reader = response.body?.getReader();
     const chunks: Uint8Array[] = [];
     let total = 0;
-    if (reader)
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        total += value.byteLength;
-        if (total > maxBytes) {
-          await reader.cancel();
-          throw tooLarge(maxBytes);
+    const readBody = async () => {
+      if (reader)
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          total += value.byteLength;
+          if (total > maxBytes) {
+            await reader.cancel();
+            throw tooLarge(maxBytes);
+          }
+          chunks.push(value);
         }
-        chunks.push(value);
-      }
+    };
+    try {
+      await within(readBody, timeoutMs, "files.download", "unavailable", runOf.getStore());
+    } catch (error) {
+      void reader?.cancel().catch(() => undefined);
+      throw error;
+    }
     const bytes = new Uint8Array(total);
     let offset = 0;
     for (const chunk of chunks) {

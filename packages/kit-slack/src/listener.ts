@@ -628,19 +628,22 @@ export function createListener(
   async function access(app: SlackAppConfig, event: ParsedAccessEvent): Promise<ReceiveOutcome> {
     if (event.teamId !== null && event.teamId !== app.teamId) return { status: "ignored" };
     const connections = await connectionsOf(store, app);
-    // A conversation somebody chose by its id is not a secret from the project: the id they named changed.
-    const chosen = connections.some(
-      ({ listening }) =>
-        listening.channels?.includes(event.channelId) ||
-        listening.excludeChannels?.includes(event.channelId),
-    );
     if (event.reason === "channel_id_changed" && event.newChannelId !== null) {
       // The listening names conversations by id: it follows the new id, so a conversation that was excluded stays excluded and
-      // one that was chosen stays chosen.
+      // one that was chosen stays chosen. Of a private conversation the new id goes only to a person confirmed to be in it: naming
+      // an id in a listening is no way to learn the id of a conversation one is not in.
       const { channelId: oldId, newChannelId: newId } = event;
+      let unread = 0;
+      let followed = 0;
       for (const connection of connections) {
         const { channels, excludeChannels } = connection.listening;
         if (!channels?.includes(oldId) && !excludeChannels?.includes(oldId)) continue;
+        if (event.private) {
+          const people = await peopleIn({ callers, candidates: [connection], channelId: newId });
+          if (people === null) unread += 1;
+          if (people === null || people.length === 0) continue;
+        }
+        followed += 1;
         await patchConnection(store, connection.id, (current) => {
           const listening = { ...current.listening };
           for (const key of ["channels", "excludeChannels"] as const) {
@@ -650,6 +653,7 @@ export function createListener(
           return { ...current, listening };
         });
       }
+      if (unread > 0 && followed === 0) throw new Error("members_unreadable");
     }
     // Who lost access: the connections of the person the event names, whatever their status and listening (a paused one that left
     // must not show its old copy when it is resumed). The person is named by workspace and user together; a user id with no
@@ -666,7 +670,7 @@ export function createListener(
     // An event that names a person tells that person's owner. One that names nobody and is about a conversation that is not known to
     // be public names it to the project only when somebody who listens to it is confirmed in it: a private conversation nobody here
     // is in is not named. Not known (Slack could not answer): not acknowledged, so Slack sends it again.
-    if (person === null && event.private && !chosen) {
+    if (person === null && event.private) {
       const { confirmed, unknown } = await participation({
         appId: app.appId,
         teamId: app.teamId,
@@ -781,6 +785,8 @@ export function createListener(
         if (still.length === 0) return { result: "withdrawn", orphan: null };
         current = { ...message, visibleTo: still };
       }
+      // A stopped listener starts no attempt: what was not delivered stays in the journal for whoever takes it over.
+      if (stopping.signal.aborted) return { result: "failed", orphan: null };
       const controller = new AbortController();
       const handed = current;
       const settled = Promise.resolve()
@@ -829,7 +835,7 @@ export function createListener(
         await failed((verdict as { error: unknown }).error);
         return { result: "failed", orphan: abandoned ? settled : null };
       }
-      await transport.sleep(100 * 2 ** (attempt - 1));
+      await transport.sleep(100 * 2 ** (attempt - 1), stopping.signal);
     }
     return { result: "failed", orphan: null };
   }
@@ -919,7 +925,10 @@ export function createListener(
     }
     // Nothing about a conversation nobody here listens to is written anywhere, not even the key that tells a repeat.
     try {
-      interested = await interestedOf(app, event);
+      const dead: SlackConnection[] = [];
+      interested = await interestedOf(app, event, dead);
+      if (dead.length > 0)
+        await fail("membership_unverified", { confirmed: [], unknown: dead.map(({ id }) => id) });
     } catch (error) {
       return crashed(error);
     }
@@ -961,7 +970,7 @@ export function createListener(
         again < attempts;
         again++
       ) {
-        await transport.sleep(100 * 2 ** (again - 1));
+        await transport.sleep(100 * 2 ** (again - 1), stopping.signal);
         verdict = await decide(app, event, interested);
       }
       if ("drop" in verdict) {
@@ -1152,10 +1161,19 @@ export function createListener(
   async function interestedOf(
     app: SlackAppConfig,
     event: ParsedMessageEvent,
+    dead?: SlackConnection[],
   ): Promise<SlackConnection[]> {
-    return (await connectionsOf(store, app)).filter(
-      (connection) => listenRefusal(connection, { id: event.channelId, kind: event.kind }) === null,
+    const conversation = { id: event.channelId, kind: event.kind };
+    const found = await connectionsOf(store, app);
+    // Those whose token stopped working would have heard it: they are told, not left out in silence.
+    dead?.push(
+      ...found.filter(
+        (connection) =>
+          connection.status === "needs_reauth" &&
+          listenRefusal(asListening(connection), conversation) === null,
+      ),
     );
+    return found.filter((connection) => listenRefusal(connection, conversation) === null);
   }
 
   // ----- the work queue: a real limit on what runs at once and on what waits -----
@@ -1437,7 +1455,8 @@ export function createListener(
           void settleEntry(id);
           if (error instanceof DeadlineError)
             void error.late.then((landed) => {
-              if (landed) void settleEntry(id);
+              // Also after a stop: it is retired whoever ended the wait.
+              if (landed) void outside(() => settleEntry(id));
             });
         }
         return false;
