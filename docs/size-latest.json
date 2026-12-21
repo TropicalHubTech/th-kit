@@ -1,7 +1,7 @@
 {
   "sizes": {
     "kit-audit/core": {
-      "gzipBytes": 20151,
+      "gzipBytes": 20152,
       "budgetBytes": 20350
     },
     "kit-audit/core/recorder": {

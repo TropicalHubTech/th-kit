@@ -1,4 +1,4 @@
-# @tropicalhub/kit-upload 1.0.0
+# @tropicalhub/kit-upload 1.0.1
 
 > Uploads from end to end: declared rules, resumable transfers (tus 1.0), a folder or S3 behind one interface, straight to the storage, a client with a queue, pause and retry, React hooks and safe downloads.
 

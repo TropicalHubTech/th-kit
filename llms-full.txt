@@ -180,7 +180,7 @@ Use `createMemoryAccessStore()` in tests. A store of your own runs `runAccessCon
 
 ---
 
-# @tropicalhub/kit-ai 0.4.1
+# @tropicalhub/kit-ai 0.4.2
 
 # @tropicalhub/kit-ai
 
@@ -421,7 +421,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 
 ---
 
-# @tropicalhub/kit-audit 1.0.0
+# @tropicalhub/kit-audit 1.1.0
 
 # @tropicalhub/kit-audit
 
@@ -978,7 +978,7 @@ const { status, json } = await handle(objectId, body);
 
 ---
 
-# @tropicalhub/kit-auth 0.3.1
+# @tropicalhub/kit-auth 0.3.2
 
 # @tropicalhub/kit-auth
 
@@ -1388,7 +1388,7 @@ The fakes never go to a deployed environment: `defineAuth` takes the fake hasher
 
 ---
 
-# @tropicalhub/kit-drafts 0.1.0
+# @tropicalhub/kit-drafts 0.2.0
 
 # @tropicalhub/kit-drafts
 
@@ -1574,7 +1574,7 @@ Nothing a person types is lost: drafts in the browser and in the account, the ne
 
 ---
 
-# @tropicalhub/kit-eval 0.1.1
+# @tropicalhub/kit-eval 0.1.2
 
 # @tropicalhub/kit-eval
 
@@ -1720,7 +1720,7 @@ Its cases (or `casesFromTranscripts` for the stage), its grader, its surfaces an
 
 ---
 
-# @tropicalhub/kit-hubspot 0.2.0
+# @tropicalhub/kit-hubspot 0.2.1
 
 # @tropicalhub/kit-hubspot
 
@@ -1880,7 +1880,7 @@ Another object type or operation is another call on the same client; an endpoint
 
 ---
 
-# @tropicalhub/kit-mail 0.4.0
+# @tropicalhub/kit-mail 0.4.1
 
 # @tropicalhub/kit-mail
 
@@ -2072,7 +2072,7 @@ Another email is another `defineMailTemplate` in the `templates` list; another v
 
 ---
 
-# @tropicalhub/kit-mcp 0.2.0
+# @tropicalhub/kit-mcp 0.3.0
 
 # @tropicalhub/kit-mcp
 
@@ -2155,7 +2155,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-mcp/` (`SKILL.md` w
 
 ---
 
-# @tropicalhub/kit-queue 0.3.0
+# @tropicalhub/kit-queue 0.3.1
 
 # @tropicalhub/kit-queue
 
@@ -2332,7 +2332,7 @@ Another job is another `defineJob`; another queue is just a new name in `queues`
 
 ---
 
-# @tropicalhub/kit-react 0.1.4
+# @tropicalhub/kit-react 0.1.5
 
 # @tropicalhub/kit-react
 
@@ -2385,7 +2385,7 @@ The package ships the `tropicalhub-kit-react` agent skill in `skills/` (installa
 
 ---
 
-# @tropicalhub/kit-realtime 0.3.0
+# @tropicalhub/kit-realtime 0.3.1
 
 # @tropicalhub/kit-realtime
 
@@ -2564,7 +2564,7 @@ The package ships the `tropicalhub-kit-realtime` agent skill in `skills/` (insta
 
 ---
 
-# @tropicalhub/kit-realtime-client 0.1.4
+# @tropicalhub/kit-realtime-client 0.2.0
 
 # @tropicalhub/kit-realtime-client
 
@@ -2629,7 +2629,7 @@ The package ships the `tropicalhub-kit-realtime-client` agent skill in `skills/`
 
 ---
 
-# @tropicalhub/kit-tools 0.2.0
+# @tropicalhub/kit-tools 0.3.0
 
 # @tropicalhub/kit-tools
 
@@ -2702,7 +2702,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-tools/` (`SKILL.md`
 
 ---
 
-# @tropicalhub/kit-upload 1.0.0
+# @tropicalhub/kit-upload 1.0.1
 
 # @tropicalhub/kit-upload
 
@@ -2988,7 +2988,7 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 
 ---
 
-# @tropicalhub/kit-workflow 0.3.1
+# @tropicalhub/kit-workflow 0.3.2
 
 # @tropicalhub/kit-workflow
 
@@ -3273,7 +3273,7 @@ Errors tell you the fix and carry a stable `code` (`approval_required`, `gate_no
 
 ---
 
-# @tropicalhub/skills 0.1.2
+# @tropicalhub/skills 0.2.0
 
 # @tropicalhub/skills
 
