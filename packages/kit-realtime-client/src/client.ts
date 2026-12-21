@@ -147,10 +147,21 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
   let isClosed = false;
   let isOpen = false;
 
+  /** Runs one handler of a screen. What it throws is still an uncaught error, but not one that stops the others or the client. */
+  const guard = (run: () => void): void => {
+    try {
+      run();
+    } catch (error) {
+      schedule(() => {
+        throw error;
+      }, 0);
+    }
+  };
+
   const setStatus = (next: RealtimeStatus) => {
     if (next === current) return;
     current = next;
-    for (const listener of Array.from(statusListeners)) listener(next);
+    for (const listener of Array.from(statusListeners)) guard(() => listener(next));
   };
 
   const send = (message: ClientMessage) => {
@@ -286,7 +297,7 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
         if (state.lastId === null || message.resync) state.lastId = message.cursor;
         const readers = Array.from(message.resync ? state.subscribers : state.unread);
         state.unread.clear();
-        for (const subscriber of readers) subscriber.onResync?.();
+        for (const subscriber of readers) guard(() => subscriber.onResync?.());
         return;
       }
       case "event": {
@@ -302,7 +313,8 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
           (state.subscribers.values().next().value as Subscriber).onEvent(message);
           return;
         }
-        for (const subscriber of Array.from(state.subscribers)) subscriber.onEvent(message);
+        for (const subscriber of Array.from(state.subscribers))
+          guard(() => subscriber.onEvent(message));
         return;
       }
       case "error": {
@@ -321,7 +333,7 @@ export function createRealtimeClient(options: ClientOptions): RealtimeClient {
         for (const subscriber of Array.from(state.subscribers)) {
           pollers.get(subscriber)?.cancel();
           pollers.delete(subscriber);
-          subscriber.onForbidden?.();
+          guard(() => subscriber.onForbidden?.());
         }
         return;
       }

@@ -4,8 +4,8 @@ import {
   defineChannelFormat,
   type EventMessage,
 } from "@tropicalhub/kit-realtime/protocol";
-import { subscribeTo, type Subscriber } from "./client.ts";
-import { createFakeRealtimeClient, createFakeSocketHarness } from "./testing.ts";
+import { createRealtimeClient, subscribeTo, type Subscriber } from "./client.ts";
+import { createFakeRealtimeClient, createFakeSocketHarness, FakeSocket } from "./testing.ts";
 
 const event = (id: string): EventMessage => ({
   type: "event",
@@ -281,6 +281,46 @@ describe("realtime client", () => {
     h.last().receive({ type: "subscribed", channel: "order:t", cursor: "500", resync: false });
     for (const id of late) h.last().receive(event(id));
     expect(log.events).toEqual(late);
+  });
+
+  test("a screen whose handler throws does not take the event from the others, nor the reconnect from the page", async () => {
+    const thrown: unknown[] = [];
+    const timers: (() => void)[] = [];
+    const sockets: FakeSocket[] = [];
+    const client = createRealtimeClient({
+      url: "wss://app.test/realtime",
+      createSocket: () => {
+        const socket = new FakeSocket();
+        sockets.push(socket);
+        return socket;
+      },
+      schedule: (run) => {
+        timers.push(run);
+        return () => void timers.splice(timers.indexOf(run) >>> 0, 1);
+      },
+    });
+    const fail = () => {
+      throw new Error("broken screen");
+    };
+    const { log, subscriber } = recorder();
+    client.onStatus(fail);
+    client.subscribe("order:t", { onEvent: fail, onResync: fail });
+    client.subscribe("order:t", subscriber);
+    sockets[0]?.open();
+    sockets[0]?.receive({ type: "subscribed", channel: "order:t", cursor: "4", resync: true });
+    sockets[0]?.receive(event("5"));
+    expect(log).toMatchObject({ events: ["5"], resyncs: 1 });
+    sockets[0]?.drop();
+    for (const run of timers.splice(0))
+      try {
+        run();
+      } catch (error) {
+        thrown.push(error);
+      }
+    expect(sockets).toHaveLength(2);
+    // Still an uncaught error for the page: nothing is swallowed.
+    expect(thrown).toContainEqual(new Error("broken screen"));
+    client.close();
   });
 
   test("two subscribers on one channel both hear every event", () => {
