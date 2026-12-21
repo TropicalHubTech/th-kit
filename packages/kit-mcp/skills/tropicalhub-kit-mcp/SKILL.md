@@ -211,6 +211,7 @@ Every `defineTool` also takes `title` and `annotations` (`readOnlyHint`, and for
 ## What the caller sees
 
 - Tool failures (bad input, exception, bad output, timeout) are a normal result with `isError: true` and a text the agent can act on, for example `bad_input: $.sku: expected string, got integer`. The schema problems are included on purpose (MCP always runs `runTool` with `explain`).
+- Pass `onError: (error, { tool }) => ...` to learn why a tool or a hook (`authenticate`, `createContext`) failed; the default is `console.error`. A hook that throws answers `-32603` with status 500 and no cause.
 - An unknown or hidden tool is the JSON-RPC error `-32602 Unknown tool: <name>`; a malformed request is a JSON-RPC error.
 - `structuredContent` and a listed `outputSchema` exist only for tools whose output schema has `type: "object"`, and not for a client on `2025-03-26` (or sending no version header), which gets the text only.
 - `GET` and `DELETE` answer `405`; notifications answer `202`; a request with an `Origin` outside `allowedOrigins` answers `403`.
