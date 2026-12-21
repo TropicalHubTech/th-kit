@@ -99,10 +99,10 @@ export function runOAuthStoreConformance(
       return { store, f, grant, access, refresh, code };
     };
 
-    test("a client is saved, replaced by id and counted when it registered itself", async () => {
+    test("a client is saved, replaced by id and counted while it registered itself and no grant uses it", async () => {
       const { store } = await setup();
       const { client } = fixtures();
-      const before = await store.countRegisteredClients();
+      const before = await store.countUnusedRegisteredClients();
       await store.saveClient(client);
       expect(await store.findClient(client.id)).toEqual(client);
       await store.saveClient({
@@ -114,7 +114,7 @@ export function runOAuthStoreConformance(
         name: "Renamed",
         redirectUris: ["https://other.example/cb"],
       });
-      expect(await store.countRegisteredClients()).toBe(before + 1);
+      expect(await store.countUnusedRegisteredClients()).toBe(before + 1);
       expect(await store.findClient("unknown")).toBeNull();
     });
 
@@ -207,16 +207,36 @@ export function runOAuthStoreConformance(
       expect((await store.findGrant(other.id))?.revokedAt).toBeNull();
     });
 
+    test("a consent request is claimed by exactly one caller, and forgotten by purge once it has expired", async () => {
+      const { store } = await setup();
+      const id = crypto.randomUUID();
+      expect(await store.claimTicket(id, later(HOUR))).toBe(true);
+      expect(await store.claimTicket(id, later(HOUR))).toBe(false);
+      await store.purge(later(2 * HOUR), later(2 * HOUR));
+      expect(await store.claimTicket(id, later(3 * HOUR))).toBe(true);
+    });
+
+    test("registered clients no grant uses leave at their own, shorter horizon and stop counting; a used one stays", async () => {
+      const { store, f } = await issued();
+      const idle = { ...fixtures().client, id: `idle-${crypto.randomUUID()}` };
+      await store.saveClient(idle);
+      const before = await store.countUnusedRegisteredClients();
+      await store.purge(later(0), later(HOUR));
+      expect(await store.findClient(idle.id)).toBeNull();
+      expect(await store.countUnusedRegisteredClients()).toBe(before - 1);
+      expect(await store.findClient(f.client.id)).not.toBeNull();
+    });
+
     test("purge removes what stopped counting and keeps what a grant still needs", async () => {
       const { store, f, grant, access } = await issued();
       const idle = fixtures().client;
       await store.saveClient({ ...idle, id: `idle-${crypto.randomUUID()}` });
-      await store.purge(later(2 * DAY));
+      await store.purge(later(2 * DAY), later(2 * DAY));
       expect(await store.findToken(access.hash)).toBeNull(); // expired an hour in
       expect(await store.findGrant(grant.id)).not.toBeNull();
       expect(await store.findClient(f.client.id)).not.toBeNull(); // a grant uses it
       await store.revokeGrant(grant.id, START);
-      await store.purge(later(2 * DAY));
+      await store.purge(later(2 * DAY), later(2 * DAY));
       expect(await store.findGrant(grant.id)).toBeNull();
       expect(await store.findClient(f.client.id)).toBeNull();
     });

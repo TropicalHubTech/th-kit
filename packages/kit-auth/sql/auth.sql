@@ -125,3 +125,9 @@ CREATE TABLE IF NOT EXISTS kit_auth_oauth_tokens (
 );
 CREATE INDEX IF NOT EXISTS kit_auth_oauth_tokens_grant_idx ON kit_auth_oauth_tokens (grant_id);
 CREATE INDEX IF NOT EXISTS kit_auth_oauth_tokens_expires_idx ON kit_auth_oauth_tokens (expires_at);
+-- Consent requests that were answered: each can be answered once.
+CREATE TABLE IF NOT EXISTS kit_auth_oauth_tickets (
+  id text PRIMARY KEY,
+  expires_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS kit_auth_oauth_tickets_expires_idx ON kit_auth_oauth_tickets (expires_at);

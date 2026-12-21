@@ -67,7 +67,10 @@ export interface OAuthStore {
   /** Inserts or replaces by id. */
   saveClient(client: OAuthClientRecord): Promise<void>;
   findClient(id: string): Promise<OAuthClientRecord | null>;
-  countRegisteredClients(): Promise<number>;
+  /** Registered (not metadata) clients no grant was ever made for: the ones that count against the cap, and that purge removes. */
+  countUnusedRegisteredClients(): Promise<number>;
+  /** Marks a consent request as answered: true for exactly one caller, false for any later one. `expiresAt` is when it can be forgotten. */
+  claimTicket(id: string, expiresAt: Date): Promise<boolean>;
   insertCode(code: OAuthCodeRecord): Promise<void>;
   /**
    * Spends the code: the record with `reused: false` for exactly one caller while it is unspent and unexpired. Any later caller
@@ -103,8 +106,11 @@ export interface OAuthStore {
   revokeGrant(id: string, at: Date, subject?: string): Promise<OAuthGrantRecord | null>;
   /** Ends every live grant of a person. */
   revokeGrantsOf(subject: string, at: Date): Promise<OAuthGrantRecord[]>;
-  /** Removes what stopped counting before `before`: codes, tokens, ended grants, registered clients nobody ever used. */
-  purge(before: Date): Promise<void>;
+  /**
+   * Removes what stopped counting: codes, tokens, answered consent requests and ended grants that ended before `before`, and the
+   * registered clients nobody ever made a grant for that were registered before `unusedClientsBefore`.
+   */
+  purge(before: Date, unusedClientsBefore: Date): Promise<void>;
 }
 
 const copy = <Record extends object>(record: Record): Record => structuredClone(record) as Record;
@@ -115,6 +121,7 @@ export function createMemoryOAuthStore(): OAuthStore {
   const codes = new Map<string, OAuthCodeRecord>();
   const tokens = new Map<string, OAuthTokenRecord>();
   const grants = new Map<string, OAuthGrantRecord>();
+  const tickets = new Map<string, Date>();
 
   const isLive = (grant: OAuthGrantRecord, at: Date) =>
     grant.revokedAt === null && grant.expiresAt > at;
@@ -133,8 +140,16 @@ export function createMemoryOAuthStore(): OAuthStore {
       const client = clients.get(id);
       return client ? copy(client) : null;
     },
-    async countRegisteredClients() {
-      return [...clients.values()].filter((client) => client.kind === "registered").length;
+    async countUnusedRegisteredClients() {
+      const used = new Set([...grants.values()].map((grant) => grant.clientId));
+      return [...clients.values()].filter(
+        (client) => client.kind === "registered" && !used.has(client.id),
+      ).length;
+    },
+    async claimTicket(id, expiresAt) {
+      if (tickets.has(id)) return false;
+      tickets.set(id, expiresAt);
+      return true;
     },
     async insertCode(code) {
       codes.set(code.hash, copy(code));
@@ -195,16 +210,17 @@ export function createMemoryOAuthStore(): OAuthStore {
         .filter((grant) => grant.subject === subject && !grant.revokedAt)
         .map((grant) => end(grant, at));
     },
-    async purge(before) {
+    async purge(before, unusedClientsBefore) {
       for (const [hash, code] of codes) if (code.expiresAt < before) codes.delete(hash);
       for (const [hash, token] of tokens) if (token.expiresAt < before) tokens.delete(hash);
+      for (const [id, expiresAt] of tickets) if (expiresAt < before) tickets.delete(id);
       for (const [id, grant] of grants)
         if ((grant.revokedAt ?? grant.expiresAt) < before) grants.delete(id);
       const used = new Set([...grants.values()].map((grant) => grant.clientId));
       for (const [id, client] of clients) {
         const stoppedCounting =
           client.kind === "registered"
-            ? client.createdAt < before
+            ? client.createdAt < unusedClientsBefore
             : client.expiresAt !== null && client.expiresAt < before;
         if (stoppedCounting && !used.has(id)) clients.delete(id);
       }

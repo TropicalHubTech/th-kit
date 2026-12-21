@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { AuthDeclarationError } from "./errors.ts";
+import { fetchClientMetadata, isPublicAddress } from "./oauth-client.ts";
 import {
   defineOAuthServer,
   OAuthError,
+  purgeOAuth,
   type OAuthDeclaration,
   type OAuthGrant,
   type OAuthRevocation,
@@ -322,9 +324,22 @@ describe("the client documents", () => {
       "ana",
     ))!;
     expect(response.status).toBe(400);
-    expect(((await response.json()) as { error_description: string }).error_description).toMatch(
-      /public address/,
+    // Whatever is wrong with the address, the app is told the same: nobody learns what this server can reach.
+    expect(((await response.json()) as { error_description: string }).error_description).toBe(
+      "The app could not be verified.",
     );
+    const reasons: string[] = [];
+    const reported = setup({
+      onError: (error) => void reasons.push((error as Error).message),
+      clientRegistration: {
+        metadata: {
+          resolveHost: async () => ["10.0.0.5"],
+          fetch: (async () => new Response("{}")) as unknown as typeof fetch,
+        },
+      },
+    });
+    await reported.authorizeRequest(reported.base(DOCUMENT_URL, challenge), "ana");
+    expect(reasons.join()).toMatch(/public address/);
   });
 
   test("only hosts that are allowed may identify apps, when the declaration limits them", async () => {
@@ -623,9 +638,20 @@ describe("the answers", () => {
       client_id: "nobody",
       code: "secret-code",
     });
-    expect(unknownClient.response.status).toBe(401);
+    // RFC 6749 section 5.2: 401 answers a client that authenticated in the header; ours are public.
+    expect(unknownClient.response.status).toBe(400);
+    expect(unknownClient.response.headers.get("www-authenticate")).toBeNull();
     expect(unknownClient.body.error).toBe("invalid_client");
     expect(JSON.stringify(unknownClient.body)).not.toContain("secret-code");
+    const challenged = await t.call("POST", "/oauth/token", {
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        authorization: "Basic bm9ib2R5OnNlY3JldA==",
+      },
+      body: "grant_type=authorization_code&client_id=nobody&code=x",
+    });
+    expect(challenged.status).toBe(401);
+    expect(challenged.headers.get("www-authenticate")).toContain("Basic");
   });
 
   test("registration and the token endpoint slow a network down that asks too often", async () => {
@@ -667,17 +693,323 @@ describe("the answers", () => {
     expect(token.status).toBe(400);
   });
 
-  test("a failing hook does not change what the app is told, and reaches onError", async () => {
+  test("a hook that only tells the screens does not change what the app is told, and reaches onError", async () => {
     const errors: unknown[] = [];
     const t = setup({
-      onGrant: () => {
+      onUse: () => {
         throw new Error("screen is down");
       },
       onError: (error) => void errors.push(error),
     });
     const connected = await t.connect();
     expect(connected.issued.response.status).toBe(200);
+    expect((await t.call("GET", "/.well-known/oauth-authorization-server")).status).toBe(200);
+    expect(await t.server.verifyAccessToken(connected.access)).not.toBeNull();
     expect(errors).toHaveLength(1);
+  });
+
+  test("when the audit of a grant cannot be written, no token leaves and the grant is ended", async () => {
+    const errors: unknown[] = [];
+    let seen: OAuthGrant | null = null;
+    const t = setup({
+      onGrant: (grant) => {
+        seen = grant;
+        throw new Error("the audit table is down");
+      },
+      onError: (error) => void errors.push(error),
+    });
+    const { body } = await t.register();
+    const pkce = createPkcePair();
+    const { code } = await t.getCode(body.client_id as string, pkce.challenge);
+    const issued = await t.exchange(body.client_id as string, code, pkce.verifier);
+    expect(issued.response.status).toBe(503);
+    expect(issued.body.access_token).toBeUndefined();
+    expect(issued.body.refresh_token).toBeUndefined();
+    expect(await t.server.listGrants("ana")).toEqual([]);
+    expect(errors).toHaveLength(1);
+    expect(seen).not.toBeNull();
+    // The code was spent: the app starts over.
+    expect((await t.exchange(body.client_id as string, code, pkce.verifier)).body.error).toBe(
+      "invalid_grant",
+    );
+  });
+});
+
+describe("the address of a document", () => {
+  test.each([
+    ["::ffff:7f00:1", false],
+    ["::ffff:a00:1", false],
+    ["::ffff:127.0.0.1", false],
+    ["64:ff9b::7f00:1", false],
+    ["64:ff9b::a9fe:a9fe", false],
+    ["64:ff9b:1::1", false],
+    ["2002:7f00:1::", false],
+    ["::127.0.0.1", false],
+    ["::7f00:1", false],
+    ["::1", false],
+    ["::", false],
+    ["fec0::1", false],
+    ["fe80::1", false],
+    ["fc00::1", false],
+    ["100::1", false],
+    ["ff02::1", false],
+    ["2001:db8::1", false],
+    ["2001::1", false],
+    ["192.88.99.1", false],
+    ["100.64.0.1", false],
+    ["198.18.0.1", false],
+    ["0.1.2.3", false],
+    ["240.0.0.1", false],
+    ["255.255.255.255", false],
+    ["169.254.169.254", false],
+    ["10.0.0.1", false],
+    ["2606:4700::1111", true],
+    ["2a00:1450:4001::200e", true],
+    ["64:ff9b::808:808", true],
+    ["::ffff:8.8.8.8", true],
+    ["8.8.8.8", true],
+    ["93.184.216.34", true],
+  ])("%s is public: %p", (address, isPublic) => {
+    expect(isPublicAddress(address)).toBe(isPublic);
+  });
+
+  test("the name is resolved once, by the lookup the connection uses, and the connection goes to the address that was checked", async () => {
+    const seen: string[] = [];
+    const server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: (request) => {
+        const host = request.headers.get("host") ?? "";
+        seen.push(host);
+        return Response.json({
+          client_id: `http://${host}/client.json`,
+          client_name: "Assistant",
+          redirect_uris: [CALLBACK],
+        });
+      },
+    });
+    try {
+      let resolutions = 0;
+      const clientId = `http://doc.example.test:${server.port}/client.json`;
+      const client = await fetchClientMetadata(
+        clientId,
+        {
+          allowPrivateHosts: true,
+          // The name means nothing to the system resolver: only an address from this hook can reach the server.
+          resolveHost: async () => {
+            resolutions += 1;
+            return ["127.0.0.1"];
+          },
+        },
+        new Date(),
+      );
+      expect(client.name).toBe("Assistant");
+      expect(resolutions).toBe(1);
+      expect(seen).toEqual([`doc.example.test:${server.port}`]);
+    } finally {
+      await server.stop(true);
+    }
+  });
+
+  test("a name that resolves to a private address, in any form, never opens a connection", async () => {
+    for (const address of ["127.0.0.1", "::ffff:7f00:1", "64:ff9b::7f00:1", "10.0.0.5"]) {
+      let resolutions = 0;
+      await expect(
+        fetchClientMetadata(
+          "https://rebinding.example/client.json",
+          {
+            resolveHost: async () => {
+              resolutions += 1;
+              return resolutions === 1 ? [address] : ["93.184.216.34"];
+            },
+          },
+          new Date(),
+        ),
+      ).rejects.toThrow();
+      expect(resolutions).toBe(1);
+    }
+  });
+
+  test("reading documents has a limit of its own and a few at a time, apart from the token limit", async () => {
+    const t = setup({ limits: { metadataFetchesPerMinute: 2, tokenPerMinute: 1000 } });
+    const { challenge } = createPkcePair();
+    const urls = [1, 2, 3].map((index) => `https://assistant.example/client-${index}.json`);
+    for (const url of urls)
+      t.documents.set(url, { client_id: url, redirect_uris: [CALLBACK], client_name: "A" });
+    const statuses: number[] = [];
+    for (const url of urls)
+      statuses.push((await t.authorizeRequest(t.base(url, challenge), "ana"))!.status);
+    expect(statuses).toEqual([200, 200, 503]);
+    expect((await t.token({ grant_type: "x" })).response.status).toBe(400);
+    t.advance(MINUTE);
+    expect((await t.authorizeRequest(t.base(urls[2] as string, challenge), "ana"))!.status).toBe(
+      200,
+    );
+
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const slow = setup({
+      limits: { maxConcurrentMetadataFetches: 1 },
+      clientRegistration: {
+        metadata: {
+          resolveHost: async () => ["93.184.216.34"],
+          fetch: (async () => {
+            await gate;
+            return Response.json({
+              client_id: urls[0],
+              redirect_uris: [CALLBACK],
+            });
+          }) as unknown as typeof fetch,
+        },
+      },
+    });
+    const first = slow.authorizeRequest(slow.base(urls[0] as string, challenge), "ana")!;
+    await Bun.sleep(20);
+    expect(
+      (await slow.authorizeRequest(slow.base(urls[1] as string, challenge), "ana"))!.status,
+    ).toBe(503);
+    release();
+    expect((await first).status).toBe(200);
+  });
+});
+
+describe("clean up", () => {
+  test("apps registered and never allowed do not lock registration for good: the table empties by itself", async () => {
+    const t = setup({ limits: { maxRegisteredClients: 2 } });
+    expect((await t.register()).response.status).toBe(201);
+    expect((await t.register()).response.status).toBe(201);
+    expect((await t.register()).response.status).toBe(503);
+    t.advance(8 * 24 * 60 * MINUTE);
+    expect((await t.register()).response.status).toBe(201);
+  });
+
+  test("an app a person allowed is not counted against the cap, and survives the purge of the unused", async () => {
+    const t = setup({ limits: { maxRegisteredClients: 1 } });
+    const connected = await t.connect();
+    expect((await t.register()).response.status).toBe(201);
+    t.advance(8 * 24 * 60 * MINUTE);
+    await t.server.purge();
+    expect(await t.server.verifyAccessToken(connected.access)).toBeNull(); // 15 minutes
+    expect((await t.refresh(connected.clientId, connected.refresh)).body.access_token).toBeString();
+  });
+
+  test("purge, run by a job with the store alone, removes expired codes, tokens and ended grants", async () => {
+    const store = createMemoryOAuthStore();
+    const t = setup({ store });
+    const connected = await t.connect();
+    const [grant] = await t.server.listGrants("ana");
+    await t.server.revokeGrant("ana", (grant as OAuthGrant).id);
+    t.advance(31 * 24 * 60 * MINUTE);
+    await purgeOAuth(store, { now: new Date(Date.UTC(2030, 0, 1) + 31 * 24 * 60 * MINUTE) });
+    expect(await store.findGrant((grant as OAuthGrant).id)).toBeNull();
+    expect(await store.findClient(connected.clientId)).toBeNull();
+  });
+});
+
+describe("what the request carries", () => {
+  test("a request body larger than the limit is refused before it is read, by its length or by what arrives", async () => {
+    const t = setup();
+    const big = "a".repeat(20_000);
+    const declared = await t.call("POST", "/oauth/token", {
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        "content-length": "99999999",
+      },
+      body: "grant_type=x",
+    });
+    expect(declared.status).toBe(400);
+    expect(await declared.json()).toMatchObject({ error: "invalid_request" });
+    const streamed = await t.call("POST", "/oauth/token", {
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: `grant_type=${big}`,
+    });
+    expect(streamed.status).toBe(400);
+    const register = await t.call("POST", "/oauth/register", {
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ redirect_uris: [CALLBACK], client_name: big }),
+    });
+    expect(register.status).toBe(400);
+    expect(await register.json()).toMatchObject({ error: "invalid_client_metadata" });
+  });
+
+  test("the page of consent cannot be put in a frame, and nothing can be reached by one", async () => {
+    const t = setup();
+    const { body } = await t.register();
+    const { challenge } = createPkcePair();
+    for (const response of [
+      (await t.authorizeRequest(t.base(body.client_id as string, challenge)))!,
+      (await t.authorizeRequest(t.base(body.client_id as string, challenge), "ana"))!,
+      (await t.authorizeRequest(t.base("nobody", challenge), "ana"))!,
+    ]) {
+      expect(response.headers.get("content-security-policy")).toBe("frame-ancestors 'none'");
+      expect(response.headers.get("x-frame-options")).toBe("DENY");
+    }
+  });
+
+  test("the limits count in a store the application gives, so several processes can share them", async () => {
+    const keys: string[] = [];
+    const t = setup({
+      rateLimiter: {
+        hit: (key) => {
+          keys.push(key);
+          return key.startsWith("token:") ? 7 : 0;
+        },
+      },
+    });
+    const refused = await t.token({ grant_type: "x" });
+    expect(refused.response.status).toBe(429);
+    expect(refused.response.headers.get("retry-after")).toBe("7");
+    expect((await t.register()).response.status).toBe(201);
+    expect(keys.some((key) => key.startsWith("register:"))).toBe(true);
+  });
+});
+
+describe("the consent request", () => {
+  test("it is answered once: a second answer, allowing or refusing, is refused", async () => {
+    const t = setup();
+    const { body } = await t.register();
+    const { challenge } = createPkcePair();
+    const ticketOf = async () =>
+      (
+        (await (await t.authorizeRequest(
+          t.base(body.client_id as string, challenge),
+          "ana",
+        ))!.json()) as {
+          ticket: string;
+        }
+      ).ticket;
+    const allowed = await ticketOf();
+    await t.server.decide({ ticket: allowed, subject: "ana", approve: true });
+    await expect(
+      t.server.decide({ ticket: allowed, subject: "ana", approve: true }),
+    ).rejects.toBeInstanceOf(OAuthError);
+    await expect(
+      t.server.decide({ ticket: allowed, subject: "ana", approve: false }),
+    ).rejects.toBeInstanceOf(OAuthError);
+    const refused = await ticketOf();
+    await t.server.decide({ ticket: refused, subject: "ana", approve: false });
+    await expect(
+      t.server.decide({ ticket: refused, subject: "ana", approve: true }),
+    ).rejects.toBeInstanceOf(OAuthError);
+  });
+
+  test("a scope that implies another is asked with it: an app that asks only for write can connect", async () => {
+    const t = setup({ impliedScopes: { write: ["read"] } });
+    const { body } = await t.register();
+    const { challenge } = createPkcePair();
+    const page = (await (await t.authorizeRequest(
+      t.base(body.client_id as string, challenge, { scope: "write" }),
+      "ana",
+    ))!.json()) as { ticket: string; details: { scopes: string[] } };
+    expect(page.details.scopes).toEqual(["read", "write"]);
+    const { redirectTo } = await t.server.decide({
+      ticket: page.ticket,
+      subject: "ana",
+      approve: true,
+      scopes: ["read"],
+    });
+    expect(new URL(redirectTo).searchParams.get("code")).toBeString();
+    expect(() => setup({ impliedScopes: { write: ["nothing"] } })).toThrow(AuthDeclarationError);
   });
 });
 

@@ -130,32 +130,32 @@ describe("auth routes", () => {
     expect(app.http.isAllowedOrigin(new Request(APP, { headers: { origin: APP } }))).toBe(true);
   });
 
-  test("Fetch Metadata that is not same-origin refuses a state change even from an allowed Origin; without it, the Origin decides", async () => {
+  test("Fetch Metadata says cross-site or none: a state change is refused even from an allowed Origin; same-site and same-origin go on to the exact Origin list", async () => {
     const app = serve();
     const { session } = await signIn(app);
-    for (const site of ["cross-site", "same-site", "none", ""]) {
+    for (const site of ["cross-site", "none"]) {
       const refused = await app.post(
         "/sign-out-all",
         {},
         { cookie: session, origin: APP, "sec-fetch-site": site },
       );
       expect(refused.status).toBe(403);
-      expect(
-        app.http.isAllowedOrigin(
-          new Request(APP, { headers: { origin: APP, "sec-fetch-site": site } }),
-        ),
-      ).toBe(false);
+      const request = new Request(APP, { headers: { origin: APP, "sec-fetch-site": site } });
+      expect(app.http.isAllowedOrigin(request)).toBe(false);
     }
     expect((await fetch(app.url("/session"), { headers: { cookie: session } })).status).toBe(200);
-    const sameOrigin = new Request(APP, {
-      headers: { origin: APP, "sec-fetch-site": "same-origin" },
-    });
-    expect(app.http.isAllowedOrigin(sameOrigin)).toBe(true);
-    // A foreign Origin is still refused when the header says same-origin.
-    const foreign = new Request(APP, {
-      headers: { origin: "https://evil.example.test", "sec-fetch-site": "same-origin" },
-    });
-    expect(app.http.isAllowedOrigin(foreign)).toBe(false);
+    for (const site of ["same-origin", "same-site"]) {
+      const allowed = new Request(APP, { headers: { origin: APP, "sec-fetch-site": site } });
+      expect(app.http.isAllowedOrigin(allowed)).toBe(true);
+      // A sibling host shares the site but is not on the list.
+      const sibling = new Request(APP, {
+        headers: { origin: "https://test.app.example.test", "sec-fetch-site": site },
+      });
+      expect(app.http.isAllowedOrigin(sibling)).toBe(false);
+    }
+    // Without the header, the Origin decides as before.
+    expect(app.http.isAllowedOrigin(new Request(APP, { headers: { origin: APP } }))).toBe(true);
+    expect(app.http.isAllowedOrigin(new Request(APP))).toBe(false);
   });
 
   test("with no trusted proxy the forwarded header is ignored; with one, only its last entry counts", async () => {

@@ -86,10 +86,16 @@ export function createPostgresOAuthStore(sql: SQL): OAuthStore {
       const rows = await sql`SELECT * FROM kit_auth_oauth_clients WHERE id = ${id}`;
       return rows[0] ? toClient(rows[0] as Row) : null;
     },
-    async countRegisteredClients() {
-      const [row] =
-        (await sql`SELECT count(*)::int AS total FROM kit_auth_oauth_clients WHERE kind = 'registered'`) as Row[];
+    async countUnusedRegisteredClients() {
+      const [row] = (await sql`SELECT count(*)::int AS total FROM kit_auth_oauth_clients c
+        WHERE c.kind = 'registered' AND NOT EXISTS (SELECT 1 FROM kit_auth_oauth_grants g WHERE g.client_id = c.id)`) as Row[];
       return row?.total as number;
+    },
+    async claimTicket(id, expiresAt) {
+      const claimed =
+        await sql`INSERT INTO kit_auth_oauth_tickets (id, expires_at) VALUES (${id}, ${expiresAt})
+        ON CONFLICT (id) DO NOTHING RETURNING id`;
+      return claimed.length === 1;
     },
     async insertCode(code) {
       await sql`INSERT INTO kit_auth_oauth_codes (hash, client_id, subject, redirect_uri, scopes, resource, challenge, expires_at, used_at, grant_id)
@@ -178,12 +184,13 @@ export function createPostgresOAuthStore(sql: SQL): OAuthStore {
         return end(tx, rows);
       });
     },
-    async purge(before) {
+    async purge(before, unusedClientsBefore) {
       await sql`DELETE FROM kit_auth_oauth_codes WHERE expires_at < ${before}`;
       await sql`DELETE FROM kit_auth_oauth_tokens WHERE expires_at < ${before}`;
+      await sql`DELETE FROM kit_auth_oauth_tickets WHERE expires_at < ${before}`;
       await sql`DELETE FROM kit_auth_oauth_grants WHERE COALESCE(revoked_at, expires_at) < ${before}`;
       await sql`DELETE FROM kit_auth_oauth_clients c
-        WHERE ((c.kind = 'registered' AND c.created_at < ${before})
+        WHERE ((c.kind = 'registered' AND c.created_at < ${unusedClientsBefore})
             OR (c.kind = 'metadata' AND c.expires_at < ${before}))
           AND NOT EXISTS (SELECT 1 FROM kit_auth_oauth_grants g WHERE g.client_id = c.id)`;
     },

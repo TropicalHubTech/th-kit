@@ -195,7 +195,7 @@ export const budgets: Budget[] = [
     name: "kit-auth/oauth (server)",
     entry: "packages/kit-auth/dist/oauth.js",
     target: "bun",
-    maxGzipBytes: 9_450,
+    maxGzipBytes: 11_000,
   },
   {
     name: "kit-auth/oauth/postgres (server)",

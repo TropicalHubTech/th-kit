@@ -82,8 +82,21 @@ export interface OAuthLimits {
   tokenPerMinute?: number;
   /** Authorization requests from one network in a minute. Default 120. */
   authorizePerMinute?: number;
-  /** Clients registered dynamically and not yet purged. Default 2000. */
+  /** Registered apps no person ever allowed, at one time. They are purged after `registeredClientDays`, so the cap heals. Default 2000. */
   maxRegisteredClients?: number;
+  /** Reads of an app's metadata document that one network can start in a minute, apart from the token limit. Default 30. */
+  metadataFetchesPerMinute?: number;
+  /** Reads of metadata documents in flight at once, for the whole process. Default 8. */
+  maxConcurrentMetadataFetches?: number;
+}
+
+/**
+ * Where the limits count. The default lives in the memory of one process, so a second process, or a restart, counts on its own:
+ * pass one over a shared store (Redis, the database) when several processes serve the same endpoints.
+ */
+export interface OAuthRateLimiter {
+  /** Counts one more hit under `key` in a fixed window. 0 when it is allowed, else the seconds to wait. */
+  hit(key: string, max: number, windowMs: number, at: Date): number | Promise<number>;
 }
 
 export interface OAuthClientRegistration {
@@ -168,9 +181,17 @@ export interface OAuthDeclaration {
     ticket: string;
     details: ConsentDetails;
   }): Response | Promise<Response>;
+  /**
+   * Scopes that come with another: `{ write: ["read"] }` says that asking for `write` is asking for `read` too (the application
+   * cannot write without reading). Applied to what the app asked, before the person sees it.
+   */
+  impliedScopes?: Readonly<Record<string, readonly string[]>>;
   /** Whether the person still counts. Asked at every token request, so a person who left loses their tokens at once. */
   subjectStillActive(subject: string): Promise<boolean> | boolean;
-  /** A person allowed an app (a grant was made). */
+  /**
+   * A person allowed an app (a grant was made). Write your audit here: when this throws, the grant is ended before any token is
+   * handed over, the app is answered `temporarily_unavailable` and has to ask again, so nothing is allowed that was not recorded.
+   */
   onGrant?: (grant: OAuthGrant) => void | Promise<void>;
   /** A grant was used for the first time in an hour (at most once an hour). */
   onUse?: (grant: OAuthGrant) => void | Promise<void>;
@@ -180,6 +201,8 @@ export interface OAuthDeclaration {
   onError?: (error: unknown) => void;
   lifetimes?: OAuthLifetimes;
   limits?: OAuthLimits;
+  /** Where the limits count. Default: memory of this process. */
+  rateLimiter?: OAuthRateLimiter;
   /** Proxies between the visitor and the server, for the address the limits count: 0 when Bun is reached directly. Default 0. */
   trustedProxyHops?: 0 | 1;
   /** Paths of the endpoints, default `/oauth/authorize`, `/oauth/token`, `/oauth/register` and `/oauth/revoke`. */
@@ -283,21 +306,58 @@ const bearerOf = (request: Request): string | null =>
   /^Bearer +(\S+)$/i.exec(request.headers.get("authorization") ?? "")?.[1] ?? null;
 
 /** Fixed windows by key, in memory: a restart gives a fresh start, which nobody outside can cause. */
-function createLimiter(now: () => Date) {
+function createMemoryLimiter(): OAuthRateLimiter {
   const windows = new Map<string, { start: number; count: number }>();
-  return (key: string, max: number, windowMs: number): number => {
-    const at = now().getTime();
-    let window = windows.get(key);
-    if (!window || at - window.start >= windowMs) {
-      if (windows.size > 10_000)
-        for (const [known, other] of windows)
-          if (at - other.start >= windowMs) windows.delete(known);
-      window = { start: at, count: 0 };
-      windows.set(key, window);
-    }
-    window.count += 1;
-    return window.count <= max ? 0 : Math.max(1, Math.ceil((window.start + windowMs - at) / 1000));
+  return {
+    hit(key, max, windowMs, now) {
+      const at = now.getTime();
+      let window = windows.get(key);
+      if (!window || at - window.start >= windowMs) {
+        if (windows.size > 10_000)
+          for (const [known, other] of windows)
+            if (at - other.start >= windowMs) windows.delete(known);
+        window = { start: at, count: 0 };
+        windows.set(key, window);
+      }
+      window.count += 1;
+      return window.count <= max
+        ? 0
+        : Math.max(1, Math.ceil((window.start + windowMs - at) / 1000));
+    },
   };
+}
+
+/** What a request that can not be framed carries: a page that asks a person to allow something must never sit in another site's frame. */
+const FRAME_PROTECTION = {
+  "content-security-policy": "frame-ancestors 'none'",
+  "x-frame-options": "DENY",
+} as const;
+const unframed = (response: Response): Response => {
+  try {
+    for (const [name, value] of Object.entries(FRAME_PROTECTION)) response.headers.set(name, value);
+    return response;
+  } catch {
+    // Headers of a response that came from a fetch are immutable: copy it.
+    const copy = new Response(response.body, response);
+    for (const [name, value] of Object.entries(FRAME_PROTECTION)) copy.headers.set(name, value);
+    return copy;
+  }
+};
+
+/**
+ * Removes what stopped counting: codes, tokens, answered consent requests and grants that ended 30 days ago, and registered apps no
+ * person ever allowed after `registeredClientDays` (default 7). The server calls it when its table of apps is full; call it from a
+ * job too (a day apart is enough), with the same store, since a table nobody purges only grows.
+ */
+export async function purgeOAuth(
+  store: OAuthStore,
+  options: { now?: Date; registeredClientDays?: number } = {},
+): Promise<void> {
+  const at = (options.now ?? new Date()).getTime();
+  await store.purge(
+    new Date(at - 30 * DAY_MS),
+    new Date(at - (options.registeredClientDays ?? 7) * DAY_MS),
+  );
 }
 
 /** Declares the authorization server of an application. A wrong declaration fails now, with the fix in the message. */
@@ -345,6 +405,11 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
     throw new AuthDeclarationError(
       "clientRegistration turns both ways off: leave metadata or dynamic on, or no app can ever be known.",
     );
+  const implied = declaration.impliedScopes ?? {};
+  for (const [scope, also] of Object.entries(implied))
+    for (const name of [scope, ...also])
+      if (!declaration.scopes.includes(name))
+        throw new AuthDeclarationError(`impliedScopes names ${name}, which is not in scopes.`);
   const prefix = declaration.tokenPrefix ?? "oauth";
   if (!/^[a-z][a-z0-9]{1,15}$/.test(prefix))
     throw new AuthDeclarationError("tokenPrefix must be 2 to 16 lowercase letters or digits.");
@@ -369,7 +434,22 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
       declaration.limits?.maxRegisteredClients,
       2_000,
     ),
+    metadataFetchesPerMinute: count(
+      "limits.metadataFetchesPerMinute",
+      declaration.limits?.metadataFetchesPerMinute,
+      30,
+    ),
+    maxConcurrentMetadataFetches: count(
+      "limits.maxConcurrentMetadataFetches",
+      declaration.limits?.maxConcurrentMetadataFetches,
+      8,
+    ),
   };
+  const registeredClientDays = count(
+    "clientRegistration.dynamic.registeredClientDays",
+    dynamicPolicy ? dynamicPolicy.registeredClientDays : undefined,
+    7,
+  );
   const paths = {
     authorize: declaration.paths?.authorize ?? "/oauth/authorize",
     token: declaration.paths?.token ?? "/oauth/token",
@@ -381,7 +461,10 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
 
   const { store } = declaration;
   const now = declaration.now ?? (() => new Date());
-  const take = createLimiter(now);
+  const limiter = declaration.rateLimiter ?? createMemoryLimiter();
+  const take = (key: string, max: number, windowMs: number): number | Promise<number> =>
+    limiter.hit(key, max, windowMs, now());
+  let metadataInFlight = 0;
   const hops = declaration.trustedProxyHops ?? 0;
   const ticketKey = keyedHash(declaration.secret, "oauth-ticket-key", issuer);
   const accessPattern = new RegExp(`^${prefix}_at_[\\w-]{43}$`);
@@ -470,6 +553,8 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
     res: string;
     sub: string;
     exp: number;
+    /** Its own id: a request is answered once. */
+    j: string;
   }
   const sealTicket = (ticket: Ticket): string => {
     const body = Buffer.from(JSON.stringify(ticket)).toString("base64url");
@@ -488,26 +573,32 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
   };
 
   // ---- clients -----------------------------------------------------------------------------------------------------------------
-  async function resolveClient(clientId: string): Promise<OAuthClientRecord> {
+  async function resolveClient(clientId: string, network: string): Promise<OAuthClientRecord> {
     const at = now();
     const known = await store.findClient(clientId);
     if (known && (known.kind === "registered" || (known.expiresAt && known.expiresAt > at)))
       return known;
     if (!isMetadataClientId(clientId) || !metadataPolicy)
       throw new OAuthError("invalid_client", "Unknown client_id.");
+    // Reading a document a visitor chose is the costly part: its own limit, and a few at a time.
+    const wait = await take(`metadata:${network}`, limits.metadataFetchesPerMinute, MINUTE_MS);
+    if (wait > 0 || metadataInFlight >= limits.maxConcurrentMetadataFetches) {
+      if (known) return known;
+      throw new OAuthError("temporarily_unavailable", "Try again in a moment.");
+    }
+    metadataInFlight += 1;
     try {
       const client = await fetchClientMetadata(clientId, metadataPolicy, at);
       await store.saveClient(client);
       return client;
     } catch (error) {
+      // What went wrong stays in the log: the answer is the same whatever the address is, so nobody learns what can be reached.
+      report(error);
       // A stale copy still says who the app is, if its host is down for a moment.
       if (known && !(error instanceof OAuthClientError)) return known;
-      throw new OAuthError(
-        "invalid_client",
-        error instanceof OAuthClientError
-          ? error.message
-          : "The client metadata could not be read.",
-      );
+      throw new OAuthError("invalid_client", "The app could not be verified.");
+    } finally {
+      metadataInFlight -= 1;
     }
   }
 
@@ -573,11 +664,8 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
   };
 
   async function authorize(request: Request, server: PeerSource): Promise<Response> {
-    const wait = take(
-      `authorize:${networkOf(request, server)}`,
-      limits.authorizePerMinute,
-      MINUTE_MS,
-    );
+    const network = networkOf(request, server);
+    const wait = await take(`authorize:${network}`, limits.authorizePerMinute, MINUTE_MS);
     if (wait > 0) return tooMany(wait);
     const url = new URL(request.url);
     const query = url.searchParams;
@@ -586,7 +674,7 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
     try {
       const clientId = query.get("client_id");
       if (!clientId) throw new OAuthError("invalid_request", "client_id is required.");
-      client = await resolveClient(clientId);
+      client = await resolveClient(clientId, network);
       if (!redirectUri || !matchesRedirect(client.redirectUris, redirectUri))
         throw new OAuthError(
           "invalid_request",
@@ -594,7 +682,12 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
         );
     } catch (error) {
       // Neither the app nor the address can be trusted yet: the browser is not sent anywhere.
-      if (error instanceof OAuthError) return errorResponse(error.code, error.message);
+      if (error instanceof OAuthError)
+        return errorResponse(
+          error.code,
+          error.message,
+          error.code === "temporarily_unavailable" ? 503 : 400,
+        );
       report(error);
       return errorResponse("temporarily_unavailable", "Try again.", 503);
     }
@@ -620,7 +713,8 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
       if (unknown.length > 0)
         throw new OAuthError("invalid_scope", `Unknown scope: ${unknown[0]}.`);
       const real = named.filter((scope) => scope !== OFFLINE_ACCESS);
-      asked = real.length > 0 ? scopes.filter((scope) => real.includes(scope)) : defaultScopes;
+      const withImplied = new Set(real.flatMap((scope) => [scope, ...(implied[scope] ?? [])]));
+      asked = real.length > 0 ? scopes.filter((scope) => withImplied.has(scope)) : defaultScopes;
     } catch (error) {
       if (error instanceof OAuthError) return back(error.code, error.message);
       throw error;
@@ -642,6 +736,7 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
       res: resource,
       sub: subject,
       exp: expiresAt.getTime(),
+      j: generateToken().slice(0, 22),
     });
     return declaration.renderConsent({
       request,
@@ -678,13 +773,30 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
   };
 
   // ---- token endpoint ------------------------------------------------------------------------------------------------------------
+  /** The body as text, refusing more than `max` bytes: by the declared length first, and then while reading, since that can lie. */
+  async function readText(request: Request, max: number, code: OAuthErrorCode): Promise<string> {
+    const tooLarge = new OAuthError(code, "The request is too large.");
+    if (Number(request.headers.get("content-length") ?? 0) > max) throw tooLarge;
+    const reader = request.body?.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    while (reader) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > max) {
+        await reader.cancel();
+        throw tooLarge;
+      }
+      chunks.push(value);
+    }
+    return Buffer.concat(chunks).toString("utf8");
+  }
+
   async function readForm(request: Request): Promise<URLSearchParams> {
     if (!(request.headers.get("content-type") ?? "").includes("application/x-www-form-urlencoded"))
       throw new OAuthError("invalid_request", "Send application/x-www-form-urlencoded.");
-    const text = await request.text();
-    if (text.length > MAX_FORM_BYTES)
-      throw new OAuthError("invalid_request", "The request is too large.");
-    return new URLSearchParams(text);
+    return new URLSearchParams(await readText(request, MAX_FORM_BYTES, "invalid_request"));
   }
 
   const newToken = (kind: "access" | "refresh", grant: OAuthGrantRecord, at: Date) => {
@@ -718,8 +830,8 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
       scope: grant.scopes.join(" "),
     });
 
-  async function exchangeCode(form: URLSearchParams): Promise<Response> {
-    const client = await resolveClient(form.get("client_id") ?? "");
+  async function exchangeCode(form: URLSearchParams, network: string): Promise<Response> {
+    const client = await resolveClient(form.get("client_id") ?? "", network);
     const code = form.get("code") ?? "";
     if (!code || code.length > 200) throw new OAuthError("invalid_grant", "The code is not valid.");
     const at = now();
@@ -770,12 +882,19 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
     const refresh = newToken("refresh", grant, at);
     await store.createGrant(grant, [access.record, refresh.record], record.hash);
     const made = await viewOf(grant);
-    await tell(() => declaration.onGrant?.(made));
+    try {
+      await declaration.onGrant?.(made);
+    } catch (error) {
+      // Not recorded, so not allowed: the grant ends before any token leaves, and the app asks again.
+      await store.revokeGrant(grant.id, at);
+      report(error);
+      throw new OAuthError("temporarily_unavailable", "Try again.");
+    }
     return tokenAnswer(grant, access, refresh, at);
   }
 
-  async function renew(form: URLSearchParams): Promise<Response> {
-    const client = await resolveClient(form.get("client_id") ?? "");
+  async function renew(form: URLSearchParams, network: string): Promise<Response> {
+    const client = await resolveClient(form.get("client_id") ?? "", network);
     const secret = form.get("refresh_token") ?? "";
     const invalid = new OAuthError("invalid_grant", "The refresh token is not valid.");
     if (!refreshPattern.test(secret)) throw invalid;
@@ -815,28 +934,35 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
   }
 
   const guardedForm =
-    (handler: (form: URLSearchParams, request: Request) => Promise<Response>): OAuthHandler =>
+    (handler: (form: URLSearchParams, network: string) => Promise<Response>): OAuthHandler =>
     async (request, server) => {
-      const wait = take(`token:${networkOf(request, server)}`, limits.tokenPerMinute, MINUTE_MS);
+      const network = networkOf(request, server);
+      const wait = await take(`token:${network}`, limits.tokenPerMinute, MINUTE_MS);
       if (wait > 0) return tooMany(wait);
       try {
-        return await handler(await readForm(request), request);
+        return await handler(await readForm(request), network);
       } catch (error) {
-        if (error instanceof OAuthError)
+        if (error instanceof OAuthError) {
+          // RFC 6749 section 5.2: 401 with `WWW-Authenticate` only answers a client that authenticated in the header. Ours are public
+          // and send no credentials, so for them it is a 400 like the other errors.
+          const isChallenged =
+            error.code === "invalid_client" && request.headers.has("authorization");
           return errorResponse(
             error.code,
             error.message,
-            error.code === "invalid_client" ? 401 : 400,
+            isChallenged ? 401 : error.code === "temporarily_unavailable" ? 503 : 400,
+            isChallenged ? { "www-authenticate": 'Basic realm="oauth", charset="UTF-8"' } : {},
           );
+        }
         report(error);
         return errorResponse("temporarily_unavailable", "Try again.", 503);
       }
     };
 
-  const tokenEndpoint = guardedForm(async (form) => {
+  const tokenEndpoint = guardedForm(async (form, network) => {
     const grantType = form.get("grant_type");
-    if (grantType === "authorization_code") return exchangeCode(form);
-    if (grantType === "refresh_token") return renew(form);
+    if (grantType === "authorization_code") return exchangeCode(form, network);
+    if (grantType === "refresh_token") return renew(form, network);
     throw new OAuthError("unsupported_grant_type", "Use authorization_code or refresh_token.");
   });
 
@@ -855,14 +981,16 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
   const registerEndpoint: OAuthHandler = async (request, server) => {
     if (!dynamicPolicy)
       return errorResponse("invalid_request", "Dynamic registration is off.", 404);
-    const wait = take(`register:${networkOf(request, server)}`, limits.registerPerHour, HOUR_MS);
+    const wait = await take(
+      `register:${networkOf(request, server)}`,
+      limits.registerPerHour,
+      HOUR_MS,
+    );
     if (wait > 0) return tooMany(wait);
     try {
       if (!(request.headers.get("content-type") ?? "").includes("application/json"))
         throw new OAuthError("invalid_client_metadata", "Send application/json.");
-      const text = await request.text();
-      if (text.length > MAX_REGISTRATION_BYTES)
-        throw new OAuthError("invalid_client_metadata", "The request is too large.");
+      const text = await readText(request, MAX_REGISTRATION_BYTES, "invalid_client_metadata");
       let body: ClientMetadataInput;
       try {
         body = JSON.parse(text) as ClientMetadataInput;
@@ -882,7 +1010,10 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
           error instanceof OAuthClientError ? error.message : "The metadata is not valid.",
         );
       }
-      if ((await store.countRegisteredClients()) >= limits.maxRegisteredClients)
+      if ((await store.countUnusedRegisteredClients()) >= limits.maxRegisteredClients)
+        // Full: forget what nobody used for long enough, and count again, so a full table cannot lock everybody out for good.
+        await purge();
+      if ((await store.countUnusedRegisteredClients()) >= limits.maxRegisteredClients)
         return errorResponse(
           "temporarily_unavailable",
           "Too many apps are registered: try later.",
@@ -926,8 +1057,14 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
         "invalid_request",
         "The consent request is not valid any more: start again from the app.",
       );
-    if (!approve)
+    const answered = new OAuthError(
+      "invalid_request",
+      "The consent request was already answered: start again from the app.",
+    );
+    if (!approve) {
+      if (!(await store.claimTicket(opened.j, new Date(opened.exp)))) throw answered;
       return { redirectTo: redirectUrl(opened.r, { error: "access_denied", state: opened.st }) };
+    }
     const granted = [...new Set(allowed ?? opened.s)];
     if (granted.length === 0 || granted.some((scope) => !opened.s.includes(scope)))
       throw new OAuthError(
@@ -936,6 +1073,7 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
       );
     if (!(await declaration.subjectStillActive(subject)))
       throw new OAuthError("access_denied", "This account cannot allow apps.");
+    if (!(await store.claimTicket(opened.j, new Date(opened.exp)))) throw answered;
     const secret = generateToken();
     await store.insertCode({
       hash: hashToken(secret),
@@ -980,6 +1118,8 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
     };
   };
 
+  const purge = () => purgeOAuth(store, { now: now(), registeredClientDays });
+
   const documentRoutes = Object.fromEntries(
     [
       ["/.well-known/oauth-authorization-server", authorizationServerMetadata],
@@ -1000,10 +1140,10 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
       [paths.authorize]: {
         GET: async (request, server) => {
           try {
-            return await authorize(request, server);
+            return unframed(await authorize(request, server));
           } catch (error) {
             report(error);
-            return errorResponse("temporarily_unavailable", "Try again.", 503);
+            return unframed(errorResponse("temporarily_unavailable", "Try again.", 503));
           }
         },
       },
@@ -1028,7 +1168,7 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
       const revoked = await store.revokeGrantsOf(subject, now());
       return Promise.all(revoked.map(async (grant) => (await ended(grant, reason)) as OAuthGrant));
     },
-    purge: () => store.purge(new Date(now().getTime() - 30 * DAY_MS)),
+    purge,
   };
 }
 
