@@ -285,6 +285,29 @@ describe("recipients and suppression", () => {
     ).toBeUndefined();
   });
 
+  test("an address written with a name obeys the same rules, by the address inside it", async () => {
+    const suppression = createMemorySuppressionList();
+    suppression.add("quiet@example.com");
+    const { mailer, provider } = setup({ suppression });
+    const offer = (to: string[]) =>
+      mailer.deliver({ template: "promo", to, props: { offer: "-10%" } }, crypto.randomUUID());
+    expect(await offer(["Quiet <quiet@example.com>"])).toEqual({
+      status: "skipped",
+      reason: "suppressed",
+    });
+    expect(await offer(["Erased <x@erased.invalid>"])).toEqual({
+      status: "skipped",
+      reason: "no_deliverable_recipient",
+    });
+    await offer(["Ana Lima <Ana@Example.com>"]);
+    expect(provider.sent[0]?.headers?.["List-Unsubscribe"]).toContain("a=ana%40example.com&");
+    await mailer.deliver(
+      { template: "welcome", to: ["Ana Lima <Ana@Example.com>", "ana@example.com"], props },
+      "welcome-1",
+    );
+    expect(provider.sent.at(-1)?.to).toEqual(["Ana Lima <ana@example.com>"]);
+  });
+
   test("opt-out mail is one recipient per job, because the unsubscribe link is personal", async () => {
     const { mailer, store } = setup();
     await expect(
