@@ -45,6 +45,15 @@ export function installXhrCapture(options: XhrCaptureOptions): () => void {
     options.baseUrl ?? (globalThis as { location?: { href?: string } }).location?.href;
   const metas = new WeakMap<object, Meta>();
 
+  /** An `ignoreUrl` that throws leaves the call unaudited, never undone. */
+  const isIgnored = (url: string): boolean => {
+    try {
+      return options.ignoreUrl?.(url) === true;
+    } catch {
+      return true;
+    }
+  };
+
   const open = function (this: XhrLike, ...args: unknown[]) {
     try {
       metas.set(this, {
@@ -58,7 +67,7 @@ export function installXhrCapture(options: XhrCaptureOptions): () => void {
   };
   const send = function (this: XhrLike, body?: unknown) {
     const meta = metas.get(this);
-    if (meta && !options.ignoreUrl?.(meta.url)) {
+    if (meta && !isIgnored(meta.url)) {
       const startedAt = now();
       let failure: string | undefined;
       let reported = false;

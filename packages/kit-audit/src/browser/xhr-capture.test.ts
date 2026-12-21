@@ -57,6 +57,19 @@ describe("installXhrCapture", () => {
     expect(xhr.sent).toEqual(['{"a":1}']);
   });
 
+  it("an `ignoreUrl` that throws does not stop the call of the page", () => {
+    const t = setup({
+      ignoreUrl: () => {
+        throw new Error("boom");
+      },
+    });
+    const xhr = new FakeXhr();
+    xhr.open("GET", "/items");
+    expect(() => xhr.send()).not.toThrow();
+    t.uninstall();
+    expect(xhr.sent).toEqual([undefined]);
+  });
+
   it("turns error, timeout and abort into status 0 with a reason, once", () => {
     const t = setup();
     for (const type of ["error", "timeout", "abort"]) {
