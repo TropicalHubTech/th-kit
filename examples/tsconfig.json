@@ -40,6 +40,9 @@
       "path": "../packages/kit-react"
     },
     {
+      "path": "../packages/kit-drafts"
+    },
+    {
       "path": "../packages/kit-queue"
     },
     {

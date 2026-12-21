@@ -168,6 +168,30 @@
       "gzipBytes": 996,
       "budgetBytes": 1050
     },
+    "kit-drafts": {
+      "gzipBytes": 3205,
+      "budgetBytes": 3300
+    },
+    "kit-drafts/protocol": {
+      "gzipBytes": 709,
+      "budgetBytes": 800
+    },
+    "kit-drafts/browser": {
+      "gzipBytes": 5009,
+      "budgetBytes": 5100
+    },
+    "kit-drafts/react": {
+      "gzipBytes": 2405,
+      "budgetBytes": 2500
+    },
+    "kit-drafts/server": {
+      "gzipBytes": 2077,
+      "budgetBytes": 2150
+    },
+    "kit-drafts/postgres": {
+      "gzipBytes": 921,
+      "budgetBytes": 1000
+    },
     "kit-workflow": {
       "gzipBytes": 17782,
       "budgetBytes": 17850
