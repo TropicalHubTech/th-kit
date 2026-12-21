@@ -32,8 +32,9 @@ export function reasonText(reason: string): string {
   return safeErrorMessage(new Error(reason));
 }
 
-/** One line, bounded, no stack and no cause chain: safe for a `last_error` column and for logs. */
+/** One line, bounded, no stack, no cause chain and no control characters (Postgres refuses a NUL in a text): safe for a `last_error` column and for logs. */
 export function safeErrorMessage(error: unknown): string {
   const text = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-  return (text.split("\n")[0] ?? "").slice(0, 500);
+  const line = (text.split("\n")[0] ?? "").slice(0, 500);
+  return line.replace(/\p{Cc}/gu, " ").toWellFormed();
 }

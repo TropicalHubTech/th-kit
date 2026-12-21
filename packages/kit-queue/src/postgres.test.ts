@@ -47,6 +47,27 @@ describe.skipIf(!url)("postgres specifics", () => {
     expect(rows?.length).toBe(1);
   });
 
+  test("a failure whose message has bytes Postgres refuses is still recorded, not left running", async () => {
+    await fresh();
+    const job = defineJob({
+      kind: "pg.nul",
+      schema: asPayload,
+      handler: async () => {
+        throw new Error("unexpected token \u0000 in the answer");
+      },
+    });
+    const driver = createPostgresDriver({ url: url as string });
+    const worker = createWorker({ driver, jobs: [job], queues: { default: 1 } });
+    try {
+      const added = await enqueueJob(fromBunSql(sql as Bun.SQL), job, {});
+      await worker.processAvailable();
+      const store = createPostgresStore(fromBunSql(sql as Bun.SQL));
+      expect((await store.inspect(added.id))?.status).toBe("failed");
+    } finally {
+      await driver.close();
+    }
+  });
+
   test("the migration adds the concurrency key to a table created before it", async () => {
     await fresh();
     await sql?.unsafe("ALTER TABLE jobs DROP COLUMN concurrency_key");
