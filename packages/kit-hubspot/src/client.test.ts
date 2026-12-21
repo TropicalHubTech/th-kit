@@ -599,3 +599,52 @@ describe("what a failed status becomes", () => {
     }
   });
 });
+
+describe("records with more associations than one answer holds", () => {
+  /** Answers `reply` with what it returns for each request, by path and body. */
+  function portal(reply: (path: string, query: URLSearchParams, body: unknown) => unknown) {
+    const sent: string[] = [];
+    const hubspot = createHubspot({
+      token: "t",
+      now: () => NOW,
+      sleep: async () => {},
+      fetch: async (url, init) => {
+        const { pathname, searchParams } = new URL(url);
+        sent.push(pathname);
+        const body = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+        return Response.json(reply(pathname, searchParams, body));
+      },
+    });
+    return { hubspot, sent };
+  }
+
+  test("get answers every associated id, not only the ones that came with the record", async () => {
+    const { hubspot, sent } = portal((path, query) => {
+      if (!path.includes("/associations/"))
+        return {
+          id: "7",
+          properties: { email: "someone@example.com" },
+          associations: {
+            companies: { results: [{ id: "c1", type: "contact_to_company" }] },
+            // HubSpot writes the name of this type with a space.
+            "line items": {
+              results: [{ id: "1", type: "x" }],
+              paging: { next: { after: "1", link: "" } },
+            },
+          },
+        };
+      return query.get("after") === null
+        ? {
+            results: [{ toObjectId: 1 }, { toObjectId: 2 }],
+            paging: { next: { after: "2", link: "" } },
+          }
+        : { results: [{ toObjectId: 3 }] };
+    });
+    const found = await hubspot.get("contacts", "someone@example.com", {
+      idProperty: "email",
+      associations: ["companies", "line_items"],
+    });
+    expect(found.associations).toEqual({ companies: ["c1"], "line items": ["1", "2", "3"] });
+    expect(sent.slice(1).every((path) => path.endsWith("/7/associations/line_items"))).toBe(true);
+  });
+});
