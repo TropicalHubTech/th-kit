@@ -422,6 +422,44 @@ test("hiding the page writes what waits for the pause, the retry sends while som
   expect(clock.pending()).toBe(0);
 });
 
+test("leaving while the account still answers keeps nothing in the browser, and the other tabs hear of it", async () => {
+  const { network, repository } = notesServer();
+  await repository.put("ana", "note:new", {
+    values: { text: "private" },
+    base: null,
+    savedAt: "2026-12-20T11:00:00.000Z",
+  });
+  const listed = Promise.withResolvers<void>();
+  const asked = Promise.withResolvers<void>();
+  const storage = { drafts: memoryDraftStorage(), outbox: memoryOutboxStorage() };
+  const database = `leaving-${crypto.randomUUID()}`;
+  const otherTab = createTabChannel(`${database}:ana`);
+  const heard = new Promise<void>((resolve) => otherTab.subscribe(resolve));
+  const runtime = createBrowserDrafts({
+    personId: "ana",
+    database,
+    routes: "/api/drafts",
+    fetch: async (input, init) => {
+      const response = await network.fetch(input, init);
+      asked.resolve();
+      await listed.promise;
+      return response;
+    },
+    storage,
+    clock: createFakeClock(),
+    environment: null,
+  });
+  await asked.promise;
+  const pulling = runtime.store.pull();
+  await runtime.leave();
+  listed.resolve();
+  await pulling;
+  expect(storage.drafts.kept.size).toBe(0);
+  expect(runtime.store.read("note:new")).toBeNull();
+  await heard;
+  otherTab.close();
+});
+
 test("httpSend waits on what the server cannot answer now and returns the fields of any other refusal", async () => {
   const answers = [
     () => Promise.reject(new TypeError("Failed to fetch")),

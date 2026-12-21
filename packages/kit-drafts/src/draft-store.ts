@@ -72,6 +72,8 @@ export function createDraftStore(options: DraftStoreOptions) {
   const unwritten = new Set<string>();
   const states = new Map<string, DraftState>();
   const listeners = new Set<Listener>();
+  /** Grows when the person leaves: what was being waited for then is not theirs to keep any more. */
+  let generation = 0;
   let isLoaded = false;
   let loading: Promise<void> | null = null;
   let cancelDevice: (() => void) | null = null;
@@ -135,9 +137,11 @@ export function createDraftStore(options: DraftStoreOptions) {
   /** Tells the account of every draft it does not have yet. A failure leaves them for the next time. */
   async function push(): Promise<void> {
     if (pushing) return pushing;
+    const mine = generation;
     pushing = (async () => {
       await writeDevice();
       for (const draft of drafts.values()) {
+        if (generation !== mine) return;
         if (draft.isSynced) continue;
         try {
           if (draft.isRemoved) {
@@ -179,12 +183,14 @@ export function createDraftStore(options: DraftStoreOptions) {
   }
 
   async function readDevice(): Promise<void> {
+    const mine = generation;
     let kept: KeptDraft[] = [];
     try {
       kept = await storage.readAll();
     } catch (error) {
       onError?.(error, "storage_read");
     }
+    if (generation !== mine) return;
     const at = now();
     for (const draft of kept) {
       if (isExpired(draft, at, lifetimeDays)) {
@@ -207,6 +213,7 @@ export function createDraftStore(options: DraftStoreOptions) {
 
     /** Brings what the account has: what another browser wrote after this one wins here too. */
     async pull(): Promise<void> {
+      const mine = generation;
       // What the browser kept may be newer than the account, and is not known before it is read.
       await loading;
       // What the list says is from before the writes that end while it travels: it cannot take those away.
@@ -222,6 +229,7 @@ export function createDraftStore(options: DraftStoreOptions) {
         pulls -= 1;
         if (pulls === 0) removedDuringPull.clear();
       }
+      if (generation !== mine) return;
       const inAccount = new Set(listed.map(({ key }) => key));
       let isChanged = false;
       for (const arriving of listed) {
@@ -237,6 +245,7 @@ export function createDraftStore(options: DraftStoreOptions) {
           continue;
         settle({ ...candidate, refusal: here?.refusal ?? null });
         await storage.write(candidate).catch(() => undefined);
+        if (generation !== mine) return;
         isChanged = true;
       }
       // Gone from the account (sent or given up elsewhere, or old): gone here too, unless this browser has something newer to tell.
@@ -324,6 +333,7 @@ export function createDraftStore(options: DraftStoreOptions) {
 
     /** Leaving the account: nothing of this person stays in the browser. */
     async clear(): Promise<void> {
+      generation += 1;
       cancelDevice?.();
       cancelAccount?.();
       cancelDevice = null;

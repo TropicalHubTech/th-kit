@@ -146,7 +146,9 @@ export function createBrowserDrafts(options: BrowserDraftsOptions): DraftsRuntim
 
   const nowMs = () => Date.parse(clock.now());
   let lastPull = Number.NEGATIVE_INFINITY;
+  let hasLeft = false;
   const pull = () => {
+    if (hasLeft) return;
     lastPull = nowMs();
     store.pull().catch(() => undefined);
   };
@@ -211,10 +213,9 @@ export function createBrowserDrafts(options: BrowserDraftsOptions): DraftsRuntim
     };
   };
 
-  const stop = () => {
+  const stopListening = () => {
     for (const cleanup of cleanups.splice(0)) cleanup();
     stopListeningToTabs?.();
-    channel?.close();
   };
 
   return {
@@ -256,11 +257,20 @@ export function createBrowserDrafts(options: BrowserDraftsOptions): DraftsRuntim
       return () => screenListeners.delete(listener);
     },
     send: () => store.push().catch(() => undefined),
-    stop,
+    stop() {
+      stopListening();
+      channel?.close();
+    },
     async leave() {
-      stop();
-      await Promise.all([store.clear(), outbox.clear()]);
-      channel?.post();
+      hasLeft = true;
+      stopListening();
+      try {
+        await Promise.all([store.clear(), outbox.clear()]);
+        channel?.post();
+      } finally {
+        // Last: a closed channel throws on `post`.
+        channel?.close();
+      }
     },
   };
 }
