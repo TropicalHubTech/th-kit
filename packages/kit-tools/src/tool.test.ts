@@ -85,6 +85,33 @@ describe("runTool", () => {
   });
 });
 
+describe("onError", () => {
+  test("tells the host why a tool failed, and the caller still learns nothing", async () => {
+    const cause = new Error("db password is hunter2");
+    const errors: unknown[] = [];
+    const onError = (error: unknown) => void errors.push(error);
+    const boom = { ...echo, execute: () => Promise.reject(cause) };
+    expect(await runTool(boom, { text: "x" }, anonymous, { onError })).toEqual({
+      ok: false,
+      reason: "failed",
+    });
+    expect(errors).toEqual([cause]);
+    const wrong = { ...echo, execute: async () => ({ text: 5 }) };
+    await runTool(wrong, { text: "x" }, anonymous, { onError });
+    expect(String(errors[1])).toContain("$.text: expected string, got integer");
+  });
+  test("one that throws does not change the answer", async () => {
+    const boom = { ...echo, execute: () => Promise.reject(new Error("x")) };
+    const onError = () => {
+      throw new Error("broken hook");
+    };
+    expect(await runTool(boom, { text: "x" }, anonymous, { onError })).toEqual({
+      ok: false,
+      reason: "failed",
+    });
+  });
+});
+
 describe("defineTool and registry", () => {
   test("an incomplete declaration throws with the fix", () => {
     const base = {

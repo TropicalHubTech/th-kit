@@ -118,6 +118,8 @@ if (!result.ok) {
 | `failed`     | `execute` threw (the cause never leaks)                   |
 | `bad_output` | The returned value does not fit `outputSchema`            |
 
+> 🩺 Pass `onError: (error) => ...` to learn why a call ended in `failed` or `bad_output` (error tracking). The caller never sees it.
+
 > ⚠️ `explain: true` adds the list of schema problems. Use it for developers and remote agents, never for end users.
 
 ### 👤 Authenticated tools and context
