@@ -145,7 +145,7 @@ export const budgets: Budget[] = [
     name: "kit-mail (server)",
     entry: "packages/kit-mail/dist/index.js",
     target: "bun",
-    maxGzipBytes: 7_100, // +900 B: the HubSpot transactional provider (5.7 KB before, 7.0 KB now)
+    maxGzipBytes: 9_400, // +2.3 KB: the brand theme of the layout, logo, hero, items, footer and dark colors (7.0 KB before, 9.3 KB now)
   },
   {
     name: "kit-mail/queue (server)",

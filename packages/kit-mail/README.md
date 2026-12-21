@@ -25,14 +25,14 @@
 
 ## ⚡ Performance
 
-A typical transactional mail renders to HTML and its plain-text twin in <!-- bench:mail.renderMicros -->7.6 µs.
+A typical transactional mail renders to HTML and its plain-text twin in <!-- bench:mail.renderMicros -->9.9 µs.
 
 | What                                                   | Measured                                                                                                                  |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| Render (layout with 8 blocks, HTML and text)           | <!-- bench:mail.renderMicros -->7.6 µs, <!-- bench:mail.rendersPerSecond -->132,071 per second                            |
-| `mailer.enqueue` (validation and job, in-memory queue) | <!-- bench:mail.enqueueMicros -->4.6 µs                                                                                   |
-| `mailer.deliver` with the fake provider                | <!-- bench:mail.deliverMicros -->11.3 µs                                                                                  |
-| Size, core / `/queue` (gzip)                           | <!-- bench:size.sizes.kit-mail.gzipBytes /1000 -->7.0 KB / <!-- bench:size.sizes.kit-mail/queue.gzipBytes /1000 -->2.0 KB |
+| Render (layout with 8 blocks, HTML and text)           | <!-- bench:mail.renderMicros -->9.9 µs, <!-- bench:mail.rendersPerSecond -->101,061 per second                            |
+| `mailer.enqueue` (validation and job, in-memory queue) | <!-- bench:mail.enqueueMicros -->5.2 µs                                                                                   |
+| `mailer.deliver` with the fake provider                | <!-- bench:mail.deliverMicros -->16.7 µs                                                                                  |
+| Size, core / `/queue` (gzip)                           | <!-- bench:size.sizes.kit-mail.gzipBytes /1000 -->9.3 KB / <!-- bench:size.sizes.kit-mail/queue.gzipBytes /1000 -->2.0 KB |
 
 No network and no database: the Postgres insert of a real enqueue and the provider's call cost far more than the kit does.
 
@@ -204,17 +204,18 @@ const welcome = defineMailTemplate<{ name: string; link: string }>({
 });
 ```
 
-`mailLayout({ title, lang, preheader?, brand?, blocks, theme? })` returns `{ html, text }` from the same blocks.
+`mailLayout({ title, lang, preheader?, brand?, logo?, hero?, blocks, footer?, theme? })` returns `{ html, text }` from the same blocks.
 
-| Block       | Shape                                                     |
-| ----------- | --------------------------------------------------------- |
-| `heading`   | `{ type: "heading", text }`                               |
-| `paragraph` | `{ type: "paragraph", text }`                             |
-| `button`    | `{ type: "button", label, url }`                          |
-| `list`      | `{ type: "list", items: string[] }`                       |
-| `code`      | `{ type: "code", value }` (a login code, an order number) |
-| `divider`   | `{ type: "divider" }`                                     |
-| `note`      | `{ type: "note", text }` (small print)                    |
+| Block       | Shape                                                                                               |
+| ----------- | --------------------------------------------------------------------------------------------------- |
+| `heading`   | `{ type: "heading", text, level? }` (`level: 2` for sections under a hero)                          |
+| `paragraph` | `{ type: "paragraph", text }`                                                                       |
+| `button`    | `{ type: "button", label, url, fallbackText? }` (`fallbackText` also prints the link written out)   |
+| `list`      | `{ type: "list", items: string[] }`                                                                 |
+| `items`     | `{ type: "items", items: { title, meta?, quote?, link?: { label, url } }[] }` (rows with hairlines) |
+| `code`      | `{ type: "code", value }` (a login code, an order number)                                           |
+| `divider`   | `{ type: "divider" }`                                                                               |
+| `note`      | `{ type: "note", text }` (small print)                                                              |
 
 `lang` is required (it drives hyphenation and screen readers). The default theme has high contrast (text above 12:1, button text above 7:1) and `theme` is partial, so you override only what you need:
 
@@ -228,6 +229,72 @@ mailLayout({
   blocks: [{ type: "paragraph", text: "Themed." }],
 });
 ```
+
+#### 🎨 The mail with the face of your app
+
+Declare the theme once per app, so every mail is born with its design system. Everything is optional, and a mail that passes nothing looks exactly as before.
+
+```ts
+import { mailLayout, type MailTheme } from "@tropicalhub/kit-mail";
+
+const theme: Partial<MailTheme> = {
+  background: "#f6f1e7", // page
+  surface: "#ffffff", // card: long text stays on a calm background
+  text: "#2f3a36",
+  mutedText: "#5a6662",
+  headingText: "#123b33",
+  accent: "#c2185b", // solid button, and the fallback under the gradient
+  accentGradient: "linear-gradient(90deg, #b3401a, #c2185b)",
+  link: "#a3144c",
+  line: "#e5dccd", // dividers, item rows, quote rule, code border
+  codeBackground: "#f6f1e7",
+  headerBackground: "#123b33", // a band at the top of the card for the logo and the hero
+  headerText: "#f6f1e7",
+  headerMutedText: "#cfd8d2",
+  fontFamily: "'Inter', 'Helvetica Neue', Arial, sans-serif",
+  headingFontFamily: "'Lora', Georgia, serif",
+  fontStylesheets: ["https://fonts.example.com/inter-lora.css"], // a bonus: Gmail and Outlook use the fallbacks
+  radius: 14,
+  buttonRadius: 12,
+  dark: { background: "#0d1a17", surface: "#15251f", text: "#d8dbd2", headingText: "#f6f1e7" },
+};
+
+mailLayout({
+  title: "Your access code",
+  lang: "en",
+  logo: {
+    src: "https://app.example.com/brand/logo-light.png", // PNG or JPG: mail clients block SVG
+    alt: "Example", // required
+    width: 160,
+    height: 24,
+    href: "https://app.example.com",
+  },
+  hero: { title: "Your access code", text: "Type it on the sign-in screen." },
+  blocks: [
+    { type: "code", value: "48291377" },
+    { type: "note", text: "If you did not ask for it, ignore this e-mail." },
+  ],
+  footer: { lines: ["Sent by Example. No need to reply."] },
+  theme,
+});
+```
+
+| Theme key                                           | What it does                                                                                                                                                            |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `background`, `surface`, `text`, `mutedText`        | Page, card and text colors.                                                                                                                                             |
+| `accent`, `onAccent`, `accentGradient`              | The button. The gradient is a `background-image` over the solid `accent` (also the cell's `bgcolor`), so Outlook draws the solid color.                                 |
+| `headingText`, `link`, `line`                       | Headings, text links (keep 4.5:1 on `surface`) and hairlines. Unset, they follow `text`, `accent` and `background`.                                                     |
+| `codeBackground`, `codeText`, `codeFontFamily`      | The `code` block. A border in `line` appears when it differs from `codeBackground`.                                                                                     |
+| `headerBackground`, `headerText`, `headerMutedText` | A band at the top of the card holding the logo and the hero. Unset, they sit on the page, in `pageText` and `pageMutedText`.                                            |
+| `pageText`, `pageMutedText`                         | Text right on the page: the hero without a band, the brand line and the footer.                                                                                         |
+| `fontFamily`, `headingFontFamily`                   | Body and heading stacks. End each one in a family every client has.                                                                                                     |
+| `fontStylesheets`                                   | Web font stylesheets, linked as a bonus and hidden from Outlook for Windows.                                                                                            |
+| `radius`, `buttonRadius`                            | Card corners, and button and code corners, in px.                                                                                                                       |
+| `dark`                                              | Colors for clients that honor `prefers-color-scheme` (Apple Mail, iOS Mail, Outlook.com). With it the mail declares `color-scheme: light dark`; without it, light only. |
+
+- **Dark mode.** Clients that honor the declaration use `dark` and swap the logo for `logo.darkSrc`. Clients that invert on their own (the Gmail apps) ignore it: a band in a dark brand color and a logo drawn for it survive the inversion untouched, and the body is recolored.
+- **Images.** The logo is a PNG or JPG at an absolute public address (export it at 2x or 3x), `alt` is required and the size is declared. Keep that address outside any access barrier of the environment.
+- **Safe by construction.** Every text (hero, items, footer, alt, fallback) is escaped, every link passes `safeUrl`, and a theme value with a character that could close a style (`" < > { } ;`) is refused.
 
 `createMailRegistry` rejects a duplicate key, and a template without a plain-text twin is refused.
 
