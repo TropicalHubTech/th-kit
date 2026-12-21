@@ -737,6 +737,18 @@ describe("the server decides", () => {
     expect(await codeOf(receive("note.file", PNG, {}))).toBe("invalid_input");
     expect(files.size).toBe(1);
   });
+
+  test("an input with text a database refuses is invalid, not a server to try again later", async () => {
+    const app = startApp();
+    const create = (noteId: string) =>
+      app.uploads.create(
+        { id: "ann" },
+        { kind: "note.file", name: "a.png", size: PNG.length, input: { noteId } },
+      );
+    expect(await codeOf(create("a\u0000b"))).toBe("invalid_input");
+    expect(await codeOf(create("cut emoji \ud83d"))).toBe("invalid_input");
+    expect(await codeOf(create("\\u0000 as text \u{1f600}"))).not.toBe("invalid_input");
+  });
 });
 
 test("a large file goes through without staying in memory", async () => {

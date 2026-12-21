@@ -191,6 +191,12 @@ function checksumOf(header: string) {
   };
 }
 
+/** Whether some text in it has a NUL or half of a surrogate pair (an emoji cut in the middle), which Postgres does not store. */
+function holdsRefusedText(value: unknown): boolean {
+  const escapes = JSON.stringify(value)?.match(/\\(?:u(?:0000|d[89a-f][0-9a-f]{2})|.)/g) ?? [];
+  return escapes.some((escape) => /^\\u(?:0000|d)/.test(escape));
+}
+
 export function createUploads(options: UploadsOptions): Uploads {
   const { store, files } = options;
   const now = options.now ?? (() => new Date());
@@ -497,6 +503,8 @@ export function createUploads(options: UploadsOptions): Uploads {
     });
     if (refusal) throw new UploadError(refusal);
     const parsed = await parseInput(definition, input.input);
+    // Kept as `jsonb`, which refuses these: said now, or it reads as a server to try again later.
+    if (holdsRefusedText(parsed)) throw new UploadError("invalid_input");
     const file = { name, size: input.size };
     if (!(await definition.authorize({ viewer, input: parsed, file })))
       throw new UploadError("not_found");
