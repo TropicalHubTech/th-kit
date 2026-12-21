@@ -490,6 +490,40 @@ test("a draft the account will never take does not hold the others back, and is 
   runtime.stop();
 });
 
+test("a draft the account could not take for a moment is told again by the retry, without anybody typing", async () => {
+  const { network, repository } = notesServer();
+  const clock = createFakeClock();
+  const environment = page();
+  environment.online = true;
+  let isDown = true;
+  const told = Promise.withResolvers<void>();
+  const runtime = createBrowserDrafts({
+    personId: "ana",
+    routes: "/api/drafts",
+    fetch: async (input, init) => {
+      if (isDown) return new Response(null, { status: 503 });
+      const response = await network.fetch(input, init);
+      if (init?.method === "PUT") told.resolve();
+      return response;
+    },
+    storage: { drafts: memoryDraftStorage(), outbox: memoryOutboxStorage() },
+    clock,
+    channel: null,
+    environment,
+  });
+  await runtime.store.load();
+  runtime.store.keep("note:new", { text: "typed" }, null);
+  await runtime.store.push();
+  clock.advance(3_000);
+  await runtime.store.push();
+  expect(runtime.store.state("note:new")).toBe("device");
+  isDown = false;
+  clock.advance(15_000);
+  await told.promise;
+  expect((await repository.find("ana", "note:new"))?.values).toEqual({ text: "typed" });
+  runtime.stop();
+});
+
 test("httpSend waits on what the server cannot answer now and returns the fields of any other refusal", async () => {
   const answers = [
     () => Promise.reject(new TypeError("Failed to fetch")),

@@ -76,7 +76,7 @@ export interface BrowserDraftsOptions {
   lifetimeDays?: number;
   /** Long enough for the form that queued to draw its own line about it. Default 1000. */
   handoverMs?: number;
-  /** While something waits and the network seems up, the server is asked again this often. Default 15000. */
+  /** While something waits (a send, or a draft the account does not have) and the network seems up, the server is asked again this often. Default 15000. */
   retryEveryMs?: number;
   /** Opening a form brings what another browser wrote, but not more often than this. Default 5000. */
   pullAtMostEveryMs?: number;
@@ -180,7 +180,11 @@ export function createBrowserDrafts(options: BrowserDraftsOptions): DraftsRuntim
     document.addEventListener("visibilitychange", visibility);
     let cancelRetry: () => void = () => undefined;
     const retry = () => {
-      if (outbox.entries().length > 0 && environment.isOnline()) void outbox.flush();
+      if (environment.isOnline()) {
+        if (outbox.entries().length > 0) void outbox.flush();
+        // Asks for nothing when the account has every draft.
+        void store.push();
+      }
       cancelRetry = clock.schedule(retry, retryEveryMs);
     };
     cancelRetry = clock.schedule(retry, retryEveryMs);
