@@ -660,6 +660,8 @@ describe("sending and settling", () => {
     const session = await world.slack.session(alice.id, "owner-alice");
     const sent = await session.send({ channel: "CGEN1", text: "ok" });
     const long = "x".repeat(4_001);
+    // The delivery of "ok" reads too: it is finished before the calls are counted.
+    await world.settle();
     const before = world.fake.calls().length;
     await expect(session.send({ channel: "CGEN1", text: long })).rejects.toMatchObject({
       kind: "validation",

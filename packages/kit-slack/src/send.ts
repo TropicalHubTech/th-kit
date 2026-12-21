@@ -342,3 +342,58 @@ export async function findOwnMessage(
 
 const sortNewest = (messages: SlackMessage[]) =>
   [...messages].sort((left, right) => compareTs(right.ts, left.ts));
+
+/** How long before a send the window to look for it opens (clocks differ), and how long a send stays settleable. */
+const SETTLE_SKEW_MS = 60_000;
+const SETTLE_WINDOW_MS = 10 * 60_000;
+const SETTLE_MAX = 200;
+
+/**
+ * The sends of this process whose outcome is unknown, kept in memory (bounded, expiring) so that `findOwnMessage` can settle one
+ * in a conversation the person's listening does not cover: only for that conversation, that thread and that text, and only from
+ * a little before the send. Nothing else is read there. Settled or expired, the permission is gone.
+ */
+export function createSettleBook(now: () => number) {
+  const open = new Map<string, { from: string; until: number }>();
+  const keyOf = (
+    connectionId: string,
+    input: { channel: string; threadTs?: string; text: string | Mrkdwn },
+  ) =>
+    JSON.stringify([
+      connectionId,
+      input.channel,
+      input.threadTs ?? "",
+      squash(wireText(input.text)),
+    ]);
+  const prune = () => {
+    for (const [key, entry] of open) if (entry.until <= now()) open.delete(key);
+    for (const key of open.keys()) if (open.size > SETTLE_MAX) open.delete(key);
+  };
+  return {
+    remember(
+      connectionId: string,
+      input: { channel: string; threadTs?: string; text: string | Mrkdwn },
+      startedAt: number,
+    ) {
+      prune();
+      open.set(keyOf(connectionId, input), {
+        from: `${Math.floor((startedAt - SETTLE_SKEW_MS) / 1000)}.000000`,
+        until: now() + SETTLE_WINDOW_MS,
+      });
+    },
+    /** The ts to look from for an unsettled send of exactly this, or null. */
+    from(
+      connectionId: string,
+      input: { channel: string; threadTs?: string; text: string | Mrkdwn },
+    ) {
+      prune();
+      return open.get(keyOf(connectionId, input))?.from ?? null;
+    },
+    settle(
+      connectionId: string,
+      input: { channel: string; threadTs?: string; text: string | Mrkdwn },
+    ) {
+      open.delete(keyOf(connectionId, input));
+    },
+  };
+}

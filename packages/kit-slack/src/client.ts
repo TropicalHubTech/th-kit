@@ -41,12 +41,14 @@ import {
   type ListenerOptions,
 } from "./listener.ts";
 import { defineListening, listenRefusal } from "./listening.ts";
+import { compareTs } from "./messages.ts";
 import { createOAuth, type OAuth } from "./oauth.ts";
 import { readConversation, type ReadOptions, type ReadResult } from "./reading.ts";
 import { checkScopes, type ScopeCheck, CAPABILITY_OF_KIND } from "./scopes.ts";
 import {
   deleteMessage,
   editMessage,
+  createSettleBook,
   findOwnMessage,
   latestTs,
   permalinkOf,
@@ -370,6 +372,7 @@ export function createSlack(options: SlackOptions): Slack {
     forget: credentials.forget,
     ...(log ? { log } : {}),
   });
+  const settleBook = createSettleBook(transport.now);
   const hostOptions = (extra: { maxBytes?: number } = {}) => ({
     ...(extra.maxBytes !== undefined ? { maxBytes: extra.maxBytes } : {}),
     ...(options.fileHosts ? { hosts: options.fileHosts } : {}),
@@ -425,9 +428,11 @@ export function createSlack(options: SlackOptions): Slack {
     return (await judge(caller, channelId, operation)).info;
   }
 
-  async function active(caller: Caller, operation: string): Promise<void> {
+  async function active(caller: Caller, operation: string, hearsSomething = false): Promise<void> {
     const current = await store.get(caller.connection.id);
     if (!current || current.status !== "active") throw refused(operation);
+    // A lookup that is about what the person hears is not made for a connection that hears nothing.
+    if (hearsSomething && current.listening.kinds.length === 0) throw refused(operation);
   }
 
   /**
@@ -485,7 +490,7 @@ export function createSlack(options: SlackOptions): Slack {
         ),
       async person(id) {
         checkId(id, "a person");
-        await active(caller, "person");
+        await active(caller, "person", true);
         return getPerson(caller, id);
       },
       async conversations(opts) {
@@ -521,7 +526,7 @@ export function createSlack(options: SlackOptions): Slack {
       permalink: (id, ts) =>
         reading(caller, id, "permalink", (scoped) => permalinkOf(scoped, id, ts)),
       async download(file, opts) {
-        await active(caller, "download");
+        await active(caller, "download", true);
         const found = await fileInfo(caller, typeof file === "string" ? file : file.id);
         // The file is judged against the conversations Slack says it is in for this person, never against what a caller declared.
         let allowed: Awaited<ReturnType<typeof judge>> | null = null;
@@ -538,7 +543,16 @@ export function createSlack(options: SlackOptions): Slack {
         await stillReadable(caller, "download", allowed)();
         return downloaded;
       },
-      send: (input) => sendMessage(caller, input),
+      async send(input) {
+        const startedAt = transport.now();
+        try {
+          return await sendMessage(caller, input);
+        } catch (error) {
+          if (isSlackError(error, "unknown_outcome"))
+            settleBook.remember(caller.connection.id, input, startedAt);
+          throw error;
+        }
+      },
       sendDirect: (input) => sendDirect(caller, input),
       edit: (input) => editMessage(caller, input),
       remove: (input) => deleteMessage(caller, input),
@@ -546,8 +560,31 @@ export function createSlack(options: SlackOptions): Slack {
       upload: (input) => uploadFile(caller, input, hostOptions()),
       latestTs: (input) =>
         reading(caller, input.channel, "latestTs", (scoped) => latestTs(scoped, input)),
-      findOwnMessage: (input) =>
-        reading(caller, input.channel, "findOwnMessage", (scoped) => findOwnMessage(scoped, input)),
+      async findOwnMessage(input) {
+        // A send whose outcome is unknown may be settled where the listening does not reach: only that message is looked for, and
+        // only while the connection is active (a pause binds this read too).
+        const from = settleBook.from(caller.connection.id, input);
+        let result;
+        if (from === null)
+          result = await reading(caller, input.channel, "findOwnMessage", (scoped) =>
+            findOwnMessage(scoped, input),
+          );
+        else {
+          await active(caller, "findOwnMessage");
+          const gated: Caller = {
+            ...caller,
+            async call(method, params, access) {
+              await active(caller, "findOwnMessage");
+              return caller.call(method, params, access);
+            },
+          };
+          const afterTs = compareTs(input.afterTs, from) > 0 ? input.afterTs : from;
+          result = await findOwnMessage(gated, { ...input, afterTs });
+          await active(caller, "findOwnMessage");
+        }
+        if (result.status === "found") settleBook.settle(caller.connection.id, input);
+        return result;
+      },
     };
   }
 

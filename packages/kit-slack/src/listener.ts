@@ -591,6 +591,11 @@ export function createListener(
       if (event.type === "app_uninstalled") {
         await lost(connection, event.type);
       } else if (event.userIds.includes(connection.slackUserId)) {
+        // A paused connection is not read, not even to check a token: it learns of the revocation when it resumes.
+        if (connection.status === "paused") {
+          log({ event: "tokens_revoked_paused", appId: app.appId, teamId: app.teamId });
+          continue;
+        }
         // A revocation event is checked before a connection is forgotten: the token is asked whether it still works.
         const verdict = await tokenVerdict(app, connection);
         if (verdict === "alive") {
@@ -638,14 +643,14 @@ export function createListener(
       for (const connection of connections) {
         const { channels, excludeChannels } = connection.listening;
         if (!channels?.includes(oldId) && !excludeChannels?.includes(oldId)) continue;
-        if (event.private) {
-          // One that only excluded the id is outside the listening for it: nothing is read with its token, and it learns no new id.
-          if (!channels?.includes(oldId)) continue;
+        // Only a person who chose the id is read to learn whether they are in it. One who only excluded it keeps it excluded under the
+        // new id, whatever their status, and nothing is read with their token: the new id lands in their own row only.
+        if (event.private && channels?.includes(oldId)) {
           const people = await peopleIn({ callers, candidates: [connection], channelId: newId });
           if (people === null) unread += 1;
           if (people === null || people.length === 0) continue;
+          followed += 1;
         }
-        followed += 1;
         await patchConnection(store, connection.id, (current) => {
           const listening = { ...current.listening };
           for (const key of ["channels", "excludeChannels"] as const) {

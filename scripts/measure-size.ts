@@ -418,7 +418,9 @@ export const budgets: Budget[] = [
     // 30_500 after the twelfth to fourteenth reviews (+700 B): tokens Slack rotated are kept in memory, saved again until the store
     // answers and revoked on disconnect, a read never uses a paused or excluding connection, the waits and the journal calls of a stop
     // end with it, and a new id is written only for who is in it.
-    maxGzipBytes: 30_500,
+    // 30_900 after the fifteenth review (+400 B): a paused connection is never read (not even for a revocation, a person or a file), an
+    // uncertain send outside the listening can be settled for that one send, and a person who excluded an id keeps it excluded when it changes.
+    maxGzipBytes: 30_900,
     external: ["@tropicalhub/kit-tools"],
   },
   {

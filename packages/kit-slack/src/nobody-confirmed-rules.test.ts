@@ -564,7 +564,7 @@ describe("a deletion a dead process left, of a conversation whose kind was not k
 });
 
 describe("the new id of a private conversation one person excluded", () => {
-  test("nothing is read with the token of the person who excluded it, and their exclusion stays by the id they named", async () => {
+  test("nothing is read with the token of the person who excluded it, and their exclusion follows to the new id", async () => {
     const methods: string[] = [];
     let fake: { fetch: (url: string, init?: RequestInit) => Promise<Response> } | undefined;
     const world = await createTestWorld({
@@ -591,8 +591,9 @@ describe("the new id of a private conversation one person excluded", () => {
     await world.settle();
     await tick(50);
     expect(methods.filter((method) => method.startsWith("conversations."))).toEqual([]);
+    // The exclusion follows the conversation to its new id, from the stored row alone.
     expect((await world.slack.connections.get(alice.id, "oa")).listening.excludeChannels).toEqual([
-      "GPRIV1",
+      "GNEW1",
     ]);
     await world.stop();
   });
