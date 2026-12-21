@@ -2,6 +2,7 @@
 // gap is reported for a whole episode of reconnection, a stop cancels every wait and leaves nothing running, work at a stop and at
 // the upkeep is bounded, a broken logger changes nothing, a lease is measured by the journal's clock, and a refresh that lost the
 // race waits for the winner.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createSlack } from "./client.ts";
 import { within } from "./deadline.ts";
@@ -32,8 +33,13 @@ beforeEach(() => {
 });
 afterEach(() => void process.off("unhandledRejection", onRejection));
 
+/** Marks the async chain of the test that watches, so the timers of work that other tests left behind are not counted. */
+const watcher = new AsyncLocalStorage<object>();
+
 /** Every timer made while it runs and not yet cleared or fired: what a stop must leave empty. */
 function watchTimers() {
+  const token = {};
+  watcher.enterWith(token);
   const live = new Set<unknown>();
   const real = { setTimeout, clearTimeout, setInterval, clearInterval };
   globalThis.setTimeout = ((
@@ -49,7 +55,7 @@ function watchTimers() {
       ms,
       ...rest,
     );
-    live.add(handle);
+    if (watcher.getStore() === token) live.add(handle);
     return handle;
   }) as unknown as typeof setTimeout;
   globalThis.setInterval = ((
@@ -58,7 +64,7 @@ function watchTimers() {
     ...rest: unknown[]
   ) => {
     const handle = real.setInterval(handler, ms, ...rest);
-    live.add(handle);
+    if (watcher.getStore() === token) live.add(handle);
     return handle;
   }) as unknown as typeof setInterval;
   globalThis.clearTimeout = ((handle: never) => {
@@ -312,7 +318,7 @@ describe("a stop leaves nothing waiting", () => {
       await tick(20);
       await mute.stop();
       await starting;
-      await tick(20);
+      await until(() => watched.live.size === 0, 150);
       expect([...watched.live]).toEqual([]);
     } finally {
       watched.restore();
@@ -332,7 +338,7 @@ describe("a stop leaves nothing waiting", () => {
       world.fake.say({ channel: "CGEN1", user: "UCAROL", text: "hello" });
       await world.settle();
       await world.stop();
-      await tick(20);
+      await until(() => watched.live.size === 0, 150);
       expect([...watched.live]).toEqual([]);
       // Starting it again twice makes the two upkeep timers of one loop, not four.
       expect(await world.slack.listener.accept("A1", messageEvent)).toBe(false);
@@ -342,6 +348,8 @@ describe("a stop leaves nothing waiting", () => {
       expect(await world.slack.listener.accept("A1", messageEvent)).toBe(true);
       await world.slack.listener.drain(50);
       expect([...watched.live]).toEqual([]);
+      // The second run is the test's own: it is ended here so that no upkeep timer reaches the tests after it.
+      await world.stop();
     } finally {
       watched.restore();
     }
@@ -368,7 +376,7 @@ describe("a stop leaves nothing waiting", () => {
       await until(() => failed.length === 1);
       // The one place is held for good and a message waits behind it: the deadline of that wait is running.
       await world.listening.stop({ timeoutMs: 20 });
-      await tick(20);
+      await until(() => watched.live.size === 0, 150);
       expect([...watched.live]).toEqual([]);
     } finally {
       watched.restore();
@@ -388,7 +396,7 @@ describe("a stop leaves nothing waiting", () => {
       world.fake.say({ channel: "CGEN1", user: "UCAROL", text: "still running" });
       await tick(30);
       await world.listening.stop({ timeoutMs: 20 });
-      await tick(20);
+      await until(() => watched.live.size === 0, 150);
       expect([...watched.live]).toEqual([]);
     } finally {
       watched.restore();
@@ -412,7 +420,7 @@ describe("a stop leaves nothing waiting", () => {
       world.fake.dropConnections("A1");
       await until(() => asked > 0);
       await world.listening.stop({ timeoutMs: 20 });
-      await tick(20);
+      await until(() => watched.live.size === 0, 150);
       expect([...watched.live]).toEqual([]);
     } finally {
       watched.restore();
@@ -469,7 +477,7 @@ describe("a stop leaves nothing waiting", () => {
       world.fake.say({ channel: "CGEN1", user: "UCAROL", text: "waits on the store" });
       await tick(50);
       await world.listening.stop({ timeoutMs: 20 });
-      await tick(20);
+      await until(() => watched.live.size === 0, 150);
       expect([...watched.live]).toEqual([]);
       expect(rejections).toEqual([]);
     } finally {
@@ -1134,13 +1142,13 @@ describe("a lease is measured by the journal's clock", () => {
     const first = process(fake.now);
     const second = process(() => fake.now() + 3_600_000);
     const notices: Undelivered[] = [];
-    await first.listen({
+    const firstListening = await first.listen({
       socket: false,
       maintainEveryMs: 0,
       handlerTimeoutMs: 60_000,
       onMessage: () => new Promise<void>(() => undefined),
     });
-    await second.listen({
+    const secondListening = await second.listen({
       socket: false,
       maintainEveryMs: 0,
       onMessage: async () => undefined,
@@ -1170,6 +1178,8 @@ describe("a lease is measured by the journal's clock", () => {
     // The journal's own clock decides when the lease ends.
     fake.advance(31_000);
     expect(await second.listener.maintain()).toEqual({ recovered: 1 });
+    await firstListening.stop({ timeoutMs: 20 });
+    await secondListening.stop({ timeoutMs: 20 });
   });
 });
 

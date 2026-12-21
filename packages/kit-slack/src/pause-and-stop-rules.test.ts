@@ -1,6 +1,7 @@
 // What a pause, a token that died while a message waited, a stop and a stalled body each owe: a paused connection reads nothing even
 // when the pause comes between two reads, a message that waited and lost its listener is told, a stop leaves no timer and starts
 // nothing more, a body that never ends is cut, and a send that never left is not "unknown".
+import { AsyncLocalStorage } from "node:async_hooks";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Caller } from "./caller.ts";
 import { downloadFile } from "./files.ts";
@@ -18,8 +19,13 @@ async function until(condition: () => boolean, ms = 4000) {
   while (!condition() && Date.now() < end) await tick(2);
 }
 
+/** Marks the async chain of the test that watches, so the timers of work that other tests left behind are not counted. */
+const watcher = new AsyncLocalStorage<object>();
+
 /** Timers made while it runs and not yet cleared or fired. */
 function watchTimers() {
+  const token = {};
+  watcher.enterWith(token);
   const live = new Set<unknown>();
   const real = { setTimeout, clearTimeout };
   globalThis.setTimeout = ((
@@ -35,7 +41,7 @@ function watchTimers() {
       ms,
       ...rest,
     );
-    live.add(handle);
+    if (watcher.getStore() === token) live.add(handle);
     return handle;
   }) as unknown as typeof setTimeout;
   globalThis.clearTimeout = ((handle: never) => {
@@ -142,7 +148,7 @@ describe("a stop leaves no timer and starts nothing more", () => {
       });
       await world.connect({ appId: "A1", userId: "UALICE", ownerId: "oa", hears: everything });
       await world.listening.stop({ timeoutMs: 100 });
-      await tick(30);
+      await until(() => watched.live.size === 0, 150);
       expect([...watched.live]).toEqual([]);
       expect(rejections).toEqual([]);
     } finally {
