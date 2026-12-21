@@ -34,6 +34,7 @@
         "@tropicalhub/kit-react": "workspace:*",
         "@tropicalhub/kit-realtime": "workspace:*",
         "@tropicalhub/kit-realtime-client": "workspace:*",
+        "@tropicalhub/kit-slack": "workspace:*",
         "@tropicalhub/kit-tools": "workspace:*",
         "@tropicalhub/kit-upload": "workspace:*",
         "@tropicalhub/kit-workflow": "workspace:*",
@@ -162,6 +163,13 @@
       "version": "0.2.0",
       "dependencies": {
         "@tropicalhub/kit-realtime": "workspace:*",
+      },
+    },
+    "packages/kit-slack": {
+      "name": "@tropicalhub/kit-slack",
+      "version": "0.0.0",
+      "dependencies": {
+        "@tropicalhub/kit-tools": "workspace:*",
       },
     },
     "packages/kit-tools": {
@@ -321,6 +329,8 @@
     "@tropicalhub/kit-realtime": ["@tropicalhub/kit-realtime@workspace:packages/kit-realtime"],
 
     "@tropicalhub/kit-realtime-client": ["@tropicalhub/kit-realtime-client@workspace:packages/kit-realtime-client"],
+
+    "@tropicalhub/kit-slack": ["@tropicalhub/kit-slack@workspace:packages/kit-slack"],
 
     "@tropicalhub/kit-tools": ["@tropicalhub/kit-tools@workspace:packages/kit-tools"],
 
