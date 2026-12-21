@@ -1,8 +1,8 @@
 import type { SQL } from "bun";
 import type { CostLedger, FeatureSwitch, ReserveResult, UpdateResult } from "./ledger.ts";
 
-// The Postgres ledger. Reservation runs in a transaction holding an advisory lock per feature key, so the ceiling check and the
-// insert cannot interleave across workers. Schema: `sql/ai-ledger.sql` (shipped in the package).
+// The Postgres ledger. Reservation runs in a transaction holding an advisory lock per feature key and one per scope (which several
+// features may share), so the ceiling checks and the insert cannot interleave across workers. Schema: `sql/ai-ledger.sql` (shipped in the package).
 
 export interface SqlRunner {
   query<T = Record<string, unknown>>(text: string, params?: unknown[]): Promise<T[]>;
@@ -119,6 +119,9 @@ export function createPostgresLedger(
         await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
           `ai_usage:${input.featureKey}`,
         ]);
+        // Always after the feature's, so two reservations never wait for each other.
+        if (input.scope !== null)
+          await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`ai_scope:${input.scope}`]);
         const feature = await readSwitch(tx, input.featureKey);
         if (!feature || (input.requireEnabled && !feature.enabled))
           return { ok: false, reason: "disabled" } as const;

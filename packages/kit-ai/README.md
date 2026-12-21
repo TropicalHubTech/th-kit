@@ -275,7 +275,7 @@ const pricing = createPricing({
 
 Unknown models are charged a conservative fallback price, and models named `fake/...` are free, so ceilings trip early instead of late.
 
-For production, use the Postgres ledger (schema in `sql/ai-ledger.sql`, idempotent, shipped in the package). Reservation runs under an advisory lock per feature key, so two workers never fight for the last cent:
+For production, use the Postgres ledger (schema in `sql/ai-ledger.sql`, idempotent, shipped in the package). Reservation runs under an advisory lock per feature key and one per scope, so two workers never fight for the last cent:
 
 ```ts
 import { SQL } from "bun";
