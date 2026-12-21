@@ -39,6 +39,10 @@ const fitsType = (schema: JsonSchema, actual: string): boolean => {
   return false;
 };
 
+/** The schema of a listed property. Own ones only: `constructor` and `__proto__` exist in every object and are listed in none. */
+const listed = (schema: JsonSchema, name: string): JsonSchema | undefined =>
+  schema.properties && Object.hasOwn(schema.properties, name) ? schema.properties[name] : undefined;
+
 /** True when the value fits the schema. Allocation-free on the way in; stops at the first problem. */
 export function isValid(schema: JsonSchema, value: unknown): boolean {
   const actual = typeOf(value);
@@ -64,7 +68,7 @@ export function isValid(schema: JsonSchema, value: unknown): boolean {
       for (let index = 0; index < required.length; index++)
         if (!((required[index] as string) in record)) return false;
     for (const name in record) {
-      const child = schema.properties?.[name];
+      const child = listed(schema, name);
       if (child) {
         if (!isValid(child, record[name])) return false;
       } else if (schema.additionalProperties === false) return false;
@@ -111,7 +115,7 @@ function collect(schema: JsonSchema, value: unknown, path: string, problems: str
     for (const name of schema.required ?? [])
       if (!(name in record)) problems.push(`${path}.${name}: missing`);
     for (const [name, child] of Object.entries(record)) {
-      const childSchema = schema.properties?.[name];
+      const childSchema = listed(schema, name);
       if (childSchema) collect(childSchema, child, `${path}.${name}`, problems);
       else if (schema.additionalProperties === false) problems.push(`${path}.${name}: not allowed`);
     }

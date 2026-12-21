@@ -55,6 +55,20 @@ describe("runTool", () => {
     });
     expect(explained).toEqual({ ok: false, reason: "bad_input", problems: ["$.text: too long"] });
   });
+  test("a field named after something every object has is still a field the schema does not list", async () => {
+    const seen: unknown[] = [];
+    const spy = { ...echo, execute: async (input: unknown) => void seen.push(input) };
+    // As they come from the wire: `JSON.parse` makes `__proto__` a field like any other.
+    for (const text of [
+      '{"text":"hi","__proto__":{"isAdmin":true}}',
+      '{"text":"hi","constructor":{"isAdmin":true}}',
+    ]) {
+      const refused = await runTool(spy, JSON.parse(text), anonymous, { explain: true });
+      expect(refused).toMatchObject({ ok: false, reason: "bad_input" });
+      expect((refused as { problems: string[] }).problems[0]).toContain("not allowed");
+    }
+    expect(seen).toEqual([]);
+  });
   test("a throwing tool and an output that breaks the schema both fail without leaking the cause", async () => {
     const boom = {
       ...echo,
