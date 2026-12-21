@@ -22,7 +22,7 @@ import {
   type ParsedLifecycleEvent,
   type ParsedMessageEvent,
 } from "./events.ts";
-import { DeadlineError, within } from "./deadline.ts";
+import { DeadlineError, outside, within } from "./deadline.ts";
 import { listenRefusal } from "./listening.ts";
 import { compareTs, type SlackMessage } from "./messages.ts";
 import { patchConnection } from "./patch.ts";
@@ -784,7 +784,9 @@ export function createListener(
       const controller = new AbortController();
       const handed = current;
       const settled = Promise.resolve()
-        .then(() => options.onMessage(handed, { signal: controller.signal, attempt }))
+        .then(() =>
+          outside(() => options.onMessage(handed, { signal: controller.signal, attempt })),
+        )
         .then(
           () => ({ ok: true as const }),
           (error: unknown) => ({ ok: false as const, error }),

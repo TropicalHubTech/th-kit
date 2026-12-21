@@ -1,5 +1,6 @@
 // The deadline at the boundary: whatever the project provides answers within it, so nothing the kit holds waits for good on code
 // it does not own. Applied once, where `createSlack` and `listen` receive the project's objects and functions.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { SlackError, type SlackErrorKind } from "./errors.ts";
 import type { DedupeStore } from "./listener.ts";
 import type { ConnectionStore, DeliveryJournal, OAuthStateStore } from "./types.ts";
@@ -19,6 +20,12 @@ export class DeadlineError extends SlackError {
   }
 }
 
+/** The end of the listening run a call belongs to: what the run starts carries it, what the project calls through the API does not. */
+export const runOf = new AsyncLocalStorage<AbortSignal | undefined>();
+
+/** Runs work outside any run: what the project's own code calls from there is a public call, and a refresh is nobody's to abandon. */
+export const outside = <T>(work: () => T): T => runOf.run(undefined, work);
+
 /**
  * Waits for work, but not longer than `ms`: a call that never answers has failed. Real time, never the injected clock. A call that
  * throws at once (not asynchronously) is a failure as well, never an exception that escapes, and what comes after the deadline is
@@ -37,7 +44,7 @@ export function within<T>(
     const started = stop?.aborted
       ? null
       : typeof work === "function"
-        ? Promise.resolve().then(work)
+        ? Promise.resolve().then(() => outside(work))
         : work;
     const late = started?.then(
       () => true,

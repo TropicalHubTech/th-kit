@@ -2,7 +2,7 @@
 // else. One refresh at a time per connection in this process; across processes the store's compare-and-swap decides, and a
 // process that lost the race uses the tokens of the winner instead of failing the connection. Tokens that were rotated and stored
 // outlive a `needs_reauth` that a loser marked before they landed: that reason (and only that one) is lifted.
-import { DeadlineError } from "./deadline.ts";
+import { DeadlineError, outside } from "./deadline.ts";
 import { SlackError, isSlackError } from "./errors.ts";
 import { patchConnection } from "./patch.ts";
 import type { Transport } from "./transport.ts";
@@ -198,7 +198,10 @@ export function createCredentialManager(options: {
   function singleFlight(connectionId: string): Promise<SlackCredentials> {
     const running = inFlight.get(connectionId);
     if (running) return running;
-    const started = refreshOnce(connectionId).finally(() => inFlight.delete(connectionId));
+    // Whoever started it, a refresh runs to its own deadline: a stop never cuts one after Slack rotated the tokens.
+    const started = outside(() => refreshOnce(connectionId)).finally(() =>
+      inFlight.delete(connectionId),
+    );
     inFlight.set(connectionId, started);
     return started;
   }

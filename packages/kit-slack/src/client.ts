@@ -1,5 +1,4 @@
 // createSlack: the apps, the stores and what hangs from them. Sessions are always bound to ONE connection and to its owner.
-import { AsyncLocalStorage } from "node:async_hooks";
 import { markNeedsReauth, patchConnection } from "./patch.ts";
 import { connectionsOf, isNotMember, peopleIn, standingOf } from "./audience.ts";
 import { createCallers, type Caller } from "./caller.ts";
@@ -32,6 +31,7 @@ import {
   JOURNAL_METHODS,
   STATES_METHODS,
   STORE_METHODS,
+  runOf,
   within,
 } from "./deadline.ts";
 import {
@@ -307,17 +307,7 @@ export function createSlack(options: SlackOptions): Slack {
   // The end of the listening run: a stop aborts it, and every call to the project and to Slack that the RUN made and was waiting
   // for ends at once, its timer gone and its late answer swallowed; nothing new is started for the run until the next start. A call
   // the project makes through the public API carries no signal, so it behaves the same before, during and after a stop.
-  let run = new AbortController();
-  const runOf = new AsyncLocalStorage<AbortSignal>();
   const halt = () => runOf.getStore();
-  const inRun = <T>(work: () => T): T => runOf.run(run.signal, work);
-  // The run a start armed: the journal and the dedupe store, which only the run uses.
-  let ended: AbortSignal | undefined;
-  const arm = () => {
-    if (run.signal.aborted) run = new AbortController();
-    ended = run.signal;
-  };
-  const ending = () => ended;
   const secretOf = <T extends string | (() => string | Promise<string>)>(value: T): T =>
     (typeof value === "function"
       ? () => within(value, deadlineMs, "secret", "unavailable", halt())
@@ -354,7 +344,7 @@ export function createSlack(options: SlackOptions): Slack {
     deadlineMs,
     "journal",
     // Giving back what is in hand is what a stop does last: it is not abandoned by the stop.
-    (method) => (method === "release" ? undefined : ending()),
+    (method) => (method === "release" ? undefined : halt()),
   );
   const transport = createTransport({ ...options, stop: halt });
   // Told once, when a token stopped working; `listen` says where.
@@ -587,19 +577,23 @@ export function createSlack(options: SlackOptions): Slack {
     return next;
   }
 
-  // What the listener does is the run's, whoever calls it (the socket, the upkeep, or the project's own web route).
+  // What the listener does is the run's, whoever calls it (the socket, the upkeep, or the project's own web route). Each listener has
+  // its own run: the end of one never reaches another, and a repeated stop ends the same run again.
   const listener = (listen: ListenOptions) => {
-    const base = createListener(optionsOf(listen));
+    let mine = new AbortController();
+    const inRun = <T>(work: () => T): T => runOf.run(mine.signal, work);
+    const base = createListener({ ...optionsOf(listen), onEnd: () => mine.abort() });
     return {
       ...base,
+      inRun,
       accept: (appId, payload) => inRun(() => base.accept(appId, payload)),
       receive: (appId, payload) => inRun(() => base.receive(appId, payload)),
       maintain: () => inRun(() => base.maintain()),
       start: () => {
-        arm();
+        if (mine.signal.aborted) mine = new AbortController();
         return inRun(() => base.start());
       },
-    } as typeof base;
+    } as typeof base & { inRun: typeof inRun };
   };
   const optionsOf = (listen: ListenOptions): ListenerOptions => ({
     apps,
@@ -609,8 +603,6 @@ export function createSlack(options: SlackOptions): Slack {
     userToken: credentials.userToken,
     needsReauth,
     journal,
-    // The end of the drain, once what was in hand is given back, abandons what the run still asks of the project or Slack.
-    onEnd: () => run.abort(),
     onMessage: listen.onMessage,
     ...(listen.onDeliveryFailed ? { onDeliveryFailed: listen.onDeliveryFailed } : {}),
     ...(listen.onConnectionLost ? { onConnectionLost: listen.onConnectionLost } : {}),
@@ -620,7 +612,7 @@ export function createSlack(options: SlackOptions): Slack {
       ? { onDeletionWithoutAudience: listen.onDeletionWithoutAudience }
       : {}),
     ...(listen.dedupe
-      ? { dedupe: bounded(listen.dedupe, DEDUPE_METHODS, deadlineMs, "dedupe", ending) }
+      ? { dedupe: bounded(listen.dedupe, DEDUPE_METHODS, deadlineMs, "dedupe", halt) }
       : {}),
     ...(listen.deliveryAttempts !== undefined ? { deliveryAttempts: listen.deliveryAttempts } : {}),
     ...(listen.handlerTimeoutMs !== undefined ? { handlerTimeoutMs: listen.handlerTimeoutMs } : {}),
@@ -655,7 +647,6 @@ export function createSlack(options: SlackOptions): Slack {
       return http ?? unconfigured;
     },
     async listen(listenOptions) {
-      arm();
       const shared = listener(listenOptions);
       http = shared;
       // What a process that is gone left in the journal is taken over from the start on, in the background: the sockets do not wait for it.
@@ -798,7 +789,9 @@ export function createSlack(options: SlackOptions): Slack {
             }),
           );
         }
-        await Promise.all([...runners.values()].map((runner) => inRun(() => runner.start())));
+        await Promise.all(
+          [...runners.values()].map((runner) => shared.inRun(() => runner.start())),
+        );
       }
       return {
         stop: async (stopOptions = {}) => {
@@ -820,11 +813,16 @@ export function createSlack(options: SlackOptions): Slack {
       },
       async setListening(id, ownerId, listening) {
         const declared = defineListening(listening);
-        await owned(id, ownerId);
+        const current = await owned(id, ownerId);
         // The names of the excluded channels, read with the person's own token: an id that changes without its event is then still
         // recognized. A channel that cannot be read stays excluded by id only (see the README).
         const excludedNames: string[] = [];
-        if (declared.excludeChannels && declared.excludeChannels.length > 0) {
+        // A paused connection reads nothing, not even this: its excluded channels stay excluded by id until it is set again.
+        if (
+          declared.excludeChannels &&
+          declared.excludeChannels.length > 0 &&
+          current.status === "active"
+        ) {
           const caller = await callers(id).catch(() => null);
           if (caller)
             for (const channelId of declared.excludeChannels)

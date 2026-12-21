@@ -227,9 +227,7 @@ export function standingOf(
   if (conversation.kind === null) {
     const kinds: ConversationKind[] = conversation.id.startsWith("D")
       ? ["im"]
-      : conversation.id.startsWith("G")
-        ? ["private_channel", "mpim"]
-        : ["private_channel"];
+      : ["private_channel", "mpim"];
     for (const kind of kinds) {
       const standing = standingOf(connection, { ...conversation, kind }, people);
       if (standing !== "in") return standing;
