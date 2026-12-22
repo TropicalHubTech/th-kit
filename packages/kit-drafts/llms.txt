@@ -2,4 +2,4 @@
 
 > Nothing a person types is lost: drafts kept in the browser (IndexedDB) and in the account, the newer one wins, a send without connection waits in a queue that survives a reload and goes once, a choice field by field when the record changed. Core with no framework, browser adapters, Bun routes with Postgres, React hooks.
 
-Version 0.2.0. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.
+Version 0.2.1. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.
