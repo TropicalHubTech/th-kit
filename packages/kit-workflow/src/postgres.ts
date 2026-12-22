@@ -26,6 +26,17 @@ export async function migrateWorkflowEvents(db: SqlRunner): Promise<void> {
   await db.query(await Bun.file(new URL("../sql/workflow-events.sql", import.meta.url)).text());
 }
 
+/**
+ * `value` as JSON text that `jsonb` accepts. Postgres refuses a NUL and half of a surrogate pair (an emoji cut in the middle), which
+ * `JSON.stringify` writes as escapes: each becomes the replacement character. Text from a model or another system may carry them, and
+ * refusing the write would lose the record of something that already happened.
+ */
+function toJsonbText(value: unknown): string {
+  return JSON.stringify(value).replace(/\\(?:u(?:0000|d[89a-f][0-9a-f]{2})|.)/g, (escape) =>
+    /^\\u(?:0000|d)/.test(escape) ? "\\ufffd" : escape,
+  );
+}
+
 interface Row {
   run_id: string;
   seq: number;
@@ -67,6 +78,7 @@ export function createPostgresEventStore(
         return [];
       }
       const at = now().toISOString();
+      const text = toJsonbText(payloads);
       // One statement: the rows go in only if the log's tail is exactly `expectedLastSeq` (so no gap can open), and the
       // primary key rejects a writer that raced to the same seq. Either way nothing is half written.
       let inserted: { seq: number }[];
@@ -77,15 +89,16 @@ export function createPostgresEventStore(
              FROM jsonb_array_elements(($3::text)::jsonb) WITH ORDINALITY AS item(value, ordinality)
             WHERE (SELECT COALESCE(MAX(seq), 0) FROM workflow_events WHERE run_id = $1) = $2::int
            RETURNING seq`,
-          [runId, expectedLastSeq, JSON.stringify(payloads), at],
+          [runId, expectedLastSeq, text, at],
         );
       } catch (error) {
         if (isUniqueViolation(error)) throw new ConcurrencyError(runId);
         throw error;
       }
       if (inserted.length !== payloads.length) throw new ConcurrencyError(runId);
-      return payloads.map((payload, index) => ({
-        ...structuredClone(payload),
+      // Read back from what was sent, so the caller goes on with exactly what a later load gives.
+      return (JSON.parse(text) as EventPayload[]).map((payload, index) => ({
+        ...payload,
         runId,
         seq: expectedLastSeq + index + 1,
         at,
@@ -144,7 +157,7 @@ export function createPostgresTranscriptStore(
                     jsonb_array_elements(($3::text)::jsonb) WITH ORDINALITY AS item(value, ordinality)
               WHERE NOT EXISTS (SELECT 1 FROM workflow_transcript WHERE run_id = $1 AND scope <> $2)
              RETURNING run_id, seq, at::text AS at, entry::text AS entry`,
-            [runId, scope, JSON.stringify(entries), at],
+            [runId, scope, toJsonbText(entries), at],
           );
         } catch (error) {
           if (!isUniqueViolation(error) || attempt >= TRANSCRIPT_WRITE_ATTEMPTS) throw error;

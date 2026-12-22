@@ -65,7 +65,11 @@ import { runDraftRepositoryConformance } from "@tropicalhub/kit-drafts/testing";
 import { parsePutDraft } from "@tropicalhub/kit-drafts/protocol";
 import { createHubspot, createFakeHubspot, verifyWebhookSignature } from "@tropicalhub/kit-hubspot";
 import { runHubspotConformance } from "@tropicalhub/kit-hubspot/testing";
-for (const value of [defineTool, defineAssistant, createMcpServer, createChannelRegistry, defineChannelFormat, createRealtimeClient, RealtimeProvider, defineJob, createPostgresDriver, defineMailTemplate, createHubspotTransactionalProvider, createMailer, defineAuth, createPostgresAuthStore, createAuthRoutes, createAuthClient, AuthProvider, runAuthConformance, createSamlRoutes, defineSaml, createPostgresSamlStore, createFakeIdentityProvider, createAccess, defineAccess, createPostgresAccessStore, runAccessConformance, createUploads, createUploadClient, createFolderFileStore, createPostgresUploadStore, defineUploadPolicy, useUploads, createS3FileStore, runFileStoreConformance, defineDraftForm, createDraftStore, createBrowserDrafts, DraftsProvider, createDraftRoutes, createPostgresDraftRepository, runDraftRepositoryConformance, parsePutDraft, createHubspot, createFakeHubspot, verifyWebhookSignature, runHubspotConformance]) {
+import { createSlack } from "@tropicalhub/kit-slack";
+import { createSlackReadTools } from "@tropicalhub/kit-slack/tools";
+import { createTestWorld, createFakeSlack } from "@tropicalhub/kit-slack/testing";
+import { runSlackConformance, runConnectionStoreConformance } from "@tropicalhub/kit-slack/conformance";
+for (const value of [defineTool, defineAssistant, createMcpServer, createChannelRegistry, defineChannelFormat, createRealtimeClient, RealtimeProvider, defineJob, createPostgresDriver, defineMailTemplate, createHubspotTransactionalProvider, createMailer, defineAuth, createPostgresAuthStore, createAuthRoutes, createAuthClient, AuthProvider, runAuthConformance, createSamlRoutes, defineSaml, createPostgresSamlStore, createFakeIdentityProvider, createAccess, defineAccess, createPostgresAccessStore, runAccessConformance, createUploads, createUploadClient, createFolderFileStore, createPostgresUploadStore, defineUploadPolicy, useUploads, createS3FileStore, runFileStoreConformance, defineDraftForm, createDraftStore, createBrowserDrafts, DraftsProvider, createDraftRoutes, createPostgresDraftRepository, runDraftRepositoryConformance, parsePutDraft, createHubspot, createFakeHubspot, verifyWebhookSignature, runHubspotConformance, createSlack, createFakeSlack, createSlackReadTools, runSlackConformance, runConnectionStoreConformance, createTestWorld]) {
   if (typeof value !== "function") throw new Error("export missing");
 }
 console.log("verify-package: all exports resolve from the tarballs");
@@ -111,7 +115,19 @@ grep -q "^# HubSpot" "$work/guide.md" || { echo "th-audit guide answered somethi
 mkdir -p "$work/audited" && (cd "$work/audited" && audit="$work/consumer/node_modules/.bin/th-audit" && "$audit" init --skill >/dev/null && "$audit" init --skill > "$work/init.txt")
 test -f "$work/audited/.claude/skills/tropicalhub-kit-audit/references/browser.md"
 test "$(grep -c "sem mudanças" "$work/init.txt")" = 2 || { echo "th-audit init changed something the second time"; exit 1; }
-for pkg in kit-ai kit-realtime kit-tools kit-mcp kit-react kit-realtime-client kit-queue kit-mail kit-auth kit-access kit-audit kit-upload kit-drafts kit-hubspot skills; do
+# The fake Slack and the test world load under Node too (the conformance suites need Bun's test runner, and say so).
+cat > node-check.mjs <<'MJS'
+import { createTestWorld } from "@tropicalhub/kit-slack/testing";
+const world = await createTestWorld();
+const person = await world.connect({ appId: "A1", userId: "UALICE", ownerId: "owner" });
+world.fake.say({ channel: "CGEN1", user: "UBOB", text: "hello" });
+await world.settle();
+if (world.delivered.length !== 1 || person.status !== "active") throw new Error("the fake Slack does not run under Node");
+await world.stop();
+console.log("verify-package: the fake Slack runs under Node");
+MJS
+node node-check.mjs
+for pkg in kit-ai kit-realtime kit-tools kit-mcp kit-react kit-realtime-client kit-queue kit-mail kit-auth kit-access kit-audit kit-upload kit-drafts kit-hubspot kit-slack skills; do
   test -f "node_modules/@tropicalhub/$pkg/AGENTS.md" || { echo "missing AGENTS.md in $pkg"; exit 1; }
   test -f "node_modules/@tropicalhub/$pkg/llms.txt" || { echo "missing llms.txt in $pkg"; exit 1; }
   test -f "node_modules/@tropicalhub/$pkg/LICENSE" || { echo "missing LICENSE in $pkg"; exit 1; }

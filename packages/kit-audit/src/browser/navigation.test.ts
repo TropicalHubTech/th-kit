@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { vi } from "../test-kit/vi.ts";
+import { createTextRedactor } from "../core/index.ts";
 import { browserPtBR } from "./locale.ts";
 import { installNavigationTap } from "./navigation.ts";
 
@@ -41,6 +42,23 @@ describe("installNavigationTap", () => {
       ["nav", "navegou para /a"],
       ["nav", "navegou para /b"],
       ["nav", "navegou para /b"],
+    ]);
+  });
+
+  it("keeps the personal data and the token of an address out of the record", () => {
+    const win = fakeWindow();
+    const record = vi.fn();
+    installNavigationTap({
+      record,
+      locale: browserPtBR,
+      window: win as never,
+      sanitizeText: createTextRedactor(),
+    });
+    win.history.pushState({}, "", "/people/ana%40example.com");
+    win.history.pushState({}, "", "/reset/0123456789abcdef01234567");
+    expect(record.mock.calls).toEqual([
+      ["nav", "navegou para /people/[e-mail]"],
+      ["nav", "navegou para /reset/:opaque"],
     ]);
   });
 

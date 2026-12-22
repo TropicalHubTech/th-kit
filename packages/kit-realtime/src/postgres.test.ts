@@ -20,6 +20,17 @@ async function fresh() {
 runOutboxConformance("postgres", fresh, !url);
 
 describe.skipIf(!url)("hub on the Postgres outbox", () => {
+  test("an event whose payload is a plain text is stored, and does not stop the reading of the others", async () => {
+    const outbox = await fresh();
+    const text = await outbox.append({ channel: "a:1", event: "said", payload: "hello" });
+    const next = await outbox.append({ channel: "a:1", event: "said", payload: { n: 1 } });
+    expect(text.payload).toBe("hello");
+    expect((await outbox.readRecent(60)).map(({ id, payload }) => ({ id, payload }))).toEqual([
+      { id: text.id, payload: "hello" },
+      { id: next.id, payload: { n: 1 } },
+    ]);
+  });
+
   test("a row committed in a transaction reaches the socket through LISTEN/NOTIFY alone, and a rolled-back one never does", async () => {
     const outbox = await fresh();
     const format = defineChannelFormat<{ "thing.changed": { n: number } }>({

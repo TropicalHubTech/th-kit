@@ -84,12 +84,14 @@ export interface OAuthStore {
   insertCode(code: OAuthCodeRecord): Promise<void>;
   /**
    * Spends the code: the record with `reused: false` for exactly one caller while it is unspent and unexpired. Any later caller
-   * gets `reused: true` (its record says which grant to take back). Unknown: null. Atomic.
+   * gets `reused: true` (its record says which grant to take back). Unknown: null. Atomic. A code presented again before its
+   * grant is written is remembered as such: `createGrant` then refuses it.
    */
   takeCode(hash: string, at: Date): Promise<{ code: OAuthCodeRecord; reused: boolean } | null>;
   /**
    * Writes the grant and its first tokens and ties them to the code that made them, as one change. False, and nothing written,
-   * when the app no longer exists (a purge came between the check and this): a grant must never outlive its app.
+   * when the app no longer exists (a purge came between the check and this): a grant must never outlive its app. The same when
+   * the code was presented a second time meanwhile.
    */
   createGrant(
     grant: OAuthGrantRecord,
@@ -117,7 +119,10 @@ export interface OAuthStore {
    * there is none to end (unknown, somebody else's or already revoked).
    */
   revokeGrant(id: string, at: Date, subject?: string): Promise<OAuthGrantRecord | null>;
-  /** Ends every live grant of a person. */
+  /**
+   * Ends every live grant of a person and voids the codes they were given that have no grant yet, spent or not: `takeCode` then
+   * answers `reused` and `createGrant` refuses. A grant being written at that moment is either refused or ended here.
+   */
   revokeGrantsOf(subject: string, at: Date): Promise<OAuthGrantRecord[]>;
   /**
    * Removes what stopped counting: codes, tokens, answered consent requests and ended grants that ended before `before`, and the
@@ -135,6 +140,8 @@ export function createMemoryOAuthStore(): OAuthStore {
   const tokens = new Map<string, OAuthTokenRecord>();
   const grants = new Map<string, OAuthGrantRecord>();
   const tickets = new Map<string, Date>();
+  /** Hashes of the codes presented again before their grant was written. */
+  const replayed = new Set<string>();
 
   const unusedRegistered = (network?: string) => {
     const used = new Set([...grants.values()].map((grant) => grant.clientId));
@@ -184,12 +191,15 @@ export function createMemoryOAuthStore(): OAuthStore {
     async takeCode(hash, at) {
       const code = codes.get(hash);
       if (!code) return null;
-      if (code.usedAt) return { code: copy(code), reused: true };
+      if (code.usedAt) {
+        if (code.grantId === null) replayed.add(hash);
+        return { code: copy(code), reused: true };
+      }
       code.usedAt = at;
       return { code: copy(code), reused: false };
     },
     async createGrant(grant, issued, codeHash) {
-      if (!clients.has(grant.clientId)) return false;
+      if (!clients.has(grant.clientId) || replayed.has(codeHash)) return false;
       grants.set(grant.id, copy(grant));
       for (const token of issued) tokens.set(token.hash, copy(token));
       const code = codes.get(codeHash);
@@ -235,12 +245,21 @@ export function createMemoryOAuthStore(): OAuthStore {
       return end(grant, at);
     },
     async revokeGrantsOf(subject, at) {
+      for (const [hash, code] of codes)
+        if (code.subject === subject && code.grantId === null) {
+          code.usedAt ??= at;
+          replayed.add(hash);
+        }
       return [...grants.values()]
         .filter((grant) => grant.subject === subject && !grant.revokedAt)
         .map((grant) => end(grant, at));
     },
     async purge(before, unusedClientsBefore) {
-      for (const [hash, code] of codes) if (code.expiresAt < before) codes.delete(hash);
+      for (const [hash, code] of codes)
+        if (code.expiresAt < before) {
+          codes.delete(hash);
+          replayed.delete(hash);
+        }
       for (const [hash, token] of tokens) if (token.expiresAt < before) tokens.delete(hash);
       for (const [id, expiresAt] of tickets) if (expiresAt < before) tickets.delete(id);
       for (const [id, grant] of grants)

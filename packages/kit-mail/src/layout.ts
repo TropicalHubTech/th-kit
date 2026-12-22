@@ -17,7 +17,11 @@ export function safeUrl(value: string): string {
   try {
     url = new URL(value);
   } catch {
-    throw new Error(`Not an absolute URL: "${value.slice(0, 60)}". Mail links must be absolute.`);
+    // Only how it starts: the rest of a link often carries a token, and this message is stored with the failed job.
+    const start = (/^[^/?#]*\/?/.exec(value)?.[0] ?? "").slice(0, 40);
+    throw new Error(
+      `Not an absolute URL (it starts with "${start}"). Mail links must be absolute: check the public address of your app.`,
+    );
   }
   if (!["http:", "https:", "mailto:"].includes(url.protocol))
     throw new Error(

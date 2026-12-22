@@ -66,8 +66,16 @@ export function applyCandidate(
   return applied;
 }
 
+/** The order of the fields says nothing: jsonb does not keep it, and a model may write them in another one. */
+const canonicalJson = (value: unknown): string | undefined =>
+  JSON.stringify(value, (_key, entry: unknown) =>
+    entry && typeof entry === "object" && !Array.isArray(entry)
+      ? Object.fromEntries(Object.entries(entry).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : entry,
+  );
+
 const sameJson = (left: unknown, right: unknown): boolean =>
-  JSON.stringify(left) === JSON.stringify(right);
+  canonicalJson(left) === canonicalJson(right);
 
 /** Tools that answer from the recording: the same name and input gets the recorded output, anything else fails like a broken tool. */
 function recordedTools(

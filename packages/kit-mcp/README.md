@@ -32,7 +32,7 @@
 | `tools/list` of public / all tools (20 declared)        | <!-- bench:mcp.listPublic.requestsPerSecond -->37,469 / <!-- bench:mcp.listAuthenticated.requestsPerSecond -->33,672 requests per second |
 | Server CPU per call: kit / hand-written minimal handler | <!-- bench:mcp.callPublic.serverCpuMicrosPerRequest -->29.5 µs / <!-- bench:mcp.floor.serverCpuMicrosPerRequest -->20.9 µs               |
 | p99 at 64 connections                                   | <!-- bench:mcp.callPublic.p99Ms -->3.1 ms                                                                                                |
-| Size (gzip)                                             | <!-- bench:size.sizes.kit-mcp.gzipBytes /1000 -->5.5 KB                                                                                  |
+| Size (gzip)                                             | <!-- bench:size.sizes.kit-mcp.gzipBytes /1000 -->5.9 KB                                                                                  |
 
 Loopback, no TLS, a tool that echoes its input and an authentication hook that compares a string.
 
@@ -150,30 +150,35 @@ Bun.serve({
 
 ### ⚙️ Options
 
-| Option            | Purpose                                                                |
-| ----------------- | ---------------------------------------------------------------------- |
-| `name`, `version` | Reported in server info                                                |
-| `registry`        | The `ToolRegistry` to serve                                            |
-| `instructions`    | Natural-language guidance for the model on how to use the server       |
-| `authenticate`    | Resolves the caller, or `null` for `401`                               |
-| `createContext`   | Builds the tool context for a call                                     |
-| `allowedOrigins`  | Origins accepted when a request carries `Origin` (default none: `403`) |
-| `path`            | Endpoint path (default `/mcp`)                                         |
-| `realm`           | Realm of the `401` `WWW-Authenticate` header                           |
-| `limits`          | See below                                                              |
+| Option            | Purpose                                                                                         |
+| ----------------- | ----------------------------------------------------------------------------------------------- |
+| `name`, `version` | Reported in server info                                                                         |
+| `registry`        | The `ToolRegistry` to serve                                                                     |
+| `instructions`    | Natural-language guidance for the model on how to use the server                                |
+| `authenticate`    | Resolves the caller, or `null` for `401`                                                        |
+| `createContext`   | Builds the tool context for a call                                                              |
+| `onError`         | Told why a tool or a hook of yours failed (default `console.error`); the client never learns it |
+| `allowedOrigins`  | Origins accepted when a request carries `Origin` (default none: `403`)                          |
+| `path`            | Endpoint path (default `/mcp`)                                                                  |
+| `realm`           | Realm of the `401` `WWW-Authenticate` header                                                    |
+| `limits`          | See below                                                                                       |
 
 ### 🚦 Limits
 
-| Limit                | Default        | When exceeded                            |
-| -------------------- | -------------- | ---------------------------------------- |
-| `maxBodyBytes`       | 64 KiB         | `413`, counted while streaming           |
-| `callsPerMinute`     | 120 per caller | `429`                                    |
-| `maxConcurrentCalls` | 32             | `429`                                    |
-| `callTimeoutMs`      | 30 000         | error result (the tool is not cancelled) |
+| Limit                | Default        | When exceeded                              |
+| -------------------- | -------------- | ------------------------------------------ |
+| `maxBodyBytes`       | 64 KiB         | `413`, counted while streaming             |
+| `callsPerMinute`     | 120 per caller | `429`                                      |
+| `maxConcurrentCalls` | 32             | `429`                                      |
+| `callTimeoutMs`      | 30 000         | error result, and `call.signal` is aborted |
 
 ```ts
 serveMcp({ name: "stock-server", version: "1.0.0", registry, limits: { callsPerMinute: 30 } });
 ```
+
+A call that timed out keeps its place in `maxConcurrentCalls` until its tool really ends. So that it ends, put the signal in the tool context, `createContext: ({ principal }, request, { signal }) => ({ principal, signal })`, and hand it to what the tool waits for.
+
+A signed-in caller is counted by its principal. An anonymous one is counted by the entry of `x-forwarded-for` that your proxy added: `trustedProxyHops` says how many proxies add one (default 1; 0 ignores the header and counts the address of the connection).
 
 <details>
 <summary>📜 Protocol behavior</summary>

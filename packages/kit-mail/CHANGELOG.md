@@ -1,5 +1,20 @@
 # @tropicalhub/kit-mail
 
+## 0.4.1
+
+### Patch Changes
+
+- df72fe4: Fixed: the error for a mail link that is not absolute repeated the first 60 characters of the link. With the public address of the app missing (`undefined/reset/<token>`) a reset or login token ended up in `last_error` and in the logs, although the job's payload is wiped to keep it out. The message now shows only how the link starts.
+- 2f1be2e: Fixed: `createMailer` compared a recipient written as `Name <address>` with the name included, so an opt-out mail went to an address on the suppression list, an anonymised `.invalid` address was not dropped, the same address with and without a name got two copies, and the unsubscribe link was built for the whole text. Every rule now looks at the address inside the brackets; the name is kept in the mail. The unsubscribe link and the suppression list always receive the bare address.
+- 3f14071: Fixed: `createDevProvider({ smtp })` handed a message to the socket once and ignored how much of it was taken, so a mail with an attachment of a few megabytes was cut and the send waited for an answer that never came, until the job timed out. The rest is now sent as the socket drains.
+- Updated dependencies [69450a1]
+- Updated dependencies [14d42b1]
+- Updated dependencies [fa6fa3c]
+- Updated dependencies [40d25ad]
+- Updated dependencies [f5678cd]
+- Updated dependencies [62e3dc7]
+  - @tropicalhub/kit-queue@0.3.1
+
 ## 0.4.0
 
 ### Minor Changes

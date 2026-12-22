@@ -98,6 +98,19 @@ export function bareAddress(address: string): string {
   return /<([^>]+)>/.exec(address)?.[1] ?? address.trim();
 }
 
+/**
+ * `"Name <A@B>"` or `"A@B"` as `{ address, recipient }`: the address in small letters, to compare by, and the recipient rebuilt around
+ * it. What follows the brackets is dropped: `"x <a@b>, c@d"` is one recipient, never two.
+ */
+export function normalizeRecipient(raw: string): { address: string; recipient: string } {
+  const address = bareAddress(raw).trim().toLowerCase();
+  const name = /^([^<]*)<[^>]+>/
+    .exec(raw)?.[1]
+    ?.replace(/\p{Cc}+/gu, " ")
+    .trim();
+  return { address, recipient: name ? `${name} <${address}>` : address };
+}
+
 /** A deliberately small check (one `@`, a dot in the domain, no spaces or angle brackets): the provider has the final say. */
 export function isPlausibleAddress(address: string): boolean {
   return /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(bareAddress(address));

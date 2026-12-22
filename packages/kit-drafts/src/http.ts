@@ -1,4 +1,4 @@
-import type { DraftAccount } from "./draft-store.ts";
+import { type DraftAccount, DraftRefusedError } from "./draft-store.ts";
 import type { OutboxRequest, SendResult } from "./outbox.ts";
 import { type Draft, type DraftAddresses, parseDraft } from "./protocol.ts";
 
@@ -9,9 +9,12 @@ const asJson = (body: unknown, headers: Record<string, string> = {}): RequestIni
   body: JSON.stringify(body),
 });
 
+/** What a route answers about this body, and would answer again: malformed, too big, not JSON, not a draft. */
+const REFUSED_BODY = new Set([400, 413, 415, 422]);
+
 /**
  * The account over HTTP, with the fetch of the app (its cookie, its origin). A failure of any kind throws: the draft stays in the
- * browser and goes next time.
+ * browser and goes next time, or after it changes when the route refused what it says (`DraftRefusedError`).
  */
 export function httpDraftAccount(routes: DraftAddresses, fetcher: Fetch = fetch): DraftAccount {
   const call = async (path: string, init: RequestInit = {}) => {
@@ -20,6 +23,8 @@ export function httpDraftAccount(routes: DraftAddresses, fetcher: Fetch = fetch)
       credentials: "same-origin",
       ...init,
     });
+    if (init.method === "PUT" && REFUSED_BODY.has(response.status))
+      throw new DraftRefusedError(`drafts ${response.status}`);
     if (!response.ok && response.status !== 404) throw new Error(`drafts ${response.status}`);
     return response;
   };
@@ -64,9 +69,12 @@ export function readDraftRefusal(body: unknown): Refusal {
   };
 }
 
+/** A session to renew, an answer that took too long, too many requests at once (a queue that goes all together). */
+const WAITS = new Set([401, 408, 429]);
+
 /**
  * Sends a request of the queue again, as it was, with its `Idempotency-Key`. What the server cannot answer now (no connection, its own
- * failure, a session to renew) waits; any other refusal goes back to the draft with the code and the fields the app's errors carry.
+ * failure, a session to renew, too many requests) waits; any other refusal goes back to the draft with the code and the fields the app's errors carry.
  */
 export function httpSend(
   readRefusal: (body: unknown) => Refusal = readDraftRefusal,
@@ -85,8 +93,7 @@ export function httpSend(
       return { outcome: "unreached" };
     }
     if (response.ok) return { outcome: "taken" };
-    if (response.status === 401 || response.status === 408 || response.status >= 500)
-      return { outcome: "unreached" };
+    if (WAITS.has(response.status) || response.status >= 500) return { outcome: "unreached" };
     return { outcome: "refused", ...readRefusal(await response.json().catch(() => null)) };
   };
 }

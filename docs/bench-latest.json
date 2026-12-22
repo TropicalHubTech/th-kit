@@ -814,5 +814,42 @@
         "maxOthersCpuPercent": 32
       }
     ]
+  },
+  "slack": {
+    "people": 31,
+    "privateChannels": 2,
+    "callsPerPrivateMessage": {
+      "conversationsMembers": 1,
+      "conversationsInfo": 0,
+      "authorizationsList": 0,
+      "total": 1
+    },
+    "messages": 300,
+    "deliveries": 301,
+    "messagesPerSecond": 981,
+    "microsPerMessage": 1020,
+    "listing": {
+      "conversations": 1000,
+      "pageSize": 200,
+      "slackCalls": 5,
+      "millis": 3.4
+    },
+    "quality": [
+      {
+        "at": "2026-12-19T13:14:35.349Z",
+        "load1m": 2.41,
+        "maxOthersCpuPercent": 49
+      },
+      {
+        "at": "2026-12-19T13:14:37.873Z",
+        "load1m": 2.41,
+        "maxOthersCpuPercent": 61
+      },
+      {
+        "at": "2026-12-19T13:14:40.391Z",
+        "load1m": 2.3,
+        "maxOthersCpuPercent": 62
+      }
+    ]
   }
 }

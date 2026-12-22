@@ -6,7 +6,7 @@
  */
 import {
   clipAuditText,
-  maskOpaqueSegments,
+  recordablePath,
   type AuditKind,
   type TextSanitizer,
 } from "../core/index.ts";
@@ -95,13 +95,7 @@ function resourcePath(url: string, options: AuditTapsOptions): string {
   } catch {
     path = url.split(/[?#]/)[0] ?? "";
   }
-  path = maskOpaqueSegments(path);
-  if (!options.sanitizeText) return path;
-  try {
-    return options.sanitizeText(path);
-  } catch {
-    return ":opaque";
-  }
+  return recordablePath(path, { sanitizeText: options.sanitizeText });
 }
 
 const ERROR_REPEAT_MS = 5_000;

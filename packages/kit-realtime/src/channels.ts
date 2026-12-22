@@ -67,7 +67,7 @@ export interface ParsedChannel {
 export interface ChannelRegistry {
   kinds(): string[];
   declaration(kind: string): ChannelDeclaration | undefined;
-  /** Splits a channel name into its kind and key; null when no declared kind matches. */
+  /** Splits a channel name into its kind and key (the most specific kind that fits); null when no declared kind matches. */
   parse(channel: string): ParsedChannel | null;
   canSubscribe(viewer: Viewer, channel: ParsedChannel): Promise<boolean>;
 }
@@ -86,7 +86,9 @@ export function createChannelRegistry(
     shapes.add(`${prefix}\u0000${suffix}`);
     byKind.set(kind, declaration);
   }
-  const list = [...byKind.values()];
+  // `room:` (public) and `room:` + `-staff` (admin) both fit `room:5-staff`: the narrower one decides who may hear it.
+  const breadth = ({ format }: ChannelDeclaration) => format.prefix.length + format.suffix.length;
+  const list = [...byKind.values()].sort((a, b) => breadth(b) - breadth(a));
   return {
     kinds: () => [...byKind.keys()],
     declaration: (kind) => byKind.get(kind),

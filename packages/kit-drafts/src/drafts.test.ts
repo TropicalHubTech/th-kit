@@ -31,6 +31,24 @@ test("a field left out is never kept, and never comes back from an older draft t
   expect(restored).toEqual({ email: "bia@example.com", code: "", file: null });
 });
 
+test("a file is never kept, alone, in a list or inside a value, and the form gets its own back", () => {
+  const file = new File(["%PDF"], "contract.pdf");
+  const kept = keptValues({
+    name: "Coffee",
+    contract: file,
+    annexes: [file],
+    cover: { file, n: 1 },
+  });
+  expect(kept).toEqual({ name: "Coffee", cover: { n: 1 } });
+  const starting = { name: "", contract: null, annexes: [] as File[], cover: { n: 0 } };
+  expect(restoredValues(starting, kept)).toEqual({
+    name: "Coffee",
+    contract: null,
+    annexes: [],
+    cover: { n: 1 },
+  });
+});
+
 test("a draft not written for 30 days has expired, and the browser drops it when it reads", async () => {
   const now = "2026-12-20T12:00:00.000Z";
   expect(isExpired({ savedAt: "2026-11-20T12:00:00.001Z" }, now)).toBe(false);
@@ -104,6 +122,50 @@ test("between the browser and the account the newer draft wins, in either direct
   expect(phone.read("client:new")?.values).toEqual({ name: "Coffee Harbour Ltd" });
 });
 
+/** An account with a clock of its own that, like the server, never keeps a draft as written in the future. */
+function accountOfServer() {
+  const clock = createFakeClock();
+  const account = createFakeDraftAccount();
+  const put = account.put.bind(account);
+  account.put = (draft) =>
+    put({ ...draft, savedAt: draft.savedAt > clock.now() ? clock.now() : draft.savedAt });
+  return { account, clock };
+}
+
+test("a browser whose clock is ahead still takes what another browser writes later", async () => {
+  const { account, clock } = accountOfServer();
+  const ahead = createFakeClock("2026-12-20T12:10:00.000Z");
+  const laptop = createDraftStore({ storage: memoryDraftStorage(), account, clock: ahead });
+  const phone = createDraftStore({ storage: memoryDraftStorage(), account, clock });
+  laptop.keep("client:new", { name: "Coffee" }, null);
+  await laptop.push();
+  expect(laptop.state("client:new")).toBe("account");
+  clock.advance(60_000);
+  await phone.pull();
+  phone.keep("client:new", { name: "Coffee Harbour" }, null);
+  await phone.push();
+  await laptop.pull();
+  expect(laptop.read("client:new")?.values).toEqual({ name: "Coffee Harbour" });
+});
+
+test("a browser whose clock is behind does not lose what is typed over a draft of another one", async () => {
+  const { account, clock } = accountOfServer();
+  const behind = createFakeClock("2026-12-20T11:50:00.000Z");
+  const laptop = createDraftStore({ storage: memoryDraftStorage(), account, clock: behind });
+  const phone = createDraftStore({ storage: memoryDraftStorage(), account, clock });
+  phone.keep("client:new", { name: "Coffee" }, null);
+  await phone.push();
+  await laptop.pull();
+  clock.advance(60_000);
+  behind.advance(60_000);
+  laptop.keep("client:new", { name: "Coffee Harbour" }, null);
+  await laptop.push();
+  expect(laptop.read("client:new")?.values).toEqual({ name: "Coffee Harbour" });
+  expect(account.kept.get("client:new")?.values).toEqual({ name: "Coffee Harbour" });
+  await phone.pull();
+  expect(phone.read("client:new")?.values).toEqual({ name: "Coffee Harbour" });
+});
+
 test("typing is kept in the browser after a pause, in the account after a few seconds, and says where it is", async () => {
   const clock = createFakeClock();
   const storage = memoryDraftStorage();
@@ -138,6 +200,97 @@ test("sent in one browser, the draft is gone from the account and from the other
   expect(account.kept.has("holiday:new")).toBe(false);
   await phone.pull();
   expect(phone.read("holiday:new")).toBeNull();
+});
+
+test("what is typed while the browser is still writing is not undone when the write ends", async () => {
+  const storage = memoryDraftStorage();
+  const writes: PromiseWithResolvers<void>[] = [];
+  const store = createDraftStore({
+    storage: {
+      ...storage,
+      write: async (draft) => {
+        const gate = Promise.withResolvers<void>();
+        writes.push(gate);
+        await gate.promise;
+        await storage.write(draft);
+      },
+    },
+    account: createFakeDraftAccount(),
+    clock: createFakeClock(),
+  });
+  store.keep("note:new", { text: "hel" }, null);
+  const first = store.flush();
+  store.keep("note:new", { text: "hello" }, null);
+  for (const gate of writes.splice(0)) gate.resolve();
+  await first;
+  expect(store.read("note:new")?.values).toEqual({ text: "hello" });
+  const second = store.flush();
+  for (const gate of writes.splice(0)) gate.resolve();
+  await second;
+  expect(storage.kept.get("note:new")?.values).toEqual({ text: "hello" });
+});
+
+test("a list of the account asked for before a write ended neither takes the draft away nor brings back one already sent", async () => {
+  const account = createFakeDraftAccount();
+  const clock = createFakeClock();
+  const listed = Promise.withResolvers<void>();
+  const store = createDraftStore({
+    storage: memoryDraftStorage(),
+    account: {
+      ...account,
+      // The server answers with what it had when it was asked, and the answer takes long to arrive.
+      list: async () => {
+        const drafts = await account.list();
+        await listed.promise;
+        return drafts;
+      },
+    },
+    clock,
+  });
+  store.keep("client:new", { name: "Sent already" }, null);
+  await store.push();
+  const pulling = store.pull();
+  await Promise.resolve();
+  clock.advance(1_000);
+  store.keep("note:new", { text: "typed offline" }, null);
+  store.remove("client:new");
+  await store.push();
+  await store.push();
+  expect([...account.kept.keys()]).toEqual(["note:new"]);
+  listed.resolve();
+  await pulling;
+  expect(store.read("note:new")?.values).toEqual({ text: "typed offline" });
+  expect(store.read("client:new")).toBeNull();
+});
+
+test("the account answers before the browser has read its drafts: the newer one, still not sent, is not written over", async () => {
+  const account = createFakeDraftAccount();
+  const clock = createFakeClock();
+  const storage = memoryDraftStorage();
+  const store = () => createDraftStore({ storage, account, clock });
+  const before = store();
+  before.keep("note:new", { text: "old" }, null);
+  await before.push();
+  account.isOnline = false;
+  clock.advance(1_000);
+  before.keep("note:new", { text: "typed offline" }, null);
+  await before.flush();
+
+  account.isOnline = true;
+  const disk = Promise.withResolvers<void>();
+  const reloaded = createDraftStore({
+    storage: { ...storage, readAll: () => disk.promise.then(() => storage.readAll()) },
+    account,
+    clock,
+  });
+  const loading = reloaded.load();
+  const pulling = reloaded.pull();
+  // The account has every chance to answer first.
+  for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
+  disk.resolve();
+  await Promise.all([loading, pulling]);
+  expect(reloaded.read("note:new")?.values).toEqual({ text: "typed offline" });
+  expect(storage.kept.get("note:new")?.values).toEqual({ text: "typed offline" });
 });
 
 test("leaving the account leaves nothing of the person in the browser", async () => {
@@ -258,6 +411,61 @@ test("sending again from the same draft replaces what waited, and a refusal goes
   await outbox.flush();
   expect(refused).toEqual(["client:new already_exists"]);
   expect(outbox.entries()).toEqual([]);
+});
+
+test("what is given up or replaced while the queue is going is not sent, not even the rest of the one on its way", async () => {
+  const storage = memoryOutboxStorage();
+  const sent: string[] = [];
+  const taken: string[] = [];
+  const arrived = Promise.withResolvers<void>();
+  const answer = Promise.withResolvers<void>();
+  const outbox = createOutbox({
+    storage,
+    send: async ({ path }) => {
+      sent.push(path);
+      arrived.resolve();
+      await answer.promise;
+      return { outcome: "taken" };
+    },
+    onTaken: (entry) => taken.push(entry.draftKey),
+  });
+  await outbox.add(entryOf("invoice:new", [post("/a1"), post("/a2")]));
+  await outbox.add(entryOf("client:new", [post("/b")]));
+  await outbox.add(entryOf("note:new", [post("/old")]));
+  const flushing = outbox.flush();
+  await arrived.promise;
+  await outbox.discard("invoice:new");
+  await outbox.discard("client:new");
+  await outbox.add(entryOf("note:new", [post("/new")]));
+  answer.resolve();
+  await flushing;
+  await outbox.flush();
+  expect(sent).toEqual(["/a1", "/new"]);
+  expect(taken).toEqual(["note:new"]);
+  expect(await storage.readAll()).toEqual([]);
+});
+
+test("a browser that cannot store the queue still sends what was queued, and sends it once", async () => {
+  const storage = memoryOutboxStorage();
+  const full = () => Promise.reject(new Error("quota exceeded"));
+  const sent: string[] = [];
+  const send = async ({ path }: OutboxRequest): Promise<SendResult> => {
+    sent.push(path);
+    return { outcome: "taken" };
+  };
+  const unwritable = createOutbox({ storage: { ...storage, write: full }, send });
+  await unwritable.add(entryOf("invoice:new", [post("/a"), post("/b")]));
+  await unwritable.flush();
+  await unwritable.flush();
+  expect(sent).toEqual(["/a", "/b"]);
+  expect(unwritable.entries()).toEqual([]);
+
+  const unremovable = createOutbox({ storage: { ...storage, remove: full }, send });
+  await unremovable.add(entryOf("client:new", [post("/c")]));
+  await unremovable.flush();
+  await unremovable.flush();
+  expect(sent).toEqual(["/a", "/b", "/c"]);
+  expect(unremovable.entries()).toEqual([]);
 });
 
 test("a send cut in the middle goes on from the request that did not arrive, also after a reload", async () => {

@@ -27,12 +27,22 @@ export const fromBunSql = (sql: SQL): PostgresClient => ({
 
 const COLUMNS = "id::text AS id, channel, event, payload, created_at";
 
+/** Some drivers give jsonb as JSON text, others already parsed: then a text is the payload itself, and not JSON. */
+function payloadOf(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+
 function toRow(raw: Record<string, unknown>): OutboxRow {
   return {
     id: String(raw.id),
     channel: String(raw.channel),
     event: String(raw.event),
-    payload: typeof raw.payload === "string" ? JSON.parse(raw.payload) : raw.payload,
+    payload: payloadOf(raw.payload),
     createdAt: new Date(raw.created_at as string).toISOString(),
   };
 }

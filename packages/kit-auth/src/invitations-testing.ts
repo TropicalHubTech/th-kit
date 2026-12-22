@@ -84,6 +84,17 @@ export function runInvitationConformance(
       expect(await invitations.find(other.token)).not.toBeNull();
     });
 
+    test("invitations issued at the same moment leave exactly one that opens", async () => {
+      const { store, invitations, accountId } = await harness();
+      // A store written before `replaceFor` existed keeps working, without this guarantee.
+      if (!store.replaceFor) return;
+      const issued = await Promise.all(
+        Array.from({ length: 6 }, () => invitations.issue({ accountId, createdBy: "admin" })),
+      );
+      const found = await Promise.all(issued.map(({ token }) => invitations.find(token)));
+      expect(found.filter(Boolean)).toHaveLength(1);
+    });
+
     test("retiring an account ends its pending invitations and leaves the others", async () => {
       const { invitations, accountId } = await harness();
       const mine = await invitations.issue({ accountId, createdBy: "admin" });

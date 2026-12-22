@@ -102,9 +102,19 @@ function wallClock(instant: number, timeZone: string) {
 }
 
 const MINUTE = 60_000;
+
+/** Whether the clocks went back and this wall time already happened an hour ago. */
+function isRepeated(instant: number, wall: ReturnType<typeof wallClock>, timeZone: string) {
+  const before = wallClock(instant - 60 * MINUTE, timeZone);
+  return before.hour === wall.hour && before.minute === wall.minute;
+}
+
 const FIVE_YEARS_MS = 5 * 366 * 86_400_000;
 
-/** The first fire time strictly after `after`, on a minute boundary, in `timeZone` (default UTC). */
+/**
+ * The first fire time strictly after `after`, on a minute boundary, in `timeZone` (default UTC). When daylight saving ends and an
+ * hour happens twice, a schedule with chosen hours fires in the first one only; one for every hour fires in both.
+ */
 export function nextCronTime(schedule: CronSchedule | string, after: Date, timeZone = "UTC"): Date {
   const parsed = typeof schedule === "string" ? parseCron(schedule) : schedule;
   let instant = (Math.floor(after.getTime() / MINUTE) + 1) * MINUTE;
@@ -120,7 +130,10 @@ export function nextCronTime(schedule: CronSchedule | string, after: Date, timeZ
       instant += (1440 - (wall.hour * 60 + wall.minute)) * MINUTE;
     } else if (!parsed.hour.values.has(wall.hour)) {
       instant += Math.max(1, 60 - wall.minute) * MINUTE;
-    } else if (!parsed.minute.values.has(wall.minute)) {
+    } else if (
+      !parsed.minute.values.has(wall.minute) ||
+      (parsed.hour.values.size < 24 && isRepeated(instant, wall, timeZone))
+    ) {
       instant += MINUTE;
     } else return new Date(instant);
   }

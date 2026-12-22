@@ -197,6 +197,17 @@ describe("cron", () => {
     ).toBe("2030-03-09T14:00:00.000Z");
   });
 
+  test("a fixed hour that the end of daylight saving repeats fires once, and an every-hour schedule fires in both", () => {
+    // New York goes back on 2030-11-03: 01:30 happens at 05:30 and again at 06:30 UTC.
+    const first = new Date("2030-11-03T05:30:00.000Z");
+    expect(nextCronTime("30 1 * * *", first, "America/New_York").toISOString()).toBe(
+      "2030-11-04T06:30:00.000Z",
+    );
+    expect(nextCronTime("30 * * * *", first, "America/New_York").toISOString()).toBe(
+      "2030-11-03T06:30:00.000Z",
+    );
+  });
+
   test("bad expressions say what is wrong", () => {
     expect(() => parseCron("* * * *")).toThrow(/expected 5 fields/);
     expect(() => parseCron("61 * * * *")).toThrow(/minute.*outside 0-59/);
@@ -224,20 +235,31 @@ describe("recurring jobs", () => {
         (a, b) => a + b,
         0,
       );
+    // What a worker does with what was enqueued, so that the next tick is not left out for one still waiting.
+    const work = async () => {
+      const claimed = await queue.store.claim({
+        queue: "default",
+        workerId: "w",
+        kinds: [tick.kind],
+        limit: 10,
+      });
+      for (const job of claimed) await queue.store.complete(job.id, "w", { clearPayload: false });
+      return claimed.length;
+    };
     expect(await fireAll()).toBe(0); // not due yet
     clock.advance(50_000); // 00:01:00
     expect(await fireAll()).toBe(1);
     expect(await fireAll()).toBe(0);
+    expect(await work()).toBe(1);
     clock.advance(60_000);
     expect(await fireAll()).toBe(1);
+    expect(await work()).toBe(1);
     clock.advance(10 * 60_000); // a long pause: only the latest tick runs
     expect(await fireAll()).toBe(1);
-    expect(await queue.store.countUnhandled([])).toEqual([
-      { kind: "recurring.tick", queue: "default", count: 3 },
-    ]);
+    expect(await work()).toBe(1);
   });
 
-  test("a tick is not run while the previous one of the same entry still runs", async () => {
+  test("behind a tick that still runs, one waits and no more pile up", async () => {
     const clock = createFakeClock();
     const queue = createMemoryQueue({ clock });
     const entry = defineRecurring({ name: "sweep", job: tick, everyMs: 5_000, payload: {} });
@@ -249,6 +271,10 @@ describe("recurring jobs", () => {
     const [first] = await claim("old");
     clock.advance(5_000);
     expect(await scheduler.fireDue()).toBe(1);
+    for (let interval = 0; interval < 3; interval++) {
+      clock.advance(5_000);
+      expect(await scheduler.fireDue()).toBe(0);
+    }
     expect(await claim("new")).toEqual([]);
     await queue.store.complete(first?.id ?? "", "old", { clearPayload: false });
     expect(await claim("new")).toHaveLength(1);

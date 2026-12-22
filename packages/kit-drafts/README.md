@@ -16,12 +16,12 @@
 ## ✨ Why
 
 - 💾 **Kept twice.** In the browser (IndexedDB, then `localStorage`, then memory) after a short pause in the typing and when the page is hidden, and in the account every few seconds, so the draft follows the person to another device.
-- 🕑 **The newer one wins.** Browser against account, in either direction, and an older copy that arrives late never undoes a newer one.
+- 🕑 **The newer one wins.** Browser against account, in either direction, and an older copy that arrives late never undoes a newer one. A browser whose clock is wrong still sees what the others write, and what is typed over a draft always counts as newer than it.
 - 📡 **A send without connection waits.** The form never empties or closes. The queue survives a reload, is shared by the tabs, and sends once: the same `Idempotency-Key` on every attempt.
 - 🔀 **A record that changed meanwhile.** What only the person changed is kept, what only somebody else changed is taken, and what both changed is named, for a choice field by field.
 - 🔒 **Only the person's own.** Every call carries the id of whoever asks: the key of somebody else does not exist. Drafts expire after 30 days.
 - 🧱 **A form is a declaration.** The second form is one more `defineDraftForm`; the base does not change.
-- 📦 **No dependency.** The client weighs <!-- bench:size.sizes.kit-drafts/browser.gzipBytes /1000 -->5.0 KB in the browser, with the queue and the stores.
+- 📦 **No dependency.** The client weighs <!-- bench:size.sizes.kit-drafts/browser.gzipBytes /1000 -->5.6 KB in the browser, with the queue and the stores.
 
 ## 📦 Install
 
@@ -137,8 +137,8 @@ Gzip size of what a page loads (budgets and numbers in `docs/performance.md`):
 
 | Entry                     | Gzip                                                               |
 | ------------------------- | ------------------------------------------------------------------ |
-| `/browser` (with core)    | <!-- bench:size.sizes.kit-drafts/browser.gzipBytes /1000 -->5.0 KB |
-| `/react` (react external) | <!-- bench:size.sizes.kit-drafts/react.gzipBytes /1000 -->2.4 KB   |
+| `/browser` (with core)    | <!-- bench:size.sizes.kit-drafts/browser.gzipBytes /1000 -->5.6 KB |
+| `/react` (react external) | <!-- bench:size.sizes.kit-drafts/react.gzipBytes /1000 -->2.5 KB   |
 | `/server`                 | <!-- bench:size.sizes.kit-drafts/server.gzipBytes /1000 -->2.1 KB  |
 
 ## 🤖 For AI agents

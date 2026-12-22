@@ -1,5 +1,20 @@
 # @tropicalhub/kit-mcp
 
+## 0.3.0
+
+### Minor Changes
+
+- 80ee585: Anonymous callers are counted by the `x-forwarded-for` entry your proxy added, not by the first one, which the caller could write to get a new allowance at every call. **Migration:** the default is one proxy in front of the server. Behind two (a CDN and a proxy) set `trustedProxyHops: 2`; with none set `0`, which counts the address of the connection (`fetch` accepts the server `Bun.serve` passes it). Servers whose callers all sign in are not affected.
+- f6bac7e: Added: `onError(error, { tool? })` receives what a tool threw, a tool that took too long or answered outside its schema, and a failure of `authenticate` or `createContext`. Fixed: a hook that threw made `fetch` reject, and outside production the error page of `Bun.serve` showed its message and source to the caller; the answer is now a JSON-RPC internal error (`-32603`, status 500) without the cause. Migration: nothing is required. These failures are now written with `console.error` unless you pass `onError`; code that wrapped `fetch` in a `try`/`catch` to see them should move to `onError`, because `fetch` no longer rejects.
+- 80ee585: A tool that timed out keeps its place in `maxConcurrentCalls` until it really ends, so a slow dependency can no longer pile up unlimited work behind the limit. `createContext` receives `{ signal }` as a third argument, aborted at the timeout: put it in the context and pass it to `fetch` and queries. **To check:** a tool that never ends now takes its place for good, so give the work of your tools a limit of its own or use the signal.
+
+### Patch Changes
+
+- a840ad4: Fixed: the calls-per-minute counters of every caller were in one table that was emptied at 10,000 entries. Anybody sending made-up `x-forwarded-for` addresses could empty it and give each signed-in caller, themselves included, a new `callsPerMinute`. Signed-in callers now have a table of their own.
+- Updated dependencies [5f6a0cf]
+- Updated dependencies [ba009e9]
+  - @tropicalhub/kit-tools@0.3.0
+
 ## 0.2.0
 
 ### Minor Changes

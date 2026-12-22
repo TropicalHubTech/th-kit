@@ -35,14 +35,14 @@ export const budgets: Budget[] = [
     name: "kit-audit (core, client-safe)",
     entry: "packages/kit-audit/dist/core/index.js",
     target: "browser",
-    maxGzipBytes: 20_000,
+    maxGzipBytes: 20_350,
     forbidden: AUDIT_SERVER_ONLY,
   },
   {
     name: "kit-audit/core/recorder (recorder only)",
     entry: "packages/kit-audit/dist/core/recorder.js",
     target: "browser",
-    maxGzipBytes: 3_500,
+    maxGzipBytes: 4_300,
     forbidden: AUDIT_SERVER_ONLY,
   },
   {
@@ -50,7 +50,7 @@ export const budgets: Budget[] = [
     name: "kit-audit/browser",
     entry: "packages/kit-audit/dist/browser/index.js",
     target: "browser",
-    maxGzipBytes: 10_000,
+    maxGzipBytes: 10_850,
     external: ["*/collector.js"],
     forbidden: AUDIT_SERVER_ONLY,
   },
@@ -58,14 +58,14 @@ export const budgets: Budget[] = [
     name: "kit-audit/browser (device collector)",
     entry: "packages/kit-audit/dist/browser/device/collector.js",
     target: "browser",
-    maxGzipBytes: 24_000,
+    maxGzipBytes: 24_450,
     forbidden: AUDIT_SERVER_ONLY,
   },
   {
     name: "kit-audit/react (react external)",
     entry: "packages/kit-audit/dist/react/index.js",
     target: "browser",
-    maxGzipBytes: 9_500,
+    maxGzipBytes: 10_000,
     external: ["react", "*/collector.js"],
     forbidden: AUDIT_SERVER_ONLY,
   },
@@ -73,13 +73,13 @@ export const budgets: Budget[] = [
     name: "kit-audit/solid (solid external)",
     entry: "packages/kit-audit/dist/solid/index.js",
     target: "browser",
-    maxGzipBytes: 11_700,
+    maxGzipBytes: 12_150,
     external: ["solid-js", "*/collector.js"],
     forbidden: AUDIT_SERVER_ONLY,
   },
   ...(
     [
-      ["node", 6_000],
+      ["node", 6_600],
       ["next", 950],
       ["hubspot", 13_700],
       ["file", 700],
@@ -104,7 +104,7 @@ export const budgets: Budget[] = [
     name: "kit-realtime-client",
     entry: "packages/kit-realtime-client/dist/index.js",
     target: "browser",
-    maxGzipBytes: 2_350,
+    maxGzipBytes: 2_450,
     forbidden: SERVER_ONLY,
   },
   {
@@ -121,14 +121,14 @@ export const budgets: Budget[] = [
     target: "bun",
     maxGzipBytes: 1_700,
   },
-  { name: "kit-ai", entry: "packages/kit-ai/dist/index.js", target: "bun", maxGzipBytes: 9_700 },
+  { name: "kit-ai", entry: "packages/kit-ai/dist/index.js", target: "bun", maxGzipBytes: 10_000 },
   // Presentation per revision and the 401 that points to the authorization server.
-  { name: "kit-mcp", entry: "packages/kit-mcp/dist/index.js", target: "bun", maxGzipBytes: 5_600 },
+  { name: "kit-mcp", entry: "packages/kit-mcp/dist/index.js", target: "bun", maxGzipBytes: 5_950 },
   {
     name: "kit-realtime (server)",
     entry: "packages/kit-realtime/dist/index.js",
     target: "bun",
-    maxGzipBytes: 6_100,
+    maxGzipBytes: 6_250,
   },
   {
     name: "kit-queue (server)",
@@ -146,7 +146,7 @@ export const budgets: Budget[] = [
     name: "kit-mail (server)",
     entry: "packages/kit-mail/dist/index.js",
     target: "bun",
-    maxGzipBytes: 9_400, // +2.3 KB: the brand theme of the layout, logo, hero, items, footer and dark colors (7.0 KB before, 9.3 KB now)
+    maxGzipBytes: 9_600, // +2.3 KB: the brand theme of the layout, logo, hero, items, footer and dark colors (7.0 KB before, 9.3 KB now)
   },
   {
     name: "kit-mail/queue (server)",
@@ -177,7 +177,7 @@ export const budgets: Budget[] = [
     name: "kit-auth/invitations/postgres (server)",
     entry: "packages/kit-auth/dist/invitations-postgres.js",
     target: "bun",
-    maxGzipBytes: 600,
+    maxGzipBytes: 680,
   },
   {
     name: "kit-auth/saml (server)",
@@ -294,7 +294,7 @@ export const budgets: Budget[] = [
     name: "kit-drafts (client-safe core)",
     entry: "packages/kit-drafts/dist/index.js",
     target: "browser",
-    maxGzipBytes: 3_300,
+    maxGzipBytes: 3_800,
     forbidden: DRAFTS_SERVER_ONLY,
   },
   {
@@ -308,7 +308,7 @@ export const budgets: Budget[] = [
     name: "kit-drafts/browser",
     entry: "packages/kit-drafts/dist/browser.js",
     target: "browser",
-    maxGzipBytes: 5_100,
+    maxGzipBytes: 5_650,
     forbidden: DRAFTS_SERVER_ONLY,
   },
   {
@@ -342,28 +342,28 @@ export const budgets: Budget[] = [
     name: "kit-workflow/postgres (server)",
     entry: "packages/kit-workflow/dist/postgres.js",
     target: "bun",
-    maxGzipBytes: 1_400,
+    maxGzipBytes: 1_500,
     external: ["@tropicalhub/kit-ai", "@tropicalhub/kit-tools"],
   },
   {
     name: "kit-workflow/queue (server)",
     entry: "packages/kit-workflow/dist/queue.js",
     target: "bun",
-    maxGzipBytes: 1_030,
+    maxGzipBytes: 1_250,
     external: ["@tropicalhub/kit-ai", "@tropicalhub/kit-tools", "@tropicalhub/kit-queue"],
   },
   {
     name: "kit-eval (server)",
     entry: "packages/kit-eval/dist/index.js",
     target: "bun",
-    maxGzipBytes: 9_400,
+    maxGzipBytes: 9_550,
     external: ["@tropicalhub/kit-ai", "@tropicalhub/kit-tools", "@tropicalhub/kit-workflow"],
   },
   {
     name: "kit-hubspot (server)",
     entry: "packages/kit-hubspot/dist/index.js",
     target: "bun",
-    maxGzipBytes: 18_700, // +0.8 KB: raw channel, streamed signed reads, webhook helpers, missing scopes (17.7 KB before, 18.6 KB now)
+    maxGzipBytes: 19_000, // +0.8 KB: raw channel, streamed signed reads, webhook helpers, missing scopes (17.7 KB before, 18.6 KB now)
     // Loaded only when a raw request carries a legacy path.
     external: ["*/migration.js"],
   },
@@ -380,10 +380,67 @@ export const budgets: Budget[] = [
     maxGzipBytes: 13_500,
   },
   {
+    name: "kit-slack (server)",
+    entry: "packages/kit-slack/dist/index.js",
+    target: "bun",
+    // 18_700 before the hardening rounds; the delivery journal, the version-checked store, the read guard, the access-loss events,
+    // the silent-socket watchdog and the ordering of edits are behavior the kit promises, not bloat. 22_600 after the first round;
+    // 26_300 after the second: journal leases for two processes, the deadline on every call to the journal and the project's callbacks,
+    // the abort of a handler, files judged by Slack's own answer, the short membership memory, the limit and splitting of text,
+    // thread rotation with a ceiling of calls, and request verification bound to the app. Each is a promise the review asked for.
+    // 27_000 after the review of the second round: the audience is judged again before every retry, stores and the dedupe have a
+    // deadline, the lease renews on its own timer, and a read or a download is judged again at its end.
+    // 27_400 after the third review (27_200 first): a notice names only who still listens (names and direct peers judged), who could not be asked is
+    // told by connection, a claimed entry keeps its lease while it is reported, and a retry that cannot read the audience fails loudly.
+    // 26_700 after the fourth review (lowered): who is in a private conversation is read from Slack at the decision, by one rule shared
+    // by delivery, notices, the recheck and the reads, so the memory of membership, its option and the per-person reads are gone.
+    // 27_400 after the fifth review (+610 B over 26_700): every reopening of a socket waits longer than the one before and one gap covers
+    // an episode, a stop cancels every wait, the stop and the upkeep work a few entries at a time and always give the journal back, a
+    // logger that fails changes nothing, handlers that never end give back what waits behind them, the journal keeps the lease on its own
+    // clock, and the loser of a token refresh waits for the winner. The mechanisms they replace (the flags of the loops, the unbounded
+    // callback timer, the fixed pause) are gone.
+    // 27_900 after the sixth review (+500 B over 27_400): listing what the person's token sees to choose what to hear
+    // (`session.conversations`: one Slack method, the kinds the token has the scope for, a page ceiling and the cursor out, about
+    // +350 B), and the owner paired with each connection in `onUndelivered` and `onGap` so the project needs no lookup (about +150 B).
+    // Four fields of the conversation that nothing read were removed (-65 B).
+    // 28_000 after the seventh review (+100 B): the channels a person chose bind an event of unknown kind unless they hear direct
+    // chats, only the two answers Slack gives a non-member count as "not in it", and an id somebody chose that changes is told.
+    // 28_400 after the eighth review (+400 B): one deadline at the boundary for everything the project provides (stores, journal,
+    // secrets, fetch) replaces the per-site ones, a token that stopped working is told once and its listeners are told, and a stop ends the
+    // deadlines of the work still running.
+    // 29_100 after the ninth review (+700 B): a token refresh that lands late lifts only the needs_reauth a loser marked, an unanswered
+    // gap or app token is retried and named, the dedupe store sees the event id alone until somebody is confirmed, a conversation turned
+    // private is told, a read that fails is told and not dropped, and every connection a store returns is filtered by app, team and owner.
+    // 29_400 after the tenth review (+300 B): the body of an answer is under the same deadline as its headers, a lost needs_reauth
+    // notice is told again until accepted, and a stop ends the waits of the gap and project callbacks.
+    // 29_800 after the eleventh review (+400 B): one end-of-run signal reaches every project call and network call of the listening run
+    // (timers and retries end at stop, no callback starts after it) while the calls the project makes itself keep working before and after a stop.
+    // 30_500 after the twelfth to fourteenth reviews (+700 B): tokens Slack rotated are kept in memory, saved again until the store
+    // answers and revoked on disconnect, a read never uses a paused or excluding connection, the waits and the journal calls of a stop
+    // end with it, and a new id is written only for who is in it.
+    // 30_900 after the fifteenth review (+400 B): a paused connection is never read (not even for a revocation, a person or a file), an
+    // uncertain send outside the listening can be settled for that one send, and a person who excluded an id keeps it excluded when it changes.
+    // 32_500 after the run against a real workspace and the last review (+1,600 B): a failed call says which network failure it was
+    // (and never an address or a token), every read is tried again inside its deadline, a token refresh included, two edits of one
+    // second are both delivered, and a disconnect leaves no token alive, whatever a refresh is doing meanwhile.
+    maxGzipBytes: 32_500,
+    external: ["@tropicalhub/kit-tools"],
+  },
+  {
+    name: "kit-slack/tools (AI tools)",
+    entry: "packages/kit-slack/dist/tools.js",
+    target: "bun",
+    // 3_550 (+250 B): a failed call answers why (a fixed reason and sentence per kind, the same text for a conversation that does not
+    // exist and one the person may not read), so the model is not left with a bare "failed"; `slack_read_recent` says apart that
+    // thread replies were not read. Listing conversations is not a tool.
+    maxGzipBytes: 3_550,
+    external: ["@tropicalhub/kit-tools", "*/index.js"],
+  },
+  {
     name: "skills (th-skills CLI)",
     entry: "packages/skills/dist/cli.js",
     target: "bun",
-    maxGzipBytes: 8_700,
+    maxGzipBytes: 9_100,
   },
 ];
 

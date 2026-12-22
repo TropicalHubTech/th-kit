@@ -76,7 +76,7 @@ export interface BrowserDraftsOptions {
   lifetimeDays?: number;
   /** Long enough for the form that queued to draw its own line about it. Default 1000. */
   handoverMs?: number;
-  /** While something waits and the network seems up, the server is asked again this often. Default 15000. */
+  /** While something waits (a send, or a draft the account does not have) and the network seems up, the server is asked again this often. Default 15000. */
   retryEveryMs?: number;
   /** Opening a form brings what another browser wrote, but not more often than this. Default 5000. */
   pullAtMostEveryMs?: number;
@@ -146,7 +146,9 @@ export function createBrowserDrafts(options: BrowserDraftsOptions): DraftsRuntim
 
   const nowMs = () => Date.parse(clock.now());
   let lastPull = Number.NEGATIVE_INFINITY;
+  let hasLeft = false;
   const pull = () => {
+    if (hasLeft) return;
     lastPull = nowMs();
     store.pull().catch(() => undefined);
   };
@@ -178,7 +180,11 @@ export function createBrowserDrafts(options: BrowserDraftsOptions): DraftsRuntim
     document.addEventListener("visibilitychange", visibility);
     let cancelRetry: () => void = () => undefined;
     const retry = () => {
-      if (outbox.entries().length > 0 && environment.isOnline()) void outbox.flush();
+      if (environment.isOnline()) {
+        if (outbox.entries().length > 0) void outbox.flush();
+        // Asks for nothing when the account has every draft.
+        void store.push();
+      }
       cancelRetry = clock.schedule(retry, retryEveryMs);
     };
     cancelRetry = clock.schedule(retry, retryEveryMs);
@@ -211,10 +217,9 @@ export function createBrowserDrafts(options: BrowserDraftsOptions): DraftsRuntim
     };
   };
 
-  const stop = () => {
+  const stopListening = () => {
     for (const cleanup of cleanups.splice(0)) cleanup();
     stopListeningToTabs?.();
-    channel?.close();
   };
 
   return {
@@ -256,11 +261,20 @@ export function createBrowserDrafts(options: BrowserDraftsOptions): DraftsRuntim
       return () => screenListeners.delete(listener);
     },
     send: () => store.push().catch(() => undefined),
-    stop,
+    stop() {
+      stopListening();
+      channel?.close();
+    },
     async leave() {
-      stop();
-      await Promise.all([store.clear(), outbox.clear()]);
-      channel?.post();
+      hasLeft = true;
+      stopListening();
+      try {
+        await Promise.all([store.clear(), outbox.clear()]);
+        channel?.post();
+      } finally {
+        // Last: a closed channel throws on `post`.
+        channel?.close();
+      }
     },
   };
 }

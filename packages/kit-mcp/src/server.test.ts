@@ -315,7 +315,162 @@ describe("transport rules", () => {
   });
 });
 
+describe("what goes wrong in the host's code", () => {
+  const boom = defineTool<Record<string, never>, { ok: boolean }>({
+    name: "broken_tool",
+    description: "Always breaks.",
+    access: "public",
+    inputSchema: { type: "object", additionalProperties: false },
+    outputSchema: { type: "object" },
+    execute: () => Promise.reject(new Error("db password is hunter2")),
+  });
+  const build = (changes: Partial<Parameters<typeof createMcpServer>[0]>) => {
+    const reported: { error: unknown; tool?: string }[] = [];
+    const server = createMcpServer({
+      name: "broken",
+      version: "1.0.0",
+      onWarning: () => {},
+      registry: createToolRegistry([boom]),
+      onError: (error, context) => void reported.push({ error, ...context }),
+      ...changes,
+    });
+    const call = async () => {
+      const params = { name: "broken_tool", arguments: {} };
+      const response = await server.fetch(
+        new Request("http://localhost/mcp", {
+          method: "POST",
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params }),
+        }),
+      );
+      return { status: response.status, text: await response.text() };
+    };
+    return { call, reported };
+  };
+
+  test("a tool that throws is reported to the host, and the client learns only that it failed", async () => {
+    const { call, reported } = build({});
+    const { status, text } = await call();
+    expect(status).toBe(200);
+    expect(text).not.toContain("hunter2");
+    expect(reported).toEqual([{ error: new Error("db password is hunter2"), tool: "broken_tool" }]);
+  });
+
+  for (const hook of ["authenticate", "createContext"] as const)
+    test(`${hook} throwing answers a JSON-RPC internal error without the cause`, async () => {
+      const { call, reported } = build({
+        [hook]: () => {
+          throw new Error("db password is hunter2");
+        },
+      });
+      const { status, text } = await call();
+      expect(status).toBe(500);
+      expect(JSON.parse(text)).toMatchObject({ jsonrpc: "2.0", error: { code: -32603 } });
+      expect(text).not.toContain("hunter2");
+      expect(reported).toHaveLength(1);
+    });
+});
+
 describe("limits", () => {
+  test("a flood of anonymous callers does not give a signed-in caller a new allowance", async () => {
+    const server = createMcpServer({
+      name: "flooded",
+      version: "1.0.0",
+      onWarning: () => {},
+      registry: createToolRegistry([echo]),
+      authenticate: (request) => ({
+        principal: request.headers.has("authorization") ? "user-1" : null,
+      }),
+      limits: { callsPerMinute: 1 },
+      now: () => 0,
+    });
+    const call = async (headers: Record<string, string>) => {
+      const params = { name: "echo_text", arguments: { text: "hi" } };
+      const response = await server.fetch(
+        new Request("http://localhost/mcp", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params }),
+        }),
+      );
+      return response.status;
+    };
+    const signedInCall = () => call({ authorization: "Bearer good" });
+    expect(await signedInCall()).toBe(200);
+    expect(await signedInCall()).toBe(429);
+    for (let index = 0; index <= 10_002; index += 1)
+      await call({ "x-forwarded-for": `address-${index}` });
+    expect(await signedInCall()).toBe(429);
+  });
+  const toolCall = (name: string, args: unknown, headers: Record<string, string> = {}) =>
+    new Request("http://localhost/mcp", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name, arguments: args },
+      }),
+    });
+  test("a tool that timed out holds its place until it really ends, and is told to stop", async () => {
+    const ended = Promise.withResolvers<{ ok: boolean }>();
+    let signal: AbortSignal | undefined;
+    const stubborn = defineTool<Record<string, never>, { ok: boolean }>({
+      ...slow,
+      execute: () => ended.promise,
+    });
+    const server = createMcpServer({
+      name: "busy",
+      version: "1.0.0",
+      onWarning: () => {},
+      onError: () => {},
+      registry: createToolRegistry([stubborn, echo]),
+      createContext: ({ principal }, _request, call) => {
+        signal ??= call.signal;
+        return { principal };
+      },
+      limits: { maxConcurrentCalls: 1, callTimeoutMs: 5 },
+    });
+    expect((await server.fetch(toolCall("slow_tool", {}))).status).toBe(200);
+    expect(signal?.aborted).toBe(true);
+    expect((await server.fetch(toolCall("echo_text", { text: "hi" }))).status).toBe(429);
+    ended.resolve({ ok: true });
+    await Bun.sleep(0);
+    expect((await server.fetch(toolCall("echo_text", { text: "hi" }))).status).toBe(200);
+  });
+  test("an anonymous caller does not get a new allowance by writing its own x-forwarded-for", async () => {
+    const serverWith = (trustedProxyHops?: number) =>
+      createMcpServer({
+        name: "public",
+        version: "1.0.0",
+        onWarning: () => {},
+        registry: createToolRegistry([echo]),
+        limits: { callsPerMinute: 1 },
+        ...(trustedProxyHops === undefined ? {} : { trustedProxyHops }),
+      });
+    const statuses = async (
+      server: ReturnType<typeof serverWith>,
+      headers: string[],
+      address = "10.0.0.1",
+    ) => {
+      const out: number[] = [];
+      for (const header of headers) {
+        const request = toolCall("echo_text", { text: "hi" }, { "x-forwarded-for": header });
+        out.push((await server.fetch(request, { requestIP: () => ({ address }) })).status);
+      }
+      return out;
+    };
+    // The proxy appends the address it was reached from: the last entry is the only one the caller did not write.
+    expect(await statuses(serverWith(), ["1.1.1.1, 9.9.9.9", "2.2.2.2, 9.9.9.9"])).toEqual([
+      200, 429,
+    ]);
+    expect(await statuses(serverWith(), ["9.9.9.9", "8.8.8.8"])).toEqual([200, 200]);
+    expect(
+      await statuses(serverWith(2), ["1.1.1.1, 9.9.9.9, 7.7.7.7", "2.2.2.2, 9.9.9.9, 7.7.7.8"]),
+    ).toEqual([200, 429]);
+    // With no proxy the header says nothing: the address of the connection counts.
+    expect(await statuses(serverWith(0), ["1.1.1.1", "2.2.2.2"])).toEqual([200, 429]);
+  });
   test("calls over the per-minute allowance are refused (429) and the rest of the server keeps working", async () => {
     const limited = serveMcp({
       name: "limited",

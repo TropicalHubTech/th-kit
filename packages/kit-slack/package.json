@@ -1,0 +1,65 @@
+{
+  "name": "@tropicalhub/kit-slack",
+  "version": "0.1.0",
+  "description": "Slack for server code: one connection per person and workspace (OAuth v2 with user scopes), declared listening over Socket Mode, an audience on every message so nobody receives a conversation they are not in, backfill that says when it was cut, context reads, sending that never repeats an unconfirmed write, an in-memory fake Slack and AI tools. Depends only on @tropicalhub/kit-tools, for the AI tools.",
+  "keywords": [
+    "bun",
+    "oauth",
+    "privacy",
+    "slack",
+    "socket-mode",
+    "tropicalhub"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TropicalHubTech/th-kit.git",
+    "directory": "packages/kit-slack"
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "skills",
+    "AGENTS.md",
+    "llms.txt",
+    "llms-full.txt",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "import": "./dist/index.js"
+    },
+    "./tools": {
+      "types": "./dist/tools.d.ts",
+      "bun": "./src/tools.ts",
+      "import": "./dist/tools.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "bun": "./src/testing.ts",
+      "import": "./dist/testing.js"
+    },
+    "./conformance": {
+      "types": "./dist/conformance.d.ts",
+      "bun": "./src/conformance.ts",
+      "import": "./dist/conformance.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "dependencies": {
+    "@tropicalhub/kit-tools": "workspace:*"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

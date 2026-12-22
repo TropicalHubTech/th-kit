@@ -7,6 +7,7 @@ export {
   RetryLaterError,
   safeErrorMessage,
 } from "./errors.ts";
+export { QUEUE_GUARANTEES } from "./guarantees.ts";
 export {
   createJobRegistry,
   DEFAULT_BACKOFF,

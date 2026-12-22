@@ -201,9 +201,35 @@ export function runQueueConformance(
             await finish.promise;
           },
         });
+        // Which look the leaving worker last renewed its lease in: the beats are waited for, never slept through.
+        let look = 0;
+        let renewedIn = 0;
+        const watched = (): QueueDriver => {
+          const inner = driver();
+          return {
+            openSystem: () => inner.openSystem(),
+            close: () => inner.close(),
+            openQueue: (queue, slots) => {
+              const connection = inner.openQueue(queue, slots);
+              const { store } = connection;
+              return {
+                ...connection,
+                store: {
+                  ...store,
+                  renewLeases: async (ids, workerId) => {
+                    const startedIn = look;
+                    const kept = await store.renewLeases(ids, workerId);
+                    renewedIn = Math.max(renewedIn, startedIn);
+                    return kept;
+                  },
+                },
+              };
+            },
+          };
+        };
         const worker = (workerId: string) =>
           createWorker({
-            driver: driver(),
+            driver: workerId === "leaving" ? watched() : driver(),
             jobs: [long],
             queues: { default: 1 },
             workerId,
@@ -215,15 +241,21 @@ export function runQueueConformance(
         const { id } = await put(store, long);
         await waitUntil(() => runs === 1);
         const stopped = leaving.stop(30_000);
-        // Two leases go by while it drains, with beats between one look and the next.
-        for (let round = 0; round < 4; round++) {
+        // Two leases go by while it drains, with a beat after each step of the clock and before the other looks.
+        let hasKeptBeating = true;
+        while (hasKeptBeating && look < 4) {
+          look += 1;
           clock.advance(FAST.leaseMs / 2);
-          await Bun.sleep(100);
+          hasKeptBeating = await waitUntil(() => renewedIn === look, 2_000).then(
+            () => true,
+            () => false,
+          );
           await other.sweep();
         }
         const whileDraining = (await store.inspect(id))?.status;
         finish.resolve(undefined);
         await stopped;
+        expect(hasKeptBeating).toBe(true);
         expect(whileDraining).toBe("running");
         expect((await store.inspect(id))?.status).toBe("succeeded");
         expect(runs).toBe(1);

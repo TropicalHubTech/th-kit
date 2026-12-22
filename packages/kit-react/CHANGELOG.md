@@ -1,5 +1,23 @@
 # @tropicalhub/kit-react
 
+## 0.1.5
+
+### Patch Changes
+
+- Updated dependencies [9680b2d]
+- Updated dependencies [bf16a36]
+- Updated dependencies [464846a]
+- Updated dependencies [8624dd8]
+- Updated dependencies [c31ce19]
+- Updated dependencies [a9547cf]
+- Updated dependencies [fa4d7a8]
+- Updated dependencies [d68d86d]
+- Updated dependencies [d539437]
+- Updated dependencies [89561de]
+- Updated dependencies [90838df]
+  - @tropicalhub/kit-realtime-client@0.2.0
+  - @tropicalhub/kit-realtime@0.3.1
+
 ## 0.1.4
 
 ### Patch Changes

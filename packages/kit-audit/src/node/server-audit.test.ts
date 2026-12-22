@@ -1,3 +1,4 @@
+import { AsyncResource } from "node:async_hooks";
 import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { vi } from "../test-kit/vi.ts";
@@ -385,6 +386,42 @@ describe("captureOutgoingFetch", () => {
     const texts = sent.flatMap((b) => b.events.map((e) => e.text));
     expect(texts).toEqual(["POST dep.test/things → 200 (0 ms) · campos: a · req gen-1"]);
     expect(JSON.stringify(sent)).not.toContain("secret");
+  });
+
+  it("reads the method from a Request object, as fetch does", async () => {
+    const t = outgoing(async () => ({ status: 200 }) as Response);
+    const ex = exchange({ method: "GET", url: "/x" });
+    run(t.audit, ex, () => {
+      void t.host.fetch(new Request("https://dep.test/things", { method: "DELETE" }));
+    });
+    await vi.advanceTimersByTimeAsync(12_000);
+    const texts = sent.flatMap((b) => b.events.map((e) => e.text));
+    expect(texts).toEqual(["DELETE dep.test/things → 200 (0 ms) · req gen-1"]);
+  });
+
+  it("does not audit the calls its own transport makes to deliver the record", async () => {
+    const host = {
+      fetch: (async () => ({ status: 200 })) as unknown as typeof fetch,
+    };
+    const { audit } = setup({
+      // A real timer runs inside the request that set it; the fake one needs to be told.
+      setTimer: (callback, ms) => setTimeout(AsyncResource.bind(callback), ms),
+      clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+      resolveTransport: () => ({
+        send: async (batch) => {
+          sent.push(structuredClone(batch));
+          await host.fetch("https://audit.test/records", { method: "PATCH" });
+          return { ok: true };
+        },
+      }),
+    });
+    audit.captureOutgoingFetch(host);
+    run(audit, exchange({ method: "GET", url: "/x" }), () => {
+      void host.fetch("https://dep.test/things", { method: "POST" });
+    });
+    await vi.advanceTimersByTimeAsync(60_000);
+    const texts = sent.flatMap((b) => b.events.map((e) => e.text));
+    expect(texts).toEqual(["POST dep.test/things → 200 (0 ms) · req gen-1"]);
   });
 
   it("masks opaque path segments of outgoing calls (and keeps them with the opt-out)", async () => {

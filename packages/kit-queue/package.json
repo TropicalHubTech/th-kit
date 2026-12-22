@@ -1,6 +1,6 @@
 {
   "name": "@tropicalhub/kit-queue",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Declarative Postgres job queue: defineJob registry, SKIP LOCKED claim, leases, retry with backoff, per-queue pools, recurring jobs, in-memory fake and conformance suite.",
   "keywords": [
     "bun",

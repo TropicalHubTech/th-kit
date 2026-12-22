@@ -1,5 +1,12 @@
 # @tropicalhub/kit-hubspot
 
+## 0.2.1
+
+### Patch Changes
+
+- 57c4bbd: `associations.batchList` now counts its limit of 1000 pages per record. Before, all the records of the call shared it, so a call with 1000 records that each had a second page failed with "the listing passed 1000 pages", although every one of them could be read.
+- b64f2e4: `get(type, id, { associations })` now answers every associated id. Before, a record with more associations than HubSpot sends along with it came back with the first ones only and nothing said so. When there are more, `get` reads them from the associations listing: one more request per 500 ids of that type, none for the usual record.
+
 ## 0.2.0
 
 ### Minor Changes

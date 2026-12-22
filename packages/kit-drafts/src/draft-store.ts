@@ -1,7 +1,7 @@
 import { type Clock, systemClock } from "./clock.ts";
 import { isSameValue } from "./fields.ts";
 import type { Draft, FieldValues } from "./protocol.ts";
-import { isExpired, newerDraft } from "./reconcile.ts";
+import { isExpired } from "./reconcile.ts";
 
 /** Where a draft is right now, as the sign beside the form says it. */
 export type DraftState = "saving" | "device" | "account";
@@ -18,6 +18,11 @@ export interface KeptDraft extends Draft {
   isRemoved: boolean;
   /** The account has this very version. */
   isSynced: boolean;
+  /**
+   * When the account says this version was written: a browser whose clock is ahead writes in the future, and the account brings that
+   * back to its own time. While `isSynced`, what another browser writes is compared with this.
+   */
+  accountSavedAt?: string;
   refusal: DraftRefusal | null;
 }
 
@@ -27,6 +32,14 @@ export interface DraftStorage {
   write(draft: KeptDraft): Promise<void>;
   remove(key: string): Promise<void>;
   clear(): Promise<void>;
+}
+
+/**
+ * What `put` of a `DraftAccount` throws when the account will never take this draft as it is (too big, not a draft): it stays in the
+ * browser, the others go on, and it is only told again after it changes. Any other error means "not now" and stops the round.
+ */
+export class DraftRefusedError extends Error {
+  override name = "DraftRefusedError";
 }
 
 /** The account's side: the drafts route of the person. `remove` resolves also when there was nothing. */
@@ -56,6 +69,16 @@ export interface DraftStoreOptions {
 
 type Listener = () => void;
 
+/** The moment a draft is compared by with what the account has. */
+const versionOf = (draft: KeptDraft): string =>
+  (draft.isSynced ? draft.accountSavedAt : undefined) ?? draft.savedAt;
+
+/** What goes on from `current` is newer than it, also in a browser whose clock is behind the one that wrote it. */
+const stampAfter = (current: KeptDraft | undefined, now: string): string => {
+  const last = current ? Date.parse(versionOf(current)) : 0;
+  return Date.parse(now) > last ? now : new Date(last + 1).toISOString();
+};
+
 /**
  * The drafts of one person in one browser. Typing keeps them here after a short pause and in the account every few seconds; the newer of
  * the two wins. Nothing here knows about a screen: `/react` wraps it in hooks.
@@ -72,10 +95,18 @@ export function createDraftStore(options: DraftStoreOptions) {
   const unwritten = new Set<string>();
   const states = new Map<string, DraftState>();
   const listeners = new Set<Listener>();
+  /** Grows when the person leaves: what was being waited for then is not theirs to keep any more. */
+  let generation = 0;
   let isLoaded = false;
+  let loading: Promise<void> | null = null;
   let cancelDevice: (() => void) | null = null;
   let cancelAccount: (() => void) | null = null;
   let pushing: Promise<void> | null = null;
+  /** The very versions the account will not take. */
+  const refused = new WeakSet<KeptDraft>();
+  /** Lists being waited for, and what the account took away meanwhile: they may still bring it. Key and moment of the removal. */
+  let pulls = 0;
+  const removedDuringPull = new Map<string, string>();
 
   const notify = () => {
     // A new map for every change: who reads a snapshot sees that something moved.
@@ -104,7 +135,8 @@ export function createDraftStore(options: DraftStoreOptions) {
           // Without storage the draft still lives in the page and goes to the account.
           onError?.(error, "storage_write");
         }
-        settle(draft);
+        // Typed again while the browser was writing: that one is what counts.
+        if (drafts.get(key) === draft) settle(draft);
       }),
     );
     if (keys.length > 0) notify();
@@ -130,13 +162,16 @@ export function createDraftStore(options: DraftStoreOptions) {
   /** Tells the account of every draft it does not have yet. A failure leaves them for the next time. */
   async function push(): Promise<void> {
     if (pushing) return pushing;
+    const mine = generation;
     pushing = (async () => {
       await writeDevice();
       for (const draft of drafts.values()) {
-        if (draft.isSynced) continue;
+        if (generation !== mine) return;
+        if (draft.isSynced || refused.has(draft)) continue;
         try {
           if (draft.isRemoved) {
             await account.remove(draft.key);
+            if (pulls > 0) removedDuringPull.set(draft.key, draft.savedAt);
             if (drafts.get(draft.key) !== draft) continue;
             drafts.delete(draft.key);
             states.delete(draft.key);
@@ -150,14 +185,18 @@ export function createDraftStore(options: DraftStoreOptions) {
             });
             // Typed again meanwhile: that one goes next time.
             if (drafts.get(draft.key) !== draft) continue;
-            const winner =
-              newerDraft(draft, { ...draft, ...kept, isSynced: true }) === draft
-                ? { ...draft, isSynced: true }
-                : { ...kept, isRemoved: false, isSynced: true, refusal: draft.refusal };
+            const isOurs = Date.parse(kept.savedAt) <= Date.parse(draft.savedAt);
+            const winner: KeptDraft = isOurs
+              ? { ...draft, isSynced: true, accountSavedAt: kept.savedAt }
+              : { ...kept, isRemoved: false, isSynced: true, refusal: draft.refusal };
             settle(winner);
             await storage.write(winner);
           }
-        } catch {
+        } catch (error) {
+          if (error instanceof DraftRefusedError) {
+            refused.add(draft);
+            continue;
+          }
           // No connection: the browser still has it, and says so.
           return;
         } finally {
@@ -172,32 +211,55 @@ export function createDraftStore(options: DraftStoreOptions) {
     }
   }
 
+  async function readDevice(): Promise<void> {
+    const mine = generation;
+    let kept: KeptDraft[] = [];
+    try {
+      kept = await storage.readAll();
+    } catch (error) {
+      onError?.(error, "storage_read");
+    }
+    if (generation !== mine) return;
+    const at = now();
+    for (const draft of kept) {
+      if (isExpired(draft, at, lifetimeDays)) {
+        await storage.remove(draft.key).catch(() => undefined);
+        continue;
+      }
+      // Typed before the browser answered: what is in the page is newer.
+      if (!drafts.has(draft.key)) settle(draft);
+    }
+    isLoaded = true;
+    notify();
+  }
+
   return {
     /** Reads what the browser kept. Before it is done every key reads as having no draft. */
-    async load(): Promise<void> {
-      let kept: KeptDraft[] = [];
-      try {
-        kept = await storage.readAll();
-      } catch (error) {
-        onError?.(error, "storage_read");
-      }
-      const at = now();
-      for (const draft of kept) {
-        if (isExpired(draft, at, lifetimeDays)) {
-          await storage.remove(draft.key).catch(() => undefined);
-          continue;
-        }
-        // Typed before the browser answered: what is in the page is newer.
-        if (!drafts.has(draft.key)) settle(draft);
-      }
-      isLoaded = true;
-      notify();
+    load(): Promise<void> {
+      loading ??= readDevice().finally(() => (loading = null));
+      return loading;
     },
 
     /** Brings what the account has: what another browser wrote after this one wins here too. */
     async pull(): Promise<void> {
-      const listed = await account.list();
-      const inAccount = new Map(listed.map((draft) => [draft.key, draft]));
+      const mine = generation;
+      // What the browser kept may be newer than the account, and is not known before it is read.
+      await loading;
+      // What the list says is from before the writes that end while it travels: it cannot take those away.
+      const before = new Map(drafts);
+      let listed: Draft[];
+      pulls += 1;
+      try {
+        listed = (await account.list()).filter(({ key, savedAt }) => {
+          const removedAt = removedDuringPull.get(key);
+          return removedAt === undefined || Date.parse(savedAt) > Date.parse(removedAt);
+        });
+      } finally {
+        pulls -= 1;
+        if (pulls === 0) removedDuringPull.clear();
+      }
+      if (generation !== mine) return;
+      const inAccount = new Set(listed.map(({ key }) => key));
       let isChanged = false;
       for (const arriving of listed) {
         const here = drafts.get(arriving.key) ?? null;
@@ -207,21 +269,25 @@ export function createDraftStore(options: DraftStoreOptions) {
           isSynced: true,
           refusal: null,
         };
-        if (newerDraft(here, candidate) !== candidate) continue;
+        if (here && Date.parse(arriving.savedAt) <= Date.parse(versionOf(here))) continue;
         if (here && !here.isRemoved && isSameValue(here.values, arriving.values) && here.isSynced)
           continue;
         settle({ ...candidate, refusal: here?.refusal ?? null });
         await storage.write(candidate).catch(() => undefined);
+        if (generation !== mine) return;
         isChanged = true;
       }
       // Gone from the account (sent or given up elsewhere, or old): gone here too, unless this browser has something newer to tell.
-      for (const draft of drafts.values())
-        if (draft.isSynced && !inAccount.has(draft.key)) {
+      for (const draft of drafts.values()) {
+        const known = before.get(draft.key);
+        const wasThere = known?.isSynced && known.savedAt === draft.savedAt;
+        if (draft.isSynced && wasThere && !inAccount.has(draft.key)) {
           drafts.delete(draft.key);
           states.delete(draft.key);
           await storage.remove(draft.key).catch(() => undefined);
           isChanged = true;
         }
+      }
       if (isChanged) notify();
       if ([...drafts.values()].some((draft) => !draft.isSynced)) scheduleAccount();
     },
@@ -259,7 +325,7 @@ export function createDraftStore(options: DraftStoreOptions) {
         key,
         values,
         base,
-        savedAt: now(),
+        savedAt: stampAfter(current, now()),
         isRemoved: false,
         isSynced: false,
         refusal: null,
@@ -270,7 +336,8 @@ export function createDraftStore(options: DraftStoreOptions) {
     remove(key: string): void {
       const current = drafts.get(key);
       if (!current || current.isRemoved) return;
-      change({ ...current, savedAt: now(), isRemoved: true, isSynced: false, refusal: null });
+      const savedAt = stampAfter(current, now());
+      change({ ...current, savedAt, isRemoved: true, isSynced: false, refusal: null });
       // Nothing is being typed: the other browsers stop offering it at once, not after the pause of typing.
       void push();
     },
@@ -296,6 +363,7 @@ export function createDraftStore(options: DraftStoreOptions) {
 
     /** Leaving the account: nothing of this person stays in the browser. */
     async clear(): Promise<void> {
+      generation += 1;
       cancelDevice?.();
       cancelAccount?.();
       cancelDevice = null;

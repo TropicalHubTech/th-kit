@@ -31,7 +31,7 @@ One publish instead of a loop: <!-- bench:results[mode=hub,sockets=2000,events=5
 | Deliveries per second, burst to 2,000 sockets | <!-- bench:results[mode=hub,sockets=2000,events=500].deliveriesPerSecond -->1,641,944 (loop: <!-- bench:results[mode=naive,sockets=2000,events=500].deliveriesPerSecond -->125,912)       |
 | Server CPU per event                          | <!-- bench:results[mode=hub,sockets=2000,events=500].ingestMicrosPerEvent -->24.9 µs (loop: <!-- bench:results[mode=naive,sockets=2000,events=500].ingestMicrosPerEvent /1000 -->15.9 ms) |
 | Memory per socket                             | <!-- bench:results[mode=hub,sockets=2000,events=500].bytesPerSocket /1000 -->7.0 KB (loop: <!-- bench:results[mode=naive,sockets=2000,events=500].bytesPerSocket /1000 -->4.6 KB)         |
-| Size, server / browser protocol (gzip)        | <!-- bench:size.sizes.kit-realtime.gzipBytes /1000 -->6.0 KB / <!-- bench:size.sizes.kit-realtime/protocol.gzipBytes /1000 -->1.3 KB                                                      |
+| Size, server / browser protocol (gzip)        | <!-- bench:size.sizes.kit-realtime.gzipBytes /1000 -->6.1 KB / <!-- bench:size.sizes.kit-realtime/protocol.gzipBytes /1000 -->1.3 KB                                                      |
 
 The hub uses more memory per socket than the loop. Latency in this test is set by the load generators on the same machine, so it is not used as a selling point.
 

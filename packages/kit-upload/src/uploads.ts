@@ -87,7 +87,7 @@ export interface UploadsOptions {
     /** The sizes of these together. Default 20 GiB. */
     unfinishedBytesPerOwner?: number;
   };
-  /** How long an unfinished upload waits without a new byte. Default 24 hours. */
+  /** How long an unfinished upload waits without a new byte (a direct one: without its sender asking for more parts). Default 24 hours. */
   expiresInMs?: number;
   /** How long the answer of a finished one is kept, for a browser that lost it. Default 24 hours. */
   keepDoneMs?: number;
@@ -189,6 +189,12 @@ function checksumOf(header: string) {
     add: (chunk: Uint8Array) => void hasher.update(chunk),
     isRight: () => hasher.digest("base64") === expected,
   };
+}
+
+/** Whether some text in it has a NUL or half of a surrogate pair (an emoji cut in the middle), which Postgres does not store. */
+function holdsRefusedText(value: unknown): boolean {
+  const escapes = JSON.stringify(value)?.match(/\\(?:u(?:0000|d[89a-f][0-9a-f]{2})|.)/g) ?? [];
+  return escapes.some((escape) => /^\\u(?:0000|d)/.test(escape));
 }
 
 export function createUploads(options: UploadsOptions): Uploads {
@@ -323,6 +329,26 @@ export function createUploads(options: UploadsOptions): Uploads {
     } finally {
       writing.delete(id);
       end();
+    }
+  }
+
+  /**
+   * The bytes of a direct upload do not pass through here: that its sender still asks for addresses is what says it goes on. Written at
+   * most once per half of the wait. When somebody else holds the upload, they renew it.
+   */
+  async function keep({ id, expiresAt }: UploadRecord): Promise<void> {
+    if (expiresAt.getTime() - now().getTime() > expiresInMs / 2) return;
+    const token = crypto.randomUUID();
+    const claimed = await store.claim(id, token, now(), later(leaseMs));
+    if (!claimed) return;
+    try {
+      await store.advance(id, token, {
+        offset: claimed.offset,
+        leaseUntil: later(leaseMs),
+        expiresAt: later(expiresInMs),
+      });
+    } finally {
+      await store.release(id, token);
     }
   }
 
@@ -477,6 +503,8 @@ export function createUploads(options: UploadsOptions): Uploads {
     });
     if (refusal) throw new UploadError(refusal);
     const parsed = await parseInput(definition, input.input);
+    // Kept as `jsonb`, which refuses these: said now, or it reads as a server to try again later.
+    if (holdsRefusedText(parsed)) throw new UploadError("invalid_input");
     const file = { name, size: input.size };
     if (!(await definition.authorize({ viewer, input: parsed, file })))
       throw new UploadError("not_found");
@@ -573,6 +601,7 @@ export function createUploads(options: UploadsOptions): Uploads {
           parts.push({ number, url, offset, size });
         }
       }
+      await keep(found);
       return { parts, next: number <= total ? number : null };
     },
 

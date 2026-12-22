@@ -4,8 +4,8 @@ import {
   defineChannelFormat,
   type EventMessage,
 } from "@tropicalhub/kit-realtime/protocol";
-import { subscribeTo, type Subscriber } from "./client.ts";
-import { createFakeRealtimeClient, createFakeSocketHarness } from "./testing.ts";
+import { createRealtimeClient, subscribeTo, type Subscriber } from "./client.ts";
+import { createFakeRealtimeClient, createFakeSocketHarness, FakeSocket } from "./testing.ts";
 
 const event = (id: string): EventMessage => ({
   type: "event",
@@ -71,6 +71,31 @@ describe("realtime client", () => {
     expect(h.sockets).toHaveLength(4);
   });
 
+  test("a server that says hello and drops the connection every time is asked less and less, and the screen polls", async () => {
+    const h = createFakeSocketHarness({ maxDelayMs: 64_000 });
+    let polls = 0;
+    const { subscriber } = recorder({ poll: async () => void (polls += 1) });
+    h.client.subscribe("order:t", subscriber);
+    const waits: number[] = [];
+    for (let round = 0; round < 5; round++) {
+      h.last().open();
+      h.last().drop(CloseCode.PolicyViolation);
+      const opened = h.sockets.length;
+      let waited = 0;
+      for (; h.sockets.length === opened; waited += 750) await h.advance(750);
+      waits.push(waited);
+    }
+    expect(waits).toEqual([750, 1_500, 3_000, 6_000, 12_000]);
+    expect(polls).toBeGreaterThan(0);
+    // One that lasts until a heartbeat is a working connection again.
+    h.last().open();
+    h.last().receive({ type: "heartbeat" });
+    h.last().drop();
+    const opened = h.sockets.length;
+    await h.advance(750);
+    expect(h.sockets).toHaveLength(opened + 1);
+  });
+
   test("polls while the socket is down, stops when it is back, and honours the wait the route asks for", async () => {
     const h = createFakeSocketHarness();
     let polls = 0;
@@ -99,6 +124,33 @@ describe("realtime client", () => {
     expect(h.client.status()).toBe("open");
     await h.advance(30_000);
     expect(polls).toBe(settled);
+  });
+
+  test("a poll still in flight when the socket flaps does not leave a second polling loop behind", async () => {
+    const h = createFakeSocketHarness();
+    const answers: (() => void)[] = [];
+    const { subscriber } = recorder({
+      poll: () => new Promise((resolve) => answers.push(() => resolve(5))),
+    });
+    h.client.subscribe("quote:q", subscriber);
+    h.last().drop();
+    await h.advance(1_000);
+    h.last().drop();
+    await h.advance(0);
+    expect(answers).toHaveLength(1);
+    // The socket works for a moment and dies twice: polling starts again while the first read hangs.
+    await h.advance(2_000);
+    h.last().open();
+    h.last().drop();
+    await h.advance(1_000);
+    h.last().drop();
+    await h.advance(0);
+    expect(answers).toHaveLength(2);
+    for (const answer of answers.slice()) answer();
+    await h.advance(0);
+    await h.advance(0);
+    await h.advance(5_000);
+    expect(answers).toHaveLength(3);
   });
 
   test("a refused channel reports once and is never subscribed again after a reconnect", async () => {
@@ -197,6 +249,78 @@ describe("realtime client", () => {
     stopSecond();
     expect(h.last().closedWith).toBe(1000);
     expect(h.client.status()).toBe("idle");
+  });
+
+  test("a screen that joins while the socket is down reads its state once the channel resumes", async () => {
+    const h = createFakeSocketHarness();
+    const first = recorder();
+    h.client.subscribe("order:t", first.subscriber);
+    h.last().open();
+    h.last().receive({ type: "subscribed", channel: "order:t", cursor: "10", resync: true });
+    h.last().drop();
+    const second = recorder();
+    h.client.subscribe("order:t", second.subscriber);
+    await h.advance(1_000);
+    h.last().open();
+    // Nothing was missed since the last id, which is only true for the screen that was already there.
+    h.last().receive({ type: "subscribed", channel: "order:t", cursor: "10", resync: false });
+    expect([first.log.resyncs, second.log.resyncs]).toEqual([1, 1]);
+  });
+
+  test("late rows sent again on every resume are heard once, however many the server may keep", async () => {
+    const h = createFakeSocketHarness();
+    const { log, subscriber } = recorder();
+    h.client.subscribe("order:t", subscriber);
+    const late = Array.from({ length: 200 }, (_, index) => String(index + 1));
+    h.last().open();
+    h.last().receive({ type: "subscribed", channel: "order:t", cursor: "500", resync: true });
+    for (const id of late) h.last().receive(event(id));
+    h.last().drop();
+    await h.advance(1_000);
+    h.last().open();
+    h.last().receive({ type: "subscribed", channel: "order:t", cursor: "500", resync: false });
+    for (const id of late) h.last().receive(event(id));
+    expect(log.events).toEqual(late);
+  });
+
+  test("a screen whose handler throws does not take the event from the others, nor the reconnect from the page", async () => {
+    const thrown: unknown[] = [];
+    const timers: (() => void)[] = [];
+    const sockets: FakeSocket[] = [];
+    const client = createRealtimeClient({
+      url: "wss://app.test/realtime",
+      createSocket: () => {
+        const socket = new FakeSocket();
+        sockets.push(socket);
+        return socket;
+      },
+      schedule: (run) => {
+        timers.push(run);
+        return () => void timers.splice(timers.indexOf(run) >>> 0, 1);
+      },
+    });
+    const fail = () => {
+      throw new Error("broken screen");
+    };
+    const { log, subscriber } = recorder();
+    client.onStatus(fail);
+    client.subscribe("order:t", { onEvent: fail, onResync: fail });
+    client.subscribe("order:t", subscriber);
+    sockets[0]?.open();
+    sockets[0]?.receive({ type: "subscribed", channel: "order:t", cursor: "4", resync: true });
+    sockets[0]?.receive(event("5"));
+    expect(log).toMatchObject({ events: ["5"], resyncs: 1 });
+    sockets[0]?.drop();
+    for (const run of timers.splice(0))
+      try {
+        run();
+      } catch (error) {
+        thrown.push(error);
+      }
+    expect(sockets).toHaveLength(2);
+    // Still an uncaught error for the page: nothing is swallowed.
+    expect(thrown).toContainEqual(new Error("broken screen"));
+    client.close();
   });
 
   test("two subscribers on one channel both hear every event", () => {

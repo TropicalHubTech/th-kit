@@ -422,11 +422,114 @@ test("hiding the page writes what waits for the pause, the retry sends while som
   expect(clock.pending()).toBe(0);
 });
 
+test("leaving while the account still answers keeps nothing in the browser, and the other tabs hear of it", async () => {
+  const { network, repository } = notesServer();
+  await repository.put("ana", "note:new", {
+    values: { text: "private" },
+    base: null,
+    savedAt: "2026-12-20T11:00:00.000Z",
+  });
+  const listed = Promise.withResolvers<void>();
+  const asked = Promise.withResolvers<void>();
+  const storage = { drafts: memoryDraftStorage(), outbox: memoryOutboxStorage() };
+  const database = `leaving-${crypto.randomUUID()}`;
+  const otherTab = createTabChannel(`${database}:ana`);
+  const heard = new Promise<void>((resolve) => otherTab.subscribe(resolve));
+  const runtime = createBrowserDrafts({
+    personId: "ana",
+    database,
+    routes: "/api/drafts",
+    fetch: async (input, init) => {
+      const response = await network.fetch(input, init);
+      asked.resolve();
+      await listed.promise;
+      return response;
+    },
+    storage,
+    clock: createFakeClock(),
+    environment: null,
+  });
+  await asked.promise;
+  const pulling = runtime.store.pull();
+  await runtime.leave();
+  listed.resolve();
+  await pulling;
+  expect(storage.drafts.kept.size).toBe(0);
+  expect(runtime.store.read("note:new")).toBeNull();
+  await heard;
+  otherTab.close();
+});
+
+test("a draft the account will never take does not hold the others back, and is only told again when it changes", async () => {
+  const { network, repository } = notesServer();
+  const runtime = createBrowserDrafts({
+    personId: "ana",
+    routes: "/api/drafts",
+    fetch: network.fetch,
+    storage: { drafts: memoryDraftStorage(), outbox: memoryOutboxStorage() },
+    clock: createFakeClock(),
+    channel: null,
+    environment: null,
+  });
+  await runtime.store.load();
+  const tooBig = "x".repeat(300 * 1024);
+  runtime.store.keep("report:new", { text: tooBig }, null);
+  runtime.store.keep("note:new", { text: "small" }, null);
+  await runtime.store.push();
+  await runtime.store.push();
+  expect((await repository.find("ana", "note:new"))?.values).toEqual({ text: "small" });
+  expect(runtime.store.state("report:new")).toBe("device");
+  const writesOf = (key: string) =>
+    network.received.filter(
+      ({ method, path }) => method === "PUT" && decodeURIComponent(path).endsWith(key),
+    ).length;
+  expect(writesOf("report:new")).toBe(1);
+  runtime.store.keep("report:new", { text: "shorter" }, null);
+  await runtime.store.push();
+  expect(runtime.store.state("report:new")).toBe("account");
+  runtime.stop();
+});
+
+test("a draft the account could not take for a moment is told again by the retry, without anybody typing", async () => {
+  const { network, repository } = notesServer();
+  const clock = createFakeClock();
+  const environment = page();
+  environment.online = true;
+  let isDown = true;
+  const told = Promise.withResolvers<void>();
+  const runtime = createBrowserDrafts({
+    personId: "ana",
+    routes: "/api/drafts",
+    fetch: async (input, init) => {
+      if (isDown) return new Response(null, { status: 503 });
+      const response = await network.fetch(input, init);
+      if (init?.method === "PUT") told.resolve();
+      return response;
+    },
+    storage: { drafts: memoryDraftStorage(), outbox: memoryOutboxStorage() },
+    clock,
+    channel: null,
+    environment,
+  });
+  await runtime.store.load();
+  runtime.store.keep("note:new", { text: "typed" }, null);
+  await runtime.store.push();
+  clock.advance(3_000);
+  await runtime.store.push();
+  expect(runtime.store.state("note:new")).toBe("device");
+  isDown = false;
+  clock.advance(15_000);
+  await told.promise;
+  expect((await repository.find("ana", "note:new"))?.values).toEqual({ text: "typed" });
+  runtime.stop();
+});
+
 test("httpSend waits on what the server cannot answer now and returns the fields of any other refusal", async () => {
   const answers = [
     () => Promise.reject(new TypeError("Failed to fetch")),
     () => Promise.resolve(new Response(null, { status: 401 })),
     () => Promise.resolve(new Response(null, { status: 503 })),
+    () => Promise.resolve(new Response(null, { status: 429 })),
     () =>
       Promise.resolve(
         Response.json(
@@ -440,8 +543,9 @@ test("httpSend waits on what the server cannot answer now and returns the fields
   const send = httpSend(undefined, () => (answers.shift() as () => Promise<Response>)());
   const request: OutboxRequest = { method: "POST", path: "/x", body: {} };
   const results = [];
-  for (let index = 0; index < 6; index += 1) results.push(await send(request));
+  for (let index = 0; index < 7; index += 1) results.push(await send(request));
   expect(results).toEqual([
+    { outcome: "unreached" },
     { outcome: "unreached" },
     { outcome: "unreached" },
     { outcome: "unreached" },

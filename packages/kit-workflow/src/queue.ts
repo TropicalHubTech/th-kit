@@ -8,7 +8,12 @@ import {
   type QueueStore,
   type EnqueueResult,
 } from "@tropicalhub/kit-queue";
-import { DecisionAlreadyAnsweredError, WorkflowDeclarationError } from "./errors.ts";
+import {
+  DecisionAlreadyAnsweredError,
+  GateNotOpenError,
+  RunAlreadyExistsError,
+  WorkflowDeclarationError,
+} from "./errors.ts";
 import type { ResumeInput, SignalInput, WorkflowEngine } from "./engine.ts";
 import type { Decision, WorkflowState } from "./types.ts";
 
@@ -32,9 +37,12 @@ export interface WorkflowQueue {
   jobs: readonly JobDefinition<any, any>[];
   stepJob: JobDefinition<StepPayload, void>;
   signalJob: JobDefinition<SignalPayload, void>;
-  /** Records the start and enqueues the first step. */
+  /**
+   * Records the start and enqueues the first step. A repeat throws `RunAlreadyExistsError` (and still enqueues the step if the first
+   * caller failed before doing it).
+   */
   start(input: { runId: string; input: unknown; version?: string }): Promise<WorkflowState>;
-  /** Like `engine.decide` (pass `requestSeq`: `state.pendingGate.seq`), then enqueues the next step. */
+  /** Like `engine.decide` (pass `requestSeq`: `state.pendingGate.seq`), then enqueues the next step. A repeat throws `GateNotOpenError`, healing as `start` does. */
   decide(
     runId: string,
     gate: string,
@@ -53,7 +61,10 @@ export interface WorkflowQueue {
    * for the same `heldSignal` answer repeated after the enqueue failed.
    */
   resume(runId: string, input: ResumeInput): Promise<WorkflowState>;
-  /** Enqueues the delivery of a signal. Repeats of the same `name` and `key` enqueue nothing new (idempotent). */
+  /**
+   * Enqueues the delivery of a signal. Repeats of the same `name` and `key` enqueue nothing new (idempotent); a delivery that had
+   * failed for good is tried again.
+   */
   deliverSignal(runId: string, signal: SignalInput): Promise<EnqueueResult>;
   /**
    * Enqueues the next step of a running run (null otherwise). Nothing is added while a step of the run is already waiting
@@ -144,6 +155,15 @@ export function createWorkflowQueue(options: WorkflowQueueOptions): WorkflowQueu
     },
   });
 
+  /**
+   * After a refused repeat: a call that was written but whose step never reached the queue would leave the run with no job for good.
+   * Only while nothing ran since that call, so a repeat never restarts a step that died.
+   */
+  const heal = async (runId: string, written: "run_started" | "gate_decided"): Promise<void> => {
+    const { events } = await engine.getView(runId);
+    if (events.at(-1)?.type === written) await kick(runId, { fresh: true });
+  };
+
   const then = async (state: WorkflowState): Promise<WorkflowState> => {
     await kick(state.runId);
     return state;
@@ -153,9 +173,22 @@ export function createWorkflowQueue(options: WorkflowQueueOptions): WorkflowQueu
     jobs: [stepJob, signalJob],
     stepJob,
     signalJob,
-    start: async (input) => then(await engine.start(input)),
-    decide: async (runId, gate, decision, decideOptions) =>
-      then(await engine.decide(runId, gate, decision, decideOptions)),
+    start: async (input) => {
+      try {
+        return await then(await engine.start(input));
+      } catch (error) {
+        if (error instanceof RunAlreadyExistsError) await heal(input.runId, "run_started");
+        throw error;
+      }
+    },
+    decide: async (runId, gate, decision, decideOptions) => {
+      try {
+        return await then(await engine.decide(runId, gate, decision, decideOptions));
+      } catch (error) {
+        if (error instanceof GateNotOpenError) await heal(runId, "gate_decided");
+        throw error;
+      }
+    },
     answer: async (runId, requestSeq, decision) => {
       try {
         return await then(await engine.answer(runId, decision, { requestSeq }));
@@ -172,13 +205,17 @@ export function createWorkflowQueue(options: WorkflowQueueOptions): WorkflowQueu
       await kick(runId, { fresh: state.lastSeq === lastSeq });
       return state;
     },
-    deliverSignal: (runId, signal) =>
-      enqueue(
+    deliverSignal: async (runId, signal) => {
+      const result = await enqueue(
         store,
         signalJob,
         { runId, ...signal },
         { idempotencyKey: `signal:${runId}:${signal.name}:${signal.key}` },
-      ),
+      );
+      // A delivery that ran out of attempts still owns the key: without this the repeat would be dropped and the signal lost.
+      if (!result.created) await store.retryDead(result.id);
+      return result;
+    },
     kick,
   };
 }

@@ -2,4 +2,4 @@
 
 > th-skills CLI: installs the agent skills that ship inside @tropicalhub/* npm packages into .claude/skills and .agents/skills, keeps them in sync, and validates skills for authors.
 
-Version 0.1.2. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.
+Version 0.2.0. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.

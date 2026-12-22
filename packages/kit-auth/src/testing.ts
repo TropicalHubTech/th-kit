@@ -1620,6 +1620,27 @@ export function runAuthConformance(name: string, setup: AuthConformanceSetup, sk
           }
         }));
 
+      test("a reset overtaken by another reset writes nothing: its code was asked before", () =>
+        withAuth(async (h) => {
+          const { email } = await addWithPassword(h);
+          const first = await askForCode(h, email, { purpose: "password-reset" });
+          const late = await askForCode(h, email, { purpose: "password-reset" });
+          let winner: IssuedSession | undefined;
+          h.after.hashPassword = async () => {
+            winner = await h.auth.resetPassword({
+              email,
+              ...first,
+              newPassword: "the first reset",
+            });
+          };
+          const change = h.auth.resetPassword({ email, ...late, newPassword: "written too late" });
+          expect((await refusal(change)).code).toBe("invalid_code");
+          expect(await h.auth.authenticate(winner?.token)).not.toBeNull();
+          expect(await h.directory.passwords.findByEmail(email)).toBe(
+            await h.hasher.hash("the first reset"),
+          );
+        }));
+
       test("a password change in flight when the owner resets never outlives the reset", () =>
         withAuth(async (h) => {
           const { email, change, stored } = await thief(h);
