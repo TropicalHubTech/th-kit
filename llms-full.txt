@@ -180,7 +180,7 @@ Use `createMemoryAccessStore()` in tests. A store of your own runs `runAccessCon
 
 ---
 
-# @tropicalhub/kit-ai 0.4.2
+# @tropicalhub/kit-ai 0.5.0
 
 # @tropicalhub/kit-ai
 
@@ -1698,7 +1698,7 @@ Nothing a person types is lost: drafts in the browser and in the account, the ne
 
 ---
 
-# @tropicalhub/kit-eval 0.1.2
+# @tropicalhub/kit-eval 0.1.3
 
 # @tropicalhub/kit-eval
 
@@ -3307,7 +3307,7 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 
 ---
 
-# @tropicalhub/kit-workflow 0.3.2
+# @tropicalhub/kit-workflow 0.3.3
 
 # @tropicalhub/kit-workflow
 
