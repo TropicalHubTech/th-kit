@@ -1,6 +1,6 @@
 ---
 name: tropicalhub-kit-auth
-description: Guides correct use of @tropicalhub/kit-auth, declarative login and sessions for Bun (defineAuth, createAuthRoutes from @tropicalhub/kit-auth/http, createPostgresAuthStore from /postgres, createAuthClient and createFakeAuthClient from /client, AuthProvider and useAuth from /react, runAuthConformance from /testing, defineSaml and createSamlRoutes from /saml, defineOAuthServer from /oauth). Use when the user asks for login, sign in, sign out, sessions, session cookies, one-time codes or OTP by e-mail, passwordless login, passwords, password reset, sign out everywhere, rate limiting of login, account enumeration, single sign-on or SSO, SAML, OAuth for an MCP server or an assistant (Claude custom connector, authorization server, PKCE, consent screen, connected apps), ACS URL, entity ID, Microsoft Entra ID or Google Workspace login, CSRF or Origin checks on login routes, or when code imports @tropicalhub/kit-auth. Also use to move an existing hand-written login to the kit and to test it with the fakes.
+description: Guides correct use of @tropicalhub/kit-auth, declarative login and sessions for Bun (defineAuth, createAuthRoutes from @tropicalhub/kit-auth/http, createPostgresAuthStore from /postgres, createAuthClient and createFakeAuthClient from /client, AuthProvider and useAuth from /react, runAuthConformance from /testing, defineSaml and createSamlRoutes from /saml, defineOAuthServer from /oauth, createQuickSignInRoutes from /quick-sign-in, useQuickSignIn from /quick-sign-in/react). Use when the user asks for login, sign in, sign out, sessions, session cookies, one-time codes or OTP by e-mail, passwordless login, passwords, password reset, sign out everywhere, rate limiting of login, account enumeration, single sign-on or SSO, SAML, OAuth for an MCP server or an assistant (Claude custom connector, authorization server, PKCE, consent screen, connected apps), ACS URL, entity ID, Microsoft Entra ID or Google Workspace login, CSRF or Origin checks on login routes, quick sign-in or sign in as another user on localhost and test environments, a screen stuck loading after another person signs in, or when code imports @tropicalhub/kit-auth. Also use to move an existing hand-written login to the kit and to test it with the fakes.
 ---
 
 # @tropicalhub/kit-auth
@@ -23,6 +23,14 @@ Login is a declaration: `defineAuth({ secret, store, accounts, methods, deliverC
 4. In `signIn`, find the account by `identity.email` and open its session, or throw `new SamlError("no_account")`. Whether a person without an account gets one is a business rule: ask.
 
 Pitfalls: anything in front that redirects `POST /auth/saml/acs` (a login wall, a trailing slash rule) breaks every sign-in; `failurePage` must be a page that does not start a sign-in by itself, or a refused person goes round for ever; certificates of the provider expire, so agree on who sends the new metadata.
+
+## Quick sign-in for tests
+
+1. `createQuickSignInRoutes(auth, http, { place, people, findAccount, record })` from `/quick-sign-in`, mounted beside `http.routes`; log `quick.warning` at every start.
+2. `isDevelopment` comes from the development launcher. Never derive it from `NODE_ENV` alone: the real application on somebody's machine is not development.
+3. On a test host set the variable to the host name itself, and pass `accessGate`, which says at every request whether it passed the access code. Never set it in production: the application refuses to start.
+4. Draw the list with `createQuickSignInClient` and `useQuickSignIn`; show nothing when `status` is `off`.
+5. Whenever the person changes, by any way in or out, open a new document (`openFreshOnPersonChange` or `openFreshDocument` from `/client`), never the router.
 
 ## OAuth for assistants (MCP)
 

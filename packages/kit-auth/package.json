@@ -77,6 +77,21 @@
       "bun": "./src/invitations-testing.ts",
       "import": "./dist/invitations-testing.js"
     },
+    "./quick-sign-in": {
+      "types": "./dist/quick-sign-in.d.ts",
+      "bun": "./src/quick-sign-in.ts",
+      "import": "./dist/quick-sign-in.js"
+    },
+    "./quick-sign-in/client": {
+      "types": "./dist/quick-sign-in-client.d.ts",
+      "bun": "./src/quick-sign-in-client.ts",
+      "import": "./dist/quick-sign-in-client.js"
+    },
+    "./quick-sign-in/react": {
+      "types": "./dist/quick-sign-in-react.d.ts",
+      "bun": "./src/quick-sign-in-react.ts",
+      "import": "./dist/quick-sign-in-react.js"
+    },
     "./saml": {
       "types": "./dist/saml.d.ts",
       "bun": "./src/saml.ts",

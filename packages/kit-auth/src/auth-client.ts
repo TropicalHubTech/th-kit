@@ -44,6 +44,8 @@ export interface AuthSnapshot {
   state: AuthState;
   /** The action still waiting for the server, if any: disable its button. */
   pending: AuthAction | null;
+  /** The action whose answer made `state` what it is; null while it is the initial one. */
+  changedBy: AuthAction | null;
   /** Why the latest action was refused. Cleared when the next one starts. */
   error: ClientError | null;
 }
@@ -105,6 +107,7 @@ export function createAuthClient(options: AuthClientOptions = {}): AuthClient {
   let snapshot: AuthSnapshot = {
     state: options.initialState ?? { status: "unknown" },
     pending: null,
+    changedBy: null,
     error: null,
   };
   let beforeCode: AuthState = { status: "signed-out" };
@@ -160,7 +163,7 @@ export function createAuthClient(options: AuthClientOptions = {}): AuthClient {
 
     if (state) {
       // A change the server made stands even if a newer action started meanwhile; an old read does not.
-      set(isRead && isStale ? { pending } : { pending, state });
+      set(isRead && isStale ? { pending } : { pending, state, changedBy: action });
       return { ok: true };
     }
     const error = answer.ok ? UNAVAILABLE : answer.error;
@@ -168,7 +171,13 @@ export function createAuthClient(options: AuthClientOptions = {}): AuthClient {
     else if (error.code !== "unauthenticated") set({ pending, error });
     // A code step survives: the person has not finished signing in yet.
     else if (snapshot.state.status === "code-sent" && isRead) set({ pending });
-    else set({ pending, state: { status: "signed-out" }, error: isRead ? null : error });
+    else
+      set({
+        pending,
+        state: { status: "signed-out" },
+        changedBy: action,
+        error: isRead ? null : error,
+      });
     return isRead && error.code === "unauthenticated" ? { ok: true } : { ok: false, error };
   }
 
@@ -215,7 +224,7 @@ export function createAuthClient(options: AuthClientOptions = {}): AuthClient {
     cancelCode() {
       if (snapshot.state.status !== "code-sent") return;
       generation += 1;
-      set({ state: beforeCode, error: null });
+      set({ state: beforeCode, changedBy: null, error: null });
     },
     signOut: () => run("sign-out", AUTH_PATHS.signOut, {}, signedOut),
     signOutEverywhere: () =>
