@@ -22,6 +22,7 @@
 - [@tropicalhub/kit-upload](packages/kit-upload/AGENTS.md) 1.0.1: Uploads from end to end: declared rules, resumable transfers (tus 1.0), a folder or S3 behind one interface, straight to the storage, a client with a queue, pause and retry, React hooks and safe downloads.
 - [@tropicalhub/kit-workflow](packages/kit-workflow/AGENTS.md) 0.3.2: Declarative agentic workflows: ordered agent, action, gate and check stages, state rebuilt from an append-only event log, human gates, budgets, bounded retries, external signals, event store (memory and Postgres), conformance suites.
 - [@tropicalhub/skills](packages/skills/AGENTS.md) 0.2.0: th-skills CLI: installs the agent skills that ship inside @tropicalhub/* npm packages into .claude/skills and .agents/skills, keeps them in sync, and validates skills for authors.
+- [thkit](packages/thkit/AGENTS.md) 0.0.0: The THKit command: pick the kits your app needs from a table in the terminal and install them, with the guides for your coding agent.
 
 ## Documentation
 

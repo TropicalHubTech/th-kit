@@ -6,10 +6,15 @@ import { discoverSkills } from "./discover.ts";
 const repositoryRoot = join(import.meta.dir, "..", "..", "..");
 const packagesDir = join(repositoryRoot, "packages");
 
-// Every published kit package except the installer itself ships a skill that `th-skills install` can find.
-const kitPackages = readdirSync(packagesDir).filter(
-  (name) => name !== "skills" && existsSync(join(packagesDir, name, "package.json")),
-);
+// Every kit ships a skill that `th-skills install` can find. The two installers are not kits: this one, and `thkit`, which is
+// outside the scope that `th-skills` looks into.
+const kitPackages = readdirSync(packagesDir).filter((name) => {
+  const manifest = join(packagesDir, name, "package.json");
+  if (name === "skills" || !existsSync(manifest)) return false;
+  return (JSON.parse(readFileSync(manifest, "utf8")) as { name: string }).name.startsWith(
+    "@tropicalhub/",
+  );
+});
 
 describe("the skills of this repository", () => {
   const discovery = discoverSkills(repositoryRoot);

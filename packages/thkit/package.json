@@ -1,0 +1,55 @@
+{
+  "name": "thkit",
+  "version": "0.0.0",
+  "description": "The THKit command: pick the kits your app needs from a table in the terminal and install them, with the guides for your coding agent.",
+  "keywords": [
+    "bun",
+    "cli",
+    "installer",
+    "opentui",
+    "terminal",
+    "tropicalhub",
+    "typescript"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TropicalHubTech/th-kit.git",
+    "directory": "packages/thkit"
+  },
+  "bin": {
+    "thkit": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "AGENTS.md",
+    "llms.txt",
+    "llms-full.txt",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "dependencies": {
+    "@clack/prompts": "^1.9.0",
+    "@opentui/core": "0.9.19",
+    "@tropicalhub/skills": "workspace:*"
+  },
+  "engines": {
+    "node": ">=20.17"
+  }
+}

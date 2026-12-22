@@ -1,5 +1,5 @@
 import fc from "fast-check";
-import { beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { vi } from "../test-kit/vi.ts";
 import { AUDIT_KINDS, type AuditEvent, type AuditSendResult } from "./index.ts";
 import { createTextRedactor, isValidCnpj, isValidCpf } from "./redact.ts";
@@ -10,6 +10,11 @@ const FAST = { numRuns: 80, seed: 20_261_103 };
 
 beforeEach(() => {
   vi.useFakeTimers();
+});
+
+// The next file runs in the same process, and needs a clock that moves.
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 type Operation =
