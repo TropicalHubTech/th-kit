@@ -1,0 +1,23 @@
+{
+  "name": "th-kit-site",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The THKit website.",
+  "type": "module",
+  "scripts": {
+    "dev": "NEXT_TELEMETRY_DISABLED=1 bun --bun next dev",
+    "build": "NEXT_TELEMETRY_DISABLED=1 bun --bun next build",
+    "start": "NEXT_TELEMETRY_DISABLED=1 bun --bun next start",
+    "typecheck": "NEXT_TELEMETRY_DISABLED=1 bun --bun next typegen && tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@hugeicons/core-free-icons": "^4.5.1",
+    "next": "^16.5.3",
+    "react": "19.2.0",
+    "react-dom": "19.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "sass": "^2.2.0"
+  }
+}

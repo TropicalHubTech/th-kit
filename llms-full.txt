@@ -3493,7 +3493,7 @@ Exit codes: 0 ok, 1 problem, 2 wrong usage.
 
 ## For package authors
 
-Put the skill in `packages/<pkg>/skills/<skill-name>/SKILL.md` and add `"skills"` to `files` in `package.json`. Run `bunx th-skills validate packages/<pkg>` before publishing. Color only on a terminal and without `NO_COLOR`.
+Put the skill in `packages/<pkg>/skills/<skill-name>/SKILL.md` and add `"skills"` to `files` in `package.json`. Run `bunx @tropicalhub/skills validate packages/<pkg>` before publishing. Color only on a terminal and without `NO_COLOR`.
 
 ## Exports reference
 

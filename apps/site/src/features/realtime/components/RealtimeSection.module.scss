@@ -1,0 +1,165 @@
+.live {
+  display: grid;
+  grid-template-columns: 1.25fr 1.25fr 1fr;
+  gap: 18px;
+  font-size: 16px;
+}
+
+.screen {
+  background: var(--green);
+  color: var(--cream);
+  border-radius: 16px;
+  padding: 20px 20px 22px;
+  /* every message holds its place while unseen, so a long one grows the screen without moving anything later */
+  min-height: 312px;
+  overflow: hidden;
+
+  ul {
+    margin-top: 18px;
+    display: grid;
+    gap: 8px;
+  }
+
+  li {
+    background: #1d463e;
+    border-radius: 9px;
+    padding: 15px 16px;
+    line-height: 1.35;
+    opacity: 0;
+    transform: translateY(-10px);
+    transition:
+      opacity 0.35s,
+      transform 0.5s var(--out);
+
+    b {
+      font-weight: 600;
+    }
+  }
+}
+
+.phone {
+  border-radius: 26px;
+
+  li {
+    padding-inline: 12px;
+    font-size: 15px;
+  }
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 10px;
+  font-size: 15px;
+}
+
+.state {
+  display: grid;
+  justify-items: start;
+  text-align: left;
+  width: 100%;
+  color: #a9c4ba;
+
+  span {
+    grid-area: 1 / 1;
+    opacity: 0;
+    transition: opacity 0.25s;
+  }
+}
+
+.live [data-live="on"] {
+  opacity: 1;
+}
+
+.live[data-done~="paid"] [data-news="paid"],
+.live[data-done~="packed"] .screen:not(.phone) [data-news="packed"],
+.live[data-done~="left"] .screen:not(.phone) [data-news="left"],
+.live[data-done~="back"] [data-news] {
+  opacity: 1;
+  transform: none;
+}
+
+.live[data-done~="back"] .phone li {
+  background: var(--grad);
+  color: #fff;
+}
+
+.live[data-done~="back"] .phone [data-news="paid"] {
+  background: #1d463e;
+}
+
+.live[data-done~="back"] .phone [data-news="left"] {
+  transition-delay: 0.18s;
+}
+
+.live[data-done~="off"] .phone [data-live="on"],
+.live[data-done~="back"] .phone [data-live="on"] {
+  opacity: 0;
+}
+
+.live[data-done~="off"]:not([data-done~="back"]) .phone [data-live="off"],
+.live[data-done~="back"] .phone [data-live="back"] {
+  opacity: 1;
+}
+
+/* without connection the screen loses its colour, not its legibility */
+.screen.phone,
+.screen.phone li {
+  transition:
+    background 0.4s,
+    opacity 0.35s,
+    transform 0.5s var(--out);
+}
+
+.live[data-done~="off"]:not([data-done~="back"]) .phone {
+  background: #566861;
+
+  li {
+    background: #485a53;
+  }
+
+  [data-live] {
+    color: var(--cream);
+  }
+}
+
+.live[data-now="leave"] .screen li {
+  opacity: 0;
+}
+
+@media (max-width: 640px) {
+  .live {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    font-size: 14px;
+  }
+
+  .screen {
+    padding: 14px 12px;
+    min-height: 232px;
+    border-radius: 14px;
+
+    li {
+      padding: 9px 10px;
+    }
+
+    ul {
+      margin-top: 12px;
+      gap: 6px;
+    }
+  }
+
+  .screen.phone {
+    grid-column: 1 / 3;
+    min-height: 236px;
+    width: 74%;
+    justify-self: center;
+    border-radius: 22px;
+    padding: 18px 16px;
+  }
+
+  .head {
+    font-size: 14px;
+  }
+}

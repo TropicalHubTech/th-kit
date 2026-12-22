@@ -1,0 +1,34 @@
+.kits {
+  padding-block: var(--space-section);
+}
+
+.ask {
+  margin-bottom: 52px;
+}
+
+.group {
+  display: grid;
+  grid-template-columns: minmax(200px, 3fr) 10fr;
+  gap: 32px;
+  align-items: first baseline;
+
+  & + & {
+    margin-top: var(--space-group);
+  }
+}
+
+.groupName {
+  font: 500 17px/1.4 var(--body);
+  max-width: 11em;
+}
+
+@media (max-width: 999px) {
+  .group {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .groupName {
+    max-width: none;
+  }
+}

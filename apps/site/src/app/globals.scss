@@ -1,0 +1,179 @@
+/* Tropical Hub 2027: tokens, reset and the two grounds */
+:root {
+  color-scheme: light;
+  --green: #10312b;
+  --cream: #fdf5eb;
+  --sand: #e6dccf;
+  --black: #080808;
+  --magenta: #e40694;
+  --ink-2: #4b625b;
+  --leaf: linear-gradient(60deg, #ff4800 0%, #fd353f 25%, #f8235f 50%, #f0127a 75%, #e40694 100%);
+  --grad: linear-gradient(90deg, #d73d00 0%, #dd2e37 25%, #e02056 50%, #e21173 75%, #de0690 100%);
+  --display: var(--font-display), Georgia, "Times New Roman", serif;
+  --body: var(--font-body), "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --lit: var(--grad);
+  --out: cubic-bezier(0.2, 0.7, 0.1, 1);
+  --even: cubic-bezier(0.4, 0, 0.4, 1);
+
+  /* space */
+  --pad: clamp(20px, 6vw, 104px);
+  --bar-height: 76px;
+  --space-section: clamp(76px, 11vh, 116px);
+  --space-band: clamp(72px, 10vh, 108px);
+  --space-half: clamp(64px, 9vh, 92px);
+  --space-group: 34px;
+  --space-end: clamp(84px, 13vh, 136px);
+  --space-detail-top: 108px;
+  --space-detail-title: clamp(18px, 4vh, 40px);
+  --space-detail-columns: clamp(44px, 7vh, 70px);
+  --space-detail-next: clamp(64px, 10vh, 100px);
+  --space-detail-end: 84px;
+  --space-missing-top: clamp(132px, 21svh, 220px);
+  --space-missing-end: clamp(96px, 16vh, 170px);
+  --space-missing-gap: clamp(48px, 7.5vh, 76px);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  background: var(--green);
+  overflow-anchor: none;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  position: relative;
+  font: 400 18px/1.6 var(--body);
+  color: var(--cream);
+  overflow-x: clip;
+  overflow-anchor: none;
+  -webkit-font-smoothing: antialiased;
+
+  /* while a name travels between two views */
+  &[data-moving] {
+    background: var(--cream);
+  }
+}
+
+[hidden] {
+  display: none !important;
+}
+
+svg,
+img {
+  display: block;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+a {
+  color: inherit;
+}
+
+ul {
+  list-style: none;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--display);
+  font-weight: 400;
+}
+
+h1 {
+  letter-spacing: -0.03em;
+}
+
+:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 6px;
+  border-radius: 4px;
+}
+
+[tabindex="-1"]:focus {
+  outline: none;
+}
+
+.wrap {
+  padding-inline: var(--pad);
+}
+
+.big {
+  font-size: clamp(32px, 4vw, 64px);
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+/* the ground of a section: the bar and the names of the kits take their colours from it */
+[data-ground="green"],
+[data-half="green"] {
+  --ground: var(--green);
+  --lit: var(--leaf);
+  background: var(--green);
+  color: var(--cream);
+}
+
+[data-ground="black"] {
+  --ground: var(--black);
+  --lit: var(--leaf);
+  background: var(--black);
+  color: var(--cream);
+}
+
+[data-ground="cream"] {
+  --ground: var(--cream);
+  background: var(--cream);
+  color: var(--green);
+}
+
+[data-half="sand"] {
+  --ground: var(--sand);
+  --lit: var(--grad);
+  background: var(--sand);
+  color: var(--green);
+}
+
+[data-ground="lit"] {
+  background: var(--grad);
+  color: #fff;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --bar-height: 68px;
+    --space-detail-top: 86px;
+  }
+
+  body {
+    font-size: 17px;
+  }
+}
+
+/* a button that can do nothing without scripts is not offered */
+@media (scripting: none) {
+  [data-needs-script] {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

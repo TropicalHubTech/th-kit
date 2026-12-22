@@ -1,0 +1,68 @@
+import type { Language } from "../../content/kits";
+
+export const DESK_COPY = {
+  en: {
+    alt: "An order desk at work: an order arrives live, a note is saved, an upload resumes, a receipt goes out and a sign-in code is accepted.",
+    orders: "Orders",
+    items: "Items",
+    people: "People",
+    goods: {
+      jug: { name: "Clay jug, large", price: "$48" },
+      mugs: { name: "Two blue mugs", price: "$36" },
+      bowl: { name: "Fruit bowl", price: "$52" },
+      vase: { name: "Tall vase", price: "$64" },
+      plates: { name: "Six plates", price: "$90" },
+    },
+    order: "Order A-1003",
+    note: { title: "Note", text: "It is a gift. No price on the box." },
+    noteStates: { saving: "Saving", saved: "Saved" },
+    photo: "Photo",
+    photoStates: {
+      up: "Uploading",
+      lost: "Connection lost. Waiting.",
+      again: "Continuing from 58%",
+      there: "Received",
+    },
+    receipt: "Receipt",
+    receiptStates: {
+      draft: "Not sent yet",
+      queued: "In the queue",
+      sent: "Sent to iara@example.com",
+    },
+    signIn: "Sign in",
+    typeCode: "Type the code we sent to marina@example.com",
+    welcome: "Welcome back, Marina",
+  },
+  pt: {
+    alt: "Um balcão de pedidos funcionando: um pedido chega ao vivo, uma observação é salva, um envio continua, um recibo sai e um código de entrada é aceito.",
+    orders: "Pedidos",
+    items: "Peças",
+    people: "Pessoas",
+    goods: {
+      jug: { name: "Moringa grande", price: "R$ 240" },
+      mugs: { name: "Duas canecas azuis", price: "R$ 180" },
+      bowl: { name: "Fruteira", price: "R$ 260" },
+      vase: { name: "Vaso alto", price: "R$ 320" },
+      plates: { name: "Seis pratos", price: "R$ 450" },
+    },
+    order: "Pedido A-1003",
+    note: { title: "Observação", text: "É presente. Sem preço na caixa." },
+    noteStates: { saving: "Salvando", saved: "Salvo" },
+    photo: "Foto",
+    photoStates: {
+      up: "Enviando",
+      lost: "Sem conexão. Esperando.",
+      again: "Continuando de 58%",
+      there: "Recebida",
+    },
+    receipt: "Recibo",
+    receiptStates: {
+      draft: "Ainda não enviado",
+      queued: "Na fila",
+      sent: "Enviado a iara@example.com",
+    },
+    signIn: "Entrar",
+    typeCode: "Digite o código enviado a marina@example.com",
+    welcome: "Que bom te ver, Marina",
+  },
+} as const satisfies Record<Language, object>;
