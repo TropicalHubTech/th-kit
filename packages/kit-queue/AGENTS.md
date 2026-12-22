@@ -135,6 +135,7 @@ Another job is another `defineJob`; another queue is just a new name in `queues`
 - `function parseCron(expression: string): CronSchedule`
 - `type PayloadSchema<P>`: A zod-style object with `parse`, or a plain function.
 - `class PermanentJobError extends Error`: The job can never succeed by trying again (bad data, a rejected address): it goes straight to the dead state.
+- `const QUEUE_GUARANTEES: readonly string[]`: What this version of the queue does, by name, for a consumer that cannot work without it: an app publishing a new version while the previous one still runs jobs checks for these before it lets two copies overlap.
 - `interface QueueConnection`
 - `class QueueDeclarationError extends Error`: A wrong declaration, found at boot.
 - `interface QueueDriver`: Where jobs live.

@@ -131,8 +131,16 @@ export class QueueRunner {
   async stop(graceMs: number = this.options.timing.shutdownGraceMs): Promise<void> {
     this.stopping = true;
     this.nudge();
-    if (this.heartbeat) clearInterval(this.heartbeat);
-    await this.loop;
+    try {
+      await this.loop;
+      await this.drain(graceMs);
+    } finally {
+      // Only now: a job still running past its lease would be recovered and run a second time by another worker.
+      if (this.heartbeat) clearInterval(this.heartbeat);
+    }
+  }
+
+  private async drain(graceMs: number): Promise<void> {
     if (this.inFlight.size === 0) return;
     const finished = Promise.all([...this.inFlight.values()].map((entry) => entry.done));
     let graceTimer: ReturnType<typeof setTimeout> | undefined;

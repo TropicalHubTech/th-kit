@@ -235,17 +235,74 @@ describe("recurring jobs", () => {
         (a, b) => a + b,
         0,
       );
+    // What a worker does with what was enqueued, so that the next tick is not left out for one still waiting.
+    const work = async () => {
+      const claimed = await queue.store.claim({
+        queue: "default",
+        workerId: "w",
+        kinds: [tick.kind],
+        limit: 10,
+      });
+      for (const job of claimed) await queue.store.complete(job.id, "w", { clearPayload: false });
+      return claimed.length;
+    };
     expect(await fireAll()).toBe(0); // not due yet
     clock.advance(50_000); // 00:01:00
     expect(await fireAll()).toBe(1);
     expect(await fireAll()).toBe(0);
+    expect(await work()).toBe(1);
     clock.advance(60_000);
     expect(await fireAll()).toBe(1);
+    expect(await work()).toBe(1);
     clock.advance(10 * 60_000); // a long pause: only the latest tick runs
     expect(await fireAll()).toBe(1);
-    expect(await queue.store.countUnhandled([])).toEqual([
-      { kind: "recurring.tick", queue: "default", count: 3 },
-    ]);
+    expect(await work()).toBe(1);
+  });
+
+  test("behind a tick that still runs, one waits and no more pile up", async () => {
+    const clock = createFakeClock();
+    const queue = createMemoryQueue({ clock });
+    const entry = defineRecurring({ name: "sweep", job: tick, everyMs: 5_000, payload: {} });
+    const scheduler = createRecurringScheduler({ store: queue.store, entries: [entry], clock });
+    const claim = (workerId: string) =>
+      queue.store.claim({ queue: "default", workerId, kinds: [tick.kind], limit: 5 });
+    clock.advance(5_000);
+    await scheduler.fireDue();
+    const [first] = await claim("old");
+    clock.advance(5_000);
+    expect(await scheduler.fireDue()).toBe(1);
+    for (let interval = 0; interval < 3; interval++) {
+      clock.advance(5_000);
+      expect(await scheduler.fireDue()).toBe(0);
+    }
+    expect(await claim("new")).toEqual([]);
+    await queue.store.complete(first?.id ?? "", "old", { clearPayload: false });
+    expect(await claim("new")).toHaveLength(1);
+  });
+
+  test("a waiting tick of a kind nobody handles any more does not stop the routine", async () => {
+    const clock = createFakeClock();
+    const queue = createMemoryQueue({ clock });
+    const schedule = (kind: string) => {
+      const job = defineJob({ kind, schema: asPayload, handler: async () => {} });
+      const entry = defineRecurring({ name: "sweep", job, everyMs: 5_000, payload: {} });
+      return createRecurringScheduler({ store: queue.store, entries: [entry], clock });
+    };
+    const before = schedule("recurring.before");
+    const after = schedule("recurring.after");
+    clock.advance(5_000);
+    await before.fireDue();
+    // The next version renamed the job: what the one before queued is never claimed.
+    clock.advance(5_000);
+    expect(await after.fireDue()).toBe(1);
+    expect(
+      await queue.store.claim({
+        queue: "default",
+        workerId: "new",
+        kinds: ["recurring.after"],
+        limit: 5,
+      }),
+    ).toHaveLength(1);
   });
 
   test("intervals align to the epoch so every process agrees", async () => {

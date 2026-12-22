@@ -81,7 +81,8 @@ export interface RecurringScheduler {
 /**
  * Every process schedules the same entries. The job's idempotency key is the entry name plus the exact scheduled tick, so
  * however many processes run, exactly one enqueue per tick wins (at-most-once per tick). Ticks missed while every process was
- * down are not replayed.
+ * down are not replayed. The ticks of an entry share a concurrency key, so a run that outlasts its interval is never joined by
+ * the next one, on any worker; while one tick already waits, no other is added.
  */
 export function createRecurringScheduler(options: {
   store: QueueStore;
@@ -122,6 +123,11 @@ export function createRecurringScheduler(options: {
       try {
         const result = await enqueue(options.store, entry.job, entry.payload, {
           idempotencyKey: `recurring:${entry.name}:${tick.toISOString()}`,
+          // A tick never runs beside the previous one, in this process or in another, and at most one waits for it: a run that
+          // hangs leaves one tick behind it, not one for every interval it lasted.
+          // The kind is part of it: a tick left by a version whose kind nobody handles any more holds no one back.
+          concurrencyKey: `recurring:${entry.job.kind}:${entry.name}`,
+          dedupe: "queued",
         });
         if (result.created) created += 1;
         log.info(result.created ? "recurring_enqueued" : "recurring_already_enqueued", {

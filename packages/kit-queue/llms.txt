@@ -2,4 +2,4 @@
 
 > Declarative Postgres job queue: defineJob registry, SKIP LOCKED claim, leases, retry with backoff, per-queue pools, recurring jobs, in-memory fake and conformance suite.
 
-Version 0.3.1. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.
+Version 0.3.2. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.
