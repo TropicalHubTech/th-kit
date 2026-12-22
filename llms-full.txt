@@ -3524,7 +3524,7 @@ Put the skill in `packages/<pkg>/skills/<skill-name>/SKILL.md` and add `"skills"
 
 ---
 
-# thkit 0.0.0
+# thkit 0.1.0
 
 # thkit
 
