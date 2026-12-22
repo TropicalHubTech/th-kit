@@ -11,11 +11,17 @@ let isLeaving = false;
  */
 export function openFreshDocument(path: string): void {
   const { location } = window;
-  const target = URL.canParse(path, location.href) ? new URL(path, location.href) : null;
+  const parsed = URL.canParse(path, location.href) ? new URL(path, location.href) : null;
+  // The protocol too: outside http every origin reads "null", that of a `javascript:` address included.
+  const isOwn = parsed?.origin === location.origin && parsed.protocol === location.protocol;
+  const target = isOwn ? parsed.href : "/";
   isLeaving = true;
   // The browser may bring this document back from its cache: by then it is no longer leaving.
   window.addEventListener("pagehide", () => (isLeaving = false), { once: true });
-  location.replace(target?.origin === location.origin ? target.href : "/");
+  location.replace(target);
+  // An address that differs only after the `#` moves inside the same document.
+  if (target.includes("#") && target.split("#")[0] === location.href.split("#")[0])
+    location.reload();
 }
 
 /**
@@ -35,7 +41,7 @@ export interface PersonChangeOptions {
   open?: (path: string) => void;
 }
 
-const SIGN_OUTS: readonly AuthSnapshot["pending"][] = ["sign-out", "sign-out-everywhere"];
+const SIGN_OUTS: readonly AuthSnapshot["changedBy"][] = ["sign-out", "sign-out-everywhere"];
 
 /** The account of a snapshot, null when nobody is signed in, undefined when the state does not say. */
 function personOf({ state }: AuthSnapshot): string | null | undefined {
@@ -45,32 +51,28 @@ function personOf({ state }: AuthSnapshot): string | null | undefined {
 
 /**
  * Opens a new document whenever the person of `client` changes, whatever changed it: any way of signing in, signing out or a session
- * that ended. Call it once per document; the answer stops it.
+ * that ended. It knows what `client` knows: call `client.load()` when the page comes back into view, or when a request of yours
+ * answers 401, to notice another tab or an ended session. Call this once per document; the answer stops it.
  */
 export function openFreshOnPersonChange(
   client: Pick<AuthClient, "getSnapshot" | "subscribe">,
   options: PersonChangeOptions,
 ): () => void {
   const open = options.open ?? openFreshDocument;
-  let { pending } = client.getSnapshot();
   let person = personOf(client.getSnapshot());
   return client.subscribe(() => {
     const snapshot = client.getSnapshot();
-    const action = pending;
-    pending = snapshot.pending;
+    const { changedBy } = snapshot;
     const next = personOf(snapshot);
     if (next === undefined || next === person) return;
-    // The first answer about who is signed in is who this document was opened for, unless somebody signed in meanwhile.
-    const isFirstAnswer = person === undefined && (next === null || action === "load");
+    const isSignOut = SIGN_OUTS.includes(changedBy);
+    // The first answer about who is signed in is who this document was opened for, unless somebody signed in or out meanwhile.
+    const isFirstAnswer =
+      person === undefined && (next === null ? !isSignOut : changedBy === "load");
     person = next;
     if (isFirstAnswer) return;
-    if (next !== null)
-      open(typeof options.signedIn === "string" ? options.signedIn : options.signedIn());
-    else
-      open(
-        SIGN_OUTS.includes(action)
-          ? options.signedOut
-          : (options.sessionEnded ?? options.signedOut),
-      );
+    const { signedIn, signedOut, sessionEnded = signedOut } = options;
+    if (next === null) open(isSignOut ? signedOut : sessionEnded);
+    else open(typeof signedIn === "string" ? signedIn : signedIn());
   });
 }

@@ -1,7 +1,7 @@
 // The browser side of the quick sign-in, with no framework and no visuals: who may be chosen, the search, and entering as somebody.
 import type { ClientError, FetchLike } from "./auth-client.ts";
 import { openFreshDocument } from "./fresh-document.ts";
-import { AUTH_ERRORS, type ErrorBody } from "./protocol.ts";
+import { AUTH_ERRORS, type ErrorBody, type SessionView } from "./protocol.ts";
 import { QUICK_SIGN_IN_PATH, type QuickSignInPerson } from "./quick-sign-in-protocol.ts";
 
 export type { QuickSignInPerson } from "./quick-sign-in-protocol.ts";
@@ -114,7 +114,10 @@ export function createQuickSignInClient<Person extends QuickSignInPerson = Quick
         else set({ status: "failed", error: { ...answer.error, accountId: null } });
         return;
       }
-      everybody = (answer.data as { people?: Person[] } | null)?.people ?? [];
+      const { people } = (answer.data ?? {}) as { people?: Person[] };
+      // Where the route is missing, an application that answers its page to every address says 200 too.
+      if (!Array.isArray(people)) return set({ status: "off" });
+      everybody = people;
       set({ status: "ready", people: matching(snapshot.query), total: everybody.length });
     },
     search: (query) => set({ query, people: matching(query) }),
@@ -126,9 +129,13 @@ export function createQuickSignInClient<Person extends QuickSignInPerson = Quick
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ accountId }),
       });
-      if (!answer.ok) set({ enteringId: null, error: { ...answer.error, accountId } });
-      else
-        open(typeof options.destination === "string" ? options.destination : options.destination());
+      if (!answer.ok) return set({ enteringId: null, error: { ...answer.error, accountId } });
+      if (typeof (answer.data as Partial<SessionView> | null)?.account?.id !== "string") {
+        const { message } = AUTH_ERRORS.unavailable;
+        return set({ enteringId: null, error: { code: "unavailable", message, accountId } });
+      }
+      const { destination } = options;
+      open(typeof destination === "string" ? destination : destination());
     },
   };
 }

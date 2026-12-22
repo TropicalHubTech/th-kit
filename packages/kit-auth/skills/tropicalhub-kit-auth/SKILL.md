@@ -28,7 +28,7 @@ Pitfalls: anything in front that redirects `POST /auth/saml/acs` (a login wall, 
 
 1. `createQuickSignInRoutes(auth, http, { place, people, findAccount, record })` from `/quick-sign-in`, mounted beside `http.routes`; log `quick.warning` at every start.
 2. `isDevelopment` comes from the development launcher. Never derive it from `NODE_ENV` alone: the real application on somebody's machine is not development.
-3. On a test host set the variable to the host name itself, and pass `hasAccessGate`. Never set it in production: the application refuses to start.
+3. On a test host set the variable to the host name itself, and pass `accessGate`, which says at every request whether it passed the access code. Never set it in production: the application refuses to start.
 4. Draw the list with `createQuickSignInClient` and `useQuickSignIn`; show nothing when `status` is `off`.
 5. Whenever the person changes, by any way in or out, open a new document (`openFreshOnPersonChange` or `openFreshDocument` from `/client`), never the router.
 

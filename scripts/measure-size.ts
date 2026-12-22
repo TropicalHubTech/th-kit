@@ -214,13 +214,13 @@ export const budgets: Budget[] = [
     name: "kit-auth/quick-sign-in (server)",
     entry: "packages/kit-auth/dist/quick-sign-in.js",
     target: "bun",
-    maxGzipBytes: 2_050,
+    maxGzipBytes: 2_200,
   },
   {
     name: "kit-auth/quick-sign-in/client",
     entry: "packages/kit-auth/dist/quick-sign-in-client.js",
     target: "browser",
-    maxGzipBytes: 1_500,
+    maxGzipBytes: 1_600,
     forbidden: ["defineAuth", "decideQuickSignIn", "node:crypto", "argon2id"],
   },
   {

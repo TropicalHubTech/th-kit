@@ -70,6 +70,12 @@ test("where it does not exist the screen is told so, apart from a list that fail
   const missing = setup({ fetch: async () => new Response("not found", { status: 404 }) });
   await missing.client.load();
   expect(missing.client.getSnapshot()).toMatchObject({ status: "off", error: null });
+  // An application that answers its page to every address it does not know.
+  const page = setup({ fetch: async () => new Response("<!doctype html>") });
+  await page.client.load();
+  expect(page.client.getSnapshot().status).toBe("off");
+  await page.client.enter("1");
+  expect(page.opened).toEqual([]);
   const failing = setup({ fetch: () => Promise.reject(new Error("offline")) });
   await failing.client.load();
   expect(failing.client.getSnapshot()).toMatchObject({
@@ -96,11 +102,14 @@ test("the hook reads the list once and follows the search", async () => {
 test("a new document opens only on this origin, and refusals of the old one are known to be late", () => {
   const { location } = window;
   const opened: string[] = [];
+  let reloads = 0;
   Object.defineProperty(window, "location", {
     configurable: true,
     value: {
       href: location.href,
       origin: location.origin,
+      protocol: location.protocol,
+      reload: () => (reloads += 1),
       replace: (address: string) => opened.push(address),
     },
   });
@@ -113,6 +122,9 @@ test("a new document opens only on this origin, and refusals of the old one are 
     ])
       openFreshDocument(path);
     expect(opened).toEqual(["https://app.example.test/home?tab=1", "/", "/", "/"]);
+    expect(reloads).toBe(0);
+    openFreshDocument("/login#home");
+    expect(reloads).toBe(1);
     expect(isLeavingDocument()).toBe(true);
     window.dispatchEvent(new Event("pagehide"));
     expect(isLeavingDocument()).toBe(false);

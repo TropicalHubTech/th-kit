@@ -33,7 +33,7 @@ Every signed-in request pays `authenticate`: one session read and your account l
 | `authenticate`, Postgres 17, p50 / p99 | <!-- bench:auth.postgres.authenticate.p50Micros -->103 µs / <!-- bench:auth.postgres.authenticate.p99Micros -->211 µs    |
 | Code request, Postgres 17, p50         | <!-- bench:auth.postgres.requestCode.p50Micros /1000 -->5.1 ms                                                           |
 | Size, core / `/http` (gzip)            | <!-- bench:size.sizes.kit-auth.gzipBytes /1000 -->8.7 KB / <!-- bench:size.sizes.kit-auth/http.gzipBytes /1000 -->3.0 KB |
-| Size, browser `/client` (gzip)         | <!-- bench:size.sizes.kit-auth/client.gzipBytes /1000 -->2.4 KB                                                          |
+| Size, browser `/client` (gzip)         | <!-- bench:size.sizes.kit-auth/client.gzipBytes /1000 -->2.5 KB                                                          |
 
 One request at a time on a desktop computer. A code request commits three transactions (two request counts, one of them for the hourly mail ceiling, then the code), so its time is mostly database commits and round trips. It got slower with the security fixes, which added one of those transactions; `authenticate` did not change beyond run-to-run noise. Run it on your machine with `bun run bench:auth`.
 
@@ -166,12 +166,12 @@ Pass `signInRoutes: false` to `createAuthRoutes`, which leaves out `/auth/code/v
 
 `@tropicalhub/kit-auth/quick-sign-in` signs in as anybody with one click. It is a way around the login, so where it exists is an allowlist, decided at boot:
 
-| Place                                                                                                 | Quick sign-in                                                  |
-| ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `publicUrl` is this machine and `isDevelopment` is true                                               | on, for requests made on this machine only (a tunnel gets 404) |
-| `requestedHost` is the host of `publicUrl`, https, named as a test host, with an access gate in front | on, with a warning to log                                      |
-| `requestedHost` is set and anything above does not fit                                                | throws `AuthDeclarationError`: the application does not start  |
-| anything else, an unknown address included                                                            | off, and the routes do not exist                               |
+| Place                                                                                         | Quick sign-in                                                                                 |
+| --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `publicUrl` is this machine and `isDevelopment` is true                                       | on, for requests made on this machine to that address (what a tunnel or proxy marks gets 404) |
+| `requestedHost` is the host of `publicUrl`, https, named as a test host, with an `accessGate` | on for requests that passed the gate, with a warning to log                                   |
+| `requestedHost` is set and anything above does not fit                                        | throws `AuthDeclarationError`: the application does not start                                 |
+| anything else, an unknown address included                                                    | off, and the routes do not exist                                                              |
 
 ```ts
 import { createQuickSignInRoutes } from "@tropicalhub/kit-auth/quick-sign-in";
@@ -181,7 +181,7 @@ const quick = createQuickSignInRoutes(auth, http, {
     publicUrl: Bun.env.PUBLIC_URL,
     isDevelopment: Bun.argv.includes("--dev"), // said by your launcher, never guessed
     requestedHost: Bun.env.QUICK_SIGN_IN, // e.g. orders.staging.example.com; empty in production
-    hasAccessGate: Boolean(Bun.env.ACCESS_CODE), // your own page that asks for a code before anything opens
+    accessGate: (request) => gate.isOpenTo(request), // yours: whether this request already passed the access code
   },
   people: () => users.active(), // { id, name, email, ...what the screen shows }
   findAccount: (id) => users.byId(id),
@@ -193,7 +193,10 @@ Bun.serve({ routes: { ...http.routes, ...quick.routes, ...yourRoutes } });
 
 - The session is the one of the normal sign-in; an account that is not `active` gets none. `record` is required, with `method: "quick"`, so that a log never says the person signed in themselves; when it fails nobody is signed in.
 - A test host has one of `TEST_HOST_LABELS` as a whole piece of its name (`orders.staging.example.com`), or is written in `testHosts`, in the code. Use invented data there.
-- `quick.accepts(request, server)` guards other shortcuts of yours by the same rule. With routes of your own, use `decideQuickSignIn(place)` and `isFromThisMachine(request, server)`.
+- The gate is asked at every request, because one on the pages alone leaves the routes open.
+- In development, list in `localOrigins` any other address of this machine you open the pages at (a web server on its own port). A development proxy must pass on who asked (`x-forwarded-host`; in Vite, `xfwd: true`), or the request is refused.
+- **A bare TCP tunnel leaves no mark** and cannot be told from you. Never open one to a process where the quick sign-in is on.
+- `await quick.accepts(request, server)` guards other shortcuts of yours by the same rule. With routes of your own, use `decideQuickSignIn(place)` and `isFromThisMachine(request, server, origins)`.
 
 The screen is yours; the hook gives it the list, the search, what is loading, the refusal and the click:
 
@@ -346,7 +349,7 @@ Every `POST` needs an `Origin` from `origins`, and when the browser sends `Sec-F
 
 What a page keeps in memory (screens, caches, requests under way) belongs to whoever was signed in when it opened. Navigating inside the same document after another person signs in mixes the two, and can leave the second one on a screen that never finishes loading. From `/client`:
 
-- `openFreshOnPersonChange(client, { signedIn: "/", signedOut: "/login", sessionEnded: "/login?ended" })`, once per document, opens a new one whatever changed the person: any way of signing in, signing out, or a session that ended.
+- `openFreshOnPersonChange(client, { signedIn: "/", signedOut: "/login", sessionEnded: "/login?ended" })`, once per document, opens a new one when `client` learns of another person: any way of signing in, signing out, or a session that ended. Call `client.load()` when the page comes back into view, or when a request of yours answers 401, to notice another tab or an ended session.
 - Without the kit's client, call `openFreshDocument(path)` instead of the router at each of those moments. It follows only addresses of the same origin, so a `next` from the address bar is safe to pass.
 - `isLeavingDocument()` is true from then on. A request of the old page may still answer 401: check it before sending the person to "your session ended".
 

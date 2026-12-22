@@ -47,6 +47,27 @@ describe("a new document whenever the person changes", () => {
     expect(opened).toEqual(["/ended"]);
   });
 
+  test("signing out while an older question is still unanswered goes to the sign-in", async () => {
+    const answers: ((response: Response) => void)[] = [];
+    const client = createAuthClient({
+      initialState: {
+        status: "signed-in",
+        session: { account: { id: "first", email: EMAIL }, expiresAt: "2999-01-01T00:00:00.000Z" },
+      },
+      fetch: (path) =>
+        path.endsWith("/sign-out")
+          ? Promise.resolve(Response.json({ ok: true }))
+          : new Promise((resolve) => answers.push(resolve)),
+    });
+    const opened = follow(client);
+    const signedOut = client.signOut();
+    const asked = client.load();
+    await signedOut;
+    for (const answer of answers) answer(Response.json({}, { status: 500 }));
+    await asked;
+    expect(opened).toEqual(["/login"]);
+  });
+
   test("the same person stays on the page: opening it, changing the password, a server that does not answer", async () => {
     const client = createFakeAuthClient({
       signedInAs: EMAIL,
