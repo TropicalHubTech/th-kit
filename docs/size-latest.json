@@ -65,8 +65,16 @@
       "budgetBytes": 1700
     },
     "kit-ai": {
-      "gzipBytes": 9829,
+      "gzipBytes": 9832,
       "budgetBytes": 10000
+    },
+    "kit-ai/router": {
+      "gzipBytes": 1278,
+      "budgetBytes": 1700
+    },
+    "kit-ai/decisions": {
+      "gzipBytes": 2506,
+      "budgetBytes": 3000
     },
     "kit-mcp": {
       "gzipBytes": 5885,
@@ -125,12 +133,24 @@
       "budgetBytes": 2200
     },
     "kit-auth/http": {
-      "gzipBytes": 3036,
+      "gzipBytes": 3041,
       "budgetBytes": 3100
     },
-    "kit-auth/client": {
-      "gzipBytes": 2090,
+    "kit-auth/quick-sign-in": {
+      "gzipBytes": 2101,
       "budgetBytes": 2200
+    },
+    "kit-auth/quick-sign-in-client": {
+      "gzipBytes": 1536,
+      "budgetBytes": 1600
+    },
+    "kit-auth/quick-sign-in-react": {
+      "gzipBytes": 208,
+      "budgetBytes": 250
+    },
+    "kit-auth/client": {
+      "gzipBytes": 2491,
+      "budgetBytes": 2500
     },
     "kit-auth/react": {
       "gzipBytes": 328,
@@ -189,7 +209,7 @@
       "budgetBytes": 5650
     },
     "kit-drafts/react": {
-      "gzipBytes": 2472,
+      "gzipBytes": 2480,
       "budgetBytes": 2500
     },
     "kit-drafts/server": {

@@ -32,7 +32,7 @@ Run it in the project that depends on `@tropicalhub/*` packages, after your norm
 
 ```bash
 bun add @tropicalhub/kit-mail      # or npm install
-bunx th-skills install             # or: npx th-skills install
+bunx @tropicalhub/skills install  # or: npx @tropicalhub/skills install
 ```
 
 ```text
@@ -76,7 +76,7 @@ The root is the nearest folder going up from where you run the command that has 
 ```yaml
 # .github/workflows/ci.yml
 - run: bun install --frozen-lockfile
-- run: bunx th-skills check # fails with exit 1 when skills are stale; fix with `th-skills install`
+- run: bunx @tropicalhub/skills check # fails with exit 1 when skills are stale; fix with `th-skills install`
 ```
 
 ```text
@@ -149,7 +149,7 @@ Steps, rules and links to [the reference](references/api.md).
 ```
 
 ```bash
-bunx th-skills validate packages/kit-mail
+bunx @tropicalhub/skills validate packages/kit-mail
 ```
 
 `validate` checks: `name` is kebab-case and equals the folder name, `description` is not empty and has at most 1024 characters, the body is not empty, relative links exist and stay inside the skill, `SKILL.md` has at most 500 lines (move detail into `references/`), and nothing looks like a secret. Put "when to use it" in the description: that is the line the agent reads to decide.

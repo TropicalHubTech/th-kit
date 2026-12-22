@@ -1,0 +1,384 @@
+/* one object in two halves: what you write, and what happens */
+.section {
+  padding-block: var(--space-section);
+}
+
+.idea {
+  margin-bottom: 44px;
+}
+
+.run {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  border-radius: 24px;
+  overflow: hidden;
+
+  pre {
+    background: var(--green);
+    color: var(--cream);
+    padding: 38px 0;
+    font: 400 16px/1.75 var(--mono);
+    overflow: hidden;
+  }
+}
+
+.line {
+  position: relative;
+  display: block;
+  padding-inline: 36px 20px;
+  white-space: pre;
+  isolation: isolate;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: #24584d;
+    border-left: 4px solid #ff6a3c;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  i {
+    font-style: normal;
+  }
+
+  [data-token="keyword"] {
+    color: #ff8e66;
+  }
+
+  [data-token="string"],
+  [data-token="number"] {
+    color: #ff9cc8;
+  }
+
+  [data-token="call"] {
+    color: #ffd9c7;
+  }
+}
+
+.run[data-now="enqueue"] [data-on~="enqueue"]::before,
+.run[data-now="handler"] [data-on~="handler"]::before,
+.run[data-now="retry"] [data-on~="retry"]::before,
+.run[data-now="take"] [data-on~="take"]::before,
+.run[data-now="still"] [data-on~="retry"]::before {
+  opacity: 1;
+}
+
+.side {
+  background: var(--sand);
+  color: var(--green);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 34px 38px 32px;
+}
+
+/* positions are hundredths of the width of the stage */
+.stage {
+  container-type: inline-size;
+  position: relative;
+  height: 330px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.queueTitle,
+.sentTitle {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.sentTitle {
+  left: 77%;
+}
+
+.worker {
+  position: absolute;
+  left: 31%;
+  width: 38%;
+  height: 94px;
+  border-radius: 12px;
+  background: var(--cream);
+  padding: 9px 14px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 14px;
+  transition: background 0.4s;
+
+  &[data-worker="1"] {
+    top: 0;
+  }
+
+  &[data-worker="2"] {
+    top: 112px;
+  }
+
+  &[data-worker="3"] {
+    top: 224px;
+  }
+}
+
+.stopped {
+  color: #a00f46;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.job {
+  --x: 0;
+  --y: 0;
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 23cqw;
+  height: 44px;
+  border-radius: 9px;
+  background: var(--green);
+  color: #fff;
+  display: grid;
+  overflow: hidden;
+  isolation: isolate;
+  transform: translate(calc(var(--x) * 1cqw), calc(var(--y) * 1px));
+  transition:
+    transform 0.8s var(--out),
+    opacity 0.35s;
+
+  b {
+    font-weight: 600;
+  }
+
+  /* green while it waits, the brand colours fill it as the work advances */
+  i {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--grad);
+    transform: translateX(-100%);
+  }
+
+  /* where each job is, step by step */
+  &[data-job="1"] {
+    --x: 38.5;
+    --y: 36;
+  }
+
+  &[data-job="2"] {
+    --x: 38.5;
+    --y: 148;
+  }
+
+  &[data-job="3"] {
+    --x: 38.5;
+    --y: 260;
+  }
+
+  &[data-job="4"] {
+    --x: 0;
+    --y: 36;
+    opacity: 0;
+  }
+}
+
+.label {
+  grid-area: 1 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.retried {
+  opacity: 0;
+}
+
+.second {
+  font-size: 13px;
+}
+
+.run[data-done~="enqueue"] [data-job="4"] {
+  opacity: 1;
+}
+
+.run[data-done~="handler"] [data-job="1"] {
+  --x: 77;
+  --y: 36;
+}
+
+.run[data-done~="handler"] [data-job="4"] {
+  --x: 38.5;
+  --y: 36;
+}
+
+.run[data-done~="stop"]:not([data-done~="retry"]) [data-job="2"] i {
+  opacity: 0.3;
+}
+
+.run[data-done~="retry"] [data-job="2"] {
+  --x: 0;
+  --y: 36;
+  opacity: 1;
+}
+
+.run[data-done~="retry"] .job[data-job="2"] .label {
+  opacity: 0;
+}
+
+.run[data-done~="retry"] .job[data-job="2"] .retried {
+  opacity: 1;
+}
+
+.run[data-done~="take"] [data-job="3"] {
+  --x: 77;
+  --y: 90;
+}
+
+.run[data-done~="take"] [data-job="2"] {
+  --x: 38.5;
+  --y: 260;
+}
+
+.run[data-done~="done"] [data-job="4"] {
+  --x: 77;
+  --y: 144;
+}
+
+.run[data-done~="done"] [data-job="2"] {
+  --x: 77;
+  --y: 198;
+}
+
+.run[data-done~="stop"] [data-worker="2"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px #b9ad9d;
+  color: var(--ink-2);
+}
+
+.run[data-done~="stop"] .stopped {
+  opacity: 1;
+}
+
+/* the work inside a job */
+.run :is([data-job="1"], [data-job="2"], [data-job="3"]) i {
+  transform: translateX(-35%);
+  transition: transform 3s linear;
+}
+
+.run[data-done~="handler"] [data-job="1"] i,
+.run[data-done~="take"] [data-job="3"] i,
+.run[data-done~="done"] :is([data-job="2"], [data-job="4"]) i {
+  transform: none;
+  transition: transform 0.4s;
+}
+
+.run[data-done~="handler"]:not([data-done~="done"]) [data-job="4"] i {
+  transform: translateX(-10%);
+  transition: transform 6s linear 0.6s;
+}
+
+.run[data-done~="retry"]:not([data-done~="take"]) [data-job="2"] i {
+  transform: translateX(-101%);
+  transition: transform 0.3s;
+}
+
+.run[data-done~="take"]:not([data-done~="done"]) [data-job="2"] i {
+  transform: translateX(-15%);
+  transition: transform 1.4s linear 0.6s;
+}
+
+/* the story starts over out of sight */
+.run[data-now="leave"] .job i {
+  transform: translateX(-100%);
+  transition: transform 0s 0.4s;
+}
+
+.run[data-now="rest"] .job {
+  transition: opacity 0.35s 0.1s;
+}
+
+.run[data-now="leave"] .job {
+  opacity: 0;
+}
+
+.says {
+  display: grid;
+  margin-top: 26px;
+  font: italic 400 20px/1.45 var(--display);
+
+  span {
+    grid-area: 1 / 1;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+}
+
+.run[data-now="rest"] [data-says="rest"],
+.run[data-now="enqueue"] [data-says="enqueue"],
+.run[data-now="handler"] [data-says="handler"],
+.run[data-now="stop"] [data-says="stop"],
+.run[data-now="retry"] [data-says="retry"],
+.run[data-now="take"] [data-says="take"],
+.run:is([data-now="done"], [data-now="leave"], [data-now="still"]) [data-says="done"] {
+  opacity: 1;
+}
+
+@media (max-width: 1099px) {
+  .run {
+    grid-template-columns: 1fr;
+
+    pre {
+      padding-block: 28px;
+    }
+  }
+}
+
+@media (max-width: 640px) {
+  .run {
+    border-radius: 18px;
+    margin-inline: -8px;
+
+    pre {
+      font-size: 13.5px;
+    }
+  }
+
+  .line {
+    padding-inline: 18px 8px;
+  }
+
+  .side {
+    padding: 24px 16px;
+  }
+
+  .stage {
+    font-size: 14px;
+  }
+
+  .worker {
+    padding: 8px;
+    font-size: 13px;
+    flex-wrap: wrap;
+    gap: 0 6px;
+  }
+
+  .job {
+    width: 24cqw;
+    font-size: 13px;
+  }
+
+  .label {
+    gap: 4px;
+  }
+
+  .second,
+  .stopped {
+    display: none;
+  }
+
+  .says {
+    font-size: 18px;
+    min-height: 3em;
+  }
+}

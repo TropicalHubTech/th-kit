@@ -1,6 +1,6 @@
 {
   "name": "@tropicalhub/kit-auth",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "Declarative login and sessions: e-mailed one-time codes, argon2id passwords, revocable sessions, request limits, SAML single sign-on, an OAuth server for the assistants that connect, Bun.serve routes, browser client and React hooks, memory and Postgres stores, conformance suite.",
   "keywords": [
     "auth",
@@ -76,6 +76,21 @@
       "types": "./dist/invitations-testing.d.ts",
       "bun": "./src/invitations-testing.ts",
       "import": "./dist/invitations-testing.js"
+    },
+    "./quick-sign-in": {
+      "types": "./dist/quick-sign-in.d.ts",
+      "bun": "./src/quick-sign-in.ts",
+      "import": "./dist/quick-sign-in.js"
+    },
+    "./quick-sign-in/client": {
+      "types": "./dist/quick-sign-in-client.d.ts",
+      "bun": "./src/quick-sign-in-client.ts",
+      "import": "./dist/quick-sign-in-client.js"
+    },
+    "./quick-sign-in/react": {
+      "types": "./dist/quick-sign-in-react.d.ts",
+      "bun": "./src/quick-sign-in-react.ts",
+      "import": "./dist/quick-sign-in-react.js"
     },
     "./saml": {
       "types": "./dist/saml.d.ts",

@@ -17,7 +17,7 @@ mkdir -p "$work/consumer" && cd "$work/consumer"
 bun -e '
 import { readdirSync } from "node:fs";
 const dir = process.argv[1];
-const files = Object.fromEntries(readdirSync(dir).map((file) => [`@tropicalhub/${file.replace(/^tropicalhub-/, "").replace(/-\d.*$/, "")}`, `file:${dir}/${file}`]));
+const files = Object.fromEntries(readdirSync(dir).map((file) => [file.replace(/^tropicalhub-/, "@tropicalhub/").replace(/-\d.*$/, ""), `file:${dir}/${file}`]));
 await Bun.write("package.json", JSON.stringify({ name: "consumer", type: "module", private: true, dependencies: files, overrides: files }));
 ' "$work/tarballs"
 bun install >/dev/null
@@ -40,6 +40,9 @@ import { createPostgresAuthStore } from "@tropicalhub/kit-auth/postgres";
 import { createAuthRoutes } from "@tropicalhub/kit-auth/http";
 import { createAuthClient } from "@tropicalhub/kit-auth/client";
 import { AuthProvider } from "@tropicalhub/kit-auth/react";
+import { createQuickSignInRoutes } from "@tropicalhub/kit-auth/quick-sign-in";
+import { createQuickSignInClient } from "@tropicalhub/kit-auth/quick-sign-in/client";
+import { useQuickSignIn } from "@tropicalhub/kit-auth/quick-sign-in/react";
 import { runAuthConformance } from "@tropicalhub/kit-auth/testing";
 import { createSamlRoutes, defineSaml } from "@tropicalhub/kit-auth/saml";
 import { createPostgresSamlStore } from "@tropicalhub/kit-auth/saml/postgres";
@@ -69,7 +72,7 @@ import { createSlack } from "@tropicalhub/kit-slack";
 import { createSlackReadTools } from "@tropicalhub/kit-slack/tools";
 import { createTestWorld, createFakeSlack } from "@tropicalhub/kit-slack/testing";
 import { runSlackConformance, runConnectionStoreConformance } from "@tropicalhub/kit-slack/conformance";
-for (const value of [defineTool, defineAssistant, createMcpServer, createChannelRegistry, defineChannelFormat, createRealtimeClient, RealtimeProvider, defineJob, createPostgresDriver, defineMailTemplate, createHubspotTransactionalProvider, createMailer, defineAuth, createPostgresAuthStore, createAuthRoutes, createAuthClient, AuthProvider, runAuthConformance, createSamlRoutes, defineSaml, createPostgresSamlStore, createFakeIdentityProvider, createAccess, defineAccess, createPostgresAccessStore, runAccessConformance, createUploads, createUploadClient, createFolderFileStore, createPostgresUploadStore, defineUploadPolicy, useUploads, createS3FileStore, runFileStoreConformance, defineDraftForm, createDraftStore, createBrowserDrafts, DraftsProvider, createDraftRoutes, createPostgresDraftRepository, runDraftRepositoryConformance, parsePutDraft, createHubspot, createFakeHubspot, verifyWebhookSignature, runHubspotConformance, createSlack, createFakeSlack, createSlackReadTools, runSlackConformance, runConnectionStoreConformance, createTestWorld]) {
+for (const value of [defineTool, defineAssistant, createMcpServer, createChannelRegistry, defineChannelFormat, createRealtimeClient, RealtimeProvider, defineJob, createPostgresDriver, defineMailTemplate, createHubspotTransactionalProvider, createMailer, defineAuth, createPostgresAuthStore, createAuthRoutes, createAuthClient, AuthProvider, createQuickSignInRoutes, createQuickSignInClient, useQuickSignIn, runAuthConformance, createSamlRoutes, defineSaml, createPostgresSamlStore, createFakeIdentityProvider, createAccess, defineAccess, createPostgresAccessStore, runAccessConformance, createUploads, createUploadClient, createFolderFileStore, createPostgresUploadStore, defineUploadPolicy, useUploads, createS3FileStore, runFileStoreConformance, defineDraftForm, createDraftStore, createBrowserDrafts, DraftsProvider, createDraftRoutes, createPostgresDraftRepository, runDraftRepositoryConformance, parsePutDraft, createHubspot, createFakeHubspot, verifyWebhookSignature, runHubspotConformance, createSlack, createFakeSlack, createSlackReadTools, runSlackConformance, runConnectionStoreConformance, createTestWorld]) {
   if (typeof value !== "function") throw new Error("export missing");
 }
 console.log("verify-package: all exports resolve from the tarballs");
@@ -155,4 +158,13 @@ mkdir -p "$work/legacy"
 printf 'fetch("https://api.hubapi.com/crm/v3/objects/contacts");\n' > "$work/legacy/client.js"
 if node "$hubspot_cli" check --json "$work/legacy" > "$work/legacy.json"; then echo "kit-hubspot check missed a legacy path"; exit 1; fi
 if ! grep -q '"replacement": "/crm/objects/' "$work/legacy.json"; then echo "kit-hubspot check gave no replacement"; exit 1; fi
+# thkit runs from the tarball under Node and Bun: the table for scripts, and a plan that knows the package manager.
+thkit_cli="$work/consumer/node_modules/thkit/dist/cli.js"
+mkdir -p "$work/app"
+printf '{"name":"app","private":true}\n' > "$work/app/package.json"
+printf 'lockfileVersion: 9\n' > "$work/app/pnpm-lock.yaml"
+for runtime in node bun; do
+  (cd "$work/app" && "$runtime" "$thkit_cli" list --json | grep -q '"slug": "kit-queue"') || { echo "thkit list failed on $runtime"; exit 1; }
+  (cd "$work/app" && "$runtime" "$thkit_cli" add mail --dry-run | grep -q "pnpm add @tropicalhub/kit-queue @tropicalhub/kit-mail") || { echo "thkit add gave another plan on $runtime"; exit 1; }
+done
 echo "verify-package: ok"

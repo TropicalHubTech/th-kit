@@ -122,6 +122,18 @@ export const budgets: Budget[] = [
     maxGzipBytes: 1_700,
   },
   { name: "kit-ai", entry: "packages/kit-ai/dist/index.js", target: "bun", maxGzipBytes: 10_000 },
+  {
+    name: "kit-ai/router",
+    entry: "packages/kit-ai/dist/router.js",
+    target: "bun",
+    maxGzipBytes: 1_700,
+  },
+  {
+    name: "kit-ai/decisions",
+    entry: "packages/kit-ai/dist/decisions.js",
+    target: "bun",
+    maxGzipBytes: 3_000,
+  },
   // Presentation per revision and the 401 that points to the authorization server.
   { name: "kit-mcp", entry: "packages/kit-mcp/dist/index.js", target: "bun", maxGzipBytes: 5_950 },
   {
@@ -211,10 +223,31 @@ export const budgets: Budget[] = [
     maxGzipBytes: 3_100,
   },
   {
+    name: "kit-auth/quick-sign-in (server)",
+    entry: "packages/kit-auth/dist/quick-sign-in.js",
+    target: "bun",
+    maxGzipBytes: 2_200,
+  },
+  {
+    name: "kit-auth/quick-sign-in/client",
+    entry: "packages/kit-auth/dist/quick-sign-in-client.js",
+    target: "browser",
+    maxGzipBytes: 1_600,
+    forbidden: ["defineAuth", "decideQuickSignIn", "node:crypto", "argon2id"],
+  },
+  {
+    name: "kit-auth/quick-sign-in/react (react external)",
+    entry: "packages/kit-auth/dist/quick-sign-in-react.js",
+    target: "browser",
+    maxGzipBytes: 250,
+    external: ["react"],
+    forbidden: ["defineAuth", "decideQuickSignIn", "node:crypto", "argon2id"],
+  },
+  {
     name: "kit-auth/client",
     entry: "packages/kit-auth/dist/client.js",
     target: "browser",
-    maxGzipBytes: 2_200,
+    maxGzipBytes: 2_500,
     forbidden: ["defineAuth", "node:crypto", "argon2id"],
   },
   {

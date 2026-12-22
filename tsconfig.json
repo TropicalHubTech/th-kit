@@ -18,6 +18,7 @@
     { "path": "packages/kit-eval" },
     { "path": "packages/kit-hubspot" },
     { "path": "packages/kit-slack" },
-    { "path": "packages/skills" }
+    { "path": "packages/skills" },
+    { "path": "packages/thkit" }
   ]
 }

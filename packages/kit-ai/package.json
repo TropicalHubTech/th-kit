@@ -1,6 +1,6 @@
 {
   "name": "@tropicalhub/kit-ai",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "description": "Declarative AI assistants: provider, gateway, fake, cost ledger, tool-use loop, defineAssistant, abuse suite.",
   "keywords": [
     "ai",
@@ -52,6 +52,16 @@
       "types": "./dist/claude-fake.d.ts",
       "bun": "./src/claude-fake.ts",
       "import": "./dist/claude-fake.js"
+    },
+    "./router": {
+      "types": "./dist/router.d.ts",
+      "bun": "./src/router.ts",
+      "import": "./dist/router.js"
+    },
+    "./decisions": {
+      "types": "./dist/decisions.d.ts",
+      "bun": "./src/decisions.ts",
+      "import": "./dist/decisions.js"
     },
     "./streaming": {
       "types": "./dist/streaming.d.ts",

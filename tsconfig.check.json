@@ -15,6 +15,7 @@
     "packages/kit-audit/e2e",
     "packages/kit-audit/scripts",
     "examples",
-    "scripts"
+    "scripts",
+    "apps/site/test"
   ]
 }

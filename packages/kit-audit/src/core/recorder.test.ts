@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { vi } from "../test-kit/vi.ts";
 import { AUDIT_BUSY_THRESHOLD, AUDIT_LIMITS, AUDIT_TIMING, type AuditBatch } from "./event.ts";
 import { createAuditRecorder } from "./recorder.ts";
@@ -7,6 +7,11 @@ import { setup } from "./test-kit.ts";
 
 beforeEach(() => {
   vi.useFakeTimers();
+});
+
+// The next file runs in the same process, and needs a clock that moves.
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("record", () => {

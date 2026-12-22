@@ -1,5 +1,15 @@
 # @tropicalhub/kit-ai
 
+## 0.5.0
+
+### Minor Changes
+
+- e2b1958: Several providers behind one, and models that decide. `createModelRouter` (`@tropicalhub/kit-ai/router`) names routes, each with the models that serve it in order of preference; it is a plain `AiProvider`, moves to the next target only when nothing was charged, lets one that failed rest, and prices a reservation by the dearest model of the route. An assistant may name its model or route in `defineAssistant({ model })`; the admin's switch still wins, and without it nothing changes. `@tropicalhub/kit-ai/decisions` answers closed questions (`yesNo`, `choice`, `score`) with probabilities: `createSystemOneProvider` for TypeSafe's Jev and servers of the same dialect, `createModelDecider` for a language model answering the same questions, `createFallbackDecider` and `createFakeDecider`.
+
+### Patch Changes
+
+- dee7282: An answer that stopped with `schema_enforcement_failed` (Claude Opus 5.6 and Sonnet 5.6) or `refusal` gives no text and no tool to run: its tool input can be cut anywhere. Its tokens still count.
+
 ## 0.4.2
 
 ### Patch Changes

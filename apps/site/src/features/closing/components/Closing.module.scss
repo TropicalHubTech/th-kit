@@ -1,0 +1,41 @@
+.closing {
+  padding-top: var(--space-end);
+}
+
+.line {
+  font: 400 clamp(44px, 7.4vw, 124px) / 1.06 var(--display);
+  letter-spacing: -0.03em;
+  max-width: 10.5em;
+  text-wrap: balance;
+}
+
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 34px;
+  margin-block: 48px clamp(72px, 11vh, 112px);
+}
+
+.ways .command {
+  background: var(--cream);
+  color: var(--green);
+  border-color: transparent;
+}
+
+.github {
+  display: inline-flex;
+  align-items: center;
+  min-height: 52px;
+  font-weight: 600;
+  font-size: 18px;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 6px;
+}
+
+.license {
+  background: var(--green);
+  color: var(--cream);
+  padding-block: 26px;
+  font-size: 16px;
+}

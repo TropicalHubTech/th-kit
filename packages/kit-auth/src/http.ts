@@ -55,6 +55,8 @@ export interface Visit {
 }
 
 export interface AuthRoutes<Account extends AccountRef = AccountRef> {
+  /** Where they are mounted. */
+  basePath: string;
   /** Give to `Bun.serve({ routes })`, next to your own. */
   routes: Record<string, { GET: AuthHandler } | { POST: AuthHandler }>;
   /** The signed-in account of a request (from the session cookie), for your own routes. */
@@ -375,6 +377,7 @@ export function createAuthRoutes<Account extends AccountRef = AccountRef>(
   }
 
   return {
+    basePath,
     routes,
     isAllowedOrigin,
     signedIn,
