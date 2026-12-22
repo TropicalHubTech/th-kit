@@ -13,6 +13,10 @@
     background: var(--cream);
     color: var(--green);
   }
+
+  &[data-tone="black"] {
+    background: var(--black);
+  }
 }
 
 .brand {

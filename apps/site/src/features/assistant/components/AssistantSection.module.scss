@@ -1,0 +1,167 @@
+.chat {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  font-size: 17px;
+  border-radius: 24px;
+  overflow: hidden;
+}
+
+.talk {
+  background: var(--green);
+  color: var(--cream);
+  padding: 34px 32px;
+  display: grid;
+  gap: 14px;
+  align-content: center;
+  min-height: 340px;
+}
+
+.say {
+  padding: 13px 18px;
+  border-radius: 14px;
+  max-width: 88%;
+  line-height: 1.45;
+  opacity: 0;
+  transform: translateY(12px);
+  transition:
+    opacity 0.35s,
+    transform 0.5s var(--out);
+}
+
+.ask {
+  background: var(--cream);
+  color: var(--green);
+  justify-self: start;
+  border-bottom-left-radius: 3px;
+}
+
+.say.tool {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  align-items: center;
+  justify-self: end;
+  padding: 4px 0;
+  color: #a9c4ba;
+  font-size: 16px;
+
+  code {
+    font: 400 15px/1.4 var(--mono);
+    color: #ff9cc8;
+  }
+}
+
+.answer {
+  background: var(--grad);
+  color: #fff;
+  justify-self: end;
+  border-bottom-right-radius: 3px;
+  font-weight: 500;
+}
+
+.budget {
+  background: var(--sand);
+  color: var(--green);
+  padding: 34px 32px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.limit {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+
+  b {
+    font-weight: 600;
+  }
+
+  span {
+    font: 400 30px/1.2 var(--display);
+  }
+}
+
+.meter {
+  position: relative;
+  height: 56px;
+  margin-top: 18px;
+  border-radius: 12px;
+  background: var(--cream);
+  overflow: hidden;
+
+  i {
+    position: absolute;
+    inset: 0;
+    transform-origin: 0 50%;
+    transition: transform 0.6s var(--out);
+  }
+
+  .used {
+    background: var(--green);
+    transform: scaleX(0.62);
+  }
+
+  .held {
+    background: var(--grad);
+    left: 62%;
+    width: 11%;
+    transform: scaleX(0);
+  }
+}
+
+.money {
+  display: grid;
+  margin-top: 14px;
+  font-size: 16px;
+
+  span {
+    grid-area: 1 / 1;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+}
+
+.chat[data-done~="ask"] .ask,
+.chat[data-done~="tool"] .tool,
+.chat[data-done~="answer"] .answer {
+  opacity: 1;
+  transform: none;
+}
+
+.chat[data-done~="reserve"] .meter .held {
+  transform: none;
+}
+
+.chat[data-done~="settle"] .meter .held {
+  transform: scaleX(0.24);
+}
+
+.chat:not([data-done~="reserve"]) [data-money="used"],
+.chat[data-done~="reserve"]:not([data-done~="settle"]) [data-money="held"],
+.chat[data-done~="settle"] [data-money="paid"] {
+  opacity: 1;
+}
+
+.chat[data-now="leave"] .say {
+  opacity: 0;
+}
+
+@media (max-width: 640px) {
+  .chat {
+    grid-template-columns: 1fr;
+    border-radius: 18px;
+    margin-inline: -8px;
+    font-size: 16px;
+  }
+
+  .talk {
+    padding: 26px 18px;
+    min-height: 280px;
+  }
+
+  .budget {
+    padding: 24px 18px;
+  }
+}

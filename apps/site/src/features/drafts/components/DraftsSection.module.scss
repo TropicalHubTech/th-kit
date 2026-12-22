@@ -1,0 +1,152 @@
+.form {
+  position: relative;
+  height: 384px;
+  font-size: 16px;
+}
+
+.paper {
+  position: absolute;
+  background: var(--cream);
+  color: var(--green);
+  border-radius: 16px;
+  padding: 22px 24px;
+
+  > b {
+    font: 400 21px/1.3 var(--display);
+  }
+}
+
+.tab {
+  left: 0;
+  top: 0;
+  width: 82%;
+  max-width: 440px;
+  height: 268px;
+  transition:
+    transform 0.7s var(--out),
+    opacity 0.5s;
+
+  > * {
+    transition: opacity 0.4s;
+  }
+}
+
+.paper.phone {
+  right: 0;
+  bottom: 0;
+  width: 256px;
+  border-radius: 26px;
+  padding: 28px 20px 20px;
+  background: var(--green);
+  color: var(--cream);
+  opacity: 0;
+  transform: translateY(46px);
+  transition:
+    transform 0.7s var(--out),
+    opacity 0.4s;
+
+  > b {
+    font-size: 18px;
+  }
+}
+
+.text {
+  margin-top: 12px;
+  font-size: 18px;
+  line-height: 30px;
+
+  p {
+    position: relative;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  i {
+    position: absolute;
+    inset: 0;
+    background: var(--cream);
+  }
+}
+
+.phone .text {
+  font-size: 15px;
+  line-height: 25px;
+}
+
+.sign {
+  display: grid;
+  margin-top: 18px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink-2);
+
+  span {
+    grid-area: 1 / 1;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+}
+
+.send {
+  display: block;
+  margin-top: 16px;
+  padding: 11px;
+  border-radius: 10px;
+  background: var(--grad);
+  color: #fff;
+  font-weight: 600;
+  text-align: center;
+}
+
+.form[data-done~="typing"] .text i {
+  transform: translateX(101%);
+  transition: transform 0.75s linear calc(var(--index) * 0.75s);
+}
+
+.form[data-done~="here"]:not([data-done~="there"]) [data-sign="here"],
+.form[data-done~="there"] [data-sign="there"] {
+  opacity: 1;
+}
+
+.form[data-done~="closed"]:not([data-now="still"]) .tab {
+  transform: translateY(14px) scale(0.97);
+  opacity: 0.4;
+
+  > * {
+    opacity: 0;
+  }
+}
+
+.form[data-done~="phone"] .phone {
+  opacity: 1;
+  transform: none;
+}
+
+.form[data-now="still"] .text i {
+  transition: none;
+}
+
+@media (max-width: 640px) {
+  .tab {
+    width: 88%;
+  }
+
+  .paper.phone {
+    width: 248px;
+  }
+
+  .text {
+    font-size: 17px;
+  }
+}
+
+@media (max-width: 350px) {
+  .tab {
+    width: 94%;
+    padding-inline: 16px;
+
+    .text {
+      font-size: 15px;
+    }
+  }
+}

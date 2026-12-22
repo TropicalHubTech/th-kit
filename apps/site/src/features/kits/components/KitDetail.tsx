@@ -68,12 +68,7 @@ export function KitDetail({ kit, language }: { kit: Kit; language: Language }) {
         <Text className={styles.nextLabel} id="next-label" data-words="">
           {copy.next}
         </Text>
-        <KitLink
-          kit={nextKitAfter(kit.slug)}
-          language={language}
-          className={styles.nextRow}
-          describedBy="next-label"
-        />
+        <KitLink kit={nextKitAfter(kit.slug)} language={language} describedBy="next-label" />
       </Block>
     </Block>
   );

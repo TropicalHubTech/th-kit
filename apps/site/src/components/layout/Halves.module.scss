@@ -1,0 +1,33 @@
+.halves {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.half {
+  padding: var(--space-half) var(--pad);
+
+  & + & {
+    padding-left: clamp(32px, 5vw, 80px);
+  }
+
+  &:first-child {
+    padding-right: clamp(32px, 5vw, 80px);
+  }
+
+  /* the picture under the words */
+  > [data-scene] {
+    margin-top: 40px;
+  }
+}
+
+@media (max-width: 999px) {
+  .halves {
+    grid-template-columns: 1fr;
+  }
+
+  .half,
+  .half + .half,
+  .half:first-child {
+    padding-inline: var(--pad);
+  }
+}

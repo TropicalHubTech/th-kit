@@ -56,8 +56,11 @@ export function changeWords({
   isStill: boolean;
   commit: () => void;
 }): (() => void) | undefined {
-  const texts = [...view.querySelectorAll<HTMLElement>("[data-words]")];
-  const blocks = [...view.querySelectorAll<HTMLElement>("[data-block]")];
+  const every = [...view.querySelectorAll<HTMLElement>("[data-words]")];
+  const texts = every.filter((node) => !node.closest("[data-scene]"));
+  // inside a picture the words only fade, so that the story keeps its own timing
+  const pictured = every.filter((node) => node.closest("[data-scene]"));
+  const blocks = [...view.querySelectorAll<HTMLElement>("[data-block],[data-scene]")];
   const middle = innerHeight / 2;
   const place = findReadingPlace([...texts, ...blocks]);
   if (!place) {
@@ -75,8 +78,24 @@ export function changeWords({
 
   const slid = scrollY - scrollBefore;
   const fresh = texts.flatMap(wordsOf);
+  // everything is measured before anything moves, so that the page is laid out once
+  const fades = pictured.flatMap((node) => {
+    const box = node.getBoundingClientRect();
+    if (!isInView(box)) return [];
+    const opacity = Number(getComputedStyle(node).opacity);
+    return opacity ? [{ node, box, opacity }] : [];
+  });
+  const slides = blocks.flatMap((node, index) => {
+    const box = node.getBoundingClientRect();
+    const before = blockTops[index] ?? box.top;
+    const delta = before - box.top;
+    if (Math.abs(delta) <= 0.5 || Math.abs(delta) >= innerHeight) return [];
+    const wasInView = isInView({ top: before, bottom: before + box.height, height: box.height });
+    return isInView(box) || wasInView ? [{ node, delta }] : [];
+  });
+
   const far = Math.hypot(innerWidth * 0.4, middle);
-  const delayOf = ({ x, y }: Word) =>
+  const delayOf = ({ x, y }: { x: number; y: number }) =>
     Math.min(1, Math.hypot((x - was.left) * 0.4, y - middle) / far) * 380;
   for (const { node } of old) node.style.top = `${parseFloat(node.style.top) + slid}px`;
   layer.replaceChildren(...old.map((word) => word.node), ...fresh.map((word) => word.node));
@@ -95,24 +114,27 @@ export function changeWords({
         { duration: 280, delay: delayOf(word) + 110, easing: OUT, fill: "both" },
       ),
     ),
-  ];
-  blocks.forEach((node, index) => {
-    const box = node.getBoundingClientRect();
-    const before = blockTops[index] ?? box.top;
-    const delta = before - box.top;
-    if (Math.abs(delta) <= 0.5 || Math.abs(delta) >= innerHeight) return;
-    if (isInView(box) || isInView({ top: before, bottom: before + box.height, height: box.height }))
+    ...fades.map(({ node, box, opacity }) =>
       node.animate(
-        { transform: [`translateY(${delta}px)`, "none"] },
-        { duration: 420, easing: OUT },
-      );
-  });
+        { opacity: [0, opacity] },
+        {
+          duration: 300,
+          delay: delayOf({ x: box.left, y: box.top }),
+          easing: OUT,
+          fill: "backwards",
+        },
+      ),
+    ),
+  ];
+  for (const { node, delta } of slides)
+    node.animate({ transform: [`translateY(${delta}px)`, "none"] }, { duration: 420, easing: OUT });
 
   let timer = 0;
   const settle = () => {
     clearTimeout(timer);
     for (const move of moves) move.cancel();
-    layer.replaceChildren();
+    // only its own words: by now the layer may be carrying a name
+    for (const { node } of [...old, ...fresh]) node.remove();
     for (const node of texts) node.style.opacity = "";
   };
   timer = window.setTimeout(settle, WAVE_MS);

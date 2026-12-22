@@ -1,6 +1,6 @@
 .missing {
   min-height: 100svh;
-  padding-block: var(--space-opening-top) var(--space-section);
+  padding-block: var(--space-missing-top) var(--space-missing-end);
 }
 
 .title {
@@ -15,7 +15,7 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  margin-top: var(--space-group);
+  margin-top: var(--space-missing-gap);
   font-size: 16px;
   font-weight: 600;
   text-decoration-thickness: 1px;

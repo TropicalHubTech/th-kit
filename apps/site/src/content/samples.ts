@@ -1,4 +1,21 @@
 /** One short real use of each kit, checked against the source of the package. */
+/** The code of the home page, line by line, with the steps of its picture that light each one. */
+export const HOME_SAMPLE_LINES: readonly { code: string; on?: string }[] = [
+  { code: "const sendReceipt = defineJob({" },
+  { code: '  kind: "receipt.send",' },
+  { code: "  schema: receiptSchema," },
+  { code: "  attempts: 3,", on: "retry" },
+  { code: "  handler: async ({ payload }) =>", on: "handler take" },
+  { code: "    mail(payload.orderId),", on: "handler take" },
+  { code: "});" },
+  { code: "" },
+  { code: "await enqueueJob(", on: "enqueue" },
+  { code: "  db,", on: "enqueue" },
+  { code: "  sendReceipt,", on: "enqueue" },
+  { code: '  { orderId: "A-1004" },', on: "enqueue" },
+  { code: ");", on: "enqueue" },
+];
+
 export const SAMPLES: Record<string, string> = {
   "kit-queue": `import { createWorker, defineJob } from "@tropicalhub/kit-queue";
 import {
@@ -295,7 +312,7 @@ console.log(mcp.url); // http://127.0.0.1:<free port>/mcp
       { id: "facts_have_evidence", statement: "Each fact points to evidence in the material." },
     ],
     judge: { provider, model: "vendor/judge" }, // never the model under test
-    material: (entry) => entry.input.request.messages,
+    material: (entry: EvalCase<ReplayInput>) => entry.input.request.messages,
   }),
   surfaces: [{ id: "instruction", kind: "instruction", current }],
   objective: "quality",

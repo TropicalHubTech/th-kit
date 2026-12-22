@@ -1,0 +1,492 @@
+/* the window: flat, and wider than the page */
+.desk {
+  background: var(--cream);
+  color: var(--green);
+  border-radius: 16px 0 0 16px;
+  height: 100%;
+  min-height: 590px;
+  max-height: 700px;
+  padding-right: clamp(28px, 3.4vw, 64px);
+  display: flex;
+  flex-direction: column;
+  font-size: 15px;
+  line-height: 1.4;
+  overflow: clip;
+
+  h3 {
+    font: 400 25px/1.25 var(--display);
+  }
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  height: 64px;
+  padding-left: 28px;
+  color: var(--ink-2);
+
+  b {
+    font: 400 21px/1 var(--display);
+    color: var(--green);
+    margin-right: 10px;
+  }
+
+  .here {
+    color: var(--green);
+    font-weight: 600;
+  }
+}
+
+.avatar {
+  margin-left: auto;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--green);
+  color: var(--cream);
+  display: grid;
+  place-items: center;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.body {
+  position: relative;
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  border-top: 1px solid var(--sand);
+}
+
+.list {
+  position: relative;
+  padding: 14px 0 0 14px;
+  border-right: 1px solid var(--sand);
+  clip-path: inset(-20px -20px 0 -20px);
+
+  ul {
+    transform: translateY(-78px);
+    transition: transform 0.7s var(--out);
+  }
+
+  li {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-content: center;
+    height: 78px;
+    padding: 0 16px 0 14px;
+    border-radius: 10px;
+  }
+
+  .who {
+    font-weight: 600;
+  }
+
+  .what {
+    color: var(--ink-2);
+    grid-row: 2;
+  }
+
+  .price {
+    grid-row: 1 / 3;
+    grid-column: 2;
+    align-self: center;
+  }
+
+  .isOpen {
+    background: var(--sand);
+  }
+
+  .isNew {
+    opacity: 0;
+    transition: opacity 0.5s;
+  }
+}
+
+.order {
+  padding: 22px 0 20px 26px;
+  display: flex;
+  flex-direction: column;
+}
+
+.item {
+  display: flex;
+  justify-content: space-between;
+  color: var(--ink-2);
+  margin-top: 6px;
+
+  & + & {
+    color: var(--green);
+    padding-bottom: 14px;
+  }
+}
+
+/* a part of the window, its light and the name of the kit behind it */
+.part {
+  position: relative;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 2px solid var(--magenta);
+    border-radius: 10px;
+    opacity: 0;
+    transition: opacity 0.3s;
+    pointer-events: none;
+  }
+}
+
+.order .part {
+  margin-inline: -14px;
+  padding: 15px 14px;
+  border-radius: 10px;
+
+  & + .part {
+    margin-top: 6px;
+  }
+}
+
+.tag {
+  position: absolute;
+  right: 12px;
+  top: -17px;
+  z-index: 2;
+  padding: 4px 10px 5px;
+  border-radius: 7px;
+  background: var(--grad);
+  color: #fff;
+  font: 600 14px/1.25 var(--body);
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 0.3s,
+    transform 0.4s var(--out);
+}
+
+.partHead {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+
+  > b {
+    font-weight: 600;
+  }
+}
+
+.state {
+  display: grid;
+  justify-items: end;
+  text-align: right;
+
+  span {
+    grid-area: 1 / 1;
+    opacity: 0;
+    transition: opacity 0.25s;
+  }
+}
+
+.typed {
+  position: relative;
+  overflow: hidden;
+  margin-top: 6px;
+  height: 26px;
+  font-size: 16px;
+  line-height: 26px;
+  white-space: nowrap;
+
+  i {
+    position: absolute;
+    inset: 0;
+    background: var(--cream);
+    border-left: 2px solid var(--green);
+  }
+}
+
+.meter {
+  height: 8px;
+  margin-top: 12px;
+  border-radius: 4px;
+  background: var(--sand);
+  overflow: hidden;
+
+  i {
+    display: block;
+    height: 100%;
+    border-radius: 4px;
+    background: var(--grad);
+    transform: translateX(-100%);
+    transition: transform 0.9s var(--even);
+  }
+}
+
+.shot {
+  margin-top: 14px;
+  border-radius: 10px;
+  overflow: hidden;
+  opacity: 0.16;
+  transition: opacity 0.5s;
+
+  img {
+    width: 100%;
+    height: clamp(96px, 19svh, 190px);
+    object-fit: cover;
+    background: var(--green);
+  }
+}
+
+/* the story */
+.desk:is([data-now="order"], [data-now="still"]) .isNew,
+.desk[data-done~="order"] .isNew {
+  opacity: 1;
+}
+
+.desk[data-done~="order"] .list ul {
+  transform: none;
+}
+
+.desk[data-done~="typing"] .typed i {
+  transform: translateX(102%);
+  transition: transform 1.35s linear;
+}
+
+.desk[data-now="still"] .typed i {
+  transition: none;
+}
+
+.desk:not([data-done~="saved"])[data-done~="typing"] [data-state="saving"],
+.desk[data-done~="saved"] [data-state="saved"] {
+  opacity: 1;
+}
+
+.desk[data-now="upload"] [data-state="up"],
+.desk[data-now="drop"] [data-state="lost"],
+.desk[data-now="resume"] [data-state="again"] {
+  opacity: 1;
+}
+
+.desk[data-done~="upload"] .meter i {
+  transform: translateX(-42%);
+}
+
+.desk[data-now="drop"] .meter i {
+  opacity: 0.45;
+}
+
+.desk[data-done~="resume"] .meter i {
+  transform: none;
+  transition-duration: 1.3s;
+}
+
+.desk[data-done~="resume"]:not([data-now="resume"]) :is([data-state="there"], .shot) {
+  opacity: 1;
+}
+
+.desk:not([data-done~="queued"]) [data-state="draft"],
+.desk[data-now="queued"] [data-state="queued"],
+.desk[data-done~="sent"] [data-state="sent"] {
+  opacity: 1;
+}
+
+.desk[data-now="order"] .isNew,
+.desk:is([data-now="typing"], [data-now="saved"]) .note,
+.desk:is([data-now="upload"], [data-now="drop"], [data-now="resume"]) .photo,
+.desk:is([data-now="queued"], [data-now="sent"]) .receipt,
+.desk:is([data-now="code"], [data-now="welcome"]) .door .part {
+  &::after,
+  .tag {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* signing in happens above the desk, which stays behind it, quiet; the story starts over there */
+.door {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--cream) 80%, transparent);
+  display: grid;
+  place-items: center;
+  text-align: center;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.45s,
+    visibility 0s 0.45s;
+
+  /* the panel leaves first, then the veil lifts */
+  .part {
+    opacity: 0;
+    transform: translateY(-10px);
+    transition:
+      opacity 0.16s,
+      transform 0.3s var(--out);
+    padding: 36px 40px 30px;
+    border-radius: 14px;
+    background: var(--green);
+    color: var(--cream);
+
+    &::after {
+      border-radius: 14px;
+    }
+  }
+
+  p {
+    margin-top: 8px;
+    color: #c4d3cc;
+  }
+
+  .hello {
+    color: var(--cream);
+    font-weight: 600;
+    opacity: 0;
+    transition: opacity 0.3s 0.1s;
+    margin-top: 20px;
+  }
+}
+
+.digits {
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+  margin-top: 22px;
+
+  span {
+    width: 36px;
+    height: 46px;
+    border-radius: 8px;
+    background: #24584d;
+    display: grid;
+    place-items: center;
+    font: 600 19px/1 var(--body);
+  }
+
+  span:nth-child(5) {
+    margin-left: 12px;
+  }
+
+  b {
+    opacity: 0;
+    transition: opacity 0s 0.3s;
+  }
+}
+
+.desk:is([data-now="signin"], [data-now="code"], [data-now="welcome"]) .door {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.45s;
+}
+
+.desk:is([data-now="code"], [data-now="welcome"]) .digits b {
+  opacity: 1;
+  transition: opacity 0.12s calc(var(--index) * 0.11s);
+}
+
+.desk[data-now="welcome"] .hello {
+  opacity: 1;
+}
+
+.desk:is([data-now="signin"], [data-now="code"], [data-now="welcome"]) .door .part {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.3s 0.1s,
+    transform 0.45s var(--out) 0.1s;
+}
+
+@media (max-width: 1099px) {
+  .desk {
+    height: auto;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .door {
+    place-items: start center;
+    padding-top: 28px;
+  }
+}
+
+@media (max-width: 640px) {
+  .desk {
+    padding-right: 18px;
+    font-size: 14px;
+  }
+
+  .top {
+    height: 56px;
+    padding-left: 18px;
+    gap: 16px;
+
+    b {
+      margin-right: 0;
+    }
+  }
+
+  .body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .list {
+    height: 214px;
+    border-right: 0;
+    padding: 8px 0 0 6px;
+
+    li {
+      height: 68px;
+    }
+
+    ul {
+      transform: translateY(-68px);
+    }
+  }
+
+  .order {
+    padding: 18px 0 22px 20px;
+    min-height: 0;
+    border-top: 1px solid var(--sand);
+  }
+
+  .digits {
+    gap: 5px;
+
+    span {
+      width: 29px;
+      height: 40px;
+      font-size: 17px;
+    }
+
+    span:nth-child(5) {
+      margin-left: 6px;
+    }
+  }
+
+  .door .part {
+    padding: 24px 14px 18px;
+  }
+
+  .typed {
+    font-size: 15px;
+  }
+}
+
+@media (max-width: 350px) {
+  .top .people {
+    display: none;
+  }
+
+  .digits {
+    gap: 4px;
+
+    span {
+      width: 25px;
+      height: 36px;
+    }
+  }
+
+  .door .part {
+    padding-inline: 8px;
+  }
+}

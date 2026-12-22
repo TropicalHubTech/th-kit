@@ -3,14 +3,21 @@
   grid-template-columns: minmax(0, 19fr) minmax(0, 21fr);
   gap: 28px;
   align-items: baseline;
-  padding-block: 11px;
+  padding-block: 5px;
   text-decoration: none;
+
+  .name {
+    font-size: clamp(28px, 2.9vw, 46px);
+  }
 }
 
+/* the name of a kit: the brand colours cross it in two opposite moves, so the letters stay in place */
 .name {
   position: relative;
+  display: inline-block;
   justify-self: start;
-  font: 400 clamp(28px, 3.1vw, 50px) / 1.3 var(--display);
+  font-family: var(--display);
+  line-height: 1.3;
   letter-spacing: -0.02em;
   white-space: nowrap;
 }
@@ -20,11 +27,10 @@
 
   i {
     font-style: normal;
-    color: color-mix(in srgb, currentColor 70%, var(--cream));
+    color: color-mix(in srgb, currentColor 70%, var(--ground));
   }
 }
 
-/* the colours of the leaf cross the name: two opposite moves, so the letters stay in place */
 .lit {
   position: absolute;
   inset: 0 -0.12em;
@@ -37,27 +43,46 @@
     overflow: hidden;
     transform: translateX(-101%);
     transition: transform 0.42s var(--out);
-    background: var(--cream);
+    background: var(--ground);
   }
 
   b b {
     padding-inline: 0.12em;
     transform: translateX(101%);
-    background: var(--grad);
+    background: var(--lit);
     background-clip: text;
     color: transparent;
   }
 }
 
+.flagLink {
+  display: inline-block;
+  text-decoration: none;
+}
+
 @media (hover: hover) {
-  .row:hover .lit b {
+  .row:hover .lit b,
+  .flagLink:hover .lit b {
     transform: none;
   }
 }
 
 .row:is(:focus-visible, :active) .lit b,
+.flagLink:is(:focus-visible, :active) .lit b,
 .traveller[data-lit] .lit b {
   transform: none;
+}
+
+.flag .name {
+  font-size: clamp(36px, 4vw, 64px);
+}
+
+.flagLine {
+  font-size: 20px;
+  line-height: 1.5;
+  margin-top: 8px;
+  max-width: 18em;
+  text-wrap: balance;
 }
 
 .line {
@@ -65,11 +90,10 @@
   line-height: 1.5;
 }
 
-/* the copy of a name that travels between the list and a title */
+/* the copy of a name that travels between a view and a title */
 .name.traveller {
   transform-origin: 0 0;
   color: var(--green);
-  font-family: var(--display);
 
   .lit b {
     background: none;
@@ -89,16 +113,18 @@
   .row {
     grid-template-columns: 1fr;
     gap: 0;
-    padding-block: 12px;
+    padding-block: 8px;
+
+    .name {
+      font-size: clamp(27px, 7.6vw, 40px);
+    }
   }
 
-  .name {
-    font-size: clamp(27px, 7.6vw, 42px);
-  }
-}
-
-@media (max-width: 640px) {
   .line {
     font-size: 17px;
   }
+}
+
+[data-half] .flagLine {
+  max-width: none;
 }

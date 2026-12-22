@@ -17,10 +17,12 @@ export interface View {
   hasHome: boolean;
 }
 
-/** Kept with the history entry of the home page: the row the person left from. */
+/** Kept with the history entry of the home page: the link the person left from. */
 interface LeftRow {
   slug: string;
   top: number;
+  /** The heading of a section, and not the row of the list. */
+  isFlag: boolean;
 }
 
 const prefersStillness = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -46,10 +48,15 @@ export function useStage() {
   const settleWave = useRef<(() => void) | undefined>(undefined);
   const trip = useRef(0);
   const rowTop = useRef<number | undefined>(undefined);
+  const origin = useRef<Pick<LeftRow, "slug" | "isFlag">>(undefined);
 
   const inHome = (selector: string) => homeRef.current?.querySelector<HTMLElement>(selector);
   const inDetail = (selector: string) => detailRef.current?.querySelector<HTMLElement>(selector);
-  const rowOf = (slug: string) => inHome(`[data-kit="${slug}"]`);
+  /** The link of a kit on the home page: the one that was followed, or else its row in the list. */
+  const rowOf = (slug: string) => {
+    const isFlag = origin.current?.slug === slug && origin.current.isFlag;
+    return inHome(`[data-kit="${slug}"]${isFlag ? "[data-flag]" : ":not([data-flag])"}`);
+  };
 
   const writeDocument = ({ language, slug }: View) => {
     document.documentElement.lang = HTML_LANG[language];
@@ -146,9 +153,13 @@ export function useStage() {
     if (slug === now.slug) return;
     // from here on the places are restored by the stage, not by the browser
     history.scrollRestoration = "manual";
+    if (slug && !now.slug) origin.current = { slug, isFlag: start?.dataset.flag !== undefined };
     const row = slug && !now.slug ? rowOf(slug) : undefined;
-    if (slug && row)
-      history.replaceState({ leftRow: { slug, top: row.getBoundingClientRect().top } }, "");
+    if (slug && row) {
+      const { isFlag } = origin.current!;
+      const leftRow: LeftRow = { slug, top: row.getBoundingClientRect().top, isFlag };
+      history.replaceState({ leftRow }, "");
+    }
     history.pushState(null, "", pathOf(now.language, slug));
     void go(slug, start);
   };
@@ -177,7 +188,10 @@ export function useStage() {
     // the language chosen last wins over the one of an earlier entry
     if (route.language !== language)
       history.replaceState(leftRow ? { leftRow } : null, "", pathOf(language, route.slug));
-    if (leftRow) rowTop.current = leftRow.top;
+    if (leftRow) {
+      rowTop.current = leftRow.top;
+      origin.current = leftRow;
+    }
     void go(route.slug, undefined, leftRow?.slug);
   };
   const historyHandler = useRef(onHistory);

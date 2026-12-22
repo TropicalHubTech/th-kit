@@ -1,0 +1,13 @@
+.band {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  gap: clamp(32px, 4vw, 64px);
+  align-items: center;
+  padding-block: var(--space-band);
+}
+
+@media (max-width: 999px) {
+  .band {
+    grid-template-columns: 1fr;
+  }
+}

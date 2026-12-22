@@ -12,8 +12,9 @@ function Inline(props: ComponentPropsWithRef<"code">) {
   return <code {...props} />;
 }
 
-function Note(props: ComponentPropsWithRef<"i">) {
+/** A coloured piece of a sample; `data-token` says what it is. */
+function Token(props: ComponentPropsWithRef<"i">) {
   return <i {...props} />;
 }
 
-export const Code = { Sample, Inline, Note };
+export const Code = { Sample, Inline, Token };

@@ -22,6 +22,8 @@ export async function travelName({
   const from = near.getBoundingClientRect();
   const css = getComputedStyle(near);
   const size = css.fontSize;
+  // the two grounds may differ: the name changes colour on the way
+  const color = css.color;
   // a name in the list travels whole; a title is dressed as one
   const name = near.closest("[data-name]");
   const traveller = name ? (name.cloneNode(true) as HTMLElement) : document.createElement("span");
@@ -35,10 +37,11 @@ export async function travelName({
     css.letterSpacing === "normal"
       ? "normal"
       : `${parseFloat(css.letterSpacing) / parseFloat(size)}em`;
-  const put = (box: DOMRect, fontSize: string) => {
-    traveller.style.cssText = `position:fixed;left:${box.left}px;top:${box.top}px;font-size:${fontSize};line-height:${box.height}px;letter-spacing:${spacing}`;
+  // the ground mixes the family prefix: taking the one of each end avoids a jump on arrival
+  const put = (box: DOMRect, fontSize: string, ground: string) => {
+    traveller.style.cssText = `--ground:${ground};position:fixed;left:${box.left}px;top:${box.top}px;font-size:${fontSize};line-height:${box.height}px;letter-spacing:${spacing};color:${color}`;
   };
-  put(from, size);
+  put(from, size, css.getPropertyValue("--ground"));
   layer.append(traveller);
   near.style.visibility = "hidden";
   document.body.dataset.moving = "";
@@ -57,8 +60,12 @@ export async function travelName({
   }
   const { end, entering } = shown;
   const to = end.getBoundingClientRect();
-  put(to, getComputedStyle(end).fontSize);
-  end.style.visibility = "hidden";
+  const arrival = getComputedStyle(end);
+  const arrivalColor = arrival.color;
+  put(to, arrival.fontSize, arrival.getPropertyValue("--ground"));
+  // the whole name waits, or its lit copy would show under the one on its way
+  const waiting = end.closest<HTMLElement>("[data-name]") ?? end;
+  waiting.style.visibility = "hidden";
   entering.animate(
     { opacity: [0, 1] },
     { duration: 320, delay: 20, easing: "ease-out", fill: "backwards" },
@@ -75,11 +82,13 @@ export async function travelName({
           `translate(${from.left - to.left}px,${from.top - to.top}px) scale(${from.width / to.width})`,
           "none",
         ],
+        color: [color, arrivalColor],
       },
-      { duration: 460, easing: "cubic-bezier(.3,0,.1,1)" },
+      // forwards: the colour of arrival is kept until the name in the page takes its place
+      { duration: 460, easing: "cubic-bezier(.3,0,.1,1)", fill: "forwards" },
     )
     .finished.catch(() => {});
-  end.style.visibility = "";
+  waiting.style.visibility = "";
   traveller.remove();
   if (isCurrent()) delete document.body.dataset.moving;
 }

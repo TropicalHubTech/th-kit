@@ -1,0 +1,68 @@
+/* the title on green, the desk on a field of the brand colours */
+.opening {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 41fr) minmax(0, 59fr);
+  min-height: max(100svh, 760px);
+  padding-top: var(--bar-height);
+  overflow: clip;
+}
+
+.words {
+  padding: clamp(56px, 11svh, 110px) 0 72px var(--pad);
+  position: relative;
+  z-index: 1;
+}
+
+.title {
+  font-size: clamp(44px, 4.7vw, 88px);
+  line-height: 1.06;
+
+  span {
+    display: block;
+    width: max-content;
+  }
+}
+
+.lead {
+  font-size: 19px;
+  line-height: 1.6;
+  max-width: 23em;
+  margin-block: 30px;
+  text-wrap: pretty;
+}
+
+.field {
+  position: relative;
+  background: var(--leaf);
+  border-bottom-left-radius: clamp(180px, 27vw, 440px);
+  padding: 56px 0 72px 64px;
+  margin-left: 28px;
+}
+
+@media (max-width: 1099px) {
+  .opening {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .words {
+    padding: 48px var(--pad);
+  }
+
+  .title {
+    font-size: clamp(40px, 11.6vw, 72px);
+  }
+
+  .field {
+    margin-left: 0;
+    padding: 40px 0 48px var(--pad);
+    border-bottom-left-radius: 30vw;
+  }
+}
+
+@media (max-width: 640px) {
+  .field {
+    padding: 32px 0 40px 16px;
+  }
+}
