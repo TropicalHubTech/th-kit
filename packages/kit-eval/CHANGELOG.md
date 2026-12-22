@@ -1,5 +1,11 @@
 # @tropicalhub/kit-eval
 
+## 0.1.4
+
+### Patch Changes
+
+- @tropicalhub/kit-workflow@0.3.4
+
 ## 0.1.3
 
 ### Patch Changes

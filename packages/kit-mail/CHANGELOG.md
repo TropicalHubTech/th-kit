@@ -1,5 +1,12 @@
 # @tropicalhub/kit-mail
 
+## 0.4.2
+
+### Patch Changes
+
+- Updated dependencies [8feb4fd]
+  - @tropicalhub/kit-queue@0.3.2
+
 ## 0.4.1
 
 ### Patch Changes

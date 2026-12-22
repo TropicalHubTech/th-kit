@@ -1,5 +1,12 @@
 # @tropicalhub/kit-workflow
 
+## 0.3.4
+
+### Patch Changes
+
+- Updated dependencies [8feb4fd]
+  - @tropicalhub/kit-queue@0.3.2
+
 ## 0.3.3
 
 ### Patch Changes

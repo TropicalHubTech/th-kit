@@ -1,6 +1,6 @@
 {
   "name": "@tropicalhub/kit-mail",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Mail providers (Resend-compatible HTTP, dev SMTP forwarder, in-memory fake), declared templates with a safe email layout, and a queue-backed mailer with suppression, unsubscribe headers and payload scrub.",
   "keywords": [
     "bun",
