@@ -141,12 +141,10 @@ export function useFormDraft<Values extends object>(
   const known = useRef<string | null>(start.savedAt);
   /** Sent and not answered yet: what the form shows meanwhile (empty, closed) is not a draft. */
   const isHeld = useRef(false);
-  /** This form is writing now: the store tells of it before `known` has the version. */
-  const isWriting = useRef(false);
 
   // A draft that got here after the form was drawn: read from this browser late, or from the account.
   const arrive = useEffectEvent((draft: KeptDraft) => {
-    if (draft.savedAt === known.current || isHeld.current || isWriting.current) return;
+    if (draft.savedAt === known.current || isHeld.current) return;
     known.current = draft.savedAt;
     if (!handlers.isUntouched()) return;
     const restored = restore(draft, initialValues);
@@ -234,12 +232,10 @@ export function useFormDraft<Values extends object>(
       }
       // The record as it was when the writing started: what somebody else changes after it is theirs.
       if (isEdit && base.current === null) base.current = starting;
-      isWriting.current = true;
-      try {
-        store.keep(key, typed, isEdit ? base.current : null);
-      } finally {
-        isWriting.current = false;
-      }
+      // The store tells of this write before `known` has its version: it is not a draft from elsewhere.
+      isHeld.current = true;
+      store.keep(key, typed, isEdit ? base.current : null);
+      isHeld.current = false;
       known.current = store.read(key)?.savedAt ?? known.current;
     },
     /** The person chose, for one field, the draft or the record. Answers the value to put in the field. */
