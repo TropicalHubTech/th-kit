@@ -128,6 +128,18 @@ test("a draft of a new record comes back whole, and its sign says where it is ke
   await second.unmount();
 });
 
+test("what the person types in this form never comes back to it as a recovered draft", async () => {
+  const runtime = runtimeOf();
+  const events = { arrived: [] as Values[] };
+  // `isUntouched` still answers as drawn, before the first letter.
+  const form = await drawForm(runtime, { name: "", fee: "", code: "" }, events);
+  await act(async () => form.draft().keep({ name: "M", fee: "", code: "" }));
+  await act(async () => runtime.store.flush());
+  expect(events.arrived).toEqual([]);
+  expect(form.draft().recoveredAt).toBeNull();
+  await form.unmount();
+});
+
 test("the record changed meanwhile: what only the person changed is kept, what both changed is theirs to choose, field by field", async () => {
   const runtime = runtimeOf();
   runtime.store.keep(

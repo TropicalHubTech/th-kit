@@ -232,7 +232,10 @@ export function useFormDraft<Values extends object>(
       }
       // The record as it was when the writing started: what somebody else changes after it is theirs.
       if (isEdit && base.current === null) base.current = starting;
+      // The store tells of this write before `known` has its version: it is not a draft from elsewhere.
+      isHeld.current = true;
       store.keep(key, typed, isEdit ? base.current : null);
+      isHeld.current = false;
       known.current = store.read(key)?.savedAt ?? known.current;
     },
     /** The person chose, for one field, the draft or the record. Answers the value to put in the field. */
