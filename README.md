@@ -4,6 +4,14 @@
 
 Every base was born in production and joins the kit only after it proves a second appearance. A feature is a declaration; what does not change between two features lives here, once.
 
+## Start
+
+```bash
+bunx thkit
+```
+
+A table in your terminal: choose the kits, and they are installed in your project with the guides for your coding agent. For scripts and agents, `bunx thkit add queue mail` asks nothing ([`thkit`](./packages/thkit)).
+
 ## Packages
 
 | Package                                                              | What it delivers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | gzip                                                                                                                                                                                                                                                                                                      |
