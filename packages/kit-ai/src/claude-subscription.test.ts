@@ -18,7 +18,7 @@ import type { AiProviderError, CallOptions, CompletionRequest } from "./types.ts
 const TOKEN = "sk-ant-oat01-THE-SUBSCRIPTION-TOKEN";
 
 const request: CompletionRequest = {
-  model: "claude-sonnet-5-5",
+  model: "claude-sonnet-5-6",
   system: "SYSTEM RULES",
   messages: [{ role: "user", content: '{"subject":"TEXT-OF-THE-USER"}' }],
   schemaName: "triage",
@@ -38,7 +38,7 @@ async function setUp(script: FakeClaudeScript, timeoutMs?: number) {
   cleanups.push(fake.remove, () => rm(temporaryRoot, { recursive: true, force: true }));
   const provider = createClaudeSubscriptionProvider({
     token: TOKEN,
-    defaultModel: "claude-sonnet-5-5",
+    defaultModel: "claude-sonnet-5-6",
     binaryPath: fake.binaryPath,
     temporaryRoot,
     timeoutMs,
@@ -109,7 +109,7 @@ describe("an answer watched while it is written", () => {
     const { fake, provider } = await setUp({
       lines: [
         openingLine,
-        messageStart("claude-sonnet-5-5"),
+        messageStart("claude-sonnet-5-6"),
         textStart,
         written(whole.slice(0, 9)),
         written(whole.slice(9, cut)),
@@ -149,10 +149,10 @@ describe("an answer watched while it is written", () => {
     const { provider } = await setUp({
       lines: [
         openingLine,
-        messageStart("claude-sonnet-5-5"),
+        messageStart("claude-sonnet-5-6"),
         toolStart,
         piece('{"action":null,"reply":"First'),
-        messageStart("claude-sonnet-5-5"),
+        messageStart("claude-sonnet-5-6"),
         toolStart,
         piece('{"action":null,"reply":"Second"}'),
         messageStart("claude-haiku-5-5"),
@@ -186,7 +186,7 @@ describe("an answer watched while it is written", () => {
     cleanups.push(fake.remove);
     const provider = createClaudeSubscriptionProvider({
       token: TOKEN,
-      defaultModel: "claude-sonnet-5-5",
+      defaultModel: "claude-sonnet-5-6",
       binaryPath: fake.binaryPath,
       isSameModel: (served) => served === "alias-of-the-model",
     });
@@ -207,7 +207,7 @@ describe("an answer watched while it is written", () => {
     const { provider } = await setUp({
       lines: [
         openingLine,
-        messageStart("claude-sonnet-5-5"),
+        messageStart("claude-sonnet-5-6"),
         toolStart,
         piece('{"action":null,"reply":"Up to here'),
         ...failureLines({ error: "overloaded", status: 529 }).slice(1),
@@ -291,7 +291,7 @@ describe("what the child process is given", () => {
     expect(valueOf("--setting-sources")).toBe("");
     expect(valueOf("--disallowedTools")).toBe("mcp__*");
     expect(valueOf("--permission-mode")).toBe("dontAsk");
-    expect(valueOf("--model")).toBe("claude-sonnet-5-5");
+    expect(valueOf("--model")).toBe("claude-sonnet-5-6");
     // Without the dialect key, which the binary refuses.
     expect(JSON.parse(valueOf("--json-schema") ?? "")).toEqual({ type: "object" });
     // `--bare` would ignore the subscription's token.
@@ -313,7 +313,7 @@ describe("what the child process is given", () => {
     cleanups.push(fake.remove);
     const provider = createClaudeSubscriptionProvider({
       token: TOKEN,
-      defaultModel: "claude-sonnet-5-5",
+      defaultModel: "claude-sonnet-5-6",
       binaryPath: fake.binaryPath,
       effort: () => "high",
       thinkingBudget: ({ maxOutputTokens }) => maxOutputTokens / 2,
@@ -337,7 +337,7 @@ describe("what the caller adds to the environment of the binary", () => {
     cleanups.push(fake.remove);
     const provider = createClaudeSubscriptionProvider({
       token: TOKEN,
-      defaultModel: "claude-sonnet-5-5",
+      defaultModel: "claude-sonnet-5-6",
       binaryPath: fake.binaryPath,
       environment: () => ({ FORCE_PROMPT_CACHING_5M: "1", CLAUDE_CODE_OAUTH_TOKEN: "other" }),
     });
@@ -357,7 +357,7 @@ describe("how a run is settled when the caller brings no settle", () => {
     const result = await provider.complete(request);
     expect(JSON.parse(result.content)).toEqual({ category: "bug" });
     expect([result.model, result.inputTokens, result.outputTokens]).toEqual([
-      "claude-sonnet-5-5",
+      "claude-sonnet-5-6",
       110,
       20,
     ]);
@@ -378,7 +378,7 @@ describe("how a run is settled when the caller brings no settle", () => {
 
   test("a failure after the model billed turns may have been charged", async () => {
     const lines = failureLines({ error: "overloaded", status: 529 }) as Record<string, unknown>[];
-    const usage = { "claude-sonnet-5-5": { inputTokens: 100, outputTokens: 5 } };
+    const usage = { "claude-sonnet-5-6": { inputTokens: 100, outputTokens: 5 } };
     const { provider } = await setUp({
       lines: [...lines.slice(0, -1), { ...lines.at(-1), modelUsage: usage }],
     });
@@ -458,7 +458,7 @@ describe("an answer cut at the output limit", () => {
     openingLine,
     streamed({
       type: "message_start",
-      message: { model: "claude-sonnet-5-5", usage: { input_tokens: 100 } },
+      message: { model: "claude-sonnet-5-6", usage: { input_tokens: 100 } },
     }),
     streamed({ type: "content_block_start", content_block: { type: "thinking" } }),
     streamed({
@@ -489,7 +489,7 @@ describe("an answer cut at the output limit", () => {
 
     expect([result.content, result.model, result.inputTokens, result.outputTokens]).toEqual([
       "cut",
-      "claude-sonnet-5-5",
+      "claude-sonnet-5-6",
       100,
       16_000,
     ]);
