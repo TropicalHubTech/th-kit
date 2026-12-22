@@ -95,7 +95,7 @@ The rules, the refusal codes and the limits are in [AGENTS.md](./AGENTS.md).
 
 ## 🤖 For AI agents
 
-`AGENTS.md`, `llms.txt` and `llms-full.txt` ship in the package, with a skill under `skills/`: `bunx th-skills install`.
+`AGENTS.md`, `llms.txt` and `llms-full.txt` ship in the package, with a skill under `skills/`: `bunx @tropicalhub/skills install`.
 
 ## 📄 License
 
