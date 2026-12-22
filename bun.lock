@@ -97,7 +97,7 @@
     },
     "packages/kit-auth": {
       "name": "@tropicalhub/kit-auth",
-      "version": "0.3.2",
+      "version": "0.4.0",
       "devDependencies": {
         "@node-saml/node-saml": "^5.2.0",
         "@xmldom/xmldom": "^0.8.15",
