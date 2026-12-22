@@ -197,6 +197,70 @@ const provider = loadAiProvider(process.env, process.env.NODE_ENV === "productio
 
 The Anthropic provider sends no sampling parameters (current models reject them, so `temperature` has no effect there) and drops the schema keywords structured output rejects (`maxLength`, `minimum` and the like); `answer` still checks them. Current models reason before answering and that counts against `maxOutputTokens`: leave room for it.
 
+### 🔀 Several providers, with fallback
+
+A route is a name of yours with the models that serve it, in order of preference. An assistant names its route (`model`), and what answers it is decided in one place:
+
+```ts
+import { createModelRouter } from "@tropicalhub/kit-ai/router";
+
+const router = createModelRouter({
+  providers: { claude, gateway },
+  routes: {
+    fast: [{ provider: "claude", model: "small-claude-id" }],
+    writer: [
+      { provider: "claude", model: "large-claude-id" },
+      { provider: "gateway", model: "vendor/model" }, // when Claude is out
+    ],
+  },
+  defaultRoute: "fast",
+  pricing, // prices of the models above, from createPricing
+  onFallback: ({ route, from, to, code }) => log("ai_fallback", { route, from, to, code }),
+});
+
+const writer = defineAssistant({ ...stockHelper, key: "writer", model: "writer" });
+await answer(writer, { provider: router, ledger, pricing: router.pricing }, input);
+```
+
+The next target is tried only when nothing was charged (`not_configured`, `model_unknown`, `refused`, `unavailable`). After a `timeout` or an `invalid_response` the model may have run, so the call fails instead of being paid twice. A target that failed is tried last for `cooldownMs` (30 s), so an outage does not cost its wait on every call. `router.pricing` reserves the price of the dearest model of a route; what is settled is the price of the one that served. The router is a plain `AiProvider`: a route name is also what the admin's switch may hold.
+
+### ⚖️ Models that decide
+
+Some models write nothing: they read a state and answer closed questions with a probability, in a fraction of the time a language model takes. Use them to route, to filter and to choose what to look at first; what a person reads still comes from an assistant.
+
+```ts
+import {
+  createFallbackDecider,
+  createModelDecider,
+  createSystemOneProvider,
+} from "@tropicalhub/kit-ai/decisions";
+
+const jev = createSystemOneProvider({
+  apiKey: process.env.TYPESAFE_API_KEY ?? "",
+  defaultModel: "jev-1.16.0",
+});
+const decider = createFallbackDecider([
+  { name: "jev", provider: jev },
+  { name: "claude", provider: createModelDecider(claude) }, // the same questions to a language model
+]);
+
+const { answers } = await decider.decide({
+  state: { message: "The package arrived crushed." },
+  questions: {
+    wantsRefund: { type: "yesNo", instructions: "Does the customer ask for money back?" },
+    team: {
+      type: "choice",
+      instructions: "Which team handles this message?",
+      options: { billing: "Charges and refunds", shipping: "Delays and damage in transit" },
+    },
+  },
+});
+answers.wantsRefund.probability; // 0 to 1
+answers.team.choice; // "billing" | "shipping"
+```
+
+There is a third kind, `score`, a place on a scale of described levels. Every answer is checked against what was offered before you see it. `url` points `createSystemOneProvider` to a server of your own that speaks the same dialect. The questions are answered apart from each other, so two of them may disagree; measure the threshold you act on with your own cases, in your own language. A decision is not reserved in the ledger: `costMicros` is there (given `pricing`) for you to record. Tests use `createFakeDecider`.
+
 ### 🪪 A Claude subscription
 
 A subscription (`claude setup-token`) is served by the official `claude` binary, run in isolation: an empty configuration and working directory, a fixed environment with only the token, no tools, settings, skills, MCP or memory of the machine. It refuses to run where an administrator's policy exists, since that can bring hooks and tools in. Whether a subscription may serve your product is the owner's call.

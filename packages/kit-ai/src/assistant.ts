@@ -71,6 +71,11 @@ export interface AssistantDeclaration<
 > {
   /** Unique key: the ledger's feature key, the admin switch, the log field. */
   key: string;
+  /**
+   * The model that answers, or the route of `createModelRouter` ("@tropicalhub/kit-ai/router"), which brings the fallback. The
+   * admin's choice in the switch wins; without either, the provider's default.
+   */
+  model?: string;
   /** Name of the answer's JSON schema. */
   schemaName: string;
   /** Role, tone and what to do. The base adds the defenses and the control code. */
@@ -337,7 +342,7 @@ export async function answer<Output, Context extends ToolContext, History = unkn
     question: input.question,
     ...(assistant.wrap ? { wrap: assistant.wrap } : {}),
   });
-  const model = feature.model ?? provider.defaultModel;
+  const model = feature.model ?? assistant.model ?? provider.defaultModel;
   const request: CompletionRequest = {
     model,
     system: prompt.system,

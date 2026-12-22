@@ -122,6 +122,18 @@ export const budgets: Budget[] = [
     maxGzipBytes: 1_700,
   },
   { name: "kit-ai", entry: "packages/kit-ai/dist/index.js", target: "bun", maxGzipBytes: 10_000 },
+  {
+    name: "kit-ai/router",
+    entry: "packages/kit-ai/dist/router.js",
+    target: "bun",
+    maxGzipBytes: 1_700,
+  },
+  {
+    name: "kit-ai/decisions",
+    entry: "packages/kit-ai/dist/decisions.js",
+    target: "bun",
+    maxGzipBytes: 3_000,
+  },
   // Presentation per revision and the 401 that points to the authorization server.
   { name: "kit-mcp", entry: "packages/kit-mcp/dist/index.js", target: "bun", maxGzipBytes: 5_950 },
   {
