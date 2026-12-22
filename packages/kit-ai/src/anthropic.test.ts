@@ -208,6 +208,25 @@ describe("Anthropic provider", () => {
     expect(seen.at(-1)).toBe("");
     expect(result).toMatchObject({ content: "", outputTokens: 9 });
   });
+
+  test("an answer that never matched the schema, or was refused, gives no text and no tool to run, and still counts its tokens", async () => {
+    for (const stopReason of ["schema_enforcement_failed", "refusal"]) {
+      const { provider } = providerFor(() =>
+        Response.json({
+          model: "claude-sonnet-5-6",
+          stop_reason: stopReason,
+          content: [
+            { type: "text", text: '{"reply":"Cl' },
+            { type: "tool_use", id: "t1", name: "find_order", input: {} },
+          ],
+          usage: { input_tokens: 5, output_tokens: 9 },
+        }),
+      );
+      const result = await provider.complete(request);
+      expect(result).toMatchObject({ content: "", outputTokens: 9 });
+      expect(result.toolCalls).toBeUndefined();
+    }
+  });
 });
 
 describe("reading a Messages API response for a project that builds its own request", () => {
