@@ -15,3 +15,9 @@ export {
   type SessionView,
 } from "./auth-client.ts";
 export { createFakeAuthClient, type FakeAuthClient, type FakeAuthOptions } from "./fake-client.ts";
+export {
+  isLeavingDocument,
+  openFreshDocument,
+  openFreshOnPersonChange,
+  type PersonChangeOptions,
+} from "./fresh-document.ts";

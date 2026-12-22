@@ -40,6 +40,9 @@ import { createPostgresAuthStore } from "@tropicalhub/kit-auth/postgres";
 import { createAuthRoutes } from "@tropicalhub/kit-auth/http";
 import { createAuthClient } from "@tropicalhub/kit-auth/client";
 import { AuthProvider } from "@tropicalhub/kit-auth/react";
+import { createQuickSignInRoutes } from "@tropicalhub/kit-auth/quick-sign-in";
+import { createQuickSignInClient } from "@tropicalhub/kit-auth/quick-sign-in/client";
+import { useQuickSignIn } from "@tropicalhub/kit-auth/quick-sign-in/react";
 import { runAuthConformance } from "@tropicalhub/kit-auth/testing";
 import { createSamlRoutes, defineSaml } from "@tropicalhub/kit-auth/saml";
 import { createPostgresSamlStore } from "@tropicalhub/kit-auth/saml/postgres";
@@ -69,7 +72,7 @@ import { createSlack } from "@tropicalhub/kit-slack";
 import { createSlackReadTools } from "@tropicalhub/kit-slack/tools";
 import { createTestWorld, createFakeSlack } from "@tropicalhub/kit-slack/testing";
 import { runSlackConformance, runConnectionStoreConformance } from "@tropicalhub/kit-slack/conformance";
-for (const value of [defineTool, defineAssistant, createMcpServer, createChannelRegistry, defineChannelFormat, createRealtimeClient, RealtimeProvider, defineJob, createPostgresDriver, defineMailTemplate, createHubspotTransactionalProvider, createMailer, defineAuth, createPostgresAuthStore, createAuthRoutes, createAuthClient, AuthProvider, runAuthConformance, createSamlRoutes, defineSaml, createPostgresSamlStore, createFakeIdentityProvider, createAccess, defineAccess, createPostgresAccessStore, runAccessConformance, createUploads, createUploadClient, createFolderFileStore, createPostgresUploadStore, defineUploadPolicy, useUploads, createS3FileStore, runFileStoreConformance, defineDraftForm, createDraftStore, createBrowserDrafts, DraftsProvider, createDraftRoutes, createPostgresDraftRepository, runDraftRepositoryConformance, parsePutDraft, createHubspot, createFakeHubspot, verifyWebhookSignature, runHubspotConformance, createSlack, createFakeSlack, createSlackReadTools, runSlackConformance, runConnectionStoreConformance, createTestWorld]) {
+for (const value of [defineTool, defineAssistant, createMcpServer, createChannelRegistry, defineChannelFormat, createRealtimeClient, RealtimeProvider, defineJob, createPostgresDriver, defineMailTemplate, createHubspotTransactionalProvider, createMailer, defineAuth, createPostgresAuthStore, createAuthRoutes, createAuthClient, AuthProvider, createQuickSignInRoutes, createQuickSignInClient, useQuickSignIn, runAuthConformance, createSamlRoutes, defineSaml, createPostgresSamlStore, createFakeIdentityProvider, createAccess, defineAccess, createPostgresAccessStore, runAccessConformance, createUploads, createUploadClient, createFolderFileStore, createPostgresUploadStore, defineUploadPolicy, useUploads, createS3FileStore, runFileStoreConformance, defineDraftForm, createDraftStore, createBrowserDrafts, DraftsProvider, createDraftRoutes, createPostgresDraftRepository, runDraftRepositoryConformance, parsePutDraft, createHubspot, createFakeHubspot, verifyWebhookSignature, runHubspotConformance, createSlack, createFakeSlack, createSlackReadTools, runSlackConformance, runConnectionStoreConformance, createTestWorld]) {
   if (typeof value !== "function") throw new Error("export missing");
 }
 console.log("verify-package: all exports resolve from the tarballs");

@@ -128,9 +128,21 @@
       "gzipBytes": 3036,
       "budgetBytes": 3100
     },
+    "kit-auth/quick-sign-in": {
+      "gzipBytes": 1958,
+      "budgetBytes": 2050
+    },
+    "kit-auth/quick-sign-in-client": {
+      "gzipBytes": 1428,
+      "budgetBytes": 1500
+    },
+    "kit-auth/quick-sign-in-react": {
+      "gzipBytes": 208,
+      "budgetBytes": 250
+    },
     "kit-auth/client": {
-      "gzipBytes": 2090,
-      "budgetBytes": 2200
+      "gzipBytes": 2431,
+      "budgetBytes": 2500
     },
     "kit-auth/react": {
       "gzipBytes": 328,
