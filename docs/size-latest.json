@@ -77,7 +77,7 @@
       "budgetBytes": 6250
     },
     "kit-queue": {
-      "gzipBytes": 8248,
+      "gzipBytes": 8252,
       "budgetBytes": 8300
     },
     "kit-queue/postgres": {

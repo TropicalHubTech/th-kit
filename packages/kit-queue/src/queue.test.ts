@@ -280,6 +280,31 @@ describe("recurring jobs", () => {
     expect(await claim("new")).toHaveLength(1);
   });
 
+  test("a waiting tick of a kind nobody handles any more does not stop the routine", async () => {
+    const clock = createFakeClock();
+    const queue = createMemoryQueue({ clock });
+    const schedule = (kind: string) => {
+      const job = defineJob({ kind, schema: asPayload, handler: async () => {} });
+      const entry = defineRecurring({ name: "sweep", job, everyMs: 5_000, payload: {} });
+      return createRecurringScheduler({ store: queue.store, entries: [entry], clock });
+    };
+    const before = schedule("recurring.before");
+    const after = schedule("recurring.after");
+    clock.advance(5_000);
+    await before.fireDue();
+    // The next version renamed the job: what the one before queued is never claimed.
+    clock.advance(5_000);
+    expect(await after.fireDue()).toBe(1);
+    expect(
+      await queue.store.claim({
+        queue: "default",
+        workerId: "new",
+        kinds: ["recurring.after"],
+        limit: 5,
+      }),
+    ).toHaveLength(1);
+  });
+
   test("intervals align to the epoch so every process agrees", async () => {
     const clock = createFakeClock(new Date("2030-01-01T00:00:01.234Z"));
     const queue = createMemoryQueue({ clock });

@@ -125,7 +125,8 @@ export function createRecurringScheduler(options: {
           idempotencyKey: `recurring:${entry.name}:${tick.toISOString()}`,
           // A tick never runs beside the previous one, in this process or in another, and at most one waits for it: a run that
           // hangs leaves one tick behind it, not one for every interval it lasted.
-          concurrencyKey: `recurring:${entry.name}`,
+          // The kind is part of it: a tick left by a version whose kind nobody handles any more holds no one back.
+          concurrencyKey: `recurring:${entry.job.kind}:${entry.name}`,
           dedupe: "queued",
         });
         if (result.created) created += 1;
