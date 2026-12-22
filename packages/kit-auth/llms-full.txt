@@ -1,4 +1,4 @@
-# @tropicalhub/kit-auth 0.3.2
+# @tropicalhub/kit-auth 0.4.0
 
 > Declarative login and sessions: e-mailed one-time codes, argon2id passwords, revocable sessions, request limits, SAML single sign-on, an OAuth server for the assistants that connect, Bun.serve routes, browser client and React hooks, memory and Postgres stores, conformance suite.
 
