@@ -1,0 +1,133 @@
+/* Tropical Hub 2027: tokens, reset and the two grounds */
+:root {
+  color-scheme: light;
+  --green: #10312b;
+  --cream: #fdf5eb;
+  --grad: linear-gradient(90deg, #d73d00 0%, #dd2e37 25%, #e02056 50%, #e21173 75%, #de0690 100%);
+  --display: var(--font-display), Georgia, "Times New Roman", serif;
+  --body: var(--font-body), "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --out: cubic-bezier(0.2, 0.7, 0.1, 1);
+
+  /* space */
+  --pad: clamp(20px, 6vw, 104px);
+  --bar-height: 76px;
+  --space-opening-top: clamp(132px, 21svh, 220px);
+  --space-section: clamp(96px, 16vh, 170px);
+  --space-section-head: clamp(64px, 11vh, 112px);
+  --space-group: clamp(48px, 7.5vh, 76px);
+  --space-foot: clamp(72px, 14vh, 140px);
+  --space-end: clamp(56px, 9vh, 90px);
+  --space-detail-top: 116px;
+  --space-detail-title: clamp(28px, 6vh, 60px);
+  --space-detail-columns: clamp(56px, 10vh, 100px);
+  --space-detail-next: clamp(90px, 16vh, 150px);
+  --space-detail-end: 110px;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  background: var(--green);
+  overflow-anchor: none;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  position: relative;
+  font: 400 18px/1.6 var(--body);
+  color: var(--cream);
+  overflow-x: clip;
+  overflow-anchor: none;
+  -webkit-font-smoothing: antialiased;
+
+  /* while a name travels between two views */
+  &[data-moving] {
+    background: var(--cream);
+  }
+}
+
+[hidden] {
+  display: none !important;
+}
+
+svg,
+img {
+  display: block;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+a {
+  color: inherit;
+}
+
+ul {
+  list-style: none;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--display);
+  font-weight: 400;
+}
+
+:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 6px;
+  border-radius: 4px;
+}
+
+[tabindex="-1"]:focus {
+  outline: none;
+}
+
+.wrap {
+  padding-inline: var(--pad);
+}
+
+[data-ground="green"] {
+  background: var(--green);
+  color: var(--cream);
+}
+
+[data-ground="cream"] {
+  background: var(--cream);
+  color: var(--green);
+}
+
+@media (max-width: 640px) {
+  :root {
+    --bar-height: 68px;
+    --space-detail-top: 92px;
+  }
+
+  body {
+    font-size: 17px;
+  }
+}
+
+/* a button that can do nothing without scripts is not offered */
+@media (scripting: none) {
+  [data-needs-script] {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

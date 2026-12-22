@@ -1,0 +1,31 @@
+.closing {
+  padding-block: var(--space-section) var(--space-end);
+}
+
+.line {
+  font-family: var(--display);
+  font-size: clamp(40px, 6.2vw, 100px);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  max-width: 11em;
+  text-wrap: balance;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 32px;
+  margin-top: var(--space-foot);
+  font-size: 16px;
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: 600;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 6px;
+  }
+}

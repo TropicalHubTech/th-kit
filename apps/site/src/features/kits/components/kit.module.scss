@@ -1,0 +1,104 @@
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 19fr) minmax(0, 21fr);
+  gap: 28px;
+  align-items: baseline;
+  padding-block: 11px;
+  text-decoration: none;
+}
+
+.name {
+  position: relative;
+  justify-self: start;
+  font: 400 clamp(28px, 3.1vw, 50px) / 1.3 var(--display);
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.ink {
+  display: inline-block;
+
+  i {
+    font-style: normal;
+    color: color-mix(in srgb, currentColor 70%, var(--cream));
+  }
+}
+
+/* the colours of the leaf cross the name: two opposite moves, so the letters stay in place */
+.lit {
+  position: absolute;
+  inset: 0 -0.12em;
+  overflow: hidden;
+
+  b {
+    display: block;
+    height: 100%;
+    font-weight: 400;
+    overflow: hidden;
+    transform: translateX(-101%);
+    transition: transform 0.42s var(--out);
+    background: var(--cream);
+  }
+
+  b b {
+    padding-inline: 0.12em;
+    transform: translateX(101%);
+    background: var(--grad);
+    background-clip: text;
+    color: transparent;
+  }
+}
+
+@media (hover: hover) {
+  .row:hover .lit b {
+    transform: none;
+  }
+}
+
+.row:is(:focus-visible, :active) .lit b,
+.traveller[data-lit] .lit b {
+  transform: none;
+}
+
+.line {
+  font-size: 18px;
+  line-height: 1.5;
+}
+
+/* the copy of a name that travels between the list and a title */
+.name.traveller {
+  transform-origin: 0 0;
+  color: var(--green);
+  font-family: var(--display);
+
+  .lit b {
+    background: none;
+  }
+
+  .lit b b {
+    background: var(--grad);
+    background-clip: text;
+  }
+
+  &[data-lit] .ink {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 999px) {
+  .row {
+    grid-template-columns: 1fr;
+    gap: 0;
+    padding-block: 12px;
+  }
+
+  .name {
+    font-size: clamp(27px, 7.6vw, 42px);
+  }
+}
+
+@media (max-width: 640px) {
+  .line {
+    font-size: 17px;
+  }
+}

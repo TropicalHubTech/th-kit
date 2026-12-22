@@ -1,0 +1,141 @@
+.bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 5;
+  height: var(--bar-height);
+  display: flex;
+  align-items: center;
+  padding-inline: var(--pad);
+  background: var(--green);
+  color: var(--cream);
+
+  &[data-tone="cream"] {
+    background: var(--cream);
+    color: var(--green);
+  }
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: none;
+}
+
+.logo {
+  position: relative;
+
+  img {
+    height: 28px;
+    width: auto;
+  }
+}
+
+.onLight {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.bar[data-tone="cream"] {
+  .onLight {
+    opacity: 1;
+  }
+
+  .onDark {
+    opacity: 0;
+  }
+}
+
+.onDark {
+  position: relative;
+}
+
+.name {
+  font: 600 20px/1 var(--body);
+  margin-left: 18px;
+  padding: 5px 0 5px 18px;
+  border-left: 1px solid color-mix(in srgb, currentColor 38%, transparent);
+}
+
+.languages {
+  margin-left: auto;
+  display: flex;
+
+  a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    height: 44px;
+    font-size: 15px;
+    font-weight: 500;
+    text-decoration: none;
+    color: color-mix(in srgb, currentColor 72%, transparent);
+  }
+
+  a[aria-current="true"] {
+    color: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 6px;
+  }
+}
+
+.github {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 44px;
+  min-width: 44px;
+  margin-left: 22px;
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 500;
+
+  svg {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+@media (max-width: 640px) {
+  .logo img {
+    height: 23px;
+  }
+
+  .name {
+    font-size: 17px;
+    margin-left: 12px;
+    padding-left: 12px;
+  }
+
+  .github {
+    margin-left: 4px;
+    margin-right: -12px;
+
+    span {
+      display: none;
+    }
+  }
+}
+
+@media (max-width: 379px) {
+  .github {
+    display: none;
+  }
+}
+
+@media (max-width: 350px) {
+  .logo img {
+    height: 19px;
+  }
+
+  .name {
+    font-size: 15px;
+    margin-left: 9px;
+    padding-left: 9px;
+  }
+}
