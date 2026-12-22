@@ -46,6 +46,8 @@ Fixed order: free screening (`screen`) -> switch on -> preloaded tools -> cost r
 ## Provider and cost
 
 - `createGatewayProvider({ apiKey, url, defaultModel })`: OpenAI dialect with `json_schema`; no built-in model (the choice is yours). `loadAiProvider(env, isDeployed)` refuses the fake in a deployed environment.
+- Several providers: `createModelRouter({ providers, routes, defaultRoute, pricing })` from `@tropicalhub/kit-ai/router` is an `AiProvider` whose models are route names, each with its targets in order. An assistant names its route in `model`. It falls back only when nothing was charged; pass `router.pricing` as `AnswerDeps.pricing`.
+- Decisions: `createSystemOneProvider` (Jev and the same dialect), `createModelDecider` (a language model answering the same questions), `createFallbackDecider` and `createFakeDecider` from `@tropicalhub/kit-ai/decisions`. Questions are `yesNo`, `choice` or `score`; the answers are probabilities, never text.
 - `createFakeProvider()`: scriptable (`script`, `askForTools`), records `calls`. Mandatory in tests.
 - Ledger: `createMemoryLedger()` (test and dev) or `createPostgresLedger(fromBunSql(sql))` from `@tropicalhub/kit-ai/postgres`. Schema in `sql/ai-ledger.sql` (idempotent). The reservation runs under an advisory lock per key: two workers do not fight over the last cent. Month time zone: `monthTimeZone`.
 - `extractJsonObject(text)`: the first JSON object in a model reply, tolerating a code fence and prose around it (throws if there is none). `runToolLoop({ onCall })` reports each model call with its own tokens and cost, for whoever keeps a call-by-call log (`kit-workflow` does this).
@@ -210,6 +212,35 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `interface FakeRun`
 - `const openingLine`
 - `function successLine(output: unknown, usage: Record<string, number>`: The last line of a run that answered, as the binary writes it.
+
+### `@tropicalhub/kit-ai/router`
+
+- `function createModelRouter<Name extends string, Route extends string>(`
+- `interface FallbackEvent`: Told when a target failed and the next one is about to be tried.
+- `interface FallbackOptions`
+- `interface ModelRouter extends AiProvider`
+- `interface ModelRouterOptions<`
+- `interface ModelTarget<Name extends string`
+
+### `@tropicalhub/kit-ai/decisions`
+
+- `function createFakeDecider(): FakeDecider`: Deterministic, for development and tests.
+- `function createFallbackDecider(`: Several providers of decisions behind one, tried in order while nothing was charged.
+- `function createModelDecider(`: The same questions put to a language model: slower and dearer, for when no decision model answers.
+- `function createSystemOneProvider(options: SystemOneOptions): DecisionProvider`: The System One dialect (`POST /v1/systemone`) of TypeSafe's Jev and of open models served the same way.
+- `type DecisionAnswer<Question extends DecisionQuestion>`
+- `type DecisionAnswers<Questions extends DecisionQuestions>`
+- `interface DecisionProvider`
+- `type DecisionQuestion`
+- `type DecisionQuestions`
+- `interface DecisionRequest<Questions extends DecisionQuestions>`
+- `interface DecisionResult<Questions extends DecisionQuestions>`
+- `interface FakeDecider extends DecisionProvider`
+- `type FakeDecision`
+- `interface FallbackEvent`: Told when a target failed and the next one is about to be tried.
+- `interface FallbackOptions`
+- `interface ModelDeciderOptions`
+- `interface SystemOneOptions`
 
 ### `@tropicalhub/kit-ai/streaming`
 

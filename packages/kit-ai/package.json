@@ -53,6 +53,16 @@
       "bun": "./src/claude-fake.ts",
       "import": "./dist/claude-fake.js"
     },
+    "./router": {
+      "types": "./dist/router.d.ts",
+      "bun": "./src/router.ts",
+      "import": "./dist/router.js"
+    },
+    "./decisions": {
+      "types": "./dist/decisions.d.ts",
+      "bun": "./src/decisions.ts",
+      "import": "./dist/decisions.js"
+    },
     "./streaming": {
       "types": "./dist/streaming.d.ts",
       "bun": "./src/streaming.ts",

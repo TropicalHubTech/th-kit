@@ -1,6 +1,6 @@
 ---
 name: tropicalhub-kit-ai
-description: Builds safe declarative AI assistants with @tropicalhub/kit-ai. Use when code imports "@tropicalhub/kit-ai", or the user asks to add an AI assistant, chatbot or LLM feature, call a model with tools, set a cost ceiling or per-user rate limit, switch an AI feature on or off, choose a gateway, Anthropic or fake provider, stream an answer as it is written, test an assistant, or defend against prompt injection. Covers defineAssistant, answer, provisionAssistants, createAnthropicProvider, onText, streamedField, createTextFeed, readPartialAnswer, createGatewayProvider, loadAiProvider, createFakeProvider, askForTools, createMemoryLedger, createPostgresLedger, createPricing, validate and finalize, history, scope and subject, result codes (refused, disabled, budget, rate_limited, provider, invalid_output, duplicate) and runAbuseSuite.
+description: Builds safe declarative AI assistants with @tropicalhub/kit-ai. Use when code imports "@tropicalhub/kit-ai", or the user asks to add an AI assistant, chatbot or LLM feature, call a model with tools, set a cost ceiling or per-user rate limit, switch an AI feature on or off, choose a gateway, Anthropic or fake provider, fall back from one provider to another, ask a decision model (Jev) a yes/no, choice or score question, stream an answer as it is written, test an assistant, or defend against prompt injection. Covers defineAssistant, answer, provisionAssistants, createModelRouter, createSystemOneProvider, createModelDecider, createFallbackDecider, createAnthropicProvider, onText, streamedField, createTextFeed, readPartialAnswer, createGatewayProvider, loadAiProvider, createFakeProvider, askForTools, createMemoryLedger, createPostgresLedger, createPricing, validate and finalize, history, scope and subject, result codes (refused, disabled, budget, rate_limited, provider, invalid_output, duplicate) and runAbuseSuite.
 ---
 
 # @tropicalhub/kit-ai
@@ -211,6 +211,14 @@ export const pricing = createPricing({
 });
 // then: answer(assistant, { provider: gateway, ledger, pricing }, input)
 ```
+
+### Several providers, with fallback
+
+`createModelRouter({ providers, routes, defaultRoute, pricing, onFallback })` from `@tropicalhub/kit-ai/router` is an `AiProvider`. A route is a name of yours with its targets in order (`{ provider, model }`). The assistant names the route in `model`; pass `router.pricing` as `pricing` to `answer`, so the reservation covers the dearest target. It moves on only for `not_configured`, `model_unknown`, `refused` and `unavailable`: after a `timeout` or an `invalid_response` the model may have run, and the call fails instead of being paid twice.
+
+### Decide instead of write
+
+To route, filter or choose what to look at first, ask a decision model, not an assistant: `createSystemOneProvider({ apiKey, defaultModel })` from `@tropicalhub/kit-ai/decisions` (TypeSafe's Jev, or a server of the same dialect in `url`). `decide({ state, questions })` answers `yesNo` (`probability`), `choice` (`choice`, `confidence`, `probabilities`) and `score`. What people wrote goes in `state`, never in `instructions`. Pick the threshold by measuring your own cases in your own language. `createFallbackDecider` puts `createModelDecider(provider)` behind it, and tests use `createFakeDecider` (`script({ wantsRefund: 0.9, team: "billing" })`).
 
 ## Pattern 6: tests with the fake provider
 
