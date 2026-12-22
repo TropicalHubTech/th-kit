@@ -3,7 +3,7 @@ import { Link } from "../../../components/ui/Link";
 import { Text } from "../../../components/ui/Text";
 import { REPOSITORY_URL } from "../../../content/copy";
 import type { Language } from "../../../content/kits";
-import { installCommandOf } from "../../kits/catalog";
+import { CHOOSE_COMMAND } from "../../kits/catalog";
 import { InstallCommand } from "../../kits/components/InstallCommand";
 import { END_COPY } from "../copy";
 import styles from "./Closing.module.scss";
@@ -17,11 +17,7 @@ export function Closing({ language }: { language: Language }) {
           {copy.end}
         </Text>
         <Block className={styles.ways}>
-          <InstallCommand
-            command={installCommandOf("kit-queue")}
-            language={language}
-            className={styles.command}
-          />
+          <InstallCommand command={CHOOSE_COMMAND} language={language} className={styles.command} />
           <Link className={styles.github} href={REPOSITORY_URL} target="_blank" rel="noopener">
             <Text data-words="">{copy.seeOnGithub}</Text>
           </Link>

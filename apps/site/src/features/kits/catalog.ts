@@ -7,6 +7,9 @@ export const ORDERED_KITS: readonly Kit[] = GROUPS.flatMap((group) =>
 
 export const findKit = (slug: string): Kit | undefined => KITS.find((kit) => kit.slug === slug);
 
+/** Opens the table where the person chooses the kits, in the terminal. */
+export const CHOOSE_COMMAND = "bunx thkit";
+
 export const installCommandOf = (slug: string): string =>
   findKit(slug)?.install ?? `bun add @tropicalhub/${slug}`;
 

@@ -3,7 +3,7 @@ import { Block } from "../../../components/ui/Block";
 import { Text } from "../../../components/ui/Text";
 import { COPY } from "../../../content/copy";
 import type { Language } from "../../../content/kits";
-import { installCommandOf } from "../../kits/catalog";
+import { CHOOSE_COMMAND } from "../../kits/catalog";
 import { InstallCommand } from "../../kits/components/InstallCommand";
 import styles from "./Opening.module.scss";
 import { OrderDesk } from "./OrderDesk";
@@ -23,7 +23,7 @@ export function Opening({ language }: { language: Language }) {
         <Text as="p" className={styles.lead} data-words="">
           {copy.lead}
         </Text>
-        <InstallCommand command={installCommandOf("kit-queue")} language={language} />
+        <InstallCommand command={CHOOSE_COMMAND} language={language} />
       </Block>
       <Block className={styles.field}>
         <OrderDesk language={language} />
