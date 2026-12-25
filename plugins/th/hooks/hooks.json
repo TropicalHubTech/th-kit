@@ -17,7 +17,8 @@
       {
         "matcher": "startup|resume",
         "hooks": [
-          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/kit-updates.sh\"", "timeout": 8 }
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/kit-updates.sh\"", "timeout": 8 },
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/skill-updates.sh\"", "timeout": 8 }
         ]
       }
     ],

@@ -5,6 +5,7 @@ Estas regras complementam o núcleo. Caminhos confirmados na documentação do G
 ## Onde as coisas ficam
 
 - Regras globais: `~/.grok/rules/*.md`. Este arquivo é `~/.grok/rules/AGENTS.md`. O Grok **não** usa `~/.grok/AGENTS.md` como instrução global; regras de casa ficam em `$GROK_HOME/rules/` (padrão `~/.grok/rules/`). No projeto, ele também lê `AGENTS.md` e `CLAUDE.md` da pasta de trabalho.
+- Projeto com as skills gravadas: skills em `.claude/skills` e `.agents/skills`, agentes em `.claude/agents`, regras em `.claude/rules` e este anexo em `.grok/rules/th-grok.md`. O Grok só lê isso em pasta confiada (`grok --trust`).
 - Regras por caminho, as mesmas do Claude e do Codex: os outros `*.md` em `~/.grok/rules` (por exemplo `interface.md`). `AGENTS.md` desta pasta é o anexo global, não uma regra por caminho.
 - Skills (prioridade no home: `~/.grok` acima de `~/.agents`, `~/.claude` e `~/.cursor`): `~/.grok/skills/<nome>/SKILL.md`. O instalador também espelha em `~/.agents/skills` para os outros runtimes. Confirme com `grok inspect` (seção Skills).
 - Agentes de usuário: `~/.grok/agents/<nome>.md`, invocados com `spawn_subagent` / `--agent`. O instalador liga os agentes do plugin `th` lá. Tipo desconhecido falha com a lista válida: use só os nomes instalados (`designer`, `executor`, `scout`, `revisor-risco`, `refuter`, `qa-explorador`) ou os built-in que a sessão listar.

@@ -48,7 +48,7 @@ Skill, regra ou agente que ensina a escrever mensagem, comentário, e-mail, laud
 
 ## 6. Onde cada coisa mora e como a mudança chega a todos
 
-Tudo mora no repositório público `TropicalHubTech/th-kit`, em `plugins/`. Projetos e pessoas recebem de lá pelo plugin. A cópia instalada (`~/.claude/plugins/...`, `~/.codex/skills`, `~/.grok/skills`) é descartável: nunca a edite.
+Tudo mora no repositório público `TropicalHubTech/th-kit`, em `plugins/`. Cada projeto carrega uma cópia, gravada por `plugins/enable.sh` e comitada com ele. A cópia (`.agents/skills`, `.claude/skills`, `~/.claude/plugins/...`, `~/.codex/skills`, `~/.grok/skills`) é descartável: nunca a edite.
 
 - **Skill de trabalho** (vale em qualquer projeto): `plugins/th/skills/<nome>/SKILL.md`.
 - **Skill de rotina** (Productive, prazos, ata, agenda): `plugins/th-rotina/skills/<nome>/SKILL.md`.
@@ -63,4 +63,4 @@ Tudo mora no repositório público `TropicalHubTech/th-kit`, em `plugins/`. Proj
 1. Clone o `th-kit` ou use o clone que já existe na máquina, atualize a `main` e abra uma branch. Não misture com o repositório do projeto.
 2. Edite a skill e rode `bun run plugins:check`.
 3. Abra o pull request no `th-kit`, em inglês no título e na descrição, dizendo o que a skill passa a ensinar.
-4. Depois do merge, cada projeto com o plugin ligado recebe a versão nova sozinho, na sessão seguinte. Para usar na hora: `claude plugin update th@tropicalhub --scope project` e `/reload-plugins`. Não existe número de versão para subir: cada commit é uma versão.
+4. Depois do merge, no projeto em que você está, rode `bash .agents/th/update.sh` e comite só isso. Nos outros, a primeira sessão do dia do Claude Code avisa que há versão nova, e quem estiver lá roda o mesmo comando; os demais devs recebem no `git pull`. Não existe número de versão para subir: cada commit é uma versão.
