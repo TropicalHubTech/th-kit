@@ -2,4 +2,4 @@
 
 > Slack for server code: one connection per person and workspace (OAuth v2 with user scopes), declared listening over Socket Mode, an audience on every message so nobody receives a conversation they are not in, backfill that says when it was cut, context reads, sending that never repeats an unconfirmed write, an in-memory fake Slack and AI tools. Depends only on @tropicalhub/kit-tools, for the AI tools.
 
-Version 0.1.0. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.
+Version 0.1.1. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.

@@ -14,7 +14,7 @@ Tropical Hub kit in plain Bun: declarative building blocks (queue, realtime, AI 
 
 ---
 
-# @tropicalhub/kit-access 0.2.0
+# @tropicalhub/kit-access 0.2.1
 
 # @tropicalhub/kit-access
 
@@ -181,7 +181,7 @@ Use `createMemoryAccessStore()` in tests. A store of your own runs `runAccessCon
 
 ---
 
-# @tropicalhub/kit-ai 0.5.0
+# @tropicalhub/kit-ai 0.5.1
 
 # @tropicalhub/kit-ai
 
@@ -453,7 +453,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 
 ---
 
-# @tropicalhub/kit-audit 1.1.0
+# @tropicalhub/kit-audit 1.1.1
 
 # @tropicalhub/kit-audit
 
@@ -1513,7 +1513,7 @@ The fakes never go to a deployed environment: `defineAuth` takes the fake hasher
 
 ---
 
-# @tropicalhub/kit-drafts 0.2.1
+# @tropicalhub/kit-drafts 0.2.2
 
 # @tropicalhub/kit-drafts
 
@@ -1699,7 +1699,7 @@ Nothing a person types is lost: drafts in the browser and in the account, the ne
 
 ---
 
-# @tropicalhub/kit-eval 0.1.4
+# @tropicalhub/kit-eval 0.1.5
 
 # @tropicalhub/kit-eval
 
@@ -2005,7 +2005,7 @@ Another object type or operation is another call on the same client; an endpoint
 
 ---
 
-# @tropicalhub/kit-mail 0.4.2
+# @tropicalhub/kit-mail 0.4.3
 
 # @tropicalhub/kit-mail
 
@@ -2197,7 +2197,7 @@ Another email is another `defineMailTemplate` in the `templates` list; another v
 
 ---
 
-# @tropicalhub/kit-mcp 0.3.0
+# @tropicalhub/kit-mcp 0.3.1
 
 # @tropicalhub/kit-mcp
 
@@ -2280,7 +2280,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-mcp/` (`SKILL.md` w
 
 ---
 
-# @tropicalhub/kit-queue 0.3.2
+# @tropicalhub/kit-queue 0.3.3
 
 # @tropicalhub/kit-queue
 
@@ -2755,7 +2755,7 @@ The package ships the `tropicalhub-kit-realtime-client` agent skill in `skills/`
 
 ---
 
-# @tropicalhub/kit-slack 0.1.0
+# @tropicalhub/kit-slack 0.1.1
 
 # @tropicalhub/kit-slack
 
@@ -2950,7 +2950,7 @@ The package ships its own skill in `skills/tropicalhub-kit-slack/SKILL.md`, plus
 
 ---
 
-# @tropicalhub/kit-tools 0.3.0
+# @tropicalhub/kit-tools 0.3.1
 
 # @tropicalhub/kit-tools
 
@@ -3023,7 +3023,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-tools/` (`SKILL.md`
 
 ---
 
-# @tropicalhub/kit-upload 1.0.1
+# @tropicalhub/kit-upload 1.0.2
 
 # @tropicalhub/kit-upload
 
@@ -3309,7 +3309,7 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 
 ---
 
-# @tropicalhub/kit-workflow 0.3.4
+# @tropicalhub/kit-workflow 0.3.5
 
 # @tropicalhub/kit-workflow
 
@@ -3594,7 +3594,7 @@ Errors tell you the fix and carry a stable `code` (`approval_required`, `gate_no
 
 ---
 
-# @tropicalhub/skills 0.2.0
+# @tropicalhub/skills 0.2.1
 
 # @tropicalhub/skills
 
@@ -3650,7 +3650,7 @@ Put the skill in `packages/<pkg>/skills/<skill-name>/SKILL.md` and add `"skills"
 
 ---
 
-# thkit 0.1.0
+# thkit 0.1.1
 
 # thkit
 
@@ -3846,9 +3846,9 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 | `kit-react`                              | <!-- bench:size.sizes.kit-react.gzipBytes -->496 B                             | <!-- bench:size.sizes.kit-react.budgetBytes -->700 B                             | with `react` external                                                                                                       |
 | `kit-tools`                              | <!-- bench:size.sizes.kit-tools.gzipBytes -->1,689 B                           | <!-- bench:size.sizes.kit-tools.budgetBytes -->1,700 B                           |                                                                                                                             |
 | `kit-ai`                                 | <!-- bench:size.sizes.kit-ai.gzipBytes -->9,829 B                              | <!-- bench:size.sizes.kit-ai.budgetBytes -->10,000 B                             | gateway and fake, cost ledger, loop, defenses                                                                               |
-| `kit-mcp`                                | <!-- bench:size.sizes.kit-mcp.gzipBytes -->5,885 B                             | <!-- bench:size.sizes.kit-mcp.budgetBytes -->5,950 B                             |                                                                                                                             |
+| `kit-mcp`                                | <!-- bench:size.sizes.kit-mcp.gzipBytes -->5,947 B                             | <!-- bench:size.sizes.kit-mcp.budgetBytes -->5,950 B                             |                                                                                                                             |
 | `kit-realtime` (server)                  | <!-- bench:size.sizes.kit-realtime.gzipBytes -->6,109 B                        | <!-- bench:size.sizes.kit-realtime.budgetBytes -->6,250 B                        | hub, channels, outbox                                                                                                       |
-| `kit-queue` (server)                     | <!-- bench:size.sizes.kit-queue.gzipBytes -->8,248 B                           | <!-- bench:size.sizes.kit-queue.budgetBytes -->8,300 B                           | definition, worker, recurring jobs, memory                                                                                  |
+| `kit-queue` (server)                     | <!-- bench:size.sizes.kit-queue.gzipBytes -->8,395 B                           | <!-- bench:size.sizes.kit-queue.budgetBytes -->8,450 B                           | definition, worker, recurring jobs, memory                                                                                  |
 | `kit-queue/postgres` (server)            | <!-- bench:size.sizes.kit-queue/postgres.gzipBytes -->2,978 B                  | <!-- bench:size.sizes.kit-queue/postgres.budgetBytes -->3,000 B                  | Postgres repository and driver                                                                                              |
 | `kit-mail` (server)                      | <!-- bench:size.sizes.kit-mail.gzipBytes -->9,457 B                            | <!-- bench:size.sizes.kit-mail.budgetBytes -->9,600 B                            | providers, templates, layout, suppression                                                                                   |
 | `kit-mail/queue` (server)                | <!-- bench:size.sizes.kit-mail/queue.gzipBytes -->2,111 B                      | <!-- bench:size.sizes.kit-mail/queue.budgetBytes -->2,200 B                      | `Mailer` on top of the queue                                                                                                |
@@ -3888,7 +3888,7 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 | `kit-drafts/browser` (client)            | <!-- bench:size.sizes.kit-drafts/browser.gzipBytes -->5,541 B                  | <!-- bench:size.sizes.kit-drafts/browser.budgetBytes -->5,650 B                  | core, IndexedDB, account over fetch, lock and channel between tabs, the runtime of the page                                 |
 | `kit-drafts/react` (react external)      | <!-- bench:size.sizes.kit-drafts/react.gzipBytes -->2,472 B                    | <!-- bench:size.sizes.kit-drafts/react.budgetBytes -->2,500 B                    | hooks                                                                                                                       |
 | `kit-drafts/server` (server)             | <!-- bench:size.sizes.kit-drafts/server.gzipBytes -->2,077 B                   | <!-- bench:size.sizes.kit-drafts/server.budgetBytes -->2,150 B                   | routes, memory repository                                                                                                   |
-| `kit-drafts/postgres` (server)           | <!-- bench:size.sizes.kit-drafts/postgres.gzipBytes -->921 B                   | <!-- bench:size.sizes.kit-drafts/postgres.budgetBytes -->1,000 B                 | Postgres repository                                                                                                         |
+| `kit-drafts/postgres` (server)           | <!-- bench:size.sizes.kit-drafts/postgres.gzipBytes -->991 B                   | <!-- bench:size.sizes.kit-drafts/postgres.budgetBytes -->1,000 B                 | Postgres repository                                                                                                         |
 
 Method: `scripts/measure-size.ts` bundles each package's `dist/` with `Bun.build` (minify, `browser` or `bun` target) and compresses it with gzip. Browser packages also fail if the bundle contains server-only identifiers.
 

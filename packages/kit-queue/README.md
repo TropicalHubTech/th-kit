@@ -33,7 +33,7 @@ Up to <!-- bench:queue.rows[workers=16].jobsPerSecond -->7,213 jobs per second c
 | Jobs per second, 1 / 4 / 16 worker processes (8 slots each) | <!-- bench:queue.rows[workers=1].jobsPerSecond -->1,710 / <!-- bench:queue.rows[workers=4].jobsPerSecond -->4,854 / <!-- bench:queue.rows[workers=16].jobsPerSecond -->7,213 |
 | Enqueue to start, p50 / p99 (4 workers, 200 jobs/s)         | <!-- bench:queue.rows[workers=4].p50Ms -->3 ms / <!-- bench:queue.rows[workers=4].p99Ms -->4 ms                                                                              |
 | Database round trips to claim a batch                       | one command (proven by a test)                                                                                                                                               |
-| Size, core / Postgres (gzip)                                | <!-- bench:size.sizes.kit-queue.gzipBytes /1000 -->8.2 KB / <!-- bench:size.sizes.kit-queue/postgres.gzipBytes /1000 -->3.0 KB                                               |
+| Size, core / Postgres (gzip)                                | <!-- bench:size.sizes.kit-queue.gzipBytes /1000 -->8.4 KB / <!-- bench:size.sizes.kit-queue/postgres.gzipBytes /1000 -->3.0 KB                                               |
 
 Empty handler, database on the same machine: a real network adds its round trip, and completion still costs one command per job.
 

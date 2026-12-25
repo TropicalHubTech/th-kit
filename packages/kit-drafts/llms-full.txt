@@ -1,4 +1,4 @@
-# @tropicalhub/kit-drafts 0.2.1
+# @tropicalhub/kit-drafts 0.2.2
 
 > Nothing a person types is lost: drafts kept in the browser (IndexedDB) and in the account, the newer one wins, a send without connection waits in a queue that survives a reload and goes once, a choice field by field when the record changed. Core with no framework, browser adapters, Bun routes with Postgres, React hooks.
 

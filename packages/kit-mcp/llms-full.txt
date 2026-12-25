@@ -1,4 +1,4 @@
-# @tropicalhub/kit-mcp 0.3.0
+# @tropicalhub/kit-mcp 0.3.1
 
 > MCP server over HTTP (Bun.serve) from the same tool registry the assistants use.
 

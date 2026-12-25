@@ -1,5 +1,11 @@
 # @tropicalhub/skills
 
+## 0.2.1
+
+### Patch Changes
+
+- f889360: The documentation now teaches `bunx @tropicalhub/skills install`, which also works in a project that has not installed `@tropicalhub/skills` yet.
+
 ## 0.2.0
 
 ### Minor Changes

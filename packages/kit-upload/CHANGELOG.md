@@ -1,5 +1,11 @@
 # @tropicalhub/kit-upload
 
+## 1.0.2
+
+### Patch Changes
+
+- f889360: The documentation now teaches `bunx @tropicalhub/skills install`, which also works in a project that has not installed `@tropicalhub/skills` yet.
+
 ## 1.0.1
 
 ### Patch Changes

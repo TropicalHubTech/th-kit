@@ -1,6 +1,6 @@
 {
   "name": "@tropicalhub/kit-upload",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Uploads from end to end: declared rules, resumable transfers (tus 1.0), a folder or S3 behind one interface, straight to the storage, a client with a queue, pause and retry, React hooks and safe downloads.",
   "keywords": [
     "bun",

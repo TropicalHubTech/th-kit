@@ -1,4 +1,4 @@
-# @tropicalhub/kit-eval 0.1.4
+# @tropicalhub/kit-eval 0.1.5
 
 > Declarative evals for agent steps: cases from run transcripts, a runner that repeats one step with its context locked, a fixed train and held-out split, binary-checklist and closed-enum graders, judge stability, per-case JSONL reports and a hillclimb loop that only proposes.
 

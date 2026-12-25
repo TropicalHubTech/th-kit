@@ -1,5 +1,17 @@
 # @tropicalhub/kit-workflow
 
+## 0.3.5
+
+### Patch Changes
+
+- 9d6b95a: Fixed: when the cost ledger could not be reached on the first agent stage after boot, every agent stage failed until the process restarted. The next stage now asks again.
+- Updated dependencies [9d6b95a]
+- Updated dependencies [9d6b95a]
+- Updated dependencies [9d6b95a]
+  - @tropicalhub/kit-ai@0.5.1
+  - @tropicalhub/kit-queue@0.3.3
+  - @tropicalhub/kit-tools@0.3.1
+
 ## 0.3.4
 
 ### Patch Changes

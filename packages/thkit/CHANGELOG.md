@@ -1,5 +1,12 @@
 # thkit
 
+## 0.1.1
+
+### Patch Changes
+
+- Updated dependencies [f889360]
+  - @tropicalhub/skills@0.2.1
+
 ## 0.1.0
 
 ### Minor Changes

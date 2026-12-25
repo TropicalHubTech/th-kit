@@ -1,4 +1,4 @@
-# @tropicalhub/kit-audit 1.1.0
+# @tropicalhub/kit-audit 1.1.1
 
 > Audit of what people do on a screen and what the server answers: a session recorder for the browser, React, Solid, Node and Next.js, with HubSpot, file and OpenTelemetry destinations and the th-audit command to read it.
 
