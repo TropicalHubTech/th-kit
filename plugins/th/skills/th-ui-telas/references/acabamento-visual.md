@@ -1,0 +1,66 @@
+## Alinhamento e capturas de tela do designer: olhar com desconfiança
+
+O designer erra alinhamento com frequência e a autocrítica dele tem viés. Ao desenhar e ao conferir capturas, procurar exatamente estes defeitos antes de dizer "ok":
+- **Cartões do mesmo tamanho com conteúdo diferente** (ex.: três cards lado a lado, um completo, outro com muito espaço em branco, outro cortado): o conteúdo tem que se distribuir de forma que todos pareçam intencionais, com a ação principal de cada cartão na **mesma linha de base** (rodapé alinhado embaixo, `margin-top: auto`), blocos internos com a mesma sequência e alturas parecidas; se um tem pouco conteúdo, acrescentar informação útil ou reduzir a altura do grupo, nunca deixar vazio.
+- **Linhas rótulo + valor** (título em cima e número embaixo, ou texto cortado no topo de um bloco): ficam na mesma linha ou em colunas alinhadas, sem quebra desigual entre itens irmãos.
+- **Cartões empilhados com folga diferente embaixo** (espaço sobrando no fim de cada card): a altura vem do conteúdo, sem rodapé vazio.
+- Medir com `getBoundingClientRect` o alinhamento (topo, base, linha de base do texto) de itens irmãos, e abrir a captura **de cada estado e largura** olhando só o alinhamento. O resumo do designer traz a tabela `caso | capturado | veredito` e a sessão principal abre 2 ou 3 capturas por conta própria.
+
+## Nada "de fábrica" do navegador à mostra: tudo com a paleta do app
+
+A barra de rolagem cinza padrão dentro de um diálogo destoa do resto. Em todo projeto com tela, o que o navegador desenha sozinho tem de usar as cores e o desenho do app, em todos os navegadores e nos dois temas:
+- **Barra de rolagem, vertical e horizontal** (página, diálogo, menu, lista, tabela, textarea): sempre a do design system, estilizada uma vez no CSS global. Nos navegadores que aceitam `::-webkit-scrollbar` (Chrome, Edge, Safari), desenhe por ele: largura de 8 a 10 px, polegar arredondado com respiro em volta, trilho transparente, hover mais forte e `::-webkit-scrollbar-button { display: none }`. `scrollbar-width` e `scrollbar-color` entram só em `@supports not selector(::-webkit-scrollbar)` (Firefox): declarados fora dali, o Chrome ignora o desenho próprio e volta a mostrar a barra do sistema, com as setas nas pontas. Polegar com a cor do texto suave em mistura com transparente, tokens do tema (nunca hex solto), claro e escuro. Quem esconde a barra de propósito usa `scrollbar-width: none` no próprio componente.
+- **Mesma ideia para os outros itens nativos:** `color-scheme` em cada tema (para controles e barra acompanharem), `accent-color` na cor principal, `caret-color`, `::selection` (seleção de texto) e `::placeholder` na paleta, fundo do preenchimento automático (`:autofill`) sem o amarelo/azul do navegador, `-webkit-tap-highlight-color` suave, anel de foco próprio (`:focus-visible`), `<meta name="theme-color">` por tema, e favicon/ícone de aplicativo da marca.
+- **Conferência:** abra a captura (ou o navegador) com um diálogo e uma lista longa, no claro e no escuro, e procure qualquer elemento com cinza ou azul padrão do navegador. Setas nas pontas ou trilho cinza denunciam a barra nativa; confira também no Linux e no Windows, onde ela ocupa espaço. Barra de rolagem nativa é **must-fix** em revisão; o designer recebe esta regra no briefing.
+
+## Rolagem horizontal: o mínimo possível, com substituto melhor
+
+Barra de rolagem horizontal visível é último recurso. Em todo carrossel, faixa de cartões, filtro em linha ou tabela larga, o designer escolhe um substituto e justifica:
+- **Cartões e peças:** grade que quebra em linhas, ou poucos itens por vez com paginação por setas e indicadores discretos, ou arrasto/deslizar do dedo no celular com o próximo item aparecendo pela metade (dica de continuidade) e sem barra desenhada. Em desktop, setas nas bordas aparecendo ao passar o mouse ou ao focar, `scroll-snap`, teclado com setas.
+- **Filtros e abas em linha:** quebrar em linhas ou virar menu/folha; no celular, faixa deslizante sem barra, com esmaecimento na borda que indica que há mais.
+- **Tabela larga:** menos colunas por padrão e, onde a linha não cabe inteira, cards (`seletores-e-tabelas.md`).
+- **Quando restar rolagem horizontal real** (conteúdo que não pode quebrar): barra fina com as cores do app, nunca a nativa, e nunca em conteúdo que aparece no primeiro uso do site.
+- Conferir por captura em 1280 e 390 px: há alguma barra horizontal visível? Se sim, tem justificativa escrita; senão é **should-fix**.
+
+## Conteúdo centralizado: a página não fica presa no canto
+
+- **Coluna de conteúdo centrada** na área livre ao lado do menu, com a mesma largura máxima em todas as páginas. Meça o centro da coluna contra o centro da área livre: diferença de até 1 px.
+- **Página com pouco conteúdo continua inteira.** Uma lista de um ou dois registros usa a apresentação completa (tabela com cabeçalho na largura da coluna, ou cards em grade), nunca uma linha solta no topo de uma página vazia. Formulário ou configuração curta, sozinho na página, fica em um bloco de largura própria, centrado.
+- **O que começa no topo é lista e leitura; o que é mensagem única vai para o centro** (tela vazia, sem permissão, não encontrado, falha ao carregar, carregamento de página inteira).
+
+## Tela vazia: centrada, desenhada e sem controles inúteis
+
+- **Centro nos dois eixos.** O estado vazio da página fica no centro horizontal e vertical da área que sobra abaixo do cabeçalho (o contêiner ocupa a altura restante), não a uma distância fixa do topo. Dentro de um bloco ou painel, centra no bloco. Meça os dois centros: diferença de até 1 px em todas as larguras, igual em páginas irmãs. Formulário aberto acima do vazio: o vazio centra no que sobra e nunca some da primeira tela.
+- **Sem registro nenhum, sem controles de lista.** Busca, filtro, ordenação, seletor de visualização, engrenagem, contagem e exportar só aparecem quando existe ao menos um registro. Eles voltam com o `Reveal` quando o primeiro registro chega, inclusive por tempo real.
+- **Vazio não é o mesmo que sem resultado.** Filtro ou busca que não achou nada mantém os controles à vista e oferece limpar o filtro. São dois textos e duas saídas diferentes.
+- **A ação mora no vazio.** O botão que cria o primeiro registro fica no próprio estado vazio, para quem pode criar, e então sai do cabeçalho: uma ação principal só. Quem não pode criar lê quem pode.
+- **Ícone, título e descrição é o mínimo que funciona, não a entrega.** Quem desenha tem autonomia para criar: ilustração própria, prévia da tela já preenchida, tipografia como imagem, personagem, cena que reage à situação. A ideia nasce do mundo da marca e do assunto da tela, feita em vetor com os tokens do app, e funciona em claro, escuro e celular.
+- **Primeira vez no projeto: mostrar opções, não escolher sozinho.** Antes de fixar o estilo das telas vazias, faça uma página (artefato) com 5 direções realmente diferentes entre si, cada uma aplicada às mesmas telas reais do app, com o ponto forte, o custo e a recomendação. Variação de cor ou de ícone não conta como direção. A pessoa escolhe vendo. A escolhida vira o padrão, fica registrada no `AGENTS.md` do projeto, e as telas seguintes a seguem sem perguntar de novo. Sem ninguém para escolher, siga a recomendada e diga qual foi.
+- **O mesmo processo serve a toda decisão de gosto que se repete pelo app** (estilo de ilustração, entrada, celebração): quem decide nem sempre é designer e escolhe melhor olhando do que lendo uma descrição.
+- **A peça se anima só na primeira vez que é vista.** Cada desenho faz a entrada uma vez; ao voltar para a tela, ele e o texto já aparecem prontos, inteiros desde a primeira pintura. A entrada só se repete quando a página recarrega ou o navegador reabre. Conta como vista a animação que terminou. Vale para toda animação de entrada decorativa (ilustração, celebração, saudação): na primeira vez encanta, na quinta atrasa. Conferir: entrar, sair pelo menu e voltar, com zero animação rodando na volta.
+- **A peça não atrapalha o uso:** animação curta, sem laço, e cabe com o texto e a ação na primeira tela. Um primitivo só, com a peça trocada por assunto.
+- **Cada assunto com a sua peça e o seu ícone.** Dois vazios de assuntos diferentes não repetem o mesmo ícone; o mesmo assunto em dois lugares pode repetir.
+- **Bloco pequeno usa a versão compacta:** uma linha de texto com a ação ao lado, sem a peça grande.
+- **Revisão:** controle de lista sobre lista sem registros, vazio fora do centro e ícone solto como única peça são **should-fix**.
+
+**Técnica para o desenho em linha** (vale quando a direção escolhida, ou a regra do `AGENTS.md` do projeto como o "um traço só", é de linha; o estilo escolhido nunca muda por causa desta lista):
+- **Um objeto reconhecível por assunto.** Antes de desenhar, escreva: o objeto que representa o assunto (escolhido pelo significado, não pela palavra-chave), de duas a cinco partes que o identificam, com o que ele poderia ser confundido e a parte que o separa, e um detalhe de contexto ligado àquele assunto, grande o bastante para ser lido no tamanho do cartão (uma bandeira diz urgência, um ponto solto não diz nada). Se o objeto precisa de legenda ou de um adereço alheio para ser entendido, troque de objeto. Sem letra, número nem logotipo dentro do desenho.
+- **Geometria limitada.** Uma moldura e uma linha de chão iguais para todo o conjunto, declaradas no módulo dos desenhos. Toda coordenada, inclusive o ponto de controle das curvas, fica dentro da moldura, com margem nas bordas (só a linha de chão entra e sai por elas); o desenho ocupa a mesma fração da moldura em todos os assuntos, para nenhum parecer maior ou menor. Comandos de caminho em coordenadas absolutas, sem `transform` e sem forma pronta onde um caminho serve.
+- **Orçamento de detalhe.** Poucas marcas por desenho, de duas a quatro dentro da silhueta; uma marca focal, a única em cor; o resto é só estrutura. Use a anatomia do próprio objeto antes de acrescentar conteúdo (uma dobra no canto diz "documento" melhor que três linhas de texto), e corte linhas repetidas, controles minúsculos e molduras dentro de molduras antes de cortar o que identifica o objeto.
+- **Largura de traço única,** a mesma em todo o conjunto e em todo tamanho, com `vector-effect: non-scaling-stroke`, pontas e junções arredondadas, sem preenchimento além da peça de cor. A largura é um token, nunca um número escrito em cada desenho.
+- **Os dois temas pelo mesmo desenho.** O traço usa `currentColor` ou um token de texto, a peça de cor usa o token da marca, e nenhum hexadecimal fica dentro do desenho. Confira cada desenho no claro e no escuro, em fundo de cartão e em fundo de página.
+- **Cruzamentos de propósito.** Onde a linha passa por cima do próprio caminho, o desenho foi pensado assim; um traço que atravessa uma forma sólida que deveria escondê-lo é defeito.
+- **Conferência no tamanho do cartão, com o título escondido:** dá para dizer o que é o objeto? Cada parte planejada aparece e se distingue na altura de uns 80 px? O detalhe de contexto se lê? Duas telas diferentes não parecem o mesmo objeto, e o conjunto tem o mesmo peso de traço, o mesmo recuo e a mesma proporção. Corrija o desenho, não a avaliação. O movimento segue `movimento-e-transicoes.md` (desenho que se traça, só na primeira vez).
+
+## Aviso passageiro é toast
+
+- **Aviso passageiro (salvou, apagou, enviou, copiou, saiu, falha de rede de uma ação) é toast**, nunca faixa de alerta empurrando a página: ícone próprio por tipo, cores calmas dos tokens, título e uma linha, botão de ação opcional e de fechar, pausa ao passar o mouse ou focar, linha fina de tempo restante, empilhamento limitado, regiões ativas corretas, posição que não cobre a barra inferior nem a área segura do celular, movimento reduzido respeitado. Alerta fixo fica só para informação persistente, que bloqueia a página ou pertence a um campo. Pilha, tempo na tela, pausa, Desfazer e leitura por leitor de tela: `movimento-e-transicoes.md`, seção do aviso passageiro.
+
+## Scroll fantasma: nada escondido pode criar rolagem
+
+Scroll fantasma é a página rolar além do fim do conteúdo. A causa mais comum é um elemento invisível que continua ocupando área de rolagem: lista de seletor, menu, dica, popover ou gaveta fechados com `visibility: hidden` ou `opacity: 0` e `position: absolute`. O efeito aparece longe da causa: sobra um vazio no pé da página e a barra lateral ou o cabeçalho `sticky` se soltam, porque o contêiner deles termina antes do documento.
+
+- **Fechado sai do cálculo de rolagem:** `display: none` (com `transition-behavior: allow-discrete` e `@starting-style` quando houver animação), popover nativo na camada de topo, ou renderização em portal só quando aberto. `visibility` e `opacity` sozinhos não bastam. Se o componente precisa ficar montado (para registrar rótulos, por exemplo), o nó fechado não pode ter caixa.
+- **A regra vale no primitivo,** não na tela: corrigido no seletor, vale para todas.
+- **Conferência em toda tela nova ou alterada, com tudo fechado:** `document.documentElement.scrollHeight` não passa da altura do conteúdo (ou da janela, quando o conteúdo é menor), em cada largura; rolar até o fim não deixa vazio nem solta a barra lateral, o cabeçalho ou a barra inferior. Vazio no pé é **must-fix**.
+

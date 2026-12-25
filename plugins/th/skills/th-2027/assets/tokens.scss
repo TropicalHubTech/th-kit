@@ -1,0 +1,189 @@
+// Product layer of the Tropical Hub 2027 identity, for apps. Copy it into the app: screens use roles (text, line, surface), never a
+// brand hex. The fonts come as `--font-albert-sans` and `--font-libre-baskerville`, set by whoever loads them.
+// `light-dark()` follows `color-scheme`, so the theme is one property on <html> and nothing has to run before the first paint.
+:root {
+  color-scheme: light dark;
+
+  // Brand
+  --brand-green: #10312b;
+  --brand-cream: #fdf5eb;
+  --gradient-brand: linear-gradient(
+    90deg,
+    #ff4800 0%,
+    #fd353f 25%,
+    #f8235f 50%,
+    #f0127a 75%,
+    #e40694 100%
+  );
+  --gradient-leaf: linear-gradient(45deg, #ff4800, #fd353f, #f8235f, #f0127a, #e40694);
+  // The same, one by one, for what is drawn: a gradient of SVG takes colors and not a background.
+  --brand-orange: #ff4800;
+  --brand-pink: #f8235f;
+  --brand-magenta: #e40694;
+  // White on the brand gradient is 3.4:1 at the orange end. Same hues, darkened until every stop reaches 4.6:1.
+  --gradient-action: linear-gradient(
+    90deg,
+    #d73d00 0%,
+    #dd2e37 25%,
+    #e02056 50%,
+    #e21173 75%,
+    #de0690 100%
+  );
+  --color-on-action: #fff;
+
+  // Surfaces
+  --color-page: light-dark(#fdf5eb, #0c1a17);
+  --color-surface: light-dark(#f5ecdf, #14261f);
+  --color-raised: light-dark(#fff, #1c3029);
+  --color-field: light-dark(#fff, #14261f);
+  --color-hover: light-dark(rgb(16 49 43 / 0.055), rgb(253 245 235 / 0.06));
+  --color-selected: light-dark(#fff, #2a423a);
+  --color-scrim: light-dark(rgb(16 49 43 / 0.45), rgb(0 0 0 / 0.6));
+  // The page with the scrim over it, as one colour.
+  --color-page-dimmed: light-dark(
+    color-mix(in srgb, rgb(16 49 43) 45%, var(--color-page)),
+    color-mix(in srgb, rgb(0 0 0) 60%, var(--color-page))
+  );
+
+  // Lines: decoration, and the outline of a control (3:1)
+  --color-line: light-dark(#e6dccf, #263b34);
+  --color-control-line: light-dark(#86897e, #6b7f77);
+
+  // Text
+  --color-text-strong: light-dark(#10312b, #fdf5eb);
+  --color-text: light-dark(#34504a, #d6d8ce);
+  --color-text-muted: light-dark(#586a64, #9dada5);
+  --color-focus: light-dark(#c90482, #ff6fc4);
+  --color-vein: light-dark(#10312b, #fdf5eb);
+  --color-scrollbar: color-mix(in srgb, var(--color-text-muted) 45%, transparent);
+  --color-scrollbar-strong: color-mix(in srgb, var(--color-text-muted) 75%, transparent);
+
+  // Meaning: text, solid fill for meters and dots (3:1) and tint. Always next to a label. None of them is a stop of the gradient.
+  --color-success: light-dark(#17693f, #7bd3a0);
+  --color-success-fill: light-dark(#2b8a57, #43b27a);
+  --color-success-tint: light-dark(#e2f0df, #163a2a);
+  --color-warning: light-dark(#8a4b00, #f2b45c);
+  --color-warning-fill: light-dark(#c26a00, #e0932b);
+  --color-warning-tint: light-dark(#fbe7c6, #3b2c12);
+  --color-danger: light-dark(#ad1f1f, #ff9a8c);
+  --color-danger-fill: light-dark(#c8322b, #ec5f51);
+  --color-danger-tint: light-dark(#fbe0da, #44201c);
+  // Background of a destructive button, under white text
+  --color-danger-solid: #b3261e;
+  --color-danger-solid-hover: #981d17;
+  --color-info: light-dark(#1d5792, #93c1ee);
+  --color-info-fill: light-dark(#2f72b5, #5c9cdb);
+  --color-info-tint: light-dark(#dfeaf3, #18324a);
+
+  // Colors a person gives to words (`TEXT_COLORS`). Each one reaches 4.5:1 on every surface a text may be on, also while it is marked as changed.
+  --text-color-gray: light-dark(#63655e, #969791);
+  --text-color-red: light-dark(#c41c1f, #e8756a);
+  --text-color-orange: light-dark(#a04c00, #ce8658);
+  --text-color-green: light-dark(#03742c, #67a570);
+  --text-color-blue: light-dark(#0063c1, #6099e0);
+  --text-color-purple: light-dark(#7f42ca, #a984e6);
+  --text-color-pink: light-dark(#bc177d, #e172aa);
+
+  // What tells a status, a field or an option apart (`TONES`). The ink draws icons and dots: at least 3:1 on page, surface, raised
+  // and its own tint, in both themes. The tint is the tile under the icon: the strong text reaches 7.9:1 on it. Neighbours in this
+  // order differ in lightness too (5.8 points of luminance or more in light, 13.6 in dark), so color is never the only cue.
+  --tone-slate: light-dark(#4a5662, #8c98a4);
+  --tone-slate-tint: light-dark(#e7e9eb, #324542);
+  --tone-blue: light-dark(#2f78d6, #8cbcf5);
+  --tone-blue-tint: light-dark(#e4edfa, #324c52);
+  --tone-teal: light-dark(#0b6158, #3faea4);
+  --tone-teal-tint: light-dark(#dfeae9, #234942);
+  --tone-green: light-dark(#4c8f2f, #9be08a);
+  --tone-green-tint: light-dark(#e8f0e4, #35533c);
+  --tone-amber: light-dark(#9a6200, #d9a030);
+  --tone-amber-tint: light-dark(#f2ebde, #42462a);
+  --tone-orange: light-dark(#d4661f, #ffb07a);
+  --tone-orange-tint: light-dark(#f9ebe2, #494a39);
+  --tone-red: light-dark(#a82020, #f07068);
+  --tone-red-tint: light-dark(#f4e2e2, #463d36);
+  --tone-magenta: light-dark(#c4409a, #f59ad3);
+  --tone-magenta-tint: light-dark(#f7e6f2, #47454b);
+  --tone-violet: light-dark(#5b36a8, #a48af0);
+  --tone-violet-tint: light-dark(#eae5f4, #374251);
+
+  // The series of a chart, in this order and never by rank: what came in, what it cost, what was left. Apart for every eye (OKLab 15 or
+  // more, 8 for who does not tell red from green), and 3:1 on raised, where charts are. None of them says good or bad.
+  --chart-1: light-dark(#4f8fcf, #6b9be0);
+  --chart-2: light-dark(#c4409a, #d9509a);
+  --chart-3: light-dark(#0b5a50, #7fe3c4);
+
+  // Someone else just changed this
+  --color-change-tint: light-dark(#fbdfe0, #47202f);
+
+  // Type
+  --font-title: var(--font-libre-baskerville), georgia, serif;
+  --font-body: var(--font-albert-sans), "Helvetica Neue", arial, sans-serif;
+  --font-code: ui-monospace, "SF Mono", menlo, consolas, "Liberation Mono", monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.875rem;
+  --text-md: 0.9375rem;
+  --text-lg: 1.125rem;
+  --text-heading: 1.375rem;
+  --text-title: 1.75rem;
+  // Numbers read from afar: the ones side by side, and the one that answers.
+  --text-figure: 1.5rem;
+  --text-figure-main: 2.75rem;
+  --text-display: clamp(2rem, 1.2rem + 2.6vw, 3.25rem);
+
+  // Space
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+
+  // Shape
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.625rem;
+  --radius-control: 0.75rem;
+  --radius-xl: 0.875rem;
+  --radius-round: 999px;
+  --shadow-raised: 0 10px 30px -10px light-dark(rgb(16 49 43 / 0.28), rgb(0 0 0 / 0.6));
+
+  // Controls: one height for what sits side by side. Touch raises it to 44px.
+  --control-sm: 2rem;
+  --control-md: 2.5rem;
+  --control-lg: 3.25rem;
+  --icon-sm: 1rem;
+  --icon-md: 1.125rem;
+  --icon-lg: 1.5rem;
+
+  // Motion
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
+  --duration-slow: 360ms;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  // What goes from one place to another, and is seen on the way
+  --duration-glide: 280ms;
+  --ease-glide: cubic-bezier(0.4, 0, 0.2, 1);
+  // A wait shorter than this is never announced: it would only flash.
+  --delay-busy: 450ms;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+@media (hover: none), (pointer: coarse) {
+  :root {
+    --control-sm: 2.75rem;
+    --control-md: 2.75rem;
+  }
+}

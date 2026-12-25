@@ -1,0 +1,1 @@
+Origem: https://github.com/cloudflare/security-audit-skill (commit c1c8a8c, 14/09/2026). Licença no arquivo LICENSE. Copiada sem alteração.

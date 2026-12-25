@@ -1,0 +1,163 @@
+# Criar um vídeo de produto
+
+Ordem: entender, escolher a história, **escolher o estilo pelas referências**, especificar em números, provar uma cena, **mostrar o estilo e parar**, gravar o resto, **mostrar o rascunho inteiro e parar**, só então dar o acabamento, revisar e entregar. Não comece pela animação: vídeo fraco costuma ser movimento bom em volta de história nenhuma.
+
+## 1. Entender
+
+Descubra sozinho o que o produto faz, os rótulos da tela e a marca. Pergunte só o que muda o vídeo: quem assiste, com ou sem narração, onde será visto. O resto você decide e registra no `VIDEO.md`.
+
+Quem assiste define o que entra. Vídeo para a empresa inteira não mostra o que só gestor vê no app.
+
+## 2. História
+
+- **Um espectador, uma tarefa real, do começo ao fim.** Um mesmo dado (um pedido, um projeto, uma tarefa) atravessa o vídeo da abertura ao fim.
+- **Esboce três histórias diferentes** (não três títulos da mesma), escolha a que um estranho entenderia e lembraria, e diga por quê. Se a pessoa já deu a direção, siga a dela.
+- **Abertura em 2 segundos**, de um destes jeitos: o recurso funcionando em algo reconhecível, o momento que cria a necessidade, ou a marca em movimento que **se transforma no produto** (o símbolo se abre e dele nasce o nome ou a janela do app, em até 5 s). Nunca tela preta, logo parado, nem frase que só anuncia o nome do produto: ela não diz nada a quem assiste e soa estranha sozinha. O primeiro quadro é a miniatura. Quando a abertura é a marca e a cena seguinte começa por uma frase, vá da marca direto para a frase: tela do app entre as duas aparece sem motivo e só atrasa.
+- **Forma usual:** abertura (8%), tensão (12%), revelação (8%), prova na tela real (40%), a grande virada uma vez só (20%, entre 60% e 80% do tempo), a frase (8%), marca e convite (8%).
+- **Duração pela história:** um recurso cabe em 20 a 45 s; o app inteiro, em até 2 min. Não encha.
+- **Abertura e encerramento com a marca** têm movimentos diferentes: um revela, o outro pousa.
+- **Encerramento:** a marca chega com movimento próprio e fica parada de 2 a 3 s. Antes disso ela só aparece dentro do produto.
+
+### Cada cena passa por estas perguntas antes de ser gravada
+
+Uma tela bonita que ninguém entende é o defeito mais comum, e quem conhece o produto não o vê. Escreva no `VIDEO.md`, para cada cena, a resposta de uma linha a cada pergunta; sem resposta, a cena muda ou sai.
+
+1. **Que problema de quem assiste ela resolve?** Uma situação que a pessoa já viveu, dita antes ou no começo da cena. "O produto tem isso" não é resposta. Mostrar um recurso é mostrar do que ele é capaz: o problema aparece, o recurso o revela ou resolve, e o resultado fica na tela. Visão de planejamento, por exemplo, só se entende quando algo atrasa e ela mostra o que muda.
+2. **Este público se importa?** Imagine a pessoa menos envolvida da plateia. Controle, auditoria, configuração e o que só interessa a quem administra ficam fora de vídeo para todos, por melhor que seja o recurso.
+3. **O que mudou do começo para o fim da cena?** Passar por três telas em sequência não é cena: é um passeio, e a pessoa fica perguntando por que saiu de uma e entrou em outra. Uma cena tem um gesto, uma consequência e um motivo.
+4. **Dá para entender cada coisa que aparece?** Símbolo, relógio, selo, gráfico ou número que a cena não explica vira pergunta na cabeça de quem assiste. Explique, tire do quadro ou troque o enquadramento. Tela parada em algo que não se entende é pior que tela nenhuma.
+5. **O tempo faz sentido?** Resultado que leva uma hora não aparece um segundo depois do clique: mostre o tempo passando (relógio correndo, luz mudando) com o trabalho andando junto. Passagem de tempo evidente não quebra a velocidade honesta. E o tempo passa **onde a pessoa de fato trabalha**: se o produto acompanha um trabalho feito fora dele, mostre esse trabalho acontecendo em outra janela, com o produto só marcando presença, e a volta a ele no fim. Pessoa parada dentro do produto enquanto uma hora corre não convence. **A troca de programa se vê:** na ida e na volta aparece o gesto que troca (as teclas, a lista de programas abertos), e a outra janela tem cara e nome próprios. Sem isso, a plateia acha que o trabalho é feito dentro do produto.
+6. **A história do gesto está completa?** O que uma pessoa faz para outra se mostra inteiro: ela chama, o aviso chega onde a outra está, a outra abre, vai parar no lugar certo e responde, e a resposta volta. Pular o aviso ou a resposta esconde a melhor parte.
+7. **A ideia veio antes do recurso?** Recurso que depende de um conceito (dependência entre tarefas, por exemplo) só se entende se a frase anterior disser o conceito em palavras de quem nunca o usou. Depois, uma coisa por vez: a relação, o problema, o conserto, cada um com uma legenda curta que chega junto com o que explica. Rótulo interno do produto não serve de explicação.
+8. **Quem fez fica à vista?** Quando um assistente de IA ou outra pessoa age, mostre quem age ao lado do resultado, em sincronia: o pedido, cada passo e o motivo real de cada escolha. Resultado que só aparece na tela parece vir do nada, e a plateia não percebe quem decidiu.
+9. **O caminho inteiro do recurso coletivo aparece?** Recurso que vive de várias pessoas (sugestões, votação, conversa) mostra a vida de um item só, do pedido à entrega: alguém pede, outros apoiam, conversam e acrescentam, quem faz responde e avança a etapa enquanto a conversa continua, e o item chega ao fim. Mostrar só um pedaço, como os votos subindo, deixa a plateia sem saber para que aquilo serve. Uma legenda curta por etapa dá nome ao que está acontecendo.
+
+**O que a história pede e o produto não tem** não se finge na edição: proponha construir, e grave só depois de estar no ar. Ou conte a história sem isso.
+
+**Cena que a pessoa não entendeu:** antes de cortar, pergunte se o recurso importa para ela. Importando, reconte com a ideia antes e menos coisas na tela.
+
+### Inventário antes do roteiro
+
+Liste o que quem usa o produto todo dia toca sem pensar (chamar alguém, reagir, anexar arquivo de cada tipo, buscar, mudar várias coisas de uma vez, foto das pessoas) e o que impressiona quem nunca viu. Encaixe os pequenos **dentro** das cenas grandes, como parte da história, em vez de cenas próprias: são eles que dão a sensação de produto completo. O que ficou de fora vai numa linha do `VIDEO.md`, com o motivo.
+
+### Quem é técnico e quem não é
+
+Plateia mista ganha uma cena para cada um, com o mesmo resultado: quem não é técnico pede em linguagem comum; quem é técnico pede do lugar onde trabalha. Nas duas, a pessoa pede em uma frase e a máquina faz. Comando cru, variável e identificador na tela afastam os dois.
+
+### Dados com cara de uso
+
+- **Pessoa tem rosto.** Foto de perfil de banco de imagens com licença para empresa, uma por pessoa inventada, com origem e licença guardadas. Só iniciais fazem o produto parecer vazio.
+- **Trabalho tem material.** Documento, planilha, áudio e imagem do cliente inventado, com conteúdo plausível quando abertos.
+- Várias pessoas, prazos variados, conversa em andamento. Nada de "teste" nem de lista com três linhas.
+
+## 3. Estilo
+
+O estilo se escolhe antes de desenhar, pelo tipo de vídeo e por quem assiste, nunca pelo gosto de quem monta. Pediram "vídeo de lançamento", "apresentação do app" ou "vídeo do produto" sem dizer mais: é **lançamento de SaaS moderno**.
+
+1. **Parta dos lançamentos de grandes marcas** em `references/lancamentos-de-referencia.md` (Notion, Linear, Cursor, Attio, Vercel, Stripe, Raycast): escolha de 2 a 4 como guia, olhe os quadros e registre no `VIDEO.md` quais e o que se tirou de cada um. Aprenda a linguagem, não copie nenhum. A pessoa mandou um link: ele passa na frente.
+2. **Pergunta que aprova ou reprova:** ao lado desses, parece da mesma prateleira? Se não, conserte antes de mostrar à pessoa.
+
+**Lançamento de SaaS moderno.** O alvo é o mais premium, moderno e minimalista possível, com cara de produto caro. Na dúvida entre mais efeito e menos, menos.
+
+- **O app aparece de fato.** A tela real, funcionando, ocupa a maior parte do quadro em pelo menos três quartos do vídeo. Quem assiste reconhece cada tela e entende o que foi feito nela: a tela inteira e legível, a aproximação no gesto, o resultado. Recorte tão apertado que vira um cartão solto não mostra o app. Mostre telas diferentes, não a mesma o tempo todo.
+- **Minimalista:** uma ideia por cena, um movimento por vez, muito espaço. No máximo uma frase curta na tela, e nenhuma quando a tela já conta. Se tirar um elemento e o quadro continuar claro, tire.
+- **Tema claro por padrão**, no app e no vídeo inteiro, do começo à logo. Escuro só se a pessoa pedir.
+- **Fundo** branco quente ou neutro muito claro, com profundidade feita de luz e sombra: sombra longa e suave sob a janela, luz lateral discreta. Fora do app, no máximo duas cores. A cor viva da marca é acento raro, guardado para a virada e o final; nunca bloco chapado.
+- **Janela** grande e nítida, separada do fundo pela sombra e por uma diferença mínima de tom, sem moldura colorida. A câmera entra em leve perspectiva, assenta de frente e avança até o detalhe que importa.
+- **Letra** sem serifa, grande, peso médio, espaçamento apertado, alinhamento exato, entrada precisa por máscara ou desfoque curto.
+- **Texto** adulto, curto e concreto: o que a pessoa ganha. Nunca frase de cartilha.
+- **Movimento** lento e seguro, com pousos longos e pausa de propósito. Uma sequência rápida de detalhes do produto, curta e limpa, é o contraste antes da virada.
+- **Música** eletrônica atual, contida e espaçosa, com grave firme. Ukulele, assobio, palma e piano alegre dão cara de vídeo institucional ou infantil.
+- **Marca no fim:** a versão oficial da logo para aquele fundo, nunca recolorida; luz que corre por ela, pouso e silêncio.
+
+**O que deixa o vídeo infantil** (fora, salvo se pedirem): cor saturada chapada em tela cheia, tela dividida em blocos de cor, pessoas ou objetos desenhados, fotos de perfil ilustradas nos dados, forma chapada cobrindo a tela como cortina, movimento de borracha, frase de duas palavras explicando o óbvio. Pessoa nos dados tem foto de verdade, com licença (seção 2).
+
+## 4. Especificação
+
+Antes de montar, troque cada adjetivo por número: tamanho, quadros por segundo, batidas por minuto, cores, fontes e tamanhos, curvas, e uma linha por cena com o intervalo, o movimento principal, o que se lê, o som e como passa para a próxima. Escreva também a lista do que está proibido.
+
+Proibido por padrão, porque é onde o vídeo gerado cai quando ninguém decide:
+- coisas pequenas flutuando num fundo escuro; neon, partículas, vidro por toda parte, degradê roxo genérico;
+- tela do produto inclinada o tempo todo ou tanto que não se lê (a perspectiva é de entrada: ela assenta de frente); janela pequena no meio do vazio; título sobre captura escurecida;
+- três cartões em fila; lista de recursos; logo parado no canto;
+- tudo entrando com o mesmo surgir e subir; elemento "respirando" ou deslizando depois de chegar;
+- começar com alguém digitando em uma caixa vazia.
+
+## 5. A tela em cena
+
+- **Situar, isolar, devolver.** Mostre o bastante da tela para localizar; aproxime do que importa, a 1,6 a 2 vezes o tamanho; volte para mostrar onde o resultado se encaixa.
+- **O cursor conduz.** Grande (4 a 7% do quadro), movimento suave, entra de fora, e o clique causa a próxima coisa no mesmo quadro. O efeito de passar o mouse na tela acontece embaixo do cursor desenhado.
+- **Câmera:** 0,4 a 0,6 s por movimento, chega antes do cursor precisar do controle, e fica parada enquanto a tela age.
+- **Rápido tem de parecer rápido.** Cascata de itens nascendo leva de 1 a 3 s no total. Se o produto de verdade é mais lento que isso, o conserto é no produto (fazer numa chamada o que ele fazia em dez), não na edição; avise e proponha antes de gravar.
+- **Velocidade precisa de motivo:** mostre quanto trabalho um gesto poupa (achar em três letras, mudar cinco itens de uma vez), com a tecla à vista. Trocar de tela depressa não prova nada. Para provar que achar é rápido, mostre antes a procura: alguém precisa de algo, olha onde costuma olhar e não encontra. Aí o atalho resolve, com tempo para ler o que foi digitado e o que sobrou na lista.
+- **Tempo real se prova com duas janelas** gravadas no mesmo relógio: o gesto de um lado, o efeito do outro, sem corte no meio.
+- **Cada troca de cena tem causa na tela:** o botão vira a próxima cena, o cartão cresce até ser o fundo, o clique abre a janela seguinte. Da frase para a tela que a prova, corte seco, com a câmera já andando. Use poucos tipos de troca, sempre os mesmos.
+
+## 6. Movimento
+
+| O quê | Quanto |
+|---|---|
+| Resposta a um gesto | 100 a 200 ms |
+| Movimento de elemento | 0,3 a 0,6 s |
+| Revelação de destaque | 0,6 a 0,9 s |
+| Saída | 40 a 50% mais curta que a entrada |
+| Intervalo entre palavras / itens de lista | 60 a 120 ms / 40 a 80 ms |
+| Próximo elemento | começa com o anterior em 30 a 50% |
+
+- Chegada com cauda longa (`expo.out`, `cubic-bezier(0.16, 1, 0.3, 1)`), câmera com `power2.inOut`, saída com `power3.in`. Linear só em rotação e progresso. A mesma curva em tudo é o que mais denuncia vídeo gerado.
+- Mola só em posição e tamanho, nunca em opacidade ou cor.
+- Um movimento principal por cena; os secundários andam menos e começam depois.
+- Velocidades contrastam: sequência rápida, depois uma cena que respira. Pausa de 0,3 a 0,75 s antes da virada.
+
+## 7. Texto na tela
+
+- Até 6 palavras por linha, uma frase por vez, sem ponto final. Fica 0,5 s mais 0,3 s por palavra; a última, pelo menos 2 s.
+- **Todo quadro nítido, no zoom também.** Imagem macia ou borda em degrau reprova a cena, mesmo com o resto certo (`gravar-e-montar.md`, "Nitidez no zoom").
+- Texto que chegou fica parado. No mínimo 28 px em 1080 de altura, e legível com o vídeo a 360 px de largura.
+- **Texto digitado em cena** (um pedido, uma mensagem) cabe em uma frase de até 16 palavras e entra em cerca de 3 s. Pedido longo faz a plateia ler em vez de assistir; o que impressiona é o pedido curto com o resultado grande.
+- A frase responde a uma dor ou promete um ganho, e a tela seguinte a prova. Se a tela não prova a frase, uma das duas está errada.
+- **Soa como alguém falando com um colega.** Leia em voz alta: se ninguém diria aquilo numa conversa, reescreva. Prefira a situação concreta da cena, com o nome das coisas que estão na tela, ao conceito geral. Fora: máxima, frase simétrica, trio, trocadilho e abstração que caberia em qualquer produto, que são o que faz a frase parecer escrita por IA.
+- Fala do que a pessoa ganha, com as palavras da tela. Sem jargão, sem superlativo que a cena não prova, sem comparar com concorrente.
+- As frases sozinhas contam a história. As imagens sozinhas também: o vídeo tem de funcionar sem som.
+
+## 8. Som
+
+- Sem narração, **a música é o relógio**: detecte as batidas e ponha a virada e a marca nas fortes. Calcule cada batida pelo índice (`quadros por segundo × 60 / BPM × n`) e arredonde no fim; somar valor arredondado desalinha.
+- Entre no compasso forte, não na introdução calma; termine em fim de compasso.
+- Efeito só com causa na tela (clique, tecla, troca de cena, a virada), poucos, um quadro depois da imagem, de 3 a 6 dB acima da música. Alterne tomadas do mesmo som.
+- Volume entre -16 e -14 LUFS, pico até -1 dBTP, medido no arquivo final.
+- A pessoa escolhe a música ouvindo, na primeira parada (seção 9). Sem música licenciada, diga o que falta; não componha em código para tapar o buraco.
+
+## 9. As duas paradas para o veredito
+
+O vídeo nunca é terminado sem a opinião de quem pediu. Trocar frase, ordem, música ou ritmo num rascunho custa minutos; depois do acabamento e do render final, custa refazer. Por isso o trabalho **para e espera a resposta** duas vezes. Avise das paradas logo no começo, dizendo o que vai chegar em cada uma.
+
+| Parada | O que mostrar | O que a pessoa decide |
+|---|---|---|
+| **1. Estilo**, com a cena de prova pronta e antes de gravar o resto | Um MP4 só: a abertura e o encerramento em duas versões, com a música no trecho certo e um cartão curto dizendo o que vem a seguir | Música, visual, ritmo, encerramento |
+| **2. Rascunho inteiro**, antes de qualquer acabamento | Um MP4 só, do começo ao fim: todas as cenas na ordem, com textos e música contínua, em qualidade menor, e o número da cena e o tempo corrido num canto | O que cortar, o que falta, ordem, frases, o que está rápido ou lento |
+
+- **Sempre um arquivo só por parada.** A pessoa aperta o play uma vez e julga até o final; vários clipes soltos escondem o ritmo e dão trabalho a quem assiste. Alternativa de uma cena entra no mesmo arquivo, depois do fim, com um cartão antes. O que ainda falta gravar aparece como um cartão dizendo o que entra ali, nunca como um buraco.
+- **Pasta só para a pessoa assistir:** `watch/` no projeto do vídeo, com nada além dos MP4 prontos para ver e opinar, e **só a versão atual**: a rodada nova substitui a anterior. No vídeo final são dois arquivos, com nome que diz para que serve cada um: o de assistir, em qualidade cheia, e o leve, para mandar em conversa. A versão que saiu só se guarda em `review/`, e só enquanto servir de comparação. Folha de quadros, imagem, áudio, clipe solto e teste ficam em `review/`. Copie para `watch/` só depois de conferido, e diga à pessoa o caminho completo.
+- **Rascunho é rascunho:** 1280x720, 30 quadros, sem efeitos sonoros, sem transição fina. Não regrave por capricho antes do veredito: anote a dúvida e mostre.
+- **Olhe os quadros antes de mostrar.** Erro que você mesmo veria não chega à pessoa como apontamento dela.
+- **Ao entregar, diga:** o que decidir agora, o que ainda é provisório e não precisa ser apontado, e que os apontamentos podem vir todos de uma vez, do jeito dela, pelo número da cena ou pelo tempo. Sugira ver uma vez sem pausar e outra anotando.
+- **Monte para mudar barato:** cada cena é uma peça independente, com gravação própria; texto, duração e ordem ficam num arquivo de configuração só.
+- **Apontamentos:** junte todos, devolva em uma lista curta como entendeu, com o que muda em cada cena, e aplique de uma vez. O que contradiz outro ponto ou o `VIDEO.md` você pergunta. Mudou a estrutura (ordem, cena nova, outra música): mostre outro rascunho. Mudou detalhe, ou a pessoa autorizou ir até o fim: siga para o acabamento, com a sua própria revisão no lugar da parada.
+- **Cada apontamento tem um motivo maior que ele.** Antes de aplicar, escreva por que incomodou e procure o mesmo defeito nas outras cenas: quem não entendeu uma tela provavelmente não entenderia outra que só não citou. Apontamento que serve a qualquer vídeo entra nesta skill, no mesmo trabalho.
+- **Com pressa ou carta branca** ("faça como achar melhor"), as paradas continuam: você decide e recomenda, e a pessoa só confirma. Pule só se ela disser que não quer ver antes.
+- A pessoa não respondeu: adiante o que não depende dela (dados, gravações), nunca o acabamento.
+
+## 10. Revisão
+
+1. **Por etapas, com o mesmo código:** blocos em cinza com o tempo certo, depois texto, depois movimento, e o acabamento só depois da segunda parada.
+2. **Quadros, não só o vídeo corrido:** começo e meio de cada cena, tira de 0,2 s antes e depois de cada corte, e folha a 360 px de largura. Defeito de 5 quadros some na velocidade normal. Olhe assim também cada gravação do produto, logo depois de cada gesto: salto, campo que esvazia ou estilo trocado é defeito do produto, e se conserta nele antes de regravar, não na edição.
+3. **Descreva cada quadro como um estranho faria.** O que precisa de explicação está errado.
+4. **Anote no formato** instante, lugar, problema, mudança exata. Corrija o que impede entender, depois o que enfraquece, depois o detalhe. Não dê nota.
+5. **Revisor de contexto limpo, antes de qualquer parada:** recebe só as folhas de quadros e as frases, sem roteiro, código nem explicação. Para cada cena ele diz que problema ela resolve, o que a pessoa fez, o que mudou e o que não entendeu. Onde a resposta difere do `VIDEO.md`, a cena está errada, não o revisor. É ele quem faz as perguntas que a pessoa faria.
+6. **Pesado demais?** Tire um terço do movimento e mantenha o que conduz o olho.
+7. **Varredura do que não pode aparecer:** nome, e-mail, endereço, valor, selo de ambiente, outra aba, aviso do sistema.
+
+## 11. Entrega
+
+MP4 em H.264, `yuv420p`, `+faststart`, com o arquivo conferido por `ffprobe`. Diga a duração, o que foi medido, o que só foi visto, a cena mais fraca e o que você mudaria com mais tempo. Guarde o projeto (roteiro, especificação, composição, licenças) e apague os quadros brutos.

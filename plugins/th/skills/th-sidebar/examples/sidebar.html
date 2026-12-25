@@ -1,0 +1,1033 @@
+<!doctype html>
+<html lang="pt-BR" data-booting>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Barra lateral: exemplo de referência</title>
+<style>
+/* ------------------------------------------------------------------
+   1. Tokens: geometry. Seven measures by hand, everything else is math.
+   They live on .app-shell because the sidebar and the top bar share --sb-band.
+   ------------------------------------------------------------------ */
+.app-shell {
+  --sb-width: 15rem;
+  --sb-pad: 0.5rem;
+  --sb-row: 2rem;
+  --sb-column: 1.25rem;
+  --sb-icon: 1rem;
+  --sb-gap: 0.5rem;
+  --sb-radius: 0.5rem;
+
+  --sb-inset: calc((var(--sb-row) - var(--sb-column)) / 2);
+  --sb-spine: calc(var(--sb-pad) + var(--sb-row) / 2);
+  --sb-label-edge: calc(var(--sb-pad) + var(--sb-inset) + var(--sb-column) + var(--sb-gap));
+  --sb-heading-edge: calc(var(--sb-pad) + (var(--sb-row) - var(--sb-icon)) / 2);
+  --sb-step: calc(var(--sb-column) + var(--sb-gap));
+  --sb-band: calc(var(--sb-row) + 2 * var(--sb-pad));
+  --sb-section: calc(var(--sb-row) / 2);
+  --sb-rail: calc(var(--sb-row) + 2 * var(--sb-pad));
+
+  --sb-avatar: 1.75rem;
+}
+[data-row="28"] .app-shell { --sb-row: 1.75rem; }
+[data-row="40"] .app-shell { --sb-row: 2.5rem; }
+/* Touch: only the row changes and the geometry follows. */
+@media (max-width: 639.98px) {
+  .app-shell.app-shell { --sb-row: 2.75rem; }
+}
+
+/* ------------------------------------------------------------------
+   2. Tokens: color, type and motion
+   ------------------------------------------------------------------ */
+:root {
+  color-scheme: light;
+  --page: #eceeeb;
+  --surface: #ffffff;
+  --bar: #f7f7f5;
+  --rail: #eeeeeb;
+  --raised: #ffffff;
+  --hover: #efefec;
+  --active: #e7e7e3;
+  --rail-active: #dededa;
+  --line: #dfdfda;
+  --text-strong: #191b19;
+  --text: #474a46;
+  --text-faint: #636660;
+  --accent: #1f7a58;
+  --attention: #d4351c;
+  --live: #18714f;
+  --focus: #2563eb;
+  --scrim: rgb(20 24 20 / 0.42);
+  --sky-1: #cfe1e6; --field-1: #9fbf93;
+  --sky-2: #c3d8ee; --field-2: #8fb3a6;
+  --sky-3: #f0dfc2; --field-3: #cfae74;
+
+  --font: "Inter Variable", "Inter", "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --text-label: 0.8125rem;
+  --text-small: 0.75rem;
+  --stroke: 1.25px;
+
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0f100f;
+  --surface: #161816;
+  --bar: #1d1f1d;
+  --rail: #121412;
+  --raised: #262926;
+  --hover: #262826;
+  --active: #303330;
+  --rail-active: #2a2d2a;
+  --line: #363936;
+  --text-strong: #f1f3f0;
+  --text: #bcbfba;
+  --text-faint: #9b9f98;
+  --accent: #4fb98b;
+  --attention: #ff6b52;
+  --live: #62c79b;
+  --focus: #7aa7ff;
+  --scrim: rgb(0 0 0 / 0.6);
+  --sky-1: #243237; --field-1: #2a3b2c;
+  --sky-2: #222d3b; --field-2: #24382f;
+  --sky-3: #3a3022; --field-3: #4a3a20;
+}
+
+/* ------------------------------------------------------------------
+   3. Base
+   ------------------------------------------------------------------ */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--page); color: var(--text); font: 500 var(--text-label)/1.25 var(--font); -webkit-font-smoothing: antialiased; }
+button, a { font: inherit; color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+button { margin: 0; padding: 0; border: 0; background: none; text-align: start; cursor: pointer; }
+ul { margin: 0; padding: 0; list-style: none; }
+h1, h2, h3, p { margin: 0; font: inherit; }
+[hidden] { display: none !important; }
+/* The ring goes inward: rows touch each other and the scroller clips whatever leaves it. */
+:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.sprite { position: absolute; width: 0; height: 0; }
+.icon { display: block; flex: none; width: var(--sb-icon, 1rem); height: var(--sb-icon, 1rem); fill: none; stroke: currentColor; stroke-width: var(--stroke); stroke-linecap: round; stroke-linejoin: round; }
+.icon * , symbol * { vector-effect: non-scaling-stroke; }
+
+/* ------------------------------------------------------------------
+   4. Shell, sidebar and top bar
+   ------------------------------------------------------------------ */
+.app-shell { display: flex; height: clamp(40rem, calc(100dvh - 9.5rem), 56rem); border-radius: 0.75rem; background: var(--surface); }
+.sidebar { position: relative; z-index: 1; display: flex; flex: none; flex-direction: column; width: var(--sb-width); border-radius: 0.75rem 0 0 0.75rem; background: var(--bar); transition: width var(--duration-base) var(--ease-out); }
+.main { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.topbar { display: flex; flex: none; align-items: center; gap: var(--sb-gap); height: var(--sb-band); padding-inline: 1rem; }
+.topbar-title { overflow: hidden; color: var(--text-strong); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.opener { display: none; }
+
+.header { position: relative; flex: none; height: var(--sb-band); }
+/* Header buttons hang from the right edge, one row each, and travel with the width. */
+.header-button { --from-end: 1; position: absolute; top: var(--sb-pad); left: calc(100% - var(--sb-pad) - var(--from-end) * var(--sb-row)); display: grid; place-items: center; width: var(--sb-row); height: var(--sb-row); border-radius: var(--sb-radius); }
+.header-button[data-slot="2"] { --from-end: 2; }
+/* The workspace button ends where the first header button starts. */
+.workspace { --buttons: 1; position: absolute; top: var(--sb-pad); left: var(--sb-pad); width: auto; max-width: calc(100% - 2 * var(--sb-pad) - var(--buttons) * var(--sb-row)); min-width: var(--sb-row); }
+.workspace .label { flex: 0 1 auto; color: var(--text-strong); font-weight: 600; }
+.workspace .icon-switch { width: 0.75rem; height: 0.75rem; margin-inline-start: -0.25rem; color: var(--text-faint); }
+.panel-title { position: absolute; inset: 0 var(--sb-pad) 0 var(--sb-heading-edge); align-content: center; overflow: hidden; color: var(--text-strong); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Only the navigation scrolls. A classic scrollbar would take width and push the right axis,
+   so it is hidden and the fade tells where there is more. */
+.scroller { flex: 1; min-height: 0; padding: 0 var(--sb-pad) var(--sb-pad); overflow-x: clip; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; scroll-padding-block: 1.5rem;
+  --fade-top: 0px; --fade-bottom: 0px;
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent); }
+.scroller[data-more-above] { --fade-top: 1.5rem; }
+.scroller[data-more-below] { --fade-bottom: 1.5rem; }
+.footer { flex: none; padding: var(--sb-pad); }
+.footer > * + * { margin-top: var(--sb-pad); }
+
+/* ------------------------------------------------------------------
+   5. Row: the one piece everything else is made of
+   ------------------------------------------------------------------ */
+.row { position: relative; display: flex; align-items: center; gap: var(--sb-gap); width: 100%; height: var(--sb-row); padding-inline: var(--sb-inset); border-radius: var(--sb-radius); overflow: hidden; white-space: nowrap; transition: box-shadow var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out); }
+/* Flex, not grid: a 24px avatar stays centered on the 20px column instead of growing it. */
+.row-icon { position: relative; display: flex; flex: none; align-items: center; justify-content: center; width: var(--sb-column); height: var(--sb-column); }
+.label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Same column as the icon, mirrored: content is centered on width - spine. */
+.row-end { display: flex; flex: none; align-items: center; justify-content: center; width: var(--sb-column); color: var(--text-faint); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+.row-tag { flex: none; color: var(--live); font-size: var(--text-small); }
+.row[data-active] { background: var(--active); color: var(--text-strong); }
+.dot { width: 0.375rem; height: 0.375rem; border-radius: 50%; background: var(--attention); }
+.chevron { width: 0.875rem; height: 0.875rem; color: var(--text-faint); transition: rotate var(--duration-base) var(--ease-out); }
+.group:has(> [data-closed]) > .heading .chevron, .tree:has(> [data-closed]) > .row .chevron { rotate: -90deg; }
+@media (hover: hover) {
+  .row:hover:not([data-active]), .heading-toggle:hover, .header-button:hover, .opener:hover, .user-card:hover { background: var(--hover); color: var(--text-strong); }
+}
+
+/* Tile: full column, solid color, white drawing. Only for things known by their color. */
+.tile { display: grid; flex: none; place-items: center; width: var(--sb-column, 1.25rem); height: var(--sb-column, 1.25rem); border-radius: 0.375rem; background: var(--tile); color: #fff; }
+.tile .icon { width: 0.8125rem; height: 0.8125rem; }
+.avatar { display: grid; flex: none; place-items: center; width: var(--avatar-size, var(--sb-avatar)); height: var(--avatar-size, var(--sb-avatar)); border-radius: 50%; background: var(--accent); color: var(--surface); font-size: 0.6875rem; font-weight: 600; }
+
+/* ------------------------------------------------------------------
+   6. Groups, headings and the tree
+   ------------------------------------------------------------------ */
+.group + .group { margin-top: var(--sb-section); }
+.heading { position: relative; display: flex; align-items: center; height: var(--sb-row); color: var(--text-faint); font-size: var(--text-small); white-space: nowrap; }
+.heading-text, .heading-toggle { padding-inline-start: calc(var(--sb-heading-edge) - var(--sb-pad)); }
+.heading-toggle { position: relative; display: flex; align-items: center; gap: 0.25rem; width: 100%; height: 100%; padding-inline-end: var(--sb-inset); border-radius: var(--sb-radius); overflow: hidden; }
+.heading-toggle .label { flex: 0 1 auto; }
+.heading-toggle .row-end { margin-inline-start: auto; }
+.heading-toggle[aria-expanded="true"] .row-end { visibility: hidden; }
+.group[data-holds-active] .heading-toggle[aria-expanded="false"] { color: var(--text-strong); }
+/* In the rail a closed section still needs a door: dots on the spine open its items. */
+.heading-door { position: absolute; left: var(--sb-inset); opacity: 0; }
+
+.collapse { display: grid; grid-template-rows: 1fr; transition: grid-template-rows var(--duration-base) var(--ease-out), opacity var(--duration-base) var(--ease-out), visibility var(--duration-base); }
+.collapse > * { min-height: 0; overflow: hidden; }
+.collapse[data-closed] { grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition-duration: var(--duration-fast); }
+
+/* The child row is the parent row moved by one step, so its icon lands under the parent label. */
+.branch > li { position: relative; padding-inline-start: var(--sb-step); }
+.branch > li::before { position: absolute; top: 0; left: calc(var(--sb-row) / 2 - 0.5px); width: calc(var(--sb-step) - var(--sb-row) / 2); height: 100%; border: solid var(--line); border-width: 0 0 0 1px; content: ""; }
+.branch > li:last-child::before { height: 50%; border-bottom-width: 1px; border-end-start-radius: 0.5rem; }
+
+/* ------------------------------------------------------------------
+   7. Mode tabs, primary action, cards
+   ------------------------------------------------------------------ */
+.tabs { display: flex; margin-bottom: var(--sb-section); }
+.tabs .row[data-mode-current] { color: var(--text-strong); }
+.tabs .row { flex: 1 1 0; width: auto; min-width: 0; transition: flex-grow var(--duration-base) var(--ease-out), padding var(--duration-base) var(--ease-out), opacity var(--duration-fast) var(--ease-out), visibility var(--duration-fast), color var(--duration-fast), background-color var(--duration-fast); }
+
+/* The outline is an inset shadow: a real border would eat 1px of padding and push the icon off the spine. */
+.action, .usage, .trial, .user-card { box-shadow: inset 0 0 0 1px var(--line); }
+.action { margin-bottom: var(--sb-section); background: var(--raised); color: var(--text-strong); }
+
+.usage { height: calc(var(--sb-row) + var(--sb-pad)); background: var(--raised); color: var(--text-strong); }
+.usage-value { flex: none; margin-inline-end: calc(var(--sb-pad) - var(--sb-inset)); color: var(--text-faint); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+.ring { display: block; width: var(--sb-column); height: var(--sb-column); fill: none; stroke-width: 3; rotate: -90deg; }
+.ring-track { stroke: var(--line); }
+.ring-value { stroke: var(--accent); stroke-linecap: round; }
+
+.trial { display: block; width: 100%; padding: calc(var(--sb-heading-edge) - var(--sb-pad)); border-radius: var(--sb-radius); background: var(--raised); color: var(--text-strong); }
+.trial-line { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sb-gap); white-space: nowrap; }
+.trial-value { color: var(--text-faint); font-size: var(--text-small); }
+.meter { display: block; height: 0.25rem; margin-top: 0.625rem; border-radius: 1rem; background: var(--line); overflow: hidden; }
+.meter > span { display: block; width: var(--value); height: 100%; border-radius: inherit; background: var(--accent); }
+
+/* The bordered user card aligns by its box; the menu stays on the right axis. */
+.user-card { display: flex; align-items: center; gap: var(--sb-gap); width: 100%; padding: var(--sb-pad); padding-inline-end: var(--sb-inset); border-radius: var(--sb-radius); background: var(--raised); overflow: hidden; white-space: nowrap; transition: padding var(--duration-base) var(--ease-out), box-shadow var(--duration-fast), background-color var(--duration-fast); }
+.user-lines { line-height: 1rem; }
+.user-name { display: block; overflow: hidden; color: var(--text-strong); font-weight: 600; text-overflow: ellipsis; }
+.user-detail { display: block; overflow: hidden; color: var(--text-faint); font-size: var(--text-small); text-overflow: ellipsis; }
+
+/* ------------------------------------------------------------------
+   8. Double rail
+   ------------------------------------------------------------------ */
+.sidebar[data-double] { flex-direction: row; width: calc(var(--sb-rail) + var(--sb-width)); }
+.areas { display: flex; flex: none; flex-direction: column; width: var(--sb-rail); padding: 0 var(--sb-pad) var(--sb-pad); border-radius: inherit; background: var(--rail); }
+.areas-brand { display: grid; flex: none; place-items: center; height: var(--sb-band); }
+.areas-end { margin-top: auto; }
+.areas .row[data-active] { background: var(--rail-active); }
+.panel { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+
+/* ------------------------------------------------------------------
+   9. Loading and failure
+   ------------------------------------------------------------------ */
+.skeleton { border-radius: 0.375rem; background: var(--active); animation: pulse 1.4s ease-in-out infinite alternate; }
+.skeleton-mark { width: var(--mark, var(--sb-icon)); height: var(--mark, var(--sb-icon)); }
+.skeleton-text { width: var(--length); height: 0.5rem; }
+@keyframes pulse { to { opacity: 0.45; } }
+.retry { flex: none; color: var(--text-strong); text-decoration: underline; text-decoration-color: var(--text-faint); text-underline-offset: 0.2em; }
+.failure .icon { color: var(--attention); }
+
+/* ------------------------------------------------------------------
+   10. Collapsed to a rail. Desktop only: on a phone the sidebar is a drawer.
+   Labels fade with opacity + visibility, which need no @starting-style and never run on load.
+   ------------------------------------------------------------------ */
+.label, .row-end, .row-tag, .icon-switch, .usage-value, .heading-toggle > .chevron, .fades { transition: opacity var(--duration-fast) var(--ease-out), visibility var(--duration-fast); }
+.heading-toggle > .chevron { transition: opacity var(--duration-fast) var(--ease-out), visibility var(--duration-fast), rotate var(--duration-base) var(--ease-out); }
+.row-icon[data-signal]::after { position: absolute; top: 0; right: 0; width: 0.375rem; height: 0.375rem; border-radius: 50%; background: var(--signal, var(--text-strong)); box-shadow: 0 0 0 2px var(--row-ground, var(--bar)); opacity: 0; content: ""; transition: opacity var(--duration-fast) var(--ease-out); }
+.row-icon[data-signal]:has(> .tile)::after { top: -0.125rem; right: -0.125rem; }
+.row-icon[data-signal="attention"] { --signal: var(--attention); }
+.tree > .row:has(+ [data-closed]) > .row-icon[data-signal]::after { opacity: 1; }
+.row[data-active] { --row-ground: var(--active); }
+
+@media (min-width: 640px) {
+  .sidebar[data-collapsed] { width: var(--sb-rail); }
+  .sidebar[data-collapsed] :is(.label, .row-end, .row-tag, .icon-switch, .usage-value, .heading-toggle > .chevron, .fades) { opacity: 0; visibility: hidden; text-overflow: clip; }
+  .sidebar[data-collapsed] :is(.user-name, .user-detail) { text-overflow: clip; }
+  .sidebar[data-collapsed] .row-icon[data-signal]::after { opacity: 1; }
+  .sidebar[data-collapsed] .tabs .row:not([data-mode-current]) { flex-grow: 0; padding: 0; opacity: 0; visibility: hidden; }
+  .sidebar[data-collapsed] .group:not(:has(> [data-closed])) .heading-toggle { visibility: hidden; }
+  .sidebar[data-collapsed] .group:has(> [data-closed]) .heading-door { opacity: 1; }
+  .sidebar[data-collapsed] .tree > .collapse { grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition-duration: var(--duration-base); }
+  .sidebar[data-collapsed] :is(.usage, .user-card):not(:hover) { background-color: transparent; }
+  .sidebar[data-collapsed] :is(.usage, .user-card) { box-shadow: inset 0 0 0 1px transparent; }
+  .sidebar[data-collapsed] .user-card { padding-inline: calc((var(--sb-row) - var(--sb-avatar)) / 2); }
+}
+
+/* ------------------------------------------------------------------
+   11. Drawer: the same sidebar, entering by transform
+   ------------------------------------------------------------------ */
+.scrim { display: none; }
+@media (max-width: 639.98px) {
+  .opener { display: grid; place-items: center; width: var(--sb-row); height: var(--sb-row); margin-inline-start: -0.5rem; border-radius: var(--sb-radius); }
+  .sidebar, .sidebar[data-double] { position: fixed; inset: 0 auto 0 0; z-index: 20; width: min(85vw, 20rem); padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom); border-radius: 0; visibility: hidden; transform: translateX(-100%); transition: transform var(--duration-base) var(--ease-out), visibility var(--duration-base); }
+  /* Visible at once when opening, otherwise focus() lands on a hidden element and is lost. */
+  .sidebar[data-open] { visibility: visible; transform: none; transition: transform var(--duration-base) var(--ease-out), visibility 0s; }
+  .scrim { position: fixed; inset: 0; z-index: 10; display: block; background: var(--scrim); opacity: 0; visibility: hidden; transition: opacity var(--duration-base) var(--ease-out), visibility var(--duration-base); }
+  .sidebar[data-open] + .scrim { opacity: 1; visibility: visible; }
+}
+.icon-close { display: none; }
+@media (max-width: 639.98px) { .icon-collapse { display: none; } .icon-close { display: block; } }
+
+/* ------------------------------------------------------------------
+   12. Tooltip and menu: top layer, so nothing clips them
+   ------------------------------------------------------------------ */
+.tooltip, .menu { position: fixed; inset: auto; margin: 0; border: 0; font: 500 var(--text-label)/1.25 var(--font); }
+.tooltip { max-width: 18rem; padding: 0.375rem 0.5rem; border-radius: 0.375rem; background: var(--text-strong); color: var(--surface); font-size: var(--text-small); overflow-wrap: anywhere; pointer-events: none; }
+.menu { min-width: 12rem; max-width: 18rem; padding: 0.25rem; border: 1px solid var(--line); border-radius: 0.625rem; background: var(--raised); color: var(--text); box-shadow: 0 8px 24px -8px rgb(0 0 0 / 0.28); }
+.menu-item { display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 2rem; padding-inline: 0.5rem; border-radius: 0.375rem; }
+.menu-item:is(:hover, :focus-visible) { background: var(--hover); color: var(--text-strong); }
+.menu-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-item[aria-current], .menu-item[aria-checked="true"] { color: var(--text-strong); }
+.menu-note { color: var(--text-faint); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+@media (max-width: 639.98px) { .menu-item { min-height: 2.75rem; } }
+
+/* ------------------------------------------------------------------
+   13. This page only: controls, landscapes behind the frames, sample content
+   ------------------------------------------------------------------ */
+.page-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; padding: 1.25rem 1.25rem 1rem; }
+.page-title { color: var(--text-strong); font-size: 1.125rem; font-weight: 600; letter-spacing: -0.01em; }
+.controls { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; }
+.control { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.control legend { float: left; padding: 0; color: var(--text-faint); }
+.options { display: flex; flex-wrap: wrap; padding: 0.125rem; border-radius: 0.5rem; background: color-mix(in srgb, var(--text) 9%, transparent); }
+.option { position: relative; display: grid; place-items: center; min-height: 1.75rem; padding-inline: 0.625rem; border-radius: 0.375rem; cursor: pointer; }
+.option input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.option:has(:checked) { background: var(--surface); color: var(--text-strong); }
+.option:has(:focus-visible) { outline: 2px solid var(--focus); }
+.gallery { display: grid; gap: 0.75rem; padding: 0 1.25rem 1.25rem; }
+.specimen { min-width: 0; padding: 0.75rem; border-radius: 1.25rem; background: linear-gradient(var(--sky) 62%, var(--field) 62%); }
+.specimen-title { padding: 0 0.25rem 0.75rem; color: var(--text-strong); font-weight: 600; }
+@media (min-width: 900px) { .gallery { grid-template-columns: 1fr 1fr; } .specimen:last-child { grid-column: 1 / -1; } }
+@media (min-width: 1360px) { .gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); } .specimen:last-child { grid-column: auto; } }
+@media (max-width: 639.98px) {
+  .page-header { padding: 1rem 0.75rem; }
+  .gallery { padding-inline: 0.75rem; }
+  .specimen { padding: 0.5rem; border-radius: 1rem; }
+  .app-shell { height: 30rem; }
+  .control-row { display: none; }
+  .option { min-height: 2.75rem; }
+}
+.content { flex: 1; min-height: 0; padding: 0.5rem 1rem 1rem; overflow: hidden; }
+.content-lead { color: var(--text-strong); font-size: 1.25rem; font-weight: 600; letter-spacing: -0.015em; }
+.content-note { margin-top: 0.25rem; color: var(--text-faint); text-wrap: pretty; }
+.content-list { margin-top: 1.25rem; }
+.content-list li { padding-block: 0.5rem; }
+.content-list span { display: block; color: var(--text-faint); font-size: var(--text-small); margin-top: 0.125rem; }
+
+[data-booting] *, [data-booting] *::before, [data-booting] *::after { transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+</style>
+<script>
+/* Runs before the first paint: theme, row height and remembered choices.
+   In a real app the server reads this from a cookie. */
+const STORE = "th-sidebar-example";
+const memory = (() => { try { return JSON.parse(localStorage.getItem(STORE)) ?? {}; } catch { return {}; } })();
+const remember = (patch) => { Object.assign(memory, patch); try { localStorage.setItem(STORE, JSON.stringify(memory)); } catch { /* private mode: the choice lasts until reload */ } };
+const root = document.documentElement;
+root.dataset.theme = memory.theme ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+root.dataset.row = memory.row ?? "32";
+</script>
+</head>
+<body>
+<!-- Huge Icons, stroke-rounded (free set), @hugeicons/core-free-icons 4.4.0. Ids are the export names. -->
+<svg class="sprite" aria-hidden="true">
+<symbol id="i-AlertCircle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8V12"/><path d="M12.125 15.75H12M12.25 15.75C12.25 15.8881 12.1381 16 12 16C11.8619 16 11.75 15.8881 11.75 15.75C11.75 15.6119 11.8619 15.5 12 15.5C12.1381 15.5 12.25 15.6119 12.25 15.75Z"/></symbol>
+<symbol id="i-Analytics01" viewBox="0 0 24 24"><path d="M12 21C7.75736 21 5.63604 21 4.31802 19.682C3 18.364 3 16.2426 3 12C3 7.75736 3 5.63604 4.31802 4.31802C5.63604 3 7.75736 3 12 3C16.2426 3 18.364 3 19.682 4.31802C21 5.63604 21 7.75736 21 12C21 16.2426 21 18.364 19.682 19.682C18.364 21 16.2426 21 12 21Z"/><path d="M8 17V10M12 17L12 7M16 17V13"/></symbol>
+<symbol id="i-Archive02" viewBox="0 0 24 24"><path d="M3.3902 21H14.7548C16.8059 21 17.8314 21 18.6101 20.449C19.3889 19.898 19.7302 18.931 20.4128 16.9969L21.8783 12.8448L21.8934 12.8015C21.9615 12.6013 21.9974 12.3916 21.9998 12.1802L21.9999 12.1344C21.9999 12.0096 21.9999 11.9472 21.9972 11.8945C21.9432 10.8729 21.127 10.0567 20.1054 10.0028C20.0527 10 19.9903 10 19.8655 10H11.7893C9.49251 10 8.3441 10 7.52307 10.6554C6.70204 11.3107 6.44753 12.4306 5.93851 14.6703L4.74588 19.9179C4.60203 20.5508 4.03931 21 3.3902 21ZM3.3902 21C2.62238 21 1.99994 20.3776 1.99994 19.6097V7C1.99994 5.11438 1.99994 4.17157 2.58573 3.58579C3.17151 3 4.11432 3 5.99994 3H6.51897C6.97961 3 7.20993 3 7.4115 3.09441C7.61307 3.18882 7.76052 3.36576 8.05541 3.71963L9.35603 5.28037C9.65092 5.63424 9.79837 5.81118 9.99994 5.90559C10.2015 6 10.4318 6 10.8925 6H11.1962"/><path d="M10.4999 10L11.7199 4.30666C11.8833 3.5445 12.5568 3 13.3363 3C13.4451 3 13.5537 3.01075 13.6604 3.0321L19.7211 4.24423C20.4647 4.39295 20.9999 5.04585 20.9999 5.80416C20.9999 5.93423 20.984 6.06381 20.9524 6.18999L19.9999 10"/></symbol>
+<symbol id="i-ArrowDataTransferHorizontal" viewBox="0 0 24 24"><path d="M19 9H6.65856C5.65277 9 5.14987 9 5.02472 8.69134C4.89957 8.38268 5.25517 8.01942 5.96637 7.29289L8.21091 5"/><path d="M5 15H17.3414C18.3472 15 18.8501 15 18.9753 15.3087C19.1004 15.6173 18.7448 15.9806 18.0336 16.7071L15.7891 19"/></symbol>
+<symbol id="i-ArrowDown01" viewBox="0 0 24 24"><path d="M18 9.00005C18 9.00005 13.5811 15 12 15C10.4188 15 6 9 6 9"/></symbol>
+<symbol id="i-ArrowDownLeft01" viewBox="0 0 24 24"><path d="M15 17.3497C15 17.3497 8.06166 17.8924 7.08461 16.9154C6.10755 15.9383 6.65037 9 6.65037 9M7.5 16.5L17.5 6.5"/></symbol>
+<symbol id="i-ArrowUpRight01" viewBox="0 0 24 24"><path d="M9 6.65032C9 6.65032 15.9383 6.10759 16.9154 7.08463C17.8924 8.06167 17.3496 15 17.3496 15M16.5 7.5L6.5 17.5"/></symbol>
+<symbol id="i-Bank" viewBox="0 0 24 24"><path d="M12.125 5.75H12M12.25 5.75C12.25 5.88807 12.1381 6 12 6C11.8619 6 11.75 5.88807 11.75 5.75C11.75 5.61193 11.8619 5.5 12 5.5C12.1381 5.5 12.25 5.61193 12.25 5.75Z"/><path d="M9 9V19M5 19V9"/><path d="M19 9V19M15 19V9"/><path d="M2.64822 9H21.3518C21.7098 9 22 8.70651 22 8.34447C22 8.12259 21.889 7.91577 21.7051 7.79485L15.2699 3.56485C13.6829 2.52162 12.8893 2 12 2C11.1107 2 10.3171 2.52162 8.73007 3.56485L2.29495 7.79485C2.11099 7.91577 2 8.12259 2 8.34447C2 8.70651 2.29022 9 2.64822 9Z"/><path d="M20.3519 19.5858L21.0397 20.2929C21.7464 21.0194 22.0998 21.3827 21.9754 21.6913C21.8511 22 21.3513 22 20.3519 22H3.64814C2.64867 22 2.14893 22 2.02456 21.6913C1.9002 21.3827 2.25356 21.0194 2.9603 20.2929L3.64814 19.5858C3.92929 19.2968 4.06987 19.1522 4.24863 19.0761C4.4274 19 4.62621 19 5.02382 19H18.9762C19.3738 19 19.5726 19 19.7514 19.0761C19.9301 19.1522 20.0707 19.2968 20.3519 19.5858Z"/></symbol>
+<symbol id="i-Blueprint" viewBox="0 0 24 24"><path d="M14 13V15M14 15H15.5C16.4346 15 16.9019 15 17.25 14.799C17.478 14.6674 17.6674 14.478 17.799 14.25C18 13.9019 18 13.4346 18 12.5V12C18 11.535 18 11.3025 17.9489 11.1118C17.8102 10.5941 17.4059 10.1898 16.8882 10.0511C16.6975 10 16.465 10 16 10M14 15C14 15.465 14 15.6975 13.9489 15.8882C13.8102 16.4059 13.4059 16.8102 12.8882 16.9489C12.6975 17 12.465 17 12 17C11.535 17 11.3025 17 11.1118 16.9489C10.5941 16.8102 10.1898 16.4059 10.0511 15.8882C10 15.6975 10 15.465 10 15V12C10 11.535 10 11.3025 10.0511 11.1118C10.1898 10.5941 10.5941 10.1898 11.1118 10.0511C11.3025 10 11.535 10 12 10"/><path d="M6 6H17C19.357 6 20.5355 6 21.2678 6.73223C22 7.46447 22 8.64298 22 11V16C22 18.357 22 19.5355 21.2678 20.2678C20.5355 21 19.357 21 17 21H4M4 21H6M4 21C2.89543 21 2 20.1046 2 19M2 19C2 17.8954 2.89543 17 4 17C4.46499 17 4.69748 17 4.88823 16.9489C5.40587 16.8102 5.81019 16.4059 5.94889 15.8882C6 15.6975 6 15.465 6 15V5C6 4.53501 6 4.30252 5.94889 4.11177C5.81019 3.59413 5.40587 3.18981 4.88823 3.05111C4.69748 3 4.46499 3 4 3C2.89543 3 2 3.89543 2 5V19Z"/></symbol>
+<symbol id="i-BookOpen01" viewBox="0 0 24 24"><path d="M7.99978 3.5H6.60021C4.43183 3.5 3.34764 3.5 2.67399 4.17362C2.00034 4.84724 2.00029 5.93144 2.00021 8.09982L2 13.3998C1.99992 15.5684 1.99987 16.6526 2.67353 17.3263C3.34719 18 4.43146 18 6.6 18H8.95042C10.4329 18 11.7092 19.0464 11.9999 20.5V5.5C11.0556 4.24097 9.99989 3.5 7.99978 3.5Z"/><path d="M16.0001 3.5H17.3997C19.5681 3.5 20.6523 3.5 21.3259 4.17362C21.9996 4.84724 21.9996 5.93144 21.9997 8.09982L21.9999 13.3998C22 15.5684 22 16.6526 21.3264 17.3263C20.6527 18 19.5684 18 17.3999 18H15.0495C13.567 18 12.2907 19.0464 12 20.5V5.5C12.9443 4.24097 14 3.5 16.0001 3.5Z"/></symbol>
+<symbol id="i-BubbleChatSpark" viewBox="0 0 24 24"><path d="M12 21.5C17.2467 21.5 21.5 17.2467 21.5 12C21.5 6.75329 17.2467 2.5 12 2.5C6.75329 2.5 2.5 6.75329 2.5 12C2.5 13.3377 2.66372 14.5604 3.1189 15.6954C3.81756 17.4374 3.68195 18.9241 2.5 20.5C3.86146 21.1644 5.86811 21.1419 7 20.0725C8.45323 20.9748 10.1636 21.5 12 21.5Z"/><path d="M12 9.5V12M12 12V14.5M12 12H10M12 12H14M16 12L15.8461 11.9487C14.4495 11.4832 13.7512 11.2504 13.2504 10.7496C12.7496 10.2488 12.5168 9.55054 12.0513 8.15395L12 8L11.9487 8.15395C11.4832 9.55054 11.2504 10.2488 10.7496 10.7496C10.2488 11.2504 9.55054 11.4832 8.15395 11.9487L8 12L8.15395 12.0513C9.55054 12.5168 10.2488 12.7496 10.7496 13.2504C11.2504 13.7512 11.4832 14.4495 11.9487 15.8461L12 16L12.0513 15.8461C12.5168 14.4495 12.7496 13.7512 13.2504 13.2504C13.7512 12.7496 14.4495 12.5168 15.8461 12.0513L16 12Z"/></symbol>
+<symbol id="i-Building03" viewBox="0 0 24 24"><path d="M16 10L18.1494 10.6448C19.5226 11.0568 20.2092 11.2628 20.6046 11.7942C21 12.3256 21 13.0425 21 14.4761V22"/><path d="M8 9L11 9M8 13L11 13"/><path d="M12 22V19C12 18.0572 12 17.5858 11.7071 17.2929C11.4142 17 10.9428 17 10 17H9C8.05719 17 7.58579 17 7.29289 17.2929C7 17.5858 7 18.0572 7 19V22"/><path d="M2 22L22 22"/><path d="M3 22V6.71724C3 4.20649 3 2.95111 3.79118 2.32824C4.58237 1.70537 5.74742 2.04355 8.07752 2.7199L13.0775 4.17122C14.4836 4.57937 15.1867 4.78344 15.5933 5.33965C16 5.89587 16 6.65344 16 8.16857V22"/></symbol>
+<symbol id="i-Calendar03" viewBox="0 0 24 24"><path d="M16 2V6M8 2V6"/><path d="M13 4H11C7.22876 4 5.34315 4 4.17157 5.17157C3 6.34315 3 8.22876 3 12V14C3 17.7712 3 19.6569 4.17157 20.8284C5.34315 22 7.22876 22 11 22H13C16.7712 22 18.6569 22 19.8284 20.8284C21 19.6569 21 17.7712 21 14V12C21 8.22876 21 6.34315 19.8284 5.17157C18.6569 4 16.7712 4 13 4Z"/><path d="M3 10H21"/><path d="M12.1258 14H12.0008M12.1258 18H12.0008M7.625 14H7.5M7.625 18H7.5M16.625 14H16.5M12.2508 14C12.2508 14.1381 12.1389 14.25 12.0008 14.25C11.8628 14.25 11.7508 14.1381 11.7508 14C11.7508 13.8619 11.8628 13.75 12.0008 13.75C12.1389 13.75 12.2508 13.8619 12.2508 14ZM12.2508 18C12.2508 18.1381 12.1389 18.25 12.0008 18.25C11.8628 18.25 11.7508 18.1381 11.7508 18C11.7508 17.8619 11.8628 17.75 12.0008 17.75C12.1389 17.75 12.2508 17.8619 12.2508 18ZM7.75 14C7.75 14.1381 7.63807 14.25 7.5 14.25C7.36193 14.25 7.25 14.1381 7.25 14C7.25 13.8619 7.36193 13.75 7.5 13.75C7.63807 13.75 7.75 13.8619 7.75 14ZM7.75 18C7.75 18.1381 7.63807 18.25 7.5 18.25C7.36193 18.25 7.25 18.1381 7.25 18C7.25 17.8619 7.36193 17.75 7.5 17.75C7.63807 17.75 7.75 17.8619 7.75 18ZM16.75 14C16.75 14.1381 16.6381 14.25 16.5 14.25C16.3619 14.25 16.25 14.1381 16.25 14C16.25 13.8619 16.3619 13.75 16.5 13.75C16.6381 13.75 16.75 13.8619 16.75 14Z"/></symbol>
+<symbol id="i-CalendarSync" viewBox="0 0 24 24"><path d="M16 2V6M8 2V6"/><path d="M12 22H11C7.22876 22 5.34315 22 4.17157 20.8284C3 19.6569 3 17.7712 3 14V12C3 8.22876 3 6.34315 4.17157 5.17157C5.34315 4 7.22876 4 11 4H13C16.7712 4 18.6569 4 19.8284 5.17157C20.8915 6.23467 20.99 7.8857 20.9991 11"/><path d="M3 10H21"/><path d="M14.385 15.7855C15.0271 14.4342 16.4044 13.5 18 13.5C19.4806 13.5 20.7733 14.3044 21.4649 15.5M14.385 15.7855C14.6833 16 15.1502 16 16 16H17M14.385 15.7855C14.3524 15.762 14.3218 15.736 14.2929 15.7071C14 15.4142 14 14.9428 14 14V13M21.615 19.2145C20.9729 20.5658 19.5956 21.5 18 21.5C16.5194 21.5 15.2267 20.6956 14.5351 19.5M21.615 19.2145C21.3166 19 20.8498 19 20 19H19M21.615 19.2145C21.6476 19.238 21.6782 19.264 21.7071 19.2929C22 19.5858 22 20.0572 22 21V22"/></symbol>
+<symbol id="i-Cancel01" viewBox="0 0 24 24"><path d="M18.9991 19L5 5.00098"/><path d="M19 5L5.00092 18.999"/></symbol>
+<symbol id="i-CellularNetwork" viewBox="0 0 24 24"><path d="M12 11L12 20"/><path d="M14 9C14 10.1046 13.1046 11 12 11C10.8954 11 10 10.1046 10 9C10 7.89543 10.8954 7 12 7C13.1046 7 14 7.89543 14 9Z"/><path d="M16.9588 6C17.6186 6.86961 18 7.89801 18 9C18 10.102 17.6186 11.1304 16.9588 12M7.04117 6C6.38143 6.86961 6 7.89801 6 9C6 10.102 6.38143 11.1304 7.04117 12"/><path d="M20.3159 4C21.3796 5.43008 22 7.14984 22 9C22 10.8502 21.3796 12.5699 20.3159 14M3.68409 4C2.62036 5.43008 2 7.14984 2 9C2 10.8502 2.62036 12.5699 3.68409 14"/></symbol>
+<symbol id="i-ChartIncrease" viewBox="0 0 24 24"><path d="M21 21H10C6.70017 21 5.05025 21 4.02513 19.9749C3 18.9497 3 17.2998 3 14V3"/><path d="M7.99707 16.999C11.5286 16.999 18.9122 15.5348 18.6979 6.43269M16.4886 8.04302L18.3721 6.14612C18.5656 5.95127 18.8798 5.94981 19.0751 6.14286L20.9971 8.04302"/></symbol>
+<symbol id="i-ChartLineData01" viewBox="0 0 24 24"><path d="M21 21H10C6.70017 21 5.05025 21 4.02513 19.9749C3 18.9497 3 17.2998 3 14V3"/><path d="M5 20C5.43938 16.8438 7.67642 8.7643 10.4282 8.7643C12.3301 8.7643 12.8226 12.6353 14.6864 12.6353C17.8931 12.6353 17.4282 4 21 4"/></symbol>
+<symbol id="i-ChartRing" viewBox="0 0 24 24"><path d="M9 9L5 5M16 12H22M12 16V22"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="10"/></symbol>
+<symbol id="i-Clock01" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8V12L14 14"/></symbol>
+<symbol id="i-Coins01" viewBox="0 0 24 24"><ellipse cx="15.5" cy="11" rx="6.5" ry="2"/><path d="M22 15.5C22 16.6046 19.0899 17.5 15.5 17.5C11.9101 17.5 9 16.6046 9 15.5"/><path d="M22 11V19.8C22 21.015 19.0899 22 15.5 22C11.9101 22 9 21.015 9 19.8V11"/><ellipse cx="8.5" cy="4" rx="6.5" ry="2"/><path d="M6 11C4.10819 10.7698 2.36991 10.1745 2 9M6 16C4.10819 15.7698 2.36991 15.1745 2 14"/><path d="M6 21C4.10819 20.7698 2.36991 20.1745 2 19V4"/><path d="M15 6V4"/></symbol>
+<symbol id="i-Compass01" viewBox="0 0 24 24"><path d="M10 10L5 22M14 10L19 22"/><path d="M12 4L12 2"/><circle cx="12" cy="7" r="3"/><path d="M3 13C4.99073 16.0242 8.27968 18 12 18C15.7203 18 19.0093 16.0242 21 13"/><path d="M12 17V19"/></symbol>
+<symbol id="i-CreditCard" viewBox="0 0 24 24"><path d="M10 4H14C17.7712 4 19.6569 4 20.8284 5.17157C22 6.34315 22 8.22876 22 12C22 15.7712 22 17.6569 20.8284 18.8284C19.6569 20 17.7712 20 14 20H10C6.22876 20 4.34315 20 3.17157 18.8284C2 17.6569 2 15.7712 2 12C2 8.22876 2 6.34315 3.17157 5.17157C4.34315 4 6.22876 4 10 4Z"/><path d="M2.5 9H21.5"/><path d="M14 15L18 15"/></symbol>
+<symbol id="i-DashboardSquare01" viewBox="0 0 24 24"><path d="M13.6903 19.4567C13.5 18.9973 13.5 18.4149 13.5 17.25C13.5 16.0851 13.5 15.5027 13.6903 15.0433C13.944 14.4307 14.4307 13.944 15.0433 13.6903C15.5027 13.5 16.0851 13.5 17.25 13.5C18.4149 13.5 18.9973 13.5 19.4567 13.6903C20.0693 13.944 20.556 14.4307 20.8097 15.0433C21 15.5027 21 16.0851 21 17.25C21 18.4149 21 18.9973 20.8097 19.4567C20.556 20.0693 20.0693 20.556 19.4567 20.8097C18.9973 21 18.4149 21 17.25 21C16.0851 21 15.5027 21 15.0433 20.8097C14.4307 20.556 13.944 20.0693 13.6903 19.4567Z"/><path d="M13.6903 8.95671C13.5 8.49728 13.5 7.91485 13.5 6.75C13.5 5.58515 13.5 5.00272 13.6903 4.54329C13.944 3.93072 14.4307 3.44404 15.0433 3.1903C15.5027 3 16.0851 3 17.25 3C18.4149 3 18.9973 3 19.4567 3.1903C20.0693 3.44404 20.556 3.93072 20.8097 4.54329C21 5.00272 21 5.58515 21 6.75C21 7.91485 21 8.49728 20.8097 8.95671C20.556 9.56928 20.0693 10.056 19.4567 10.3097C18.9973 10.5 18.4149 10.5 17.25 10.5C16.0851 10.5 15.5027 10.5 15.0433 10.3097C14.4307 10.056 13.944 9.56928 13.6903 8.95671Z"/><path d="M3.1903 19.4567C3 18.9973 3 18.4149 3 17.25C3 16.0851 3 15.5027 3.1903 15.0433C3.44404 14.4307 3.93072 13.944 4.54329 13.6903C5.00272 13.5 5.58515 13.5 6.75 13.5C7.91485 13.5 8.49728 13.5 8.95671 13.6903C9.56928 13.944 10.056 14.4307 10.3097 15.0433C10.5 15.5027 10.5 16.0851 10.5 17.25C10.5 18.4149 10.5 18.9973 10.3097 19.4567C10.056 20.0693 9.56928 20.556 8.95671 20.8097C8.49728 21 7.91485 21 6.75 21C5.58515 21 5.00272 21 4.54329 20.8097C3.93072 20.556 3.44404 20.0693 3.1903 19.4567Z"/><path d="M3.1903 8.95671C3 8.49728 3 7.91485 3 6.75C3 5.58515 3 5.00272 3.1903 4.54329C3.44404 3.93072 3.93072 3.44404 4.54329 3.1903C5.00272 3 5.58515 3 6.75 3C7.91485 3 8.49728 3 8.95671 3.1903C9.56928 3.44404 10.056 3.93072 10.3097 4.54329C10.5 5.00272 10.5 5.58515 10.5 6.75C10.5 7.91485 10.5 8.49728 10.3097 8.95671C10.056 9.56928 9.56928 10.056 8.95671 10.3097C8.49728 10.5 7.91485 10.5 6.75 10.5C5.58515 10.5 5.00272 10.5 4.54329 10.3097C3.93072 10.056 3.44404 9.56928 3.1903 8.95671Z"/></symbol>
+<symbol id="i-DashboardSquare02" viewBox="0 0 24 24"><path d="M10.5 8.75V6.75C10.5 5.10626 10.5 4.28439 10.046 3.73121C9.96291 3.62995 9.87005 3.53709 9.76879 3.45398C9.21561 3 8.39374 3 6.75 3C5.10626 3 4.28439 3 3.73121 3.45398C3.62995 3.53709 3.53709 3.62995 3.45398 3.73121C3 4.28439 3 5.10626 3 6.75V8.75C3 10.3937 3 11.2156 3.45398 11.7688C3.53709 11.8701 3.62995 11.9629 3.73121 12.046C4.28439 12.5 5.10626 12.5 6.75 12.5C8.39374 12.5 9.21561 12.5 9.76879 12.046C9.87005 11.9629 9.96291 11.8701 10.046 11.7688C10.5 11.2156 10.5 10.3937 10.5 8.75Z"/><path d="M7.75 15.5H5.75C5.05222 15.5 4.70333 15.5 4.41943 15.5861C3.78023 15.78 3.28002 16.2802 3.08612 16.9194C3 17.2033 3 17.5522 3 18.25C3 18.9478 3 19.2967 3.08612 19.5806C3.28002 20.2198 3.78023 20.72 4.41943 20.9139C4.70333 21 5.05222 21 5.75 21H7.75C8.44778 21 8.79667 21 9.08057 20.9139C9.71977 20.72 10.22 20.2198 10.4139 19.5806C10.5 19.2967 10.5 18.9478 10.5 18.25C10.5 17.5522 10.5 17.2033 10.4139 16.9194C10.22 16.2802 9.71977 15.78 9.08057 15.5861C8.79667 15.5 8.44778 15.5 7.75 15.5Z"/><path d="M21 17.25V15.25C21 13.6063 21 12.7844 20.546 12.2312C20.4629 12.1299 20.3701 12.0371 20.2688 11.954C19.7156 11.5 18.8937 11.5 17.25 11.5C15.6063 11.5 14.7844 11.5 14.2312 11.954C14.1299 12.0371 14.0371 12.1299 13.954 12.2312C13.5 12.7844 13.5 13.6063 13.5 15.25V17.25C13.5 18.8937 13.5 19.7156 13.954 20.2688C14.0371 20.3701 14.1299 20.4629 14.2312 20.546C14.7844 21 15.6063 21 17.25 21C18.8937 21 19.7156 21 20.2688 20.546C20.3701 20.4629 20.4629 20.3701 20.546 20.2688C21 19.7156 21 18.8937 21 17.25Z"/><path d="M18.25 3H16.25C15.5522 3 15.2033 3 14.9194 3.08612C14.2802 3.28002 13.78 3.78023 13.5861 4.41943C13.5 4.70333 13.5 5.05222 13.5 5.75C13.5 6.44778 13.5 6.79667 13.5861 7.08057C13.78 7.71977 14.2802 8.21998 14.9194 8.41388C15.2033 8.5 15.5522 8.5 16.25 8.5H18.25C18.9478 8.5 19.2967 8.5 19.5806 8.41388C20.2198 8.21998 20.72 7.71977 20.9139 7.08057C21 6.79667 21 6.44778 21 5.75C21 5.05222 21 4.70333 20.9139 4.41943C20.72 3.78023 20.2198 3.28002 19.5806 3.08612C19.2967 3 18.9478 3 18.25 3Z"/></symbol>
+<symbol id="i-Droplet" viewBox="0 0 24 24"><path d="M3.5 13.678C3.5 9.49387 7.08079 5.35907 9.59413 2.97222C10.9591 1.67593 13.0409 1.67593 14.4059 2.97222C16.9192 5.35907 20.5 9.49387 20.5 13.678C20.5 17.7804 17.2812 22 12 22C6.71878 22 3.5 17.7804 3.5 13.678Z"/><path d="M16 14C16 16.2091 14.2091 18 12 18"/></symbol>
+<symbol id="i-File01" viewBox="0 0 24 24"><path d="M8 7L16 7"/><path d="M8 11L12 11"/><path d="M13 21.5V21C13 18.1716 13 16.7574 13.8787 15.8787C14.7574 15 16.1716 15 19 15H19.5M20 13.3431V10C20 6.22876 20 4.34315 18.8284 3.17157C17.6569 2 15.7712 2 12 2C8.22877 2 6.34315 2 5.17157 3.17157C4 4.34314 4 6.22876 4 10L4 14.5442C4 17.7892 4 19.4117 4.88607 20.5107C5.06508 20.7327 5.26731 20.9349 5.48933 21.1139C6.58831 22 8.21082 22 11.4558 22C12.1614 22 12.5141 22 12.8372 21.886C12.9044 21.8623 12.9702 21.835 13.0345 21.8043C13.3436 21.6564 13.593 21.407 14.0919 20.9081L18.8284 16.1716C19.4065 15.5935 19.6955 15.3045 19.8478 14.9369C20 14.5694 20 14.1606 20 13.3431Z"/></symbol>
+<symbol id="i-Flag01" viewBox="0 0 24 24"><path d="M5.0249 21C5.04385 19.2643 5.04366 17.5541 5.0366 15.9209M5.0366 15.9209C5.01301 10.4614 4.91276 5.86186 5.19475 4.04271C5.5611 1.67939 9.39301 3.82993 13.9703 5.59842L16.0328 6.48729C17.5508 7.1415 19.7187 8.30352 18.7662 9.66084C18.3738 10.22 17.56 10.8596 16.0575 11.567L5.0366 15.9209Z"/></symbol>
+<symbol id="i-FloorPlan" viewBox="0 0 24 24"><path d="M2.5 9.5H13.5"/><path d="M17.5 9.5H21.5"/><path d="M9.5 21.5L9.5 9.5"/><path d="M9.5 6.5V2.5"/><path d="M17 17C15 17 13 18.6223 13 21.5H10.5C6.72876 21.5 4.84315 21.5 3.67157 20.3284C2.5 19.1569 2.5 17.2712 2.5 13.5V10.5C2.5 6.72876 2.5 4.84315 3.67157 3.67157C4.84315 2.5 6.72876 2.5 10.5 2.5H13.5C17.2712 2.5 19.1569 2.5 20.3284 3.67157C21.5 4.84315 21.5 6.72876 21.5 10.5V17.8432C21.5 19.8628 19.8628 21.5 17.8432 21.5"/></symbol>
+<symbol id="i-Folder02" viewBox="0 0 24 24"><path d="M11 4L16 4C18.8284 4 20.2426 4 21.1213 4.87868C21.7619 5.51922 21.9355 6.44435 21.9825 7.99446C22 8.57076 22 9.23344 22 10V14M22 14V15C22 17.8284 22 19.2426 21.1213 20.1213C20.2426 21 18.8284 21 16 21L8 21C5.17157 21 3.75736 21 2.87868 20.1213C2 19.2426 2 17.8284 2 15V9C2 6.17157 2 4.75736 2.87868 3.87868C3.75736 3 5.17157 3 8 3H8.3076C9.13435 3 9.54772 3 9.89081 3.19355C10.2339 3.3871 10.4477 3.7409 10.8753 4.44849L12.1427 6.54596C12.5702 7.25356 12.784 7.60736 13.1271 7.80091C13.4702 7.99446 13.8836 7.99446 14.7103 7.99446H16C18.8284 7.99446 20.2426 7.99446 21.1213 8.87314C22 9.75182 22 11.1679 22 14Z"/></symbol>
+<symbol id="i-HardHat" viewBox="0 0 24 24"><path d="M19.5 16H4.5C3.11929 16 2 17.1193 2 18.5C2 19.3284 2.67157 20 3.5 20H20.5C21.3284 20 22 19.3284 22 18.5C22 17.1193 20.8807 16 19.5 16Z"/><path d="M15.25 16L14.4369 6.24223C14.3689 5.42642 14.3349 5.01852 14.1471 4.71354C14.002 4.47782 13.7944 4.28687 13.5475 4.16181C13.228 4 12.8186 4 12 4C11.1814 4 10.772 4 10.4525 4.16181C10.2056 4.28687 9.99804 4.47782 9.85291 4.71354C9.66512 5.01852 9.63113 5.42642 9.56315 6.24223L8.75 16"/><path d="M15 6.0957C18.1368 6.69199 21 10.0038 21 14V16.5"/><path d="M9 6.0957C5.86324 6.69199 3 10.0038 3 14V16.5"/></symbol>
+<symbol id="i-HelpCircle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.5 9.5C9.5 8.11929 10.6193 7 12 7C13.3807 7 14.5 8.11929 14.5 9.5C14.5 10.3569 14.0689 11.1131 13.4117 11.5636C12.7283 12.0319 12 12.6716 12 13.5"/><path d="M12.125 16.75H12M12.25 16.75C12.25 16.8881 12.1381 17 12 17C11.8619 17 11.75 16.8881 11.75 16.75C11.75 16.6119 11.8619 16.5 12 16.5C12.1381 16.5 12.25 16.6119 12.25 16.75Z"/></symbol>
+<symbol id="i-Home01" viewBox="0 0 24 24"><path d="M3 11.9896V14.5C3 17.7998 3 19.4497 4.02513 20.4749C5.05025 21.5 6.70017 21.5 10 21.5H14C17.2998 21.5 18.9497 21.5 19.9749 20.4749C21 19.4497 21 17.7998 21 14.5V11.9896C21 10.3083 21 9.46773 20.6441 8.74005C20.2882 8.01237 19.6247 7.49628 18.2976 6.46411L16.2976 4.90855C14.2331 3.30285 13.2009 2.5 12 2.5C10.7991 2.5 9.76689 3.30285 7.70242 4.90855L5.70241 6.46411C4.37533 7.49628 3.71179 8.01237 3.3559 8.74005C3 9.46773 3 10.3083 3 11.9896Z"/></symbol>
+<symbol id="i-Home03" viewBox="0 0 24 24"><path d="M3 11.9896V14.5C3 17.7998 3 19.4497 4.02513 20.4749C5.05025 21.5 6.70017 21.5 10 21.5H14C17.2998 21.5 18.9497 21.5 19.9749 20.4749C21 19.4497 21 17.7998 21 14.5V11.9896C21 10.3083 21 9.46773 20.6441 8.74005C20.2882 8.01237 19.6247 7.49628 18.2976 6.46411L16.2976 4.90855C14.2331 3.30285 13.2009 2.5 12 2.5C10.7991 2.5 9.76689 3.30285 7.70242 4.90855L5.70241 6.46411C4.37533 7.49628 3.71179 8.01237 3.3559 8.74005C3 9.46773 3 10.3083 3 11.9896Z"/><path d="M15 21.5V16.5C15 15.0858 15 14.3787 14.5607 13.9393C14.1213 13.5 13.4142 13.5 12 13.5C10.5858 13.5 9.87868 13.5 9.43934 13.9393C9 14.3787 9 15.0858 9 16.5V21.5"/></symbol>
+<symbol id="i-Invoice01" viewBox="0 0 24 24"><path d="M4 18.6458V8.05426C4 5.20025 4 3.77325 4.87868 2.88663C5.75736 2 7.17157 2 10 2H14C16.8284 2 18.2426 2 19.1213 2.88663C20 3.77325 20 5.20025 20 8.05426V18.6458C20 20.1575 20 20.9133 19.538 21.2108C18.7831 21.6971 17.6161 20.6774 17.0291 20.3073C16.5441 20.0014 16.3017 19.8485 16.0325 19.8397C15.7417 19.8301 15.4949 19.9768 14.9709 20.3073L13.06 21.5124C12.5445 21.8374 12.2868 22 12 22C11.7132 22 11.4555 21.8374 10.94 21.5124L9.02913 20.3073C8.54415 20.0014 8.30166 19.8485 8.03253 19.8397C7.74172 19.8301 7.49493 19.9768 6.97087 20.3073C6.38395 20.6774 5.21687 21.6971 4.46195 21.2108C4 20.9133 4 20.1575 4 18.6458Z"/><path d="M11 11H8"/><path d="M14 7L8 7"/></symbol>
+<symbol id="i-Leaf01" viewBox="0 0 24 24"><path d="M7.64584 15.7108C7.23279 14.8966 7 13.9755 7 13C7 9.78484 9.5 7.5 13 7C17.0817 6.4169 18.8333 4.16667 20 3C23.5 16 17 19 13 19C11.9071 19 10.8825 18.7078 10 18.1973"/><path d="M3 21C3.5 18 5.45791 16.1355 10 15C13.2167 14.1958 15.4634 12.1791 17 10.0549"/></symbol>
+<symbol id="i-Logout01" viewBox="0 0 24 24"><path d="M15.5 8.04045C15.4588 6.87972 15.3216 6.15451 14.8645 5.58671C14.2114 4.77536 13.0944 4.52064 10.8605 4.01121L9.85915 3.78286C6.4649 3.00882 4.76777 2.6218 3.63388 3.51317C2.5 4.40454 2.5 6.1257 2.5 9.56803V14.432C2.5 17.8743 2.5 19.5955 3.63388 20.4868C4.76777 21.3782 6.4649 20.9912 9.85915 20.2171L10.8605 19.9888C13.0944 19.4794 14.2114 19.2246 14.8645 18.4133C15.3216 17.8455 15.4588 17.1203 15.5 15.9595"/><path d="M18.5 9.01172C18.5 9.01172 21.5 11.2212 21.5 12.0117C21.5 12.8023 18.5 15.0117 18.5 15.0117M21 12.0117H8.49998"/></symbol>
+<symbol id="i-Menu01" viewBox="0 0 24 24"><path d="M4 5L20 5"/><path d="M4 12L20 12"/><path d="M4 19L20 19"/></symbol>
+<symbol id="i-MoreHorizontal" viewBox="0 0 24 24"><path d="M6.00449 12.5V12M18.0045 12.5V12M12.0045 12.5V12M7.00449 12.5C7.00449 11.9477 6.55677 11.5 6.00449 11.5C5.4522 11.5 5.00449 11.9477 5.00449 12.5C5.00449 13.0523 5.4522 13.5 6.00449 13.5C6.55677 13.5 7.00449 13.0523 7.00449 12.5ZM19.0045 12.5C19.0045 11.9477 18.5568 11.5 18.0045 11.5C17.4522 11.5 17.0045 11.9477 17.0045 12.5C17.0045 13.0523 17.4522 13.5 18.0045 13.5C18.5568 13.5 19.0045 13.0523 19.0045 12.5ZM13.0045 12.5C13.0045 11.9477 12.5568 11.5 12.0045 11.5C11.4522 11.5 11.0045 11.9477 11.0045 12.5C11.0045 13.0523 11.4522 13.5 12.0045 13.5C12.5568 13.5 13.0045 13.0523 13.0045 12.5Z"/></symbol>
+<symbol id="i-Note01" viewBox="0 0 24 24"><path d="M16.5 2V5M7.5 2V5M12 2V5"/><path d="M13 3.5H11C7.70017 3.5 6.05025 3.5 5.02513 4.52513C4 5.55025 4 7.20017 4 10.5V15C4 18.2998 4 19.9497 5.02513 20.9749C6.05025 22 7.70017 22 11 22H13C16.2998 22 17.9497 22 18.9749 20.9749C20 19.9497 20 18.2998 20 15V10.5C20 7.20017 20 5.55025 18.9749 4.52512C17.9497 3.5 16.2998 3.5 13 3.5Z"/><path d="M8 15H12M8 11H16"/></symbol>
+<symbol id="i-NoteEdit" viewBox="0 0 24 24"><path d="M15.5 2V5M6.5 2V5M11 2V5"/><path d="M19 12V10.5C19 7.20017 19 5.55025 17.9749 4.52512C16.9497 3.5 15.2998 3.5 12 3.5H10C6.70017 3.5 5.05025 3.5 4.02513 4.52513C3 5.55025 3 7.20017 3 10.5V15C3 18.2998 3 19.9497 4.02513 20.9749C5.05025 22 6.70017 22 10 22H11"/><path d="M7 15H11M7 11H15"/><path d="M15.7367 21.6527L14 22L14.3473 20.2633C14.4179 19.9106 14.5913 19.5866 14.8456 19.3323L18.9111 15.2668C19.2668 14.9111 19.8437 14.9111 20.1995 15.2668L20.7332 15.8005C21.0889 16.1563 21.0889 16.7332 20.7332 17.0889L16.6677 21.1544C16.4134 21.4087 16.0894 21.5821 15.7367 21.6527Z"/></symbol>
+<symbol id="i-PiggyBank" viewBox="0 0 24 24"><path d="M10.5 5.5H14.5C15.1129 4.27427 16.3657 3.5 17.7361 3.5H18V6.5C18.8333 7.16667 20 8.5 20 10L20.4851 10.1213C21.2126 10.3032 21.5764 10.3941 21.7882 10.6654C22 10.9366 22 11.3116 22 12.0616V12.3606C22 13.1454 22 13.5378 21.7734 13.8142C21.5468 14.0907 21.162 14.1677 20.3925 14.3217L19.5018 14.5C18.9891 15.7295 18.1096 16.7678 17 17.4782L16.7125 19.2158C16.6424 19.6393 16.6074 19.851 16.5095 20.0143C16.3963 20.2031 16.224 20.3492 16.0192 20.4301C15.8422 20.5 15.6276 20.5 15.1983 20.5C14.8005 20.5 14.6016 20.5 14.4337 20.4378C14.2393 20.3659 14.0721 20.2353 13.9551 20.0642C13.8541 19.9163 13.8058 19.7234 13.7094 19.3375L13.5 18.5H10.5L10.2906 19.3375C10.1942 19.7234 10.1459 19.9163 10.0449 20.0642C9.92792 20.2353 9.76071 20.3659 9.56635 20.4378C9.39836 20.5 9.19947 20.5 8.80169 20.5C8.37243 20.5 8.1578 20.5 7.98078 20.4301C7.77604 20.3492 7.6037 20.2031 7.4905 20.0143C7.39262 19.851 7.35758 19.6393 7.28751 19.2158L7 17.4782C5.19584 16.3231 4 14.3012 4 12C4 8.41015 6.91015 5.5 10.5 5.5Z"/><path d="M15.875 9.75H15.75M16 9.75C16 9.88807 15.8881 10 15.75 10C15.6119 10 15.5 9.88807 15.5 9.75C15.5 9.61193 15.6119 9.5 15.75 9.5C15.8881 9.5 16 9.61193 16 9.75Z"/><path d="M2 8V10C2 11.1046 2.89543 12 4 12"/></symbol>
+<symbol id="i-Plant02" viewBox="0 0 24 24"><path d="M14.5 10.5C14.5 10.5 12 12.5 12 15"/><path d="M6 15H18"/><path d="M7 15L7.50938 18.5657C7.7433 20.2031 7.86026 21.0218 8.42419 21.5109C8.98812 22 9.81514 22 11.4692 22H12.5308C14.1849 22 15.0119 22 15.5758 21.5109C16.1397 21.0218 16.2567 20.2031 16.4906 18.5657L17 15"/><path d="M10.063 8.06301C11.3123 6.8137 11.3123 4.78815 10.063 3.53884C8.17794 1.65376 4.03078 2.03078 4.03078 2.03078C4.03078 2.03078 3.65376 6.17794 5.53884 8.06301C6.78815 9.31233 8.8137 9.31233 10.063 8.06301Z"/><path d="M14.8031 10.1969C15.874 11.2677 17.6102 11.2677 18.681 10.1969C20.2968 8.58109 19.9736 5.02638 19.9736 5.02638C19.9736 5.02638 16.4189 4.70322 14.8031 6.319C13.7323 7.38985 13.7323 9.12602 14.8031 10.1969Z"/><path d="M10 8.5C10 8.5 12 11 12 14.9993"/></symbol>
+<symbol id="i-Plant04" viewBox="0 0 24 24"><path d="M12 12V20"/><path d="M12 12V13H15C18.3137 13 21 10.3137 21 7V6H18C14.6863 6 12 8.68629 12 12Z"/><path d="M12 10V11H9C5.68629 11 3 8.31371 3 5V4H6C9.31371 4 12 6.68629 12 10Z"/></symbol>
+<symbol id="i-PlusSign" viewBox="0 0 24 24"><path d="M12 4V20M20 12H4"/></symbol>
+<symbol id="i-Search01" viewBox="0 0 24 24"><path d="M17 17L21 21"/><path d="M19 11C19 6.58172 15.4183 3 11 3C6.58172 3 3 6.58172 3 11C3 15.4183 6.58172 19 11 19C15.4183 19 19 15.4183 19 11Z"/></symbol>
+<symbol id="i-Settings01" viewBox="0 0 24 24"><path d="M3.95631 10.5829L3.03254 9.07084C2.74505 8.60024 2.7389 8.00978 3.01652 7.5333L3.63533 6.47124C3.90953 6.00064 4.41721 5.71571 4.96162 5.7269L6.69131 5.76245C6.92616 5.76728 7.15379 5.68727 7.34333 5.54846C7.79531 5.21745 8.28334 4.93276 8.80042 4.70139C9.01191 4.60675 9.19222 4.45165 9.30469 4.24903L10.1203 2.77965C10.3847 2.30328 10.8865 2.00781 11.4312 2.00781H12.6937C13.2384 2.00781 13.7403 2.30329 14.0047 2.77966L14.8202 4.24902C14.9327 4.45165 15.113 4.60675 15.3245 4.70139C15.8416 4.93274 16.3296 5.2174 16.7815 5.54838C16.9711 5.68718 17.1987 5.76718 17.4336 5.76235L19.1634 5.72676C19.7078 5.71557 20.2155 6.00049 20.4897 6.47111L21.1085 7.53314C21.3862 8.00963 21.38 8.60009 21.0925 9.07068L20.1687 10.5828C20.0481 10.7803 20.002 11.0134 20.0235 11.2439C20.0707 11.7486 20.0707 12.267 20.0235 12.7717C20.002 13.0022 20.0481 13.2353 20.1687 13.4329L21.0924 14.9448C21.3799 15.4154 21.3861 16.0058 21.1084 16.4823L20.4896 17.5444C20.2154 18.015 19.7077 18.2999 19.1633 18.2887L17.4338 18.2531C17.1989 18.2483 16.9713 18.3283 16.7817 18.4671C16.3297 18.7982 15.8416 19.0829 15.3245 19.3142C15.113 19.4089 14.9327 19.564 14.8202 19.7666L14.0047 21.236C13.7403 21.7123 13.2384 22.0078 12.6937 22.0078H11.4312C10.8866 22.0078 10.3847 21.7123 10.1203 21.236L9.30468 19.7665C9.19222 19.5639 9.01191 19.4088 8.80042 19.3142C8.28329 19.0828 7.79519 18.798 7.34316 18.467C7.15362 18.3282 6.92597 18.2482 6.69111 18.253L4.96175 18.2886C4.41733 18.2998 3.90963 18.0148 3.63543 17.5442L3.01663 16.4822C2.739 16.0057 2.74515 15.4152 3.03264 14.9446L3.95631 13.4327C4.07699 13.2351 4.12309 13.002 4.10154 12.7715C4.05437 12.267 4.05438 11.7486 4.10154 11.244C4.12308 11.0135 4.07699 10.7805 3.95631 10.5829Z"/><circle cx="12.0625" cy="12.0078" r="3.5"/></symbol>
+<symbol id="i-ShoppingBasket03" viewBox="0 0 24 24"><path d="M2.5 8.5H21.5L20.3356 15.4864C19.9365 17.8809 19.737 19.0781 18.8977 19.7891C18.0585 20.5 16.8448 20.5 14.4172 20.5H9.58276C7.15525 20.5 5.94149 20.5 5.10226 19.7891C4.26302 19.0781 4.06348 17.8809 3.6644 15.4864L2.5 8.5Z"/><path d="M12 12.5V16.5"/><path d="M16 12.5V16.5"/><path d="M8 12.5V16.5"/><path d="M22.5 8.5H1.5"/><path d="M18 8.5L15 3.5"/><path d="M6 8.5L9 3.5"/></symbol>
+<symbol id="i-SidebarLeft" viewBox="0 0 24 24"><path d="M2 12C2 8.31087 2 6.4663 2.81382 5.15877C3.1149 4.67502 3.48891 4.25427 3.91891 3.91554C5.08116 3 6.72077 3 10 3H14C17.2792 3 18.9188 3 20.0811 3.91554C20.5111 4.25427 20.8851 4.67502 21.1862 5.15877C22 6.4663 22 8.31087 22 12C22 15.6891 22 17.5337 21.1862 18.8412C20.8851 19.325 20.5111 19.7457 20.0811 20.0845C18.9188 21 17.2792 21 14 21H10C6.72077 21 5.08116 21 3.91891 20.0845C3.48891 19.7457 3.1149 19.325 2.81382 18.8412C2 17.5337 2 15.6891 2 12Z"/><path d="M9.5 3L9.5 21"/><path d="M5 7H6M5 10H6"/></symbol>
+<symbol id="i-Sun03" viewBox="0 0 24 24"><path d="M17 12C17 14.7614 14.7614 17 12 17C9.23858 17 7 14.7614 7 12C7 9.23858 9.23858 7 12 7C14.7614 7 17 9.23858 17 12Z"/><path d="M12 2V3.5M12 20.5V22M19.0708 19.0713L18.0101 18.0106M5.98926 5.98926L4.9286 4.9286M22 12H20.5M3.5 12H2M19.0713 4.92871L18.0106 5.98937M5.98975 18.0107L4.92909 19.0714"/></symbol>
+<symbol id="i-Target01" viewBox="0 0 24 24"><path d="M15.1312 2.5C14.1462 2.17555 13.0936 2 12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22C17.5228 22 22 17.5228 22 12C22 10.9548 21.8396 9.94704 21.5422 9"/><path d="M17 12C17 14.7614 14.7614 17 12 17C9.23858 17 7 14.7614 7 12C7 9.23858 9.23858 7 12 7"/><path d="M19.5 4.5L12 12M19.5 4.5V2M19.5 4.5H22"/></symbol>
+<symbol id="i-Task01" viewBox="0 0 24 24"><path d="M14.4961 2.00027H9.49609C8.66767 2.00027 7.99609 2.67185 7.99609 3.50027C7.99609 4.3287 8.66767 5.00027 9.49609 5.00027H14.4961C15.3245 5.00027 15.9961 4.3287 15.9961 3.50027C15.9961 2.67185 15.3245 2.00027 14.4961 2.00027Z"/><path d="M7.99609 15.0003H11.4247M7.99609 11.0003H15.9961"/><path d="M15.9961 3.50027C17.5496 3.54709 18.4761 3.72035 19.1174 4.36164C19.9961 5.24032 19.9961 6.65451 19.9961 9.4829L19.9961 15.9997C19.9961 18.8282 19.9961 20.2424 19.1174 21.1211C18.2387 21.9997 16.8245 21.9997 13.9961 21.9997L9.99609 21.9997C7.16767 21.9997 5.75346 21.9997 4.87478 21.1211C3.9961 20.2424 3.9961 18.8282 3.99609 15.9998L3.99611 9.48296C3.9961 6.65453 3.9961 5.24031 4.87478 4.36163C5.51606 3.72034 6.44261 3.54708 7.99599 3.50027"/></symbol>
+<symbol id="i-TestTube01" viewBox="0 0 24 24"><path d="M8 2H16"/><path d="M16.2187 13.0044L15.9921 13.6151C15.5219 14.65 14.1115 15.7439 11.7609 14.3182C10.2471 13.4001 8.93663 12.6631 7.9997 13.16L7.21891 13.5412"/><path d="M14.5323 2V8.56602C14.5323 9.27829 14.5323 9.63442 14.6304 9.97222C14.7285 10.31 14.9197 10.612 15.3021 11.216L17.2861 14.35C19.4275 17.7326 20.4982 19.4238 19.7751 20.7119C19.0519 22 17.0317 22 12.9914 22H11.0086C6.96825 22 4.94807 22 4.22495 20.7119C3.50182 19.4238 4.57251 17.7326 6.71389 14.35L8.69792 11.216C9.08029 10.612 9.27148 10.31 9.36961 9.97222C9.46773 9.63442 9.46773 9.27829 9.46773 8.56602V2"/><path d="M15.125 19H15M15.25 19C15.25 19.1381 15.1381 19.25 15 19.25C14.8619 19.25 14.75 19.1381 14.75 19C14.75 18.8619 14.8619 18.75 15 18.75C15.1381 18.75 15.25 18.8619 15.25 19Z"/><path d="M10.125 17H10M10.25 17C10.25 17.1381 10.1381 17.25 10 17.25C9.86193 17.25 9.75 17.1381 9.75 17C9.75 16.8619 9.86193 16.75 10 16.75C10.1381 16.75 10.25 16.8619 10.25 17Z"/></symbol>
+<symbol id="i-Thermometer" viewBox="0 0 24 24"><path d="M13.8801 15.9369L20.6738 8.17267C21.4217 7.31791 21.7956 6.89053 21.9252 6.41326C22.0376 5.99901 22.023 5.56052 21.8833 5.15466C21.7223 4.68707 21.3207 4.28551 20.5176 3.4824C19.7145 2.67928 19.3129 2.27773 18.8453 2.11672C18.4395 1.97696 18.001 1.96236 17.5867 2.07481C17.1095 2.20436 16.6821 2.57832 15.8273 3.32623L8.06312 10.1199C7.10741 10.9562 6.62955 11.3743 6.34846 11.9258C6.06738 12.4774 6.00989 13.1098 5.89492 14.3745L5.87152 14.6319C5.81078 15.3 5.78041 15.6341 5.65293 15.9386C5.52546 16.2431 5.30877 16.4992 4.8754 17.0114L2.27543 20.0841C1.88438 20.5462 1.91286 21.231 2.34094 21.6591C2.76903 22.0871 3.45379 22.1156 3.91594 21.7246L6.98863 19.1246C7.5008 18.6912 7.75689 18.4745 8.06139 18.3471C8.36589 18.2196 8.69998 18.1892 9.36814 18.1285L9.62553 18.1051C10.8902 17.9901 11.5226 17.9326 12.0741 17.6515C12.6257 17.3704 13.0438 16.8926 13.8801 15.9369Z"/><path d="M7.78906 9.89453L9.36983 10.843C9.74255 11.0666 9.86341 11.5501 9.63978 11.9228L9.34781 12.4094C8.96198 13.0524 9.06331 13.8755 9.59357 14.4058C10.1238 14.9361 10.9469 15.0374 11.59 14.6516L12.0766 14.3596C12.4493 14.136 12.9328 14.2568 13.1564 14.6296L14.1049 16.2103"/><path d="M17.2634 6.7373L14.1055 9.8952"/></symbol>
+<symbol id="i-Tick02" viewBox="0 0 24 24"><path d="M5 14L8.5 17.5L19 6.5"/></symbol>
+<symbol id="i-UnfoldMore" viewBox="0 0 24 24"><path d="M18 14C18 14 13.5811 19 12 19C10.4188 19 6 14 6 14"/><path d="M18 9.99996C18 9.99996 13.5811 5.00001 12 5C10.4188 4.99999 6 10 6 10"/></symbol>
+<symbol id="i-User" viewBox="0 0 24 24"><path d="M20 21.0001C19.713 17.269 16.7289 14.3151 12.995 14.0662L12 13.9999C11.6446 14.0096 11.3134 14.0225 11.0008 14.0378C7.3 14.2192 4.28417 17.3057 4 21.0001"/><circle cx="12" cy="6.99988" r="4"/></symbol>
+<symbol id="i-Users" viewBox="0 0 24 24"><path d="M16.5 20V16.9852C16.5 16.364 16.2184 15.7658 15.6838 15.4494C14.1574 14.546 12.1714 14 10 14C7.82863 14 5.84261 14.546 4.31618 15.4494C3.78162 15.7658 3.5 16.364 3.5 16.9852V20"/><circle cx="10" cy="7.5" r="3.5"/><path d="M20.5 20.001V16.9862C20.5 16.365 20.2184 15.7667 19.6838 15.4504C19.171 15.1468 18.6062 14.8837 18 14.668"/><path d="M15 4.14453C16.4457 4.57481 17.5 5.91408 17.5 7.49959C17.5 9.0851 16.4457 10.4244 15 10.8547"/></symbol>
+<symbol id="i-Wallet01" viewBox="0 0 24 24"><path d="M5 3H14C14.93 3 15.395 3 15.7765 3.10222C16.8117 3.37962 17.6204 4.18827 17.8978 5.22354C18 5.60504 18 6.07003 18 7H5C3.89543 7 3 6.10457 3 5C3 3.89543 3.89543 3 5 3Z"/><path d="M3 5V15C3 17.8284 3 19.2426 3.87868 20.1213C4.75736 21 6.17157 21 9 21H15C17.8284 21 19.2426 21 20.1213 20.1213C21 19.2426 21 17.8284 21 15V13C21 10.1716 21 8.75736 20.1213 7.87868C19.2426 7 17.8284 7 15 7H7"/><path d="M21 12H19C18.535 12 18.3025 12 18.1118 12.0511C17.5941 12.1898 17.1898 12.5941 17.0511 13.1118C17 13.3025 17 13.535 17 14C17 14.465 17 14.6975 17.0511 14.8882C17.1898 15.4059 17.5941 15.8102 18.1118 15.9489C18.3025 16 18.535 16 19 16H21"/></symbol>
+</svg>
+
+<header class="page-header">
+  <h1 class="page-title">Barra lateral</h1>
+  <form class="controls" id="controls">
+    <fieldset class="control control-row"><legend>Linha</legend><div class="options">
+      <label class="option"><input type="radio" name="row" value="28">28</label>
+      <label class="option"><input type="radio" name="row" value="32">32</label>
+      <label class="option"><input type="radio" name="row" value="40">40</label>
+    </div></fieldset>
+    <fieldset class="control"><legend>Dados</legend><div class="options">
+      <label class="option"><input type="radio" name="data" value="normal" checked>Normal</label>
+      <label class="option"><input type="radio" name="data" value="long">Nome enorme</label>
+      <label class="option"><input type="radio" name="data" value="full">Lista cheia</label>
+      <label class="option"><input type="radio" name="data" value="loading">Carregando</label>
+      <label class="option"><input type="radio" name="data" value="failed">Falha</label>
+    </div></fieldset>
+    <fieldset class="control"><legend>Tema</legend><div class="options">
+      <label class="option"><input type="radio" name="theme" value="light">Claro</label>
+      <label class="option"><input type="radio" name="theme" value="dark">Escuro</label>
+    </div></fieldset>
+  </form>
+</header>
+
+<main class="gallery" id="gallery"></main>
+<div class="tooltip" id="tooltip" role="tooltip" popover="manual"></div>
+<div class="menu" id="menu" role="menu" popover="auto"></div>
+<div class="sr-only" id="announcer" role="status"></div>
+
+<script>
+/* ==================================================================
+   A. Pieces. Each one is a string of markup; row() is the whole anatomy.
+   ================================================================== */
+const escape = (text) => String(text).replace(/[&<>"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[char]);
+const icon = (name, className = "") => `<svg class="icon ${className}" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const tile = (color, name) => `<span class="tile" style="--tile:${color}">${icon(name)}</span>`;
+const countText = (count) => (count > 99 ? "99+" : String(count));
+
+/* item: { id, label, icon, color?, count?, countNote?, attention?, tag? } */
+const accessibleName = (item) => [item.label, item.count ? `${item.count} ${item.countNote}` : "", item.attention ?? "", item.tag ?? ""].filter(Boolean).join(", ");
+const rowIcon = (item) => {
+  /* A parent speaks for its children while they are out of sight. */
+  const sources = item.children ?? [item];
+  const signal = sources.some((source) => source.attention) ? "attention" : sources.some((source) => source.count) ? "count" : "";
+  return `<span class="row-icon"${signal ? ` data-signal="${signal}"` : ""}>${item.color ? tile(item.color, item.icon) : icon(item.icon)}</span>`;
+};
+const rowEnd = (item) => {
+  if (item.attention) return `<span class="row-end"><span class="dot"></span></span>`;
+  if (item.count) return `<span class="row-end">${countText(item.count)}</span>`;
+  if (item.tag) return `<span class="row-tag">${escape(item.tag)}</span>`;
+  return "";
+};
+const row = (item) => `<a class="row" href="#" data-page="${item.id}" data-label="${escape(item.label)}" data-tip="${escape(accessibleName(item))}" aria-label="${escape(accessibleName(item))}">${rowIcon(item)}<span class="label">${escape(item.label)}</span>${rowEnd(item)}</a>`;
+
+const treeNote = (item) => [item.label, ...item.children.filter((child) => child.count || child.attention).map(accessibleName)].join(", ");
+const tree = (item) => `<div class="tree" data-tree="${item.id}">
+  <button class="row" type="button" aria-expanded="true" aria-controls="${item.id}-children" aria-label="${escape(treeNote(item))}" data-tip="${escape(item.label)}" data-toggle-tree>${rowIcon(item)}<span class="label">${escape(item.label)}</span><span class="row-end">${icon("ArrowDown01", "chevron")}</span></button>
+  <div class="collapse" id="${item.id}-children"><ul class="branch" role="list" aria-label="${escape(item.label)}">${item.children.map((child) => `<li>${row(child)}</li>`).join("")}</ul></div>
+</div>`;
+const list = (items, labelledBy = "") => `<ul role="list"${labelledBy ? ` aria-labelledby="${labelledBy}"` : ""}>${items.map((item) => `<li>${item.children ? tree(item) : row(item)}</li>`).join("")}</ul>`;
+
+const skeleton = (group) => `<ul role="list" aria-busy="true" aria-labelledby="${group.id}-title"><li class="sr-only">Carregando</li>${[62, 48, 70, 40].map((length) => `<li class="row" aria-hidden="true"><span class="row-icon"><span class="skeleton skeleton-mark"${group.tiles ? ' style="--mark:var(--sb-column)"' : ""}></span></span><span class="label"><span class="skeleton skeleton-text" style="display:block;--length:${length}%"></span></span></li>`).join("")}</ul>`;
+const failure = (group) => `<button class="row failure" type="button" data-retry="${group.id}" data-tip="${group.failure}. Tentar de novo" aria-label="${group.failure}. Tentar de novo"><span class="row-icon">${icon("AlertCircle")}</span><span class="label">${group.failure}</span><span class="retry fades">Tentar de novo</span></button>`;
+
+const groupBody = (group, dataState) => {
+  if (group.remote && dataState === "loading") return skeleton(group);
+  if (group.remote && dataState === "failed") return failure(group);
+  const items = group[dataState] ?? group.items;
+  return list(items, group.title ? `${group.id}-title` : "");
+};
+const groupEnd = (items) => (items.some((item) => item.attention) ? `<span class="dot"></span>` : items.length);
+const section = (group, dataState) => {
+  const body = groupBody(group, dataState);
+  if (!group.title) return `<div class="group" data-group="${group.id}">${body}</div>`;
+  const items = group[dataState] ?? group.items;
+  const heading = group.closes
+    ? `<button class="heading-toggle" type="button" aria-expanded="true" aria-controls="${group.id}-body" aria-label="${group.title}" data-tip="${group.title}" data-toggle-section><span class="row-icon heading-door"${items.some((item) => item.attention) ? ' data-signal="attention"' : ""}>${icon("MoreHorizontal")}</span><span class="label" id="${group.id}-title">${group.title}</span>${icon("ArrowDown01", "chevron")}<span class="row-end">${groupEnd(items)}</span></button>`
+    : `<span class="heading-text label" id="${group.id}-title">${group.title}</span>`;
+  return `<section class="group" data-group="${group.id}"><h3 class="heading">${heading}</h3><div class="collapse" id="${group.id}-body"><div data-body>${body}</div></div></section>`;
+};
+
+const toggleButton = (shell) => `<button class="header-button" type="button" data-toggle-sidebar aria-controls="${shell.id}-sidebar" aria-expanded="true">${icon("SidebarLeft", "icon-collapse")}${icon("Cancel01", "icon-close")}</button>`;
+const avatar = (person, size = "") => `<span class="avatar"${size ? ` style="--avatar-size:${size}"` : ""}>${person.initials}</span>`;
+
+/* ==================================================================
+   B. The three sidebars, as data
+   ================================================================== */
+const shells = [
+  {
+    id: "nursery", title: "Espaço de trabalho", sky: 1, startPage: "browse", startTitle: "Início",
+    brand: { name: "Viveiro Ipê", longName: "Cooperativa dos Produtores de Mudas do Vale", icon: "Plant04", color: "#1f7a58" },
+    workspaces: [
+      { name: "Horta da Serra", icon: "Leaf01", color: "#c2570c" },
+      { name: "Jardim Botânico Sul", icon: "Sun03", color: "#7c5cc9" },
+    ],
+    person: { name: "Marina Couto", longName: "Marina Aparecida Couto de Albuquerque Vasconcelos", initials: "MC" },
+    modes: [{ id: "browse", label: "Início", icon: "Home01" }, { id: "ask", label: "Perguntar", icon: "BubbleChatSpark" }],
+    groups: [
+      { id: "nursery-main", mode: "browse", items: [
+        { id: "crops", label: "Cultivos", icon: "Plant02" },
+        { id: "sensors", label: "Sensores", icon: "CellularNetwork", count: 3, countNote: "com falha" },
+        { id: "watering", label: "Irrigação", icon: "Droplet" },
+        { id: "harvests", label: "Colheitas", icon: "ShoppingBasket03", count: 12, countNote: "para conferir" },
+        { id: "analysis", label: "Análises", icon: "Analytics01" },
+        { id: "team", label: "Equipe", icon: "Users" },
+        { id: "invoices", label: "Faturas", icon: "Invoice01" },
+      ], get full() { return this.items.map((item) => (item.count ? { ...item, count: item.count * 40 } : item)); } },
+      { id: "nursery-places", mode: "browse", title: "Ambientes", remote: true, tiles: true, failure: "Sem conexão", items: [
+        { id: "north", label: "Estufa norte", icon: "Leaf01", color: "#23804f", tag: "No ar" },
+        { id: "south", label: "Estufa sul", icon: "Sun03", color: "#c2570c" },
+        { id: "seedlings", label: "Berçário de mudas", icon: "Plant04", color: "#2f6fc4" },
+        { id: "trials", label: "Testes", icon: "TestTube01", color: "#7c5cc9" },
+      ], long: [
+        { id: "north", label: "Estufa experimental de orquídeas nativas da Serra do Mar", icon: "Leaf01", color: "#23804f", tag: "No ar" },
+        { id: "south", label: "viveiro-ipe-sensores-producao-sa-east-1-copia-de-seguranca", icon: "Sun03", color: "#c2570c" },
+        { id: "seedlings", label: "Berçário de mudas com irrigação por gotejamento", icon: "Plant04", color: "#2f6fc4", count: 128, countNote: "para conferir" },
+        { id: "trials", label: "Testes", icon: "TestTube01", color: "#7c5cc9" },
+      ], get full() { return [...this.items,
+        { id: "shade", label: "Telado leste", icon: "Leaf01", color: "#0f7c86" },
+        { id: "nave", label: "Galpão de adubo", icon: "Droplet", color: "#a3456b" },
+        { id: "all-places", label: "Ver todos os 48", icon: "MoreHorizontal" }]; } },
+      { id: "nursery-questions", mode: "ask", title: "Perguntas recentes", items: [
+        { id: "q-water", label: "Rega da estufa sul em dias de vento", icon: "Droplet" },
+        { id: "q-cold", label: "Frio na madrugada", icon: "Thermometer" },
+        { id: "q-ready", label: "Mudas prontas em janeiro", icon: "Plant02" },
+        { id: "q-cost", label: "Gasto com adubo", icon: "Invoice01" },
+      ] },
+    ],
+    usage: { label: "Água do mês", value: 62 },
+    links: [
+      { id: "docs", label: "Documentação", icon: "BookOpen01" },
+      { id: "support", label: "Suporte", icon: "HelpCircle" },
+      { id: "settings", label: "Configurações", icon: "Settings01" },
+    ],
+    content: { lead: "2.310 mudas", note: "em quatro ambientes", rows: [["Bromélia imperial", "940 na estufa norte"], ["Ipê-amarelo", "610 no berçário"], ["Orquídea-bambu", "480 na estufa sul"], ["Jacarandá", "280 no berçário"]] },
+  },
+  {
+    id: "finance", title: "Finanças", sky: 2, startPage: "overview", startTitle: "Painel",
+    brand: { name: "Caixa Clara", longName: "Caixa Clara Contabilidade e Planejamento", icon: "Coins01", color: "#2a62c9" },
+    person: { name: "Téo Brandão", longName: "Teófilo Henrique Brandão de Figueiredo Neto", initials: "TB", detail: "teo@exemplo.com.br", longDetail: "teofilo.brandao.figueiredo.neto@exemplo.com.br" },
+    groups: [
+      { id: "finance-main", items: [
+        { id: "overview", label: "Painel", icon: "DashboardSquare01" },
+        { id: "reports", label: "Relatórios", icon: "ChartLineData01" },
+      ] },
+      { id: "finance-moves", title: "Movimentações", closes: true, items: [
+        { id: "entries", label: "Lançamentos", icon: "ArrowDataTransferHorizontal", children: [
+          { id: "income", label: "Entradas", icon: "ArrowDownLeft01" },
+          { id: "expenses", label: "Saídas", icon: "ArrowUpRight01" },
+          { id: "pending", label: "Pendentes", icon: "Clock01", count: 5, countNote: "para revisar" },
+        ] },
+        { id: "recurring", label: "Recorrentes", icon: "CalendarSync" },
+      ] },
+      { id: "finance-accounts", title: "Contas", closes: true, remote: true, tiles: true, failure: "Fora do ar", items: [
+        { id: "cards", label: "Cartões e banco", icon: "CreditCard", color: "#566173", attention: "fatura vence hoje" },
+        { id: "reserve", label: "Reserva", icon: "PiggyBank", color: "#2a62c9" },
+        { id: "investments", label: "Investimentos", icon: "ChartIncrease", color: "#c2570c" },
+        { id: "loans", label: "Empréstimos", icon: "Bank", color: "#23804f" },
+      ], long: [
+        { id: "cards", label: "Cartão corporativo da filial de Ribeirão Preto", icon: "CreditCard", color: "#566173", attention: "fatura vence hoje" },
+        { id: "reserve", label: "BR7600360305000010009795493C1-RESERVA", icon: "PiggyBank", color: "#2a62c9" },
+        { id: "investments", label: "Investimentos", icon: "ChartIncrease", color: "#c2570c" },
+        { id: "loans", label: "Empréstimo para reforma do escritório central", icon: "Bank", color: "#23804f" },
+      ], get full() { return [...this.items,
+        { id: "wallet", label: "Caixa da loja", icon: "Wallet01", color: "#7c5cc9" },
+        { id: "branch", label: "Conta da filial", icon: "Building03", color: "#0f7c86" },
+        { id: "all-accounts", label: "Ver todas as 23", icon: "MoreHorizontal" }]; } },
+      { id: "finance-goals", title: "Metas", closes: true, items: [
+        { id: "goals", label: "Objetivos", icon: "Target01" },
+        { id: "limits", label: "Limites de gasto", icon: "ChartRing" },
+      ] },
+    ],
+    links: [
+      { id: "help", label: "Ajuda", icon: "HelpCircle" },
+      { id: "preferences", label: "Configurações", icon: "Settings01" },
+    ],
+    content: { lead: "R$ 48.210,35", note: "disponível hoje", rows: [["Aluguel da sala", "Sai em 20 de dezembro"], ["Cliente Aroeira", "Entra em 22 de dezembro"], ["Energia", "Sai em 23 de dezembro"], ["Férias da equipe", "Sai em 28 de dezembro"]] },
+  },
+  {
+    id: "studio", title: "Trilho duplo", sky: 3, startPage: "plans", startTitle: "Plantas",
+    brand: { name: "Ateliê Sapucaia", icon: "Compass01", color: "#a8501c" },
+    person: { name: "Lia Prado", longName: "Lia Prado", initials: "LP" },
+    areas: [
+      { id: "projects", label: "Projetos", icon: "Folder02" },
+      { id: "agenda", label: "Agenda", icon: "Calendar03" },
+      { id: "library", label: "Acervo", icon: "Archive02" },
+      { id: "people", label: "Equipe", icon: "Users" },
+    ],
+    links: [
+      { id: "studio-help", label: "Ajuda", icon: "HelpCircle" },
+      { id: "studio-settings", label: "Configurações", icon: "Settings01" },
+    ],
+    action: { label: "Nova tarefa", icon: "PlusSign" },
+    groups: [
+      { id: "studio-main", area: "projects", items: [
+        { id: "studio-home", label: "Início", icon: "Home01" },
+        { id: "my-tasks", label: "Minhas tarefas", icon: "Task01", count: 4, countNote: "para hoje" },
+        { id: "drafts", label: "Rascunhos", icon: "NoteEdit" },
+        { id: "notes", label: "Anotações", icon: "Note01" },
+      ] },
+      { id: "studio-space", area: "projects", title: "Ateliê", closes: true, items: [
+        { id: "all-projects", label: "Todos os projetos", icon: "DashboardSquare02" },
+        { id: "models", label: "Modelos", icon: "Blueprint" },
+      ] },
+      { id: "studio-projects", area: "projects", title: "Em obra", closes: true, remote: true, failure: "Sem conexão", items: [
+        { id: "lake-house", label: "Casa da Represa", icon: "Home03", children: [
+          { id: "stages", label: "Etapas", icon: "Flag01" },
+          { id: "plans", label: "Plantas", icon: "FloorPlan" },
+          { id: "inspections", label: "Vistorias", icon: "HardHat", count: 2, countNote: "para assinar" },
+          { id: "files", label: "Arquivos", icon: "File01" },
+        ] },
+        { id: "north-shed", label: "Galpão Norte", icon: "Building03" },
+      ], long: [
+        { id: "lake-house", label: "Residência unifamiliar na Represa de Guarapiranga", icon: "Home03", children: [
+          { id: "stages", label: "Etapas aprovadas pela prefeitura", icon: "Flag01" },
+          { id: "plans", label: "planta_baixa_pavimento_superior_revisao_07_final.dwg", icon: "FloorPlan" },
+          { id: "inspections", label: "Vistorias de fundação e estrutura", icon: "HardHat", count: 214, countNote: "para assinar" },
+          { id: "files", label: "Arquivos", icon: "File01" },
+        ] },
+        { id: "north-shed", label: "Galpão Norte", icon: "Building03" },
+      ], get full() { return [...this.items,
+        { id: "museum", label: "Anexo do museu", icon: "Building03" },
+        { id: "school", label: "Escola do Cerrado", icon: "Building03" },
+        { id: "bakery", label: "Padaria da Vila", icon: "Building03" },
+        { id: "every-project", label: "Ver todos os 31", icon: "MoreHorizontal" }]; } },
+      { id: "studio-agenda", area: "agenda", items: [
+        { id: "today", label: "Hoje", icon: "Clock01" },
+        { id: "week", label: "Semana", icon: "Calendar03" },
+        { id: "visits", label: "Visitas à obra", icon: "HardHat" },
+      ] },
+      { id: "studio-library", area: "library", items: [
+        { id: "library-plans", label: "Plantas aprovadas", icon: "FloorPlan" },
+        { id: "library-files", label: "Memoriais", icon: "File01" },
+      ] },
+      { id: "studio-people", area: "people", items: [
+        { id: "members", label: "Pessoas", icon: "Users" },
+        { id: "builders", label: "Construtoras", icon: "HardHat" },
+      ] },
+    ],
+    trial: { label: "Teste grátis", value: "7 dias", used: "50%" },
+    content: { lead: "Casa da Represa", note: "três plantas na última revisão", rows: [["Térreo", "Revisão 4"], ["Superior", "Revisão 7"], ["Cobertura", "Revisão 2"]] },
+  },
+];
+
+for (const shell of shells) shell.workspaces?.unshift(shell.brand);
+
+/* ==================================================================
+   C. Composition
+   ================================================================== */
+const brandName = (shell, isLong) => (isLong && shell.brand.longName) || shell.brand.name;
+const header = (shell, isLong) => `<header class="header" style="--buttons:2">
+  ${shell.workspaces
+    ? `<button class="row workspace" type="button" style="--buttons:2" data-menu="workspaces" data-tip="${escape(brandName(shell, isLong))}" aria-haspopup="menu" aria-label="${escape(brandName(shell, isLong))}, trocar de espaço"><span class="row-icon fades">${tile(shell.brand.color, shell.brand.icon)}</span><span class="label">${escape(brandName(shell, isLong))}</span>${icon("UnfoldMore", "icon-switch")}</button>
+       <button class="header-button fades" data-slot="2" type="button" data-page="search" data-label="Busca" data-tip="Buscar" aria-label="Buscar">${icon("Search01")}</button>`
+    : `<div class="row workspace" data-tip="${escape(brandName(shell, isLong))}"><span class="row-icon fades">${tile(shell.brand.color, shell.brand.icon)}</span><span class="label">${escape(brandName(shell, isLong))}</span></div>`}
+  ${toggleButton(shell)}
+</header>`;
+const tabs = (shell) => `<div class="tabs" role="group" aria-label="Modo da barra">${shell.modes.map((mode) => `<button class="row" type="button" data-mode-button="${mode.id}" data-tip="${mode.label}" aria-label="${mode.label}"><span class="row-icon">${icon(mode.icon)}</span><span class="label">${mode.label}</span></button>`).join("")}</div>`;
+const usage = ({ label, value }) => `<a class="row usage" href="#" data-page="usage" data-label="${label}" data-tip="${label}: ${value}%" aria-label="${label}: ${value}% usados"><span class="row-icon"><svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle class="ring-track" cx="10" cy="10" r="7.5" pathLength="100"/><circle class="ring-value" cx="10" cy="10" r="7.5" pathLength="100" stroke-dasharray="${value} 100"/></svg></span><span class="label">${label}</span><span class="usage-value">${value}%</span></a>`;
+const trial = ({ label, value, used }) => `<a class="trial" href="#" data-page="plan" data-label="Planos" aria-label="${label}, faltam ${value}. Ver planos"><span class="trial-line">${label}<span class="trial-value">${value}</span></span><span class="meter"><span style="--value:${used}"></span></span></a>`;
+const userRow = (person, name) => `<button class="row user" type="button" data-menu="user" data-tip="${escape(name)}" aria-haspopup="menu" aria-label="Conta de ${escape(name)}"><span class="row-icon">${avatar(person, "1.5rem")}</span><span class="label">${escape(name)}</span><span class="row-end">${icon("MoreHorizontal")}</span></button>`;
+const userCard = (person, name, detail) => `<button class="user-card user" type="button" data-menu="user" data-tip="${escape(name)}" aria-haspopup="menu" aria-label="Conta de ${escape(name)}">${avatar(person)}<span class="label user-lines"><span class="user-name">${escape(name)}</span><span class="user-detail">${escape(detail)}</span></span><span class="row-end">${icon("MoreHorizontal")}</span></button>`;
+
+const sidebar = (shell, dataState) => {
+  const isLong = dataState === "long";
+  const groups = shell.groups.map((group) => section(group, dataState)).join("");
+  const personName = isLong ? shell.person.longName : shell.person.name;
+  if (shell.areas) {
+    return `<nav class="areas" aria-label="Áreas">
+      <div class="areas-brand" data-tip="${shell.brand.name}">${tile(shell.brand.color, shell.brand.icon)}</div>
+      <ul role="list">${shell.areas.map((area) => `<li><button class="row" type="button" data-area-button="${area.id}" data-label="${area.label}" data-tip="${area.label}" data-tip-always aria-label="${area.label}"><span class="row-icon">${icon(area.icon)}</span></button></li>`).join("")}</ul>
+      <div class="areas-end">
+        ${shell.links.map((item) => `<a class="row" href="#" data-page="${item.id}" data-label="${item.label}" data-tip="${item.label}" data-tip-always aria-label="${item.label}"><span class="row-icon">${icon(item.icon)}</span></a>`).join("")}
+        <button class="row user" type="button" data-menu="user" data-tip="${shell.person.name}" data-tip-always aria-haspopup="menu" aria-label="Conta de ${shell.person.name}"><span class="row-icon">${avatar(shell.person, "1.5rem")}</span></button>
+      </div>
+    </nav>
+    <div class="panel">
+      <header class="header"><h2 class="panel-title" data-panel-title></h2></header>
+      <nav class="scroller" data-scroller aria-label="Projetos"><button class="row action" type="button" data-page="new-task" data-label="${shell.action.label}"><span class="row-icon">${icon(shell.action.icon)}</span><span class="label">${shell.action.label}</span></button>${groups}</nav>
+      <footer class="footer">${trial(shell.trial)}</footer>
+    </div>`;
+  }
+  return `${header(shell, isLong)}
+    <nav class="scroller" data-scroller aria-label="Principal">${shell.modes ? tabs(shell) : ""}${groups}</nav>
+    <footer class="footer">
+      ${shell.usage ? usage(shell.usage) : ""}
+      <ul role="list" aria-label="Apoio">${shell.links.map((item) => `<li>${row(item)}</li>`).join("")}</ul>
+      ${shell.person.detail ? userCard(shell.person, personName, isLong ? shell.person.longDetail : shell.person.detail) : userRow(shell.person, personName)}
+    </footer>`;
+};
+
+const content = ({ lead, note, rows }) => `<p class="content-lead">${lead}</p><p class="content-note">${note}</p><ul class="content-list" role="list">${rows.map(([name, detail]) => `<li>${name}<span>${detail}</span></li>`).join("")}</ul>`;
+const frame = (shell) => `<section class="specimen" style="--sky:var(--sky-${shell.sky});--field:var(--field-${shell.sky})" aria-labelledby="${shell.id}-title">
+  <h2 class="specimen-title" id="${shell.id}-title">${shell.title}</h2>
+  <div class="app-shell" id="${shell.id}">
+    <aside class="sidebar" id="${shell.id}-sidebar" aria-label="Menu: ${shell.brand.name}"${shell.areas ? " data-double" : ""}></aside>
+    <div class="scrim" data-scrim></div>
+    <div class="main">
+      <div class="topbar"><button class="opener" type="button" data-open-drawer aria-label="Abrir menu" aria-controls="${shell.id}-sidebar">${icon("Menu01")}</button><span class="topbar-title" data-page-title></span></div>
+      <div class="content" data-content></div>
+    </div>
+  </div>
+</section>`;
+
+/* ==================================================================
+   D. Behavior
+   ================================================================== */
+const gallery = document.getElementById("gallery");
+const tooltip = document.getElementById("tooltip");
+const menu = document.getElementById("menu");
+const announcer = document.getElementById("announcer");
+const phone = matchMedia("(max-width: 639.98px)");
+const medium = matchMedia("(min-width: 640px) and (max-width: 1023.98px)");
+const state = Object.fromEntries(shells.map((shell) => [shell.id, {
+  page: shell.startPage, title: shell.startTitle, mode: shell.modes?.[0].id, area: shell.areas?.[0].id,
+  collapsed: memory[shell.id]?.collapsed, closed: new Set(memory[shell.id]?.closed ?? []),
+}]));
+let dataState = "normal";
+let lastShellId = shells[0].id;
+
+const shellOf = (element) => shells.find((shell) => shell.id === element.closest(".app-shell")?.id);
+const elementOf = (shell) => document.getElementById(shell.id);
+const sidebarOf = (shell) => document.getElementById(`${shell.id}-sidebar`);
+const canCollapse = (shell) => !shell.areas;
+/* No choice yet: medium screens start collapsed. */
+const isCollapsed = (shell) => canCollapse(shell) && (state[shell.id].collapsed ?? medium.matches);
+const isRail = (shell) => !phone.matches && isCollapsed(shell);
+const save = (shell) => remember({ [shell.id]: { collapsed: state[shell.id].collapsed, closed: [...state[shell.id].closed] } });
+
+/* Writes the state on the existing nodes. Nothing is recreated, so nothing blinks. */
+const sync = (shell) => {
+  const own = state[shell.id];
+  const bar = sidebarOf(shell);
+  bar.toggleAttribute("data-collapsed", isCollapsed(shell));
+  const toggle = bar.querySelector("[data-toggle-sidebar]");
+  if (toggle) {
+    const name = phone.matches ? "Fechar menu" : isCollapsed(shell) ? "Abrir barra lateral" : "Recolher barra lateral";
+    toggle.setAttribute("aria-label", name);
+    toggle.setAttribute("aria-expanded", String(phone.matches || !isCollapsed(shell)));
+    toggle.dataset.tip = phone.matches ? name : `${name} (Ctrl B)`;
+  }
+  /* The brand faded under the toggle: out of the keyboard path too, or the ring lands on nothing. */
+  const brand = bar.querySelector(".workspace");
+  if (brand) brand.inert = isRail(shell);
+  for (const group of bar.querySelectorAll("[data-group]")) {
+    const config = shell.groups.find((candidate) => candidate.id === group.dataset.group);
+    group.hidden = Boolean((config.mode && config.mode !== own.mode) || (config.area && config.area !== own.area));
+    const button = group.querySelector("[data-toggle-section]");
+    if (!button) continue;
+    const isClosed = own.closed.has(config.id);
+    button.setAttribute("aria-expanded", String(!isClosed));
+    group.querySelector(":scope > .collapse").toggleAttribute("data-closed", isClosed);
+    group.toggleAttribute("data-holds-active", Boolean(group.querySelector(`[data-page="${own.page}"]`)));
+  }
+  for (const element of bar.querySelectorAll("a[data-page]")) {
+    const isCurrent = element.dataset.page === own.page;
+    element.toggleAttribute("data-active", isCurrent);
+    if (isCurrent) element.setAttribute("aria-current", "page"); else element.removeAttribute("aria-current");
+  }
+  for (const branch of bar.querySelectorAll("[data-tree]")) {
+    const isClosed = own.closed.has(branch.dataset.tree);
+    const button = branch.querySelector("[data-toggle-tree]");
+    branch.querySelector(".collapse").toggleAttribute("data-closed", isClosed);
+    button.setAttribute("aria-expanded", String(!isClosed && !isRail(shell)));
+    /* With the children out of sight, the parent takes the highlight. */
+    button.toggleAttribute("data-active", (isClosed || isRail(shell)) && Boolean(branch.querySelector("a[data-active]")));
+  }
+  for (const button of bar.querySelectorAll("[data-mode-button]")) {
+    const isCurrent = button.dataset.modeButton === own.mode;
+    button.toggleAttribute("data-mode-current", isCurrent);
+    /* One highlight at a time: the tab has it only while its own page is open. */
+    button.toggleAttribute("data-active", button.dataset.modeButton === own.page);
+    button.setAttribute("aria-pressed", String(isCurrent));
+  }
+  for (const button of bar.querySelectorAll("[data-area-button]")) {
+    const isCurrent = button.dataset.areaButton === own.area;
+    button.toggleAttribute("data-active", isCurrent);
+    button.setAttribute("aria-pressed", String(isCurrent));
+  }
+  if (shell.areas) {
+    const area = shell.areas.find((candidate) => candidate.id === own.area);
+    bar.querySelector("[data-panel-title]").textContent = area.label;
+    bar.querySelector("[data-scroller]").setAttribute("aria-label", area.label);
+    bar.querySelector(".action").hidden = own.area !== "projects";
+  }
+  const frameElement = elementOf(shell);
+  frameElement.querySelector("[data-page-title]").textContent = own.title;
+  markOverflow(bar.querySelector("[data-scroller]"));
+};
+
+const showContent = (shell) => {
+  const own = state[shell.id];
+  elementOf(shell).querySelector("[data-content]").innerHTML = own.page === shell.startPage ? content(shell.content) : `<p class="content-note">Página sem conteúdo neste exemplo.</p>`;
+};
+const markOverflow = (scroller) => {
+  scroller.toggleAttribute("data-more-above", scroller.scrollTop > 1);
+  scroller.toggleAttribute("data-more-below", scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1);
+};
+const overflowObserver = new ResizeObserver((entries) => { for (const entry of entries) markOverflow(entry.target.closest("[data-scroller]")); });
+const watchOverflow = (scroller) => {
+  scroller.addEventListener("scroll", () => { markOverflow(scroller); hideTooltip(); }, { passive: true });
+  overflowObserver.observe(scroller);
+  for (const child of scroller.children) overflowObserver.observe(child);
+};
+const render = (shell) => {
+  const bar = sidebarOf(shell);
+  bar.innerHTML = sidebar(shell, dataState);
+  watchOverflow(bar.querySelector("[data-scroller]"));
+  sync(shell);
+};
+
+/* --- Navigation ------------------------------------------------- */
+const goTo = (shell, page, title) => {
+  Object.assign(state[shell.id], { page, title });
+  sync(shell);
+  showContent(shell);
+  closeDrawer(shell);
+};
+const toggleSidebar = (shell) => {
+  if (!canCollapse(shell)) return;
+  state[shell.id].collapsed = !isCollapsed(shell);
+  save(shell);
+  hideTooltip();
+  sync(shell);
+};
+const toggleClosed = (shell, id) => {
+  const { closed } = state[shell.id];
+  if (!closed.delete(id)) closed.add(id);
+  save(shell);
+  sync(shell);
+};
+const retry = (shell, groupId) => {
+  const group = shell.groups.find((candidate) => candidate.id === groupId);
+  const body = sidebarOf(shell).querySelector(`[data-group="${groupId}"] [data-body]`);
+  body.innerHTML = groupBody(group, "loading");
+  announcer.textContent = `Carregando ${group.title}`;
+  setTimeout(() => {
+    if (!body.isConnected) return;
+    body.innerHTML = groupBody(group, "normal");
+    announcer.textContent = `${group.title}: ${group.items.length} itens`;
+    sync(shell);
+    if (document.activeElement === document.body) body.querySelector(".row").focus();
+  }, 900);
+};
+
+/* --- Menu: one node in the top layer, shared by every trigger ---- */
+let menuAnchor = null;
+let menuWasOpenOn = null;
+const placeBeside = (floating, anchor, isBeside) => {
+  const from = anchor.getBoundingClientRect();
+  const size = floating.getBoundingClientRect();
+  const left = isBeside ? from.right + 8 : from.left;
+  const below = isBeside ? from.top : from.bottom + 4;
+  const top = isBeside || below + size.height <= innerHeight - 8 ? below : from.top - size.height - 4;
+  floating.style.left = `${Math.max(8, Math.min(left, innerWidth - size.width - 8))}px`;
+  floating.style.top = `${Math.max(8, Math.min(top, innerHeight - size.height - 8))}px`;
+};
+const openMenu = (anchor, label, items, isBeside) => {
+  if (menuWasOpenOn === anchor) { menuWasOpenOn = null; return; }
+  hideTooltip();
+  menuAnchor = anchor;
+  menu.setAttribute("aria-label", label);
+  menu.replaceChildren(...items.map((item) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "menu-item";
+    button.tabIndex = -1;
+    button.setAttribute("role", item.checked === undefined ? "menuitem" : "menuitemradio");
+    if (item.checked !== undefined) button.setAttribute("aria-checked", String(item.checked));
+    if (item.isCurrent) button.setAttribute("aria-current", "page");
+    button.innerHTML = `${item.color ? tile(item.color, item.icon) : item.icon ? icon(item.icon) : ""}<span class="menu-label">${escape(item.label)}</span>${item.checked ? icon("Tick02") : ""}${item.count ? `<small class="menu-note">${countText(item.count)}</small>` : ""}${item.attention ? `<i class="dot"></i><small class="sr-only">${escape(item.attention)}</small>` : ""}`;
+    button.addEventListener("click", () => { menu.hidePopover(); anchor.focus(); item.run?.(); });
+    return button;
+  }));
+  menu.showPopover();
+  anchor.setAttribute("aria-expanded", "true");
+  placeBeside(menu, anchor, isBeside);
+  menu.firstElementChild.focus();
+};
+menu.addEventListener("toggle", (event) => {
+  if (event.newState !== "closed" || !menuAnchor) return;
+  const anchor = menuAnchor;
+  menuAnchor = null;
+  if (anchor.matches("[data-toggle-tree], [data-toggle-section]")) sync(shellOf(anchor)); else anchor.removeAttribute("aria-expanded");
+});
+menu.addEventListener("keydown", (event) => {
+  const items = [...menu.children];
+  const index = items.indexOf(document.activeElement);
+  const next = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: items.length - 1 }[event.key];
+  if (next !== undefined) { event.preventDefault(); items[(next + items.length) % items.length].focus(); }
+  if (event.key === "Tab") { event.preventDefault(); const anchor = menuAnchor; menu.hidePopover(); anchor?.focus(); }
+});
+/* Light dismiss closes on pointerdown; remember it so the same click does not reopen. */
+addEventListener("pointerdown", (event) => { menuWasOpenOn = menuAnchor && menuAnchor.contains(event.target) ? menuAnchor : null; }, true);
+
+const pageItems = (shell, items) => items.flatMap((item) => item.children ?? item).map((item) => ({ ...item, isCurrent: item.id === state[shell.id].page, run: () => goTo(shell, item.id, item.label) }));
+const itemsOf = (shell, groupId) => { const group = shell.groups.find((candidate) => candidate.id === groupId); return group[dataState] ?? group.items; };
+
+/* --- Tooltip ---------------------------------------------------- */
+let tooltipTimer = 0;
+let tooltipAnchor = null;
+const hideTooltip = () => { clearTimeout(tooltipTimer); tooltipAnchor = null; if (tooltip.matches(":popover-open")) tooltip.hidePopover(); };
+const isCut = (element) => [...element.querySelectorAll(".label, .user-name, .user-detail")].some((label) => label.scrollWidth > label.clientWidth);
+const wantsTooltip = (element) => {
+  const shell = shellOf(element);
+  return Boolean(shell) && !menuAnchor && (isRail(shell) || element.matches(".header-button, [data-tip-always], .areas-brand") || isCut(element));
+};
+const showTooltip = (element, delay) => {
+  if (element === tooltipAnchor) return;
+  hideTooltip();
+  if (!wantsTooltip(element)) return;
+  tooltipAnchor = element;
+  tooltipTimer = setTimeout(() => {
+    if (!element.isConnected || !wantsTooltip(element)) return;
+    tooltip.textContent = element.dataset.tip;
+    tooltip.showPopover();
+    const from = element.getBoundingClientRect();
+    const size = tooltip.getBoundingClientRect();
+    const fitsBeside = from.right + 8 + size.width <= innerWidth - 8;
+    tooltip.style.left = `${fitsBeside ? from.right + 8 : Math.max(8, from.left)}px`;
+    tooltip.style.top = `${fitsBeside ? from.top + (from.height - size.height) / 2 : from.bottom + 4}px`;
+  }, delay);
+};
+gallery.addEventListener("pointerover", (event) => {
+  if (event.pointerType === "touch") return;
+  const element = event.target.closest("[data-tip]");
+  if (element) showTooltip(element, 350); else hideTooltip();
+});
+gallery.addEventListener("pointerleave", hideTooltip);
+gallery.addEventListener("focusin", (event) => {
+  const element = event.target.closest("[data-tip]");
+  if (element?.matches(":focus-visible")) showTooltip(element, 120); else hideTooltip();
+});
+gallery.addEventListener("focusout", hideTooltip);
+
+/* --- Drawer ----------------------------------------------------- */
+let drawerShell = null;
+/* Everything outside the drawer goes inert: that is what keeps the focus inside. */
+const setOutsideInert = (bar, isInert) => {
+  for (let node = bar; node !== document.body; node = node.parentElement) {
+    for (const sibling of node.parentElement.children) {
+      if (sibling !== node && sibling !== tooltip && sibling !== menu && sibling !== announcer && !sibling.matches("script, [data-scrim]")) sibling.inert = isInert;
+    }
+  }
+};
+const openDrawer = (shell) => {
+  const bar = sidebarOf(shell);
+  drawerShell = shell;
+  bar.setAttribute("data-open", "");
+  bar.setAttribute("role", "dialog");
+  bar.setAttribute("aria-modal", "true");
+  setOutsideInert(bar, true);
+  root.style.overflow = "hidden";
+  bar.querySelector("button, a").focus({ preventScroll: true });
+};
+const closeDrawer = (shell, { returnFocus = true } = {}) => {
+  if (drawerShell !== shell) return;
+  const bar = sidebarOf(shell);
+  drawerShell = null;
+  bar.removeAttribute("data-open");
+  bar.removeAttribute("role");
+  bar.removeAttribute("aria-modal");
+  setOutsideInert(bar, false);
+  root.style.overflow = "";
+  hideTooltip();
+  if (returnFocus) elementOf(shell).querySelector("[data-open-drawer]").focus({ preventScroll: true });
+};
+
+/* --- Events ----------------------------------------------------- */
+gallery.addEventListener("click", (event) => {
+  const shell = shellOf(event.target);
+  if (!shell) return;
+  lastShellId = shell.id;
+  const own = state[shell.id];
+  const target = event.target.closest("a, button, [data-scrim]");
+  if (!target) return;
+  if (target.matches("a")) event.preventDefault();
+  if (target.matches("[data-scrim]")) closeDrawer(shell);
+  else if (target.matches("[data-open-drawer]")) openDrawer(shell);
+  else if (target.matches("[data-toggle-sidebar]")) { if (phone.matches) closeDrawer(shell); else toggleSidebar(shell); }
+  else if (target.matches("[data-toggle-section]")) {
+    const groupId = target.closest("[data-group]").dataset.group;
+    if (isRail(shell)) openMenu(target, target.dataset.tip, pageItems(shell, itemsOf(shell, groupId)), true); else toggleClosed(shell, groupId);
+  } else if (target.matches("[data-toggle-tree]")) {
+    const treeId = target.closest("[data-tree]").dataset.tree;
+    const item = itemsOf(shell, target.closest("[data-group]").dataset.group).find((candidate) => candidate.id === treeId);
+    if (isRail(shell)) openMenu(target, item.label, pageItems(shell, item.children), true); else toggleClosed(shell, treeId);
+  } else if (target.matches("[data-mode-button]")) {
+    const choose = (id) => { own.mode = id; goTo(shell, id, shell.modes.find((mode) => mode.id === id).label); };
+    if (isRail(shell)) openMenu(target, "Modo da barra", shell.modes.map((mode) => ({ ...mode, checked: mode.id === own.mode, run: () => { choose(mode.id); sidebarOf(shell).querySelector(`[data-mode-button="${mode.id}"]`).focus(); } })), true);
+    else choose(target.dataset.modeButton);
+  } else if (target.matches("[data-area-button]")) { own.area = target.dataset.areaButton; sync(shell); }
+  else if (target.matches("[data-retry]")) retry(shell, target.dataset.retry);
+  else if (target.dataset.menu === "workspaces") openMenu(target, "Espaços", shell.workspaces.map((brand) => ({ ...brand, label: brand.name, checked: brand === shell.brand, run: () => { shell.brand = brand; render(shell); sidebarOf(shell).querySelector(".workspace").focus(); } })), false);
+  else if (target.dataset.menu === "user") openMenu(target, "Conta", [{ label: "Meu perfil", icon: "User", run: () => goTo(shell, "profile", "Meu perfil") }, { label: "Sair", icon: "Logout01" }], isRail(shell) || Boolean(shell.areas));
+  else if (target.dataset.page) goTo(shell, target.dataset.page, target.dataset.label);
+});
+addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !menu.matches(":popover-open")) { hideTooltip(); if (drawerShell) closeDrawer(drawerShell); return; }
+  if (event.key.toLowerCase() !== "b" || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || phone.matches) return;
+  if (event.target.closest?.("input:not([type=radio]), textarea, [contenteditable]")) return;
+  event.preventDefault();
+  toggleSidebar(shells.find((shell) => shell.id === lastShellId));
+});
+gallery.addEventListener("focusin", (event) => { lastShellId = shellOf(event.target)?.id ?? lastShellId; });
+/* First paint and breakpoint crossings change the shape at once, with no transition. */
+const settle = () => requestAnimationFrame(() => requestAnimationFrame(() => root.removeAttribute("data-booting")));
+phone.addEventListener("change", () => { root.setAttribute("data-booting", ""); settle(); if (drawerShell) closeDrawer(drawerShell, { returnFocus: false }); shells.forEach(sync); });
+medium.addEventListener("change", () => shells.forEach(sync));
+
+const controls = document.getElementById("controls");
+controls.elements.row.value = root.dataset.row;
+controls.elements.theme.value = root.dataset.theme;
+controls.elements.data.value = "normal";
+controls.addEventListener("change", ({ target }) => {
+  if (target.name === "data") { dataState = target.value; shells.forEach(render); return; }
+  root.dataset[target.name] = target.value;
+  remember({ [target.name]: target.value });
+  shells.forEach(sync);
+});
+
+/* --- First paint ------------------------------------------------ */
+gallery.innerHTML = shells.map(frame).join("");
+for (const shell of shells) { render(shell); showContent(shell); }
+settle();
+</script>
+</body>
+</html>
