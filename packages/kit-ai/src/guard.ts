@@ -7,11 +7,17 @@ export const USER_TAG = "user_message";
 export const TOOL_TAG = "tool_result";
 export const REMOVED = "[removed]";
 
-const PERSONAL_DATA: readonly RegExp[] = [
-  /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gu,
+// The part after the name is optional so that a word is read once: when it was required, a long text with no `@` was tried again from
+// every letter, and one big message held the whole process.
+const WORD_OR_EMAIL = /[\w.+-]+(?:@[\w-]+(?:\.[\w-]+)+)?/gu;
+const removeEmails = (text: string, replacement: string): string =>
+  text.includes("@")
+    ? text.replace(WORD_OR_EMAIL, (match) => (match.includes("@") ? replacement : match))
+    : text;
+
+const LONG_NUMBER =
   // Eight or more digits in a row, even when separated by spaces, dots or dashes: a national id, a phone, a card.
-  /(?<!\d)(?:\+?\d{1,3}[\s.-]?)?(?:\(\d{2,3}\)\s?)?\d(?:[\s.-]?\d){7,}(?!\d)/gu,
-];
+  /(?<!\d)(?:\+?\d{1,3}[\s.-]?)?(?:\(\d{2,3}\)\s?)?\d(?:[\s.-]?\d){7,}(?!\d)/gu;
 
 export interface ScrubOptions {
   /** Patterns that look like personal data but are not (your own order number): kept as they are. */
@@ -39,8 +45,9 @@ export function scrubPersonalData(text: string, options: ScrubOptions = {}): str
     );
   let scrubbed = guarded;
   const replacement = options.replacement ?? REMOVED;
-  for (const pattern of [...(options.patterns ?? []).map(globally), ...PERSONAL_DATA])
+  for (const pattern of (options.patterns ?? []).map(globally))
     scrubbed = scrubbed.replace(pattern, () => replacement);
+  scrubbed = removeEmails(scrubbed, replacement).replace(LONG_NUMBER, () => replacement);
   return kept.length === 0
     ? scrubbed
     : scrubbed.replace(/\u2039k(\d+)\u203a/gu, (_match, index) => kept[Number(index)] ?? "");

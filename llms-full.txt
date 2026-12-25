@@ -931,7 +931,7 @@ const { status, json } = await handle(objectId, body);
 ### `@tropicalhub/kit-audit/next`
 
 - `type AuditRouteHandlerOptions`: Options of `createAuditRouteHandler`.
-- `type AuditRouteRequest`: What the handler needs from a `Request` (its body as text); the real one satisfies it.
+- `type AuditRouteRequest`: What the handler needs from a `Request` (its body as text, and its headers when it has them); the real one satisfies it.
 - `function createAuditRouteHandler(`: Creates the route handler that receives the client's batch and writes it through the transport.
 - `const DEFAULT_MAX_BODY_CHARACTERS`: Default maximum body size accepted by the route handler, in characters.
 - `function withServerAudit<Context`: Wraps a route handler.
@@ -2357,7 +2357,7 @@ Migration: `sql/queue.sql` (idempotent; run it again after upgrading: 0.3 adds t
 
 ## Recurring jobs
 
-`defineRecurring({ name, job, cron | everyMs, timeZone, payload })`. Every process schedules the same entries; the idempotency key is the name plus the exact instant of the tick, so one enqueue per tick wins across any number of instances (at most once per tick). A tick missed while everyone was down is not re-run.
+`defineRecurring({ name, job, cron | everyMs, timeZone, payload })`. Every process schedules the same entries; the idempotency key is the name plus the exact instant of the tick, so one enqueue per tick wins across any number of instances (at most once per tick). A tick missed while everyone was down is not re-run. A tick that could not be enqueued (the database was away) is tried again, with waits of 5 to 60 seconds, until the next one takes its place.
 
 ## Observability
 

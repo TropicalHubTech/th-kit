@@ -169,6 +169,13 @@ describe("defineTool and registry", () => {
 });
 
 describe("schema", () => {
+  test("a required name every object inherits is still missing", () => {
+    const schema = { type: "object", required: ["constructor", "toString"] } as const;
+    expect(isValid(schema, {})).toBe(false);
+    expect(checkSchema(schema, {})).toEqual(["$.constructor: missing", "$.toString: missing"]);
+    expect(isValid(schema, JSON.parse('{"constructor":1,"toString":2}'))).toBe(true);
+  });
+
   test("isValid and checkSchema agree", () => {
     const schema = {
       type: "object",

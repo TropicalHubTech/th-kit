@@ -1,6 +1,6 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { createElement } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, type Root } from "react-dom/client";
 import { act } from "react";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "bun:test";
 import { createCollectingTransport, createFakeClock } from "../core/testing.ts";
@@ -14,7 +14,13 @@ beforeAll(() => {
 afterAll(() => GlobalRegistrator.unregister());
 
 let container: HTMLElement | undefined;
-afterEach(() => container?.remove());
+let mounted: Root | undefined;
+// A provider left mounted keeps receiving what the tests of the other files record.
+afterEach(async () => {
+  await act(async () => mounted?.unmount());
+  mounted = undefined;
+  container?.remove();
+});
 
 function setup(props: { restartKey?: number; enabled?: boolean } = {}) {
   const clock = createFakeClock();
@@ -27,6 +33,7 @@ function setup(props: { restartKey?: number; enabled?: boolean } = {}) {
   container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
+  mounted = root;
   const render = (extra: { restartKey?: number; enabled?: boolean }) =>
     act(() => {
       root.render(

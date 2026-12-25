@@ -1391,6 +1391,42 @@ test("a tool context that cannot be built pauses the run as an input error, with
   expect(await ledger.monthSpentMicros("tenant")).toBe(0);
 });
 
+test("a ledger that could not be reached once does not stop the agent stages for good", async () => {
+  const ledger = createMemoryLedger();
+  let failures = 1;
+  const engine = createWorkflowEngine({
+    workflow: defineWorkflow({
+      key: "flaky_ledger",
+      stages: [
+        agentStage({
+          name: "write",
+          system: "Write.",
+          input: { schema: (value) => value, build: () => ({}) },
+          output: { schema: (value) => value },
+        }),
+      ],
+      ledger: {
+        enabled: true,
+        monthlyCeilingUsdMicros: 1_000_000,
+        scopeCeilingUsdMicros: 1_000_000,
+        subjectHourlyLimit: 100,
+        subjectDailyLimit: 100,
+      },
+    }),
+    store: createMemoryEventStore(),
+    provider: createFakeProvider({ respond: () => ({}) }),
+    ledger: {
+      ...ledger,
+      ensure: async (key, defaults) => {
+        if (failures-- > 0) throw new Error("db down");
+        await ledger.ensure(key, defaults);
+      },
+    },
+  });
+  await engine.start({ runId: "first", input: {} }).catch(() => null);
+  expect((await engine.start({ runId: "second", input: {} })).status).toBe("done");
+});
+
 test("the reserved cost covers the whole request, the tools and the answer schema included", async () => {
   // A dollar per million tokens in, nothing out: the cost is the size of what was sent.
   const price = { inputUsdMicrosPerMillionTokens: 1_000_000, outputUsdMicrosPerMillionTokens: 0 };

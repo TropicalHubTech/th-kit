@@ -35,7 +35,9 @@ export function createPricing(options: PricingOptions = {}): Pricing {
   const prices = options.prices ?? {};
   const fallback = options.fallback ?? FALLBACK_PRICE;
   const priceOf = (model: string): ModelPrice =>
-    model.startsWith("fake/") ? FREE : (prices[model] ?? fallback);
+    model.startsWith("fake/")
+      ? FREE
+      : ((Object.hasOwn(prices, model) ? prices[model] : undefined) ?? fallback);
   const costMicros = (model: string, inputTokens: number, outputTokens: number): number => {
     const price = priceOf(model);
     return Math.ceil(

@@ -478,7 +478,7 @@ const { status, json } = await handle(objectId, body);
 ### `@tropicalhub/kit-audit/next`
 
 - `type AuditRouteHandlerOptions`: Options of `createAuditRouteHandler`.
-- `type AuditRouteRequest`: What the handler needs from a `Request` (its body as text); the real one satisfies it.
+- `type AuditRouteRequest`: What the handler needs from a `Request` (its body as text, and its headers when it has them); the real one satisfies it.
 - `function createAuditRouteHandler(`: Creates the route handler that receives the client's batch and writes it through the transport.
 - `const DEFAULT_MAX_BODY_CHARACTERS`: Default maximum body size accepted by the route handler, in characters.
 - `function withServerAudit<Context`: Wraps a route handler.

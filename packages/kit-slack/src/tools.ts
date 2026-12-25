@@ -11,6 +11,7 @@ import type { Slack, SlackSession } from "./client.ts";
 import { isSlackError } from "./errors.ts";
 import type { SlackMessage } from "./messages.ts";
 import { emptyMarker } from "./reading.ts";
+import { TEXT_MAX } from "./send.ts";
 import { resolveSlackText } from "./text.ts";
 
 const id = (description: string): JsonSchema => ({
@@ -100,7 +101,10 @@ const REASONS: Record<string, [string, string]> = {
   missing_scope: ["not_readable", NOT_READABLE],
   auth: ["reconnect", "The person must connect Slack again."],
   rate_limited: ["rate_limited", "Slack asked to wait: try later."],
-  validation: ["invalid_input", "An id is not valid, or a workspace must be named."],
+  validation: [
+    "invalid_input",
+    "An id is not valid, the text is too long, or a workspace must be named.",
+  ],
 };
 function explain(error: unknown): { reason: string; message: string; retryAfterMs?: number } {
   if (!isSlackError(error)) throw error;
@@ -419,7 +423,7 @@ export function createSlackWriteTools(slack: Slack): ToolDefinition[] {
         }
       },
     });
-  const text: JsonSchema = { type: "string", minLength: 1, maxLength: 39_000 };
+  const text: JsonSchema = { type: "string", minLength: 1, maxLength: TEXT_MAX };
   return [
     write<WorkspaceInput & { channel: string; text: string; threadTs?: string }>({
       name: "slack_send_message",

@@ -66,7 +66,7 @@ export function isValid(schema: JsonSchema, value: unknown): boolean {
     const required = schema.required;
     if (required)
       for (let index = 0; index < required.length; index++)
-        if (!((required[index] as string) in record)) return false;
+        if (!Object.hasOwn(record, required[index] as string)) return false;
     for (const name in record) {
       const child = listed(schema, name);
       if (child) {
@@ -113,7 +113,7 @@ function collect(schema: JsonSchema, value: unknown, path: string, problems: str
   } else if (actual === "object") {
     const record = value as Record<string, unknown>;
     for (const name of schema.required ?? [])
-      if (!(name in record)) problems.push(`${path}.${name}: missing`);
+      if (!Object.hasOwn(record, name)) problems.push(`${path}.${name}: missing`);
     for (const [name, child] of Object.entries(record)) {
       const childSchema = listed(schema, name);
       if (childSchema) collect(childSchema, child, `${path}.${name}`, problems);

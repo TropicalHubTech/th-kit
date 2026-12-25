@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { defineAssistant, type AssistantDeclaration } from "./assistant.ts";
 import { createFakeProvider } from "./fake.ts";
 import { buildPrompt, scrubPersonalData, type HistoryTurn } from "./guard.ts";
+import { createPricing } from "./pricing.ts";
 import { runAbuseSuite } from "./testing.ts";
 
 const request = {
@@ -70,6 +71,23 @@ describe("historyLimit bounds how many past turns are sent", () => {
     expect(messagesFor(1)[0]?.content).toContain("third");
     expect(messagesFor(10)).toHaveLength(4);
   });
+});
+
+test("a model named like something every object inherits costs the fallback, never NaN", () => {
+  const pricing = createPricing();
+  for (const model of ["constructor", "toString", "__proto__"])
+    expect(pricing.costMicros(model, 1_000_000, 0)).toBe(1_000_000);
+});
+
+test("e-mails go whatever surrounds them, and a very long word does not hold the process", () => {
+  expect(scrubPersonalData("a@b.c+d@e.f, x@y@z.com <ana.s+1@mail.example.com>. me@ @you")).toBe(
+    "[removed][removed], x@[removed] <[removed]>. me@ @you",
+  );
+  const started = performance.now();
+  const long = "a".repeat(200_000);
+  expect(scrubPersonalData(`${long} ana@example.com`)).toBe(`${long} [removed]`);
+  // Each letter used to be tried again: about ten seconds for this text.
+  expect(performance.now() - started).toBeLessThan(1_000);
 });
 
 describe("scrubPersonalData customisation", () => {

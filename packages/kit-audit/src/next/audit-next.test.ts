@@ -24,6 +24,22 @@ describe("createAuditRouteHandler", () => {
     expect(transport.batches).toHaveLength(1);
   });
 
+  it("refuses a body declared too big without reading it", async () => {
+    let wasRead = false;
+    const handler = createAuditRouteHandler({
+      transport: createCollectingTransport(),
+      maxBodyCharacters: 50,
+    });
+    const response = await handler({
+      headers: new Headers({ "content-length": "151" }),
+      text: async () => {
+        wasRead = true;
+        return "{}";
+      },
+    });
+    expect([response.status, wasRead]).toEqual([413, false]);
+  });
+
   it("answers 400 for a body that is not a batch and 413 for a huge one", async () => {
     const handler = createAuditRouteHandler({
       transport: createCollectingTransport(),

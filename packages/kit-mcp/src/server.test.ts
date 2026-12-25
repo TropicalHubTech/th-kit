@@ -400,6 +400,30 @@ describe("limits", () => {
     for (let index = 0; index <= 10_002; index += 1)
       await call({ "x-forwarded-for": `address-${index}` });
     expect(await signedInCall()).toBe(429);
+    // Nor does it give back the calls of an anonymous one that keeps calling.
+    const anonymousCall = () => call({ "x-forwarded-for": "busy" });
+    expect(await anonymousCall()).toBe(200);
+    const statuses = new Set<number>();
+    for (let index = 0; index < 12_000; index += 1) {
+      await call({ "x-forwarded-for": `other-${index}` });
+      if (index % 1_000 === 0) statuses.add(await anonymousCall());
+    }
+    expect([...statuses]).toEqual([429]);
+  });
+  test("a call with many problems is told the first ones and how many more there are", async () => {
+    const server = createMcpServer({
+      name: "s",
+      version: "1",
+      onWarning: () => {},
+      registry: createToolRegistry([echo]),
+    });
+    const extra = Object.fromEntries(Array.from({ length: 500 }, (_, index) => [`x${index}`, 1]));
+    const response = await server.fetch(toolCall("echo_text", { text: "hi", ...extra }));
+    const { result } = (await response.json()) as { result: { content: { text: string }[] } };
+    const text = result.content[0]?.text ?? "";
+    expect(text).toContain("x0: not allowed");
+    expect(text).toContain("; and 480 more");
+    expect(text).not.toContain("x20:");
   });
   const toolCall = (name: string, args: unknown, headers: Record<string, string> = {}) =>
     new Request("http://localhost/mcp", {

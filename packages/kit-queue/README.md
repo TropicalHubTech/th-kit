@@ -236,7 +236,7 @@ Things the worker catches at boot, with a message that names the fix: a duplicat
 
 `defineRecurring({ name, job, cron | everyMs, timeZone, payload })`. Give exactly one of `cron` (five fields, evaluated in `timeZone`) or `everyMs` (at least one second, aligned to the epoch).
 
-Every process schedules the same entries. The idempotency key is the name plus the exact tick time, so at most one job per tick wins across any number of instances. A tick missed while every instance was down is not replayed.
+Every process schedules the same entries. The idempotency key is the name plus the exact tick time, so at most one job per tick wins across any number of instances. A tick missed while every instance was down is not replayed. A tick that could not be enqueued (the database was away) is tried again, with waits of 5 to 60 seconds, until the next one takes its place.
 
 ### 🔭 Observability
 

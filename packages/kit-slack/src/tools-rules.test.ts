@@ -162,6 +162,19 @@ describe("what a tool says when it fails", () => {
     await revoked.stop();
   });
 
+  test("a text Slack would refuse for its size is refused as too long, not as a bad id", async () => {
+    const created = await world();
+    const send = tool(createSlackWriteTools(created.slack), "slack_send_message");
+    const result = await runTool(send, { channel: "CGEN1", text: "a".repeat(4_001) }, alice, {
+      explain: true,
+    });
+    expect(result).toMatchObject({ ok: false, problems: ["$.text: too long"] });
+    // Escaping makes it longer than what was typed.
+    const escaped = await runTool(send, { channel: "CGEN1", text: "&".repeat(4_000) }, alice);
+    expect(JSON.stringify(escaped)).toContain("the text is too long");
+    await created.stop();
+  });
+
   test("a write that fails says why instead of 'failed', and never repeats what Slack said", async () => {
     const created = await world();
     const send = tool(createSlackWriteTools(created.slack), "slack_send_message");
