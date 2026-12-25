@@ -2,4 +2,4 @@
 
 > Declarative realtime channels over WebSocket: protocol, channel registry with authorization, hub for Bun.serve fed by an outbox.
 
-Version 0.3.1. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.
+Version 0.3.2. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.

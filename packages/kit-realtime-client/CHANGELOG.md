@@ -1,5 +1,13 @@
 # @tropicalhub/kit-realtime-client
 
+## 0.2.1
+
+### Patch Changes
+
+- Published from GitHub Actions with npm provenance, so the origin of the package can be verified. No change in behaviour.
+- Updated dependencies
+  - @tropicalhub/kit-realtime@0.3.2
+
 ## 0.2.0
 
 ### Minor Changes
