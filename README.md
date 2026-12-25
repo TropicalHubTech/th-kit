@@ -229,17 +229,23 @@ Besides the guide of each package, this repository is a Claude Code plugin marke
 | `th`        | everybody who works on a project: skills, agents, rules, hooks  | in each project       |
 | `th-rotina` | who runs projects: Productive, deadlines, minutes, weekly Canva | only on your computer |
 
-**Turn it on in a project**, and once in every clone of it (needs `git`, `jq` and Claude Code):
+**Turn it on in a project**, once (needs `git` and `jq`):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/TropicalHubTech/th-kit/main/plugins/enable.sh | bash
 ```
 
-Commit the `.claude/settings.json` it writes. That file tells Claude Code which plugin the project uses and keeps it updated, but it does not download the plugin: each developer runs the same command once after cloning.
+Commit what it writes in `.agents`, `.claude`, `.codex`, `.grok` and `AGENTS.md`. From then on, whoever clones the project has the same skills in Claude Code, Codex and Grok, and in Claude Code cloud sessions, installing nothing. The three ask to trust the folder on the first run, and need it: Grok for everything, Codex for the descriptions of the skills, Claude Code for the hooks. Grok does not run the hook that tests on edit, and Codex runs none. In the cloud, threads of a Claude project get skills, agents and rules, but no hooks.
 
-**Improve a skill** with a pull request here, never in the installed copy. After the merge, every project gets it by itself: Claude Code looks for updates in the background, up to ten minutes after the first message of a session, and the new text is in place in the next session. To have it at once, run `claude plugin update th@tropicalhub --scope project` and then `/reload-plugins`.
+The files are copies: leave `.agents`, `.claude` and `.grok` out of the formatter and the linter of the project. A skill, or an agent, that the project already had under the same name is kept.
 
-**In a cloud session**, Claude Code does not read the marketplace from the project. Add `TropicalHubTech/th-kit` at [claude.ai/customize/plugins](https://claude.ai/customize/plugins).
+**Improve a skill** with a pull request here, never in the copy: the update refuses to run over an edited one. After the merge, the first Claude Code session of the day in each project says that there is a newer version. Then run this and commit, and the other developers get it with `git pull`:
+
+```bash
+bash .agents/th/update.sh
+```
+
+`th` also installs as a plugin (`claude plugin install th@tropicalhub`), for work outside these projects. Do not turn both on in one project: every skill would show up twice.
 
 ## ⚡ Performance
 
