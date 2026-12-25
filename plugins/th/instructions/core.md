@@ -48,6 +48,7 @@ Leia a skill pelo nome (pasta de skills do ambiente) antes de agir; subagente qu
 | App interno: MCP e CLI para agentes, documentação para eles, funcionalidade nova entrando nos dois | `th-app-para-agentes` |
 | Projeto novo, API, monorepo, Bun | `th-bun-monorepo` |
 | Capacidade que se repete (IA, realtime, fila, e-mail) | `th-capacidades-base` |
+| Kit `@tropicalhub/*` com versão nova, atualizar kit | `th-atualizar-kits` |
 | Rota, validação, `.env`, ROADMAP | `th-api-e-config` |
 | Teste, TDD, poda, verificação, CI | `th-testes-ci` |
 | Commit, PR, merge, limpar branch e worktree | `th-git-and-pr` |

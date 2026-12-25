@@ -13,6 +13,7 @@ Estas regras complementam o núcleo. Caminhos confirmados na documentação do G
 
 ## Como trabalhar neste ambiente
 
+- **Kits:** o aviso de versão nova é um hook do Claude e não existe aqui. Em projeto que usa `@tropicalhub/*`, confira uma vez por sessão com `bun outdated --filter '*' '@tropicalhub/*'` e, havendo versão nova, diga à pessoa em uma linha; só atualize com o ok dela, pela skill `th-atualizar-kits`.
 - **Sessão principal livre.** Trabalho que passe de uma ou duas chamadas vai para subagente (`spawn_subagent`) com o tipo certo: `executor` (código), `scout` (leitura), `designer` (visual), `revisor-risco` (risco), `refuter` (revisão de rotina), `qa-explorador` (fluxo grande). Diga em uma linha o que delegou. Frentes independentes saem juntas, cada uma com seus arquivos. RAM do núcleo prevalece. Subagentes desligados (`--no-subagents` ou config): faça na sessão.
 - **Esforço sugerido:** design no modelo mais capaz disponível com esforço alto; o resto com esforço alto, sem subir ao máximo sozinho. O frontmatter `model`/`effort` dos agentes é sugestão: se o slug não existir, use a família equivalente.
 - **Briefing ao `designer`:** objetivo nas palavras de quem pediu, arquivos só de UI, comportamento, o que a tela mostra, restrições, o que a lógica entrega em cada estado. Ele decide a estrutura. Ao voltar, confira `caso | capturado | veredito` e abra 2 ou 3 capturas. Ajuste volta para o mesmo agente, não refeito por você.

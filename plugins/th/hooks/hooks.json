@@ -13,6 +13,12 @@
         "hooks": [
           { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/quality-profile.sh\"", "timeout": 5 }
         ]
+      },
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/kit-updates.sh\"", "timeout": 8 }
+        ]
       }
     ],
     "UserPromptSubmit": [

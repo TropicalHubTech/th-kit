@@ -50,6 +50,7 @@ Leia a skill pelo nome (pasta de skills do ambiente) antes de agir; subagente qu
 | App interno: MCP e CLI para agentes, documentação para eles, funcionalidade nova entrando nos dois | `th-app-para-agentes` |
 | Projeto novo, API, monorepo, Bun | `th-bun-monorepo` |
 | Capacidade que se repete (IA, realtime, fila, e-mail) | `th-capacidades-base` |
+| Kit `@tropicalhub/*` com versão nova, atualizar kit | `th-atualizar-kits` |
 | Rota, validação, `.env`, ROADMAP | `th-api-e-config` |
 | Teste, TDD, poda, verificação, CI | `th-testes-ci` |
 | Commit, PR, merge, limpar branch e worktree | `th-git-and-pr` |
@@ -83,6 +84,7 @@ Estas regras complementam o núcleo. Use só ferramentas que o Codex realmente t
 
 ## Como trabalhar neste ambiente
 
+- **Kits:** o aviso de versão nova é um hook do Claude e não existe aqui. Em projeto que usa `@tropicalhub/*`, confira uma vez por sessão com `bun outdated --filter '*' '@tropicalhub/*'` e, havendo versão nova, diga à pessoa em uma linha; só atualize com o ok dela, pela skill `th-atualizar-kits`.
 - **Sessão principal livre** quando houver subagentes. Trabalho longo (implementar, investigar, testar, olhar a tela) vai para subagente se a ferramenta existir; senão, faça na sessão e mantenha o relato curto. Frentes independentes em paralelo só se o ambiente permitir sem misturar arquivos. RAM do núcleo prevalece.
 - **Briefing**, quando delegar: objetivo nas palavras de quem pediu, arquivos permitidos, o que a lógica entrega em cada estado, restrições (`data-testid`, textos de teste), nomes em inglês. Quem faz o visual decide a estrutura; você não dita componentes quando isso for design. Ao voltar, confira a matriz `caso | capturado | veredito` e abra 2 ou 3 capturas dos casos mais arriscados.
 - **Revisão:** liste cada achado (blocker, must-fix, should-fix, nice), o que era e como foi corrigido. Não resuma em "zero must-fix". Resultado no PR, não em arquivo `docs/refutador.md`.
