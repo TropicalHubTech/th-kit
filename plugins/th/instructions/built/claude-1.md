@@ -31,6 +31,7 @@ As skills e os agentes vêm do plugin `th` e aparecem com o prefixo dele (`th:th
 - `test-on-edit.sh` (Edit e Write da sessão principal): roda em segundo plano só os testes do arquivo editado e só fala se falharem; subagente roda os seus gates. Não substitui a verificação final; suíte completa a cada edição custa mais do que protege. `TH_TEST_ON_EDIT=0` desliga.
 - `interface-rule.sh` (Edit e Write): no primeiro arquivo de tela da sessão, traz o resumo das regras de interface.
 - `quality-profile.sh` (início de sessão): lembra de gravar o `Perfil de qualidade` em repositório com IA que ainda não o tem. Codex e Grok seguem a regra do núcleo, sem o aviso.
+- `kit-updates.sh` (início de sessão): uma vez por dia, avisa quais kits `@tropicalhub/*` do projeto têm versão nova. `TH_KIT_UPDATES=0` desliga.
 
 ## Subagentes e esforço
 

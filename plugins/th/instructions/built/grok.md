@@ -50,6 +50,7 @@ Leia a skill pelo nome (pasta de skills do ambiente) antes de agir; subagente qu
 | App interno: MCP e CLI para agentes, documentação para eles, funcionalidade nova entrando nos dois | `th-app-para-agentes` |
 | Projeto novo, API, monorepo, Bun | `th-bun-monorepo` |
 | Capacidade que se repete (IA, realtime, fila, e-mail) | `th-capacidades-base` |
+| Kit `@tropicalhub/*` com versão nova, atualizar kit | `th-atualizar-kits` |
 | Rota, validação, `.env`, ROADMAP | `th-api-e-config` |
 | Teste, TDD, poda, verificação, CI | `th-testes-ci` |
 | Commit, PR, merge, limpar branch e worktree | `th-git-and-pr` |
@@ -84,6 +85,7 @@ Estas regras complementam o núcleo. Caminhos confirmados na documentação do G
 
 ## Como trabalhar neste ambiente
 
+- **Kits:** o aviso de versão nova é um hook do Claude e não existe aqui. Em projeto que usa `@tropicalhub/*`, confira uma vez por sessão com `bun outdated --filter '*' '@tropicalhub/*'` e, havendo versão nova, diga à pessoa em uma linha; só atualize com o ok dela, pela skill `th-atualizar-kits`.
 - **Sessão principal livre.** Trabalho que passe de uma ou duas chamadas vai para subagente (`spawn_subagent`) com o tipo certo: `executor` (código), `scout` (leitura), `designer` (visual), `revisor-risco` (risco), `refuter` (revisão de rotina), `qa-explorador` (fluxo grande). Diga em uma linha o que delegou. Frentes independentes saem juntas, cada uma com seus arquivos. RAM do núcleo prevalece. Subagentes desligados (`--no-subagents` ou config): faça na sessão.
 - **Esforço sugerido:** design no modelo mais capaz disponível com esforço alto; o resto com esforço alto, sem subir ao máximo sozinho. O frontmatter `model`/`effort` dos agentes é sugestão: se o slug não existir, use a família equivalente.
 - **Briefing ao `designer`:** objetivo nas palavras de quem pediu, arquivos só de UI, comportamento, o que a tela mostra, restrições, o que a lógica entrega em cada estado. Ele decide a estrutura. Ao voltar, confira `caso | capturado | veredito` e abra 2 ou 3 capturas. Ajuste volta para o mesmo agente, não refeito por você.
