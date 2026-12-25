@@ -95,6 +95,19 @@ jq --slurpfile plugin "$plugin/hooks/hooks.json" '
 ' "$settings" >"$work/settings.json"
 cp "$work/settings.json" "$settings"
 
+# Codex lists skills by name only, unless told otherwise, and the description is what tells it when to use one.
+codex=.codex/config.toml
+if ! grep -qs omit_skill_descriptions "$codex"; then
+  mkdir -p .codex
+  touch "$codex"
+  if grep -qE '^\[features\]' "$codex"; then
+    awk '{ print } /^\[features\]/ { print "omit_skill_descriptions = false" }' "$codex" >"$work/codex.toml"
+  else
+    { cat "$codex"; [ ! -s "$codex" ] || echo; printf '[features]\nomit_skill_descriptions = false\n'; } >"$work/codex.toml"
+  fi
+  cp "$work/codex.toml" "$codex"
+fi
+
 start='<!-- th-kit:start -->' end='<!-- th-kit:end -->'
 [ -f AGENTS.md ] || printf '# %s\n' "$(basename "$PWD")" >AGENTS.md
 cat >"$work/block" <<EOF
@@ -116,12 +129,12 @@ else
 fi
 cp "$work/agents" AGENTS.md
 
-ignored="$({ cat "$work/new"; printf '%s\n' "$lock" "$settings" AGENTS.md; } | git check-ignore --stdin | head -5 || true)"
+ignored="$({ cat "$work/new"; printf '%s\n' "$lock" "$settings" "$codex" AGENTS.md; } | git check-ignore --stdin | head -5 || true)"
 if [ -n "$ignored" ]; then
   printf 'Atenção: o .gitignore esconde arquivos que precisam ir no commit, senão os outros devs não recebem:\n%s\n' "$ignored"
 fi
-if [ -n "$(git status --porcelain -- .agents .claude .grok AGENTS.md)" ]; then
-  echo "Skills da Tropical Hub gravadas. Comite .agents, .claude, .grok e AGENTS.md."
+if [ -n "$(git status --porcelain -- .agents .claude .codex .grok AGENTS.md)" ]; then
+  echo "Skills da Tropical Hub gravadas. Comite .agents, .claude, .codex, .grok e AGENTS.md."
 else
   echo "Skills da Tropical Hub já estavam em dia."
 fi

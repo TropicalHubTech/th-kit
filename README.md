@@ -235,7 +235,7 @@ Besides the guide of each package, this repository is a Claude Code plugin marke
 curl -fsSL https://raw.githubusercontent.com/TropicalHubTech/th-kit/main/plugins/enable.sh | bash
 ```
 
-Commit what it writes in `.agents`, `.claude`, `.grok` and `AGENTS.md`. From then on, whoever clones the project has the same skills in Claude Code, Codex and Grok, and in Claude Code cloud sessions, installing nothing. Grok, and the hooks of Claude Code, need the folder to be trusted; cloud threads of a Claude project get skills, agents and rules, but no hooks.
+Commit what it writes in `.agents`, `.claude`, `.codex`, `.grok` and `AGENTS.md`. From then on, whoever clones the project has the same skills in Claude Code, Codex and Grok, and in Claude Code cloud sessions, installing nothing. The three ask to trust the folder on the first run, and need it: Grok for everything, Codex for the descriptions of the skills, Claude Code for the hooks. Grok does not run the hook that tests on edit, and Codex runs none. In the cloud, threads of a Claude project get skills, agents and rules, but no hooks.
 
 The files are copies: leave `.agents`, `.claude` and `.grok` out of the formatter and the linter of the project. A skill, or an agent, that the project already had under the same name is kept.
 
