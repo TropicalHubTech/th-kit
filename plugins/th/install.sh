@@ -112,11 +112,13 @@ start='<!-- th-kit:start -->' end='<!-- th-kit:end -->'
 [ -f AGENTS.md ] || printf '# %s\n' "$(basename "$PWD")" >AGENTS.md
 cat >"$work/block" <<EOF
 $start
+
 ## Skills e regras da Tropical Hub
 
 - **Codex:** antes de qualquer tarefa, leia \`.agents/th/codex.md\` inteiro e siga. Claude e Grok já recebem o mesmo conteúdo por \`.claude/rules/\` e \`.grok/rules/\`.
 - As skills estão em \`.agents/skills/\` (Codex) e \`.claude/skills/\` (Claude e Grok). São cópias do repositório \`TropicalHubTech/th-kit\`: não as edite aqui. Melhorou uma? Pull request no \`th-kit\`, pela skill \`th-escrever-regras\`.
 - Para atualizar: \`bash .agents/th/update.sh\`, em um commit só disso. O que este arquivo disser fora deste bloco vence as skills.
+
 $end
 EOF
 if grep -qF "$start" AGENTS.md && grep -qF "$end" AGENTS.md; then
