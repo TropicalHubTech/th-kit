@@ -126,6 +126,11 @@ export interface McpServer {
   readonly path: string;
 }
 
+/** Callers whose calls are counted at once, signed-in and anonymous apart. */
+const MAX_WINDOWS = 10_000;
+/** Problems told to a client about one call: enough to correct it, and never an answer much bigger than the request. */
+const MAX_PROBLEMS = 20;
+
 const JSON_HEADERS = { "content-type": "application/json" } as const;
 
 const reply = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
@@ -148,7 +153,7 @@ async function readBody(request: Request, max: number): Promise<string | null> {
   // than the stream reader. The size is checked again after the read, for a Request built by hand with a wrong header.
   if (declared > 0) {
     const text = await request.text();
-    return text.length > max ? null : text;
+    return Buffer.byteLength(text) > max ? null : text;
   }
   if (!request.body) return "";
   const reader = request.body.getReader();
@@ -263,11 +268,15 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
     const key = principal ?? clientKey(request, connection);
     const at = now();
     let window = windows.get(key);
-    if (!window || at - window.start >= 60_000) {
-      if (windows.size > 10_000) windows.clear();
-      window = { start: at, count: 0 };
-      windows.set(key, window);
+    if (!window || at - window.start >= 60_000) window = { start: at, count: 0 };
+    // Written again on every call, so the first of the map is the one seen longest ago: when it is full that one leaves, and a caller
+    // that keeps calling keeps its count however many addresses somebody invents.
+    windows.delete(key);
+    for (const oldest of windows.keys()) {
+      if (windows.size < MAX_WINDOWS) break;
+      windows.delete(oldest);
     }
+    windows.set(key, window);
     window.count += 1;
     return window.count <= limits.callsPerMinute;
   };
@@ -320,8 +329,11 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
           : {}),
       };
     }
+    const problems = outcome.problems ?? [];
+    const more =
+      problems.length > MAX_PROBLEMS ? `; and ${problems.length - MAX_PROBLEMS} more` : "";
     const detail =
-      outcome.problems && outcome.problems.length > 0 ? `: ${outcome.problems.join("; ")}` : "";
+      problems.length > 0 ? `: ${problems.slice(0, MAX_PROBLEMS).join("; ")}${more}` : "";
     return { content: [{ type: "text", text: `${outcome.reason}${detail}` }], isError: true };
   }
 

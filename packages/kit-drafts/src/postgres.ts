@@ -14,6 +14,16 @@ const toDraft = (row: Row): Draft => ({
   savedAt: new Date(row.saved_at as string).toISOString(),
 });
 
+/**
+ * `value` as JSON text that `jsonb` accepts. Postgres refuses a NUL and half of a surrogate pair (an emoji cut in the middle), which
+ * `JSON.stringify` writes as escapes: each becomes the replacement character. Refusing would keep the draft, and every one after it
+ * in the browser's queue, from ever reaching the account.
+ */
+const toJsonbText = (value: unknown): string =>
+  JSON.stringify(value).replace(/\\(?:u(?:0000|d[89a-f][0-9a-f]{2})|.)/g, (escape) =>
+    /^\\u(?:0000|d)/.test(escape) ? "\\ufffd" : escape,
+  );
+
 export interface PostgresDraftRepositoryOptions extends DraftRepositoryOptions {
   /** The table, when it is yours: `owner_id`, `key`, `form_values`, `base_values`, `saved_at`, `expires_at`. Default `kit_drafts`. */
   table?: string;
@@ -35,7 +45,7 @@ export function createPostgresDraftRepository(
     );
   const from = sql.unsafe(table);
   // Inside text first: a bare string or null would not come back from jsonb as it went.
-  const json = (value: unknown) => (value === null ? null : JSON.stringify(value));
+  const json = (value: unknown) => (value === null ? null : toJsonbText(value));
 
   const repository: DraftRepository = {
     async list(ownerId) {

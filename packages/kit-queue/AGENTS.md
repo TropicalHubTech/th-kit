@@ -73,7 +73,7 @@ Migration: `sql/queue.sql` (idempotent; run it again after upgrading: 0.3 adds t
 
 ## Recurring jobs
 
-`defineRecurring({ name, job, cron | everyMs, timeZone, payload })`. Every process schedules the same entries; the idempotency key is the name plus the exact instant of the tick, so one enqueue per tick wins across any number of instances (at most once per tick). A tick missed while everyone was down is not re-run.
+`defineRecurring({ name, job, cron | everyMs, timeZone, payload })`. Every process schedules the same entries; the idempotency key is the name plus the exact instant of the tick, so one enqueue per tick wins across any number of instances (at most once per tick). A tick missed while everyone was down is not re-run. A tick that could not be enqueued (the database was away) is tried again, with waits of 5 to 60 seconds, until the next one takes its place.
 
 ## Observability
 

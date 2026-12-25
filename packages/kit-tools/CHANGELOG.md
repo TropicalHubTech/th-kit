@@ -1,5 +1,11 @@
 # @tropicalhub/kit-tools
 
+## 0.3.1
+
+### Patch Changes
+
+- 9d6b95a: Fixed: a required property named like something every object inherits (`constructor`, `toString`) counted as present when it was missing.
+
 ## 0.3.0
 
 ### Minor Changes

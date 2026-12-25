@@ -208,6 +208,32 @@ describe("cron", () => {
     );
   });
 
+  test("the start of daylight saving does not skip the midnight after it", () => {
+    // New York goes forward on Sunday 2027-03-14, a day of 23 hours.
+    expect(
+      nextCronTime(
+        "0 0 * * 1",
+        new Date("2027-03-13T12:00:00.000Z"),
+        "America/New_York",
+      ).toISOString(),
+    ).toBe("2027-03-15T04:00:00.000Z");
+    // Santiago has no midnight on the day it goes forward (2026-09-06, from 00:00 to 01:00): its next one is a day later.
+    expect(
+      nextCronTime(
+        "30 1 6 9 *",
+        new Date("2026-09-01T12:00:00.000Z"),
+        "America/Santiago",
+      ).toISOString(),
+    ).toBe("2026-09-06T04:30:00.000Z");
+    expect(
+      nextCronTime(
+        "0 0 7 9 *",
+        new Date("2026-09-05T12:00:00.000Z"),
+        "America/Santiago",
+      ).toISOString(),
+    ).toBe("2026-09-07T03:00:00.000Z");
+  });
+
   test("bad expressions say what is wrong", () => {
     expect(() => parseCron("* * * *")).toThrow(/expected 5 fields/);
     expect(() => parseCron("61 * * * *")).toThrow(/minute.*outside 0-59/);
@@ -360,6 +386,60 @@ describe("recurring jobs", () => {
     expect(reported).toEqual([
       { message: "db down", name: "every-5s", kind: "recurring.tick", queue: "default" },
     ]);
+  });
+
+  test("a tick that could not be enqueued is tried again, once, and a later tick takes its place", async () => {
+    const { store } = createMemoryQueue();
+    let isDown = true;
+    const keys: (string | undefined)[] = [];
+    const flaky: typeof store = {
+      ...store,
+      enqueue: async (input) => {
+        if (isDown) throw new Error("db down");
+        keys.push(input.idempotencyKey ?? undefined);
+        return store.enqueue(input);
+      },
+    };
+    const entry = defineRecurring({ name: "hourly", job: tick, everyMs: 3_600_000, payload: {} });
+    const clock = createFakeClock();
+    const due = entry.nextAfter(clock.now());
+    const scheduler = createRecurringScheduler({ store: flaky, entries: [entry], clock });
+    clock.advance(3_600_000);
+    expect(await scheduler.fireDue()).toBe(0);
+    isDown = false;
+    clock.advance(5_000);
+    expect(await scheduler.fireDue()).toBe(1);
+    expect(await scheduler.fireDue()).toBe(0);
+    expect(keys).toEqual([`recurring:hourly:${due.toISOString()}`]);
+    isDown = true;
+    clock.advance(3_600_000);
+    await scheduler.fireDue();
+    isDown = false;
+    clock.advance(3_600_000);
+    await scheduler.fireDue();
+    expect(keys.slice(1)).toEqual([
+      `recurring:hourly:${new Date(due.getTime() + 2 * 3_600_000).toISOString()}`,
+    ]);
+  });
+
+  test("while the database is away the timer waits between tries instead of spinning", async () => {
+    const { store } = createMemoryQueue();
+    let tries = 0;
+    const failing = {
+      ...store,
+      enqueue: async () => {
+        tries += 1;
+        throw new Error("db down");
+      },
+    };
+    const entry = defineRecurring({ name: "hourly", job: tick, everyMs: 3_600_000, payload: {} });
+    const clock = createFakeClock();
+    const scheduler = createRecurringScheduler({ store: failing, entries: [entry], clock });
+    clock.advance(3_600_000);
+    scheduler.start();
+    await Bun.sleep(100);
+    scheduler.stop();
+    expect(tries).toBe(1);
   });
 
   test("a started worker enqueues its recurring entries and runs them", async () => {

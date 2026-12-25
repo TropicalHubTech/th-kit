@@ -521,7 +521,11 @@ export function createWorkflowEngine<Input = unknown>(
 
   async function ensureLedger(): Promise<void> {
     if (!deps.ledger || !workflow.ledger) return;
-    ledgerReady ??= deps.ledger.ensure(workflow.key, workflow.ledger);
+    // A failure is not kept: the next stage asks again, or one moment without the database would fail them all until a restart.
+    ledgerReady ??= deps.ledger.ensure(workflow.key, workflow.ledger).catch((error: unknown) => {
+      ledgerReady = undefined;
+      throw error;
+    });
     await ledgerReady;
   }
 

@@ -33,7 +33,7 @@ Up to <!-- bench:queue.rows[workers=16].jobsPerSecond -->7,213 jobs per second c
 | Jobs per second, 1 / 4 / 16 worker processes (8 slots each) | <!-- bench:queue.rows[workers=1].jobsPerSecond -->1,710 / <!-- bench:queue.rows[workers=4].jobsPerSecond -->4,854 / <!-- bench:queue.rows[workers=16].jobsPerSecond -->7,213 |
 | Enqueue to start, p50 / p99 (4 workers, 200 jobs/s)         | <!-- bench:queue.rows[workers=4].p50Ms -->3 ms / <!-- bench:queue.rows[workers=4].p99Ms -->4 ms                                                                              |
 | Database round trips to claim a batch                       | one command (proven by a test)                                                                                                                                               |
-| Size, core / Postgres (gzip)                                | <!-- bench:size.sizes.kit-queue.gzipBytes /1000 -->8.2 KB / <!-- bench:size.sizes.kit-queue/postgres.gzipBytes /1000 -->3.0 KB                                               |
+| Size, core / Postgres (gzip)                                | <!-- bench:size.sizes.kit-queue.gzipBytes /1000 -->8.4 KB / <!-- bench:size.sizes.kit-queue/postgres.gzipBytes /1000 -->3.0 KB                                               |
 
 Empty handler, database on the same machine: a real network adds its round trip, and completion still costs one command per job.
 
@@ -236,7 +236,7 @@ Things the worker catches at boot, with a message that names the fix: a duplicat
 
 `defineRecurring({ name, job, cron | everyMs, timeZone, payload })`. Give exactly one of `cron` (five fields, evaluated in `timeZone`) or `everyMs` (at least one second, aligned to the epoch).
 
-Every process schedules the same entries. The idempotency key is the name plus the exact tick time, so at most one job per tick wins across any number of instances. A tick missed while every instance was down is not replayed.
+Every process schedules the same entries. The idempotency key is the name plus the exact tick time, so at most one job per tick wins across any number of instances. A tick missed while every instance was down is not replayed. A tick that could not be enqueued (the database was away) is tried again, with waits of 5 to 60 seconds, until the next one takes its place.
 
 ### 🔭 Observability
 

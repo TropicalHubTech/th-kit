@@ -71,6 +71,10 @@ export function defineRecurring<P>(spec: RecurringSpec<P>): RecurringDefinition<
   };
 }
 
+/** How long a tick that could not be enqueued waits for the next try: it doubles from the first to the second. */
+const FIRST_RETRY_MS = 5_000;
+const LONGEST_RETRY_MS = 60_000;
+
 export interface RecurringScheduler {
   /** Enqueues every entry whose tick is due at `now` (default: the clock). Returns how many were newly enqueued here. */
   fireDue(now?: Date): Promise<number>;
@@ -80,8 +84,8 @@ export interface RecurringScheduler {
 
 /**
  * Every process schedules the same entries. The job's idempotency key is the entry name plus the exact scheduled tick, so
- * however many processes run, exactly one enqueue per tick wins (at-most-once per tick). Ticks missed while every process was
- * down are not replayed. The ticks of an entry share a concurrency key, so a run that outlasts its interval is never joined by
+ * however many processes run, exactly one enqueue per tick wins (at-most-once per tick). A tick that could not be enqueued (the
+ * database was away) is tried again until the next one takes its place. Ticks missed while every process was down are not replayed. The ticks of an entry share a concurrency key, so a run that outlasts its interval is never joined by
  * the next one, on any worker; while one tick already waits, no other is added.
  */
 export function createRecurringScheduler(options: {
@@ -89,7 +93,7 @@ export function createRecurringScheduler(options: {
   entries: readonly RecurringDefinition<unknown>[];
   clock?: Clock;
   log?: QueueLogger;
-  /** Called when enqueuing an entry fails (database down); the scheduler logs it and keeps ticking either way. */
+  /** Called when enqueuing an entry fails (database down); the scheduler logs it and tries the tick again either way. */
   onError?: (error: unknown, context: { name: string; kind: string; queue: string }) => void;
 }): RecurringScheduler {
   const clock = options.clock ?? systemClock;
@@ -104,6 +108,8 @@ export function createRecurringScheduler(options: {
     seen.add(entry.name);
   }
   const nextTick = new Map(entries.map((entry) => [entry.name, entry.nextAfter(clock.now())]));
+  /** The entries whose last enqueue failed, and when the timer may try them again. */
+  const failed = new Map<string, { count: number; retryAt: number }>();
   let timer: ReturnType<typeof setTimeout> | null = null;
   let running = false;
 
@@ -129,12 +135,18 @@ export function createRecurringScheduler(options: {
           concurrencyKey: `recurring:${entry.job.kind}:${entry.name}`,
           dedupe: "queued",
         });
+        failed.delete(entry.name);
         if (result.created) created += 1;
         log.info(result.created ? "recurring_enqueued" : "recurring_already_enqueued", {
           name: entry.name,
           kind: entry.job.kind,
         });
       } catch (error) {
+        // The tick stays due. Its idempotency key makes another try safe, even when this one was written and only the answer was lost.
+        nextTick.set(entry.name, tick);
+        const count = (failed.get(entry.name)?.count ?? 0) + 1;
+        const wait = Math.min(FIRST_RETRY_MS * 2 ** (count - 1), LONGEST_RETRY_MS);
+        failed.set(entry.name, { count, retryAt: clock.now().getTime() + wait });
         log.error("recurring_enqueue_failed", {
           name: entry.name,
           kind: entry.job.kind,
@@ -156,7 +168,11 @@ export function createRecurringScheduler(options: {
 
   function arm(): void {
     if (!running) return;
-    const soonest = Math.min(...[...nextTick.values()].map((tick) => tick.getTime()));
+    const soonest = Math.min(
+      ...[...nextTick].map(([name, tick]) =>
+        Math.max(tick.getTime(), failed.get(name)?.retryAt ?? 0),
+      ),
+    );
     // setTimeout cannot exceed ~24.8 days: wake early and re-arm.
     const delay = Math.min(Math.max(soonest - clock.now().getTime(), 0), 2 ** 31 - 1);
     timer = setTimeout(() => {

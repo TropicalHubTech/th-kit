@@ -1,4 +1,4 @@
-# @tropicalhub/kit-workflow 0.3.4
+# @tropicalhub/kit-workflow 0.3.5
 
 > Declarative agentic workflows: ordered agent, action, gate and check stages, state rebuilt from an append-only event log, human gates, budgets, bounded retries, external signals, event store (memory and Postgres), conformance suites.
 

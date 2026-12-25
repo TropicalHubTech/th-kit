@@ -29,7 +29,7 @@
       "budgetBytes": 6600
     },
     "kit-audit/next": {
-      "gzipBytes": 874,
+      "gzipBytes": 901,
       "budgetBytes": 950
     },
     "kit-audit/hubspot": {
@@ -37,7 +37,7 @@
       "budgetBytes": 13700
     },
     "kit-audit/file": {
-      "gzipBytes": 647,
+      "gzipBytes": 657,
       "budgetBytes": 700
     },
     "kit-audit/otel": {
@@ -61,15 +61,15 @@
       "budgetBytes": 700
     },
     "kit-tools": {
-      "gzipBytes": 1689,
+      "gzipBytes": 1685,
       "budgetBytes": 1700
     },
     "kit-ai": {
-      "gzipBytes": 9832,
+      "gzipBytes": 9863,
       "budgetBytes": 10000
     },
     "kit-ai/router": {
-      "gzipBytes": 1278,
+      "gzipBytes": 1290,
       "budgetBytes": 1700
     },
     "kit-ai/decisions": {
@@ -77,7 +77,7 @@
       "budgetBytes": 3000
     },
     "kit-mcp": {
-      "gzipBytes": 5885,
+      "gzipBytes": 5947,
       "budgetBytes": 5950
     },
     "kit-realtime": {
@@ -85,8 +85,8 @@
       "budgetBytes": 6250
     },
     "kit-queue": {
-      "gzipBytes": 8252,
-      "budgetBytes": 8300
+      "gzipBytes": 8395,
+      "budgetBytes": 8450
     },
     "kit-queue/postgres": {
       "gzipBytes": 2978,
@@ -217,11 +217,11 @@
       "budgetBytes": 2150
     },
     "kit-drafts/postgres": {
-      "gzipBytes": 921,
+      "gzipBytes": 991,
       "budgetBytes": 1000
     },
     "kit-workflow": {
-      "gzipBytes": 17807,
+      "gzipBytes": 17823,
       "budgetBytes": 17850
     },
     "kit-workflow/postgres": {
@@ -253,7 +253,7 @@
       "budgetBytes": 32500
     },
     "kit-slack/tools": {
-      "gzipBytes": 3495,
+      "gzipBytes": 3510,
       "budgetBytes": 3550
     },
     "skills/cli": {

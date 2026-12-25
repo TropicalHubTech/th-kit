@@ -2,4 +2,4 @@
 
 > The THKit command: pick the kits your app needs from a table in the terminal and install them, with the guides for your coding agent.
 
-Version 0.1.0. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.
+Version 0.1.1. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.

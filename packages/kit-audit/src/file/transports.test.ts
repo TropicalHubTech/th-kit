@@ -60,6 +60,15 @@ describe("createNdjsonFileTransport", () => {
     expect(files.get("/log/a.ndjson.2")).toContain('"s3"');
   });
 
+  it("counts bytes, not characters, so accented text does not pass the size", async () => {
+    const { files, fs } = memoryFs();
+    const line = `${JSON.stringify(batch("s1", "á".repeat(100)))}\n`;
+    const transport = createNdjsonFileTransport({ path: "/log/a", maxBytes: 2 * line.length, fs });
+    await transport.send(batch("s1", "á".repeat(100)));
+    await transport.send(batch("s2", "á".repeat(100)));
+    expect(files.has("/log/a.1")).toBe(true);
+  });
+
   it("reports a retryable failure instead of throwing", async () => {
     const { fs } = memoryFs(true);
     const transport = createNdjsonFileTransport({ path: "/log/a", fs });

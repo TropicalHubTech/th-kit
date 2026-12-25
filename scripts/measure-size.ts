@@ -146,7 +146,7 @@ export const budgets: Budget[] = [
     name: "kit-queue (server)",
     entry: "packages/kit-queue/dist/index.js",
     target: "bun",
-    maxGzipBytes: 8_300,
+    maxGzipBytes: 8_450, // +150 B: a recurring tick that failed is tried again, and midnight after daylight saving starts
   },
   {
     name: "kit-queue/postgres (server)",

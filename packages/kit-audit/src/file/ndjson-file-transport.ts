@@ -98,7 +98,7 @@ export function createNdjsonFileTransport(options: NdjsonFileTransportOptions): 
       }
       const line = `${JSON.stringify(batch)}\n`;
       const current = await fs.size(path);
-      if (current > 0 && current + line.length > maxBytes) await rotate();
+      if (current > 0 && current + Buffer.byteLength(line) > maxBytes) await rotate();
       await fs.appendFile(path, line);
       return { ok: true };
     } catch {

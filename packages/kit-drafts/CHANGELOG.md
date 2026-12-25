@@ -1,5 +1,12 @@
 # @tropicalhub/kit-drafts
 
+## 0.2.2
+
+### Patch Changes
+
+- 9d6b95a: Fixed: a draft with a NUL or half of an emoji was refused by Postgres on every try, and the drafts after it in the same browser never reached the account. The refused character is now stored as the replacement character. `runDraftRepositoryConformance` has a new test for it: a repository of your own over `jsonb` may need the same care.
+- f889360: The documentation now teaches `bunx @tropicalhub/skills install`, which also works in a project that has not installed `@tropicalhub/skills` yet.
+
 ## 0.2.1
 
 ### Patch Changes

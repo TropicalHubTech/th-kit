@@ -143,7 +143,7 @@ defineRecurring({
 // or everyMs: 60_000 (integer >= 1000, aligned to the epoch)
 ```
 
-Pass the entries in `createWorker({ recurring: [...] })`. Every process schedules the same entries and the tick idempotency key (`recurring:<name>:<instant>`) makes one job per tick across any number of instances. The job must also be in `jobs`. A tick missed while every worker was down is not replayed. `name` must be unique. `timeZone` defaults to UTC.
+Pass the entries in `createWorker({ recurring: [...] })`. Every process schedules the same entries and the tick idempotency key (`recurring:<name>:<instant>`) makes one job per tick across any number of instances. The job must also be in `jobs`. A tick missed while every worker was down is not replayed. A tick that could not be enqueued (the database was away) is tried again, with waits of 5 to 60 seconds, until the next one takes its place. `name` must be unique. `timeZone` defaults to UTC.
 
 ### 6. Typed outcomes and observability
 

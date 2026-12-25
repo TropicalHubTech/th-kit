@@ -1,4 +1,4 @@
-# thkit 0.1.0
+# thkit 0.1.1
 
 > The THKit command: pick the kits your app needs from a table in the terminal and install them, with the guides for your coding agent.
 

@@ -109,6 +109,8 @@ function isRepeated(instant: number, wall: ReturnType<typeof wallClock>, timeZon
   return before.hour === wall.hour && before.minute === wall.minute;
 }
 
+/** No zone moves its clocks by more than this at once. */
+const LONGEST_CLOCK_CHANGE_MS = 180 * MINUTE;
 const FIVE_YEARS_MS = 5 * 366 * 86_400_000;
 
 /**
@@ -119,15 +121,31 @@ export function nextCronTime(schedule: CronSchedule | string, after: Date, timeZ
   const parsed = typeof schedule === "string" ? parseCron(schedule) : schedule;
   let instant = (Math.floor(after.getTime() / MINUTE) + 1) * MINUTE;
   const limit = instant + FIVE_YEARS_MS;
+  let isAfterSkip = false;
   while (instant < limit) {
     const wall = wallClock(instant, timeZone);
+    if (isAfterSkip) {
+      isAfterSkip = false;
+      // The day that was skipped had an hour less (daylight saving started), so the jump passed midnight: go back to it, unless
+      // this day has no midnight because its own clocks changed there.
+      const past = (wall.hour * 60 + wall.minute) * MINUTE;
+      if (
+        past > 0 &&
+        past <= LONGEST_CLOCK_CHANGE_MS &&
+        wallClock(instant - past, timeZone).day === wall.day
+      ) {
+        instant -= past;
+        continue;
+      }
+    }
     const dayMatches =
       parsed.dayOfMonth.any || parsed.dayOfWeek.any
         ? parsed.dayOfMonth.values.has(wall.day) && parsed.dayOfWeek.values.has(wall.weekday)
         : parsed.dayOfMonth.values.has(wall.day) || parsed.dayOfWeek.values.has(wall.weekday);
     if (!parsed.month.values.has(wall.month) || !dayMatches) {
-      // Skip to local midnight. Re-checked on arrival, so a daylight-saving change can only make the jump land early, never skip a day.
+      // Skip to local midnight. A daylight-saving change on the way makes the jump land early (checked again) or late (corrected above).
       instant += (1440 - (wall.hour * 60 + wall.minute)) * MINUTE;
+      isAfterSkip = true;
     } else if (!parsed.hour.values.has(wall.hour)) {
       instant += Math.max(1, 60 - wall.minute) * MINUTE;
     } else if (

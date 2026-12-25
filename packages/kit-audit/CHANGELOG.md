@@ -1,5 +1,11 @@
 # @tropicalhub/kit-audit
 
+## 1.1.1
+
+### Patch Changes
+
+- 9d6b95a: `createAuditRouteHandler` refuses a body whose declared size is over the limit before reading it. The NDJSON file transport counts bytes when it decides to rotate, so accented text no longer passes `maxBytes`.
+
 ## 1.1.0
 
 ### Minor Changes

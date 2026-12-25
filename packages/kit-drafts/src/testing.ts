@@ -238,6 +238,15 @@ export function runDraftRepositoryConformance(
       expect(created.base).toBeNull();
     });
 
+    test("text a database may refuse (a NUL, half an emoji) is kept, with the rest of the draft whole", async () => {
+      const { repository } = await setup();
+      const values = { text: "a\0b\ud83d", other: "caf\u00e9 \ud83d\ude00 \\u0000" };
+      await repository.put("ana", "note:new", { values, base: values, savedAt: at(0) });
+      const read = await repository.find("ana", "note:new");
+      expect(read?.values.other).toBe(values.other);
+      expect(String(read?.values.text)).toMatch(/^a.b.$/su);
+    });
+
     test("a clock ahead of the server counts as now, so its drafts do not win forever", async () => {
       const { repository } = await setup();
       const future = new Date(Date.now() + 3_600_000).toISOString();

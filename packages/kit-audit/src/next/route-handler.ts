@@ -14,8 +14,11 @@
 import type { AuditBatch, AuditTransport } from "../core/index.ts";
 import type { AuditHttpRequest, AuditHttpResponse, ServerAudit } from "../node/index.ts";
 
-/** What the handler needs from a `Request` (its body as text); the real one satisfies it. */
-export type AuditRouteRequest = { text: () => Promise<string> };
+/** What the handler needs from a `Request` (its body as text, and its headers when it has them); the real one satisfies it. */
+export type AuditRouteRequest = {
+  text: () => Promise<string>;
+  headers?: { get: (name: string) => string | null };
+};
 
 /** Options of `createAuditRouteHandler`. */
 export type AuditRouteHandlerOptions = {
@@ -72,6 +75,9 @@ export function createAuditRouteHandler(
   const maxBody = options.maxBodyCharacters ?? DEFAULT_MAX_BODY_CHARACTERS;
   return async (request) => {
     try {
+      // A character takes at most 3 bytes in UTF-8: a body declared bigger than that is refused before it is held in memory.
+      if (Number(request.headers?.get("content-length") ?? 0) > maxBody * 3)
+        return json(413, { error: "AUDIT_TOO_LARGE" });
       const text = await request.text();
       if (text.length > maxBody) return json(413, { error: "AUDIT_TOO_LARGE" });
       let parsed: unknown;

@@ -1,5 +1,13 @@
 # @tropicalhub/kit-slack
 
+## 0.1.1
+
+### Patch Changes
+
+- 9d6b95a: The write tools tell the model the real limit of a message (4,000 characters, it said 39,000), so a longer text is refused as too long instead of with a message about an invalid id.
+- Updated dependencies [9d6b95a]
+  - @tropicalhub/kit-tools@0.3.1
+
 ## 0.1.0
 
 ### Minor Changes

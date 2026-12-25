@@ -1,6 +1,6 @@
 {
   "name": "@tropicalhub/kit-tools",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Tool declaration shared by the AI loop and the MCP server: defineTool, registry, runTool, JSON-schema check.",
   "keywords": [
     "ai",

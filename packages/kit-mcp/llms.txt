@@ -2,4 +2,4 @@
 
 > MCP server over HTTP (Bun.serve) from the same tool registry the assistants use.
 
-Version 0.3.0. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.
+Version 0.3.1. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.
