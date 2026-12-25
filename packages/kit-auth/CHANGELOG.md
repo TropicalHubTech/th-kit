@@ -1,5 +1,11 @@
 # @tropicalhub/kit-auth
 
+## 0.4.1
+
+### Patch Changes
+
+- Published from GitHub Actions with npm provenance, so the origin of the package can be verified. No change in behaviour.
+
 ## 0.4.0
 
 ### Minor Changes

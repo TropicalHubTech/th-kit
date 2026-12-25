@@ -1,4 +1,4 @@
-# @tropicalhub/kit-realtime 0.3.1
+# @tropicalhub/kit-realtime 0.3.2
 
 > Declarative realtime channels over WebSocket: protocol, channel registry with authorization, hub for Bun.serve fed by an outbox.
 

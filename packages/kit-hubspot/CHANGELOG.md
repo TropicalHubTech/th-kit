@@ -1,5 +1,11 @@
 # @tropicalhub/kit-hubspot
 
+## 0.2.2
+
+### Patch Changes
+
+- Published from GitHub Actions with npm provenance, so the origin of the package can be verified. No change in behaviour.
+
 ## 0.2.1
 
 ### Patch Changes

@@ -4,10 +4,12 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A run of main may be publishing: it always finishes.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   verify:
@@ -70,3 +72,32 @@ jobs:
       - run: bun run --filter th-kit-site typecheck
       - run: bun run test:site
       - run: bun run site:build
+
+  # Publishes to npm every package whose version is not there yet, once the jobs above passed on main. No token: each package on npm
+  # trusts this file by its name (trusted publishing), so renaming ci.yml breaks the publish until the packages trust the new name.
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [verify, browser, site]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # push the tags of the release
+      id-token: write # prove to npm which workflow is publishing
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Trusted publishing needs npm 11.5.1 or newer, which comes with Node 24.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - name: Identity of the release tags
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - run: bun run release
+      - run: git push origin --tags

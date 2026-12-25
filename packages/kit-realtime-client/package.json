@@ -1,6 +1,6 @@
 {
   "name": "@tropicalhub/kit-realtime-client",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Framework-free realtime client: one socket, reconnect with backoff, resume, polling fallback, fakes.",
   "keywords": [
     "client",

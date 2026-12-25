@@ -1010,7 +1010,7 @@ const { status, json } = await handle(objectId, body);
 
 ---
 
-# @tropicalhub/kit-auth 0.4.0
+# @tropicalhub/kit-auth 0.4.1
 
 # @tropicalhub/kit-auth
 
@@ -1845,7 +1845,7 @@ Its cases (or `casesFromTranscripts` for the stage), its grader, its surfaces an
 
 ---
 
-# @tropicalhub/kit-hubspot 0.2.1
+# @tropicalhub/kit-hubspot 0.2.2
 
 # @tropicalhub/kit-hubspot
 
@@ -2458,7 +2458,7 @@ Another job is another `defineJob`; another queue is just a new name in `queues`
 
 ---
 
-# @tropicalhub/kit-react 0.1.5
+# @tropicalhub/kit-react 0.1.6
 
 # @tropicalhub/kit-react
 
@@ -2511,7 +2511,7 @@ The package ships the `tropicalhub-kit-react` agent skill in `skills/` (installa
 
 ---
 
-# @tropicalhub/kit-realtime 0.3.1
+# @tropicalhub/kit-realtime 0.3.2
 
 # @tropicalhub/kit-realtime
 
@@ -2690,7 +2690,7 @@ The package ships the `tropicalhub-kit-realtime` agent skill in `skills/` (insta
 
 ---
 
-# @tropicalhub/kit-realtime-client 0.2.0
+# @tropicalhub/kit-realtime-client 0.2.1
 
 # @tropicalhub/kit-realtime-client
 

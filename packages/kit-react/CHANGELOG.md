@@ -1,5 +1,14 @@
 # @tropicalhub/kit-react
 
+## 0.1.6
+
+### Patch Changes
+
+- Published from GitHub Actions with npm provenance, so the origin of the package can be verified. No change in behaviour.
+- Updated dependencies
+  - @tropicalhub/kit-realtime@0.3.2
+  - @tropicalhub/kit-realtime-client@0.2.1
+
 ## 0.1.5
 
 ### Patch Changes

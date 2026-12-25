@@ -1,6 +1,6 @@
 {
   "name": "@tropicalhub/kit-hubspot",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Server-side HubSpot CRM client over the date-versioned REST API: one operation contract, typed errors, safe retries, webhook signature v3, an in-memory fake portal, a conformance suite and a `check` command for legacy API paths.",
   "keywords": [
     "api-versioning",
