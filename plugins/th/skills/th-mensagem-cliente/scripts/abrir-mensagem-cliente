@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# Cria uma mensagem temporária, copia o corpo e abre o editor gráfico (Linux ou macOS).
+set -Eeuo pipefail
+
+# --nome <texto>: vira o nome do arquivo (e o título da janela do editor), para achar a conversa
+# no help desk. Ex.: --nome "coluna em estoque issue 412 ticket 49002164474".
+file_label=""
+# --assunto <texto> e --para <e-mails do cliente>: aparecem em um cabeçalho no topo do arquivo, só para o
+# usuário saber o assunto e os destinatários. A área de transferência recebe só o corpo (sem o cabeçalho).
+subject=""
+recipients=""
+while [[ "${1:-}" == --nome || "${1:-}" == --assunto || "${1:-}" == --para ]]; do
+  case "$1" in
+    --nome) file_label="${2:-}" ;;
+    --assunto) subject="${2:-}" ;;
+    --para) recipients="${2:-}" ;;
+  esac
+  shift $(( $# >= 2 ? 2 : $# ))
+done
+
+if (($#)); then
+  message="$*"
+elif [[ -t 0 ]]; then
+  printf 'Uso: printf "%%s\n" "mensagem" | %s\n' "$(basename "$0")" >&2
+  exit 2
+else
+  message="$(cat)"
+fi
+
+if [[ -z "${message//[[:space:]]/}" ]]; then
+  printf "❌ A mensagem está vazia.\n" >&2
+  exit 2
+fi
+
+# Padrão pedido: "<título do ticket> issue <número> ticket <id>" (issue é opcional). Fora dele o aviso sai no terminal
+# e o arquivo abre assim mesmo, para o título da janela nunca atrasar a mensagem.
+if [[ -n "$file_label" ]] && ! [[ "$file_label" =~ ticket[[:space:]]+[0-9]{8,}$ ]]; then
+  printf '⚠️ --nome fora do padrão (esperado: "<título> issue <n> ticket <id>", terminando no id do ticket): %s\n' "$file_label" >&2
+fi
+if [[ -z "$file_label" ]]; then
+  printf '⚠️ Sem --nome: o arquivo ficou com nome genérico e a janela não diz de qual ticket é.\n' >&2
+fi
+
+temp_root="${TMPDIR:-/tmp}"
+[[ -d "$temp_root" && -w "$temp_root" ]] || temp_root="/tmp"
+slug="$(printf '%s' "$file_label" | iconv -f utf-8 -t ascii//TRANSLIT 2>/dev/null | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g' | cut -c1-100 | sed -E 's/-+$//')"
+if [[ -n "$slug" ]]; then
+  # Nome limpo (é o título da janela do editor): <slug>.txt, com -2, -3... se já existir.
+  message_file="$temp_root/$slug.txt"
+  n=2
+  while [[ -e "$message_file" ]]; do message_file="$temp_root/$slug-$n.txt"; n=$((n + 1)); done
+  : > "$message_file"
+else
+  message_file="$(mktemp "$temp_root/tropical-hub-mensagem-XXXXXX.txt")"
+fi
+chmod 600 "$message_file"
+# O arquivo tem só a mensagem (Ctrl+A copia tudo). O link do ticket no help desk é montado a partir do id no fim do
+# --nome e aberto no navegador, na aba do ticket. Defina HELPDESK_PORTAL_ID e HELPDESK_VIEW_ID no seu ambiente com
+# os ids do help desk do seu portal (sem eles, o link do help desk não é aberto).
+copy_message_body() {
+  [[ "${MESSAGE_CLIPBOARD:-on}" == "off" ]] && return 0
+  local copied=0
+  if command -v wl-copy >/dev/null 2>&1; then
+    printf '%s' "$message" | wl-copy 2>/dev/null && copied=1
+  elif command -v pbcopy >/dev/null 2>&1; then
+    printf '%s' "$message" | pbcopy && copied=1
+  elif command -v xclip >/dev/null 2>&1; then
+    printf '%s' "$message" | xclip -selection clipboard 2>/dev/null && copied=1
+  elif command -v xsel >/dev/null 2>&1; then
+    printf '%s' "$message" | xsel --clipboard --input 2>/dev/null && copied=1
+  fi
+  if [[ "$copied" == "1" ]]; then
+    printf '📋 Corpo da mensagem copiado (sem o cabeçalho).\n'
+  fi
+}
+
+ticket_url=""
+if [[ "$file_label" =~ ticket[[:space:]]+([0-9]{8,})$ && -n "${HELPDESK_PORTAL_ID:-}" && -n "${HELPDESK_VIEW_ID:-}" ]]; then
+  ticket_url="https://app.hubspot.com/help-desk/${HELPDESK_PORTAL_ID}/view/${HELPDESK_VIEW_ID}/ticket/${BASH_REMATCH[1]}/thread"
+fi
+if [[ -n "$subject" || -n "$recipients" ]]; then
+  {
+    [[ -n "$subject" ]] && printf 'Assunto: %s\n' "$subject"
+    [[ -n "$recipients" ]] && printf 'Para: %s\n' "$recipients"
+    printf '%s\n\n' '──────────── (o texto da mensagem começa abaixo desta linha; a área de transferência já tem só ele)'
+    printf '%s\n' "$message"
+  } > "$message_file"
+  copy_message_body
+else
+  printf "%s\n" "$message" > "$message_file"
+fi
+
+editor="${MESSAGE_EDITOR:-}"
+if [[ -z "$editor" ]]; then
+  candidates=(gnome-text-editor gedit xed mousepad kate)
+  if [[ "$(uname -s)" == "Darwin" ]]; then
+    candidates+=(open)
+  else
+    candidates+=(xdg-open)
+  fi
+  for candidate in "${candidates[@]}"; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+      editor="$candidate"
+      break
+    fi
+  done
+fi
+
+launch_editor() {
+  local command_name="$1"
+  if command -v setsid >/dev/null 2>&1; then
+    nohup setsid "$command_name" "$message_file" >/dev/null 2>&1 </dev/null &
+  else
+    nohup "$command_name" "$message_file" >/dev/null 2>&1 </dev/null &
+  fi
+}
+
+if [[ -n "$editor" ]] && command -v "$editor" >/dev/null 2>&1; then
+  launch_editor "$editor"
+  printf "✅ Mensagem aberta no editor: %s\n" "$message_file"
+else
+  printf "⚠️ Nenhum editor gráfico foi encontrado. Arquivo salvo em: %s\n" "$message_file"
+  if [[ "$(uname -s)" == "Darwin" ]]; then
+    printf "   Defina MESSAGE_EDITOR ou use o app TextEdit (open).\n" >&2
+  else
+    printf "   Instale um editor, por exemplo: sudo apt install gnome-text-editor\n" >&2
+  fi
+fi
+
+# Abre o ticket no navegador (HELPDESK_OPEN_CMD=off desliga; ou troque o comando).
+if [[ -n "${HELPDESK_OPEN_CMD:-}" ]]; then
+  open_cmd="$HELPDESK_OPEN_CMD"
+elif [[ "$(uname -s)" == "Darwin" ]]; then
+  open_cmd="open"
+else
+  open_cmd="xdg-open"
+fi
+if [[ -n "$ticket_url" && "$open_cmd" != "off" ]] && command -v "$open_cmd" >/dev/null 2>&1; then
+  if command -v setsid >/dev/null 2>&1; then
+    nohup setsid "$open_cmd" "$ticket_url" >/dev/null 2>&1 </dev/null &
+  else
+    nohup "$open_cmd" "$ticket_url" >/dev/null 2>&1 </dev/null &
+  fi
+  printf "🎫 Ticket aberto no navegador: %s\n" "$ticket_url"
+elif [[ -n "$ticket_url" ]]; then
+  printf "🎫 Ticket: %s\n" "$ticket_url"
+fi

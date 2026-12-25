@@ -31,12 +31,14 @@
     "docs:agents": "bun scripts/generate-agent-docs.ts",
     "docs:check": "bun scripts/generate-agent-docs.ts --check",
     "check:generic": "bun scripts/check-generic.ts",
+    "plugins:build": "bun scripts/plugins.ts",
+    "plugins:check": "bun scripts/plugins.ts --check",
     "check:bench": "bun scripts/check-bench.ts",
     "verify:package": "bash scripts/verify-package.sh",
     "changeset": "changeset",
     "release": "bun scripts/publish.ts",
     "version-packages": "changeset version && bun scripts/sync-versions.ts && bun run docs:agents",
-    "verify": "bun run typecheck && bun run lint && bun run format:check && bun run check:generic && bun run docs:check && bun run test:pg && bun run size && bun run check:bench"
+    "verify": "bun run typecheck && bun run lint && bun run format:check && bun run check:generic && bun run plugins:check && bun run docs:check && bun run test:pg && bun run size && bun run check:bench"
   },
   "devDependencies": {
     "@changesets/cli": "^2.29.0",

@@ -1,0 +1,23 @@
+// The Verde Profundo surface (sidebar, bottom bar, entry screens) is the same in both themes. It redefines the color roles, so
+// every primitive works on it without a variant of its own.
+@mixin forest {
+  color-scheme: dark;
+
+  --color-page: #10312b;
+  --color-surface: #173d35;
+  --color-raised: #173d35;
+  --color-field: #0b2620;
+  --color-hover: rgb(253 245 235 / 0.07);
+  --color-selected: #1e443c;
+  --color-line: rgb(253 245 235 / 0.16);
+  --color-control-line: #7c9a8f;
+  --color-text-strong: #fdf5eb;
+  --color-text: #cbd6cd;
+  --color-text-muted: #9db5ab;
+  --color-scrollbar: rgb(157 181 171 / 0.45);
+  --color-scrollbar-strong: rgb(157 181 171 / 0.75);
+  --color-focus: #fdf5eb;
+  --color-vein: #fdf5eb;
+  --color-danger: #ffb0a3;
+  --color-success: #8fdcb0;
+}

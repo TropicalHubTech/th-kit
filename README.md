@@ -220,6 +220,27 @@ Every package except the installer ships an agent skill (`tropicalhub-kit-tools`
 bunx @tropicalhub/skills install
 ```
 
+## Skills of the Tropical Hub team
+
+Besides the guide of each package, this repository is a Claude Code plugin marketplace with the way the team works: screens, tests, HubSpot, tickets, messages, infrastructure. The skills are in Portuguese and live in [`plugins/`](./plugins).
+
+| Plugin      | For whom                                                        | Where to turn it on   |
+| ----------- | --------------------------------------------------------------- | --------------------- |
+| `th`        | everybody who works on a project: skills, agents, rules, hooks  | in each project       |
+| `th-rotina` | who runs projects: Productive, deadlines, minutes, weekly Canva | only on your computer |
+
+**Turn it on in a project**, and once in every clone of it (needs `git`, `jq` and Claude Code):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/TropicalHubTech/th-kit/main/plugins/enable.sh | bash
+```
+
+Commit the `.claude/settings.json` it writes. That file tells Claude Code which plugin the project uses and keeps it updated, but it does not download the plugin: each developer runs the same command once after cloning.
+
+**Improve a skill** with a pull request here, never in the installed copy. After the merge, every project gets it by itself: Claude Code looks for updates in the background, up to ten minutes after the first message of a session, and the new text is in place in the next session. To have it at once, run `claude plugin update th@tropicalhub --scope project` and then `/reload-plugins`.
+
+**In a cloud session**, Claude Code does not read the marketplace from the project. Add `TropicalHubTech/th-kit` at [claude.ai/customize/plugins](https://claude.ai/customize/plugins).
+
 ## ⚡ Performance
 
 Plain Bun, measured, with the numbers checked against the benchmark output in CI.

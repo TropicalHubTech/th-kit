@@ -38,6 +38,7 @@ jobs:
       - run: bun run lint
       - run: bun run format:check
       - run: bun run check:generic
+      - run: bun run plugins:check
       - run: bun run docs:check
       - run: bun test packages examples
       - run: bun run size

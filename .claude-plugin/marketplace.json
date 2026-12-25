@@ -1,0 +1,17 @@
+{
+  "name": "tropicalhub",
+  "description": "Skills, agentes, regras e hooks da Tropical Hub para qualquer projeto",
+  "owner": { "name": "Tropical Hub" },
+  "plugins": [
+    {
+      "name": "th",
+      "source": "./plugins/th",
+      "description": "Como a Tropical Hub constrói e entrega: telas, testes, HubSpot, tickets, mensagens, infra. Ligue em cada projeto"
+    },
+    {
+      "name": "th-rotina",
+      "source": "./plugins/th-rotina",
+      "description": "Rotina de quem conduz projetos: Productive, radar de prazos, ata e Canva semanal. Ligue só para você"
+    }
+  ]
+}

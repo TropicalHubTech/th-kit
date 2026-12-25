@@ -1,0 +1,139 @@
+// The Claude Code marketplace in `plugins/`. `bun run plugins:build` assembles the instructions each agent reads from the shared
+// core and the annex of that agent; `bun run plugins:check` fails when they are stale or when a plugin would break or leak.
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative } from "node:path";
+
+const root = join(import.meta.dir, "..");
+const plugins = join(root, "plugins");
+const instructions = join(plugins, "th/instructions");
+/** Claude Code cuts the output of a hook here and never asks the model to read the rest. */
+const HOOK_LIMIT = 10_000;
+/** The heading of the core where the second part for Claude Code starts, to keep each part under the limit. */
+const SPLIT = "\n## Disciplina de trabalho";
+
+const read = (path: string) => readFileSync(path, "utf8");
+
+function assemble(): Map<string, string> {
+  const core = read(join(instructions, "core.md"));
+  const at = core.indexOf(SPLIT);
+  if (at < 0) throw new Error(`core.md lost the heading "${SPLIT.trim()}", where it is split`);
+  const annex = (agent: string) => read(join(instructions, `${agent}.md`));
+  const whole = (agent: string) =>
+    `<!-- Built by \`bun run plugins:build\`. Edit core.md or ${agent}.md. -->\n\n${core.trimEnd()}\n\n${annex(agent)}`;
+  return new Map([
+    ["claude-1.md", `${core.slice(0, at).trimEnd()}\n\n${annex("claude")}`],
+    ["claude-2.md", core.slice(at + 1)],
+    ["codex.md", whole("codex")],
+    ["grok.md", whole("grok")],
+  ]);
+}
+
+function files(dir: string): string[] {
+  return readdirSync(dir).flatMap((entry) => {
+    const path = join(dir, entry);
+    return statSync(path).isDirectory() ? files(path) : [path];
+  });
+}
+
+/** Numbers and addresses that are examples by convention. */
+const EXAMPLE_NUMBERS = new Set(["12345678", "87654321", "00000000"]);
+const EXAMPLE_HOSTS = /@(example|exemplo|acme|co|clinica)\.com(\.br)?$/;
+const LEAKS: { name: string; pattern: RegExp; isExample?: (match: string) => boolean }[] = [
+  {
+    name: "a secret",
+    pattern:
+      /\b(AKIA[0-9A-Z]{16}|gh[pousr]_\w{30,}|xox[abp]-[\w-]{10,}|pat-(na|eu)\d-[\w-]{20,}|sk-ant-[\w-]{10,})\b/g,
+  },
+  { name: "a private key", pattern: /-----BEGIN [A-Z ]*PRIVATE KEY-----/g },
+  {
+    name: "an e-mail address",
+    pattern: /[\w.+-]+@[a-z0-9-]+(\.[a-z]{2,})+/gi,
+    isExample: (match) => EXAMPLE_HOSTS.test(match),
+  },
+  {
+    name: "an IP address",
+    pattern: /\b(?:\d{1,3}\.){3}\d{1,3}\b/g,
+    isExample: (match) => match === "127.0.0.1" || match === "0.0.0.0",
+  },
+  { name: "a home directory", pattern: /\/home\/[a-z]\w+/g },
+  {
+    name: "a number that looks like an id",
+    pattern: /(?<![\w#.-])\d{8,}(?![\w.-])/g,
+    isExample: (match) => EXAMPLE_NUMBERS.has(match) || /^0+$/.test(match),
+  },
+];
+
+function check(): string[] {
+  const problems: string[] = [];
+  for (const [name, text] of assemble()) {
+    const path = join(instructions, "built", name);
+    if (!existsSync(path) || read(path) !== text)
+      problems.push(`${relative(root, path)} is stale: run \`bun run plugins:build\``);
+    if (name.startsWith("claude") && text.length >= HOOK_LIMIT)
+      problems.push(`${name} has ${text.length} characters; a hook delivers at most ${HOOK_LIMIT}`);
+  }
+
+  const skills = readdirSync(plugins)
+    .map((plugin) => join(plugins, plugin, "skills"))
+    .filter((dir) => existsSync(dir))
+    .flatMap((dir) => readdirSync(dir).map((name) => join(dir, name)));
+  const byName = new Map<string, string>();
+  for (const skill of skills) {
+    const name = basename(skill);
+    const where = relative(root, skill);
+    if (byName.has(name)) problems.push(`${where}: the name is already taken`);
+    byName.set(name, skill);
+    const path = join(skill, "SKILL.md");
+    const head = existsSync(path) ? /^---\n([\s\S]*?)\n---\n/.exec(read(path))?.[1] : undefined;
+    if (head === undefined) {
+      problems.push(`${where}: no SKILL.md with a frontmatter`);
+      continue;
+    }
+    if (/^name:\s*(\S+)\s*$/m.exec(head)?.[1] !== name)
+      problems.push(`${where}: the name in the frontmatter differs from the folder`);
+    if (!/^description:\s*\S/m.test(head)) problems.push(`${where}: no description`);
+  }
+  // A skill points at its own files, or at those of another as `other-skill/references/x.md`.
+  for (const skill of skills)
+    for (const path of files(skill).filter((file) => file.endsWith(".md")))
+      for (const [, owner, target] of read(path).matchAll(
+        /`(?:([a-z0-9-]+)\/)?((?:references|resources|scripts)\/[^`\s<>*]+)`/g,
+      )) {
+        const home = owner === undefined ? skill : byName.get(owner);
+        if (home !== undefined && !existsSync(join(home, target as string)))
+          problems.push(`${relative(root, path)}: ${target} does not exist`);
+      }
+
+  for (const path of files(plugins)) {
+    if (
+      !/\.(md|sh|json|toml|ts|mjs|js|py|html|scss|txt)$/.test(path) &&
+      basename(path).includes(".")
+    )
+      continue;
+    const text = read(path);
+    // Third-party texts and test vectors carry long numbers of their own.
+    const isProse = path.endsWith(".md");
+    for (const { name, pattern, isExample } of LEAKS) {
+      if (name.startsWith("a number") && !isProse) continue;
+      for (const [match] of text.matchAll(pattern))
+        if (!isExample?.(match)) problems.push(`${relative(root, path)}: ${name}: ${match}`);
+    }
+  }
+  return problems;
+}
+
+if (process.argv.includes("--check")) {
+  const problems = check();
+  if (problems.length > 0) {
+    console.error(`plugins: ${problems.length} problem(s)\n${problems.join("\n")}`);
+    process.exit(1);
+  }
+  console.log("plugins: instructions up to date, skills consistent, nothing private found");
+} else {
+  for (const [name, text] of assemble()) {
+    const path = join(instructions, "built", name);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+  }
+  console.log("plugins: instructions built");
+}
