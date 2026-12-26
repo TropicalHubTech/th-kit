@@ -16,3 +16,4 @@ Ao criar ou editar tela, componente ou estilo, invoque a skill `th-ui-telas` e l
 - Visual novo passa pelo `designer`; estados completos; `transition` por token e `prefers-reduced-motion`.
 - Formulário: erro por campo em tempo real, sem salto de layout; obrigatório indicado; placeholder útil.
 - Sem cara de IA: um botão cheio por tela, cada fato uma vez, selo só na exceção; nada de filete colorido na borda esquerda, faísca para dizer IA, dados unidos por ponto no meio, sobretítulo em cada título, slogan ou número inventado (`references/poluicao-visual.md` e `references/textos-de-tela.md`).
+- Foto e logo que a pessoa manda passam pelo tratamento da skill `th-fotos` antes de gravar; a tela não pede recorte, proporção nem formato.
