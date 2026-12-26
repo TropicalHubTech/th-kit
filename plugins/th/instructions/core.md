@@ -41,6 +41,7 @@ Leia a skill pelo nome (pasta de skills do ambiente) antes de agir; subagente qu
 | Ticket, laudo, bug, cenário de teste, ler o ERP | `th-ticket-investigacao`, depois `th-mensagem-cliente` |
 | Tela, CSS, designer, animação | `th-ui-telas` |
 | Marca, cores, fontes, logo, tema; repensar o visual de um app; site ou peça da Tropical Hub | `th-2027` com `th-ui-telas` |
+| Foto de pessoa, avatar, logo de cliente ou empresa: enviar, trocar, importar, mostrar | `th-fotos` com `th-ui-telas` |
 | Barra ou menu lateral | `th-sidebar` com `th-ui-telas` |
 | Dashboard, painel de números, indicador, gráfico | `th-dashboard` com `th-ui-telas` |
 | Chat com agente de IA (ou entre pessoas): tela, composer, streaming, ferramentas, proposta, histórico | `th-chat` com `th-ui-telas` |
