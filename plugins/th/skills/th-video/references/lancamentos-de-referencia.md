@@ -15,7 +15,7 @@ Salvo pedido diferente, um vídeo de app usa os quatro juntos, cada um no seu pa
 | 3 | **Notion 3.0** e **Linear Agent** | A cena da IA fazendo o trabalho |
 | 4 | **Novo Linear** | A cena de várias pessoas ao mesmo tempo, com o nome no cursor |
 
-Perspectiva e desfoque ficam nas cenas 3 e 4. No resto, a janela está de frente.
+A janela está sempre de frente, sem inclinar, mesmo quando o guia usa perspectiva. O desfoque fica nas cenas 3 e 4.
 
 ## Claros: o padrão da casa
 
@@ -41,7 +41,7 @@ Perspectiva e desfoque ficam nas cenas 3 e 4. No resto, a janela está de frente
 ## O que todos têm em comum
 
 - **De 30 a 90 segundos,** com o recurso ou a marca na tela nos primeiros 2 segundos.
-- **Corte seco entre planos, nunca no meio de um movimento parado.** Da frase para a janela é corte direto. Dentro do plano a câmera nunca para de todo: desliza devagar, e o corte cai com ela andando.
+- **Trocam de plano em corte seco, com a câmera andando. Isto não se copia:** no nosso vídeo a frase vira o título enquanto a janela sobe, e as cenas se sobrepõem (`criar.md`, seção 6).
 - **Uma voz só:** uma família sem serifa, peso médio ou forte, espaçamento apertado, centralizada, preta no claro. De 2 a 7 palavras. Sem subtítulo, sem lista.
 - **Frase, depois prova.** A tela seguinte faz exatamente o que a frase disse.
 - **Janela inteira, aproximação forte, resultado.** Nunca o meio-termo em que não se lê a tela nem se vê o detalhe. O que não importa na aproximação some ou desfoca.
@@ -55,7 +55,7 @@ Perspectiva e desfoque ficam nas cenas 3 e 4. No resto, a janela está de frente
 |---|---|
 | Frase sozinha na tela | 1,5 a 3 s |
 | Janela inteira antes da aproximação | cerca de 1 s |
-| Aproximação da janela ao detalhe | 0,25 a 0,4 s, com pouso suave |
+| Aproximação da janela ao detalhe | 1,1 a 1,5 s, com pouso suave (neles, 0,25 a 0,4 s, que no nosso vídeo lê como tranco) |
 | Ação no detalhe | 1,5 a 3 s, com o cursor grande conduzindo |
 | Tamanho do detalhe | 4 a 6 linhas do app enchem a altura do quadro |
 | Plano de várias pessoas | cerca de 8 s sem corte; a segunda pessoa começa uns 2 s depois da primeira |
@@ -63,7 +63,7 @@ Perspectiva e desfoque ficam nas cenas 3 e 4. No resto, a janela está de frente
 
 **A IA trabalhando, na ordem do Notion 3.0:** a caixa de pedido de perto, a digitação; por um instante as letras enchem o quadro; volta à caixa e envia; uma espera curta e assumida; a janela inteira se preenchendo linha por linha; aproximação no que mudou; um segundo pedido, mais curto, que completa o primeiro; o resultado final.
 
-**Várias pessoas, na ordem do novo Linear:** a tela em leve perspectiva, já com conteúdo; uma pessoa começa a agir, com etiqueta de nome colorida presa ao cursor; a outra começa em outro ponto da mesma tela; as duas seguem juntas; foco nítido só onde elas agem.
+**Várias pessoas, na ordem do novo Linear:** a tela já com conteúdo (neles em leve perspectiva, aqui de frente); uma pessoa começa a agir, com etiqueta de nome colorida presa ao cursor; a outra começa em outro ponto da mesma tela; as duas seguem juntas; foco nítido só onde elas agem.
 
 **No tema claro,** o que o Linear faz com o preto se faz com foco, sombra e claridade: o que não importa clareia e desfoca, e o painel em ação ganha a sombra.
 
