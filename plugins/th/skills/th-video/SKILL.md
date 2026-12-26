@@ -14,13 +14,18 @@ Leia a referência antes de agir; não decida de memória.
 | Escolher o estilo: vídeos de lançamento de Notion, Linear, Cursor, Stripe e outros, com o que cada um ensina | `references/lancamentos-de-referencia.md` |
 | Inventar cliente, projeto, tarefas, arquivos e conversas do vídeo; o que a Tropical Hub faz | `references/exemplos-do-dia-a-dia.md` |
 | Gravar a tela do produto e montar o arquivo final (ferramentas, comandos, pegadinhas) | `references/gravar-e-montar.md` |
+| Montar sem placa de vídeo, como em uma sessão na nuvem | `references/gravar-e-montar.md`, "Montar em canvas", e `scripts/canvas-film/` |
+| Música tropical sob medida; conferir trancos e buracos no som | `scripts/tropical-track.py`, `scripts/smooth.py` |
+| Cores, fontes, logo e folha | skill `th-2027` |
+
+Serve a qualquer produto. O que é de um só (endereços, seletores, roteiro, dados) fica na pasta do vídeo, nunca aqui.
 
 ## Inegociáveis ao criar
 
-1. **Tela de verdade.** O que se apresenta como o produto é o produto rodando. Botão, número ou resultado inventado não entra; recorte e zoom entram.
+1. **Tela de verdade.** O que se apresenta como o produto é o produto rodando. Botão, número ou resultado inventado não entra; recorte e zoom entram. Janela de outro programa pode ser desenhada, e quem recebe o vídeo é avisado.
 2. **Dado inventado.** Cliente, pessoa, e-mail, chave, valor e endereço reais nunca aparecem, nem de passagem. Pessoa real só aparece sabendo disso. E o exemplo inventado é do trabalho de quem assiste (`references/exemplos-do-dia-a-dia.md`).
 3. **Velocidade honesta.** O que o vídeo promete como rápido ou ao vivo aparece na velocidade real. Espera longa se corta com um corte visível. Número de desempenho só se medido na versão gravada.
-4. **Lançamento de SaaS premium, moderno e minimalista**, salvo pedido diferente: o app de verdade na tela em quase todo o vídeo, reconhecível e legível, tema claro com luz e sombra discretas, letra grande sem serifa, uma ideia por cena. Nunca cor chapada com pessoas desenhadas. Como fazer: `references/criar.md`, seção 3.
+4. **Lançamento de SaaS premium, moderno e minimalista**, salvo pedido diferente: o app de verdade na tela em quase todo o vídeo, reconhecível e legível, tema claro com luz e sombra discretas, letra grande sem serifa, uma ideia por cena, e tudo se movendo leve, sem corte seco nem tranco. Nunca cor chapada com pessoas desenhadas. Como fazer: `references/criar.md`, seção 3.
 5. **Uma coisa para lembrar.** Antes de qualquer cena, escreva a frase que a pessoa deve levar. Cena que não serve a ela sai. E **nenhum recurso aparece sem o porquê**: a cena mostra o problema, o gesto e o que mudou, para alguém que nunca viu o produto (nove perguntas em `references/criar.md`, seção 2).
 6. **`VIDEO.md` no projeto** guarda o que foi pedido, o roteiro, o que não pode aparecer e o que falta decidir. Pedido novo entra nele antes de entrar no vídeo.
 7. **Duas paradas antes de terminar.** Mostre primeiro o estilo (abertura, encerramento e música) e depois o vídeo inteiro em rascunho, cada parada em um MP4 único que se assiste do começo ao fim, e espere o veredito em cada uma. Acabamento e render final só depois. Vale também com carta branca, salvo quando a pessoa autoriza ir direto ao final. Como fazer: `references/criar.md`, seção 9.

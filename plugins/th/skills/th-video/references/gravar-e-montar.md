@@ -8,6 +8,7 @@ Caminho provado em Linux. Os scripts ficam em `scripts/` desta skill e recebem t
 |---|---|---|
 | Gravar a tela | Playwright (`playwright-core`) com `chrome-headless-shell` | O gravador é `scripts/record.mjs` |
 | Montar e renderizar | HyperFrames, versão fixada na pasta do vídeo | Licença livre para empresa. O Remotion exige licença paga acima de 3 pessoas |
+| Montar numa máquina sem placa de vídeo | `scripts/canvas-film/` | Desenha em canvas, em função pura do tempo ("Montar em canvas") |
 | Cortar, medir, conferir | `ffmpeg` e `ffprobe` | |
 
 - **Nada sai da máquina:** exporte `DO_NOT_TRACK=1 HYPERFRAMES_NO_TELEMETRY=1` antes de qualquer comando do HyperFrames, inclusive ajuda e análise de som. Não faça login no serviço dele nem instale as skills ou plugins dele, que pedem para enviar avisos de uso.
@@ -28,7 +29,7 @@ scripts/render.sh film <saida>.mp4 60 2
 scripts/inspect.sh <saida>.mp4 review <instantes dos cortes, separados por vírgula>
 ```
 
-Primeiro grave e monte **uma cena de 10 segundos do começo ao fim**. Quase todo problema aparece nela. Depois vêm as duas paradas para o veredito (`criar.md`, seção 9): o render em 1080p a 60 quadros é só o último, com tudo aprovado.
+Primeiro grave e monte **uma cena de 10 segundos do começo ao fim**. Quase todo problema aparece nela. Depois vêm as duas paradas para o veredito (`criar.md`, seção 9): o render na qualidade final é só o último, com tudo aprovado. O rascunho também sai em 60 quadros.
 
 ## Preparar o app
 
@@ -47,7 +48,7 @@ Primeiro grave e monte **uma cena de 10 segundos do começo ao fim**. Quase todo
 - **Troca de tela sem página em branco e sem texto sobre texto.** Dissolver uma tela cheia de texto na outra mostra as duas ao mesmo tempo e parece defeito. A antiga some até o fundo liso do próprio app (uns 0,14 s) e só então a nova aparece (uns 0,22 s), sem mexer no que é igual nas duas, como a barra lateral. Quando algo se abre no meio da página, o que já estava lá desliza inteiro para o lugar novo e só o que é novo aparece. Confira em tamanho real o quadro do meio de cada troca: nenhuma palavra pode estar por cima de outra.
 - **Etiqueta no mesmo lugar espera a anterior sair.** A nova começa quando a antiga termina; as duas juntas, mesmo por poucos quadros, misturam as letras.
 - **Passo que a tela lista e o vídeo não mostra ganha uma legenda curta,** com a lista parada por mais de um segundo. Sem isso, quem assiste entende que o passo não existe.
-- **Sequência de passos é uma tomada só.** Menu, configuração, botão, confirmação: a mesma janela com a câmera acompanhando, sem corte seco entre um passo e outro. Corte seco serve para mudar de assunto. Janela de outra página entra por cima, com a de baixo desfocada, e sai; o cursor é um só e vai de uma à outra. Deixe pelo menos um segundo entre um clique e o seguinte, porque quem assiste precisa achar o cursor, ler e entender; "rápido" no pedido é não ter passo sobrando, não gesto acelerado.
+- **Sequência de passos é uma tomada só.** Menu, configuração, botão, confirmação: a mesma janela com a câmera acompanhando, sem corte seco entre um passo e outro. Janela de outra página entra por cima da primeira e sai; o cursor é um só e vai de uma à outra. Deixe pelo menos um segundo entre um clique e o seguinte, porque quem assiste precisa achar o cursor, ler e entender; "rápido" no pedido é não ter passo sobrando, não gesto acelerado.
 - **Mudou o motor do filme, não uma cena?** As assinaturas mudam todas. Rode com `ADOPT=1`: o script abre a página que gerou o que está guardado e a de agora no mesmo navegador, compara os mesmos instantes byte a byte, reaproveita só o que for igual e registra em `adopted.log`. Nunca ligue arquivo antigo a assinatura nova à mão. Página se compara com página, nunca com o vídeo pronto: o navegador do gerador quebra linha e pinta de outro jeito.
 - **Duas pessoas:** duas janelas na mesma cena, cada uma com a sua conta, no mesmo relógio.
 - **Gestos prontos:** além de mover, clicar, arrastar e digitar, o gravador solta arquivos vindos de fora (`dropFiles`), rola (`wheel`), usa atalho com tecla presa (`key("k", { with: ["Control"] })`) e faz o relógio da página correr para mostrar tempo passando (`hurry`, com `hasBendableClock` na janela). `app` com `tls` no cenário grava um app que se diz em https.
@@ -60,6 +61,35 @@ Primeiro grave e monte **uma cena de 10 segundos do começo ao fim**. Quase todo
 - Fontes do app em arquivo local, com os pesos usados. Biblioteca nunca por CDN.
 - Só `transform` e `opacity` na animação. Nenhum `setTimeout`, `Date.now`, `requestAnimationFrame` nem sorteio sem semente; procure por eles antes do render final.
 - Tela dividida: mostre uma coluna ou um painel de cada janela, não a tela inteira, senão nada se lê no celular.
+
+## Montar em canvas
+
+Caminho para máquina sem placa de vídeo, como a de uma sessão na nuvem, onde animar a página inteira no navegador sai lento e com quadros perdidos. Com 4 núcleos, sai perto de 40 quadros por segundo em 1080p, e o filme inteiro de dois minutos leva menos de quatro minutos.
+
+```bash
+cp -r scripts/canvas-film film && cp film/plan.example.js film/plan.js && (cd film && bun add playwright-core)
+film/frames.sh captures film <cena> <cena>         # quadros, tempos e os saltos do próprio produto
+(cd film && node render.mjs stills <cena> 12)      # folha de uma cena, antes de gerar qualquer coisa
+(cd film && node render.mjs times > times.json)    # quando cada cena começa, para a música
+uv run scripts/tropical-track.py film/times.json music.wav
+(cd film && node render.mjs all) && film/encode.sh film music.wav draft.mp4
+uv run --with numpy python scripts/smooth.py draft.mp4 108
+```
+
+- **Navegador:** o Playwright usa o que ele mesmo baixou. Se a máquina já traz um, como na nuvem, aponte-o com `CHROME=<caminho>` antes de `node render.mjs`.
+- **Só o `plan.js` muda de um vídeo para outro:** cenas, frases, câmera, cores e marca. `film.js` sabe como as coisas se movem e não conhece o produto. Ele espera ao lado a fonte (`brand.woff2`), o símbolo, a logo e `faces/<nome>.jpg`.
+- **Câmera e trocas se prendem às marcas da gravação** (`mark` e `see`), nunca a segundos escritos à mão: regravou, a montagem se acerta sozinha.
+- **Cena que ainda não foi gravada fica de fora sem quebrar o filme,** e a que chega por último entra no lugar dela.
+- **Confira por folha de quadros e gere uma vez.** Gerar o filme para ver se um ajuste ficou bom custa vinte vezes a folha.
+- **Quadro guardado em JPG de qualidade alta,** nunca PNG: a diferença não se vê e o disco agradece. Sombra e desfoque grandes se desenham uma vez, em um quarto do tamanho, e se esticam.
+
+## Janela de outro programa
+
+Quando a história passa por um programa que não se pode gravar (exige conta de verdade, bloqueia robô, mostra dado de alguém), desenhe a janela dele em uma página HTML simples, servida na própria máquina, e grave-a com o mesmo gravador.
+
+- Desenhe só o que a cena usa, com os dados inventados do vídeo, no jeito e nas cores que fazem reconhecer o programa. Logo de terceiro só se a regra de uso da marca dele permitir; na dúvida, o nome escrito.
+- Ela nunca mostra um recurso que o programa de verdade não tem, e **quem recebe o vídeo é avisado de que aquela janela é um desenho.** O que acontece dentro do seu produto por causa dela é real: o pedido feito ali chama a API de verdade.
+- **Autorização de conta** se grava com a página verdadeira do seu produto. O retorno para o outro serviço é interceptado no navegador da gravação e respondido ali mesmo, para nada sair da máquina.
 
 ## Música
 
@@ -76,6 +106,10 @@ Primeiro grave e monte **uma cena de 10 segundos do começo ao fim**. Quase todo
 | Processo que não termina depois do `check` | Ele deixa um navegador aquecido: encerre pelo PID |
 | Texto de uma tomada anterior no campo | O app guardou o rascunho: zere antes de cada tomada |
 | Argumento negativo ignorado | Use `=`: `--lufs=-15` |
+| Contador que o servidor calcula não anda com o relógio do filme | O relógio controlado é só o da página. Acerte no banco a hora de início, com folga para a tomada dar sempre o mesmo número, e confira o mesmo número em todas as cenas |
+| Clique que não faz nada na primeira vez | Dica de primeiro uso por cima do botão: marque-a como vista ao preparar os dados |
+| Visualizador de PDF vazio | O navegador sem tela não abre PDF: mostre o documento como imagem |
+| Uma cena falhou e as seguintes também | Rode cada cena a 1x e 30 quadros antes da gravação boa, na ordem do filme: uma deixa dado para a outra |
 | `check` verde e quadro errado | Ele não vê tudo. Abra as folhas |
 
 ## Nitidez no zoom
@@ -94,9 +128,9 @@ Todo quadro tem de aguentar ser visto em 100%, e o zoom é onde a falha aparece:
 ## Placa de vídeo e processador: os dois, cada um no que faz melhor
 
 - **Gravação, geração e junção mostram a porcentagem no painel** (`th-progresso-visivel`): total em quadros (duração vezes quadros por segundo), contagem pelos quadros já desenhados ou pelo `-progress` do ffmpeg. Filme gerado em trechos conta o filme inteiro, não cada trecho.
-- **Ajuste refaz só a cena que mudou.** Nunca gere o filme inteiro por causa de um pedido. `scripts/render-changed.sh` monta a página, divide o filme nos cortes secos, dá a cada trecho uma assinatura feita do que o gerador vai ler (`scripts/stretches.mjs`: a página montada, cada arquivo dela, as gravações, os tempos contados do próprio começo, a qualidade e a versão do gerador) e só gera a que ainda não existe. Cena que apenas mudou de lugar é a mesma, e voltar atrás numa mudança não custa nada. `LIST=1` diz o que seria gerado: rode antes e diga à pessoa quantos segundos do filme vão ser refeitos.
+- **Ajuste refaz só a cena que mudou.** Nunca gere o filme inteiro por causa de um pedido. `scripts/render-changed.sh` monta a página, divide o filme nos pontos de corte, dá a cada trecho uma assinatura feita do que o gerador vai ler (`scripts/stretches.mjs`: a página montada, cada arquivo dela, as gravações, os tempos contados do próprio começo, a qualidade e a versão do gerador) e só gera a que ainda não existe. Cena que apenas mudou de lugar é a mesma, e voltar atrás numa mudança não custa nada. `LIST=1` diz o que seria gerado: rode antes e diga à pessoa quantos segundos do filme vão ser refeitos.
   - O script só prepara as gravações da cena que vai desenhar (`scripts/only-stretch.mjs`), porque o gerador extrai os quadros de todo vídeo da página antes do primeiro quadro, e já mostra a barra por quadros.
-  - Monte o corte já para isso: cada cena começa e termina em corte seco, `cut.js` diz em `code` que arquivo é lido só por algumas cenas, e nada desenhado depende da posição da cena na lista. O que ninguém declarou vale para todas: na dúvida o script refaz, porque refazer custa minutos e cena velha vai ao ar. Depois de mexer em `code`, mude um arquivo de cada tipo (foto, texto, ícone, código) numa cópia e confira que a assinatura das cenas dele muda.
+  - Monte o corte já para isso: cada trecho começa e termina num quadro em que só um lado aparece (cenas que se sobrepõem ficam no mesmo trecho), esses instantes vão em `cuts` no `cut.js` (sem ele, o script corta no começo de cada frase), `cut.js` diz em `code` que arquivo é lido só por algumas cenas, e nada desenhado depende da posição da cena na lista. O que ninguém declarou vale para todas: na dúvida o script refaz, porque refazer custa minutos e cena velha vai ao ar. Depois de mexer em `code`, mude um arquivo de cada tipo (foto, texto, ícone, código) numa cópia e confira que a assinatura das cenas dele muda.
   - O depósito dos trechos fica fora do `/tmp` e sobrevive à entrega: apagá-lo faz o próximo ajuste custar o filme inteiro. Limpe os quadros extraídos (`frames`), não os trechos.
   - Música contínua entra só na união. Cena nova tem a duração de um número inteiro de compassos, para o que vem depois continuar no tempo.
   - Gravação que a montagem trata (parada, trecho pulado, troca de tela) também fica guardada pelo que a compõe. Tratar de novo a cada montagem custa minutos e não muda nada.
@@ -113,7 +147,7 @@ Não é uma fila de um depois do outro. As etapas correm juntas, e cada uma tem 
 | Vários quadros ao mesmo tempo | Processador e memória | `--workers 2`. Mais que isso só num trecho de teste, nunca direto no arquivo final: cada um ocupa memória da placa, e quando ela acaba o vídeo sai pronto, sem erro, com imagem faltando |
 
 - **Ter placa não garante codificar.** Modelos de entrada desenham, mas não têm codificador, e aí `--gpu` não serve. Teste antes: `ffmpeg -v error -f lavfi -i testsrc2=s=1920x1080:d=1 -c:v h264_nvenc -f null -` (NVIDIA). Falhou: codifique no processador, sem insistir.
-- **Vídeo pronto não é vídeo certo.** Placa sem memória apaga desenho feito em canvas e embaralha pedaços de um quadro só, que passam em folha de quadros espaçada. Todo arquivo final passa por duas conferências, com `uv run --with numpy python`: `scripts/lone-frames.py <final>` (um a seis quadros em que parte da imagem salta e volta ao que era; mostra o primeiro quadro e quantos são) e `scripts/same-as-draft.py <final> <rascunho>` (o que o rascunho mostra e o final perdeu). Passe a primeira também no rascunho: uma folha de um quadro por segundo quase nunca pega esse defeito. Achou algo: gere de novo, com um worker, a cena inteira entre dois cortes secos (`--start` e `--end`, no mesmo modo do resto) e emende nesses cortes; nunca remende o quadro.
+- **Vídeo pronto não é vídeo certo.** Placa sem memória apaga desenho feito em canvas e embaralha pedaços de um quadro só, que passam em folha de quadros espaçada. Todo arquivo final passa por duas conferências, com `uv run --with numpy python`: `scripts/lone-frames.py <final>` (um a seis quadros em que parte da imagem salta e volta ao que era; mostra o primeiro quadro e quantos são) e `scripts/same-as-draft.py <final> <rascunho>` (o que o rascunho mostra e o final perdeu). Passe a primeira também no rascunho: uma folha de um quadro por segundo quase nunca pega esse defeito. Achou algo: gere de novo, com um worker, o trecho inteiro entre dois pontos de corte (`--start` e `--end`, no mesmo modo do resto) e emende neles; nunca remende o quadro.
 - **Placa fraca ou com pouca memória** pode empatar com o processador, e ela também desenha a área de trabalho de quem está usando a máquina. Com menos de 1 GB livre nela (`nvidia-smi`), use 1 worker, e não grave nem gere outra coisa ao mesmo tempo. A cena com janelas grandes empilhadas e desfocadas é a primeira a sair quebrada.
 - **Meça, não suponha:** renderize o mesmo trecho curto com `--browser-gpu` e com `--no-browser-gpu`, duas vezes cada, e compare o tempo de `capture` no resumo do comando.
 - **Do primeiro ao último quadro, o mesmo modo.** Não junte trechos renderizados de um jeito com trechos do outro: a suavização das bordas pode mudar.
