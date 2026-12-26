@@ -40,7 +40,7 @@ Série que é a conta de outras (lucro = receita − custo) pode ser mostrada co
 
 ## Marcas
 
-- Linha de 2 a 2,5 px, pontas arredondadas, segmentos retos ou curva monótona que não passa do valor. Pontos só no último, no escolhido e quando há poucos.
+- Linha de 2 a 2,5 px, pontas arredondadas, segmentos retos ou curva monótona que não passa do valor. Pontos só no último, no escolhido, quando há poucos e em todo valor isolado entre dois buracos, que sem o ponto não se vê.
 - Área: preenchimento da própria cor, de 12 a 18% no alto a zero na base, só na série em evidência. Duas áreas sobrepostas viram lama.
 - Coluna: largura de 45 a 65% do espaço do período, no máximo 56 px, canto de 4 px só na ponta do valor, 2 px de vão entre partes empilhadas.
 - Período em curso: a mesma cor com hachura, contorno ou trecho tracejado, e a palavra que o identifica.

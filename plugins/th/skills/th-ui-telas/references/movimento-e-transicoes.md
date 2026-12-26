@@ -103,6 +103,7 @@ Mudar de link sem nenhum movimento parece falha. Toda navegação interna tem um
 ## Abas: o marcador anda até a aba clicada
 
 - **Um marcador só por grupo,** que desliza e muda de largura da aba atual até a escolhida, passando pelas do meio, de 200 a 300 ms. Nunca some de uma e aparece em outra. Cliques rápidos continuam de onde o marcador está. Vale para abas, controle segmentado e navegação por seções, inclusive quando cada aba é um link.
+- **A aba escolhida fica no endereço,** como filtro, ordem e página: recarregar, voltar e mandar o link abrem a mesma vista.
 - **A posição inicial já nasce certa,** sem animar ao carregar a página, e acompanha a mudança de largura, de fonte e de contagem.
 - **O conteúdo troca com fade curto,** na direção do movimento quando ajudar, sem salto de altura.
 - **Ícone quando ajuda a reconhecer a aba.** Se entra, entra em todas do grupo, à esquerda do texto e com significado próprio. Se os nomes já bastam, fica sem. Registre a escolha no resumo.

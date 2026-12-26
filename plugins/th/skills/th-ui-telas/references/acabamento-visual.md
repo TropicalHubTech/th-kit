@@ -27,6 +27,7 @@ Barra de rolagem horizontal visível é último recurso. Em todo carrossel, faix
 - **Coluna de conteúdo centrada** na área livre ao lado do menu, com a mesma largura máxima em todas as páginas. Meça o centro da coluna contra o centro da área livre: diferença de até 1 px.
 - **Página com pouco conteúdo continua inteira.** Uma lista de um ou dois registros usa a apresentação completa (tabela com cabeçalho na largura da coluna, ou cards em grade), nunca uma linha solta no topo de uma página vazia. Formulário ou configuração curta, sozinho na página, fica em um bloco de largura própria, centrado.
 - **O que começa no topo é lista e leitura; o que é mensagem única vai para o centro** (tela vazia, sem permissão, não encontrado, falha ao carregar, carregamento de página inteira).
+- **O conteúdo principal começa na primeira tela** de um notebook comum (cerca de 800 px de altura útil). Cabeçalho, avisos e filtros que o empurram para baixo encolhem ou saem.
 
 ## Tela vazia: centrada, desenhada e sem controles inúteis
 

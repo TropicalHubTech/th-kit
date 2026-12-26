@@ -12,7 +12,9 @@ Criar e editar são os momentos em que a pessoa mais olha para a tela. Antes de 
 
 Diálogo e painel trazem moldura, título, foco e saída prontos: na dúvida entre deixar no lugar e usar um dos dois, use um dos dois. Entre eles, o curto é diálogo e o que respira melhor na vertical é painel. Criar e editar o mesmo tipo de registro abrem no mesmo lugar, em todas as telas.
 
-**O painel lateral:** entra pela direita, com altura inteira e largura pelo conteúdo (de 28 a 40 rem), cabeçalho e rodapé fixos e só o corpo rolando. Nada atrás muda de largura. Desliza na entrada e na saída, 200 a 280 ms. Foco preso, Esc fecha, foco volta ao botão de origem. No celular é folha de altura inteira. Um painel nunca abre outro por cima. Sair com algo digitado pergunta ou guarda o rascunho, nunca perde em silêncio. O mesmo primitivo serve ao detalhe de um registro.
+**O painel lateral:** entra pela direita, com altura inteira e largura pelo conteúdo (de 28 a 40 rem), cabeçalho e rodapé fixos e só o corpo rolando. Nada atrás muda de largura. Desliza na entrada e na saída, 200 a 280 ms. Foco preso, Esc fecha, foco volta ao botão de origem. No celular é folha de altura inteira. Sair com algo digitado pergunta ou guarda o rascunho, nunca perde em silêncio. O mesmo primitivo serve ao detalhe de um registro.
+
+**Diálogo e painel nunca abrem outro por cima.** O segundo passo vira etapa dentro do mesmo, edição no lugar ou página própria. A pergunta de descartar o que foi digitado aparece dentro do próprio diálogo ou painel.
 
 **O que todo formulário tem, em qualquer lugar:**
 - título com o verbo e o que se cria, rótulo visível em cada campo (o placeholder é exemplo, nunca rótulo) e botões à vista para confirmar e para desistir; Enter e Esc são atalhos, nunca a única saída;

@@ -36,6 +36,9 @@ Esta referência complementa o índice `th-ui-telas` (como construir). Aqui est�
 - **Badge numérico só no que pede ação** e some ao zerar. Nunca contador em tudo.
 - Seções da sidebar: máx. ~5 visíveis abertas; o resto colapsado com um resumo ("3 em andamento").
 - Ações visíveis em repouso por linha: **0** (ou 1, se for o clique principal já óbvio).
+- **Um elemento domina a tela,** e há no máximo **um botão cheio** (primário) à vista; as outras ações são contorno ou texto. Diálogo aberto conta como tela própria.
+- **Cada fato aparece uma vez na página.** O que o título, a migalha ou o resumo já diz não volta no card, na linha nem no rodapé.
+- **Selo (badge) só na exceção.** Caso normal e metadado comum são texto simples, também na célula de tabela que precisa dizer o seu valor. Situação e categoria com marcador próprio seguem `situacoes-e-filas.md`.
 
 ## 3. Técnicas de "não mostrar tudo"
 
@@ -66,7 +69,8 @@ Regra de ouro: toda informação escondida precisa de **um caminho previsível**
 5. **Contagem.** Cores distintas (exceto cinzas do tema), pesos, tamanhos de fonte, tipos de borda, sinais por linha. Compare com o orçamento da seção 2.
 6. **Teste de estado cheio.** Rode a captura com o caso mais pesado (todas as sessões ativas, erro em várias, nomes longos). Ruído aparece onde há volume.
 7. **Teste do alerta.** Se 3 ou mais itens visíveis chamam atenção ao mesmo tempo, nenhum chama: reduza.
-8. **Corrija e meça de novo.** Não entregue lista de "imperfeições restantes". Repita 4 e 5 depois do ajuste.
+8. **O que sai da tela sai inteiro.** Junto com o elemento, tire o que só existia para ele: componente, estilo, mensagem, consulta, campo da resposta. E leve a mesma decisão às telas irmãs, para a limpeza não criar duas aparências.
+9. **Corrija e meça de novo.** Não entregue lista de "imperfeições restantes". Repita 4 e 5 depois do ajuste.
 
 Resumo da auditoria vai na entrega como tabela `elemento | decisão (fica, hover, detalhe, removido) | motivo`.
 
@@ -82,6 +86,8 @@ Resumo da auditoria vai na entrega como tabela `elemento | decisão (fica, hover
 - **Cor para decorar** (cada cliente com uma cor, estado com 5 tons). Cor é significado.
 - **Tudo em negrito ou todos os tamanhos diferentes.** Sem contraste de ênfase, nada se destaca.
 - **Caixa dentro de caixa** (card na sidebar dentro de seção em caixa).
+- **Filete colorido na borda esquerda** de card, aviso ou citação. Estado se diz com ícone e texto; seleção, com o fundo.
+- **Faísca, varinha ou brilho para dizer "IA"**, halo e ponto pulsante de enfeite. O ícone diz o que a ação faz.
 - **Texto de ajuda permanente** onde um tooltip serviria.
 - **Seção vazia ou estado "nenhum" ocupando espaço fixo.**
 - **Esconder o essencial** atrás de hover, sem alternativa de teclado ou toque (o oposto do erro, igualmente proibido).
@@ -95,6 +101,7 @@ Resumo da auditoria vai na entrega como tabela `elemento | decisão (fica, hover
 - [ ] Cor só para significado; no máx. 1 cor semântica por linha?
 - [ ] Borda só onde agrupa; separação por espaço nos demais casos?
 - [ ] Badge e contador só onde pedem ação, e somem ao zerar?
+- [ ] Um elemento domina, com no máx. um botão cheio à vista, e nenhum fato se repete na página?
 - [ ] Tudo que foi escondido tem caminho claro (hover e foco, clique, busca, atalho)?
 - [ ] O teste de 3 segundos e a captura em estado cheio passaram?
 - [ ] Tabela da auditoria anexada na entrega?

@@ -44,6 +44,10 @@ Os tamanhos são referência: pt-BR ocupa 20 a 30% mais que o inglês, então o 
 - **Tom muda com o momento, a voz não.** Sucesso, breve e caloroso; rotina, neutro; espera, honesto sobre andamento e tempo; erro, calmo e específico, com "desculpe" só quando a falha é nossa; destrutivo, sério e exato, nomeando o objeto; primeiro uso, animador, uma ideia por tela.
 - **Palavra de fora do idioma** só quando é o nome que o time e o cliente já usam (Backup, PDF, link); o resto em português.
 - **Termo interno nunca aparece:** nome de tabela, de campo, de papel técnico, de serviço e identificador não são texto de tela.
+- **Literal, sem slogan.** Título e descrição dizem o que a coisa é ou faz. Proibidos na interface do produto: frase de efeito, título engraçadinho e a construção que nega uma coisa só para afirmar outra.
+- **Número de vitrine só com fonte.** Quantidade de clientes, ganho em porcentagem, nota e depoimento são dados reais que alguém do projeto confirmou; sem isso, mostre o próprio produto. Nunca invente um para preencher o layout.
+- **Dados vizinhos se separam pelo layout, não por caractere.** Nada de juntar informações com ponto no meio, barra vertical ou traço: use espaço, coluna ou linha própria. O separador das migalhas e os sinais que fazem parte de um formato (data, intervalo, caminho) continuam.
+- **Fonte monoespaçada só para texto de máquina** (código, comando, identificador), nunca em rótulo, data, opção de menu ou número de destaque.
 - **Texto legal, de marca e de contrato** tem redação própria: sinalize, não reescreva.
 
 ## Caixa alta e baixa
@@ -53,7 +57,7 @@ Uma convenção só, para todo texto de interface: **só a primeira palavra em m
 - **Mantêm a própria caixa:** nome próprio de pessoa, empresa, produto e funcionalidade tratada como nome; siglas (PDF, CPF, CNPJ, CEP, ID, API); nome de marca com caixa própria. O projeto lista os nomes de produto no glossário para ninguém baixar a caixa por engano.
 - **Em pt-BR ficam em minúscula,** mesmo no meio de rótulo: dias da semana, meses, nomes de idioma e gentílicos. Só maiúscula no começo da frase ou do rótulo.
 - **Pontuação segue a caixa:** botão, aba, título, rótulo e coluna sem ponto final; frase inteira (aviso, erro, descrição, corpo de vazio) com ponto.
-- **Maiúscula em bloco só para meta pequena** (etiqueta, sobretítulo), feita por CSS (`text-transform: uppercase`, com espaçamento entre letras), com o texto escrito em caixa de frase e `lang="pt-BR"` na página para os acentos se manterem. Nunca `capitalize` (põe maiúscula em toda palavra, até "de" e "da"), nunca texto digitado em caixa alta.
+- **Maiúscula em bloco só quando a marca do projeto a usa,** e só em meta pequena (etiqueta). Sobretítulo em cima de cada título é enfeite: sai. Quando existe, é feita por CSS (`text-transform: uppercase`, com espaçamento entre letras), com o texto escrito em caixa de frase e `lang="pt-BR"` na página para os acentos se manterem. Nunca `capitalize` (põe maiúscula em toda palavra, até "de" e "da"), nunca texto digitado em caixa alta.
 - **Acento é obrigatório** em toda tela, inclusive em placeholder, aria-label e e-mail. Texto sem acento é defeito.
 - **Frase inteira em lugar de rótulo** segue a mesma caixa de frase. Conteúdo que a pessoa digitou, texto legal, identificador e log não se alteram.
 
