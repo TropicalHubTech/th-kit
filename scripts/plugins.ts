@@ -6,6 +6,18 @@ import { basename, dirname, join, relative } from "node:path";
 const root = join(import.meta.dir, "..");
 const plugins = join(root, "plugins");
 const instructions = join(plugins, "th/instructions");
+/** What the agents of the support app follow. The app reads this folder from `main` by itself, so a mistake here reaches it. */
+const support = join(plugins, "support");
+const SUPPORT_AGENTS = new Set([
+  "triage",
+  "investigation",
+  "fix",
+  "ui_validation",
+  "reply_drafting",
+  "client_leader",
+]);
+/** The app leaves out a skill longer than this. */
+const SUPPORT_TEXT_LIMIT = 40_000;
 /** Claude Code cuts the output of a hook here and never asks the model to read the rest. */
 const HOOK_LIMIT = 10_000;
 /** The heading of the core where the second part for Claude Code starts, to keep each part under the limit. */
@@ -63,6 +75,29 @@ const LEAKS: { name: string; pattern: RegExp; isExample?: (match: string) => boo
   },
 ];
 
+/** The app reads one `SKILL.md` per folder and gives it to the agents its header names: anything else is left out there. */
+function supportProblems(name: string): string[] {
+  const where = relative(root, join(support, name));
+  if (!statSync(join(support, name)).isDirectory())
+    return [`${where}: only folders of skills go here`];
+  if (readdirSync(join(support, name)).join() !== "SKILL.md")
+    return [`${where}: exactly one SKILL.md, which is all the app reads`];
+  const text = read(join(support, name, "SKILL.md"));
+  const head = /^---\n([\s\S]*?)\n---\n/.exec(text)?.[1] ?? "";
+  const field = (key: string) =>
+    new RegExp(`^${key}:[ \\t]*(.*)$`, "m").exec(head)?.[1]?.trim() ?? "";
+  const problems: string[] = [];
+  if (field("name") !== name) problems.push(`${where}: the name in the header is not the folder's`);
+  if (field("description") === "") problems.push(`${where}: no description`);
+  const agents = field("agent")
+    .split(",")
+    .map((agent) => agent.trim());
+  for (const agent of agents)
+    if (!SUPPORT_AGENTS.has(agent)) problems.push(`${where}: no agent is called "${agent}"`);
+  if (text.length > SUPPORT_TEXT_LIMIT) problems.push(`${where}: longer than the app takes`);
+  return problems;
+}
+
 function check(): string[] {
   const problems: string[] = [];
   for (const [name, text] of assemble()) {
@@ -93,6 +128,8 @@ function check(): string[] {
       problems.push(`${where}: the name in the frontmatter differs from the folder`);
     if (!/^description:\s*\S/m.test(head)) problems.push(`${where}: no description`);
   }
+  for (const name of existsSync(support) ? readdirSync(support) : [])
+    problems.push(...supportProblems(name));
   // A skill points at its own files, or at those of another as `other-skill/references/x.md`.
   for (const skill of skills)
     for (const path of files(skill).filter((file) => file.endsWith(".md")))
