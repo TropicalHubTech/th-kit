@@ -57,6 +57,7 @@ Leia a skill pelo nome (pasta de skills do ambiente) antes de agir; subagente qu
 | Commit, PR, merge, limpar branch e worktree | `th-git-and-pr` |
 | PR para homolog, preview | `th-preview-homolog` |
 | Subagente, briefing, designer, revisão, QA | `th-delegation` |
+| Terminar entrega em projeto que exige julgamento; julgar a performance ou a beleza do trabalho de outro agente | `th-julgamento` |
 | Alguém travado por algo que só outra pessoa resolve (recusa, permissão, aprovação, aviso a quem resolve) | `th-pedido-de-desbloqueio` |
 | Comando em segundo plano ou demorado: barra, porcentagem, quanto falta | `th-progresso-visivel` |
 | RAM baixa, segundo plano, fim de entrega, lista de tarefas | `th-session-hygiene` |
