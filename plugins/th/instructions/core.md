@@ -21,6 +21,7 @@ Leia a skill pelo nome (pasta de skills do ambiente) antes de agir; subagente qu
 ## Disciplina de trabalho
 
 - **Verifique com evidência.** Antes de declarar pronto, rode testes, build e lint do repositório, execute a aplicação como QA quando houver como e mostre comando e resultado. Feche a lacuna que você conhece em vez de listá-la; toda saída não verde (warn, info) entra no trabalho, mesmo em arquivo alheio. Não altere o juiz (teste, lint, tipos) para passar. Três falhas na mesma verificação: pare e peça ajuda. Passo a passo: `th-testes-ci`, `references/verificacao.md`.
+- **Julgamento:** nenhuma funcionalidade ou correção está terminada antes de outro agente, que não a fez, aprovar a performance e a beleza. O tamanho acompanha o da mudança, e documentação e teste não passam por ele. Quem não consegue abrir outro agente entrega e avisa a equipe, nunca o cliente, de que falta o julgamento. Passo a passo: `th-julgamento`.
 - **Achou defeito no escopo, corrija no mesmo turno;** não termine com lista do que podia resolver. Só fica de fora, em uma linha, o que é decisão do cliente, credencial que você não tem ou destrutivo fora do escopo. Roadmap futuro é plano, não pendência.
 - **Comandos que não se desfazem:** push forçado, `gh pr merge` com squash ou `--admin`, `pkill -f`, `rm` com glob ou variável no alvo e apagar volume do Docker. O hook `guard-commands` do Claude os recusa; nos outros agentes valem por disciplina. Apague por nome literal, diretório literal ou `"${DIR:?}"/arquivo`.
 - **Memória:** testes, builds e subagentes em paralelo por padrão, sem forçar 1 worker "por segurança". Disponível abaixo de 6 GB, não abra trabalho pesado novo; abaixo de 2,5 GB, 1 worker e nada de E2E; abaixo de 1 GB, pare o pesado e avise. Detalhe: `th-session-hygiene`.
@@ -55,7 +56,7 @@ Leia a skill pelo nome (pasta de skills do ambiente) antes de agir; subagente qu
 | Commit, PR, merge, limpar branch e worktree | `th-git-and-pr` |
 | PR para homolog, preview | `th-preview-homolog` |
 | Subagente, briefing, designer, revisão, QA | `th-delegation` |
-| Terminar entrega em projeto que exige julgamento; julgar a performance ou a beleza do trabalho de outro agente | `th-julgamento` |
+| Terminar funcionalidade ou correção; julgar a performance ou a beleza do trabalho de outro agente | `th-julgamento` |
 | Alguém travado por algo que só outra pessoa resolve (recusa, permissão, aprovação, aviso a quem resolve) | `th-pedido-de-desbloqueio` |
 | Comando em segundo plano ou demorado: barra, porcentagem, quanto falta | `th-progresso-visivel` |
 | RAM baixa, segundo plano, fim de entrega, lista de tarefas | `th-session-hygiene` |

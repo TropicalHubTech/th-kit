@@ -239,7 +239,7 @@ Commit what it writes in `.agents`, `.claude`, `.codex`, `.grok` and `AGENTS.md`
 
 The files are copies: leave `.agents`, `.claude` and `.grok` out of the formatter and the linter of the project. A skill, or an agent, that the project already had under the same name is kept.
 
-**Improve a skill** with a pull request here, never in the copy: the update refuses to run over an edited one. After the merge, the first Claude Code session of the day in each project says that there is a newer version. Then run this and commit, and the other developers get it with `git pull`:
+**Improve a skill** with a pull request here, never in the copy: the update refuses to run over an edited one. After the merge, the projects update themselves: the block that the installer writes in `AGENTS.md` tells the agent to run this at the start of each piece of work, in a commit of its own, and the other developers get it with `git pull`. It works the same in Claude Code, Codex, Grok and cloud threads. By hand:
 
 ```bash
 bash .agents/th/update.sh

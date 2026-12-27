@@ -12,7 +12,7 @@ As skills e os agentes vêm gravados no projeto (`.claude/skills`, `.claude/agen
 - `interface-rule.sh` (Edit e Write, só no plugin; no projeto é a regra `.claude/rules/th-interface.md`): no primeiro arquivo de tela da sessão, traz o resumo das regras de interface.
 - `quality-profile.sh` (início de sessão): lembra de gravar o `Perfil de qualidade` em repositório com IA que ainda não o tem. Codex e Grok seguem a regra do núcleo, sem o aviso.
 - `kit-updates.sh` (início de sessão): uma vez por dia, avisa quais kits `@tropicalhub/*` do projeto têm versão nova. `TH_KIT_UPDATES=0` desliga.
-- `skill-updates.sh` (início de sessão): uma vez por dia, avisa que as skills gravadas no projeto têm versão nova. `TH_SKILL_UPDATES=0` desliga.
+- `skill-updates.sh` (início de sessão): uma vez por dia, avisa que as skills gravadas no projeto têm versão nova, para você atualizá-las sozinho no começo da entrega. Na nuvem, vale a mesma regra, escrita no `AGENTS.md`. `TH_SKILL_UPDATES=0` desliga.
 
 ## Subagentes e esforço
 

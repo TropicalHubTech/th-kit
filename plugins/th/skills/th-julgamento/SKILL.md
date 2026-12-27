@@ -1,6 +1,6 @@
 ---
 name: th-julgamento
-description: Julgamento de performance e beleza por outro agente antes de dar uma entrega por terminada - quem julga, o que recebe, o que medir antes e depois, os limites aceitos, como julgar a tela, o que reprova e o que não reprova, tudo proporcional ao tamanho da mudança (texto trocado não passa pela medição de uma tela nova). Traz a linha que cada projeto põe no AGENTS.md para exigir o julgamento. Use ao terminar funcionalidade ou correção em projeto cujo AGENTS.md ou instruções exigem o julgamento, ao julgar o trabalho de outro agente, e quando pedirem para julgar, avaliar ou aprovar a performance ou a beleza do que foi feito. Não use em projeto que não o exige, se ninguém pediu.
+description: Julgamento de performance e beleza por outro agente antes de dar uma entrega por terminada - quem julga, o que recebe, o que medir antes e depois, os limites aceitos, como julgar a tela, o que reprova e o que não reprova, tudo proporcional ao tamanho da mudança (texto trocado não passa pela medição de uma tela nova). Traz a linha com que um projeto declara os próprios limites. Use ao terminar funcionalidade ou correção em qualquer projeto, ao julgar o trabalho de outro agente, e quando pedirem para julgar, avaliar ou aprovar a performance ou a beleza do que foi feito. Não use em mudança só de documentação ou teste.
 ---
 
 # Julgamento antes de terminar
@@ -93,9 +93,9 @@ Olhe a tela inteira, não só o pedaço mexido, e responda com o que se vê em c
 
 Diga o tamanho escolhido, o veredito de cada assunto, os números (antes, depois, limite), o que foi reprovado e como foi corrigido, e mostre as imagens da versão final. O que não deu para medir ou ver é dito com o motivo. Sem aprovação, diga que não terminou.
 
-## 7. Ligar num projeto
+## 7. Limites de um projeto
 
-O julgamento só é obrigatório onde o projeto o pede. Ponha no `AGENTS.md`, fora do bloco do TH Kit, e nas instruções do projeto no Claude, se houver:
+O julgamento vale em todo projeto que recebe as regras da Tropical Hub, sem escrever nada nele. Projeto sem a cópia do TH Kit, ou com comando de medir ou limite próprio, declara no `AGENTS.md`, fora do bloco do TH Kit:
 
 ```markdown
 - **Julgamento:** nenhuma funcionalidade ou correção está terminada antes de outro agente aprovar a performance e a beleza pela skill `th-julgamento`. Medir: `<comando>`. Limites próprios: `<tela ou rota e número>`.
