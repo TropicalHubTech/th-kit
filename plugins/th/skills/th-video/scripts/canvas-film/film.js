@@ -307,8 +307,10 @@ const chip = (name, who, x, y, a, dark) => {
 // Where the product changes the whole screen in a frame or two, the change is spread over a third of a second (see jumps.py).
 const spreadAt = (a, f) => {
   for (const [from, settled] of tl[a.cap].windows[a.win].jumps ?? []) {
-    const d = Math.max(22, settled - from);
-    if (f > from && f < from + d) return { from, to: Math.max(f, settled), v: soft((f - from) / d) };
+    // It starts a little before the change and is short: a long one shows the words of the two screens at the same time.
+    const first = Math.max(0, from - 3),
+      d = Math.max(14, settled - first);
+    if (f > first && f < first + d) return { from: first, to: Math.max(f, settled), v: soft((f - first) / d) };
   }
   return null;
 };
@@ -367,7 +369,7 @@ const actor = async (a, t, come, plain) => {
           vis,
         );
     });
-    if (a.name) chip(a.name, a.who, v.x + 6, v.y - (a.phone ? -900 : 44), a.phone ? 0 : vis * soft((come - 0.3) / 0.5));
+    if (a.name) chip(a.name, a.who, v.x + 6, v.y - (a.phone ? 58 : 44), vis * soft((come - 0.3) / 0.5));
   });
 };
 // ---- words
@@ -437,13 +439,13 @@ const phrase = (lines, t, up, { px = 124, ink = INK, cy = H / 2, small = 46, lea
       g = glide(b / 0.95),
       vis = soft(b / 0.55) * (1 - leave);
     if (vis <= 0) return;
-    const second = o.row > 0,
-      across = soft(up / (second ? 0.72 : 0.9)),
-      u = soft(second ? (up - 0.2) / 0.85 : up / 0.9),
-      k1 = small / px,
-      k = mix(1, k1, second ? soft(up / 0.95) : u); // The lines never cross: the second runs to its side first, and only then goes up.
-    const x = W / 2 + mix(0, o.mid1 * k1, across) + o.x * k,
-      base = mix(cy + (o.row - (lines.length - 1) / 2) * lh + px * 0.34, 92, u) + 54 * (1 - g) - 26 * leave;
+    // The lines go up as one block, and only share a height once they are side by side: they never cross.
+    const across = soft(up / 0.6),
+      u = soft(up / 0.9),
+      level = soft((up - 0.5) / 0.55),
+      k = mix(1, small / px, u);
+    const x = W / 2 + o.mid1 * k * across + o.x * k,
+      base = mix(cy + px * 0.34, 92, u) + (o.row - (lines.length - 1) / 2) * lh * k * (1 - level) + 54 * (1 - g) - 26 * leave;
     const blur = (1 - soft(b / 0.5)) * 9;
     ctx.save();
     alpha(vis);
@@ -488,6 +490,34 @@ const keycaps = (caps, x, y, vis, down) => {
     ctx.fillText(c, at + ws[i] / 2, yy);
     at += ws[i] + 18;
   });
+  ctx.restore();
+};
+// What the screen alone does not say, in a few words that arrive with what they explain. `pill` is for the ones over the app.
+const note = ({ from, to, lines, x = W / 2, y = 955, px = 34, pill = true }, t) => {
+  const o = t - from,
+    vis = soft(o / 0.4) * (1 - soft((t - to + 0.35) / 0.35));
+  if (o <= 0 || vis <= 0) return;
+  const lh = px * 1.3;
+  ctx.save();
+  ctx.translate(x, y + 18 * (1 - glide(o / 0.7)));
+  ctx.font = font(px);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  alpha(vis);
+  if (pill) {
+    const w = Math.max(...lines.map((line) => ctx.measureText(line).width)) + 76,
+      h = px * 2.25 + lh * (lines.length - 1);
+    ctx.shadowColor = shade(0.3);
+    ctx.shadowBlur = 30;
+    ctx.shadowOffsetY = 10;
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.roundRect(-w / 2, -h / 2, w, h, (px * 2.25) / 2);
+    ctx.fill();
+    ctx.shadowColor = "transparent";
+  }
+  ctx.fillStyle = pill ? PAPER : INK;
+  lines.forEach((line, i) => ctx.fillText(line, 0, (i - (lines.length - 1) / 2) * lh + 2));
   ctx.restore();
 };
 const switcher = async (s, t) => {
@@ -628,7 +658,9 @@ const chapter = async (s, t, dark) => {
         soft((o - k.from) / 0.3) * (1 - soft((o - k.to + 0.4) / 0.4)),
         k.caps.map(() => Math.max(0, 1 - Math.abs(o - k.hit) / 0.2)),
       );
+    if (k.also) note({ from: k.from, to: k.to, lines: [k.also], y: 1000, px: 30 }, o); // The same shortcut in the other system.
   }
+  for (const n of s.notes ?? []) note(n, rec);
   ctx.restore();
 };
 const draw = {

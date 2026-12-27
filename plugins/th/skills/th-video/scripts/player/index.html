@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<!-- A page with the film and nothing else, to open on any phone. Beside it: film.mp4 (the light copy) and cover.jpg (a frame of it). -->
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Nome do vídeo</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: light-dark(#fdf5eb, #081a17);
+        --ink: light-dark(#10312b, #fdf5eb);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        align-content: center;
+        gap: 16px;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          500 17px/1.5 "Albert Sans",
+          system-ui,
+          sans-serif;
+      }
+      video {
+        display: block;
+        width: 100%;
+        max-width: min(1280px, calc((100dvh - 90px) * 16 / 9));
+        margin-inline: auto;
+        aspect-ratio: 16 / 9;
+        background: #10312b;
+      }
+      p {
+        margin: 0;
+        padding-inline: 16px;
+        text-align: center;
+        text-wrap: balance;
+      }
+      @media (orientation: landscape) and (max-height: 500px) {
+        p {
+          display: none;
+        }
+        video {
+          max-width: calc(100dvh * 16 / 9);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <video controls playsinline preload="metadata" poster="cover.jpg" src="film.mp4" aria-label="Nome do vídeo"></video>
+    <p>Vire o celular de lado para ler melhor as telas.</p>
+  </body>
+</html>

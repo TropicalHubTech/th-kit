@@ -37,6 +37,10 @@ Primeiro grave e monte **uma cena de 10 segundos do começo ao fim**. Quase todo
 - **Trocou ou recriou o banco, reinicie o servidor e prove que o antigo morreu:** porta livre antes de subir, e o registro do novo sem erro de porta em uso. Um servidor que sobrou responde às leituras normalmente, mas guarda a contagem de eventos do banco anterior e deixa de entregar parte das mudanças ao vivo: a tela mostra item sem grupo ou fora de ordem, e o clique gravado cai no item errado.
 - **Olhe a folha de quadros da gravação, não só a do ensaio:** compare as duas cena a cena (agrupamento, ordem, item aberto) antes de montar. A gravação pode terminar sem erro e mostrar outra coisa.
 - Entre por API, na função `signIn` da cena, antes de abrir a página. Selo de ambiente, login rápido e aviso de versão não podem aparecer: resolva pela configuração da cópia, nunca editando a tela.
+- **O dia da história se escolhe.** Um dia útil, no meio do expediente, igual em todas as tomadas. A página, o servidor e o banco precisam viver no mesmo dia, senão a tela diz uma coisa e o dado outra:
+  - página: `export const laterSeconds = <segundos>` no cenário. O navegador não abre com o relógio do sistema trocado, por isso ele vai pela página;
+  - servidor: `libfaketime`, com `FAKETIME="+<segundos>"` e `FAKETIME_DONT_FAKE_MONOTONIC=1`;
+  - Postgres: no banco só do vídeo, `now()` e `clock_timestamp()` recriadas em `public` com o avanço, e `search_path = public, pg_catalog`.
 - Cada tomada começa do mesmo estado: a cena zera os dados e os rascunhos dela antes de gravar.
 
 ## Gravar
@@ -79,6 +83,8 @@ uv run --with numpy python scripts/smooth.py draft.mp4 108
 - **Navegador:** o Playwright usa o que ele mesmo baixou. Se a máquina já traz um, como na nuvem, aponte-o com `CHROME=<caminho>` antes de `node render.mjs`.
 - **Só o `plan.js` muda de um vídeo para outro:** cenas, frases, câmera, cores e marca. `film.js` sabe como as coisas se movem e não conhece o produto. Ele espera ao lado a fonte (`brand.woff2`), o símbolo, a logo e `faces/<nome>.jpg`.
 - **Câmera e trocas se prendem às marcas da gravação** (`mark` e `see`), nunca a segundos escritos à mão: regravou, a montagem se acerta sozinha.
+- **Mudou uma cena só:** regrave essa. Se o filme continua com a mesma duração, gere só os quadros dela (`render.mjs all <de> <até>`) e junte de novo; se mudou, gere daquele ponto em diante e refaça a música, que segue os tempos.
+- **Legenda** é `notes` no capítulo, com o texto e os instantes; o atalho de teclado (`keys`) aceita `also`, para dizer a tecla do outro sistema.
 - **Cena que ainda não foi gravada fica de fora sem quebrar o filme,** e a que chega por último entra no lugar dela.
 - **Confira por folha de quadros e gere uma vez.** Gerar o filme para ver se um ajuste ficou bom custa vinte vezes a folha.
 - **Quadro guardado em JPG de qualidade alta,** nunca PNG: a diferença não se vê e o disco agradece. Sombra e desfoque grandes se desenham uma vez, em um quarto do tamanho, e se esticam.
@@ -95,7 +101,7 @@ Quando a história passa por um programa que não se pode gravar (exige conta de
 
 - Baixe pelo site de origem e leia a licença lá. A gratuita da Mixkit cobre web, redes e anúncios de empresa; não cobre TV, rádio, jogo nem CD. A Pixabay permite uso comercial, mas recusa download automático: quem baixa é uma pessoa. Não contorne bloqueio.
 - Guarde o texto da licença, o endereço e o dia da leitura em `film/licenses`.
-- O pico sobe na compressão do arquivo final: deixe a trilha em -2 dBTP para o vídeo sair em -1.
+- O pico sobe na compressão do arquivo final: deixe a trilha em -2 dBTP para o vídeo sair em -1. Só acertar o volume não segura o pico; é preciso um limitador depois, que o `encode.sh` já tem.
 
 ## Pegadinhas
 
@@ -109,6 +115,9 @@ Quando a história passa por um programa que não se pode gravar (exige conta de
 | Contador que o servidor calcula não anda com o relógio do filme | O relógio controlado é só o da página. Acerte no banco a hora de início, com folga para a tomada dar sempre o mesmo número, e confira o mesmo número em todas as cenas |
 | Clique que não faz nada na primeira vez | Dica de primeiro uso por cima do botão: marque-a como vista ao preparar os dados |
 | Visualizador de PDF vazio | O navegador sem tela não abre PDF: mostre o documento como imagem |
+| A troca de página deixa a tela vazia por alguns quadros | A página nova ainda carregava. Em `tl/<cena>.json`, faça o salto ir do último quadro cheio da antiga ao primeiro cheio da nova |
+| Máquina reiniciou no meio | Banco e servidores do vídeo caíram, e o que restou parece erro da cena. Confira os serviços antes de procurar defeito |
+| O arquivo publicado tem outra soma que o original | O armazenamento pode gravar uma etiqueta nele. Compare o conteúdo: `ffmpeg -i <arquivo> -map 0 -c copy -f md5 -` |
 | Uma cena falhou e as seguintes também | Rode cada cena a 1x e 30 quadros antes da gravação boa, na ordem do filme: uma deixa dado para a outra |
 | `check` verde e quadro errado | Ele não vê tudo. Abra as folhas |
 
@@ -118,7 +127,7 @@ Todo quadro tem de aguentar ser visto em 100%, e o zoom é onde a falha aparece:
 
 1. **Gravação:** pontos por pixel ≥ maior zoom da câmera × (altura do filme ÷ 1080). Zoom de 2,5 num filme em 1080p pede gravação em 3x. Imagem posta dentro da tela (PDF, foto, avatar) segue a mesma conta.
 2. **Montagem:** sob `perspective`, o navegador desenha a camada no tamanho dela e estica o resultado, então uma gravação em 4x sai tão macia quanto a de 1x, e gerar o filme em 4K não conserta. Monte a janela já no tamanho do maior zoom (CSS `zoom: Z` no elemento que a câmera move) e devolva na transformação: `new DOMMatrix().scale(1 / Z, 1 / Z, 1 / Z).multiply(camera)`. A câmera e a geometria não mudam. Não use `will-change: transform` nesse elemento.
-3. **Codificação:** x264 no processador, `--crf 10` ou menor no original. Entregue um arquivo só, o normal. Versão leve só quando a pessoa pedir ou quando o destino recusar o tamanho, e ela sai do original, nunca de uma já comprimida.
+3. **Codificação:** x264 no processador, `--crf 10` ou menor no original. A cópia leve que vai junto (`criar.md`, seção 11) sai do original, nunca de uma já comprimida, e o texto pequeno dela se confere num quadro.
 
 - **Como provar:** para cada zoom do roteiro, tire um quadro do filme gerado, corte um pedaço com texto e borda inclinada, amplie 3x com `flags=neighbor` e olhe ao lado do mesmo quadro sem a correção. Faça isso na primeira cena de 10 segundos, antes de gravar o resto, e de novo no arquivo final e na versão leve.
 - **Texto, ícone e logo** desenhados na montagem são vetor ou texto de verdade, nunca imagem.

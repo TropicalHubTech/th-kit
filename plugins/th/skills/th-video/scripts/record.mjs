@@ -97,6 +97,16 @@ const BENDABLE_CLOCK = () => {
     ticking.delete(id);
   };
 };
+/** `laterSeconds` of the scenario: the page lives that much later from its first load, as a server and a database that were moved too. */
+const LATER_CLOCK = (later) => {
+  const RealDate = Date;
+  const now = () => RealDate.now() + later;
+  window.Date = new Proxy(RealDate, {
+    construct: (target, given, self) => Reflect.construct(target, given.length === 0 ? [now()] : given, self),
+    apply: () => new RealDate(now()).toString(),
+    get: (target, key) => (key === "now" ? now : Reflect.get(target, key)),
+  });
+};
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const round = (value) => Math.round(value * 100) / 100;
 
@@ -154,6 +164,7 @@ async function openWindow(name, setup) {
     colorScheme: setup.colorScheme ?? "light",
   });
   await setup.signIn?.(context);
+  if (scenario.laterSeconds) await context.addInitScript(LATER_CLOCK, scenario.laterSeconds * 1000);
   if (setup.hasBendableClock) await context.addInitScript(BENDABLE_CLOCK);
   await setup.prepare?.(context);
   const page = await context.newPage();
