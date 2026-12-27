@@ -12,7 +12,40 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # The checks a skill, a rule or a document can break: they reach every project, so they always run. It also tells whether a pull
+  # request touches anything else. Only then the other jobs run. They still count as passed when skipped, so nothing waits for them.
+  # On main everything runs, because the publish depends on it.
+  text:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.changed.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Does it change more than text?
+        id: changed
+        run: |
+          code=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # The commit under test is the merge with the base, which is its first parent. Without --no-renames, code moved into a text
+            # folder would only show its new path.
+            files=$(git diff --no-renames --name-only HEAD^1 HEAD)
+            grep -qvE '^(plugins/|\.claude-plugin/|docs/[^/]+\.md$|[^/]+\.md$)' <<<"$files" || code=false
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bun run plugins:check
+      - run: bun run docs:check
+      - run: bun run format:check
+
   verify:
+    needs: text
+    if: needs.text.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -38,10 +71,7 @@ jobs:
       - run: bunx tsc -b
       - run: bunx tsc -p tsconfig.check.json
       - run: bun run lint
-      - run: bun run format:check
       - run: bun run check:generic
-      - run: bun run plugins:check
-      - run: bun run docs:check
       - run: bun test packages examples
       - run: bun run size
       - run: bun run check:bench
@@ -49,6 +79,8 @@ jobs:
 
   # kit-audit in a real Chrome: capture, delivery when the page closes, and web vitals against the library of Google.
   browser:
+    needs: text
+    if: needs.text.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -61,6 +93,8 @@ jobs:
 
   # The website in apps/site: types, its one test and the production build. It is never published to npm.
   site:
+    needs: text
+    if: needs.text.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -77,7 +111,7 @@ jobs:
   # trusts this file by its name (trusted publishing), so renaming ci.yml breaks the publish until the packages trust the new name.
   publish:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [verify, browser, site]
+    needs: [text, verify, browser, site]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
