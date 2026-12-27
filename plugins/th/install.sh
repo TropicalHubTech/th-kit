@@ -117,7 +117,9 @@ $start
 
 - **Codex:** antes de qualquer tarefa, leia \`.agents/th/codex.md\` inteiro e siga. Claude e Grok já recebem o mesmo conteúdo por \`.claude/rules/\` e \`.grok/rules/\`.
 - As skills estão em \`.agents/skills/\` (Codex) e \`.claude/skills/\` (Claude e Grok). São cópias do repositório \`TropicalHubTech/th-kit\`: não as edite aqui. Melhorou uma? Pull request no \`th-kit\`, pela skill \`th-escrever-regras\`.
-- Para atualizar: \`bash .agents/th/update.sh\`, em um commit só disso. O que este arquivo disser fora deste bloco vence as skills.
+- **As cópias se atualizam sozinhas.** Quem conduz a sessão roda \`bash .agents/th/update.sh\` ao começar cada entrega, com a branch dela criada, se houver, e antes de editar, sem pedir ok. Mudou algo: comite só isso, à parte, na mesma branch, e siga. Subagente e sessão que só lê não atualizam. O script recusou ou falhou: siga com a entrega e diga o motivo em uma linha, sem usar \`--force\`.
+- Conflito nessas cópias num merge: resolva \`AGENTS.md\` e \`.claude/settings.json\`, se estiverem nele, e rode \`bash .agents/th/update.sh --force\`, que regrava o resto.
+- O que este arquivo disser fora deste bloco vence as skills.
 
 $end
 EOF

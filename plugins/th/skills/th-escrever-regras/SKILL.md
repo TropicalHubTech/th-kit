@@ -63,4 +63,4 @@ Tudo mora no repositório público `TropicalHubTech/th-kit`, em `plugins/`. Cada
 1. Clone o `th-kit` ou use o clone que já existe na máquina, atualize a `main` e abra uma branch. Não misture com o repositório do projeto.
 2. Edite a skill e rode `bun run plugins:check`.
 3. Abra o pull request no `th-kit`, em inglês no título e na descrição, dizendo o que a skill passa a ensinar.
-4. Depois do merge, no projeto em que você está, rode `bash .agents/th/update.sh` e comite só isso. Nos outros, a primeira sessão do dia do Claude Code avisa que há versão nova, e quem estiver lá roda o mesmo comando; os demais devs recebem no `git pull`. Não existe número de versão para subir: cada commit é uma versão.
+4. Depois do merge, os projetos se atualizam sozinhos: a próxima entrega em cada um começa por `bash .agents/th/update.sh`, em um commit só disso, e os demais devs recebem no `git pull`. No projeto em que você está, rode agora. Não existe número de versão para subir: cada commit é uma versão, e o que entra na `main` chega a todos sem outra conferência.

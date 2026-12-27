@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SessionStart hook: in a project that carries a copy of the skills, tells the agent when th-kit has newer ones.
+# SessionStart hook: in a project that carries a copy of the skills, tells the agent when th-kit has newer ones, to update by itself.
 # It asks GitHub at most once a day per clone and is silent when current, offline or without jq or curl.
 # TH_SKILL_UPDATES=0 turns it off.
 [ "${TH_SKILL_UPDATES:-1}" = 0 ] && exit 0
@@ -19,4 +19,4 @@ latest="$(curl -fsS --max-time 5 "${TH_KIT_API:-https://api.github.com/repos/Tro
 [ -n "$latest" ] || exit 0
 mkdir -p "$cache" && printf '%s\n' "$today" >"$stamp"
 [ "$latest" = "$current" ] && exit 0
-echo "As skills da Tropical Hub gravadas neste projeto têm versão nova no th-kit. Conte à pessoa em uma linha, junto da primeira resposta, e siga com o que ela pediu. Com o ok dela, rode \`bash .agents/th/update.sh\` e entregue em um commit só disso, pela regra de entrega do repositório: os outros devs recebem no git pull."
+echo "As skills da Tropical Hub gravadas neste projeto têm versão nova no th-kit. Se esta sessão for mudar arquivos, atualize sozinho, sem pedir ok: com a branch da entrega criada, se houver, e antes de editar, rode \`bash .agents/th/update.sh\` e comite só isso, à parte. Sessão que só lê não atualiza."
