@@ -29,6 +29,8 @@ Ao receber o resumo, confira a tabela `caso | capturado | veredito`. Faltou load
 
 Depois do `executor`, mudança de rotina passa pelo `refuter`, que abre quem chama o código alterado; mudança de risco passa pelo `revisor-risco`. Na resposta ao usuário, liste cada achado (blocker, must-fix, should-fix, nice), o que era e como foi corrigido ou por que ficou de fora; não resuma em "zero must-fix". Não crie `docs/refutador.md`: o resultado vai no PR. A rodada seguinte revisa só o diff das correções.
 
+Projeto que exige julgamento de performance e beleza antes de terminar: `th-julgamento`. Em mudança pequena, ele entra no mesmo passe do `refuter`.
+
 ## QA
 
 Portal ou fluxo grande, antes de avisar o cliente: `qa-explorador`, que só testa, com contas de cada perfil, a spec e o histórico de retornos. Corrija os apontamentos e rode de novo.
