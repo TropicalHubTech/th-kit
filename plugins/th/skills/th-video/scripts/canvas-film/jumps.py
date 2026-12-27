@@ -1,5 +1,5 @@
 # jumps.py <film> <scene>...: where the product itself changes the whole screen in one or two frames (a dialog that opens, a page that swaps).
-# On a slow film that reads as a cut. The list goes to the timeline, and film.js spreads each of them over a third of a second.
+# On a slow film that reads as a cut. The list goes to the timeline, and film.js spreads each of them over a quarter of a second.
 import glob, json, os, subprocess, sys
 import numpy as np
 

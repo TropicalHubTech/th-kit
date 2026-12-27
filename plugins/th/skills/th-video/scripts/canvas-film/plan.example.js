@@ -85,6 +85,8 @@ export const build = () => {
     from: 0.3,
     to: end - 0.3,
     actors: [{ win: "first", rect: [still(WHOLE)], cam: [still(FULL), [m.aim, 1.4, 1.7, 1180, 470], [m.done + 0.6, 1.4, ...FULL]] }],
+    // A caption that comes with what it explains, clear of the gesture and of what has to be read.
+    notes: [{ from: m.done + 0.3, to: end - 0.5, lines: ["Muda para todos"] }],
   }));
 
   // Two people: the first window gives room when the second one comes in, just before what it is there to receive.
@@ -111,7 +113,7 @@ export const build = () => {
     ],
   }));
   // Others that film.js knows: `switches` (from one program to another), `chip` (a clock that goes on while the other window is in front),
-  // `keys` (a shortcut), `carry` (files that come from outside), `voters` (faces of who acted), `wipe` (light to dark), `bar` (a drawn window).
+  // `keys` (a shortcut; `also` names it in the other system), `carry` (files that come from outside), `voters` (faces of who acted), `wipe` (light to dark), `bar` (a drawn window).
 
   scenes.push({ kind: "say", d: 2.9, lines: ["Todo mundo", "*na mesma página*"] }, { kind: "end", d: 4.6 });
   // Every scene begins on a beat, and the logo falls on the first beat of a bar: the music is made from these times.

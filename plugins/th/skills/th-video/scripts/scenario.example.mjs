@@ -5,6 +5,8 @@
 //   - wait for what the screen shows (`see`), never for a guess of how long it takes;
 //   - put gestures on the beat with `film.until(seconds)`: at 120 BPM a beat is 0.5 s.
 
+// export const laterSeconds = 3 * 86_400; // The story happens on another day: the page lives that much later, as the server has to.
+
 /** Each window is a browser of its own, with its own account, on the same clock. */
 export const windows = {
   first: {
