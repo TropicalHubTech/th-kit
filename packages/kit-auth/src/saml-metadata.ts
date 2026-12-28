@@ -56,10 +56,7 @@ export function readIdentityProviderMetadata(xml: string): SamlIdentityProvider 
     return refuse(
       "expected one IDPSSODescriptor. This may be the file of the application, not of the provider.",
     );
-  if (/^(true|1)$/.test(descriptor.getAttribute("WantAuthnRequestsSigned") ?? ""))
-    refuse(
-      "the provider requires signed requests, which the kit does not send. Turn that off there.",
-    );
+  // `WantAuthnRequestsSigned` is not read: Keycloak writes "true" for every realm, whatever the registration of the application asks.
 
   const certificates = Array.from(descriptor.getElementsByTagNameNS(METADATA_NS, "KeyDescriptor"))
     .filter((key) => key.getAttribute("use") !== "encryption")

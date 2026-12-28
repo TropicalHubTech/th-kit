@@ -117,7 +117,7 @@
       "budgetBytes": 680
     },
     "kit-auth/saml": {
-      "gzipBytes": 4608,
+      "gzipBytes": 4534,
       "budgetBytes": 4800
     },
     "kit-auth/saml-postgres": {

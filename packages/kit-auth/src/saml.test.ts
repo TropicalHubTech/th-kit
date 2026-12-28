@@ -371,6 +371,16 @@ describe("the metadata of the provider", () => {
     ).toHaveLength(1);
   });
 
+  test("signs people in at a provider that announces signed requests without asking for them, as Keycloak does", async () => {
+    const file = provider
+      .metadata()
+      .replace("<IDPSSODescriptor", '<IDPSSODescriptor WantAuthnRequestsSigned="true"');
+    const identityProvider = readIdentityProviderMetadata(file);
+    expect(await signIn({}, declare({ identityProvider }))).toMatchObject({
+      email: "rita@example.com",
+    });
+  });
+
   test("a file that cannot work fails at boot and says why", () => {
     const file = provider.metadata();
     for (const [broken, reason] of [
@@ -379,10 +389,6 @@ describe("the metadata of the provider", () => {
       [file.replace("HTTP-Redirect", "HTTP-POST"), /HTTP-Redirect/],
       [file.replace('use="signing"', 'use="encryption"'), /no signing certificate/],
       [file.replace(/(<X509Certificate>)[^<]+/, "$1abc"), /cannot be read/],
-      [
-        file.replace("<IDPSSODescriptor", '<IDPSSODescriptor WantAuthnRequestsSigned="true"'),
-        /signed/,
-      ],
       [`<!DOCTYPE a>${file}`, /DOCTYPE/],
     ] as const)
       expect(() => readIdentityProviderMetadata(broken)).toThrow(reason);
