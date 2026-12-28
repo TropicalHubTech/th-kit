@@ -1,5 +1,5 @@
 face-cascade.bin is the face detector of pico (https://github.com/nenadmarkus/pico, rnt/cascades/facefinder),
-and src/face.ts follows picojs, of the same author. Both under the license below.
+and src/pictures/face.ts follows picojs, of the same author. Both under the license below.
 
 The MIT License
 

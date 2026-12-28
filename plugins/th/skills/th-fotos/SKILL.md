@@ -1,6 +1,6 @@
 ---
 name: th-fotos
-description: Regra da Tropical Hub para toda foto ou logo que entra num app ser tratada sozinha antes de ser usada - a pessoa manda a imagem como tem, em qualquer formato e proporção, e o app entrega pronta. Logo perde as sobras, fica centralizada e tem o fundo completado com a cor dela, sem ser cortada, distorcida nem redesenhada; foto de pessoa é endireitada e enquadrada no rosto. Traz o tratamento pronto para copiar (sharp, no servidor), a leitura do arquivo no navegador, como guardar o original e refazer as fotos antigas. Use ao criar ou mudar qualquer envio, troca ou exibição de foto de perfil, avatar, logo de cliente ou empresa, capa ou imagem mandada por pessoa, ao importar imagem de outro sistema, e quando disserem que a foto ou a logo está feia, cortada, torta, esticada, borrada, pequena, descentralizada ou com tarja.
+description: Regra da Tropical Hub para toda foto ou logo que entra num app ser tratada sozinha antes de ser usada - a pessoa manda a imagem como tem, em qualquer formato e proporção, e o app entrega pronta. Logo perde as sobras, fica centralizada e tem o fundo completado com a cor dela, sem ser cortada, distorcida nem redesenhada; foto de pessoa é endireitada e enquadrada no rosto. O tratamento pronto vem do pacote @tropicalhub/kit-upload (entradas /pictures, no servidor, e /pictures/client, no navegador); a skill diz como usar, guardar o original e refazer as fotos antigas. Use ao criar ou mudar qualquer envio, troca ou exibição de foto de perfil, avatar, logo de cliente ou empresa, capa ou imagem mandada por pessoa, ao importar imagem de outro sistema, e quando disserem que a foto ou a logo está feia, cortada, torta, esticada, borrada, pequena, descentralizada ou com tarja.
 ---
 
 # Foto tratada antes de usar
@@ -27,11 +27,11 @@ Outra imagem mandada por pessoa (capa, produto, anexo com miniatura) segue o mes
 
 ## Como fazer
 
-1. **Copie o tratamento pronto.** `scripts/images` desta skill é um pacote de monorepo Bun: copie a pasta inteira para `packages/images`, com `assets` e a licença, troque o escopo do nome, declare `sharp` no `catalog`, aponte o `extends` do `tsconfig.json` para a base do projeto e rode os testes dele. Não reescreva: os casos difíceis (logo aparada rente, vazada, em degradê, print com margem) já estão resolvidos e testados.
-2. **Trate no servidor, no caminho único que grava.** `treatPicture(bytes, treatLogo)` ou `treatPicture(bytes, treatPortrait)` devolve o tratado e o original. Toda entrada passa por ali: tela, importação, integração e carga inicial. Arquivo que não abre vira `UnreadableImageError`, e a resposta diz isso no campo da foto.
-3. **No navegador, só leia.** `scripts/read-photo.ts` aceita qualquer formato que o navegador abre, redesenha o que o servidor não abre (SVG, HEIC, AVIF) e reduz o que é grande demais. A API confere de novo pelos bytes: tipo, tamanho e quantidade de pixels.
+1. **Instale o tratamento, não copie nem reescreva.** `bun add @tropicalhub/kit-upload sharp@^0.35.6` (1.1.0 ou mais novo). Os casos difíceis (logo aparada rente, vazada, em degradê, print com margem) já estão resolvidos e testados lá. O exemplo completo está em "Photos and logos", no `AGENTS.md` do pacote. O `sharp` só é carregado por quem importa `/pictures`.
+2. **Trate no servidor, no caminho único que grava.** De `@tropicalhub/kit-upload/pictures`, `treatPicture(bytes, treatLogo)` ou `treatPicture(bytes, treatPortrait)` devolve o tratado e o original. Toda entrada passa por ali: tela, importação, integração e carga inicial. Arquivo que não abre vira `UnreadableImageError`, e a resposta diz isso no campo da foto. Funciona com o envio do próprio kit (em `onComplete`) e com qualquer outro: só precisa dos bytes.
+3. **No navegador, só leia.** `readPicture(file, { maxBytes })`, de `@tropicalhub/kit-upload/pictures/client`, aceita qualquer formato que o navegador abre, redesenha o que o servidor não abre (SVG, HEIC, AVIF) e reduz o que é grande demais. A API confere de novo pelos bytes: tipo, tamanho e quantidade de pixels.
 4. **Guarde o original** ao lado do tratado, com a revisão do tratamento e a hora. Sem ele, um tratamento melhor não tem de onde partir.
-5. **Refaça as que já existem.** `treatStored` trata as gravadas antes desta regra ou por uma revisão anterior, uma por vez, no worker, ao iniciar. A que falha fica como está e é avisada. Mudou o resultado do tratamento: suba `TREATMENT_REVISION`.
+5. **Refaça as que já existem.** `treatStored` trata as gravadas antes desta regra ou por uma revisão anterior, uma por vez, no worker, ao iniciar. A que falha fica como está e é avisada. Versão nova do pacote com tratamento melhor traz outra `TREATMENT_REVISION`, e elas são refeitas sozinhas.
 6. **Troque o endereço da imagem a cada mudança** (versão na URL), senão o navegador continua mostrando a antiga.
 
 ## Na tela
@@ -51,4 +51,6 @@ Olhe o resultado, não só o teste. Monte uma folha com antes e depois e confira
 - **Arquivo:** corrompido, com extensão trocada, enorme, animado.
 - **Servidor:** muitas ao mesmo tempo. Abra uma por vez em cada processo: cada imagem ocupa centenas de megabytes no pior caso.
 
-Achou um caso que sai ruim: corrija no pacote desta skill, com um teste do caso, para todos os apps ganharem.
+Achou um caso que sai ruim: corrija no TH Kit, em `packages/kit-upload/src/pictures`, com um teste do caso e `TREATMENT_REVISION` mais um, para todos os apps ganharem ao atualizar.
+
+App que ainda tem a cópia antiga (`packages/images`): instale o pacote, troque os imports, apague a cópia e o `read-photo.ts`. `readPicture` devolve um arquivo, e não mais o texto em base64.

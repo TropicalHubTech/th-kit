@@ -1,5 +1,5 @@
 # @tropicalhub/kit-upload
 
-> Uploads from end to end: declared rules, resumable transfers (tus 1.0), a folder or S3 behind one interface, straight to the storage, a client with a queue, pause and retry, React hooks and safe downloads.
+> Uploads from end to end: declared rules, resumable transfers (tus 1.0), a folder or S3 behind one interface, straight to the storage, a client with a queue, pause and retry, React hooks, safe downloads and photos and logos made ready to show.
 
-Version 1.0.2. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.
+Version 1.1.0. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.

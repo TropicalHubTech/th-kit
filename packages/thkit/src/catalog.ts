@@ -220,6 +220,7 @@ joe.can("invoices.read", {
       "Only what did not arrive is sent again.",
       "The type of a file comes from its bytes, not its name.",
       "Files of any size go through without staying in memory.",
+      "Photos and logos can come out treated, centered and clean.",
     ],
     usedWith: [],
     needs: ["Postgres"],

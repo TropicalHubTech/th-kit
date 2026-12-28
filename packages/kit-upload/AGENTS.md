@@ -1,6 +1,6 @@
 # @tropicalhub/kit-upload
 
-Uploads from end to end: one declaration per kind of file, resumable transfers (tus 1.0.0), a folder or S3 behind one interface, a browser client with a queue, React hooks and safe downloads. Your tables, who may do what, screen text and what a file means stay in the application. No dependency.
+Uploads from end to end: one declaration per kind of file, resumable transfers (tus 1.0.0), a folder or S3 behind one interface, a browser client with a queue, React hooks, safe downloads, and photos and logos made ready to show. Your tables, who may do what, screen text and what a file means stay in the application. No dependency; only `/pictures` needs `sharp`, and who does not import it does not need it.
 
 ## Declare
 
@@ -113,6 +113,56 @@ In React, `<UploadProvider client={uploadClient}>`, then `useUploads(filter)` wi
 `fileResponse(request, file, { contentType, name, as, etag })` answers ranges, `HEAD` and `304`. Pictures, video, audio and PDF open in the browser; SVG, HTML and everything else is downloaded, always. Check who may see it first: this function only answers. `embeddedBy: "same-site"` lets pages of another subdomain show it. With S3, `files.signedUrl(fileId, { expiresInSeconds, name, contentType, as })` gives an address with the same rule of what may open.
 
 `drawImage(source, { box })` makes a preview or an avatar in WebP and leaves out what the camera wrote in the photo, such as the place. It answers null when the file is not a picture or is too large to open.
+
+## Photos and logos
+
+People send the screenshot, the file of the website or the photo straight from the phone. `/pictures` makes it ready to show, without asking anything:
+
+- `treatLogo`: whole and in its proportions, without what is left around it, in the middle of a square filled with its own color. A logo with no background gets one it can be read on. Never cropped, stretched or drawn again.
+- `treatPortrait`: upright, a square around the face, without the black bars of a screenshot. The face is only located, never recognized, and nothing about it is kept.
+
+Both answer a WebP of at most 512 pixels a side, with nothing the camera wrote in the photo, such as the place.
+
+`bun add sharp@^0.35.6`, then treat in `onComplete`, the one place that writes the row:
+
+```ts
+import { UploadError } from "@tropicalhub/kit-upload";
+import { treatLogo, treatPicture, UnreadableImageError } from "@tropicalhub/kit-upload/pictures";
+
+defineUpload({
+  policy: defineUploadPolicy({
+    kind: "company.logo",
+    maxBytes: 5 * 1024 * 1024,
+    accept: ["image/png", "image/jpeg", "image/webp"],
+  }),
+  // ... parseInput, authorize
+  onComplete: async ({ file, input, ownerId }) => {
+    // ... answer the row of file.uploadId when it exists, as in Declare
+    const sent = await files.read(file.fileId);
+    if (!sent) throw new UploadError("not_found");
+    const { treated, original } = await treatPicture(
+      new Uint8Array(await sent.arrayBuffer()),
+      treatLogo, // or treatPortrait
+    ).catch((error: unknown) => {
+      if (error instanceof UnreadableImageError)
+        throw new UploadError("unreadable_picture", { status: 415 });
+      throw error;
+    });
+    await files.put(`${file.fileId}.treated`, treated.bytes, treated.contentType);
+    // In place of what was sent, which still says where the photo was taken.
+    await files.put(file.fileId, original, "image/webp");
+    return saveLogo(input.companyId, ownerId, file); // with TREATMENT_REVISION and the time
+  },
+});
+```
+
+- Show `${fileId}.treated`. A new picture is a new `fileId`, so the address changes and no browser shows the old one.
+- Every way in goes through the same treatment: the screen, an import, another system.
+- In the browser, `readPicture(file, { maxBytes })` from `/pictures/client` before `add`: it takes any kind the browser opens (SVG, HEIC and AVIF where it can), makes it smaller when it is too large, and answers `{ file, isSmall }`. It throws `UnreadablePictureError` for what is not a picture. Do not ask for a square, a format or a size, and offer no crop.
+- One picture is open at a time in each process, whoever asks: each may take hundreds of megabytes. Many together wait in line.
+- Keep the original. `treatStored(pictures, treat, TREATMENT_REVISION, { now, onFailed })` treats again, one by one, what an earlier revision made and what came before the treatment: run it in the worker when it starts. You give it three queries (`untreated`, `source`, `replace`); `replace` writes only if `storedAt` is still the one it read.
+- The place that shows a logo has fixed sides and does not crop it again: a square with round corners for a logo, a circle for a person.
+- Bundling the server: `face-cascade.bin` goes next to the bundle by itself. Copy the whole output folder.
 
 ## Testing
 
@@ -229,6 +279,31 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 ### `@tropicalhub/kit-upload/folder`
 
 - `function createFolderFileStore(dir: string): FileStore`: `dir` gets two folders: `files`, with what is whole, and `arriving`.
+
+### `@tropicalhub/kit-upload/pictures`
+
+- `function openImage(bytes: Uint8Array): Sharp`: Upright and in sRGB: the turn and the color profile the file asks for are applied before anything looks at the pixels.
+- `function originalOf(bytes: Uint8Array): Promise<TreatedImage>`: What is kept to treat again later: the same picture, without what the camera wrote about the person (place, device, time) and no larger than a treatment uses.
+- `interface PictureSource`
+- `function reading<T>(work: ()`: One picture open at a time: each takes hundreds of megabytes at its worst, and many may arrive together.
+- `interface StoredTreatmentOptions`
+- `interface TreatablePictures`
+- `const TREATED_SIDE`: The side of a treated picture: twice the largest place that shows one.
+- `interface TreatedImage`
+- `interface TreatedPicture`: What a store keeps of a picture.
+- `function treatLogo(bytes: Uint8Array): Promise<TreatedImage>`
+- `type Treatment`: How a picture is treated: `treatLogo` or `treatPortrait`.
+- `const TREATMENT_REVISION`: Raised when a treatment changes what it makes: whoever stores the pictures treats the old ones again from their originals.
+- `async function treatPicture(bytes: Uint8Array, treat: Treatment): Promise<TreatedPicture>`
+- `function treatPortrait(bytes: Uint8Array): Promise<TreatedImage>`
+- `async function treatStored(`: Treats what is still to be treated, one at a time, and answers how many changed.
+- `class UnreadableImageError extends Error`: An image that cannot be opened: damaged, of another kind, or with more pixels than a picture needs.
+
+### `@tropicalhub/kit-upload/pictures/client`
+
+- `interface PictureRead`
+- `async function readPicture(`: Reads a picture of any kind and size the browser can open, SVG, HEIC and AVIF included where it can, and answers a file the server can treat, of at most `maxBytes` (5 MiB).
+- `class UnreadablePictureError extends Error`: The browser cannot show this file: not a picture, damaged, or of a kind it does not know.
 
 ### `@tropicalhub/kit-upload/postgres`
 

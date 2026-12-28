@@ -23,7 +23,8 @@
 - 📊 **A client with everything a screen needs.** Queue, progress, speed, time left, pause, resume, retry, cancel, drop, paste and folders.
 - 🤝 **An open protocol.** It speaks [tus 1.0.0](https://tus.io/protocols/resumable-upload), so clients for phones and other languages work too.
 - 🛡️ **Safe to open.** Downloads answer ranges for video, and nothing that could run a script opens in the browser.
-- 📦 **No dependency.** The client weighs <!-- bench:size.sizes.kit-upload/client.gzipBytes /1000 -->5.8 KB in the browser.
+- 🖼️ **Photos and logos ready to show.** A logo comes out whole and centered on its own color, a person framed by the face, whatever was sent.
+- 📦 **No dependency.** The client weighs <!-- bench:size.sizes.kit-upload/client.gzipBytes /1000 -->5.8 KB in the browser. Only the treatment of photos needs `sharp`, in an entry of its own.
 
 ## 📦 Install
 
@@ -102,18 +103,30 @@ return file
   : new Response(null, { status: 404 });
 ```
 
+A logo or the photo of a person, treated when it arrives (`bun add sharp@^0.35.6`):
+
+```ts
+import { treatLogo, treatPicture } from "@tropicalhub/kit-upload/pictures";
+
+// In onComplete. Or treatPortrait, for a person.
+const { treated, original } = await treatPicture(bytes, treatLogo);
+await files.put(`${file.fileId}.treated`, treated.bytes, treated.contentType);
+```
+
 ## 📚 API
 
-| Entry                              | What it has                                                                                                       |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `@tropicalhub/kit-upload`          | `defineUpload`, `createUploads`, `createUploadRoutes`, `fileResponse`, `detectContentType`, `drawImage`, fakes    |
-| `@tropicalhub/kit-upload/protocol` | `defineUploadPolicy`, `checkFile`, `fileKind`, error codes, safe for the browser                                  |
-| `@tropicalhub/kit-upload/client`   | `createUploadClient`, `filesFrom` (drop and paste, folders included), transports                                  |
-| `@tropicalhub/kit-upload/react`    | `UploadProvider`, `useUploads`, `useUploadClient`, `useFileDrop`, `useFilePaste`                                  |
-| `@tropicalhub/kit-upload/folder`   | `createFolderFileStore(dir)`                                                                                      |
-| `@tropicalhub/kit-upload/s3`       | `createS3FileStore({ bucket, region, ... })`, for S3 and what speaks like it                                      |
-| `@tropicalhub/kit-upload/postgres` | `createPostgresUploadStore(sql)`; table in `sql/upload.sql`                                                       |
-| `@tropicalhub/kit-upload/testing`  | `runFileStoreConformance`, `runUploadStoreConformance`, `createTestTransport` (a network that fails when you say) |
+| Entry                                     | What it has                                                                                                       |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `@tropicalhub/kit-upload`                 | `defineUpload`, `createUploads`, `createUploadRoutes`, `fileResponse`, `detectContentType`, `drawImage`, fakes    |
+| `@tropicalhub/kit-upload/protocol`        | `defineUploadPolicy`, `checkFile`, `fileKind`, error codes, safe for the browser                                  |
+| `@tropicalhub/kit-upload/client`          | `createUploadClient`, `filesFrom` (drop and paste, folders included), transports                                  |
+| `@tropicalhub/kit-upload/react`           | `UploadProvider`, `useUploads`, `useUploadClient`, `useFileDrop`, `useFilePaste`                                  |
+| `@tropicalhub/kit-upload/folder`          | `createFolderFileStore(dir)`                                                                                      |
+| `@tropicalhub/kit-upload/pictures`        | `treatLogo`, `treatPortrait`, `treatPicture`, `treatStored`; needs `sharp`                                        |
+| `@tropicalhub/kit-upload/pictures/client` | `readPicture`: any picture the browser opens, as a file the server can treat                                      |
+| `@tropicalhub/kit-upload/s3`              | `createS3FileStore({ bucket, region, ... })`, for S3 and what speaks like it                                      |
+| `@tropicalhub/kit-upload/postgres`        | `createPostgresUploadStore(sql)`; table in `sql/upload.sql`                                                       |
+| `@tropicalhub/kit-upload/testing`         | `runFileStoreConformance`, `runUploadStoreConformance`, `createTestTransport` (a network that fails when you say) |
 
 The rules, the refusal codes, the limits and the setup of S3 are in [AGENTS.md](./AGENTS.md).
 

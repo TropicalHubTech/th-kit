@@ -1,5 +1,11 @@
 # thkit
 
+## 0.1.2
+
+### Patch Changes
+
+- The catalog says that `kit-upload` can treat photos and logos.
+
 ## 0.1.1
 
 ### Patch Changes
