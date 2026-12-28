@@ -1,5 +1,11 @@
 # @tropicalhub/kit-auth
 
+## 0.4.2
+
+### Patch Changes
+
+- fde778f: `readIdentityProviderMetadata` accepts the metadata of Keycloak, which always announces signed requests even when the registration of the application does not ask for them.
+
 ## 0.4.1
 
 ### Patch Changes

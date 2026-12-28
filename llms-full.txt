@@ -1011,7 +1011,7 @@ const { status, json } = await handle(objectId, body);
 
 ---
 
-# @tropicalhub/kit-auth 0.4.1
+# @tropicalhub/kit-auth 0.4.2
 
 # @tropicalhub/kit-auth
 
