@@ -121,7 +121,28 @@ function opaquePlan(raster: Raster, whole: Box, border: Border): FullPlan {
     return twoToned(raster, whole, border, border.share);
   // A thin frame at the very edge is part of the drawing, not its ground.
   if (!drawing || groundShare(raster, whole, border) < 0.12) return isWhole;
-  return tileInside(raster, drawing, border) ?? { raster, box: drawing, border };
+  return (
+    tileInside(raster, drawing, border) ??
+    soiledTile(raster, drawing, border) ?? { raster, box: drawing, border }
+  );
+}
+
+/**
+ * A tile whose file was compressed: the page around it carries a halo, and its own edge is a mix of the two colors. It is read
+ * from past both.
+ */
+function soiledTile(raster: Raster, drawing: Box, border: Border): FullPlan | null {
+  const tile = drawingBox(raster, drawing, { ground: border.ground, tolerance: DISTINCT });
+  if (!tile || drawing.width - tile.width > HALO * 2 || drawing.height - tile.height > HALO * 2)
+    return null;
+  const soiled = Math.min(HALO / 2, Math.ceil(Math.min(tile.width, tile.height) * 0.06));
+  const clean = {
+    left: tile.left + soiled,
+    top: tile.top + soiled,
+    width: tile.width - soiled * 2,
+    height: tile.height - soiled * 2,
+  };
+  return clean.width > 0 && clean.height > 0 ? tileInside(raster, clean, border) : null;
 }
 
 /**

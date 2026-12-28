@@ -18,7 +18,7 @@ export interface TreatedImage {
 }
 
 /** Raised when a treatment changes what it makes: whoever stores the pictures treats the old ones again from their originals. */
-export const TREATMENT_REVISION = 1;
+export const TREATMENT_REVISION = 2;
 
 /** The side of a treated picture: twice the largest place that shows one. */
 export const TREATED_SIDE = 512;
