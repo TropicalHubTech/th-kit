@@ -1,6 +1,7 @@
 // Finds where a face is, so a photo is never cropped at the forehead. It says nothing of whose face it is, and keeps nothing.
 // A port of picojs (MIT, see assets/LICENSE.md): a cascade of small comparisons between two pixels, light enough for a request.
-import { join } from "node:path";
+import { resolve } from "node:path";
+import cascadeFile from "../../assets/face-cascade.bin" with { type: "file" };
 
 export interface Face {
   /** The middle of the face, and the side of the square that holds it from forehead to chin. */
@@ -18,7 +19,8 @@ interface Cascade {
   thresholds: Float32Array;
 }
 
-const CASCADE_FILE = join(import.meta.dir, "..", "assets", "face-cascade.bin");
+/** Absolute as it is; in a bundled server, a file next to the bundle. */
+const CASCADE_FILE = resolve(import.meta.dir, cascadeFile);
 /** The sum of overlapping hits from which a face is a face and not a pattern on a wall. */
 const SURE = 12;
 /** Hits that overlap this much are the same face. */
@@ -127,6 +129,8 @@ export async function findFace(
         const score = classify(y, x, size);
         if (score > 0) hits.push({ x, y, size, score });
       }
+    // The search takes a tenth of a second: between two sizes the server answers who else is waiting.
+    await new Promise((resolve) => setImmediate(resolve));
   }
   const [face] = merged(hits)
     .filter(({ score }) => score >= SURE)

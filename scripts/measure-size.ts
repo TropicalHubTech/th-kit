@@ -324,6 +324,21 @@ export const budgets: Budget[] = [
     forbidden: ["createUploads", "kit_uploads", "AWS4-HMAC-SHA256", "detectContentType"],
   },
   {
+    // Its own entry, so that who only sends files never loads it nor needs sharp.
+    name: "kit-upload/pictures (server)",
+    entry: "packages/kit-upload/dist/pictures/index.js",
+    target: "bun",
+    maxGzipBytes: 6_100,
+    external: ["sharp"],
+  },
+  {
+    name: "kit-upload/pictures/client",
+    entry: "packages/kit-upload/dist/pictures/client.js",
+    target: "browser",
+    maxGzipBytes: 900,
+    forbidden: ["treatLogo", "face-cascade", "sharp"],
+  },
+  {
     name: "kit-drafts (client-safe core)",
     entry: "packages/kit-drafts/dist/index.js",
     target: "browser",

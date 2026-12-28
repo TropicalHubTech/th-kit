@@ -23,6 +23,11 @@ await Bun.write("package.json", JSON.stringify({ name: "consumer", type: "module
 bun install >/dev/null
 # The optional peers of kit-auth/saml, at the versions this repository tests with.
 bun add "@node-saml/node-saml@$(bun -p 'require(process.argv[1]).version' "$root/packages/kit-auth/node_modules/@node-saml/node-saml/package.json")" "@xmldom/xmldom@$(bun -p 'require(process.argv[1]).version' "$root/packages/kit-auth/node_modules/@xmldom/xmldom/package.json")" >/dev/null
+# What only sends files must not need sharp: it is not here yet.
+bun -e 'await import("@tropicalhub/kit-upload"); await import("@tropicalhub/kit-upload/pictures/client");'
+test ! -d node_modules/sharp || { echo "sharp came along without being asked"; exit 1; }
+# The optional peer of kit-upload/pictures.
+bun add "sharp@$(bun -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).version' "$root/packages/kit-upload/node_modules/sharp/package.json")" >/dev/null
 cat > check.ts <<'TS'
 import { defineTool } from "@tropicalhub/kit-tools";
 import { defineAssistant } from "@tropicalhub/kit-ai";
@@ -54,6 +59,8 @@ import { runAccessConformance } from "@tropicalhub/kit-access/testing";
 import { createUploads } from "@tropicalhub/kit-upload";
 import { createUploadClient } from "@tropicalhub/kit-upload/client";
 import { createFolderFileStore } from "@tropicalhub/kit-upload/folder";
+import { treatLogo, treatPortrait } from "@tropicalhub/kit-upload/pictures";
+import { readPicture } from "@tropicalhub/kit-upload/pictures/client";
 import { createPostgresUploadStore } from "@tropicalhub/kit-upload/postgres";
 import { defineUploadPolicy } from "@tropicalhub/kit-upload/protocol";
 import { useUploads } from "@tropicalhub/kit-upload/react";
@@ -72,12 +79,22 @@ import { createSlack } from "@tropicalhub/kit-slack";
 import { createSlackReadTools } from "@tropicalhub/kit-slack/tools";
 import { createTestWorld, createFakeSlack } from "@tropicalhub/kit-slack/testing";
 import { runSlackConformance, runConnectionStoreConformance } from "@tropicalhub/kit-slack/conformance";
-for (const value of [defineTool, defineAssistant, createMcpServer, createChannelRegistry, defineChannelFormat, createRealtimeClient, RealtimeProvider, defineJob, createPostgresDriver, defineMailTemplate, createHubspotTransactionalProvider, createMailer, defineAuth, createPostgresAuthStore, createAuthRoutes, createAuthClient, AuthProvider, createQuickSignInRoutes, createQuickSignInClient, useQuickSignIn, runAuthConformance, createSamlRoutes, defineSaml, createPostgresSamlStore, createFakeIdentityProvider, createAccess, defineAccess, createPostgresAccessStore, runAccessConformance, createUploads, createUploadClient, createFolderFileStore, createPostgresUploadStore, defineUploadPolicy, useUploads, createS3FileStore, runFileStoreConformance, defineDraftForm, createDraftStore, createBrowserDrafts, DraftsProvider, createDraftRoutes, createPostgresDraftRepository, runDraftRepositoryConformance, parsePutDraft, createHubspot, createFakeHubspot, verifyWebhookSignature, runHubspotConformance, createSlack, createFakeSlack, createSlackReadTools, runSlackConformance, runConnectionStoreConformance, createTestWorld]) {
+for (const value of [defineTool, defineAssistant, createMcpServer, createChannelRegistry, defineChannelFormat, createRealtimeClient, RealtimeProvider, defineJob, createPostgresDriver, defineMailTemplate, createHubspotTransactionalProvider, createMailer, defineAuth, createPostgresAuthStore, createAuthRoutes, createAuthClient, AuthProvider, createQuickSignInRoutes, createQuickSignInClient, useQuickSignIn, runAuthConformance, createSamlRoutes, defineSaml, createPostgresSamlStore, createFakeIdentityProvider, createAccess, defineAccess, createPostgresAccessStore, runAccessConformance, createUploads, createUploadClient, createFolderFileStore, treatLogo, treatPortrait, readPicture, createPostgresUploadStore, defineUploadPolicy, useUploads, createS3FileStore, runFileStoreConformance, defineDraftForm, createDraftStore, createBrowserDrafts, DraftsProvider, createDraftRoutes, createPostgresDraftRepository, runDraftRepositoryConformance, parsePutDraft, createHubspot, createFakeHubspot, verifyWebhookSignature, runHubspotConformance, createSlack, createFakeSlack, createSlackReadTools, runSlackConformance, runConnectionStoreConformance, createTestWorld]) {
   if (typeof value !== "function") throw new Error("export missing");
 }
 console.log("verify-package: all exports resolve from the tarballs");
 TS
 bun check.ts
+# A face is looked for with a file of the package: it has to be found from the tarball and from a server bundled into one file.
+cat > portrait.ts <<'TS'
+import sharp from "sharp";
+import { treatPortrait } from "@tropicalhub/kit-upload/pictures";
+const sent = await sharp({ create: { width: 300, height: 400, channels: 3, background: "#ccc" } }).png().toBuffer();
+if ((await treatPortrait(sent)).contentType !== "image/webp") throw new Error("the portrait was not treated");
+TS
+bun portrait.ts
+bun build portrait.ts --target bun --external sharp --outdir "$work/consumer/bundled" >/dev/null
+(cd / && bun "$work/consumer/bundled/portrait.js")
 # kit-audit also runs on Node, where the servers of some projects are: every entry is imported there too.
 bun add solid-js@1.9.15 @opentelemetry/api-logs@0.223.0 >/dev/null
 cat > audit.mjs <<'JS'

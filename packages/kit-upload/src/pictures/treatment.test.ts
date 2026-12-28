@@ -2,7 +2,7 @@
 // and framed by the face.
 import { describe, expect, test } from "bun:test";
 import sharp from "sharp";
-import { originalOf, treatLogo, treatPortrait, UnreadableImageError } from "../src/index.ts";
+import { originalOf, treatLogo, treatPortrait, UnreadableImageError } from "./index.ts";
 
 type Color = readonly [number, number, number];
 const BLUE: Color = [6, 74, 120];

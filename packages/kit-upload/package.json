@@ -1,10 +1,12 @@
 {
   "name": "@tropicalhub/kit-upload",
-  "version": "1.0.2",
-  "description": "Uploads from end to end: declared rules, resumable transfers (tus 1.0), a folder or S3 behind one interface, straight to the storage, a client with a queue, pause and retry, React hooks and safe downloads.",
+  "version": "1.1.0",
+  "description": "Uploads from end to end: declared rules, resumable transfers (tus 1.0), a folder or S3 behind one interface, straight to the storage, a client with a queue, pause and retry, React hooks, safe downloads and photos and logos made ready to show.",
   "keywords": [
+    "avatar",
     "bun",
     "file-upload",
+    "logo",
     "multipart",
     "react",
     "resumable",
@@ -28,6 +30,7 @@
     "AGENTS.md",
     "llms.txt",
     "llms-full.txt",
+    "assets",
     "sql",
     "README.md",
     "LICENSE"
@@ -49,6 +52,16 @@
       "types": "./dist/folder.d.ts",
       "bun": "./src/folder.ts",
       "import": "./dist/folder.js"
+    },
+    "./pictures": {
+      "types": "./dist/pictures/index.d.ts",
+      "bun": "./src/pictures/index.ts",
+      "import": "./dist/pictures/index.js"
+    },
+    "./pictures/client": {
+      "types": "./dist/pictures/client.d.ts",
+      "bun": "./src/pictures/client.ts",
+      "import": "./dist/pictures/client.js"
     },
     "./postgres": {
       "types": "./dist/postgres.d.ts",
@@ -81,11 +94,19 @@
     "access": "public",
     "registry": "https://registry.npmjs.org/"
   },
+  "devDependencies": {
+    "playwright-core": "^1.64.1",
+    "sharp": "^0.35.6"
+  },
   "peerDependencies": {
-    "react": "^19"
+    "react": "^19",
+    "sharp": "^0.35.6"
   },
   "peerDependenciesMeta": {
     "react": {
+      "optional": true
+    },
+    "sharp": {
       "optional": true
     }
   }

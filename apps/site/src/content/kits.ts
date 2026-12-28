@@ -323,6 +323,7 @@ export const KITS: readonly Kit[] = [
           "The type of a file comes from its bytes, not from its name.",
           "Files of any size go through without staying in memory.",
           "Progress, pause, resume and retry are ready for your screen.",
+          "Photos and logos can come out treated: whole, centered and with no odd border.",
         ],
       },
       pt: {
@@ -334,6 +335,7 @@ export const KITS: readonly Kit[] = [
           "O tipo do arquivo vem dos bytes, não do nome.",
           "Arquivos de qualquer tamanho passam sem ficar na memória.",
           "Progresso, pausa, retomada e nova tentativa prontos para a sua tela.",
+          "Fotos e logos podem sair tratadas: inteiras, no centro e sem borda estranha.",
         ],
       },
     },

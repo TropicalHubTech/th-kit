@@ -1,5 +1,11 @@
 # @tropicalhub/kit-upload
 
+## 1.1.0
+
+### Minor Changes
+
+- Photos and logos made ready to show. `/pictures` has `treatLogo` (whole, centered, on its own color, without what was left around it) and `treatPortrait` (upright, framed by the face), `treatPicture`, which also answers the original to keep, and `treatStored`, which treats again what an earlier revision made. `/pictures/client` has `readPicture`, which turns any picture the browser opens into a file the server can treat. The treatment needs `sharp`, an optional peer: who does not import `/pictures` installs and loads nothing more.
+
 ## 1.0.2
 
 ### Patch Changes

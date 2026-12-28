@@ -77,7 +77,8 @@ jobs:
       - run: bun run check:bench
       - run: bun run verify:package
 
-  # kit-audit in a real Chrome: capture, delivery when the page closes, and web vitals against the library of Google.
+  # In a real Chrome. kit-audit: capture, delivery when the page closes, and web vitals against the library of Google. kit-upload: reading
+  # the picture a person chose.
   browser:
     needs: text
     if: needs.text.outputs.code == 'true'
