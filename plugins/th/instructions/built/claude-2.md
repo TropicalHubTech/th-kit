@@ -38,6 +38,7 @@
 | Subagente, briefing, designer, revisão, QA | `th-delegation` |
 | Terminar funcionalidade ou correção; julgar a performance ou a beleza do trabalho de outro agente | `th-julgamento` |
 | Alguém travado por algo que só outra pessoa resolve (recusa, permissão, aprovação, aviso a quem resolve) | `th-pedido-de-desbloqueio` |
+| Serviço conectado (Slack, GitHub, Google, HubSpot, AWS, qualquer um) recusa por falta de permissão ou escopo; tela de conexão: dizer o nome exato do que falta | `th-permissao-que-falta` |
 | Comando em segundo plano ou demorado: barra, porcentagem, quanto falta | `th-progresso-visivel` |
 | RAM baixa, segundo plano, fim de entrega, lista de tarefas | `th-session-hygiene` |
 | HubSpot (CLI, CRM, permissões, e-mail transacional, CMS) | `th-hubspot` |

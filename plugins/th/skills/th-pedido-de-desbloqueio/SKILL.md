@@ -20,6 +20,7 @@ Recusa que manda a pessoa procurar alguém deixa o trabalho parado e depende de 
 
 - **Diz o que falta, de quem e quem resolve,** com os nomes da tela.
   - Quem resolve é o papel ou as pessoas que têm a permissão certa; nunca um "administrador" genérico quando o sistema sabe quem é.
+  - Permissão ou escopo de um serviço conectado vai pelo nome técnico exato (`th-permissao-que-falta`).
   - Nunca revela dado restrito: falta o salário, sem o valor; falta o contrato, sem os números.
 - **Traz o botão de avisar ao lado do texto,** no lugar onde a recusa aparece (campo, aviso, tela vazia), e não em outra tela. A pessoa pode acrescentar uma nota curta, opcional.
 - **O que ela estava fazendo não se perde:** o formulário fica preenchido e o rascunho fica guardado. Quando o bloqueio sumir, ela termina dali.
