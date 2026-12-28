@@ -9,7 +9,7 @@ Comparadas três soluções: grudar no fim e seguir o texto, ancorar o pedido no
 - **Ao enviar,** a transcrição rola uma vez até o pedido ficar perto do topo (uns 24 px de folga); o último turno reserva altura mínima igual à área visível menos o pedido, e a resposta preenche esse espaço sem mover nada.
 - **Daí em diante a tela não anda sozinha.** Quem rolar até o fim passa a acompanhar; subir mais de 24 px solta.
 - **Entre pessoas** a âncora é o fim: mensagem nova só rola quem já está no fim.
-- **Abrir uma conversa** vai direto ao fim, sem animação; com mensagem não lida, ao divisor de não lidas; vinda da busca, à mensagem achada.
+- **Abrir uma conversa** vai direto ao fim, sem animação, com as últimas mensagens desenhadas e um botão para as anteriores; com mensagem não lida, ao divisor de não lidas; vinda da busca, à mensagem achada.
 - **Botão de ir para o fim:** aparece quando o fim sai da vista, centrado acima do composer, e diz o que há lá embaixo (resposta em andamento, quantas novas, decisão esperando). Não cobre texto na coluna do painel e some ao chegar.
 - **Nada acima da leitura empurra a linha que a pessoa lê:** mensagem antiga carregada, imagem que chega, bloco que abre ou recolhe corrigem a rolagem ou têm a caixa reservada.
 
@@ -17,7 +17,7 @@ Comparadas três soluções: grudar no fim e seguir o texto, ancorar o pedido no
 
 - **Sinal em até 100 ms** depois do envio: um ponto ou linha de estado no lugar onde a resposta vai nascer, que se transforma no texto sem salto.
 - **Palavras inteiras, no máximo uma atualização por quadro,** acrescentadas sem redesenhar o que já está. Sem letra a letra de enfeite e sem atrasar texto que já chegou.
-- **Markdown nunca aparece cru:** marca aberta é desenhada como se fosse fechar; bloco de código nasce como bloco na primeira crase; link incompleto mostra só o texto; tabela nasce com o cabeçalho e ganha linhas inteiras. Bloco terminado não é desenhado de novo.
+- **Markdown nunca aparece cru:** marca aberta é desenhada como se fosse fechar; bloco de código nasce como bloco na primeira crase; link incompleto mostra só o texto; tabela aparece inteira, com uma linha de estado enquanto é montada, porque cada linha nova mudaria a largura das colunas. Bloco terminado não é desenhado de novo.
 - **A altura não diminui** durante a resposta.
 - **Resposta curta ou estruturada chega inteira.** Streaming é para texto longo de modelo lento.
 - Sem `text-wrap: balance` ou `pretty` no parágrafo que está crescendo.
@@ -53,7 +53,7 @@ Comparadas três soluções: tudo na conversa, cortar com ver mais, e levar o qu
 Comparadas três soluções: registrar cada chamada à vista, um bloco recolhível com uma linha viva, e só um indicador girando. Registro cru enterra a resposta; o indicador mudo parece travado. **Bloco recolhível por turno.**
 
 - **Enquanto trabalha,** uma linha diz o que está fazendo agora, nas palavras da pessoa, com a ação e o objeto dela, e troca no lugar. A partir de 10 s, mostra o tempo decorrido.
-- **Ao terminar,** recolhe numa linha com o que foi feito e quanto durou; abrir mostra os passos, cada um com ícone de estado, e o resultado de cada um. Passos iguais seguidos se juntam com a contagem.
+- **Os passos nascem recolhidos** sob a linha viva. Ao terminar, ela passa a dizer, no mesmo lugar e na mesma altura, o que foi feito e quanto durou; o que a pessoa abriu continua aberto, e nada se recolhe à vista dela, porque a resposta pularia. Abrir mostra os passos, cada um com ícone de estado, e o resultado de cada um. Passos iguais seguidos se juntam com a contagem.
 - **Passo que falhou não se esconde:** a linha recolhida diz que houve falha.
 - **O raciocínio,** quando o modelo entrega um resumo, fica recolhido e apagado, separado da resposta.
 - **Nunca nome interno de ferramenta, argumento ou JSON.** Cada ferramenta declara o rótulo em andamento, o rótulo concluído, o ícone e o componente do resultado (`th-capacidades-base`). Ferramenta sem declaração é defeito.

@@ -20,7 +20,7 @@ A ordem é a sequência do servidor, nunca o relógio do cliente. O que está no
 - **O turno roda no servidor, solto da conexão.** Fechar a aba, recarregar ou trocar de tela não cancela. **Parar é uma rota própria,** com o id do turno (um pedido atrasado não para o turno seguinte), e guarda o que já saiu.
 - **Fila:** criar, editar, remover, reordenar se houver, enviar agora. Se está parada é estado de cada mensagem, não da fila: uma nova pode esperar a vez ao lado das paradas.
 - **Decisão de proposta:** id da proposta mais a assinatura do conteúdo mostrado; confere permissão e versão do registro na hora; repetir não aplica de novo. O servidor só executa o que ele mesmo propôs e guardou: aprovação montada pelo cliente, ou presente no histórico que ele reenvia, não vale.
-- **Histórico por página,** do mais novo para o mais antigo, com cursor; busca devolve a posição para abrir na mensagem.
+- **Histórico por página,** do mais novo para o mais antigo, com cursor; busca devolve a posição para abrir na mensagem. Anexos, autores e fichas da página vêm em uma consulta cada, nunca uma por mensagem.
 - **Erro com código** (`model_unavailable`, `limit_reached`, `forbidden`, `stale_record`, `interrupted`), com o que foi cobrado e o que teve efeito. A tela escolhe o texto pelo código. Erro de ferramenta é trocado por uma mensagem segura antes de ir para a tela e para o modelo, que o repetiria.
 - **Permissão no servidor, em cada leitura:** conversa, anexo, resultado de ferramenta, fonte e ficha, inclusive no canal ao vivo.
 
