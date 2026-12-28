@@ -86,6 +86,34 @@ describe("a logo", () => {
     expect(treated.extentOf(RED).width).toBeGreaterThan(0.5);
   });
 
+  test("on a colored tile that compression soiled loses the page just the same", async () => {
+    const page = rect(0, 0, 400, 400, WHITE);
+    const letter = rect(150, 160, 40, 80, WHITE) + rect(210, 160, 40, 80, WHITE);
+    for (const quality of [70, 80, 90])
+      for (const tile of [rect(40, 40, 320, 320, RED, 70), rect(40, 130, 320, 140, RED)]) {
+        const bytes = await drawn(400, 400, page + tile + letter)
+          .jpeg({ quality })
+          .toBuffer();
+        const logo = await opened((await treatLogo(bytes)).bytes);
+        expect([quality, tile, logo.isSquare && logo.cornersAre(RED)]).toEqual([
+          quality,
+          tile,
+          true,
+        ]);
+      }
+  });
+
+  test("small, with a faint part, keeps it: what is light is drawn too", async () => {
+    const page = rect(0, 0, 96, 96, WHITE);
+    const ring = '<circle cx="48" cy="48" r="38" fill="none" stroke="#d9d9d9" stroke-width="4"/>';
+    const sent = await drawn(96, 96, page + ring + rect(38, 38, 20, 20, RED))
+      .png()
+      .toBuffer();
+    const red = (await opened((await treatLogo(sent)).bytes)).extentOf(RED);
+    // Without the ring, the square would be the whole logo and take most of the tile.
+    expect(red.width).toBeLessThan(0.3);
+  });
+
   test("on a tile with see-through rounded corners fills them with the tile's color", async () => {
     const sent = await drawn(
       400,
