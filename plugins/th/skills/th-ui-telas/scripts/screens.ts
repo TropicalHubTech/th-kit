@@ -1,0 +1,192 @@
+#!/usr/bin/env bun
+// Photographs the screens of a running app on a computer, a tablet and a phone, light and dark, and counts what
+// `references/refino-visual.md` can measure. Playwright comes from the project it is run in.
+// Usage: bun screens.ts <base url> <path>... [--state=<storage state .json>] [--out=<dir>] [--wait=1500]
+
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+
+const DEVICES = [
+  { name: "computer", width: 1440, height: 900, isMobile: false },
+  { name: "tablet", width: 820, height: 1180, isMobile: true },
+  { name: "phone", width: 390, height: 844, isMobile: true },
+];
+const THEMES = ["light", "dark"] as const;
+const TALLEST = 5_000;
+const SHOWN = 12;
+
+type Counts = Record<string, number>;
+type Audit = Record<string, Counts>;
+
+const { positionals, values } = parseArgs({
+  args: process.argv.slice(2),
+  allowPositionals: true,
+  options: {
+    state: { type: "string" },
+    out: { type: "string", default: "screens" },
+    wait: { type: "string", default: "1500" },
+  },
+});
+const [base, ...paths] = positionals;
+if (!base || paths.length === 0) {
+  console.error("Usage: bun screens.ts <base url> <path>... [--state=login.json] [--out=<dir>]");
+  process.exit(1);
+}
+const out = resolve(values.out);
+mkdirSync(out, { recursive: true });
+
+/** Runs in the page. Every count is a clue for a person to look at, not a verdict. */
+function audit(): Audit {
+  const SCALE = new Set([0, 1, 2, 4, 8, 12, 16, 24, 32, 48]);
+  const CLEAR = "rgba(0, 0, 0, 0)";
+  const found: Audit = {
+    "corner by kind and height": {},
+    "space off the scale": {},
+    "weight of the texts": {},
+    "size of the texts": {},
+    "icon size": {},
+    "icon with a background": {},
+    shadow: {},
+    gradient: {},
+    "card inside a card": {},
+    "sideways scroll": {},
+  };
+  const add = (list: string, key: string) => {
+    const counts = found[list];
+    if (counts) counts[key] = (counts[key] ?? 0) + 1;
+  };
+  const nameOf = (element: Element) =>
+    (element.getAttribute("class") ?? "").split(" ")[0] || element.tagName.toLowerCase();
+  const isCard = (element: Element) => {
+    const style = getComputedStyle(element);
+    const box = element.getBoundingClientRect();
+    return (
+      box.width > 160 &&
+      box.height > 48 &&
+      box.height < innerHeight * 2 &&
+      Number.parseFloat(style.borderTopLeftRadius) > 0 &&
+      (style.backgroundColor !== CLEAR || Number.parseFloat(style.borderTopWidth) > 0) &&
+      !/^(BUTTON|INPUT|TEXTAREA|SELECT|A|MAIN|DIALOG)$/.test(element.tagName)
+    );
+  };
+  for (const element of document.querySelectorAll("body *")) {
+    const box = element.getBoundingClientRect();
+    const style = getComputedStyle(element);
+    if (!box.width || !box.height || style.visibility === "hidden") continue;
+    if (element.tagName === "svg") {
+      add("icon size", `${Math.round(box.width)} px`);
+      const holder = element.parentElement;
+      const around = holder?.getBoundingClientRect();
+      if (holder && around && around.width <= 56 && !holder.closest("button, a"))
+        if (getComputedStyle(holder).backgroundColor !== CLEAR)
+          add("icon with a background", nameOf(holder));
+      continue;
+    }
+    if (element.closest("svg")) continue;
+    const corner = Number.parseFloat(style.borderTopLeftRadius);
+    const isSeen =
+      style.backgroundColor !== CLEAR ||
+      style.backgroundImage !== "none" ||
+      style.boxShadow !== "none" ||
+      Number.parseFloat(style.borderTopWidth) > 0;
+    if (corner && isSeen)
+      add(
+        "corner by kind and height",
+        `${corner >= box.height / 2 ? "round" : `${corner} px`}, ${nameOf(element)}, ${Math.round(box.height)} high`,
+      );
+    for (const side of ["paddingTop", "paddingLeft", "rowGap", "columnGap", "marginTop"] as const) {
+      const value = Math.abs(Number.parseFloat(style[side]));
+      if (value && !SCALE.has(value) && value < 96)
+        add("space off the scale", `${value} px, ${side}, ${nameOf(element)}`);
+    }
+    const hasWords = [...element.childNodes].some(
+      (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+    );
+    if (hasWords) {
+      add("weight of the texts", style.fontWeight);
+      add("size of the texts", style.fontSize);
+    }
+    // A ring has no blur and no distance: it is an outline, not a shadow.
+    if (
+      style.boxShadow !== "none" &&
+      !style.boxShadow.includes("inset") &&
+      !/ 0px 0px 0px \d/.test(style.boxShadow)
+    )
+      add("shadow", `${nameOf(element)}: ${style.boxShadow}`);
+    if (style.backgroundImage.includes("gradient")) add("gradient", nameOf(element));
+    if (isCard(element)) {
+      let above = element.parentElement;
+      while (above && !isCard(above)) above = above.parentElement;
+      if (above) add("card inside a card", `${nameOf(above)} > ${nameOf(element)}`);
+    }
+  }
+  const extra = document.documentElement.scrollWidth - innerWidth;
+  if (extra > 0) add("sideways scroll", `${extra} px`);
+  return found;
+}
+
+const { chromium } = await import(Bun.resolveSync("playwright", process.cwd()));
+const browser = await chromium.launch();
+const audits: Record<string, Audit> = {};
+
+await Promise.all(
+  DEVICES.flatMap((device) =>
+    THEMES.map(async (theme) => {
+      const context = await browser.newContext({
+        viewport: { width: device.width, height: device.height },
+        isMobile: device.isMobile,
+        hasTouch: device.isMobile,
+        colorScheme: theme,
+        reducedMotion: "reduce",
+        ...(values.state && { storageState: values.state }),
+      });
+      for (const path of paths) {
+        const page = await context.newPage();
+        await page.goto(new URL(path, base).href);
+        await page.waitForTimeout(Number(values.wait));
+        const name = `${path.replace(/\W+/g, "-").replace(/^-|-$/g, "") || "home"}-${device.name}`;
+        if (theme === "light") audits[name] = await page.evaluate(audit);
+        await page.screenshot({ path: join(out, `${name}-${theme}.png`) });
+        // An app scrolls inside a panel, which a full page picture cuts: the window grows to hold it.
+        const height = await page.evaluate(() =>
+          Math.max(
+            document.documentElement.scrollHeight,
+            ...[...document.querySelectorAll("body *")]
+              .filter((element) => /auto|scroll/.test(getComputedStyle(element).overflowY))
+              .filter((element) => element.clientWidth > innerWidth / 2)
+              .map((element) => element.scrollHeight + element.getBoundingClientRect().top),
+          ),
+        );
+        if (height > device.height + 20) {
+          await page.setViewportSize({
+            width: device.width,
+            height: Math.min(Math.ceil(height), TALLEST),
+          });
+          await page.waitForTimeout(300);
+          await page.screenshot({ path: join(out, `${name}-${theme}-whole.png`) });
+        }
+        await page.close();
+      }
+      await context.close();
+    }),
+  ),
+);
+await browser.close();
+writeFileSync(join(out, "audit.json"), JSON.stringify(audits, null, 2));
+
+const total: Audit = {};
+for (const screen of Object.values(audits))
+  for (const [list, counts] of Object.entries(screen))
+    for (const [key, count] of Object.entries(counts)) {
+      const sums = (total[list] ??= {});
+      sums[key] = (sums[key] ?? 0) + count;
+    }
+for (const [list, counts] of Object.entries(total)) {
+  const sorted = Object.entries(counts).toSorted(([, one], [, other]) => other - one);
+  console.log(`\n${list}`);
+  if (sorted.length === 0) console.log("  none");
+  for (const [key, count] of sorted.slice(0, SHOWN)) console.log(`  ${count} × ${key}`);
+  if (sorted.length > SHOWN) console.log(`  and ${sorted.length - SHOWN} more in audit.json`);
+}
+console.log(`\n${Object.keys(audits).length} screens in ${out}`);

@@ -1,6 +1,6 @@
 ---
 name: th-julgamento
-description: Julgamento de performance e beleza por outro agente antes de dar uma entrega por terminada - quem julga, o que recebe, o que medir antes e depois, os limites aceitos, como julgar a tela, o que reprova e o que não reprova, tudo proporcional ao tamanho da mudança (texto trocado não passa pela medição de uma tela nova). Traz a linha com que um projeto declara os próprios limites. Use ao terminar funcionalidade ou correção em qualquer projeto, ao julgar o trabalho de outro agente, e quando pedirem para julgar, avaliar ou aprovar a performance ou a beleza do que foi feito. Não use em mudança só de documentação ou teste.
+description: Julgamento de performance e beleza por outro agente antes de dar uma entrega por terminada - quem julga, o que recebe, o que medir antes e depois, os limites aceitos, como julgar a tela (as 25 regras de refino visual, uma a uma, em computador, tablet e celular), o que reprova e o que não reprova, tudo proporcional ao tamanho da mudança (texto trocado não passa pela medição de uma tela nova). Traz a linha com que um projeto declara os próprios limites. Use ao terminar funcionalidade ou correção em qualquer projeto, ao julgar o trabalho de outro agente, e quando pedirem para julgar, avaliar ou aprovar a performance ou a beleza do que foi feito. Não use em mudança só de documentação ou teste.
 ---
 
 # Julgamento antes de terminar
@@ -17,8 +17,8 @@ Vale o maior tamanho que a mudança alcança. Na dúvida entre dois, o maior.
 |---|---|---|---|---|
 | Nenhum | Documentação, teste, comentário, ferramenta interna: nada que roda para quem usa | Ninguém; diga isso em uma linha | | |
 | Pequena | Texto, cor, espaço ou correção pontual, sem nada da lista abaixo | O `refuter`, no mesmo passe da revisão | Confere no diff que nada da lista abaixo entrou; não mede | Antes e depois do trecho mexido, na largura mais apertada; claro e escuro só se a cor mudou |
-| Média | Tela que já existe ganha ou muda uma parte; ou a mudança traz algo da lista abaixo | Um agente novo, para os dois assuntos | Mede as telas e rotas tocadas, antes e depois | As telas tocadas, com os estados que mudaram, em toda largura, tema e idioma que o app tem |
-| Grande | Tela nova, redesenho, ou base que todas as telas usam (moldura, tokens, fontes, montagem do pacote) | Dois agentes novos: um mede, outro olha | Tudo da seção 3; se for a base, também as telas mais usadas | A tela inteira, com todos os estados da matriz do `designer` |
+| Média | Tela que já existe ganha ou muda uma parte; ou a mudança traz algo da lista abaixo | Um agente novo, para os dois assuntos | Mede as telas e rotas tocadas, antes e depois | As telas tocadas, com os estados que mudaram, em toda largura, tema e idioma que o app tem, e a tabela das 25 regras |
+| Grande | Tela nova, redesenho, ou base que todas as telas usam (moldura, tokens, fontes, montagem do pacote) | Dois agentes novos: um mede, outro olha | Tudo da seção 3; se for a base, também as telas mais usadas | A tela inteira, com todos os estados da matriz do `designer`, e a tabela das 25 regras |
 
 **Sobe a mudança para média:** dependência, fonte, imagem ou ícone em lote; pedido novo ao servidor; consulta nova ou alterada; laço sobre lista que cresce; animação; algo que roda em toda tela ou a cada tecla, rolagem ou evento.
 
@@ -57,7 +57,7 @@ Sem `--throttling-method=devtools` ele só estima a rede lenta, e o app local ab
 
 Leia de novo as skills da tela, não julgue de memória: `th-ui-telas` e só as referências do que mudou, `th-2027` em app ou site da Tropical Hub (em app de cliente, o design system dele) e a do tipo de tela (`th-sidebar`, `th-dashboard`, `th-chat`). Abra o app e tire as suas capturas; as que vieram no pedido são ponto de partida. Use dados reais ou longos.
 
-Larguras: 320, 375, 768 e 1280 px. Em cada uma, compare o `scrollWidth` da página com a janela: a captura de celular corta o que passou e esconde a rolagem lateral. Rode também as animações que a tela já tinha, com a peça nova no meio.
+Larguras: computador (1280 ou 1440), tablet (768 ou 820) e celular (375 ou 390), claro e escuro, e 320 px para achar corte. O `th-ui-telas/scripts/screens.ts` fotografa as três de uma vez e conta raios, espaços e pesos. Em cada uma, compare o `scrollWidth` da página com a janela: a captura de celular corta o que passou e esconde a rolagem lateral. Rode também as animações que a tela já tinha, com a peça nova no meio.
 
 Olhe a tela inteira, não só o pedaço mexido, e responda com o que se vê em cada captura:
 
@@ -68,6 +68,8 @@ Olhe a tela inteira, não só o pedaço mexido, e responda com o que se vê em c
 5. O movimento ajuda a entender e termina suave?
 6. Todo texto novo é verdade e faz parte do pedido?
 
+**As 25 regras, uma a uma.** Em mudança média ou grande, leia `th-ui-telas/references/refino-visual.md` e devolva a tabela `regra | computador | tablet | celular | o que se viu`, com as 25 linhas na numeração de lá, cada uma com número medido ou captura. Na pequena, só as regras que o trecho mexido toca. Regra que não se aplica diz por quê; linha sem prova conta como não conferida. O texto das regras vive só naquele arquivo.
+
 ## 5. Veredito
 
 É **aprovado** ou **reprovado**, um por assunto; não existe aprovado com ressalva. Cada motivo de reprovação traz onde está, a prova (número ou captura), a regra ou o limite quebrado e o que precisa mudar. Junto vão os números (antes, depois, limite), o que ficou sem conferir e, à parte, o que não é motivo de reprovação.
@@ -75,11 +77,11 @@ Olhe a tela inteira, não só o pedaço mexido, e responda com o que se vê em c
 **Reprova:**
 
 - número acima do limite, ou pior que antes além da variação e sem ganho que o justifique, salvo o defeito antigo descrito abaixo;
-- regra das skills de design quebrada, estado que falta, algo cortado, desalinhado, ilegível ou piscando;
+- regra das skills de design quebrada, inclusive qualquer uma das 25, salvo quando a marca do projeto pede o contrário; estado que falta, algo cortado, desalinhado, ilegível ou piscando;
 - texto de tela que afirma o que ninguém pediu nem dá para provar;
 - tela que ficou pior que a de antes;
 - em tela nova ou redesenho, resultado correto mas genérico: diga qual parte e o que falta a ela;
-- medida ou captura que o tamanho pede e não foi feita.
+- medida, captura ou linha da tabela das 25 regras que o tamanho pede e não foi feita, tablet incluído.
 
 **Não reprova:**
 
@@ -91,7 +93,7 @@ Olhe a tela inteira, não só o pedaço mexido, e responda com o que se vê em c
 
 ## 6. Ao entregar
 
-Diga o tamanho escolhido, o veredito de cada assunto, os números (antes, depois, limite), o que foi reprovado e como foi corrigido, e mostre as imagens da versão final. O que não deu para medir ou ver é dito com o motivo. Sem aprovação, diga que não terminou.
+Diga o tamanho escolhido, o veredito de cada assunto, os números (antes, depois, limite), o que foi reprovado e como foi corrigido, e mostre as imagens da versão final no computador, no tablet e no celular. Em redesenho, mostre também o antes, com a mesma tela e os mesmos dados, e diga o que quase não mudou. O que não deu para medir ou ver é dito com o motivo. Sem aprovação, diga que não terminou.
 
 ## 7. Limites de um projeto
 

@@ -132,6 +132,7 @@
   --text-display: clamp(2rem, 1.2rem + 2.6vw, 3.25rem);
 
   // Space
+  // Prefer 1, 2, 3, 4, 6, 8 and 12. The others are for a sum that has to close, never for a gap by eye.
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -142,13 +143,16 @@
   --space-10: 2.5rem;
   --space-12: 3rem;
   --space-16: 4rem;
+  // The room inside every card, so what is in them starts on one line. On a phone, `--space-4`.
+  --card-inset: var(--space-6);
 
   // Shape
+  // The corner follows the size: label, small control, control or block inside a card, card.
   --radius-sm: 0.375rem;
   --radius-md: 0.5rem;
-  --radius-lg: 0.625rem;
+  --radius-lg: 0.75rem;
   --radius-control: 0.75rem;
-  --radius-xl: 0.875rem;
+  --radius-xl: 1rem;
   --radius-round: 999px;
   --shadow-raised: 0 10px 30px -10px light-dark(rgb(16 49 43 / 0.28), rgb(0 0 0 / 0.6));
 

@@ -24,6 +24,7 @@ Mudou ou acrescentou cor, rode `scripts/contrast.py` no arquivo de tokens do app
 
 - **Três planos no claro:** página creme, área de apoio um tom acima, cartão branco. No escuro, os mesmos três em verdes que clareiam. Separe por plano e linha fina; sombra só no que flutua (menu, diálogo, cartão arrastado).
 - **A superfície verde** (`forest`) é da barra lateral, da barra de baixo no celular e das telas de entrada. É igual nos dois temas e redefine os papéis de cor, então qualquer componente funciona nela sem variante própria. A página fica dentro dela, como um cartão de cantos arredondados.
+- **Medidas:** respiro de cartão em `--card-inset` (24 px, 16 no celular); cantos de 6 px na etiqueta, 8 no controle pequeno, 12 no controle e no bloco dentro de cartão, 16 no cartão. O porquê, com as outras regras de acabamento: `th-ui-telas/references/refino-visual.md`.
 - **Nada de fundo colorido em bloco de conteúdo** para "dar vida". Cor aparece onde significa alguma coisa.
 
 ## Botão
@@ -64,6 +65,6 @@ Carregue Albert Sans (variável) e Libre Baskerville 400 pelo carregador de font
 1. `scripts/contrast.py` sem falha no arquivo de tokens do app.
 2. Nenhum hexadecimal fora do arquivo de tokens, dos desenhos e do tema de e-mail.
 3. Um botão em gradiente por vista, contado tela a tela.
-4. Capturas em claro, escuro e celular, abertas e olhadas: tela cheia de dado, vazia, com erro, diálogo e menu abertos.
+4. Capturas em claro e escuro, no computador, no tablet e no celular, abertas e olhadas pelas 25 regras de `refino-visual.md`: tela cheia de dado, vazia, com erro, diálogo e menu abertos.
 5. Em tons de cinza, situação e gráfico ainda se entendem.
 6. Lado a lado com outro app da Tropical Hub no mesmo padrão, parecem da mesma casa.
