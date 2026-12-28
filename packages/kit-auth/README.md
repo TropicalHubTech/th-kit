@@ -260,7 +260,7 @@ Somebody who clicks the application's tile at the provider brings an answer nobo
 
 Anybody can open the start and the ACS, and each costs a row or a signature check. Oversized answers are refused before they are checked; count the rest by network in `allow`, generously, since a whole office may share one address.
 
-Not covered: encrypted assertions, signed requests (a provider that demands them is refused at boot) and single logout. Signing out here does not sign out of the provider.
+Not covered: encrypted assertions, signed requests and single logout. A provider that really demands signed requests shows its own error page when the sign-in starts: turn the demand off in the registration of your application (in Keycloak, "Client signature required"). The `WantAuthnRequestsSigned` of the metadata does not tell, because Keycloak always writes it. Signing out here does not sign out of the provider.
 
 ### OAuth: assistants that connect in a person's name
 

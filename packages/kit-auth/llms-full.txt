@@ -163,7 +163,7 @@ Bun.serve({ routes: { ...http.routes, ...sso.routes } }); // the button links to
 - Declare `allow` with your own limiter (by network, generous: an office shares one address). `false` answers `too_many`.
 - `createMemorySamlStore` is for tests and one local process; anything published needs `createPostgresSamlStore`.
 - On another transport use `saml.start({ returnTo, browserToken })` and `saml.finish({ samlResponse, browserToken })`, and keep `browserToken` in a `SameSite=None; Secure; HttpOnly` cookie: the answer is a cross-site POST.
-- Not covered: encrypted assertions, signed requests, single logout.
+- Not covered: encrypted assertions, signed requests, single logout. `WantAuthnRequestsSigned` in the metadata is ignored (Keycloak always writes it); if the provider refuses the request, turn off "Client signature required" there.
 - Test with `createFakeIdentityProvider({ acsUrl, audience })` from `/saml/testing`: `config` for the declaration, `answer({ nameId, signInUrl })` for what the browser posts. A store of your own passes `runSamlStoreConformance`.
 
 ## OAuth: assistants that connect in a person's name
