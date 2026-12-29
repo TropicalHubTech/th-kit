@@ -22,7 +22,7 @@ Causa inventada, regra sem dizer quem a decidiu e correção pronta que ninguém
 
 - Não pergunte ao cliente o que o ERP, a HubSpot, o código ou os registros respondem: horário, se já estava assim, se há outros casos. Pergunte só intenção, preferência e o que ele fez fora dos sistemas.
 - Quando o dado do ERP contradiz o relato, descreva o histórico com neutralidade.
-- Faltou acesso depois de tentar: diga o que tentou, o erro e o que ficou sem resposta.
+- Faltou acesso depois de tentar: diga o que tentou, o erro e o que ficou sem resposta. Se a recusa foi por permissão, dê à equipe o nome técnico exato que o erro traz (o escopo ou a ação) e o sistema onde ela se libera; se o erro não diz o nome, diga isso em vez de supor um.
 
 ## Regra de negócio é do cliente
 
