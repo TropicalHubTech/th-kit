@@ -249,8 +249,8 @@
       "budgetBytes": 19000
     },
     "kit-acceptance": {
-      "gzipBytes": 4840,
-      "budgetBytes": 4850
+      "gzipBytes": 4915,
+      "budgetBytes": 4950
     },
     "kit-acceptance/node": {
       "gzipBytes": 3579,

@@ -125,16 +125,19 @@ const answer = await store.latest({
 });
 ```
 
-Check an answer before recording it:
+Check an answer before recording it. Pass the package `reviewers` list when the screen offers the client's people instead of a free-text name; anyone outside it is refused with `reviewer_not_allowed`:
 
 ```ts
 import { validateAcceptanceDecisionInput } from "@tropicalhub/kit-acceptance";
 
-const parsed = validateAcceptanceDecisionInput({
-  decision: "changes_requested",
-  reviewer: "Ada Lovelace",
-  comment: "Fix the tax column on line 2.",
-});
+const parsed = validateAcceptanceDecisionInput(
+  {
+    decision: "changes_requested",
+    reviewer: "Ada Lovelace",
+    comment: "Fix the tax column on line 2.",
+  },
+  { reviewers: pricing.reviewers },
+);
 if (!parsed.ok) showFieldErrors(parsed.fieldErrors); // codes, localized by the screen
 ```
 
@@ -166,7 +169,7 @@ if (!parsed.ok) showFieldErrors(parsed.fieldErrors); // codes, localized by the 
 - The reviewer only judges: run the check and leave the scenario ready, use a safe demo or `media` when test data cannot be created, and show changed values as numbers in `comparison`, `table` or `metrics`.
 - `comparison` and table-like sections have 2 to 12 columns and 1 to 500 rows; values are text or finite numbers.
 - `sections` has at most 20 blocks; unknown `type` values and unsafe media links are refused with the path to fix.
-- A decision is `approved` or `changes_requested`; the reviewer has at least 2 characters; changes need a reason.
+- A decision is `approved` or `changes_requested`; the reviewer has at least 2 characters; changes need a reason. With a `reviewers` list from the package, the reviewer must be one of those names (checked without case or surrounding spaces).
 - The note marker is `[acceptance:<slug>]`; notes of other packages and other integrations on the same record are ignored.
 - The latest answer is the one with the newest `recordedAt`; the store returns `null` before the first answer.
 - `recordId`, `objectType` and `slug` isolate answers: two packages sharing one record never read each other's decision.
@@ -177,7 +180,7 @@ Size (gzip, minified, tree-shaken):
 
 | Entry                         | Gzip                                                                   |
 | ----------------------------- | ---------------------------------------------------------------------- |
-| `@tropicalhub/kit-acceptance` | <!-- bench:size.sizes.kit-acceptance.gzipBytes /1000 -->4.8 KB         |
+| `@tropicalhub/kit-acceptance` | <!-- bench:size.sizes.kit-acceptance.gzipBytes /1000 -->4.9 KB         |
 | `/access`                     | <!-- bench:size.sizes.kit-acceptance/access.gzipBytes /1000 -->0.9 KB  |
 | `/hubspot`                    | <!-- bench:size.sizes.kit-acceptance/hubspot.gzipBytes /1000 -->1.8 KB |
 
