@@ -14,6 +14,7 @@ Use this skill when an MCP endpoint is created, secured, extended or tested in a
 - The server is **stateless**: no sessions, no GET stream, no batches. It speaks the 2026-07-28 revision (per-request metadata) and the older `initialize` handshake on the same endpoint. Supported methods: `initialize`, `ping`, `server/discover`, `tools/list`, `tools/call`. Only tools; no resources or prompts.
 - **Who is calling** is decided by your `authenticate` hook, from the request (a bearer token, a session). The principal feeds `context.principal` of every tool; it never comes from the request body.
 - A tool the caller may not see answers as a tool that does not exist (`-32602 Unknown tool`).
+- A tool with `approve` (`true` or a function) waits for a person in `kit-ai`; MCP has no approval step, so `createMcpServer` refuses the registry at boot. Keep approval-gated tools out of the MCP registry.
 
 ## Install
 
@@ -233,6 +234,7 @@ Every `defineTool` also takes `title` and `annotations` (`readOnlyHint`, and for
 13. **Presentation is checked at creation and throws.** An `http` icon, a relative path, a size such as `"48 96"`, no icon of 48x48 or bigger, or a theme without its pair stops the boot with the fix in the message.
 14. **A create tool with an optional client `id` is not idempotent without it.** Declare `idempotentHint: false` and say in the description that sending the `id` makes a retry safe; `true` would invite an assistant to repeat a call that then duplicates.
 15. **Stop test servers.** `serveMcp` in a test needs `await mcp.stop()` (for example in `afterAll`), or the process keeps its port.
+16. **Approval belongs to `kit-ai`.** A tool with `approve: true` or a function makes `createMcpServer` throw at boot; do not strip `approve` to expose it here, because that skips the human gate. Use a separate registry for the MCP door.
 
 ## Test it
 

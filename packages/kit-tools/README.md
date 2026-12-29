@@ -18,6 +18,7 @@
 
 - 🎯 **Write once, serve twice.** One `ToolDefinition` feeds the tool-use loop of [`kit-ai`](https://www.npmjs.com/package/@tropicalhub/kit-ai) and the MCP endpoint of [`kit-mcp`](https://www.npmjs.com/package/@tropicalhub/kit-mcp).
 - 🛡️ **One gate for every call.** `runTool` does authorization, input check, execution and output check in a single place, so a tool is refused identically everywhere.
+- ✋ **Sensitive calls wait for a person when the assistant asks.** Declare `approve: true` or a predicate on the tool; `kit-ai` pauses before running it and resumes with approve, edit or deny. `needsApproval` is the same check, and the MCP server refuses a registry with an approval-gated tool so the gate cannot be skipped.
 - 🔒 **Outputs are checked.** With `additionalProperties: false` on the output schema (at every level), a field it does not list fails the call as `bad_output` instead of reaching the model or the remote client. Without it, extra fields pass through, so build the result field by field.
 - 💥 **Fails at boot, not at the first call.** An incomplete declaration throws with the fix in the message.
 - 🪶 **Tiny and dependency free.** A small JSON-schema checker built for the subset that model gateways enforce.
@@ -31,7 +32,7 @@ Access check, input validation, execution and output validation add <!-- bench:t
 | Overhead of `runTool` over calling the function | <!-- bench:tools.runToolOverheadMicros -->0.32 µs                         |
 | Registry lookup plus `runTool`, one thread      | <!-- bench:tools.callsPerSecond /1000000 -->2.29 million calls per second |
 | Validate a typical input                        | <!-- bench:tools.validateInputMicros -->0.078 µs                          |
-| Size (gzip)                                     | <!-- bench:size.sizes.kit-tools.gzipBytes /1000 -->1.7 KB                 |
+| Size (gzip)                                     | <!-- bench:size.sizes.kit-tools.gzipBytes /1000 -->1.8 KB                 |
 
 The tool body does nothing and the schema is small (two properties); a large schema costs more.
 
@@ -89,14 +90,15 @@ const result = await runTool(checkStock, { sku: "hammer" }, { principal: null })
 
 ### 🏷️ Declaring a tool
 
-| Field                     | What it is                                                           |
-| ------------------------- | -------------------------------------------------------------------- |
-| `name`                    | `snake_case`, 3 to 41 characters, unique in a registry               |
-| `description`             | Written for the model: what the tool does and when to ask for it     |
-| `access`                  | `"public"` (anyone) or `"authenticated"` (needs `context.principal`) |
-| `inputSchema`             | An object schema with `additionalProperties: false`                  |
-| `outputSchema`            | Checked on what `execute` returns; set `additionalProperties: false` |
-| `execute(input, context)` | Async function that returns the output                               |
+| Field                     | What it is                                                                                    |
+| ------------------------- | --------------------------------------------------------------------------------------------- |
+| `name`                    | `snake_case`, 3 to 41 characters, unique in a registry                                        |
+| `description`             | Written for the model: what the tool does and when to ask for it                              |
+| `access`                  | `"public"` (anyone) or `"authenticated"` (needs `context.principal`)                          |
+| `approve`                 | `true`, `false` or `(input, context) => boolean`: asks a person before `kit-ai` runs the call |
+| `inputSchema`             | An object schema with `additionalProperties: false`                                           |
+| `outputSchema`            | Checked on what `execute` returns; set `additionalProperties: false`                          |
+| `execute(input, context)` | Async function that returns the output                                                        |
 
 ### 🚦 Running a tool: `runTool`
 
@@ -121,6 +123,34 @@ if (!result.ok) {
 > 🩺 Pass `onError: (error) => ...` to learn why a call ended in `failed` or `bad_output` (error tracking). The caller never sees it.
 
 > ⚠️ `explain: true` adds the list of schema problems. Use it for developers and remote agents, never for end users.
+
+### ✋ Tools that wait for approval
+
+```ts
+const issueRefund = defineTool<{ amount: number }, { refunded: number }>({
+  name: "issue_refund",
+  description: "Refunds an order.",
+  access: "authenticated",
+  approve: ({ amount }) => amount >= 100, // or true for every call
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["amount"],
+    properties: { amount: { type: "integer", minimum: 1 } },
+  },
+  outputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["refunded"],
+    properties: { refunded: { type: "integer" } },
+  },
+  async execute({ amount }) {
+    return { refunded: amount };
+  },
+});
+```
+
+`approve` only applies to the assistant loop (`kit-ai`), which pauses before any tool of the step runs and returns `approval_required` with the pending calls; `resumeAnswer` continues with approve, edit or deny decisions. `runTool` itself does not pause, and `createMcpServer` throws at boot if the registry contains a tool whose `approve` is `true` or a function, because MCP has no approval step. Keep read tools and approval-gated tools in separate registries when both doors exist. `needsApproval(tool, input, context)` answers the same question for your own orchestrator; it fails closed when the predicate throws.
 
 ### 👤 Authenticated tools and context
 

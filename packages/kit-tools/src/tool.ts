@@ -14,6 +14,15 @@ export interface ToolContext {
   principal: string | null;
 }
 
+/**
+ * Whether a call waits for a person's decision before `execute` runs in the assistant loop (`kit-ai`). `true` asks for
+ * every valid call; a function receives the validated input and the context, and answers whether this call needs it.
+ * The MCP server refuses a registry with an approval-gated tool, because MCP has no approval step.
+ */
+export type ToolApproval<Input = any, Context extends ToolContext = ToolContext> =
+  | boolean
+  | ((input: Input, context: Context) => boolean | Promise<boolean>);
+
 /** `"48x48"` for a size a raster file really has, `"any"` for a scalable format. */
 export type ToolIconSize = `${number}x${number}` | "any";
 
@@ -56,6 +65,8 @@ export interface ToolDefinition<Input = any, Output = any, Context extends ToolC
   /** For the model or the remote agent: what it does and when to use it. */
   description: string;
   access: ToolAccess;
+  /** Ask a person before the assistant loop runs this call. Enforced only by `kit-ai`; `runTool` and MCP do not pause. */
+  approve?: ToolApproval<Input, Context>;
   /** An object schema with `additionalProperties: false`. */
   inputSchema: JsonSchema;
   /** Checked on what `execute` returns. With `additionalProperties: false` a field the schema does not list fails the call (`bad_output`) instead of leaving the tool. */
@@ -96,6 +107,12 @@ export function defineTool<Input, Output, Context extends ToolContext = ToolCont
   }
   if (definition.access !== "public" && definition.access !== "authenticated")
     throw new Error(`${who}: declare access as "public" or "authenticated"`);
+  if (
+    definition.approve !== undefined &&
+    typeof definition.approve !== "boolean" &&
+    typeof definition.approve !== "function"
+  )
+    throw new Error(`${who}: approve must be true, false or a function that decides per call`);
   if (definition.inputSchema.type !== "object")
     throw new Error(`${who}: the input schema must describe an object`);
   if (definition.inputSchema.additionalProperties !== false)
@@ -137,6 +154,25 @@ export function createToolRegistry(tools: readonly ToolDefinition[]): ToolRegist
 }
 
 export type ToolFailure = "forbidden" | "bad_input" | "failed" | "bad_output";
+
+/**
+ * Whether this call waits for a person's decision in the assistant loop. The input is expected to be valid (the loop
+ * checks access and input first, so an invalid call fails without asking anyone). A predicate that throws fails closed.
+ */
+export async function needsApproval<Input, Context extends ToolContext>(
+  tool: Pick<ToolDefinition<Input, unknown, Context>, "approve">,
+  input: Input,
+  context: Context,
+): Promise<boolean> {
+  const approval = tool.approve;
+  if (approval === undefined || approval === false) return false;
+  if (approval === true) return true;
+  try {
+    return Boolean(await approval(input, context));
+  } catch {
+    return true;
+  }
+}
 
 export type ToolRunResult =
   | { ok: true; output: unknown }

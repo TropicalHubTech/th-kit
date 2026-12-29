@@ -5,6 +5,7 @@ import {
   createAssistantRegistry,
   defineAssistant,
   provisionAssistants,
+  resumeAnswer,
   type AssistantDeclaration,
 } from "./assistant.ts";
 import { askForTools, createFakeProvider } from "./fake.ts";
@@ -283,6 +284,174 @@ describe("answer", () => {
     await answer(preloading, deps, { reference: "p1", question: "hello", context });
     expect(provider.calls[0]?.system).toContain("ITEM: item-1");
     expect(provider.calls[0]?.tools).toBeUndefined();
+  });
+});
+
+describe("answer tool approval", () => {
+  const setup = async () => {
+    const refunded: number[] = [];
+    const refund = defineTool<{ amount: number }, { refunded: number }>({
+      name: "issue_refund",
+      title: "Issue a refund",
+      description: "Refunds an order.",
+      access: "public",
+      approve: true,
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["amount"],
+        properties: { amount: { type: "integer", minimum: 1 } },
+      },
+      outputSchema: {
+        type: "object",
+        required: ["refunded"],
+        properties: { refunded: { type: "integer" } },
+      },
+      execute: async ({ amount }) => {
+        refunded.push(amount);
+        return { refunded: amount };
+      },
+    });
+    const approver = defineAssistant<Reply>({
+      ...declaration,
+      key: "approver",
+      tools: [{ tool: refund }],
+    });
+    const provider = createFakeProvider();
+    const ledger = createMemoryLedger();
+    const pricing = createPricing({
+      fallback: {
+        inputUsdMicrosPerMillionTokens: 1_000_000,
+        outputUsdMicrosPerMillionTokens: 1_000_000,
+      },
+    });
+    await provisionAssistants(ledger, [approver]);
+    await ledger.update(approver.key, { model: "vendor/priced" });
+    const deps = { provider, ledger, pricing };
+    return { refunded, approver, provider, ledger, deps };
+  };
+
+  test("pauses, settles only what was spent, and resumes without repeating the paid call or charging twice", async () => {
+    // `resume` carries the prompt and pending inputs: store it with the same care as the conversation.
+    const { refunded, approver, provider, ledger, deps } = await setup();
+    provider.script(askForTools({ name: "issue_refund", input: { amount: 12 } }), {
+      reply: "Refunded.",
+    });
+    const paused = await answer(approver, deps, {
+      reference: "refund:1",
+      question: "Refund the order 12.",
+      context,
+      scope: "chat:1",
+      subject: "person-1",
+    });
+    if (paused.ok || paused.code !== "approval_required")
+      throw new Error(`expected approval_required, got ${JSON.stringify(paused)}`);
+    expect(paused.approvals).toMatchObject([
+      { tool: "issue_refund", title: "Issue a refund", input: { amount: 12 } },
+    ]);
+    expect(refunded).toEqual([]);
+    expect(provider.calls).toHaveLength(1);
+    expect(await ledger.monthSpentMicros(approver.key)).toBe(paused.resume.loop.usage.costMicros);
+    const resume = JSON.parse(JSON.stringify(paused.resume)) as typeof paused.resume;
+    const result = await resumeAnswer(approver, deps, {
+      resume,
+      decisions: [{ callId: paused.approvals[0]!.callId, decision: "approve", decidedBy: "ana" }],
+      context,
+    });
+    expect(result).toMatchObject({ ok: true, value: { reply: "Refunded." }, usage: { steps: 2 } });
+    expect(refunded).toEqual([12]);
+    expect(provider.calls).toHaveLength(2);
+    if (!result.ok) throw new Error(result.code);
+    expect(await ledger.monthSpentMicros(approver.key)).toBe(result.usage.costMicros);
+    // A retry of the same decision is a duplicate: it neither runs the tool nor pays again.
+    expect(
+      await resumeAnswer(approver, deps, {
+        resume,
+        decisions: [{ callId: paused.approvals[0]!.callId, decision: "approve", decidedBy: "ana" }],
+        context,
+      }),
+    ).toMatchObject({ ok: false, code: "duplicate" });
+    expect(refunded).toEqual([12]);
+    expect(provider.calls).toHaveLength(2);
+  });
+
+  test("denies a tool from the assistant without running it and tells the model, and a later approval pauses again", async () => {
+    const { refunded, approver, provider, deps } = await setup();
+    provider.script(
+      askForTools({ name: "issue_refund", input: { amount: 12 } }),
+      askForTools({ name: "issue_refund", input: { amount: 3 } }),
+      { reply: "Refunded 3." },
+    );
+    const first = await answer(approver, deps, {
+      reference: "refund:3",
+      question: "Refund 12.",
+      context,
+    });
+    if (first.ok || first.code !== "approval_required")
+      throw new Error("expected approval_required");
+    const second = await resumeAnswer(approver, deps, {
+      resume: first.resume,
+      decisions: [{ callId: first.approvals[0]!.callId, decision: "deny", decidedBy: "ana" }],
+      context,
+    });
+    if (second.ok || second.code !== "approval_required")
+      throw new Error("expected a second approval_required");
+    expect(second.resume.loop.usage.steps).toBe(2);
+    expect(refunded).toEqual([]);
+    const done = await resumeAnswer(approver, deps, {
+      resume: second.resume,
+      decisions: [
+        {
+          callId: second.approvals[0]!.callId,
+          decision: "edit",
+          input: { amount: 5 },
+          decidedBy: "ana",
+        },
+      ],
+      context,
+    });
+    expect(done).toMatchObject({ ok: true, value: { reply: "Refunded 3." }, usage: { steps: 3 } });
+    expect(refunded).toEqual([5]);
+    expect(provider.calls).toHaveLength(3);
+  });
+
+  test("refuses an incomplete or foreign resume, and a switch turned off meanwhile, before running the tool", async () => {
+    const { refunded, approver, provider, ledger, deps } = await setup();
+    provider.script(askForTools({ name: "issue_refund", input: { amount: 12 } }), {
+      reply: "Refunded.",
+    });
+    const paused = await answer(approver, deps, {
+      reference: "refund:2",
+      question: "Refund the order 12.",
+      context,
+    });
+    if (paused.ok || paused.code !== "approval_required")
+      throw new Error("expected approval_required");
+    expect(
+      await resumeAnswer(approver, deps, { resume: paused.resume, decisions: [], context }),
+    ).toMatchObject({ ok: false, code: "invalid_approval" });
+    const other = defineAssistant<Reply>({
+      ...declaration,
+      key: "other",
+      tools: [{ tool: lookup }],
+    });
+    expect(
+      await resumeAnswer(other, deps, {
+        resume: paused.resume,
+        decisions: [{ callId: paused.approvals[0]!.callId, decision: "approve", decidedBy: "ana" }],
+        context,
+      }),
+    ).toMatchObject({ ok: false, code: "invalid_approval" });
+    await ledger.update(approver.key, { enabled: false });
+    expect(
+      await resumeAnswer(approver, deps, {
+        resume: paused.resume,
+        decisions: [{ callId: paused.approvals[0]!.callId, decision: "approve", decidedBy: "ana" }],
+        context,
+      }),
+    ).toMatchObject({ ok: false, code: "disabled" });
+    expect(refunded).toEqual([]);
+    expect(provider.calls).toHaveLength(1);
   });
 });
 

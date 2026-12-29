@@ -1,6 +1,6 @@
 ---
 name: tropicalhub-kit-tools
-description: Declares AI and MCP tools with @tropicalhub/kit-tools. Use when code imports "@tropicalhub/kit-tools" or the user asks to define a tool, add a function the model can call, validate tool input or output with a JSON schema, build a tool registry, gate a tool behind a signed-in user, or test a tool. Covers defineTool, createToolRegistry, runTool, isValid, checkSchema, ToolContext, access "public" or "authenticated", additionalProperties false, outputSchema leaks, bad_input, bad_output and forbidden results. Use it before writing any tool that kit-ai assistants or a kit-mcp server will serve.
+description: Declares AI and MCP tools with @tropicalhub/kit-tools. Use when code imports "@tropicalhub/kit-tools" or the user asks to define a tool, add a function the model can call, validate tool input or output with a JSON schema, build a tool registry, gate a tool behind a signed-in user or a person's approval, or test a tool. Covers defineTool, createToolRegistry, runTool, needsApproval, approve, isValid, checkSchema, ToolContext, access "public" or "authenticated", additionalProperties false, outputSchema leaks, bad_input, bad_output and forbidden results. Use it before writing any tool that kit-ai assistants or a kit-mcp server will serve.
 ---
 
 # @tropicalhub/kit-tools
@@ -112,6 +112,36 @@ registry.specs(["check_stock"]); // [{ name, description, inputSchema }] for a m
 
 Two tools with the same name throw at boot, even if identical. `kit-mcp` takes the registry; `kit-ai` takes tool objects directly (`tools: [{ tool: checkStock }]`).
 
+### 2b. Ask a person before a sensitive tool runs
+
+Declare `approve: true` for every valid call or a predicate for only some calls. `kit-ai` pauses before any tool of that step runs and returns `approval_required`; `resumeAnswer` continues with approve, edit (input checked again by the schema) or deny. `needsApproval(tool, input, context)` is the same check for your own orchestrator; a predicate that throws fails closed.
+
+```ts
+const issueRefund = defineTool<{ amount: number }, { refunded: number }>({
+  name: "issue_refund",
+  description: "Refunds an order.",
+  access: "authenticated",
+  approve: ({ amount }) => amount >= 100, // true: every valid call waits for a person
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["amount"],
+    properties: { amount: { type: "integer", minimum: 1 } },
+  },
+  outputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["refunded"],
+    properties: { refunded: { type: "integer" } },
+  },
+  async execute({ amount }) {
+    return { refunded: amount };
+  },
+});
+```
+
+`approve` is enforced only by the assistant loop. `runTool` does not pause, and `createMcpServer` throws at boot if the registry has a tool whose `approve` is `true` or a function, because MCP has no approval step: keep approval-gated tools out of the MCP registry.
+
 ### 3. Run a tool and switch on the result
 
 ```ts
@@ -165,6 +195,7 @@ There is no "optional with default"; a field is optional when it is absent from 
 8. **Descriptions are prompts.** The model chooses tools from `description` and the field `description`s in the schema; "what it does and when to ask for it" beats a label. Keep names stable: renaming a tool breaks saved prompts and MCP clients.
 9. **Keep tool output small.** `kit-ai` hands a result to the model only up to 4000 characters of JSON; a bigger one is replaced by a `bad_output` error for the model. Return summaries, ids and counts, not dumps.
 10. **Do not put secrets or the principal in the schema or description:** both are sent to the model and, over MCP, to the client.
+11. **`approve` is not enforced by `runTool` or by MCP.** The assistant loop checks it after access and input validation, and `createMcpServer` refuses a registry that contains an approval-gated tool. Do not expose a sensitive write through MCP expecting the approval gate to hold.
 
 ## Test a tool
 
@@ -200,7 +231,7 @@ For an assistant test use the fake provider from `kit-ai`; for the MCP door use 
 - [ ] Input schema has `additionalProperties: false` (nested objects too) and bounds (`maxLength`, `minimum`, `maxItems`).
 - [ ] Output schema has `additionalProperties: false`; `execute` builds the result field by field; result is small.
 - [ ] No schema keyword outside the supported subset is relied upon for validation.
-- [ ] Tests cover `forbidden`, `bad_input` and one happy path with `runTool`.
+- [ ] Tests cover `forbidden`, `bad_input`, one happy path with `runTool`, and approval pause/resume when `approve` is declared.
 - [ ] `bun run typecheck` (or `tsc --noEmit`) is clean under `exactOptionalPropertyTypes`.
 
 ## Reference

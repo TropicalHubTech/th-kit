@@ -1,4 +1,6 @@
 import {
+  isValid,
+  needsApproval,
   runTool,
   type ToolContext,
   type ToolDefinition,
@@ -15,11 +17,13 @@ import {
   type ChatMessage,
   type CompletionRequest,
   type CompletionResult,
+  type ToolCall,
 } from "./types.ts";
 
 // The tool-use loop, written once for every assistant. The model either answers or asks for tools; each ask is validated and
 // run by the base, the result goes back as data, and the model is called again, up to a FIXED number of calls and a FIXED
 // cost. Every call is paid and none is ever repeated: a failure ends the loop and says how much was (or may have been) spent.
+// A tool that declares `approve` pauses the loop before any tool of that step runs, and resumes with decisions later.
 
 /** Tool asks the base honours in one model turn (the rest are ignored): a model that asks for fifty is misbehaving. */
 export const MAX_TOOL_CALLS_PER_STEP = 4;
@@ -37,7 +41,7 @@ export interface ToolLoopInput {
   pricing?: Pricing;
   signal?: AbortSignal | undefined;
   /**
-   * Streams the answer (see `CallOptions.onText`). A step that asked for tools, and a loop that fails, take back what they
+   * Streams the answer (see `CallOptions.onText`). A step that asked for tools, and a loop that fails, take back what it
    * streamed with an empty string.
    */
   onText?: ((text: string) => void) | undefined;
@@ -50,6 +54,10 @@ export interface ToolLoopInput {
   onExchange?: (exchange: LoopExchange) => void;
   /** Told about each tool the model asked for, with the input it gave and how the run ended. */
   onToolRun?: (run: LoopToolRun) => void;
+  /** Decisions for the pending approvals of `resume`. Every approval-gated call needs one. */
+  approvals?: readonly ToolApprovalDecision[];
+  /** Continue a loop that stopped with `approval_required`. */
+  resume?: ToolLoopResumeState;
 }
 
 /** What one model call was asked and what it answered. Exactly one of `completion` and `failure` is set. */
@@ -83,9 +91,11 @@ export interface LoopCall {
   isEstimated: boolean;
 }
 
+export type ToolRunOutcome = ToolFailure | "unknown" | "denied";
+
 export interface ToolRun {
   name: string;
-  outcome: "ok" | ToolFailure | "unknown";
+  outcome: "ok" | ToolRunOutcome;
   output?: unknown;
 }
 
@@ -100,12 +110,68 @@ export interface LoopUsage {
   isEstimated: boolean;
 }
 
+/** A tool call waiting for a person: what to show and what to approve. */
+export interface PendingToolApproval {
+  callId: string;
+  tool: string;
+  title?: string;
+  description: string;
+  input: unknown;
+}
+
+/** A person's decision on one pending tool call. `decidedBy` is recorded so the app knows who answered. */
+export type ToolApprovalDecision =
+  | {
+      callId: string;
+      decision: "approve" | "deny";
+      decidedBy: string;
+      comment?: string;
+    }
+  | {
+      callId: string;
+      decision: "edit";
+      /** Replacement input, checked by the tool schema like any other call. */
+      input: unknown;
+      decidedBy: string;
+      comment?: string;
+    };
+
+export interface PendingToolCall {
+  call: ToolCall;
+  requiresApproval: boolean;
+}
+
+/** What the loop needs to resume after `approval_required`. JSON-serializable; store it and hand it back with decisions. */
+export interface ToolLoopResumeState {
+  messages: ChatMessage[];
+  /** Step of the model call that asked the pending tools. The next model call is `step + 1`. */
+  step: number;
+  usage: LoopUsage;
+  toolRuns: ToolRun[];
+  pending: { step: number; calls: PendingToolCall[] };
+}
+
+/** A decision that cannot be matched to the pending approvals. The caller fix is in the message. */
+export class ToolApprovalError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ToolApprovalError";
+  }
+}
+
 export type ToolLoopResult =
   | ({ ok: true; content: string; model: string; toolRuns: ToolRun[] } & LoopUsage)
   | ({
       ok: false;
       reason: "provider" | "step_limit" | "budget";
       providerCode?: AiErrorCode;
+      toolRuns: ToolRun[];
+    } & LoopUsage)
+  | ({
+      ok: false;
+      reason: "approval_required";
+      pendingApprovals: PendingToolApproval[];
+      resume: ToolLoopResumeState;
       toolRuns: ToolRun[];
     } & LoopUsage);
 
@@ -130,6 +196,26 @@ export function estimateLoopCostMicros(
   return total;
 }
 
+/**
+ * What the ledger reserves to continue a paused loop: the pending tool results are already in the next request, and each
+ * later step has room for one more batch of tool results.
+ */
+export function estimateResumedLoopCostMicros(
+  model: string,
+  promptCharacters: number,
+  maxOutputTokens: number,
+  remainingSteps: number,
+  pricing: Pricing = defaultPricing,
+): number {
+  return estimateLoopCostMicros(
+    model,
+    promptCharacters + MAX_TOOL_CALLS_PER_STEP * TOOL_RESULT_MAX_CHARS,
+    maxOutputTokens,
+    remainingSteps,
+    pricing,
+  );
+}
+
 const charactersOf = (request: CompletionRequest): number => {
   let total = request.system.length;
   for (const message of request.messages) total += message.content.length;
@@ -149,23 +235,74 @@ export const attachedCharactersOf = (request: CompletionRequest): number => {
   return total;
 };
 
+/** Decisions checked against the pending calls: every approval-gated call has one, and no decision names another call. */
+export function checkApprovalDecisions(
+  pending: { step: number; calls: readonly PendingToolCall[] },
+  decisions: readonly ToolApprovalDecision[],
+): Map<string, ToolApprovalDecision> {
+  if (!Array.isArray(decisions))
+    throw new ToolApprovalError("approvals must be a list of tool approval decisions");
+  const wanted = new Set(
+    pending.calls.filter((entry) => entry.requiresApproval).map((entry) => entry.call.id),
+  );
+  const byId = new Map<string, ToolApprovalDecision>();
+  for (const raw of decisions) {
+    if (raw === null || typeof raw !== "object")
+      throw new ToolApprovalError("every tool approval decision needs a callId");
+    const decision = raw as ToolApprovalDecision;
+    const callId = (decision as { callId?: unknown }).callId;
+    if (typeof callId !== "string" || callId.trim() === "")
+      throw new ToolApprovalError("every tool approval decision needs a callId");
+    if (typeof decision.decidedBy !== "string" || decision.decidedBy.trim() === "")
+      throw new ToolApprovalError(`the decision for call "${callId}" needs decidedBy`);
+    if (!wanted.has(callId))
+      throw new ToolApprovalError(`no pending approval matches call "${callId}"`);
+    if (byId.has(callId)) throw new ToolApprovalError(`call "${callId}" was decided twice`);
+    if (decision.decision === "edit" && !("input" in decision))
+      throw new ToolApprovalError(`the edit decision for call "${callId}" needs input`);
+    if (
+      decision.decision !== "approve" &&
+      decision.decision !== "edit" &&
+      decision.decision !== "deny"
+    )
+      throw new ToolApprovalError(
+        `the decision for call "${callId}" must be approve, edit or deny`,
+      );
+    byId.set(callId, decision);
+  }
+  for (const entry of pending.calls)
+    if (entry.requiresApproval && !byId.has(entry.call.id))
+      throw new ToolApprovalError(`the decision for call "${entry.call.id}" is missing`);
+  return byId;
+}
+
+async function approvalRequired(
+  tool: ToolDefinition | undefined,
+  input: unknown,
+  context: ToolContext,
+): Promise<boolean> {
+  if (!tool || tool.approve === undefined || tool.approve === false) return false;
+  // An unauthorized or malformed call fails in runTool; asking a person about it would be noise.
+  if (tool.access === "authenticated" && context.principal === null) return false;
+  if (!isValid(tool.inputSchema, input)) return false;
+  return needsApproval(tool, input, context);
+}
+
 export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult> {
   const { provider, tools, toolContext } = input;
   const pricing = input.pricing ?? defaultPricing;
   const byName = new Map(tools.map((tool) => [tool.name, tool]));
-  const messages: ChatMessage[] = [...input.request.messages];
-  const toolRuns: ToolRun[] = [];
-  const usage: LoopUsage = {
-    steps: 0,
-    inputTokens: 0,
-    outputTokens: 0,
-    costMicros: 0,
-    isEstimated: false,
-  };
+  const messages: ChatMessage[] = input.resume
+    ? structuredClone(input.resume.messages)
+    : [...input.request.messages];
+  const toolRuns: ToolRun[] = input.resume ? [...input.resume.toolRuns] : [];
+  const usage: LoopUsage = input.resume
+    ? { ...input.resume.usage }
+    : { steps: 0, inputTokens: 0, outputTokens: 0, costMicros: 0, isEstimated: false };
   // The prompt size is tracked as it grows instead of being re-summed every step.
-  let characters = charactersOf(input.request);
+  let characters = charactersOf({ ...input.request, messages });
   // Counts in what an unreported call is charged, not in the stop below: callers size `budgetMicros` by the texts.
-  let attached = attachedCharactersOf(input.request);
+  let attached = attachedCharactersOf({ ...input.request, messages });
   const { onText } = input;
   let isShowing = false;
   const options: CallOptions = {
@@ -184,8 +321,88 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
     isShowing = false;
     onText?.("");
   };
+  const appendMessage = async (
+    call: ToolCall,
+    step: number,
+    action: { kind: "normal" } | { kind: "denied" } | { kind: "edited"; input: unknown },
+  ): Promise<void> => {
+    const tool = byName.get(call.name);
+    let content: string;
+    if (!tool) {
+      toolRuns.push({ name: call.name, outcome: "unknown" });
+      input.onToolRun?.({
+        step,
+        callId: call.id,
+        name: call.name,
+        input: call.input,
+        outcome: "unknown",
+      });
+      content = toolResultText(call.name, { error: "failed" });
+    } else if (action.kind === "denied") {
+      toolRuns.push({ name: tool.name, outcome: "denied" });
+      input.onToolRun?.({
+        step,
+        callId: call.id,
+        name: tool.name,
+        input: call.input,
+        outcome: "denied",
+      });
+      content = toolResultText(tool.name, { error: "denied" });
+    } else {
+      const actualInput = action.kind === "edited" ? action.input : call.input;
+      const outcome = await runTool(tool, actualInput, toolContext);
+      const run: ToolRun = outcome.ok
+        ? { name: tool.name, outcome: "ok", output: outcome.output }
+        : { name: tool.name, outcome: outcome.reason };
+      toolRuns.push(run);
+      input.onToolRun?.({ step, callId: call.id, input: actualInput, ...run });
+      content = toolResultText(
+        tool.name,
+        outcome.ok ? { result: outcome.output } : { error: outcome.reason },
+      );
+      if (content.length > TOOL_RESULT_MAX_CHARS)
+        content = toolResultText(tool.name, { error: "bad_output" });
+    }
+    messages.push({ role: "tool", toolCallId: call.id, toolName: call.name, content });
+    characters += content.length;
+  };
 
-  for (let step = 1; step <= input.maxSteps; step++) {
+  let step = 1;
+  if (input.resume) {
+    const { pending } = input.resume;
+    if (pending.step >= input.maxSteps)
+      throw new ToolApprovalError(
+        `the paused step ${pending.step} has no room left in maxSteps ${input.maxSteps}`,
+      );
+    // Declarations may have changed between the pause and the resume: a call that now needs approval must not slip through.
+    const calls: PendingToolCall[] = [];
+    for (const entry of pending.calls) {
+      const nowRequires =
+        entry.requiresApproval ||
+        (await approvalRequired(byName.get(entry.call.name), entry.call.input, toolContext));
+      if (nowRequires && !entry.requiresApproval)
+        throw new ToolApprovalError(
+          `the call "${entry.call.id}" to tool "${entry.call.name}" now requires approval; start the request again`,
+        );
+      calls.push({ ...entry, requiresApproval: entry.requiresApproval });
+    }
+    const decisions = checkApprovalDecisions({ step: pending.step, calls }, input.approvals ?? []);
+    for (const entry of pending.calls) {
+      if (!entry.requiresApproval) {
+        await appendMessage(entry.call, pending.step, { kind: "normal" });
+        continue;
+      }
+      const decision = decisions.get(entry.call.id);
+      if (!decision || decision.decision === "approve")
+        await appendMessage(entry.call, pending.step, { kind: "normal" });
+      else if (decision.decision === "edit")
+        await appendMessage(entry.call, pending.step, { kind: "edited", input: decision.input });
+      else await appendMessage(entry.call, pending.step, { kind: "denied" });
+    }
+    step = pending.step + 1;
+  }
+
+  for (; step <= input.maxSteps; step++) {
     const request: CompletionRequest = { ...input.request, messages };
     const estimate = pricing.estimateCostMicros(request.model, characters, request.maxOutputTokens);
     if (usage.costMicros + estimate > input.budgetMicros)
@@ -246,36 +463,53 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
     });
     characters += completion.content.length;
     attached += JSON.stringify(honoured).length;
-    for (const call of honoured) {
-      const tool = byName.get(call.name);
-      let content: string;
-      if (!tool) {
-        toolRuns.push({ name: call.name, outcome: "unknown" });
-        input.onToolRun?.({
-          step,
-          callId: call.id,
-          name: call.name,
-          input: call.input,
-          outcome: "unknown",
-        });
-        content = toolResultText(call.name, { error: "failed" });
-      } else {
-        const outcome = await runTool(tool, call.input, toolContext);
-        const run: ToolRun = outcome.ok
-          ? { name: tool.name, outcome: "ok", output: outcome.output }
-          : { name: tool.name, outcome: outcome.reason };
-        toolRuns.push(run);
-        input.onToolRun?.({ step, callId: call.id, input: call.input, ...run });
-        content = toolResultText(
-          tool.name,
-          outcome.ok ? { result: outcome.output } : { error: outcome.reason },
-        );
-        if (content.length > TOOL_RESULT_MAX_CHARS)
-          content = toolResultText(tool.name, { error: "bad_output" });
+
+    const flagged = honoured.map(() => false);
+    if (
+      honoured.some((call) => {
+        const approval = byName.get(call.name)?.approve;
+        return approval !== undefined && approval !== false;
+      })
+    )
+      for (let index = 0; index < honoured.length; index += 1) {
+        const call = honoured[index] as ToolCall;
+        flagged[index] = await approvalRequired(byName.get(call.name), call.input, toolContext);
       }
-      messages.push({ role: "tool", toolCallId: call.id, toolName: call.name, content });
-      characters += content.length;
+    const calls = honoured.map((call, index) => ({
+      call,
+      requiresApproval: flagged[index] ?? false,
+    }));
+    if (calls.some((entry) => entry.requiresApproval)) {
+      const pendingApprovals = calls
+        .filter((entry) => entry.requiresApproval)
+        .map(({ call }): PendingToolApproval => {
+          const tool = byName.get(call.name) as ToolDefinition;
+          return {
+            callId: call.id,
+            tool: tool.name,
+            ...(tool.title === undefined ? {} : { title: tool.title }),
+            description: tool.description,
+            input: structuredClone(call.input),
+          };
+        });
+      const resume: ToolLoopResumeState = structuredClone({
+        messages,
+        step,
+        usage,
+        toolRuns,
+        pending: { step, calls },
+      });
+      return {
+        ok: false,
+        reason: "approval_required",
+        pendingApprovals,
+        resume,
+        toolRuns,
+        ...usage,
+      };
     }
+
+    for (const call of honoured) await appendMessage(call, step, { kind: "normal" });
   }
   return { ok: false, reason: "step_limit", toolRuns, ...usage };
 }
