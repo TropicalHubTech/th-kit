@@ -73,6 +73,8 @@ jobs:
         run: bun run size
       - if: steps.changed.outputs.code == 'true'
         run: bun run check:bench
+      - if: steps.changed.outputs.code == 'true'
+        run: bun run verify:package
 
   # Unit tests run in four shards. The timing file balances the shards by duration, so the slow property and conformance
   # files do not land together. Database files run in test-db, on their own server.
@@ -175,24 +177,6 @@ jobs:
             packages/kit-upload/src/stores.test.ts \
             packages/kit-workflow/src/postgres.test.ts
 
-  package:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-      - uses: ./.github/actions/code-change
-        id: changed
-      - uses: oven-sh/setup-bun@v2
-        if: steps.changed.outputs.code == 'true'
-        with:
-          bun-version: 1.4.5
-      - if: steps.changed.outputs.code == 'true'
-        run: bun install --frozen-lockfile
-      - if: steps.changed.outputs.code == 'true'
-        run: bun run verify:package
-
   # The website in apps/site: types, its one test and the production build. It is never published to npm.
   site:
     runs-on: ubuntu-latest
@@ -220,7 +204,7 @@ jobs:
   # trusts this file by its name (trusted publishing), so renaming ci.yml breaks the publish until the packages trust the new name.
   publish:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [text, typecheck, test, test-db, package, browser, site]
+    needs: [text, typecheck, test, test-db, browser, site]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
