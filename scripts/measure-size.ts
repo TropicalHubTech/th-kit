@@ -416,6 +416,25 @@ export const budgets: Budget[] = [
     external: ["*/migration.js"],
   },
   {
+    name: "kit-acceptance (client-safe)",
+    entry: "packages/kit-acceptance/dist/index.js",
+    target: "browser",
+    maxGzipBytes: 3_500,
+  },
+  {
+    name: "kit-acceptance/node (server)",
+    entry: "packages/kit-acceptance/dist/node.js",
+    target: "bun",
+    maxGzipBytes: 2_300,
+  },
+  {
+    name: "kit-acceptance/hubspot (server)",
+    entry: "packages/kit-acceptance/dist/hubspot.js",
+    target: "bun",
+    maxGzipBytes: 1_750,
+    external: ["@tropicalhub/kit-hubspot"],
+  },
+  {
     name: "kit-hubspot/migration (lazy table)",
     entry: "packages/kit-hubspot/dist/migration.js",
     target: "bun",

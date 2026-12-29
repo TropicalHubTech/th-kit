@@ -1,0 +1,65 @@
+{
+  "name": "@tropicalhub/kit-acceptance",
+  "version": "0.1.0",
+  "description": "Declarative acceptance packages for client review: one package per delivery with guided steps, before-and-after comparison, evidence and a recorded accepted-or-changes decision. Core with no framework, a mandatory fake store, HubSpot tickets adapter and a conformance suite.",
+  "keywords": [
+    "acceptance",
+    "bun",
+    "delivery",
+    "hubspot",
+    "preview",
+    "tropicalhub"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TropicalHubTech/th-kit.git",
+    "directory": "packages/kit-acceptance"
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "skills",
+    "AGENTS.md",
+    "llms.txt",
+    "llms-full.txt",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "import": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "bun": "./src/node.ts",
+      "import": "./dist/node.js"
+    },
+    "./hubspot": {
+      "types": "./dist/hubspot.d.ts",
+      "bun": "./src/hubspot.ts",
+      "import": "./dist/hubspot.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "bun": "./src/testing.ts",
+      "import": "./dist/testing.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "dependencies": {
+    "@tropicalhub/kit-hubspot": "workspace:*"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
