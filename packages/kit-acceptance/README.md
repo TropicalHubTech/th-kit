@@ -180,7 +180,7 @@ Size (gzip, minified, tree-shaken):
 
 | Entry                         | Gzip                                                                   |
 | ----------------------------- | ---------------------------------------------------------------------- |
-| `@tropicalhub/kit-acceptance` | <!-- bench:size.sizes.kit-acceptance.gzipBytes /1000 -->4.8 KB         |
+| `@tropicalhub/kit-acceptance` | <!-- bench:size.sizes.kit-acceptance.gzipBytes /1000 -->4.9 KB         |
 | `/access`                     | <!-- bench:size.sizes.kit-acceptance/access.gzipBytes /1000 -->0.9 KB  |
 | `/hubspot`                    | <!-- bench:size.sizes.kit-acceptance/hubspot.gzipBytes /1000 -->1.8 KB |
 

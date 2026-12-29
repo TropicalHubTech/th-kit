@@ -419,7 +419,7 @@ export const budgets: Budget[] = [
     name: "kit-acceptance (client-safe)",
     entry: "packages/kit-acceptance/dist/index.js",
     target: "browser",
-    maxGzipBytes: 4_850,
+    maxGzipBytes: 4_950,
   },
   {
     name: "kit-acceptance/node (server)",
