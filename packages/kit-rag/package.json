@@ -1,0 +1,83 @@
+{
+  "name": "@tropicalhub/kit-rag",
+  "version": "0.1.0",
+  "description": "Declarative retrieval for Bun: chunk documents, embed with batching and a cache, store vectors in memory or Postgres, search by cosine similarity and expose a kit-tools similarity_search tool.",
+  "keywords": [
+    "ai",
+    "bun",
+    "embeddings",
+    "postgres",
+    "rag",
+    "tropicalhub",
+    "vector-search"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TropicalHubTech/th-kit.git",
+    "directory": "packages/kit-rag"
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "!src/**/*.test.tsx",
+    "skills",
+    "AGENTS.md",
+    "llms.txt",
+    "llms-full.txt",
+    "sql",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "import": "./dist/index.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "bun": "./src/server.ts",
+      "import": "./dist/server.js"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "bun": "./src/client.ts",
+      "import": "./dist/client.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "bun": "./src/react.ts",
+      "import": "./dist/react.js"
+    },
+    "./postgres": {
+      "types": "./dist/postgres.d.ts",
+      "bun": "./src/postgres.ts",
+      "import": "./dist/postgres.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "bun": "./src/testing.ts",
+      "import": "./dist/testing.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "dependencies": {
+    "@tropicalhub/kit-tools": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "^19.2.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  }
+}

@@ -116,6 +116,26 @@
       "gzipBytes": 1769,
       "budgetBytes": 1900
     },
+    "kit-rag": {
+      "gzipBytes": 4545,
+      "budgetBytes": 4800
+    },
+    "kit-rag/server": {
+      "gzipBytes": 1264,
+      "budgetBytes": 1400
+    },
+    "kit-rag/postgres": {
+      "gzipBytes": 1382,
+      "budgetBytes": 1550
+    },
+    "kit-rag/client": {
+      "gzipBytes": 841,
+      "budgetBytes": 1000
+    },
+    "kit-rag/react": {
+      "gzipBytes": 821,
+      "budgetBytes": 950
+    },
     "kit-realtime": {
       "gzipBytes": 6109,
       "budgetBytes": 6250

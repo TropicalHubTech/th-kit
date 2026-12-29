@@ -306,6 +306,18 @@ const result = await chat.send({
   reference: "msg-1",
   context: { principal: "ana" },
 });`,
+  "kit-rag": `const rag = createRag({
+  provider: createOpenAiEmbeddingProvider({ apiKey, defaultModel: "text-embedding-3-small" }),
+  store: createPostgresVectorStore(sql),
+});
+
+await rag.index("acme", [
+  { id: "faq", text: "The invoice is sent by email after the order ships." },
+]);
+
+const tool = similaritySearchTool(rag, {
+  scope: (context) => context.principal ?? "",
+});`,
   "kit-mcp": `import { createToolRegistry } from "@tropicalhub/kit-tools";
 import { serveMcp } from "@tropicalhub/kit-mcp";
 

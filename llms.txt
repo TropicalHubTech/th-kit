@@ -16,6 +16,7 @@
 - [@tropicalhub/kit-mail](packages/kit-mail/AGENTS.md) 0.4.3: Mail providers (Resend-compatible HTTP, dev SMTP forwarder, in-memory fake), declared templates with a safe email layout, and a queue-backed mailer with suppression, unsubscribe headers and payload scrub.
 - [@tropicalhub/kit-mcp](packages/kit-mcp/AGENTS.md) 0.3.1: MCP server over HTTP (Bun.serve) from the same tool registry the assistants use, and a client for remote MCP servers.
 - [@tropicalhub/kit-queue](packages/kit-queue/AGENTS.md) 0.3.3: Declarative Postgres job queue: defineJob registry, SKIP LOCKED claim, leases, retry with backoff, per-queue pools, recurring jobs, in-memory fake and conformance suite.
+- [@tropicalhub/kit-rag](packages/kit-rag/AGENTS.md) 0.1.0: Declarative retrieval for Bun: chunk documents, embed with batching and a cache, store vectors in memory or Postgres, search by cosine similarity and expose a kit-tools similarity_search tool.
 - [@tropicalhub/kit-react](packages/kit-react/AGENTS.md) 0.1.6: React hooks over the kit realtime client.
 - [@tropicalhub/kit-realtime](packages/kit-realtime/AGENTS.md) 0.3.2: Declarative realtime channels over WebSocket: protocol, channel registry with authorization, hub for Bun.serve fed by an outbox.
 - [@tropicalhub/kit-realtime-client](packages/kit-realtime-client/AGENTS.md) 0.2.1: Framework-free realtime client: one socket, reconnect with backoff, resume, polling fallback, fakes.

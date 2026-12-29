@@ -1,3 +1,4 @@
+"use client";
 // Thin hooks over the runtime: the state lives in the store and the queue, React only subscribes. No visual component: how a draft, the
 // sign of where it is kept and the queue look is the app's.
 import {

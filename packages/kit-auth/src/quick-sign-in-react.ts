@@ -1,3 +1,4 @@
+"use client";
 // The thin hook over the quick sign-in client.
 import { useEffect, useSyncExternalStore } from "react";
 import type {

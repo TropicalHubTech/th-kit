@@ -1,3 +1,4 @@
+"use client";
 // Thin React hooks over the headless controller: the state and every rule live in `createChatController`. No visual component:
 // how a message, a tool run and an approval look stays in the application.
 import {

@@ -1,3 +1,4 @@
+"use client";
 // Thin hooks over the client: the state lives in the client, React only subscribes.
 import {
   createContext,
