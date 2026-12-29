@@ -1,6 +1,6 @@
 ---
 name: tropicalhub-kit-mcp
-description: Exposes tools to external AI agents as an MCP (Model Context Protocol) server over HTTP with @tropicalhub/kit-mcp on plain Bun.serve. Use when code imports "@tropicalhub/kit-mcp", or the user asks to build or secure an MCP server, expose the same tools an assistant uses to Claude, Cursor or other MCP clients, authenticate MCP callers with a bearer token, rate limit or size limit an MCP endpoint, give tools a database or tenant context, or test an MCP endpoint. Covers serveMcp, createMcpServer, presentation (title, icons, website), tool titles and annotations, authenticate, createContext, allowedOrigins, limits, hidden authenticated tools, isError results, protocol headers and createMcpTestClient.
+description: Serves tools to external AI agents as an MCP (Model Context Protocol) server over HTTP with @tropicalhub/kit-mcp on plain Bun.serve, and consumes remote MCP servers as tools with @tropicalhub/kit-mcp/client. Use when code imports "@tropicalhub/kit-mcp" or "@tropicalhub/kit-mcp/client", or the user asks to build or secure an MCP server, expose the same tools an assistant uses to Claude, Cursor or other MCP clients, connect GitHub, Linear, Playwright or another remote MCP server to an assistant, authenticate MCP callers with a bearer token, rate limit or size limit an MCP endpoint, give tools a database or tenant context, or test an MCP endpoint or client. Covers serveMcp, createMcpServer, presentation (title, icons, website), tool titles and annotations, authenticate, createContext, allowedOrigins, limits, hidden authenticated tools, isError results, protocol headers, createMcpTestClient, createMcpClient, allow, prefix, rename, approve, timeout, server/discover, initialize fallback, SSE responses, McpClientError and createFakeMcpClient.
 ---
 
 # @tropicalhub/kit-mcp
@@ -15,6 +15,7 @@ Use this skill when an MCP endpoint is created, secured, extended or tested in a
 - **Who is calling** is decided by your `authenticate` hook, from the request (a bearer token, a session). The principal feeds `context.principal` of every tool; it never comes from the request body.
 - A tool the caller may not see answers as a tool that does not exist (`-32602 Unknown tool`).
 - A tool with `approve` (`true` or a function) waits for a person in `kit-ai`; MCP has no approval step, so `createMcpServer` refuses the registry at boot. Keep approval-gated tools out of the MCP registry.
+- The **client** (`@tropicalhub/kit-mcp/client`) wraps one remote server: `createMcpClient` negotiates modern or legacy MCP, caches `tools/list` as `ToolDefinition`s (prefix, rename, allowlist, approve mapping, timeout) and calls `tools/call`; authentication is a headers hook, and the fake is in `/testing`.
 
 ## Install
 
@@ -217,6 +218,30 @@ Every `defineTool` also takes `title` and `annotations` (`readOnlyHint`, and for
 - `structuredContent` and a listed `outputSchema` exist only for tools whose output schema has `type: "object"`, and not for a client on `2025-03-26` (or sending no version header), which gets the text only.
 - `GET` and `DELETE` answer `405`; notifications answer `202`; a request with an `Origin` outside `allowedOrigins` answers `403`.
 
+## Pattern 7: consume a remote MCP server as tools
+
+Use `createMcpClient` from `@tropicalhub/kit-mcp/client` to bring GitHub, Linear, Playwright or any custom MCP server into `kit-ai` with the same `ToolDefinition`s and `runTool` checks as a local tool. `tools()` caches the adapted list; `tools({ fresh: true })` asks the server again.
+
+```ts
+import { createToolRegistry } from "@tropicalhub/kit-tools";
+import { createMcpClient } from "@tropicalhub/kit-mcp/client";
+
+const remote = createMcpClient({
+  url: "https://mcp.example.com/mcp",
+  name: "github",
+  headers: () => ({ authorization: `Bearer ${process.env.GITHUB_TOKEN}` }),
+  prefix: "github_", // or rename: { list_issues: "list_issues" } for names that break snake_case
+  allow: ["list_pull_requests", "get_file_contents"], // optional remote-name allowlist
+  timeoutMs: 30_000,
+  access: "authenticated", // default; a public assistant cannot use the credential by accident
+  approve: (tool) => (tool.annotations?.readOnlyHint ? undefined : true),
+});
+const registry = createToolRegistry(await remote.tools());
+await remote.callTool("list_pull_requests", { repo: "acme/app" }); // direct call by remote name
+```
+
+The client tries modern `server/discover` (`2026-07-28`), falls back to legacy `initialize` + `notifications/initialized`, keeps `Mcp-Session-Id` and the negotiated protocol version, reads JSON or SSE answers, follows `tools/list` cursors (100 pages max) and validates the remote schemas: the input schema gets `type: "object"` and `additionalProperties: false`; the output schema is the remote one or `{ type: "object" }`, and output is `structuredContent`, else JSON text, else `{ text }`. Every failure is `McpClientError` with `kind` (`auth | timeout | unavailable | protocol | invalid_response | tool_error | not_found | configuration`) plus `status`/`code` when known. `url` must be https except on localhost. For tests, `createFakeMcpClient` from `@tropicalhub/kit-mcp/testing` accepts the same mapping options, records `calls` and fails the next call with `failNext(error)`.
+
 ## Pitfalls (each one verified against the source)
 
 1. **`authenticate` returning `null` is a 401 for everyone,** including `tools/list` of public tools. Return `{ principal: null }` for anonymous callers you want to serve.
@@ -234,11 +259,14 @@ Every `defineTool` also takes `title` and `annotations` (`readOnlyHint`, and for
 13. **Presentation is checked at creation and throws.** An `http` icon, a relative path, a size such as `"48 96"`, no icon of 48x48 or bigger, or a theme without its pair stops the boot with the fix in the message.
 14. **A create tool with an optional client `id` is not idempotent without it.** Declare `idempotentHint: false` and say in the description that sending the `id` makes a retry safe; `true` would invite an assistant to repeat a call that then duplicates.
 15. **Stop test servers.** `serveMcp` in a test needs `await mcp.stop()` (for example in `afterAll`), or the process keeps its port.
-16. **Approval belongs to `kit-ai`.** A tool with `approve: true` or a function makes `createMcpServer` throw at boot; do not strip `approve` to expose it here, because that skips the human gate. Use a separate registry for the MCP door.
+16. **Approval belongs to `kit-ai`.** A tool with `approve: true` or a function makes `createMcpServer` throw at boot; do not strip `approve` to expose it here, because that skips the human gate. Use a separate registry for the MCP door. On the client side, `approve(tool)` translates remote tools into that gate.
+17. **A remote tool name is not a local tool name.** Remote names may have dots, hyphens, capitals or exceed 41 characters; `defineTool` requires `snake_case`. Give `prefix` or `rename` for those or the client throws `configuration` with the fix. Two remote tools that map to one local name also fail.
+18. **Remote schemas are untrusted.** The client normalizes the top-level input schema to `additionalProperties: false` and sanitizes inconsistent read-only hints; a server's annotations are hints, not a guarantee. A remote `isError` becomes `tool_error`, which `runTool` hides as `failed` from the model.
+19. **The client is tools only.** Resources, prompts, GET streams and batches are not consumed; the server side has the same scope.
 
 ## Test it
 
-`createMcpTestClient(send, { url, token? })` from `@tropicalhub/kit-mcp/testing` builds the headers and `_meta`. `send` can be `fetch` (against `serveMcp`) or `(request) => server.fetch(request)` (no network, no port).
+`createMcpTestClient(send, { url, token? })` from `@tropicalhub/kit-mcp/testing` builds the headers and `_meta`; `createFakeMcpClient` serves in-memory remote tools with `handler`, records `calls` and fails the next call with `failNext(error)`. `send` can be `fetch` (against `serveMcp`) or `(request) => server.fetch(request)` (no network, no port).
 
 ```ts
 import { expect, test } from "bun:test";

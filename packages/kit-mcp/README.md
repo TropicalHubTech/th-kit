@@ -2,7 +2,7 @@
 
 # 🔌 @tropicalhub/kit-mcp
 
-**An MCP server on plain `Bun.serve`, built from the same tools your assistants use.**
+**An MCP server and client on plain Bun: serve the same tools your assistants use, or consume a remote MCP server as tools.**
 
 [![npm version](https://img.shields.io/npm/v/@tropicalhub/kit-mcp?color=cb3837&logo=npm)](https://www.npmjs.com/package/@tropicalhub/kit-mcp)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://opensource.org/licenses/MIT)
@@ -22,6 +22,7 @@
 - 🚧 **Limits built in.** Body size counted while streaming, calls per minute, concurrent calls, per-call timeout and an `Origin` allow-list.
 - 🕰️ **Modern and legacy clients.** Speaks the `2026-07-28` revision (per-request metadata, no session) and the `initialize` handshake of earlier revisions on the same endpoint.
 - 🪶 **Stateless and dependency free.** No session ids, no GET stream, just a `Request` to `Response` handler.
+- 🔌 **Remote servers as local tools.** `@tropicalhub/kit-mcp/client` negotiates modern or legacy MCP, caches `tools/list` as `ToolDefinition`s with prefix/rename/allowlist, keeps auth in a headers hook and returns typed errors; a deterministic fake is in `/testing`.
 
 ## ⚡ Performance
 
@@ -193,10 +194,45 @@ A signed-in caller is counted by its principal. An anonymous one is counted by t
 
 </details>
 
+## 🔌 Client: consuming a remote MCP server
+
+`@tropicalhub/kit-mcp/client` connects to one remote MCP server over Streamable HTTP and turns its `tools/list` into `ToolDefinition`s the `kit-ai` loop (or any registry) uses with the same authorization, input and output checks as a local tool:
+
+```ts
+import { createToolRegistry } from "@tropicalhub/kit-tools";
+import { createMcpClient } from "@tropicalhub/kit-mcp/client";
+
+const github = createMcpClient({
+  url: "https://mcp.example.com/mcp",
+  name: "github",
+  headers: () => ({ authorization: `Bearer ${readToken()}` }), // read at every request
+  prefix: "github_", // avoids collisions when servers share a registry
+  allow: ["list_pull_requests", "get_file_contents"], // optional remote-name allowlist
+  timeoutMs: 30_000,
+  access: "authenticated", // default: a public assistant cannot use this connection by accident
+  approve: (tool) => (tool.annotations?.readOnlyHint ? undefined : true),
+});
+
+const registry = createToolRegistry(await github.tools());
+```
+
+What the client does:
+
+- **Protocol:** tries modern `server/discover` (`2026-07-28`), falls back to the legacy `initialize` + `notifications/initialized` handshake, keeps `Mcp-Session-Id` and the negotiated `MCP-Protocol-Version`, reads `application/json` or `text/event-stream` answers, and follows `tools/list` cursors (up to 100 pages).
+- **Cache:** `tools()` answers the cached list; `tools({ fresh: true })` asks the server again. `callTool(remoteName, input)` calls one remote tool directly with the same output processing as the generated tool.
+- **Names:** exposed name is `rename[remote] ?? prefix + remote`; `defineTool` validates it (`snake_case`, 3 to 41 chars), and an invalid name, a duplicate mapping or an unknown `allow` entry throws `McpClientError` with `kind: "configuration"` and the fix.
+- **Schemas:** the remote input schema gets `type: "object"` and `additionalProperties: false` (nested schemas stay as sent); the remote output schema is used when declared, else any object is accepted.
+- **Output:** `structuredContent` wins; otherwise text is read as JSON when it parses, else returned as `{ text }`. A remote `isError` result throws `McpClientError` with `kind: "tool_error"` (through `runTool` the model sees `failed`).
+- **Auth and timeout:** `headers` is a static object or a function called for every request (returning a rotated bearer token is enough); `fetch` is injectable for tests. Every request aborts after `timeoutMs` (30 s by default); auth, timeout, unavailable, protocol, not found and invalid response errors are typed on `McpClientError`.
+- **HTTP safety:** `https` is required except on localhost (`http` on `127.0.0.1`, `localhost` or `[::1]`).
+- **Fake:** `createFakeMcpClient({ name, tools })` from `@tropicalhub/kit-mcp/testing` exposes tools from in-memory handlers, records `calls` and fails the next call with `failNext(error)`. It accepts the same `prefix`, `rename`, `allow`, `access` and `approve` mapping options.
+
+Only tools are consumed: resources and prompts are not part of this client, just as they are not part of the server.
+
 ## 🤝 Works with
 
-- 🧰 [`@tropicalhub/kit-tools`](https://www.npmjs.com/package/@tropicalhub/kit-tools): declare the tools this server exposes.
-- 🤖 [`@tropicalhub/kit-ai`](https://www.npmjs.com/package/@tropicalhub/kit-ai): serve the very same tool objects to your own assistants.
+- 🧰 [`@tropicalhub/kit-tools`](https://www.npmjs.com/package/@tropicalhub/kit-tools): declare the tools this server exposes and the client returns.
+- 🤖 [`@tropicalhub/kit-ai`](https://www.npmjs.com/package/@tropicalhub/kit-ai): serve the very same tool objects to your own assistants, or give it the tools of a remote client.
 
 ## 🪪 Presentation
 
@@ -305,6 +341,32 @@ console.log(result.structuredContent); // { inStock: true }
 ```
 
 `client.call(method, params?, headers?)` returns `{ status, body }`; `client.tool(name, args?)` returns the `result` and throws on a protocol error.
+
+For an application test that consumes a remote server, `createFakeMcpClient` from `@tropicalhub/kit-mcp/testing` serves in-memory tools with the same mapping options, records `calls` and can `failNext(error)`:
+
+```ts
+import { createFakeMcpClient } from "@tropicalhub/kit-mcp/testing";
+
+const fake = createFakeMcpClient({
+  name: "github",
+  prefix: "github_",
+  tools: [
+    {
+      name: "list_issues",
+      description: "Lists open issues.",
+      inputSchema: {
+        type: "object",
+        properties: { repo: { type: "string" } },
+        required: ["repo"],
+      },
+      handler: ({ repo }) => ({ issues: [{ repo }] }),
+    },
+  ],
+});
+const [listIssues] = await fake.tools();
+await listIssues.execute({ repo: "acme/app" }, { principal: "user-1" });
+fake.calls; // [{ name: "list_issues", input: { repo: "acme/app" } }]
+```
 
 ## 🤖 For AI agents
 

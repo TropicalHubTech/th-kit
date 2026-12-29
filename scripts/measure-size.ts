@@ -147,6 +147,12 @@ export const budgets: Budget[] = [
     maxGzipBytes: 6_150, // +200 B: refuse a registry with an approval-gated tool
   },
   {
+    name: "kit-mcp/client",
+    entry: "packages/kit-mcp/dist/client.js",
+    target: "bun",
+    maxGzipBytes: 4_950, // modern/legacy negotiation, SSE reader, mapping and typed errors
+  },
+  {
     name: "kit-realtime (server)",
     entry: "packages/kit-realtime/dist/index.js",
     target: "bun",
