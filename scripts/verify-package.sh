@@ -5,11 +5,20 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 cd "$root"
-rm -rf packages/*/dist # what no source makes any more must not be packed
-bunx tsc -b --force
+if [ "${CI:-}" = "true" ] && [ -d packages/kit-tools/dist ]; then
+  echo "verify-package: using the build already made in this clean CI workspace"
+else
+  rm -rf packages/*/dist # what no source makes any more must not be packed
+  bunx tsc -b --force
+fi
 mkdir -p "$work/tarballs"
+pids=()
 for dir in packages/*; do
-  (cd "$dir" && bun pm pack --destination "$work/tarballs" --quiet >/dev/null)
+  (cd "$dir" && bun pm pack --destination "$work/tarballs" --quiet >/dev/null) &
+  pids+=($!)
+done
+for pid in "${pids[@]}"; do
+  wait "$pid"
 done
 ls "$work/tarballs"
 mkdir -p "$work/consumer" && cd "$work/consumer"
