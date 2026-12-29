@@ -1,4 +1,4 @@
-// Reading package files from a directory, for server code and CI. The file name is the package ticket; files starting
+// Reading package files from a directory, for server code and CI. The file name is the package slug; files starting
 // with `_` or `.` are templates and are left out.
 
 import fs from "node:fs";
@@ -6,7 +6,7 @@ import path from "node:path";
 
 import {
   parseAcceptancePackage,
-  ACCEPTANCE_TICKET_PATTERN,
+  ACCEPTANCE_SLUG_PATTERN,
   AcceptancePackageError,
   type AcceptancePackage,
 } from "./package.ts";
@@ -16,7 +16,7 @@ export function parseAcceptancePackageJson(text: string): AcceptancePackage {
   return parseAcceptancePackage(JSON.parse(text) as unknown);
 }
 
-function readPackageFile(filePath: string, expectedTicket: string): AcceptancePackage {
+function readPackageFile(filePath: string, expectedSlug: string): AcceptancePackage {
   let pkg: AcceptancePackage;
   try {
     pkg = parseAcceptancePackageJson(fs.readFileSync(filePath, "utf8"));
@@ -26,30 +26,30 @@ function readPackageFile(filePath: string, expectedTicket: string): AcceptancePa
     }
     throw error;
   }
-  if (pkg.ticket !== expectedTicket) {
+  if (pkg.slug !== expectedSlug) {
     throw new AcceptancePackageError([
-      `${filePath}: ticket "${pkg.ticket}" differs from the file name "${expectedTicket}"`,
+      `${filePath}: slug "${pkg.slug}" differs from the file name "${expectedSlug}"`,
     ]);
   }
   return pkg;
 }
 
 /**
- * Reads `<directory>/<ticket>.json`. Returns null when the ticket is not a valid slug or the file does not exist; throws
- * `AcceptancePackageError` when the file is malformed or names another ticket.
+ * Reads `<directory>/<slug>.json`. Returns null when the slug is not valid or the file does not exist; throws
+ * `AcceptancePackageError` when the file is malformed or names another slug.
  */
 export function readAcceptancePackageFile(
-  ticket: string,
+  slug: string,
   directory: string,
 ): AcceptancePackage | null {
-  if (!ACCEPTANCE_TICKET_PATTERN.test(ticket)) return null;
-  const filePath = path.join(directory, `${ticket}.json`);
+  if (!ACCEPTANCE_SLUG_PATTERN.test(slug)) return null;
+  const filePath = path.join(directory, `${slug}.json`);
   if (!fs.existsSync(filePath)) return null;
-  return readPackageFile(filePath, ticket);
+  return readPackageFile(filePath, slug);
 }
 
 /**
- * Reads every active package in the directory, sorted by ticket. Invalid files throw with the file path in `issues`,
+ * Reads every active package in the directory, sorted by slug. Invalid files throw with the file path in `issues`,
  * so a broken package fails a build or a test instead of disappearing from the page.
  */
 export function listAcceptancePackageFiles(directory: string): AcceptancePackage[] {
@@ -67,13 +67,13 @@ export function listAcceptancePackageFiles(directory: string): AcceptancePackage
     .sort();
   const packages: AcceptancePackage[] = [];
   for (const fileName of files) {
-    const ticket = fileName.slice(0, -".json".length);
-    if (!ACCEPTANCE_TICKET_PATTERN.test(ticket)) {
+    const slug = fileName.slice(0, -".json".length);
+    if (!ACCEPTANCE_SLUG_PATTERN.test(slug)) {
       throw new AcceptancePackageError([
-        `${fileName}: the file name is a package ticket (lowercase letters, digits and hyphens)`,
+        `${fileName}: the file name is a package slug (lowercase letters, digits and hyphens)`,
       ]);
     }
-    const pkg = readPackageFile(path.join(directory, fileName), ticket);
+    const pkg = readPackageFile(path.join(directory, fileName), slug);
     if (!pkg.archived) packages.push(pkg);
   }
   return packages;

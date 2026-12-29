@@ -16,10 +16,19 @@ import { runAcceptanceStoreConformance } from "./testing.ts";
 
 function validPackage(): Record<string, unknown> {
   return {
-    ticket: "pricing-check",
+    slug: "pricing-check",
     title: "Price review",
     summary: "The new pricing rule considers the delivery unit and taxes.",
-    approvalTarget: { recordId: "123456789", url: "https://www.hubspot.com/tickets/123456789" },
+    origin: {
+      kind: "call",
+      reference: "call-2026-12-29",
+      url: "https://example.com/calls/1",
+    },
+    approvalTarget: {
+      recordId: "123456789",
+      objectType: "deals",
+      url: "https://example.com/deals/123456789",
+    },
     steps: [
       {
         title: "Compare the sample",
@@ -39,7 +48,7 @@ function validPackage(): Record<string, unknown> {
 describe("parseAcceptancePackage", () => {
   test("accepts a valid package and keeps optional fields", () => {
     const pkg = parseAcceptancePackage(validPackage());
-    expect(pkg.ticket).toBe("pricing-check");
+    expect(pkg.slug).toBe("pricing-check");
     expect(pkg.approvalTarget.recordId).toBe("123456789");
     expect(pkg.steps[0]?.href).toBe("/deals/123");
     expect(pkg.comparison?.rows[0]?.[2]).toBe(104);
@@ -61,10 +70,111 @@ describe("parseAcceptancePackage", () => {
 
   test("refuses a bad slug, an empty step list and a table with extra cells", () => {
     const raw = validPackage();
-    raw.ticket = "Bad Ticket";
+    raw.slug = "Bad Ticket";
     raw.steps = [];
     raw.comparison = { columns: ["A", "B"], rows: [["1", "2", "3"]] };
     expect(() => parseAcceptancePackage(raw)).toThrow(AcceptancePackageError);
+  });
+
+  test("accepts non-ticket origins and refuses a missing or malformed origin", () => {
+    const raw = validPackage();
+    raw.origin = { kind: "email", reference: "thread-42" };
+    expect(parseAcceptancePackage(raw).origin).toEqual({
+      kind: "email",
+      reference: "thread-42",
+    });
+    raw.origin = { kind: "Bad Origin", reference: "", url: "javascript:alert(1)" };
+    try {
+      parseAcceptancePackage(raw);
+      throw new Error("expected AcceptancePackageError");
+    } catch (error) {
+      const issues = (error as AcceptancePackageError).issues;
+      expect(issues.some((issue) => issue.includes("origin.kind"))).toBe(true);
+      expect(issues.some((issue) => issue.includes("origin.reference"))).toBe(true);
+      expect(issues.some((issue) => issue.includes("origin.url"))).toBe(true);
+    }
+    delete raw.origin;
+    expect(() => parseAcceptancePackage(raw)).toThrow(AcceptancePackageError);
+  });
+
+  test("accepts dynamic sections for any delivery", () => {
+    const raw = validPackage();
+    raw.sections = [
+      { type: "text", title: "Risk", body: "Only interstate deals change.", tone: "warning" },
+      { type: "list", title: "Checklist", items: ["Check A", "Check B"], ordered: true },
+      {
+        type: "table",
+        title: "Rules",
+        columns: ["Situation", "Result"],
+        rows: [["Open", "Preview is up"]],
+      },
+      { type: "metrics", title: "Impact", items: [{ label: "Deals", value: 24 }] },
+      { type: "code", title: "Response", language: "json", code: '{"ok":true}' },
+      {
+        type: "diff",
+        title: "Dry-run",
+        language: "json",
+        before: '{"tax":10}',
+        after: '{"tax":12}',
+      },
+      {
+        type: "media",
+        title: "Before and after",
+        items: [
+          { src: "/validation/before.png", alt: "Old screen" },
+          { src: "https://example.com/after.png", alt: "New screen", kind: "image" },
+        ],
+      },
+      { type: "custom", kind: "impact-report", title: "Custom", data: { rows: 2 } },
+    ];
+    const pkg = parseAcceptancePackage(raw);
+    expect(pkg.sections?.map((section) => section.type)).toEqual([
+      "text",
+      "list",
+      "table",
+      "metrics",
+      "code",
+      "diff",
+      "media",
+      "custom",
+    ]);
+  });
+
+  test("refuses malformed sections and unsafe media links", () => {
+    const raw = validPackage();
+    raw.sections = [
+      { type: "unknown", title: "Bad" },
+      { type: "text", body: "" },
+      { type: "media", items: [{ src: "javascript:alert(1)", alt: "Bad" }] },
+      { type: "custom", kind: "Bad Kind", data: { ok: true } },
+      { type: "metrics", items: [{ label: "Deals", value: Number.NaN }] },
+    ];
+    try {
+      parseAcceptancePackage(raw);
+      throw new Error("expected AcceptancePackageError");
+    } catch (error) {
+      const issues = (error as AcceptancePackageError).issues;
+      expect(issues.some((issue) => issue.includes("sections[0].type"))).toBe(true);
+      expect(issues.some((issue) => issue.includes("sections[1].body"))).toBe(true);
+      expect(issues.some((issue) => issue.includes("sections[2].items[0].src"))).toBe(true);
+      expect(issues.some((issue) => issue.includes("sections[3].kind"))).toBe(true);
+      expect(issues.some((issue) => issue.includes("sections[4].items[0].value"))).toBe(true);
+    }
+  });
+
+  test("refuses a malformed approvalTarget objectType", () => {
+    const raw = validPackage();
+    raw.approvalTarget = { recordId: "123", objectType: "Bad Type" };
+    try {
+      parseAcceptancePackage(raw);
+      throw new Error("expected AcceptancePackageError");
+    } catch (error) {
+      expect(
+        (error as AcceptancePackageError).issues.some((issue) =>
+          issue.includes("approvalTarget.objectType"),
+        ),
+      ).toBe(true);
+    }
   });
 
   test("isSafeAcceptanceHref allows relative paths and https only", () => {
@@ -117,7 +227,7 @@ describe("validateAcceptanceDecisionInput", () => {
 describe("decision notes", () => {
   test("formats and reads an approved answer with version and commit", () => {
     const body = formatAcceptanceDecisionNote({
-      ticket: "pricing-check",
+      slug: "pricing-check",
       decision: "approved",
       reviewer: "Ada Lovelace",
       comment: "Values match.",
@@ -140,7 +250,7 @@ describe("decision notes", () => {
 
   test("formats and reads changes requested with a multiline comment in one line", () => {
     const body = formatAcceptanceDecisionNote({
-      ticket: "pricing-check",
+      slug: "pricing-check",
       decision: "changes_requested",
       reviewer: "Grace Hopper",
       comment: "Line 1\nLine 2",
@@ -169,7 +279,7 @@ describe("decision notes", () => {
     };
     const body = formatAcceptanceDecisionNote(
       {
-        ticket: "pricing-check",
+        slug: "pricing-check",
         decision: "approved",
         reviewer: "Ada Lovelace",
         comment: "",
@@ -187,7 +297,7 @@ describe("decision notes", () => {
 
   test("formats commit-only and reads it back", () => {
     const body = formatAcceptanceDecisionNote({
-      ticket: "pricing-check",
+      slug: "pricing-check",
       decision: "approved",
       reviewer: "Ada Lovelace",
       comment: "",
@@ -201,7 +311,7 @@ describe("decision notes", () => {
 
   test("ignores a note from another package or without the marker", () => {
     const body = formatAcceptanceDecisionNote({
-      ticket: "other-package",
+      slug: "other-package",
       decision: "approved",
       reviewer: "Ada Lovelace",
       comment: "",

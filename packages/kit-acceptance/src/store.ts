@@ -1,5 +1,5 @@
-// Where the answers live. The package only knows this interface: the application gives it a store backed by its ticketing
-// system, a database or the in-memory fake of tests.
+// Where the answers live. The package only knows this interface: the application gives it a store backed by HubSpot, a
+// demand system, a database or the in-memory fake of tests.
 
 import type {
   AcceptanceDecision,
@@ -7,10 +7,14 @@ import type {
   AcceptanceDecisionKind,
 } from "./decision.ts";
 
-/** The package and the record that receives its decision. `recordId` is opaque to the base. */
+/**
+ * The package and the record that receives its decision. `recordId` is opaque to the base; `objectType` lets a store
+ * that keeps several record types apart, such as HubSpot, know which one it addresses.
+ */
 export interface AcceptanceStoreTarget {
-  ticket: string;
+  slug: string;
   recordId: string;
+  objectType?: string;
 }
 
 export interface AcceptanceStoreRecordInput extends AcceptanceStoreTarget, AcceptanceDecisionInput {
@@ -45,7 +49,8 @@ export function createMemoryAcceptanceStore(
   options: MemoryAcceptanceStoreOptions = {},
 ): AcceptanceDecisionStore {
   const now = options.now ?? (() => new Date());
-  const keyOf = (target: AcceptanceStoreTarget) => `${target.ticket}\u0000${target.recordId}`;
+  const keyOf = (target: AcceptanceStoreTarget) =>
+    `${target.slug}\u0000${target.objectType ?? ""}\u0000${target.recordId}`;
   const answers = new Map<string, AcceptanceDecision[]>();
   return {
     async latest(target) {

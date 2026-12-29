@@ -217,7 +217,8 @@ joe.can("invoices.read", {
     group: "forms",
     line: "A review page the client accepts with one click.",
     care: [
-      "Each delivery is one package with steps, comparison and evidence.",
+      "Each delivery or demand is one package, from a ticket, email, call, Slack or task.",
+      "Dynamic sections cover rules, impact, dry-run diffs, screenshots and custom blocks.",
       "The answer is recorded as accepted or changes requested, with who and why.",
       "Links are checked before the page exists.",
     ],
@@ -225,8 +226,9 @@ joe.can("invoices.read", {
     needs: [],
     sample: `const store = createHubspotAcceptanceStore(hubspot);
 await store.record({
-  ticket: "pricing",
-  recordId: ticketId,
+  slug: "pricing",
+  recordId: dealId,
+  objectType: "deals",
   decision: "approved",
   reviewer: "Ada Lovelace",
   comment: "",

@@ -318,10 +318,10 @@ export const KITS: readonly Kit[] = [
       en: {
         line: "A review page the client accepts with one click.",
         about:
-          "Each delivery is one package with steps, a before-and-after comparison and evidence. The answer is recorded as accepted or changes requested.",
+          "Each delivery or demand, from a ticket, email, call, Slack or task, is one package with steps, a before-and-after comparison and evidence. The answer is recorded as accepted or changes requested.",
         care: [
-          "The package shape and safe links are checked before the page exists.",
-          "Notes of other packages on the same record are ignored.",
+          "The package shape, origin, dynamic sections and safe links are checked before the page exists.",
+          "Business rules, impact numbers, dry-run diffs, screenshots and custom blocks share one format.",
           "The latest answer wins, with who answered and why.",
           "A fake store and a conformance suite keep every destination honest.",
         ],
@@ -329,10 +329,10 @@ export const KITS: readonly Kit[] = [
       pt: {
         line: "Uma página de conferência que o cliente aceita com um clique.",
         about:
-          "Cada entrega é um pacote com passos, comparativo antes x depois e evidências. A resposta fica registrada como aceita ou com ajustes pedidos.",
+          "Cada entrega ou demanda, vinda de ticket, e-mail, call, Slack ou tarefa, é um pacote com passos, comparativo antes x depois e evidências. A resposta fica registrada como aceita ou com ajustes pedidos.",
         care: [
-          "O formato do pacote e os links seguros são conferidos antes da página existir.",
-          "Notas de outros pacotes no mesmo registro são ignoradas.",
+          "O formato do pacote, a origem, as seções dinâmicas e os links seguros são conferidos antes da página existir.",
+          "Regras de negócio, números de impacto, diffs de dry-run, imagens e blocos próprios dividem o mesmo formato.",
           "A resposta mais recente vale, com quem respondeu e por quê.",
           "Um armazenamento falso e uma suíte de conformidade mantêm cada destino correto.",
         ],

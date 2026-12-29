@@ -7,7 +7,7 @@ import type { AcceptanceDecisionStore } from "./store.ts";
 
 export interface AcceptanceStoreConformanceHarness {
   store: AcceptanceDecisionStore;
-  /** Creates a fresh destination record and returns its id: a HubSpot ticket, or the id itself in memory. */
+  /** Creates a fresh destination record and returns its id: a HubSpot record, or the id itself in memory. */
   prepareRecord(): Promise<string> | string;
 }
 
@@ -34,12 +34,12 @@ export function runAcceptanceStoreConformance(
     test("latest is null before the first answer", async () => {
       const { store, prepareRecord } = await scenario();
       const recordId = await prepareRecord();
-      expect(await store.latest({ ticket: "package-one", recordId })).toBeNull();
+      expect(await store.latest({ slug: "package-one", recordId })).toBeNull();
     });
 
     test("record returns the answer and latest reads it back", async () => {
       const { store, prepareRecord } = await scenario();
-      const target = { ticket: "package-one", recordId: await prepareRecord() };
+      const target = { slug: "package-one", recordId: await prepareRecord() };
       const recorded = await store.record({
         ...target,
         decision: "approved",
@@ -61,7 +61,7 @@ export function runAcceptanceStoreConformance(
 
     test("the latest answer wins and keeps the reason for changes", async () => {
       const { store, prepareRecord } = await scenario();
-      const target = { ticket: "package-one", recordId: await prepareRecord() };
+      const target = { slug: "package-one", recordId: await prepareRecord() };
       await store.record({
         ...target,
         decision: "approved",
@@ -82,9 +82,9 @@ export function runAcceptanceStoreConformance(
 
     test("answers are isolated by package and by record", async () => {
       const { store, prepareRecord } = await scenario();
-      const first = { ticket: "package-one", recordId: await prepareRecord() };
-      const otherPackage = { ticket: "package-two", recordId: first.recordId };
-      const otherRecord = { ticket: "package-one", recordId: await prepareRecord() };
+      const first = { slug: "package-one", recordId: await prepareRecord() };
+      const otherPackage = { slug: "package-two", recordId: first.recordId };
+      const otherRecord = { slug: "package-one", recordId: await prepareRecord() };
       await store.record({
         ...first,
         decision: "approved",
