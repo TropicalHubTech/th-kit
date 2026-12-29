@@ -97,6 +97,71 @@ describe("parseAcceptancePackage", () => {
     expect(() => parseAcceptancePackage(raw)).toThrow(AcceptancePackageError);
   });
 
+  test("accepts dynamic sections for any delivery", () => {
+    const raw = validPackage();
+    raw.sections = [
+      { type: "text", title: "Risk", body: "Only interstate deals change.", tone: "warning" },
+      { type: "list", title: "Checklist", items: ["Check A", "Check B"], ordered: true },
+      {
+        type: "table",
+        title: "Rules",
+        columns: ["Situation", "Result"],
+        rows: [["Open", "Preview is up"]],
+      },
+      { type: "metrics", title: "Impact", items: [{ label: "Deals", value: 24 }] },
+      { type: "code", title: "Response", language: "json", code: '{"ok":true}' },
+      {
+        type: "diff",
+        title: "Dry-run",
+        language: "json",
+        before: '{"tax":10}',
+        after: '{"tax":12}',
+      },
+      {
+        type: "media",
+        title: "Before and after",
+        items: [
+          { src: "/validation/before.png", alt: "Old screen" },
+          { src: "https://example.com/after.png", alt: "New screen", kind: "image" },
+        ],
+      },
+      { type: "custom", kind: "impact-report", title: "Custom", data: { rows: 2 } },
+    ];
+    const pkg = parseAcceptancePackage(raw);
+    expect(pkg.sections?.map((section) => section.type)).toEqual([
+      "text",
+      "list",
+      "table",
+      "metrics",
+      "code",
+      "diff",
+      "media",
+      "custom",
+    ]);
+  });
+
+  test("refuses malformed sections and unsafe media links", () => {
+    const raw = validPackage();
+    raw.sections = [
+      { type: "unknown", title: "Bad" },
+      { type: "text", body: "" },
+      { type: "media", items: [{ src: "javascript:alert(1)", alt: "Bad" }] },
+      { type: "custom", kind: "Bad Kind", data: { ok: true } },
+      { type: "metrics", items: [{ label: "Deals", value: Number.NaN }] },
+    ];
+    try {
+      parseAcceptancePackage(raw);
+      throw new Error("expected AcceptancePackageError");
+    } catch (error) {
+      const issues = (error as AcceptancePackageError).issues;
+      expect(issues.some((issue) => issue.includes("sections[0].type"))).toBe(true);
+      expect(issues.some((issue) => issue.includes("sections[1].body"))).toBe(true);
+      expect(issues.some((issue) => issue.includes("sections[2].items[0].src"))).toBe(true);
+      expect(issues.some((issue) => issue.includes("sections[3].kind"))).toBe(true);
+      expect(issues.some((issue) => issue.includes("sections[4].items[0].value"))).toBe(true);
+    }
+  });
+
   test("refuses a malformed approvalTarget objectType", () => {
     const raw = validPackage();
     raw.approvalTarget = { recordId: "123", objectType: "Bad Type" };

@@ -4,7 +4,7 @@ Declarative acceptance packages for client review: one declaration per delivery 
 
 ## How to declare
 
-1. Write `acceptance/<slug>.json` with `slug`, `title`, `summary`, `origin: { kind, reference, url? }`, `approvalTarget: { recordId, objectType?, url? }` and `steps`. Add `comparison`, `evidence`, `links`, `owner` and `reviewers` when they help.
+1. Write `acceptance/<slug>.json` with `slug`, `title`, `summary`, `origin: { kind, reference, url? }`, `approvalTarget: { recordId, objectType?, url? }` and `steps`. Add `comparison`, `sections`, `evidence`, `links`, `owner` and `reviewers` when they help.
 2. Load packages with `readAcceptancePackageFile(slug, directory)` or `listAcceptancePackageFiles(directory)` from `/node`; a malformed file throws `AcceptancePackageError` with every issue and the file path.
 3. Check the answer with `validateAcceptanceDecisionInput` before recording; it returns codes by field, and the screen chooses the words.
 4. Record and read through a `AcceptanceDecisionStore`: `createMemoryAcceptanceStore` in tests, `createHubspotAcceptanceStore(hubspot)` on a HubSpot record (tickets, deals, contacts, companies or a custom object), or your own implementation proven by `runAcceptanceStoreConformance`.
@@ -16,6 +16,7 @@ Declarative acceptance packages for client review: one declaration per delivery 
 - `approvalTarget.recordId` is opaque to the base; the store decides what it means. `approvalTarget.objectType` optionally names the destination record type (HubSpot `tickets`, `deals`, `contacts`, `companies` or a custom object type such as `2-12345`).
 - Links are relative paths (`/deals/1`) or `https://` addresses. The parser refuses `javascript:`, protocol-relative and non-https links.
 - `steps` has 1 to 12 steps; `comparison` has 2 to 12 columns and at most 500 rows; `evidence` has at most 20 items.
+- `sections` has at most 20 ordered blocks: `text` (body, optional tone), `list`, `table`, `metrics`, `code`, `diff`, `media` (relative/https src, required alt, kind image/video/file) and `custom` (`kind` slug plus bounded JSON `data`, rendered by the application). Use them for business rules, impact reports, dry-run diffs, screenshots and any application-specific shape instead of adding fields to the base.
 - A decision is `approved` or `changes_requested`; the reviewer has 2 to 120 characters; a change request needs a comment of at least 3 characters; comments are at most 2000 characters.
 - The note format is plain text: `[acceptance:<slug>]` on the first line, then localized labels for decision, reviewer, comment, version and recorded date. Use the same `labels` when formatting and parsing. The HubSpot store reads the latest note of this format on the record and ignores unrelated notes.
 - Pass `labels` with the project's words and time zone; the defaults are English and UTC.
@@ -41,27 +42,40 @@ Another delivery or demand is another JSON package; another origin is another `o
 ### `@tropicalhub/kit-acceptance`
 
 - `const ACCEPTANCE_KIND_PATTERN`: Lowercase letters, digits, hyphens and underscores: the kind of a source or destination record type.
+- `const ACCEPTANCE_SECTION_TYPES`
 - `const ACCEPTANCE_SLUG_PATTERN`: Lowercase letters, digits and hyphens, starting with a letter or digit: the package slug and its file name.
 - `interface AcceptanceApprovalTarget`: Where the decision store keeps the answer: an opaque record id, an optional destination record type (HubSpot `tickets`, `deals`, `contacts`, `companies` or a custom object type) and an optional public link to it.
+- `interface AcceptanceCodeSection`
 - `interface AcceptanceComparison`
+- `interface AcceptanceCustomSection`
 - `interface AcceptanceDecision extends AcceptanceDecisionInput`: One recorded answer.
 - `type AcceptanceDecisionFieldErrors`
 - `interface AcceptanceDecisionInput`
 - `type AcceptanceDecisionInputResult`
 - `type AcceptanceDecisionKind`
 - `interface AcceptanceDecisionStore`: A destination for decisions: reads the latest answer of a package and records a new one.
+- `interface AcceptanceDiffSection`
 - `const AcceptanceErrorCode`: What a refused answer broke, field by field.
 - `type AcceptanceField`
 - `interface AcceptanceLink`
+- `interface AcceptanceListSection`
+- `interface AcceptanceMediaItem`
+- `interface AcceptanceMediaSection`
+- `interface AcceptanceMetric`
+- `interface AcceptanceMetricsSection`
 - `interface AcceptanceNoteInput extends AcceptanceDecisionInput`
 - `interface AcceptanceNoteLabels`
 - `function acceptanceNoteMarker(`: The marker line that identifies a note of this package.
 - `interface AcceptanceOrigin`: Where the demand came from: a ticket, an email thread, a call, a Slack conversation, a task or another source.
 - `interface AcceptancePackage`
 - `class AcceptancePackageError extends Error`: A package declaration refused at boot or load: `issues` tells what to fix, in order.
+- `type AcceptanceSection`
 - `interface AcceptanceStep`
 - `interface AcceptanceStoreRecordInput extends AcceptanceStoreTarget, AcceptanceDecisionInput`
 - `interface AcceptanceStoreTarget`: The package and the record that receives its decision.
+- `interface AcceptanceTableSection extends AcceptanceComparison`
+- `interface AcceptanceTextSection`
+- `type AcceptanceTone`
 - `function createMemoryAcceptanceStore(`: The in-memory store: answers kept per package and record in the process, with an injectable clock.
 - `const DEFAULT_ACCEPTANCE_NOTE_LABELS: Readonly<AcceptanceNoteLabels>`: English defaults.
 - `function formatAcceptanceDate(value: string | number | Date, timeZone`: The human date in the note, `dd/mm/yyyy hh:mm`, in the configured time zone.

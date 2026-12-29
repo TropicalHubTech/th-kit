@@ -51,6 +51,116 @@ export interface AcceptanceComparison {
   note?: string;
 }
 
+export type AcceptanceTone = "neutral" | "info" | "warning" | "danger" | "success";
+
+export interface AcceptanceTextSection {
+  type: "text";
+  title?: string;
+  body: string;
+  tone?: AcceptanceTone;
+}
+
+export interface AcceptanceListSection {
+  type: "list";
+  title?: string;
+  items: string[];
+  ordered?: boolean;
+}
+
+export interface AcceptanceTableSection extends AcceptanceComparison {
+  type: "table";
+}
+
+export interface AcceptanceMetric {
+  label: string;
+  value: string | number;
+  note?: string;
+}
+
+export interface AcceptanceMetricsSection {
+  type: "metrics";
+  title?: string;
+  description?: string;
+  items: AcceptanceMetric[];
+}
+
+export interface AcceptanceCodeSection {
+  type: "code";
+  title?: string;
+  description?: string;
+  language?: string;
+  code: string;
+  note?: string;
+}
+
+export interface AcceptanceDiffSection {
+  type: "diff";
+  title?: string;
+  description?: string;
+  language?: string;
+  before: string;
+  after: string;
+  note?: string;
+}
+
+export interface AcceptanceMediaItem {
+  /** Relative path or https address of the image, video or file. */
+  src: string;
+  /** Accessible text describing what the media shows. */
+  alt: string;
+  caption?: string;
+  /** Optional link to open the full media or its context. */
+  href?: string;
+  kind?: "image" | "video" | "file";
+}
+
+export interface AcceptanceMediaSection {
+  type: "media";
+  title?: string;
+  description?: string;
+  items: AcceptanceMediaItem[];
+  note?: string;
+}
+
+export interface AcceptanceCustomSection {
+  type: "custom";
+  /** Application-defined section kind, such as `dry-run` or `impact-report`. */
+  kind: string;
+  title?: string;
+  description?: string;
+  /** Opaque JSON payload owned by the application; the base checks it is JSON and bounded, not its shape. */
+  data: unknown;
+}
+
+export type AcceptanceSection =
+  | AcceptanceTextSection
+  | AcceptanceListSection
+  | AcceptanceTableSection
+  | AcceptanceMetricsSection
+  | AcceptanceCodeSection
+  | AcceptanceDiffSection
+  | AcceptanceMediaSection
+  | AcceptanceCustomSection;
+
+export const ACCEPTANCE_SECTION_TYPES = [
+  "text",
+  "list",
+  "table",
+  "metrics",
+  "code",
+  "diff",
+  "media",
+  "custom",
+] as const;
+
+const ACCEPTANCE_TONES: readonly AcceptanceTone[] = [
+  "neutral",
+  "info",
+  "warning",
+  "danger",
+  "success",
+];
+
 export interface AcceptancePackage {
   /** Stable package name: the file name and the note marker, not necessarily a ticket. */
   slug: string;
@@ -63,6 +173,8 @@ export interface AcceptancePackage {
   steps: AcceptanceStep[];
   links?: AcceptanceLink[];
   comparison?: AcceptanceComparison;
+  /** Ordered blocks for any delivery: business rules, impact report, dry-run diff, screenshots or application-defined sections. */
+  sections?: AcceptanceSection[];
   evidence?: string[];
   archived?: boolean;
 }
@@ -249,27 +361,26 @@ function parseApprovalTarget(value: unknown, issues: string[]): AcceptanceApprov
   };
 }
 
-function parseComparison(value: unknown, issues: string[]): AcceptanceComparison | undefined {
-  if (value === undefined || value === null) return undefined;
-  if (!isRecord(value)) {
-    issues.push("comparison is an object.");
-    return undefined;
-  }
-  const title = optionalString(value, "title", "comparison", issues, 120);
-  const description = optionalString(value, "description", "comparison", issues, 1200);
-  const note = optionalString(value, "note", "comparison", issues, 1200);
+function parseTable(
+  value: Record<string, unknown>,
+  path: string,
+  issues: string[],
+): AcceptanceComparison {
+  const title = optionalString(value, "title", path, issues, 120);
+  const description = optionalString(value, "description", path, issues, 1200);
+  const note = optionalString(value, "note", path, issues, 1200);
   const columnsRaw = value.columns;
   let columns: string[] = [];
   if (!Array.isArray(columnsRaw) || columnsRaw.length < 2 || columnsRaw.length > 12) {
-    issues.push("comparison.columns has 2 to 12 columns.");
+    issues.push(`${path}.columns has 2 to 12 columns.`);
   } else {
     columns = columnsRaw.map((column, index) => {
       if (typeof column !== "string" || !column.trim()) {
-        issues.push(`comparison.columns[${index}] is non-empty text.`);
+        issues.push(`${path}.columns[${index}] is non-empty text.`);
         return "";
       }
       if (column.trim().length > 80) {
-        issues.push(`comparison.columns[${index}] is at most 80 characters.`);
+        issues.push(`${path}.columns[${index}] is at most 80 characters.`);
       }
       return column.trim();
     });
@@ -277,32 +388,32 @@ function parseComparison(value: unknown, issues: string[]): AcceptanceComparison
   const rowsRaw = value.rows;
   const rows: Array<Array<string | number>> = [];
   if (!Array.isArray(rowsRaw) || rowsRaw.length === 0) {
-    issues.push("comparison.rows has at least one row.");
+    issues.push(`${path}.rows has at least one row.`);
   } else {
     if (rowsRaw.length > 500) {
-      issues.push("comparison.rows has at most 500 rows; link to a complete report for more.");
+      issues.push(`${path}.rows has at most 500 rows; link to a complete report for more.`);
     }
     rowsRaw.slice(0, 500).forEach((row, rowIndex) => {
       if (!Array.isArray(row) || row.length !== columns.length) {
-        issues.push(`comparison.rows[${rowIndex}] has ${columns.length} cells.`);
+        issues.push(`${path}.rows[${rowIndex}] has ${columns.length} cells.`);
         return;
       }
       rows.push(
         row.map((cell): string | number => {
           if (typeof cell === "number") {
             if (!Number.isFinite(cell)) {
-              issues.push(`comparison.rows[${rowIndex}] has a finite number in every cell.`);
+              issues.push(`${path}.rows[${rowIndex}] has a finite number in every cell.`);
               return "";
             }
             return cell;
           }
           if (typeof cell === "string") {
             if (cell.length > 300) {
-              issues.push(`comparison.rows[${rowIndex}] is at most 300 characters a cell.`);
+              issues.push(`${path}.rows[${rowIndex}] is at most 300 characters a cell.`);
             }
             return cell.trim();
           }
-          issues.push(`comparison.rows[${rowIndex}] has a text or number in every cell.`);
+          issues.push(`${path}.rows[${rowIndex}] has a text or number in every cell.`);
           return "";
         }),
       );
@@ -315,6 +426,276 @@ function parseComparison(value: unknown, issues: string[]): AcceptanceComparison
     ...(description === undefined ? {} : { description }),
     ...(note === undefined ? {} : { note }),
   };
+}
+
+function parseComparison(value: unknown, issues: string[]): AcceptanceComparison | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!isRecord(value)) {
+    issues.push("comparison is an object.");
+    return undefined;
+  }
+  return parseTable(value, "comparison", issues);
+}
+
+function requiredLongText(
+  record: Record<string, unknown>,
+  key: string,
+  path: string,
+  issues: string[],
+  maxLength: number,
+): string {
+  const value = record[key];
+  if (typeof value !== "string" || !value.trim()) {
+    issues.push(`${path}.${key} is required.`);
+    return "";
+  }
+  if (value.length > maxLength) {
+    issues.push(`${path}.${key} is at most ${maxLength} characters.`);
+    return value.slice(0, maxLength);
+  }
+  return value;
+}
+
+function parseTone(
+  record: Record<string, unknown>,
+  path: string,
+  issues: string[],
+): AcceptanceTone | undefined {
+  const value = record.tone;
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "string" || !ACCEPTANCE_TONES.includes(value as AcceptanceTone)) {
+    issues.push(`${path}.tone is neutral, info, warning, danger or success.`);
+    return undefined;
+  }
+  return value as AcceptanceTone;
+}
+
+function parseMetricsSection(
+  raw: Record<string, unknown>,
+  path: string,
+  issues: string[],
+): AcceptanceMetricsSection {
+  const title = optionalString(raw, "title", path, issues, 120);
+  const description = optionalString(raw, "description", path, issues, 1200);
+  const itemsRaw = raw.items;
+  const items: AcceptanceMetric[] = [];
+  if (!Array.isArray(itemsRaw) || itemsRaw.length === 0) {
+    issues.push(`${path}.items has at least one item.`);
+  } else {
+    if (itemsRaw.length > 30) issues.push(`${path}.items has at most 30 items.`);
+    itemsRaw.slice(0, 30).forEach((item, index) => {
+      const itemPath = `${path}.items[${index}]`;
+      if (!isRecord(item)) {
+        issues.push(`${itemPath} is an object.`);
+        return;
+      }
+      const label = requiredString(item, "label", itemPath, issues, 120);
+      const valueRaw = item.value;
+      let value: string | number = "";
+      if (typeof valueRaw === "number") {
+        if (Number.isFinite(valueRaw)) value = valueRaw;
+        else issues.push(`${itemPath}.value is text or a finite number.`);
+      } else if (typeof valueRaw === "string" && valueRaw.trim()) {
+        const trimmed = valueRaw.trim();
+        if (trimmed.length > 200) issues.push(`${itemPath}.value is at most 200 characters.`);
+        value = trimmed.slice(0, 200);
+      } else {
+        issues.push(`${itemPath}.value is text or a finite number.`);
+      }
+      const note = optionalString(item, "note", itemPath, issues, 300);
+      items.push({ label, value, ...(note === undefined ? {} : { note }) });
+    });
+  }
+  return {
+    type: "metrics",
+    items,
+    ...(title === undefined ? {} : { title }),
+    ...(description === undefined ? {} : { description }),
+  };
+}
+
+function parseMediaSection(
+  raw: Record<string, unknown>,
+  path: string,
+  issues: string[],
+): AcceptanceMediaSection {
+  const title = optionalString(raw, "title", path, issues, 120);
+  const description = optionalString(raw, "description", path, issues, 1200);
+  const note = optionalString(raw, "note", path, issues, 1200);
+  const itemsRaw = raw.items;
+  const items: AcceptanceMediaItem[] = [];
+  if (!Array.isArray(itemsRaw) || itemsRaw.length === 0) {
+    issues.push(`${path}.items has at least one item.`);
+  } else {
+    if (itemsRaw.length > 20) issues.push(`${path}.items has at most 20 items.`);
+    itemsRaw.slice(0, 20).forEach((item, index) => {
+      const itemPath = `${path}.items[${index}]`;
+      if (!isRecord(item)) {
+        issues.push(`${itemPath} is an object.`);
+        return;
+      }
+      const src = optionalHref(item, "src", itemPath, issues);
+      const srcRaw = item.src;
+      if (typeof srcRaw !== "string" || !srcRaw.trim()) {
+        issues.push(`${itemPath}.src is required.`);
+      }
+      const alt = requiredString(item, "alt", itemPath, issues, 300);
+      const caption = optionalString(item, "caption", itemPath, issues, 300);
+      const href = optionalHref(item, "href", itemPath, issues);
+      const kindRaw = item.kind;
+      let kind: AcceptanceMediaItem["kind"];
+      if (kindRaw !== undefined && kindRaw !== null) {
+        if (kindRaw === "image" || kindRaw === "video" || kindRaw === "file") kind = kindRaw;
+        else issues.push(`${itemPath}.kind is image, video or file.`);
+      }
+      if (src && alt) {
+        items.push({
+          src,
+          alt,
+          ...(caption === undefined ? {} : { caption }),
+          ...(href === undefined ? {} : { href }),
+          ...(kind === undefined ? {} : { kind }),
+        });
+      }
+    });
+  }
+  return {
+    type: "media",
+    items,
+    ...(title === undefined ? {} : { title }),
+    ...(description === undefined ? {} : { description }),
+    ...(note === undefined ? {} : { note }),
+  };
+}
+
+function parseSection(
+  raw: Record<string, unknown>,
+  path: string,
+  issues: string[],
+): AcceptanceSection | null {
+  const type = requiredString(raw, "type", path, issues, 20);
+  if (!type) return null;
+  switch (type) {
+    case "text": {
+      const body = requiredString(raw, "body", path, issues, 8000);
+      const title = optionalString(raw, "title", path, issues, 120);
+      const tone = parseTone(raw, path, issues);
+      return {
+        type: "text",
+        body,
+        ...(title === undefined ? {} : { title }),
+        ...(tone === undefined ? {} : { tone }),
+      };
+    }
+    case "list": {
+      const title = optionalString(raw, "title", path, issues, 120);
+      const items = stringList(raw.items, `${path}.items`, issues, {
+        required: true,
+        max: 100,
+        maxItemLength: 500,
+      });
+      if (raw.ordered !== undefined && typeof raw.ordered !== "boolean") {
+        issues.push(`${path}.ordered is true or false.`);
+      }
+      return {
+        type: "list",
+        items,
+        ...(title === undefined ? {} : { title }),
+        ...(raw.ordered === true ? { ordered: true } : {}),
+      };
+    }
+    case "table": {
+      const table = parseTable(raw, path, issues);
+      return { type: "table", ...table };
+    }
+    case "metrics":
+      return parseMetricsSection(raw, path, issues);
+    case "code": {
+      const code = requiredLongText(raw, "code", path, issues, 20000);
+      const title = optionalString(raw, "title", path, issues, 120);
+      const description = optionalString(raw, "description", path, issues, 1200);
+      const language = optionalString(raw, "language", path, issues, 40);
+      const note = optionalString(raw, "note", path, issues, 1200);
+      return {
+        type: "code",
+        code,
+        ...(title === undefined ? {} : { title }),
+        ...(description === undefined ? {} : { description }),
+        ...(language === undefined ? {} : { language }),
+        ...(note === undefined ? {} : { note }),
+      };
+    }
+    case "diff": {
+      const before = requiredLongText(raw, "before", path, issues, 12000);
+      const after = requiredLongText(raw, "after", path, issues, 12000);
+      const title = optionalString(raw, "title", path, issues, 120);
+      const description = optionalString(raw, "description", path, issues, 1200);
+      const language = optionalString(raw, "language", path, issues, 40);
+      const note = optionalString(raw, "note", path, issues, 1200);
+      return {
+        type: "diff",
+        before,
+        after,
+        ...(title === undefined ? {} : { title }),
+        ...(description === undefined ? {} : { description }),
+        ...(language === undefined ? {} : { language }),
+        ...(note === undefined ? {} : { note }),
+      };
+    }
+    case "media":
+      return parseMediaSection(raw, path, issues);
+    case "custom": {
+      const kind = requiredString(raw, "kind", path, issues, 40);
+      if (kind && !ACCEPTANCE_KIND_PATTERN.test(kind)) {
+        issues.push(`${path}.kind uses lowercase letters, digits, hyphens and underscores only.`);
+      }
+      const title = optionalString(raw, "title", path, issues, 120);
+      const description = optionalString(raw, "description", path, issues, 1200);
+      if (!("data" in raw) || raw.data === undefined) {
+        issues.push(`${path}.data is required.`);
+      } else {
+        try {
+          const serialized = JSON.stringify(raw.data);
+          if (serialized === undefined) issues.push(`${path}.data is JSON.`);
+          else if (serialized.length > 50_000) {
+            issues.push(`${path}.data is at most 50000 characters when serialized.`);
+          }
+        } catch {
+          issues.push(`${path}.data is JSON.`);
+        }
+      }
+      return {
+        type: "custom",
+        kind,
+        data: raw.data,
+        ...(title === undefined ? {} : { title }),
+        ...(description === undefined ? {} : { description }),
+      };
+    }
+    default:
+      issues.push(`${path}.type is one of ${ACCEPTANCE_SECTION_TYPES.join(", ")}.`);
+      return null;
+  }
+}
+
+function parseSections(value: unknown, issues: string[]): AcceptanceSection[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) {
+    issues.push("sections is a list.");
+    return [];
+  }
+  if (value.length > 20) issues.push("sections has at most 20 sections.");
+  const sections: AcceptanceSection[] = [];
+  value.slice(0, 20).forEach((raw, index) => {
+    const path = `sections[${index}]`;
+    if (!isRecord(raw)) {
+      issues.push(`${path} is an object.`);
+      return;
+    }
+    const parsed = parseSection(raw, path, issues);
+    if (parsed) sections.push(parsed);
+  });
+  return sections;
 }
 
 /**
@@ -359,6 +740,7 @@ export function parseAcceptancePackage(raw: unknown): AcceptancePackage {
     }
   }
   const comparison = parseComparison(raw.comparison, issues);
+  const sections = parseSections(raw.sections, issues);
   const evidence = stringList(raw.evidence, "evidence", issues, {
     required: false,
     max: 20,
@@ -379,6 +761,7 @@ export function parseAcceptancePackage(raw: unknown): AcceptancePackage {
     ...(reviewers.length === 0 ? {} : { reviewers }),
     ...(links.length === 0 ? {} : { links }),
     ...(comparison === undefined ? {} : { comparison }),
+    ...(sections.length === 0 ? {} : { sections }),
     ...(evidence.length === 0 ? {} : { evidence }),
     ...(raw.archived === true ? { archived: true } : {}),
   };

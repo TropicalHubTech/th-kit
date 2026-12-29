@@ -25,6 +25,21 @@ export const deliveryPackage = parseAcceptancePackage({
       ["D-2", "300.00", "276.00"],
     ],
   },
+  sections: [
+    {
+      type: "text",
+      title: "Risk",
+      body: "Only interstate deals change; intrastate prices stay the same.",
+      tone: "warning",
+    },
+    {
+      type: "diff",
+      title: "Dry-run of the new tax payload",
+      language: "json",
+      before: '{"tax":10}',
+      after: '{"tax":12}',
+    },
+  ],
   evidence: ["Unit tests pass."],
 });
 

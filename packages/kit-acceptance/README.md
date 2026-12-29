@@ -17,6 +17,7 @@
 - 🧾 **The package is the declaration.** A JSON file (or one object) says what was delivered, where the demand came from, the steps to check, the before-and-after table and the evidence. A second demand is another package; the base does not change.
 - 🌱 **Not everything is a ticket.** `origin` names the email thread, call, Slack conversation, task or ticket that started the demand. The base keeps that reference opaque, so any source enters the same flow.
 - ✅ **One decision, recorded.** The reviewer marks accepted or requests changes with a reason; the store keeps the latest answer and the note carries the app version and commit.
+- 🧩 **Any delivery shape.** After the review steps, `sections` carries ordered blocks: text with tone, list, table, metrics, code, diff (dry-run before and after), media (screenshots, videos or files) and `custom` blocks registered by the application. A rule change, a data report, an API dry-run, a document layout or a screen tour use the same package format.
 - 🔌 **Any origin, any destination, one interface.** Core has no framework and no dependency; the HubSpot record store (tickets, deals, contacts, companies or custom objects), the directory loader, the in-memory fake and the conformance suite are subpaths you import.
 - 🛡️ **Safe links by construction.** The parser refuses `javascript:`, protocol-relative and non-https links, and tells every problem with the path to fix.
 - 🌎 **Words stay in the application.** The input check returns codes and the note labels are configurable, so every project localizes its screen and its notes without forking the base.
@@ -53,11 +54,39 @@ Declare a package file at `acceptance/pricing.json`:
     "columns": ["Deal", "Before", "After"],
     "rows": [["D-1", "100.00", "104.00"]]
   },
+  "sections": [
+    {
+      "type": "text",
+      "title": "Risk",
+      "body": "Only interstate deals change.",
+      "tone": "warning"
+    }
+  ],
   "evidence": ["Unit tests pass."]
 }
 ```
 
 `origin.kind` is whatever the application uses (`ticket`, `email`, `call`, `slack`, `ops`, `internal`, ...); `reference` is the thread, call, conversation or task identifier. `approvalTarget.objectType` is optional and tells a multi-object store such as HubSpot where the decision is recorded.
+
+## 🧱 Sections
+
+`comparison` stays as the shorthand for the principal before-and-after table. `sections` adds up to 20 ordered blocks of any mix, so the application renders one page for every kind of delivery:
+
+| `type`    | Fields                                                                                        |
+| --------- | --------------------------------------------------------------------------------------------- |
+| `text`    | `title?`, `body`, `tone?` (`neutral`, `info`, `warning`, `danger`, `success`)                 |
+| `list`    | `title?`, `items`, `ordered?`                                                                 |
+| `table`   | `title?`, `description?`, `columns`, `rows`, `note?`                                          |
+| `metrics` | `title?`, `description?`, `items: [{ label, value, note? }]`                                  |
+| `code`    | `title?`, `description?`, `language?`, `code`, `note?`                                        |
+| `diff`    | `title?`, `description?`, `language?`, `before`, `after`, `note?`                             |
+| `media`   | `title?`, `description?`, `items: [{ src, alt, caption?, href?, kind? }]`, `note?`            |
+| `custom`  | `kind`, `title?`, `description?`, `data` (any JSON value, up to 50,000 serialized characters) |
+
+- `media` items accept relative paths or `https://` for `src` and `href`; `kind` is `image`, `video` or `file`; `alt` is required.
+- `custom` is the escape hatch: the base checks the `kind` slug and that `data` is bounded JSON; the application registers the renderer for each `kind` and owns its shape.
+- Every table-like block (including `comparison`) has 2 to 12 columns and 1 to 500 rows; cells are text or finite numbers.
+- `text.body` is up to 8,000 characters; `code.code` and each side of a `diff` are up to 20,000/12,000 characters; `list` has up to 100 items; `metrics` up to 30; `media` up to 20.
 
 Server code reads the directory and records or reads the answer:
 
@@ -120,7 +149,8 @@ if (!parsed.ok) showFieldErrors(parsed.fieldErrors); // codes, localized by the 
 - `slug` is lowercase letters, digits and hyphens, 1 to 80 characters, and equals the file name.
 - `origin` is required: `kind` (lowercase letters, digits, hyphens and underscores), non-empty `reference`, optional safe `url`.
 - `steps` has 1 to 12 steps, `expected` is required; links are relative (`/path`) or `https://`.
-- `comparison` has 2 to 12 columns and 1 to 500 rows; values are text or finite numbers.
+- `comparison` and table-like sections have 2 to 12 columns and 1 to 500 rows; values are text or finite numbers.
+- `sections` has at most 20 blocks; unknown `type` values and unsafe media links are refused with the path to fix.
 - A decision is `approved` or `changes_requested`; the reviewer has at least 2 characters; changes need a reason.
 - The note marker is `[acceptance:<slug>]`; notes of other packages and other integrations on the same record are ignored.
 - The latest answer is the one with the newest `recordedAt`; the store returns `null` before the first answer.
@@ -132,7 +162,7 @@ Size (gzip, minified, tree-shaken):
 
 | Entry                         | Gzip                                                                   |
 | ----------------------------- | ---------------------------------------------------------------------- |
-| `@tropicalhub/kit-acceptance` | <!-- bench:size.sizes.kit-acceptance.gzipBytes /1000 -->3.6 KB         |
+| `@tropicalhub/kit-acceptance` | <!-- bench:size.sizes.kit-acceptance.gzipBytes /1000 -->4.7 KB         |
 | `/hubspot`                    | <!-- bench:size.sizes.kit-acceptance/hubspot.gzipBytes /1000 -->1.8 KB |
 
 ## 🤖 For coding agents

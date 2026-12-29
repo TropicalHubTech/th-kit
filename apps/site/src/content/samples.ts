@@ -339,6 +339,9 @@ const pack = parseAcceptancePackage({
   origin: { kind: "call", reference: "call-pricing-2026-12" },
   approvalTarget: { recordId: "123456789", objectType: "deals" },
   steps: [{ title: "Compare the sample", expected: "Only interstate items change." }],
+  sections: [
+    { type: "text", title: "Risk", body: "Only interstate deals change.", tone: "warning" },
+  ],
 });
 
 const hubspot = createHubspot({

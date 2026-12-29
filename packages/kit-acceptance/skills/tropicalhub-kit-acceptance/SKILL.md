@@ -9,7 +9,8 @@ A delivery or demand gets one package declaration, whatever its origin: a ticket
 
 ## Steps
 
-1. Declare `acceptance/<slug>.json`: `slug`, `title`, `summary`, `origin: { kind, reference, url? }`, `approvalTarget: { recordId, objectType?, url? }`, `steps` (each with `expected`), and when useful `comparison`, `evidence`, `links`, `owner`, `reviewers`.
+1. Declare `acceptance/<slug>.json`: `slug`, `title`, `summary`, `origin: { kind, reference, url? }`, `approvalTarget: { recordId, objectType?, url? }`, `steps` (each with `expected`), and when useful `comparison`, `sections`, `evidence`, `links`, `owner`, `reviewers`.
+   - `sections` is the dynamic page body: `text` (with optional tone), `list`, `table`, `metrics`, `code`, `diff`, `media` and `custom`. Prefer these blocks to inventing new top-level fields: business rules go in `table`, impact in `metrics`, dry-run in `diff`, screenshots/docs in `media` with `alt`, and a client-specific widget in `custom` with a registered `kind`.
 2. On the server, load the files with `readAcceptancePackageFile(slug, directory)` or `listAcceptancePackageFiles(directory)` from `@tropicalhub/kit-acceptance/node`. A malformed file throws `AcceptancePackageError` with every issue and the file path; let CI validate every file.
 3. Accept an answer: call `validateAcceptanceDecisionInput(body)` and map the returned codes (`decision_required`, `reviewer_required`, `reviewer_too_long`, `comment_required`, `comment_too_long`) to the screen's own text. Do not show raw error messages.
 4. Store: `createHubspotAcceptanceStore(hubspot, { labels, objectType, associationTypeIds, now })` from `/hubspot` or an implementation of `AcceptanceDecisionStore`. Pass `labels` with the project's words and time zone; use the same labels in both directions.
@@ -23,6 +24,7 @@ A delivery or demand gets one package declaration, whatever its origin: a ticket
 - `approvalTarget.objectType` defaults to `tickets` in the HubSpot store. Declare the real object type, and pass `associationTypeIds` for custom objects or a different note association.
 - The file name must equal the package `slug`. The loader refuses a mismatch and ignores files starting with `_` or `.`.
 - Links are relative paths or `https://`; the parser refuses `javascript:`, `//host` and `http://`.
+- `sections` has at most 20 blocks and each `type` is validated; an unknown type or an unsafe `media` src/href fails with the path to fix. `custom.data` is opaque bounded JSON: validate its shape in the application renderer for that `kind`.
 - A change request needs a comment; an approval may have an empty comment. The note parser treats `noComment` as empty.
 - Notes on a shared record from other integrations are ignored by the marker `[acceptance:<slug>]`; two packages sharing one record never read each other's decision.
 - The latest answer is chosen by `recordedAt`, not by the order the notes come back. The HubSpot store reads `hs_timestamp` and falls back to the record timestamps.

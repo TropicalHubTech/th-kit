@@ -217,7 +217,8 @@ joe.can("invoices.read", {
     group: "forms",
     line: "A review page the client accepts with one click.",
     care: [
-      "Each delivery or demand is one package, from a ticket, email, call, Slack or task, with steps, comparison and evidence.",
+      "Each delivery or demand is one package, from a ticket, email, call, Slack or task.",
+      "Dynamic sections cover rules, impact, dry-run diffs, screenshots and custom blocks.",
       "The answer is recorded as accepted or changes requested, with who and why.",
       "Links are checked before the page exists.",
     ],
