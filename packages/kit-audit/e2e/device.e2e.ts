@@ -20,7 +20,7 @@ type Batch = {
 };
 
 let server: Server;
-let browser: Browser;
+let browsers: Browser[] = [];
 let baseUrl: string;
 let bundle = "";
 const received: Record<string, Batch[]> = {};
@@ -69,19 +69,23 @@ beforeAll(async () => {
   });
   await new Promise<void>((done) => server.listen(0, done));
   baseUrl = `http://localhost:${(server.address() as AddressInfo).port}`;
-  browser = await chromium.launch({
-    channel: "chrome",
-    headless: true,
-    args: [
-      "--disable-background-timer-throttling",
-      "--disable-backgrounding-occluded-windows",
-      "--disable-renderer-backgrounding",
-    ],
-  });
+  browsers = await Promise.all(
+    [0, 1, 2].map(() =>
+      chromium.launch({
+        channel: "chrome",
+        headless: true,
+        args: [
+          "--disable-background-timer-throttling",
+          "--disable-backgrounding-occluded-windows",
+          "--disable-renderer-backgrounding",
+        ],
+      }),
+    ),
+  );
 });
 
 afterAll(async () => {
-  await browser?.close();
+  await Promise.all(browsers.map((browser) => browser.close()));
   server?.close();
 });
 
@@ -93,7 +97,7 @@ function pairs(text: string): Record<string, string> {
 
 describe("device module in a real browser", () => {
   it("writes disp, bench and saude lines with the expected fields and no secret", async () => {
-    const page = await browser.newPage();
+    const page = await browsers[0]!.newPage();
     await page.goto(baseUrl);
     await page.waitForFunction(() => "AuditBrowser" in window);
     await page.evaluate((origin: string) => {
@@ -182,7 +186,7 @@ describe("device module in a real browser", () => {
 
   it("on-demand recording writes `rec=full` windows with the cost of the collector itself", async () => {
     const batchesBefore = received["2"]?.length ?? 0;
-    const page = await browser.newPage();
+    const page = await browsers[1]!.newPage();
     await page.goto(baseUrl);
     await page.waitForFunction(() => "AuditBrowser" in window);
     await page.evaluate((origin: string) => {
@@ -237,7 +241,7 @@ describe("device module in a real browser", () => {
 
   it("the explicit opt-in groups run without error: CPU pressure shows up or is named in `na`", async () => {
     const batchesBefore = received["3"]?.length ?? 0;
-    const page = await browser.newPage();
+    const page = await browsers[2]!.newPage();
     await page.goto(baseUrl);
     await page.waitForFunction(() => "AuditBrowser" in window);
     await page.evaluate((origin: string) => {
