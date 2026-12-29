@@ -318,6 +318,15 @@ await rag.index("acme", [
 const tool = similaritySearchTool(rag, {
   scope: (context) => context.principal ?? "",
 });`,
+  "kit-media": `const media = createOpenAiMediaProvider({
+  apiKey: process.env.OPENAI_API_KEY ?? "",
+  defaultImageModel: "gpt-image-1",
+  defaultTranscriptionModel: "whisper-1",
+});
+
+const image = await media.generateImage!({ prompt: "A vintage poster of Lisbon" });
+await saveMedia(fileStore, "poster-1", image);
+const transcript = await media.transcribe!({ audio, contentType: "audio/mpeg" });`,
   "kit-mcp": `import { createToolRegistry } from "@tropicalhub/kit-tools";
 import { serveMcp } from "@tropicalhub/kit-mcp";
 

@@ -46,6 +46,7 @@
         "@tropicalhub/kit-hubspot": "workspace:*",
         "@tropicalhub/kit-mail": "workspace:*",
         "@tropicalhub/kit-mcp": "workspace:*",
+        "@tropicalhub/kit-media": "workspace:*",
         "@tropicalhub/kit-queue": "workspace:*",
         "@tropicalhub/kit-rag": "workspace:*",
         "@tropicalhub/kit-react": "workspace:*",
@@ -175,6 +176,10 @@
       "dependencies": {
         "@tropicalhub/kit-tools": "workspace:*",
       },
+    },
+    "packages/kit-media": {
+      "name": "@tropicalhub/kit-media",
+      "version": "0.1.0",
     },
     "packages/kit-queue": {
       "name": "@tropicalhub/kit-queue",
@@ -543,6 +548,8 @@
     "@tropicalhub/kit-mail": ["@tropicalhub/kit-mail@workspace:packages/kit-mail"],
 
     "@tropicalhub/kit-mcp": ["@tropicalhub/kit-mcp@workspace:packages/kit-mcp"],
+
+    "@tropicalhub/kit-media": ["@tropicalhub/kit-media@workspace:packages/kit-media"],
 
     "@tropicalhub/kit-queue": ["@tropicalhub/kit-queue@workspace:packages/kit-queue"],
 
