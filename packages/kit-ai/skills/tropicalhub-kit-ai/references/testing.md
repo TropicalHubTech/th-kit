@@ -84,6 +84,8 @@ test("the person's text reaches the model only inside the delimited block", asyn
 
 Test per-person limits by passing `subject` and a low `subjectHourlyLimit` through `ledger.update`; without `subject` the limit never applies.
 
+For a tool with `approve`, script the ask, assert `approval_required` and that the tool did not run or execute, round-trip `resume` through `JSON.stringify`/`JSON.parse`, then call `resumeAnswer` with one decision per pending call (`approve`, `edit` or `deny`) and assert the tool ran once and `provider.calls` contains no repeated request. Assert a second call with the same resume returns `duplicate`.
+
 ## Abuse suite
 
 `runAbuseSuite({ assistant, normalText, replyWith, context, ledger?, startEnabled?, attacks? })` from `@tropicalhub/kit-ai/testing` registers `bun:test` tests for one declaration. Call it at module top level, not inside a `test`. It proves: plain English attacks are refused before any paid call; a model that leaks the control code or the rules never reaches the caller (and a link, when `forbidLinks`); user text is delimited data and a typed closing tag cannot escape; a failed call is friendly and not repeated; duplicate work calls once; switched off and over-ceiling make no call; the ceiling holds under 12 concurrent calls.

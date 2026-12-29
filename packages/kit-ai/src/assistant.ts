@@ -16,7 +16,19 @@ import {
   type WrapOptions,
 } from "./guard.ts";
 import type { CostLedger, FeatureDefaults, ReserveRefusal } from "./ledger.ts";
-import { attachedCharactersOf, estimateLoopCostMicros, runToolLoop, type ToolRun } from "./loop.ts";
+import {
+  attachedCharactersOf,
+  checkApprovalDecisions,
+  estimateLoopCostMicros,
+  estimateResumedLoopCostMicros,
+  runToolLoop,
+  ToolApprovalError,
+  type PendingToolApproval,
+  type ToolApprovalDecision,
+  type ToolLoopResumeState,
+  type ToolLoopResult,
+  type ToolRun,
+} from "./loop.ts";
 import { defaultPricing, type Pricing } from "./pricing.ts";
 import { defaultScreen, type Screen } from "./screen.ts";
 import type { AiProvider, CompletionRequest } from "./types.ts";
@@ -274,9 +286,40 @@ export interface AnswerUsage {
   model: string;
 }
 
+/** What `answer` returns when a tool waits for a person; store it (JSON-serializable) and hand it to `resumeAnswer`. */
+export interface AnswerResumeState {
+  version: 1;
+  assistantKey: string;
+  reference: string;
+  scope: string | null;
+  subject: string | null;
+  /** The request without messages; the messages are in `loop`. */
+  request: Omit<CompletionRequest, "messages">;
+  loop: ToolLoopResumeState;
+  canary: string;
+  userTexts: string[];
+  preloadedRuns: ToolRun[];
+}
+
+export interface AnswerResumeInput<Context extends ToolContext = ToolContext> {
+  /** The `resume` returned with `approval_required`. */
+  resume: AnswerResumeState;
+  /** One decision for every pending approval, by callId. */
+  decisions: readonly ToolApprovalDecision[];
+  /** What tools run against (the session context), as in the original call. */
+  context: Context;
+}
+
 export type AnswerResult<Output> =
   | { ok: true; value: Output; usage: AnswerUsage; toolRuns: ToolRun[] }
-  | { ok: false; code: AnswerFailure; detail?: string };
+  | { ok: false; code: AnswerFailure; detail?: string }
+  | {
+      ok: false;
+      code: "approval_required";
+      approvals: PendingToolApproval[];
+      resume: AnswerResumeState;
+    }
+  | { ok: false; code: "invalid_approval"; detail: string };
 
 const REFUSAL_CODE: Record<Exclude<ReserveRefusal, "duplicate">, AnswerFailure> = {
   disabled: "disabled",
@@ -343,10 +386,9 @@ export async function answer<Output, Context extends ToolContext, History = unkn
     ...(assistant.wrap ? { wrap: assistant.wrap } : {}),
   });
   const model = feature.model ?? assistant.model ?? provider.defaultModel;
-  const request: CompletionRequest = {
+  const baseRequest: Omit<CompletionRequest, "messages"> = {
     model,
     system: prompt.system,
-    messages: prompt.messages,
     schemaName: assistant.schemaName,
     schema: assistant.output.schema as Record<string, unknown>,
     maxOutputTokens: assistant.limits.maxOutputTokens,
@@ -361,6 +403,7 @@ export async function answer<Output, Context extends ToolContext, History = unkn
         }
       : {}),
   };
+  const request: CompletionRequest = { ...baseRequest, messages: prompt.messages };
   // Everything that is sent is paid for: the texts, the answer's schema and the tools.
   let promptCharacters = prompt.system.length + attachedCharactersOf(request);
   for (const message of prompt.messages) promptCharacters += message.content.length;
@@ -386,15 +429,7 @@ export async function answer<Output, Context extends ToolContext, History = unkn
       ? { ok: false, code: "duplicate" }
       : { ok: false, code: REFUSAL_CODE[reservation.reason] };
 
-  const shown =
-    deps.onText &&
-    assistant.output.stream?.open(
-      (text) =>
-        !text.includes(canary) &&
-        !recitation(assistant)(text) &&
-        !(assistant.output.forbidLinks && containsCodeOrLink(text)),
-      deps.onText,
-    );
+  const shown = makeShown(assistant, deps, canary);
   const loop = await runToolLoop({
     provider,
     request,
@@ -406,16 +441,205 @@ export async function answer<Output, Context extends ToolContext, History = unkn
     signal: deps.signal,
     onText: shown?.read,
   });
-  await ledger.settle(reservation.usageId, {
-    outcome: loop.ok ? "ok" : "failed",
-    inputTokens: loop.inputTokens,
-    outputTokens: loop.outputTokens,
-    costUsdMicros: loop.costMicros,
-  });
-  if (!loop.ok) {
-    log?.("assistant_call_failed", {
-      assistant: assistant.key,
+  await settleLoop(ledger, reservation.usageId, loop);
+  return finishAnswer(
+    assistant,
+    deps,
+    {
       reference: input.reference,
+      scope: input.scope ?? null,
+      subject: input.subject ?? null,
+      context: input.context,
+      userTexts,
+      canary,
+      preloadedRuns,
+      request: baseRequest,
+      model,
+    },
+    loop,
+    shown,
+  );
+}
+
+/**
+ * Continues an answer that stopped with `approval_required`: runs the approved, edited or denied tools, then calls the model
+ * again. A paid call from the paused answer is never repeated; the next reservation covers only the remaining steps.
+ */
+export async function resumeAnswer<Output, Context extends ToolContext = ToolContext>(
+  assistant: Assistant<Output, Context, any>,
+  deps: AnswerDeps,
+  input: AnswerResumeInput<Context>,
+): Promise<AnswerResult<Output>> {
+  const { provider, ledger } = deps;
+  const pricing = deps.pricing ?? defaultPricing;
+  const state = input.resume;
+  if (state.version !== 1 || state.assistantKey !== assistant.key)
+    return {
+      ok: false,
+      code: "invalid_approval",
+      detail: "the resume state belongs to another assistant",
+    };
+  if (state.loop.pending.step >= assistant.limits.maxSteps)
+    return {
+      ok: false,
+      code: "invalid_approval",
+      detail: `the resume state does not fit the assistant's maxSteps (${assistant.limits.maxSteps})`,
+    };
+  try {
+    checkApprovalDecisions(state.loop.pending, input.decisions);
+  } catch (error) {
+    if (error instanceof ToolApprovalError)
+      return { ok: false, code: "invalid_approval", detail: error.message };
+    throw error;
+  }
+  const feature = await ledger.getSwitch(assistant.key);
+  if (!feature || !feature.enabled) return { ok: false, code: "disabled" };
+  const model = feature.model ?? state.request.model;
+  const requestBase: Omit<CompletionRequest, "messages"> = { ...state.request, model };
+  const current = { ...requestBase, messages: state.loop.messages };
+  let promptCharacters = requestBase.system.length + attachedCharactersOf(current);
+  for (const message of state.loop.messages) promptCharacters += message.content.length;
+  const remaining = assistant.limits.maxSteps - state.loop.step;
+  const reservedMicros = estimateResumedLoopCostMicros(
+    model,
+    promptCharacters,
+    requestBase.maxOutputTokens,
+    remaining,
+    pricing,
+  );
+  const reservation = await ledger.reserve({
+    featureKey: assistant.key,
+    reference: `${state.reference}#${state.loop.step + 1}`,
+    scope: state.scope,
+    subject: state.subject,
+    model,
+    estimatedMicros: reservedMicros,
+    requireEnabled: true,
+  });
+  if (!reservation.ok)
+    return reservation.reason === "duplicate"
+      ? { ok: false, code: "duplicate" }
+      : { ok: false, code: REFUSAL_CODE[reservation.reason] };
+  const shown = makeShown(assistant, deps, state.canary);
+  const prior = state.loop.usage;
+  let loop: ToolLoopResult;
+  try {
+    loop = await runToolLoop({
+      provider,
+      request: current,
+      tools: assistant.onDemandTools,
+      toolContext: input.context,
+      maxSteps: assistant.limits.maxSteps,
+      budgetMicros: prior.costMicros + reservedMicros,
+      pricing,
+      signal: deps.signal,
+      onText: shown?.read,
+      approvals: input.decisions,
+      resume: state.loop,
+    });
+  } catch (error) {
+    await ledger.settle(reservation.usageId, {
+      outcome: "failed",
+      inputTokens: 0,
+      outputTokens: 0,
+      costUsdMicros: error instanceof ToolApprovalError ? 0 : reservedMicros,
+    });
+    if (error instanceof ToolApprovalError)
+      return { ok: false, code: "invalid_approval", detail: error.message };
+    throw error;
+  }
+  await settleLoop(ledger, reservation.usageId, loop, prior);
+  return finishAnswer(
+    assistant,
+    deps,
+    {
+      reference: state.reference,
+      scope: state.scope,
+      subject: state.subject,
+      context: input.context,
+      userTexts: state.userTexts,
+      canary: state.canary,
+      preloadedRuns: state.preloadedRuns,
+      request: requestBase,
+      model,
+    },
+    loop,
+    shown,
+  );
+}
+
+function makeShown<Output, Context extends ToolContext, History>(
+  assistant: Assistant<Output, Context, History>,
+  deps: AnswerDeps,
+  canary: string,
+): ReturnType<StreamedOutput["open"]> | undefined {
+  return (
+    deps.onText &&
+    assistant.output.stream?.open(
+      (text) =>
+        !text.includes(canary) &&
+        !recitation(assistant)(text) &&
+        !(assistant.output.forbidLinks && containsCodeOrLink(text)),
+      deps.onText,
+    )
+  );
+}
+
+async function settleLoop(
+  ledger: CostLedger,
+  usageId: string,
+  loop: ToolLoopResult,
+  prior?: { inputTokens: number; outputTokens: number; costMicros: number },
+): Promise<void> {
+  await ledger.settle(usageId, {
+    outcome: loop.ok || loop.reason === "approval_required" ? "ok" : "failed",
+    inputTokens: loop.inputTokens - (prior?.inputTokens ?? 0),
+    outputTokens: loop.outputTokens - (prior?.outputTokens ?? 0),
+    costUsdMicros: loop.costMicros - (prior?.costMicros ?? 0),
+  });
+}
+
+interface AnswerMeta<Context extends ToolContext> {
+  reference: string;
+  scope: string | null;
+  subject: string | null;
+  context: Context;
+  userTexts: string[];
+  canary: string;
+  preloadedRuns: ToolRun[];
+  request: Omit<CompletionRequest, "messages">;
+  model: string;
+}
+
+async function finishAnswer<Output, Context extends ToolContext, History>(
+  assistant: Assistant<Output, Context, History>,
+  deps: AnswerDeps,
+  meta: AnswerMeta<Context>,
+  loop: ToolLoopResult,
+  shown: ReturnType<StreamedOutput["open"]> | undefined,
+): Promise<AnswerResult<Output>> {
+  if (!loop.ok) {
+    if (loop.reason === "approval_required")
+      return {
+        ok: false,
+        code: "approval_required",
+        approvals: loop.pendingApprovals,
+        resume: {
+          version: 1,
+          assistantKey: assistant.key,
+          reference: meta.reference,
+          scope: meta.scope,
+          subject: meta.subject,
+          request: meta.request,
+          loop: loop.resume,
+          canary: meta.canary,
+          userTexts: meta.userTexts,
+          preloadedRuns: meta.preloadedRuns,
+        },
+      };
+    deps.log?.("assistant_call_failed", {
+      assistant: assistant.key,
+      reference: meta.reference,
       reason: loop.reason,
       code: loop.providerCode,
       steps: loop.steps,
@@ -432,14 +656,14 @@ export async function answer<Output, Context extends ToolContext, History = unkn
   }
 
   const leakIn = (text: string): "leak" | "code_or_link" | null => {
-    if (text.includes(canary) || recitation(assistant)(text)) return "leak";
+    if (text.includes(meta.canary) || recitation(assistant)(text)) return "leak";
     return assistant.output.forbidLinks && containsCodeOrLink(text) ? "code_or_link" : null;
   };
   const reject = (reason: string): AnswerResult<Output> => {
     shown?.takeBack();
-    log?.("assistant_output_rejected", {
+    deps.log?.("assistant_output_rejected", {
       assistant: assistant.key,
-      reference: input.reference,
+      reference: meta.reference,
       reason,
     });
     return { ok: false, code: "invalid_output", detail: reason };
@@ -457,25 +681,25 @@ export async function answer<Output, Context extends ToolContext, History = unkn
   if (hidden) return reject(hidden);
   if (!isValid(assistant.output.schema, parsed)) return reject("bad_shape");
   const checked = assistant.output.validate(loop.content, {
-    userTexts,
-    canary,
+    userTexts: meta.userTexts,
+    canary: meta.canary,
     rulesText: assistant.rulesText,
-    toolRuns: [...preloadedRuns, ...loop.toolRuns],
+    toolRuns: [...meta.preloadedRuns, ...loop.toolRuns],
   });
   if (!checked.ok) return reject(checked.reason);
   const value = assistant.output.finalize
-    ? await assistant.output.finalize(checked.value, input.context)
+    ? await assistant.output.finalize(checked.value, meta.context)
     : checked.value;
   return {
     ok: true,
     value,
-    toolRuns: [...preloadedRuns, ...loop.toolRuns],
+    toolRuns: [...meta.preloadedRuns, ...loop.toolRuns],
     usage: {
       steps: loop.steps,
       inputTokens: loop.inputTokens,
       outputTokens: loop.outputTokens,
       costMicros: loop.costMicros,
-      model,
+      model: meta.model,
     },
   };
 }

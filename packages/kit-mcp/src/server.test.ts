@@ -93,6 +93,19 @@ describe("discovery and listing", () => {
   });
 });
 
+describe("approval-gated tools", () => {
+  test("the server refuses a registry with a tool that waits for a person's approval in kit-ai", () => {
+    const guarded = defineTool({ ...echo, name: "guarded_tool", approve: true });
+    expect(() =>
+      createMcpServer({
+        name: "guarded",
+        version: "1.0.0",
+        registry: createToolRegistry([guarded]),
+      }),
+    ).toThrow('approval step for tool(s) "guarded_tool"');
+  });
+});
+
 describe("tools/call", () => {
   test("runs a tool and returns text plus structured content", async () => {
     const result = await anonymous.tool("echo_text", { text: "hi" });

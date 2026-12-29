@@ -196,6 +196,13 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
       ...(options.challengeScope ? [`scope="${options.challengeScope}"`] : []),
     ].join(", ");
   const all = options.registry.all();
+  const guarded = all.filter((tool) => tool.approve === true || typeof tool.approve === "function");
+  if (guarded.length > 0)
+    throw new Error(
+      `createMcpServer: MCP has no approval step for tool(s) ${guarded
+        .map((tool) => `"${tool.name}"`)
+        .join(", ")}: serve a registry without them or remove approve from the tool`,
+    );
   if (options.presentation) {
     const problems = presentationProblems(options.presentation);
     if (problems.length > 0)

@@ -30,6 +30,7 @@ const checkStock = defineTool<{ sku: string }, { inStock: boolean }>({
 - `outputSchema` checks what goes out, but it is not a filter: without `additionalProperties: false` an extra field passes straight through to the model and to the MCP client; with it, the extra field fails the call with `bad_output` (it is not stripped). Put `additionalProperties: false` at every level and build the return value field by field; never return the database row.
 - `context.principal` comes from the session (cookie, token), never from an argument or from user text. `execute` only returns what that principal may see.
 - `runTool` returns `forbidden`, `bad_input`, `failed` or `bad_output`; a tool exception never leaks its cause. `explain: true` adds the list of schema problems (only for developers and remote agents, never for end users).
+- `approve` (`true`, `false` or a predicate over the validated input and context) asks a person before `kit-ai` runs the call; `kit-ai` pauses with `approval_required` and `resumeAnswer` continues with approve, edit or deny. `needsApproval(tool, input, context)` exposes the same check (a throwing predicate fails closed). `runTool` does not pause, and `createMcpServer` refuses a registry with a tool whose `approve` is `true` or a function because MCP has no approval step.
 - Extend the context with an interface (`interface MyContext extends ToolContext { db: Db }`) and pass it as the third type of `defineTool`.
 - `isValid` does not allocate (hot path); `checkSchema` explains. The two agree (there is a test).
 
@@ -52,10 +53,12 @@ This package ships an agent skill in `skills/tropicalhub-kit-tools/` (`SKILL.md`
 - `function defineTool<Input, Output, Context extends ToolContext`: Declares a tool and checks the declaration now: an incomplete one throws with the fix, at boot instead of at the first call.
 - `function isValid(schema: JsonSchema, value: unknown): boolean`: True when the value fits the schema.
 - `interface JsonSchema`
+- `async function needsApproval<Input, Context extends ToolContext>(`: Whether this call waits for a person's decision in the assistant loop.
 - `async function runTool(`: The one place a tool runs: authorisation, input check, execution, output check.
 - `interface RunToolOptions`
 - `type ToolAccess`: `public`: anyone.
 - `interface ToolAnnotations`: What an assistant may assume about a tool before it calls it.
+- `type ToolApproval<Input`: Whether a call waits for a person's decision before `execute` runs in the assistant loop (`kit-ai`).
 - `interface ToolContext`: What every call carries.
 - `interface ToolDefinition<Input`
 - `type ToolFailure`

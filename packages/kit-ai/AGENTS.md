@@ -33,7 +33,11 @@ const result = await answer(
 );
 ```
 
-`result` is `{ ok: true, value, usage, toolRuns }` or `{ ok: false, code }` with `refused | disabled | budget | rate_limited | provider | invalid_output | duplicate`. The consumer turns the code into a friendly sentence; the model's text and the technical message never reach the person.
+`result` is `{ ok: true, value, usage, toolRuns }` or `{ ok: false, code }` with `refused | disabled | budget | rate_limited | provider | invalid_output | duplicate`, or `{ ok: false, code: "approval_required", approvals, resume }` for a tool that waits for a person, or `invalid_approval` for a resume or decisions that do not match the pending calls. The consumer turns the code into a friendly sentence; the model's text and the technical message never reach the person.
+
+## Tool approval
+
+A tool declares `approve: true` or `(input, context) => boolean` (from `@tropicalhub/kit-tools`). The loop checks access and input first, asks the predicate of the valid calls, and pauses before any tool of that step runs: `answer` settles the paid calls so far and returns `{ ok: false, code: "approval_required", approvals, resume }`; `resume` is JSON-serializable and must be stored with the conversation. `resumeAnswer(assistant, deps, { resume, decisions, context })` validates one decision per pending call (`approve`, `edit` with a replacement input checked by the schema, `deny`; `decidedBy` is required), runs the tools and continues the same loop without repeating the paid call. `resumeAnswer` reserves only the remaining steps with a reference derived from the pause; a retried resume is `duplicate`; a disabled assistant answers `disabled` before running a tool. A denied call has `outcome: "denied"` in `toolRuns` and tells the model `denied`. `approve` is enforced only by `kit-ai`: `runTool` does not pause, and `createMcpServer` refuses a registry with an approval-gated tool. `resume` carries the prompt, messages and pending inputs: store it with the same care as the conversation. A pending call that now needs approval under a changed declaration is refused (`invalid_approval`) instead of running.
 
 ## What the base provides (do not rewrite)
 
@@ -84,6 +88,8 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `type AnswerFailure`
 - `interface AnswerInput<Context extends ToolContext`
 - `type AnswerResult<Output>`
+- `interface AnswerResumeInput<Context extends ToolContext`
+- `interface AnswerResumeState`: What `answer` returns when a tool waits for a person; store it (JSON-serializable) and hand it to `resumeAnswer`.
 - `interface AnswerUsage`
 - `const askForTools`
 - `interface Assistant<`
@@ -94,6 +100,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `interface CallOptions`
 - `const CHARACTERS_PER_TOKEN`: About three characters per token over-counts a little for most text, which is the safe side for a ceiling.
 - `type ChatMessage`
+- `function checkApprovalDecisions(`: Decisions checked against the pending calls: every approval-gated call has one, and no decision names another call.
 - `interface CompletionRequest`
 - `interface CompletionResult`
 - `const containsCodeOrLink`
@@ -114,6 +121,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `function defineAssistant<`
 - `interface DetachInput`: Who to forget: rows of a scope (a conversation) and/or of a subject (a person) lose that link, never their cost.
 - `function estimateLoopCostMicros(`: What the ledger reserves for an answer of up to `maxSteps` calls: each call's prompt may have grown by the tool results, so every later call is estimated with room for `MAX_TOOL_CALLS_PER_STEP` full-size results.
+- `function estimateResumedLoopCostMicros(`: What the ledger reserves to continue a paused loop: the pending tool results are already in the next request, and each later step has room for one more batch of tool results.
 - `const estimateTokens`
 - `function extractJsonObject(text: string): unknown`: Reads the first complete JSON object out of a model reply, tolerating a code fence and prose around it.
 - `const failMidStream`
@@ -141,6 +149,8 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `function neutralizeUserText(text: string, options: ScrubOptions`: The text made safe to sit between the tags: no tag of ours can be closed or opened from inside it.
 - `const newCanary`: A random control code for one answer.
 - `type OutputVerdict<Output>`
+- `interface PendingToolApproval`: A tool call waiting for a person: what to show and what to approve.
+- `interface PendingToolCall`
 - `interface PreloadInput`
 - `interface Pricing`
 - `interface PricingOptions`
@@ -151,6 +161,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `interface ReserveInput`
 - `type ReserveRefusal`
 - `type ReserveResult`
+- `async function resumeAnswer<Output, Context extends ToolContext`: Continues an answer that stopped with `approval_required`: runs the approved, edited or denied tools, then calls the model again.
 - `const rulesTextOf`: The rules text without canary and sections: what the output check looks for in a reply (a reply that recites it is a leak).
 - `async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>`
 - `type Screen`
@@ -163,11 +174,15 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `function stripFence(raw: string): string`
 - `const TOOL_RESULT_MAX_CHARS`: A tool result longer than this (as text) is not handed to the model: it is told the tool failed.
 - `const TOOL_TAG`
+- `type ToolApprovalDecision`: A person's decision on one pending tool call.
+- `class ToolApprovalError extends Error`: A decision that cannot be matched to the pending approvals.
 - `interface ToolCall`: The model asking for one tool.
 - `interface ToolLoopInput`
 - `type ToolLoopResult`
+- `interface ToolLoopResumeState`: What the loop needs to resume after `approval_required`.
 - `function toolResultText(`: The text of a tool result for the model: JSON in which `<` and `>` cannot close or open one of our tags.
 - `interface ToolRun`
+- `type ToolRunOutcome`
 - `interface ToolUse`: A tool the assistant may use.
 - `interface UpdateOptions`
 - `type UpdateResult`
@@ -175,7 +190,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `interface ValidationContext`
 - `interface WrapOptions extends ScrubOptions`
 - `const wrapUserText`
-- re-exported from `@tropicalhub/kit-tools`: `JsonSchema`, `ToolAccess`, `ToolContext`, `ToolDefinition`, `ToolRegistry`, `ToolSpec`, `checkSchema`, `createToolRegistry`, `defineTool`, `isValid`, `runTool`
+- re-exported from `@tropicalhub/kit-tools`: `JsonSchema`, `ToolAccess`, `ToolApproval`, `ToolContext`, `ToolDefinition`, `ToolRegistry`, `ToolSpec`, `checkSchema`, `createToolRegistry`, `defineTool`, `isValid`, `needsApproval`, `runTool`
 
 ### `@tropicalhub/kit-ai/anthropic`
 

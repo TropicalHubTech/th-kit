@@ -136,10 +136,10 @@ export function replayStep(options: ReplayStepOptions): EvalStep<ReplayInput, st
       pricing,
       signal: context.signal,
     });
-    if (!result.ok)
-      throw new Error(
-        `The replayed call failed: ${result.reason}${result.providerCode ? ` (${result.providerCode})` : ""}.`,
-      );
+    if (!result.ok) {
+      const code = result.reason === "provider" ? result.providerCode : undefined;
+      throw new Error(`The replayed call failed: ${result.reason}${code ? ` (${code})` : ""}.`);
+    }
     return {
       output: result.content,
       model: result.model,

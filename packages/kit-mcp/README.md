@@ -16,6 +16,7 @@
 ## ✨ Why
 
 - 🎯 **Same tools, new door.** Hand it the `ToolRegistry` your assistant already uses. Both doors refuse and answer a call identically because both go through `runTool`.
+- ✋ **No bypass of an approval gate.** A tool that declares `approve` for a person in `kit-ai` stops the boot of the MCP server (`createMcpServer` throws): MCP has no approval step, so keep approval-gated tools out of the registry served here.
 - 🔐 **Authentication is a hook.** Resolve the caller from a bearer token or session. The principal feeds the tool context and never comes from the request body.
 - 🙈 **Hidden means hidden.** A tool the caller may not see answers like one that does not exist.
 - 🚧 **Limits built in.** Body size counted while streaming, calls per minute, concurrent calls, per-call timeout and an `Origin` allow-list.
@@ -32,7 +33,7 @@
 | `tools/list` of public / all tools (20 declared)        | <!-- bench:mcp.listPublic.requestsPerSecond -->37,469 / <!-- bench:mcp.listAuthenticated.requestsPerSecond -->33,672 requests per second |
 | Server CPU per call: kit / hand-written minimal handler | <!-- bench:mcp.callPublic.serverCpuMicrosPerRequest -->29.5 µs / <!-- bench:mcp.floor.serverCpuMicrosPerRequest -->20.9 µs               |
 | p99 at 64 connections                                   | <!-- bench:mcp.callPublic.p99Ms -->3.1 ms                                                                                                |
-| Size (gzip)                                             | <!-- bench:size.sizes.kit-mcp.gzipBytes /1000 -->5.9 KB                                                                                  |
+| Size (gzip)                                             | <!-- bench:size.sizes.kit-mcp.gzipBytes /1000 -->6.0 KB                                                                                  |
 
 Loopback, no TLS, a tool that echoes its input and an authentication hook that compares a string.
 

@@ -119,9 +119,14 @@ export const budgets: Budget[] = [
     name: "kit-tools",
     entry: "packages/kit-tools/dist/index.js",
     target: "bun",
-    maxGzipBytes: 1_700,
+    maxGzipBytes: 1_850, // +150 B: approve declaration and needsApproval
   },
-  { name: "kit-ai", entry: "packages/kit-ai/dist/index.js", target: "bun", maxGzipBytes: 10_000 },
+  {
+    name: "kit-ai",
+    entry: "packages/kit-ai/dist/index.js",
+    target: "bun",
+    maxGzipBytes: 11_800, // +1.8 KB: tool approval pause/resume, decision validation and resumed reservation
+  },
   {
     name: "kit-ai/router",
     entry: "packages/kit-ai/dist/router.js",
@@ -135,7 +140,12 @@ export const budgets: Budget[] = [
     maxGzipBytes: 3_000,
   },
   // Presentation per revision and the 401 that points to the authorization server.
-  { name: "kit-mcp", entry: "packages/kit-mcp/dist/index.js", target: "bun", maxGzipBytes: 5_950 },
+  {
+    name: "kit-mcp",
+    entry: "packages/kit-mcp/dist/index.js",
+    target: "bun",
+    maxGzipBytes: 6_150, // +200 B: refuse a registry with an approval-gated tool
+  },
   {
     name: "kit-realtime (server)",
     entry: "packages/kit-realtime/dist/index.js",

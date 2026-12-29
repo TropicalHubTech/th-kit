@@ -4,6 +4,7 @@ import {
   createToolRegistry,
   defineTool,
   isValid,
+  needsApproval,
   runTool,
   type ToolContext,
 } from "./index.ts";
@@ -82,6 +83,33 @@ describe("runTool", () => {
       ok: false,
       reason: "bad_output",
     });
+  });
+});
+
+describe("approval declaration", () => {
+  test("a tool can ask for approval always or per call, and a throwing predicate fails closed", async () => {
+    const always = defineTool({ ...echo, name: "always_tool", approve: true });
+    const threshold = defineTool<{ text: string }, { text: string }>({
+      ...echo,
+      name: "threshold_tool",
+      approve: ({ text }) => text.length > 5,
+    });
+    const broken = defineTool({
+      ...echo,
+      name: "broken_tool",
+      approve: () => {
+        throw new Error("db down");
+      },
+    });
+    const never = defineTool({ ...echo, name: "never_tool", approve: false });
+    expect(await needsApproval(always, { text: "hi" }, anonymous)).toBe(true);
+    expect(await needsApproval(threshold, { text: "hi" }, anonymous)).toBe(false);
+    expect(await needsApproval(threshold, { text: "longer" }, anonymous)).toBe(true);
+    expect(await needsApproval(broken, { text: "hi" }, anonymous)).toBe(true);
+    expect(await needsApproval(never, { text: "hi" }, anonymous)).toBe(false);
+    expect(() => defineTool({ ...echo, name: "bad_approve", approve: "yes" as never })).toThrow(
+      "approve must be",
+    );
   });
 });
 

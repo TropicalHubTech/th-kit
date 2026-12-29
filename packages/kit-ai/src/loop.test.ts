@@ -3,6 +3,7 @@ import { defineTool } from "@tropicalhub/kit-tools";
 import { askForTools, createFakeProvider } from "./fake.ts";
 import {
   MAX_TOOL_CALLS_PER_STEP,
+  ToolApprovalError,
   estimateLoopCostMicros,
   type LoopCall,
   runToolLoop,
@@ -180,6 +181,299 @@ describe("tool loop", () => {
     expect(estimateLoopCostMicros("vendor/priced", 1_000, 100, 3)).toBeGreaterThan(
       estimateLoopCostMicros("vendor/priced", 1_000, 100, 1) * 3,
     );
+  });
+});
+
+describe("tool approval", () => {
+  const setup = () => {
+    const seen: unknown[] = [];
+    const refund = defineTool<{ amount: number }, { refunded: number }>({
+      name: "issue_refund",
+      title: "Issue a refund",
+      description: "Refunds an order.",
+      access: "public",
+      approve: true,
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["amount"],
+        properties: { amount: { type: "integer", minimum: 1 } },
+      },
+      outputSchema: {
+        type: "object",
+        required: ["refunded"],
+        properties: { refunded: { type: "integer" } },
+      },
+      execute: async ({ amount }) => {
+        seen.push(amount);
+        return { refunded: amount };
+      },
+    });
+    return { seen, refund, tools: [lookup, refund] };
+  };
+
+  test("pauses before running any tool of the step, and resumes with an approval without repeating the paid call", async () => {
+    const { seen, tools } = setup();
+    const provider = createFakeProvider();
+    provider.script(
+      askForTools(
+        { name: "lookup_item", input: { id: 7 } },
+        { name: "issue_refund", input: { amount: 12 } },
+      ),
+      { reply: "done" },
+    );
+    const paused = await runToolLoop({ ...base, tools, provider });
+    expect(paused).toMatchObject({
+      ok: false,
+      reason: "approval_required",
+      steps: 1,
+      pendingApprovals: [
+        {
+          tool: "issue_refund",
+          title: "Issue a refund",
+          description: "Refunds an order.",
+          input: { amount: 12 },
+        },
+      ],
+    });
+    expect(seen).toEqual([]);
+    expect(provider.calls).toHaveLength(1);
+    if (paused.ok || paused.reason !== "approval_required") throw new Error("expected pause");
+    const resumed = await runToolLoop({
+      ...base,
+      tools,
+      provider,
+      resume: JSON.parse(JSON.stringify(paused.resume)),
+      approvals: [
+        { callId: paused.pendingApprovals[0]!.callId, decision: "approve", decidedBy: "ana" },
+      ],
+    });
+    expect(resumed).toMatchObject({
+      ok: true,
+      content: '{"reply":"done"}',
+      steps: 2,
+      toolRuns: [
+        { name: "lookup_item", outcome: "ok", output: { name: "item-7" } },
+        { name: "issue_refund", outcome: "ok", output: { refunded: 12 } },
+      ],
+    });
+    expect(seen).toEqual([12]);
+    expect(provider.calls).toHaveLength(2);
+    expect(provider.calls[1]?.messages.map((message) => message.role)).toEqual([
+      "user",
+      "assistant",
+      "tool",
+      "tool",
+    ]);
+  });
+
+  test("an edit replaces the input after schema validation, and a deny runs nothing and tells the model", async () => {
+    const { seen, tools } = setup();
+    const provider = createFakeProvider();
+    provider.script(askForTools({ name: "issue_refund", input: { amount: 12 } }), {
+      reply: "done",
+    });
+    const paused = await runToolLoop({ ...base, tools, provider });
+    if (paused.ok || paused.reason !== "approval_required") throw new Error("expected pause");
+    const edited = await runToolLoop({
+      ...base,
+      tools,
+      provider,
+      resume: paused.resume,
+      approvals: [
+        {
+          callId: paused.pendingApprovals[0]!.callId,
+          decision: "edit",
+          input: { amount: 5 },
+          decidedBy: "ana",
+        },
+      ],
+    });
+    expect(edited).toMatchObject({
+      ok: true,
+      toolRuns: [{ name: "issue_refund", outcome: "ok", output: { refunded: 5 } }],
+    });
+    expect(seen).toEqual([5]);
+
+    const deniedProvider = createFakeProvider();
+    deniedProvider.script(askForTools({ name: "issue_refund", input: { amount: 12 } }), {
+      reply: "no refund",
+    });
+    const pausedAgain = await runToolLoop({ ...base, tools, provider: deniedProvider });
+    if (pausedAgain.ok || pausedAgain.reason !== "approval_required")
+      throw new Error("expected pause");
+    const denied = await runToolLoop({
+      ...base,
+      tools,
+      provider: deniedProvider,
+      resume: pausedAgain.resume,
+      approvals: [
+        {
+          callId: pausedAgain.pendingApprovals[0]!.callId,
+          decision: "deny",
+          decidedBy: "ana",
+          comment: "wrong order",
+        },
+      ],
+    });
+    expect(denied).toMatchObject({
+      ok: true,
+      toolRuns: [{ name: "issue_refund", outcome: "denied" }],
+    });
+    expect(seen).toEqual([5]);
+    expect(deniedProvider.calls[1]?.messages.at(-1)?.content).toContain('"error":"denied"');
+  });
+
+  test("a predicate asks only for the calls it selects, and a bad edit fails as bad_input without running it", async () => {
+    const seen: number[] = [];
+    const gated = defineTool<{ amount: number }, { refunded: number }>({
+      ...setup().refund,
+      name: "gated_refund",
+      approve: ({ amount }) => amount >= 100,
+      execute: async ({ amount }) => {
+        seen.push(amount);
+        return { refunded: amount };
+      },
+    });
+    const provider = createFakeProvider();
+    provider.script(askForTools({ name: "gated_refund", input: { amount: 10 } }), {
+      reply: "done",
+    });
+    expect(await runToolLoop({ ...base, tools: [gated], provider })).toMatchObject({
+      ok: true,
+      toolRuns: [{ outcome: "ok", output: { refunded: 10 } }],
+    });
+    expect(seen).toEqual([10]);
+
+    provider.script(askForTools({ name: "gated_refund", input: { amount: 200 } }), {
+      reply: "done",
+    });
+    const paused = await runToolLoop({ ...base, tools: [gated], provider });
+    if (paused.ok || paused.reason !== "approval_required") throw new Error("expected pause");
+    const badEdit = await runToolLoop({
+      ...base,
+      tools: [gated],
+      provider,
+      resume: paused.resume,
+      approvals: [
+        {
+          callId: paused.pendingApprovals[0]!.callId,
+          decision: "edit",
+          input: { amount: 0 },
+          decidedBy: "ana",
+        },
+      ],
+    });
+    expect(badEdit).toMatchObject({
+      ok: true,
+      toolRuns: [{ name: "gated_refund", outcome: "bad_input" }],
+    });
+    expect(seen).toEqual([10]);
+
+    provider.script(askForTools({ name: "gated_refund", input: { amount: 0 } }), { reply: "done" });
+    expect(await runToolLoop({ ...base, tools: [gated], provider })).toMatchObject({
+      ok: true,
+      toolRuns: [{ name: "gated_refund", outcome: "bad_input" }],
+    });
+    expect(seen).toEqual([10]);
+  });
+
+  test("a pending call whose declaration now asks for approval is refused instead of running", async () => {
+    const { seen, tools } = setup();
+    const provider = createFakeProvider();
+    provider.script(
+      askForTools(
+        { name: "lookup_item", input: { id: 7 } },
+        { name: "issue_refund", input: { amount: 12 } },
+      ),
+      { reply: "done" },
+    );
+    const paused = await runToolLoop({ ...base, tools, provider });
+    if (paused.ok || paused.reason !== "approval_required") throw new Error("expected pause");
+    const changed = [
+      { ...lookup, approve: true },
+      tools.find((tool) => tool.name === "issue_refund")!,
+    ];
+    await expect(
+      runToolLoop({
+        ...base,
+        tools: changed,
+        provider,
+        resume: paused.resume,
+        approvals: [
+          { callId: paused.pendingApprovals[0]!.callId, decision: "approve", decidedBy: "ana" },
+        ],
+      }),
+    ).rejects.toThrow("now requires approval");
+    expect(seen).toEqual([]);
+  });
+
+  test("a second approval in the next step pauses again, and incomplete or unknown decisions are refused", async () => {
+    const { seen, refund } = setup();
+    const provider = createFakeProvider();
+    provider.script(
+      askForTools({ name: "issue_refund", input: { amount: 1 } }),
+      askForTools({ name: "issue_refund", input: { amount: 2 } }),
+      { reply: "done" },
+    );
+    const first = await runToolLoop({ ...base, tools: [refund], provider, maxSteps: 4 });
+    if (first.ok || first.reason !== "approval_required") throw new Error("expected pause");
+    await expect(
+      runToolLoop({ ...base, tools: [refund], provider, resume: first.resume, approvals: [] }),
+    ).rejects.toBeInstanceOf(ToolApprovalError);
+    await expect(
+      runToolLoop({
+        ...base,
+        tools: [refund],
+        provider,
+        resume: first.resume,
+        approvals: [{ callId: "nope", decision: "approve", decidedBy: "ana" }],
+      }),
+    ).rejects.toThrow('no pending approval matches call "nope"');
+    await expect(
+      runToolLoop({
+        ...base,
+        tools: [refund],
+        provider,
+        resume: first.resume,
+        approvals: [
+          { callId: first.pendingApprovals[0]!.callId, decision: "approve", decidedBy: " " },
+        ],
+      }),
+    ).rejects.toThrow("needs decidedBy");
+    const second = await runToolLoop({
+      ...base,
+      tools: [refund],
+      provider,
+      maxSteps: 4,
+      resume: first.resume,
+      approvals: [
+        { callId: first.pendingApprovals[0]!.callId, decision: "approve", decidedBy: "ana" },
+      ],
+    });
+    if (second.ok || second.reason !== "approval_required") throw new Error("expected pause");
+    expect(second.steps).toBe(2);
+    expect(seen).toEqual([1]);
+    const last = await runToolLoop({
+      ...base,
+      tools: [refund],
+      provider,
+      maxSteps: 4,
+      resume: second.resume,
+      approvals: [
+        { callId: second.pendingApprovals[0]!.callId, decision: "approve", decidedBy: "ana" },
+      ],
+    });
+    expect(last).toMatchObject({
+      ok: true,
+      steps: 3,
+      toolRuns: [
+        { name: "issue_refund", outcome: "ok", output: { refunded: 1 } },
+        { name: "issue_refund", outcome: "ok", output: { refunded: 2 } },
+      ],
+    });
+    expect(seen).toEqual([1, 2]);
+    expect(provider.calls).toHaveLength(3);
   });
 });
 

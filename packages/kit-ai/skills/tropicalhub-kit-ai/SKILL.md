@@ -1,6 +1,6 @@
 ---
 name: tropicalhub-kit-ai
-description: Builds safe declarative AI assistants with @tropicalhub/kit-ai. Use when code imports "@tropicalhub/kit-ai", or the user asks to add an AI assistant, chatbot or LLM feature, call a model with tools, set a cost ceiling or per-user rate limit, switch an AI feature on or off, choose a gateway, Anthropic or fake provider, fall back from one provider to another, ask a decision model (Jev) a yes/no, choice or score question, stream an answer as it is written, test an assistant, or defend against prompt injection. Covers defineAssistant, answer, provisionAssistants, createModelRouter, createSystemOneProvider, createModelDecider, createFallbackDecider, createAnthropicProvider, onText, streamedField, createTextFeed, readPartialAnswer, createGatewayProvider, loadAiProvider, createFakeProvider, askForTools, createMemoryLedger, createPostgresLedger, createPricing, validate and finalize, history, scope and subject, result codes (refused, disabled, budget, rate_limited, provider, invalid_output, duplicate) and runAbuseSuite.
+description: Builds safe declarative AI assistants with @tropicalhub/kit-ai. Use when code imports "@tropicalhub/kit-ai", or the user asks to add an AI assistant, chatbot or LLM feature, call a model with tools, pause a sensitive tool for a person's approval, set a cost ceiling or per-user rate limit, switch an AI feature on or off, choose a gateway, Anthropic or fake provider, fall back from one provider to another, ask a decision model (Jev) a yes/no, choice or score question, stream an answer as it is written, test an assistant, or defend against prompt injection. Covers defineAssistant, answer, resumeAnswer, provisionAssistants, createModelRouter, createSystemOneProvider, createModelDecider, createFallbackDecider, createAnthropicProvider, onText, streamedField, createTextFeed, readPartialAnswer, createGatewayProvider, loadAiProvider, createFakeProvider, askForTools, createMemoryLedger, createPostgresLedger, createPricing, validate and finalize, history, scope and subject, result codes (refused, disabled, budget, rate_limited, provider, invalid_output, duplicate, approval_required, invalid_approval) and runAbuseSuite.
 ---
 
 # @tropicalhub/kit-ai
@@ -13,7 +13,8 @@ Use this skill whenever an assistant, a model call, a cost ceiling or an AI test
 - `answer(assistant, { provider, ledger }, input)` runs one fixed, safe order: free screen, feature switch, preload tools, cost reservation, tool loop, cost settlement, leak check, schema check, your `validate`, your `finalize`. It returns `{ ok: true, value, usage, toolRuns }` or `{ ok: false, code }`. It does not throw for model, budget or abuse problems.
 - The **provider** is swappable behind one `complete` call: `createAnthropicProvider` from `@tropicalhub/kit-ai/anthropic` (Claude Messages API), `createGatewayProvider` (OpenAI-dialect HTTP), `createFakeProvider` (scripted, for tests and dev), `loadAiProvider(env, isDeployed)` (picks from the environment).
 - The **ledger** reserves a worst-case cost before every paid call and settles the real cost after. `createMemoryLedger` for tests and dev, `createPostgresLedger` for production. The ledger also holds the admin switch (on/off, model, ceilings, per-person limits).
-- Tools are `kit-tools` objects (`defineTool`), re-exported from this package. The same tool objects can be served over MCP by `@tropicalhub/kit-mcp`.
+- Tools are `kit-tools` objects (`defineTool`), re-exported from this package. The same tool objects can be served over MCP by `@tropicalhub/kit-mcp` (a tool with `approve` cannot: MCP has no approval step).
+- A tool with `approve` pauses `answer` before any tool of that step runs: the result is `{ ok: false, code: "approval_required", approvals, resume }`, and `resumeAnswer` continues with approve, edit or deny decisions after the person decides.
 - The user's text is **data**: it always sits inside `<user_message>` tags of a user message, never in the system prompt. A failure is a code, never the model's text or a technical message.
 
 ## Install and wire
@@ -135,9 +136,14 @@ export async function reply(messageId: number, question: string, userId: string)
       scope: `chat:${userId}`,
     },
   );
+  if (!result.ok && result.code === "approval_required") return "Waiting for approval.";
+  if (!result.ok && result.code === "invalid_approval")
+    return "That decision no longer matches this request.";
   return result.ok ? result.value.reply : FRIENDLY[result.code];
 }
 ```
+
+Two result codes are not part of `AnswerFailure` and must be handled before indexing `FRIENDLY`: `approval_required` carries `approvals` and `resume` (see Pattern 8) and `invalid_approval` means the resume or decisions do not match the pending calls.
 
 The call above fits an authenticated assistant. In a public assistant (`audience: "public"`) there is no signed-in person: pass `subject: null` and `scope: null` instead (see the pitfall on `null`), and the per-person limits and the scope ceiling do not apply.
 
@@ -317,6 +323,47 @@ export async function streamReply(
 
 The draft is not the answer: keep it apart from the stored messages, clear it in the same write that stores the answer or the failure, and treat one that stopped refreshing as dead (the writer crashed). To reach a browser from a separate worker, write the draft to the database and poll it, or publish it with kit-realtime.
 
+## Pattern 8: ask a person before a sensitive tool
+
+Declare `approve` on the tool (`true` or `(input, context) => boolean`) with `defineTool`. The assistant loop checks access and input first, and pauses before any tool of that step runs: `answer` returns `{ ok: false, code: "approval_required", approvals, resume }`. `resume` is JSON-serializable; store it with the conversation, and when the person decides call `resumeAnswer` with one decision per pending call (`approve`, `edit` with replacement input checked by the schema, or `deny`; every decision needs a non-empty `decidedBy`).
+
+```ts
+import { answer, resumeAnswer } from "@tropicalhub/kit-ai";
+import { ledger, provider } from "./boot";
+import { refundHelper } from "./refund-helper"; // declares a tool with approve
+
+const paused = await answer(
+  refundHelper,
+  { provider, ledger },
+  {
+    reference: "msg:60",
+    question: "Refund order 12.",
+    context: { principal: "user-1" },
+    scope: "chat:1",
+    subject: "user-1",
+  },
+);
+if (!paused.ok && paused.code === "approval_required") {
+  const stored = paused.resume; // store JSON.stringify(stored) with the conversation
+  const result = await resumeAnswer(
+    refundHelper,
+    { provider, ledger },
+    {
+      resume: stored,
+      context: { principal: "user-1" },
+      decisions: [
+        { callId: paused.approvals[0].callId, decision: "approve", decidedBy: "user-1" },
+        // or: { ..., decision: "edit", input: { amount: 12 }, decidedBy: "user-1" }
+        // or: { ..., decision: "deny", decidedBy: "user-1", comment: "wrong order" }
+      ],
+    },
+  );
+  // result can be ok, another failure code, or approval_required again for a later step.
+}
+```
+
+The paid call that produced the pending tool ask is never repeated: `answer` settles it, and `resumeAnswer` reserves only the remaining steps. A retried resume answers `duplicate` without running a tool twice; a missing/unknown/duplicate decision or a resume from another assistant answers `invalid_approval`; a switched-off assistant answers `disabled` before running a tool. `deny` runs nothing and tells the model `denied` (`toolRuns` outcome `"denied"`). `approve` is enforced by `kit-ai` only: `runTool` does not pause, and `kit-mcp` refuses a registry with an approval-gated tool. `resume` carries the prompt, messages and pending inputs: store it with the same care as the conversation, and refuse to resume if a pending call now needs approval under a changed declaration.
+
 ## Pitfalls (each one verified against the source)
 
 1. **Provision at boot.** An assistant with no switch row answers `disabled`. `provisionAssistants` seeds `defaults` once and never overwrites; editing `defaults` in code later changes nothing for an existing database. Change live values with `ledger.update(key, patch, { expectedLockVersion })`.
@@ -349,6 +396,7 @@ The draft is not the answer: keep it apart from the stored messages, clear it in
 - [ ] `subject` and `scope` are passed; `reference` is stable per unit of work; no retry loop around `answer`.
 - [ ] Production uses the Postgres ledger with the schema applied, `pricing` is passed, `loadAiProvider` gets the real `isDeployed`.
 - [ ] `runAbuseSuite` runs for every assistant; a fake-provider test covers a tool round and one failure.
+- [ ] A tool with `approve` is tested through pause and resume (store `resume` as JSON; never run the tool before the decision; a retried resume is `duplicate`).
 - [ ] `bun test`, typecheck and lint are clean.
 
 ## Reference
