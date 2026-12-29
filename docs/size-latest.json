@@ -80,6 +80,10 @@
       "gzipBytes": 6037,
       "budgetBytes": 6150
     },
+    "kit-mcp/client": {
+      "gzipBytes": 4785,
+      "budgetBytes": 4950
+    },
     "kit-realtime": {
       "gzipBytes": 6109,
       "budgetBytes": 6250

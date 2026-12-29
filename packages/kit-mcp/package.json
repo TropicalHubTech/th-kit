@@ -1,7 +1,7 @@
 {
   "name": "@tropicalhub/kit-mcp",
   "version": "0.3.1",
-  "description": "MCP server over HTTP (Bun.serve) from the same tool registry the assistants use.",
+  "description": "MCP server over HTTP (Bun.serve) from the same tool registry the assistants use, and a client for remote MCP servers.",
   "keywords": [
     "bun",
     "mcp",
@@ -35,6 +35,11 @@
       "types": "./dist/index.d.ts",
       "bun": "./src/index.ts",
       "import": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "bun": "./src/client.ts",
+      "import": "./dist/client.js"
     },
     "./testing": {
       "types": "./dist/testing.d.ts",

@@ -31,9 +31,18 @@ Or `createMcpServer(options).fetch` inside your own `Bun.serve`.
 - `outputSchema` and `structuredContent` only for tools with an object output, and only to revisions that define them (not `2025-03-26`).
 - `presentation` (title, description, website, icons) and each tool's `title`, `icons` and `annotations` are checked at creation and sent only in the fields the negotiated revision defines. A tool without a title or an explicit `readOnlyHint` (and, if it writes, `destructiveHint` and `idempotentHint`) is a warning, or an error with `conformance: "error"`. Where each assistant takes the icon from: README, section "Presentation".
 
+## Consuming a remote server
+
+`@tropicalhub/kit-mcp/client` exports `createMcpClient({ url, name?, headers?, fetch?, timeoutMs?, allow?, prefix?, rename?, access?, approve? })`. It negotiates `server/discover` (modern 2026-07-28) and falls back to legacy `initialize` + `notifications/initialized`, keeps `Mcp-Session-Id` and the negotiated protocol version, reads JSON or event-stream answers, follows `tools/list` cursors (100 pages max) and caches the adapted tools.
+
+- `client.tools({ fresh? })` returns `ToolDefinition[]`: input schema normalized with `type: "object"` and `additionalProperties: false`, remote output schema when declared else `{ type: "object" }`, remote description/title/hints copied (inconsistent readOnly hints sanitized), `access` default `"authenticated"`; `prefix`/`rename` map remote names; `allow` filters by remote name and fails if an allowed name is missing; duplicate local names fail; `approve(tool)` maps to the tool's `approve` gate.
+- `client.callTool(remoteName, input, { signal? })` calls by remote name and applies the same allowlist and output processing (`structuredContent`, else JSON text when it parses, else `{ text }`); a remote `isError` throws `McpClientError` kind `tool_error`.
+- `headers` is a static object or a function called per request; `fetch` is injectable; `timeoutMs` defaults to 30 s; `url` requires https except localhost. Every failure is `McpClientError` with `kind` (`auth | timeout | unavailable | protocol | invalid_response | tool_error | not_found | configuration`) plus `status`/`code` when known. No token is logged or stored.
+- `createFakeMcpClient({ name?, tools?, allow?, prefix?, rename?, access?, approve? })` from `@tropicalhub/kit-mcp/testing` has `tools()` from in-memory handlers, `callTool()`, `calls` and `failNext(error)`.
+
 ## Testing
 
-`createMcpTestClient(fetch, { url, token })` from `@tropicalhub/kit-mcp/testing` builds the required headers and `_meta`. The tests start a real `Bun.serve` on port 0.
+`createMcpTestClient(fetch, { url, token })` from `@tropicalhub/kit-mcp/testing` builds the required headers and `_meta`. The tests start a real `Bun.serve` on port 0. `createFakeMcpClient` gives deterministic tools and recorded calls without a server.
 
 ## Agent skill
 
@@ -71,9 +80,23 @@ This package ships an agent skill in `skills/tropicalhub-kit-mcp/` (`SKILL.md` w
 - `function serveMcp<Context extends ToolContext`: Convenience: serves the MCP endpoint on its own `Bun.serve` (port 0 picks a free one).
 - `const SUPPORTED_VERSIONS: readonly string[]`
 
+### `@tropicalhub/kit-mcp/client`
+
+- `function createMcpClient(options: McpClientOptions): McpClient`
+- `interface McpClient`
+- `class McpClientError extends Error`
+- `type McpClientErrorKind`
+- `interface McpClientOptions extends ToolMappingOptions`
+- `type McpHeaders`: Static headers, or a function read at every request so a rotated token needs no restart.
+- `interface ToolMappingOptions`
+
 ### `@tropicalhub/kit-mcp/testing`
 
+- `function createFakeMcpClient(options: FakeMcpClientOptions`: Deterministic in-memory MCP client: exposes raw-like tools as `ToolDefinition`s and records every call.
 - `function createMcpTestClient(`
+- `interface FakeMcpClient extends McpClient`
+- `interface FakeMcpClientOptions extends ToolMappingOptions`
+- `interface FakeMcpTool`
 - `interface McpTestClient`: A small modern-era MCP client over `fetch` for tests and examples: builds the headers and `_meta` the spec requires.
 
 <!-- exports:end -->

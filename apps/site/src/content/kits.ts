@@ -429,23 +429,23 @@ export const KITS: readonly Kit[] = [
     install: "bun add @tropicalhub/kit-mcp @tropicalhub/kit-tools",
     text: {
       en: {
-        line: "An MCP server from the tools you already have.",
+        line: "An MCP server from your tools, and a client for remote MCP servers.",
         about:
-          "Hand it the tools of your assistant and other AI clients can use them, on plain Bun.serve.",
+          "Expose your assistant's tools to other AI clients on plain Bun.serve, or consume a remote MCP server as tools.",
         care: [
           "A tool the caller may not see answers as if it did not exist.",
+          "The client negotiates current and earlier revisions, caches tools and keeps auth in a headers hook.",
           "Limits for size, time and calls per minute are built in.",
-          "It speaks to current clients and to earlier ones at the same address.",
         ],
       },
       pt: {
-        line: "Um servidor MCP com as ferramentas que você já tem.",
+        line: "Um servidor MCP com as ferramentas que você já tem e um cliente para MCPs remotos.",
         about:
-          "Entregue as ferramentas do seu assistente e outros clientes de IA passam a usá-las, com Bun.serve puro.",
+          "Entregue as ferramentas do seu assistente a outros clientes de IA com Bun.serve puro, ou consuma um servidor MCP remoto como ferramentas.",
         care: [
           "Uma ferramenta que a pessoa não pode ver responde como se não existisse.",
+          "O cliente negocia revisões atuais e anteriores, guarda as ferramentas em cache e deixa a autenticação num hook de cabeçalhos.",
           "Limites de tamanho, tempo e chamadas por minuto já vêm incluídos.",
-          "Atende clientes atuais e anteriores no mesmo endereço.",
         ],
       },
     },
