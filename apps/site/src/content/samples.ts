@@ -289,6 +289,23 @@ const checkStock = defineTool<{ sku: string }, { name: string; inStock: boolean 
 
 await runTool(checkStock, { sku: "hammer" }, { principal: null });
 // { ok: true, output: { name: "Hammer", inStock: true } }`,
+  "kit-chat": `import { createChat } from "@tropicalhub/kit-chat";
+import { createPostgresChatStore } from "@tropicalhub/kit-chat/postgres";
+
+const chat = createChat({
+  assistant: stockHelper,
+  store: createPostgresChatStore(sql),
+  provider,
+  ledger,
+  text: (value) => value.reply,
+});
+
+const result = await chat.send({
+  ownerId: "ana",
+  text: "Where is order 42?",
+  reference: "msg-1",
+  context: { principal: "ana" },
+});`,
   "kit-mcp": `import { createToolRegistry } from "@tropicalhub/kit-tools";
 import { serveMcp } from "@tropicalhub/kit-mcp";
 

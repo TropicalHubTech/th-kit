@@ -290,6 +290,25 @@ await store.record({
 });`,
   },
   {
+    slug: "kit-chat",
+    group: "ai",
+    line: "Conversations with history, approvals and streaming.",
+    care: [
+      "Each person sees only their own conversations; a repeated message is answered once.",
+      "A sensitive tool pauses the conversation and resumes after the decision.",
+      "One endpoint speaks SSE and AG-UI, and the React client is hooks only.",
+    ],
+    usedWith: ["kit-ai"],
+    needs: ["Postgres"],
+    sample: `const chat = createChat({
+  assistant: stockHelper,
+  store: createPostgresChatStore(sql),
+  provider,
+  ledger,
+  text: (value) => value.reply,
+});`,
+  },
+  {
     slug: "kit-mcp",
     group: "ai",
     line: "An MCP server from the tools you already have.",

@@ -8,6 +8,7 @@
     "@tropicalhub/kit-ai": "workspace:*",
     "@tropicalhub/kit-audit": "workspace:*",
     "@tropicalhub/kit-auth": "workspace:*",
+    "@tropicalhub/kit-chat": "workspace:*",
     "@tropicalhub/kit-drafts": "workspace:*",
     "@tropicalhub/kit-eval": "workspace:*",
     "@tropicalhub/kit-hubspot": "workspace:*",
