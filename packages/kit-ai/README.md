@@ -18,6 +18,7 @@
 - 📝 **An assistant is a declaration.** Persona, tools, answer shape and limits are data. The loop, the screening and the order of the steps are the kit's code, never copied between features.
 - 💸 **Costs cannot run away.** Every paid call is reserved in a ledger before it is made and settled after. Monthly, per-scope and per-person ceilings hold even with concurrent workers.
 - 🛡️ **Text from users is data, never instructions.** Questions are wrapped in `<user_message>`, tool results in `<tool_result>`, and the reply is checked for leaks, links and schema before it reaches anyone.
+- 🧑‍🤝‍🧑 **Subagents run side by side.** `runSubagents` fans tasks out to specialist assistants under one shared budget, one timeout and partial results; `createSubagentTool` exposes an assistant as a `kit-tools` tool; `createBudgetLedger` gives any group one ceiling.
 - ✋ **Sensitive tools wait for a person.** A tool declares `approve`; `answer` pauses before any tool of that step runs and returns `approval_required` with the pending calls and a serializable `resume`. `resumeAnswer` continues with approve, edit or deny, without repeating a paid call or charging twice.
 - 🧪 **Test without a model.** A scriptable fake provider and a ready-made abuse suite prove the defenses for your own declaration.
 - 🌊 **The answer can be watched being written.** Every provider streams, the tool loop takes back what a failed or superseded call showed, and one string field of the structured answer can be shown before the JSON is complete.
@@ -32,7 +33,7 @@ The tool loop adds <!-- bench:ai.loop.overheadPerStepMicros -->0.84 µs per tool
 | Overhead on a plain answer         | <!-- bench:ai.loop.plainAnswerOverheadMicros -->0.48 µs |
 | Overhead per tool step             | <!-- bench:ai.loop.overheadPerStepMicros -->0.84 µs     |
 | Full `answer` call (memory ledger) | <!-- bench:ai.loop.fullAnswerMicros -->6.5 µs           |
-| Size (gzip)                        | <!-- bench:size.sizes.kit-ai.gzipBytes /1000 -->11.6 KB |
+| Size (gzip)                        | <!-- bench:size.sizes.kit-ai.gzipBytes /1000 -->13.1 KB |
 
 The provider and the ledger are stubs: a model call takes hundreds of milliseconds and a real ledger adds its database round trips.
 
@@ -440,6 +441,24 @@ if (!paused.ok && paused.code === "approval_required") {
 ```
 
 Each pending call takes one decision: `approve` runs the original input, `edit` replaces the input (checked again by the tool schema, a bad edit becomes `bad_input` for the model) and `deny` runs nothing and tells the model the tool was denied (`outcome: "denied"`). Every decision needs a non-empty `decidedBy`. The paused answer's model call is never repeated: it is settled for what it already spent, and `resumeAnswer` reserves only the remaining steps with a reference derived from the pause. Callers that retry the same resume get `duplicate` and no side effect; a decision list that is missing a call, names another one or belongs to another assistant answers `invalid_approval`. If the assistant was switched off meanwhile, it answers `disabled` before running a tool. At most one new approval pause happens per model step, and `resume` is a plain JSON value (store it, do not keep it only in memory); it carries the prompt, the messages so far and the pending inputs, so store it with the same care as the conversation. A call that did not need approval at pause time but whose declaration changed to need it before the resume is refused with `invalid_approval` instead of running. `approve` is enforced by this loop only: `runTool` does not pause, and `kit-mcp` refuses a registry with an approval-gated tool because MCP has no approval step.
+
+### 🧑‍🤝‍🧑 Subagents and fan-out
+
+`runSubagents(tasks, { provider, ledger, pricing?, log? }, { timeoutMs?, concurrency?, budgetUsdMicros?, signal? })` runs several `{ key, assistant, question, context, text?, history?, scope?, subject?, reference? }` tasks side by side. Each task still goes through `answer` (screen, ledger, defenses); results come in the declared order with `status` (`ok | failed | timeout | budget | aborted`), `text`, `value`, `usage`, `toolRuns` and `errorCode` — one failure or a timeout does not discard the others. With `budgetUsdMicros`, `createBudgetLedger(ledger, { limitUsdMicros })` puts every assistant's reservations and settlements against one shared ceiling. `createSubagentTool({ assistant, provider, ledger, name?, description?, access?, text?, timeoutMs? })` returns a `kit-tools` tool `{ question } -> { text }` so the parent model can delegate a self-contained question; a failed delegation throws `SubagentError(code, detail)` (hidden from the model as `failed`, told to the host through `onError`).
+
+```ts
+import { createSubagentTool, runSubagents } from "@tropicalhub/kit-ai";
+
+const researcherTool = createSubagentTool({ assistant: researcher, provider, ledger });
+const analysis = await runSubagents(
+  [
+    { key: "research", assistant: researcher, question: "Find the sources.", context },
+    { key: "analysis", assistant: analyst, question: "Forecast the quarter.", context },
+  ],
+  { provider, ledger, pricing },
+  { timeoutMs: 20_000, concurrency: 2, budgetUsdMicros: 200_000 },
+);
+```
 
 ## 🤝 Pairs well with
 

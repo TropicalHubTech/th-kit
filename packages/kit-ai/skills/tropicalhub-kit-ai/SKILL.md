@@ -364,6 +364,39 @@ if (!paused.ok && paused.code === "approval_required") {
 
 The paid call that produced the pending tool ask is never repeated: `answer` settles it, and `resumeAnswer` reserves only the remaining steps. A retried resume answers `duplicate` without running a tool twice; a missing/unknown/duplicate decision or a resume from another assistant answers `invalid_approval`; a switched-off assistant answers `disabled` before running a tool. `deny` runs nothing and tells the model `denied` (`toolRuns` outcome `"denied"`). `approve` is enforced by `kit-ai` only: `runTool` does not pause, and `kit-mcp` refuses a registry with an approval-gated tool. `resume` carries the prompt, messages and pending inputs: store it with the same care as the conversation, and refuse to resume if a pending call now needs approval under a changed declaration.
 
+## Pattern 9: delegate to subagents and run tasks side by side
+
+`createSubagentTool({ assistant, provider, ledger })` turns a specialist assistant into a normal `kit-tools` tool (`{ question } -> { text }`), so a parent assistant can delegate. `runSubagents(tasks, deps, { timeoutMs?, concurrency?, budgetUsdMicros?, signal? })` runs several tasks under one timeout and optional shared ceiling via `createBudgetLedger`; each result carries `status` (`ok | failed | timeout | budget | aborted`), `text`, `usage` and `errorCode`, and a failure keeps the others (partial results). Tasks are `{ key, assistant, question, context, text?, history?, scope?, subject?, reference? }`. Use a unique key per task; a duplicate throws. A failed delegation throws `SubagentError` (the model sees `failed`; `onError` sees the cause).
+
+```ts
+import { createSubagentTool, runSubagents } from "@tropicalhub/kit-ai";
+import { ledger, provider } from "./boot";
+import { analyst, researcher } from "./assistants";
+
+const delegate = createSubagentTool({ assistant: researcher, provider, ledger });
+
+const fanout = await runSubagents(
+  [
+    {
+      key: "research",
+      assistant: researcher,
+      question: "Find sources.",
+      context: { principal: "ana" },
+    },
+    {
+      key: "analysis",
+      assistant: analyst,
+      question: "Forecast Q4.",
+      context: { principal: "ana" },
+    },
+  ],
+  { provider, ledger },
+  { timeoutMs: 20_000, budgetUsdMicros: 200_000 },
+);
+for (const result of fanout.results)
+  if (result.status === "ok") console.log(result.key, result.text);
+```
+
 ## Pitfalls (each one verified against the source)
 
 1. **Provision at boot.** An assistant with no switch row answers `disabled`. `provisionAssistants` seeds `defaults` once and never overwrites; editing `defaults` in code later changes nothing for an existing database. Change live values with `ledger.update(key, patch, { expectedLockVersion })`.
