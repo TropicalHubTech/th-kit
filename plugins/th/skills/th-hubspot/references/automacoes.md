@@ -14,10 +14,13 @@ python3 <pasta da skill>/scripts/automation-audit.py --portal <id do portal> --o
 
 - Uma execução por objeto gravado (ticket `0-5`, contato `0-1`, negócio `0-3`), inclusive o que é criado de carona, como o contato de um ticket.
 - `--set` recebe **todos** os valores que os registros podem ter. Valor esquecido esconde automação.
+- `--set propriedade=` (vazio) declara o que os registros não têm, como o canal de origem de um ticket criado pela API: corta a automação e o ramo que dependem disso. Só declare vazio o que foi conferido num registro já gravado, porque a HubSpot preenche propriedades sozinha.
 - `--update` quando altera registro existente.
 - Só a saída 0 libera. Saída 3 ou qualquer erro: não grave.
 
 ## 2. Leia cada automação apontada
+
+O que a trava aponta é suspeita, não veredito. Antes de dizer a alguém que ela envia, ou de pedir para desligar, siga o caminho até a ação que envia, ramo por ramo, e diga quem de fato receberia.
 
 `hubspot workflows get <id>`: critério de entrada, ações e o código, quando houver. Ela só entra no arquivo de `--reviewed` (uma por linha, `flowId:revisionId` e o motivo) quando o critério **prova** que o registro não entra. Suposição não conta. Automação editada muda de revisão e volta a bloquear.
 
