@@ -54,7 +54,7 @@ Fixed order: free screening (`screen`) -> switch on -> preloaded tools -> cost r
 - Decisions: `createSystemOneProvider` (Jev and the same dialect), `createModelDecider` (a language model answering the same questions), `createFallbackDecider` and `createFakeDecider` from `@tropicalhub/kit-ai/decisions`. Questions are `yesNo`, `choice` or `score`; the answers are probabilities, never text.
 - `createFakeProvider()`: scriptable (`script`, `askForTools`), records `calls`. Mandatory in tests.
 - Ledger: `createMemoryLedger()` (test and dev) or `createPostgresLedger(fromBunSql(sql))` from `@tropicalhub/kit-ai/postgres`. Schema in `sql/ai-ledger.sql` (idempotent). The reservation runs under an advisory lock per key: two workers do not fight over the last cent. Month time zone: `monthTimeZone`.
-- `extractJsonObject(text)`: the first JSON object in a model reply, tolerating a code fence and prose around it (throws if there is none). `runToolLoop({ onCall })` reports each model call with its own tokens and cost, for whoever keeps a call-by-call log (`kit-workflow` does this).
+- `extractJsonObject(text)`: the first JSON object in a model reply, tolerating a code fence and prose around it (throws if there is none). `runToolLoop({ onCall })` reports each model call with its own tokens and cost, for whoever keeps a call-by-call log (`kit-workflow` does this). `answer`/`resumeAnswer` accept `onToolRun(run)` in `AnswerDeps` to report each tool call as it finishes (`callId`, `name`, `input`, `outcome`, `output`).
 - Pricing: `createPricing({ prices })`; an unknown model pays the conservative price; `fake/...` is free.
 
 ## Testing

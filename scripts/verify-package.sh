@@ -80,11 +80,19 @@ import { listAcceptancePackageFiles, readAcceptancePackageFile } from "@tropical
 import { createHubspotAcceptanceStore } from "@tropicalhub/kit-acceptance/hubspot";
 import { deriveAcceptanceAccessCode } from "@tropicalhub/kit-acceptance/access";
 import { runAcceptanceStoreConformance } from "@tropicalhub/kit-acceptance/testing";
+import { createChat, createMemoryChatStore } from "@tropicalhub/kit-chat";
+import { createChatServer } from "@tropicalhub/kit-chat/server";
+import { createChatClient } from "@tropicalhub/kit-chat/client";
+import { createChatController } from "@tropicalhub/kit-chat/controller";
+import { ChatProvider } from "@tropicalhub/kit-chat/react";
+import { createAgUiMapper } from "@tropicalhub/kit-chat/ag-ui";
+import { createPostgresChatStore } from "@tropicalhub/kit-chat/postgres";
+import { createFakeChatClient, runChatStoreConformance } from "@tropicalhub/kit-chat/testing";
 import { createSlack } from "@tropicalhub/kit-slack";
 import { createSlackReadTools } from "@tropicalhub/kit-slack/tools";
 import { createTestWorld, createFakeSlack } from "@tropicalhub/kit-slack/testing";
 import { runSlackConformance, runConnectionStoreConformance } from "@tropicalhub/kit-slack/conformance";
-for (const value of [defineTool, defineAssistant, createMcpServer, createChannelRegistry, defineChannelFormat, createRealtimeClient, RealtimeProvider, defineJob, createPostgresDriver, defineMailTemplate, createHubspotTransactionalProvider, createMailer, defineAuth, createPostgresAuthStore, createAuthRoutes, createAuthClient, AuthProvider, createQuickSignInRoutes, createQuickSignInClient, useQuickSignIn, runAuthConformance, createSamlRoutes, defineSaml, createPostgresSamlStore, createFakeIdentityProvider, createAccess, defineAccess, createPostgresAccessStore, runAccessConformance, createUploads, createUploadClient, createFolderFileStore, treatLogo, treatPortrait, readPicture, createPostgresUploadStore, defineUploadPolicy, useUploads, createS3FileStore, runFileStoreConformance, defineDraftForm, createDraftStore, createBrowserDrafts, DraftsProvider, createDraftRoutes, createPostgresDraftRepository, runDraftRepositoryConformance, parsePutDraft, createHubspot, createFakeHubspot, verifyWebhookSignature, runHubspotConformance, parseAcceptancePackage, validateAcceptanceDecisionInput, createMemoryAcceptanceStore, listAcceptancePackageFiles, readAcceptancePackageFile, createHubspotAcceptanceStore, runAcceptanceStoreConformance, createSlack, createFakeSlack, createSlackReadTools, runSlackConformance, runConnectionStoreConformance, createTestWorld]) {
+for (const value of [defineTool, defineAssistant, createMcpServer, createChannelRegistry, defineChannelFormat, createRealtimeClient, RealtimeProvider, defineJob, createPostgresDriver, defineMailTemplate, createHubspotTransactionalProvider, createMailer, defineAuth, createPostgresAuthStore, createAuthRoutes, createAuthClient, AuthProvider, createQuickSignInRoutes, createQuickSignInClient, useQuickSignIn, runAuthConformance, createSamlRoutes, defineSaml, createPostgresSamlStore, createFakeIdentityProvider, createAccess, defineAccess, createPostgresAccessStore, runAccessConformance, createUploads, createUploadClient, createFolderFileStore, treatLogo, treatPortrait, readPicture, createPostgresUploadStore, defineUploadPolicy, useUploads, createS3FileStore, runFileStoreConformance, defineDraftForm, createDraftStore, createBrowserDrafts, DraftsProvider, createDraftRoutes, createPostgresDraftRepository, runDraftRepositoryConformance, parsePutDraft, createHubspot, createFakeHubspot, verifyWebhookSignature, runHubspotConformance, parseAcceptancePackage, validateAcceptanceDecisionInput, createMemoryAcceptanceStore, listAcceptancePackageFiles, readAcceptancePackageFile, createHubspotAcceptanceStore, runAcceptanceStoreConformance, createChat, createMemoryChatStore, createChatServer, createChatClient, createChatController, ChatProvider, createAgUiMapper, createPostgresChatStore, createFakeChatClient, runChatStoreConformance, createSlack, createFakeSlack, createSlackReadTools, runSlackConformance, runConnectionStoreConformance, createTestWorld]) {
   if (typeof value !== "function") throw new Error("export missing");
 }
 console.log("verify-package: all exports resolve from the tarballs");
@@ -152,7 +160,7 @@ await world.stop();
 console.log("verify-package: the fake Slack runs under Node");
 MJS
 node node-check.mjs
-for pkg in kit-ai kit-realtime kit-tools kit-mcp kit-react kit-realtime-client kit-queue kit-mail kit-auth kit-access kit-audit kit-upload kit-drafts kit-hubspot kit-acceptance kit-slack skills; do
+for pkg in kit-ai kit-chat kit-realtime kit-tools kit-mcp kit-react kit-realtime-client kit-queue kit-mail kit-auth kit-access kit-audit kit-upload kit-drafts kit-hubspot kit-acceptance kit-slack skills; do
   test -f "node_modules/@tropicalhub/$pkg/AGENTS.md" || { echo "missing AGENTS.md in $pkg"; exit 1; }
   test -f "node_modules/@tropicalhub/$pkg/llms.txt" || { echo "missing llms.txt in $pkg"; exit 1; }
   test -f "node_modules/@tropicalhub/$pkg/LICENSE" || { echo "missing LICENSE in $pkg"; exit 1; }
@@ -164,6 +172,7 @@ test -f node_modules/@tropicalhub/kit-queue/sql/queue.sql
 test -f node_modules/@tropicalhub/kit-auth/sql/auth.sql
 test -f node_modules/@tropicalhub/kit-access/sql/access.sql
 test -f node_modules/@tropicalhub/kit-upload/sql/upload.sql
+test -f node_modules/@tropicalhub/kit-chat/sql/chat.sql
 test -f node_modules/@tropicalhub/kit-drafts/sql/drafts.sql
 # The CLI runs from the tarball under Node and Bun against a node_modules fixture (a skill inside a scoped package).
 fixture="$work/fixture"

@@ -424,6 +424,33 @@ export const KITS: readonly Kit[] = [
     },
   },
   {
+    slug: "kit-chat",
+    group: "ai",
+    install: "bun add @tropicalhub/kit-chat @tropicalhub/kit-ai",
+    text: {
+      en: {
+        line: "Conversations with history, approvals and streaming.",
+        about:
+          "Keep each person's turns in memory or Postgres, pause sensitive tools for approval and stream the answer over SSE or AG-UI.",
+        care: [
+          "Another person's conversation does not exist, and a retried message is answered once.",
+          "A tool that waits for approval keeps the pending pause and resumes without paying again.",
+          "The browser client and React hooks carry no visual design of their own.",
+        ],
+      },
+      pt: {
+        line: "Conversas com histórico, aprovações e streaming.",
+        about:
+          "Guarde os turnos de cada pessoa em memória ou Postgres, pause ferramentas sensíveis para aprovação e transmita a resposta por SSE ou AG-UI.",
+        care: [
+          "A conversa de outra pessoa não existe, e a mensagem repetida é respondida uma vez.",
+          "Uma ferramenta que espera aprovação guarda a pausa e retoma sem pagar de novo.",
+          "O cliente do navegador e os hooks React não trazem visual próprio.",
+        ],
+      },
+    },
+  },
+  {
     slug: "kit-mcp",
     group: "ai",
     install: "bun add @tropicalhub/kit-mcp @tropicalhub/kit-tools",

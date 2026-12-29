@@ -23,6 +23,7 @@ import {
   estimateResumedLoopCostMicros,
   runToolLoop,
   ToolApprovalError,
+  type LoopToolRun,
   type PendingToolApproval,
   type ToolApprovalDecision,
   type ToolLoopResumeState,
@@ -259,6 +260,8 @@ export interface AnswerDeps {
    * not throw.
    */
   onText?: ((text: string) => void) | undefined;
+  /** Told about each tool the model asked for, with its input and how it ended (never thrown to the caller). */
+  onToolRun?: ((run: LoopToolRun) => void) | undefined;
   /** Test seam: a fixed control code. */
   canary?: () => string;
 }
@@ -440,6 +443,7 @@ export async function answer<Output, Context extends ToolContext, History = unkn
     pricing,
     signal: deps.signal,
     onText: shown?.read,
+    ...(deps.onToolRun ? { onToolRun: deps.onToolRun } : {}),
   });
   await settleLoop(ledger, reservation.usageId, loop);
   return finishAnswer(
@@ -534,6 +538,7 @@ export async function resumeAnswer<Output, Context extends ToolContext = ToolCon
       pricing,
       signal: deps.signal,
       onText: shown?.read,
+      ...(deps.onToolRun ? { onToolRun: deps.onToolRun } : {}),
       approvals: input.decisions,
       resume: state.loop,
     });

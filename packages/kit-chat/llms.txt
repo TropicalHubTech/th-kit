@@ -1,0 +1,5 @@
+# @tropicalhub/kit-chat
+
+> Conversations for AI assistants: owner-scoped conversation store (memory and Postgres), pending approvals, web SSE and AG-UI transport, a framework-free client and React hooks for building chat screens.
+
+Version 0.1.0. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.

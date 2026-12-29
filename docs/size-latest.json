@@ -65,7 +65,7 @@
       "budgetBytes": 1850
     },
     "kit-ai": {
-      "gzipBytes": 11555,
+      "gzipBytes": 11569,
       "budgetBytes": 11800
     },
     "kit-ai/router": {
@@ -83,6 +83,38 @@
     "kit-mcp/client": {
       "gzipBytes": 4785,
       "budgetBytes": 4950
+    },
+    "kit-chat/protocol": {
+      "gzipBytes": 219,
+      "budgetBytes": 300
+    },
+    "kit-chat/ag-ui": {
+      "gzipBytes": 786,
+      "budgetBytes": 900
+    },
+    "kit-chat/client": {
+      "gzipBytes": 1574,
+      "budgetBytes": 1700
+    },
+    "kit-chat/controller": {
+      "gzipBytes": 1165,
+      "budgetBytes": 1300
+    },
+    "kit-chat/react": {
+      "gzipBytes": 385,
+      "budgetBytes": 500
+    },
+    "kit-chat": {
+      "gzipBytes": 3673,
+      "budgetBytes": 3900
+    },
+    "kit-chat/server": {
+      "gzipBytes": 2946,
+      "budgetBytes": 3200
+    },
+    "kit-chat/postgres": {
+      "gzipBytes": 1769,
+      "budgetBytes": 1900
     },
     "kit-realtime": {
       "gzipBytes": 6109,

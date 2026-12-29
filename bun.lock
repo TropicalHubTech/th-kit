@@ -40,6 +40,7 @@
         "@tropicalhub/kit-ai": "workspace:*",
         "@tropicalhub/kit-audit": "workspace:*",
         "@tropicalhub/kit-auth": "workspace:*",
+        "@tropicalhub/kit-chat": "workspace:*",
         "@tropicalhub/kit-drafts": "workspace:*",
         "@tropicalhub/kit-eval": "workspace:*",
         "@tropicalhub/kit-hubspot": "workspace:*",
@@ -57,7 +58,7 @@
     },
     "packages/kit-acceptance": {
       "name": "@tropicalhub/kit-acceptance",
-      "version": "0.1.0",
+      "version": "0.3.0",
       "dependencies": {
         "@tropicalhub/kit-hubspot": "workspace:*",
       },
@@ -118,6 +119,19 @@
       "optionalPeers": [
         "@node-saml/node-saml",
         "@xmldom/xmldom",
+        "react",
+      ],
+    },
+    "packages/kit-chat": {
+      "name": "@tropicalhub/kit-chat",
+      "version": "0.1.0",
+      "dependencies": {
+        "@tropicalhub/kit-ai": "workspace:*",
+      },
+      "peerDependencies": {
+        "react": "^19.2.0",
+      },
+      "optionalPeers": [
         "react",
       ],
     },
@@ -501,6 +515,8 @@
     "@tropicalhub/kit-audit": ["@tropicalhub/kit-audit@workspace:packages/kit-audit"],
 
     "@tropicalhub/kit-auth": ["@tropicalhub/kit-auth@workspace:packages/kit-auth"],
+
+    "@tropicalhub/kit-chat": ["@tropicalhub/kit-chat@workspace:packages/kit-chat"],
 
     "@tropicalhub/kit-drafts": ["@tropicalhub/kit-drafts@workspace:packages/kit-drafts"],
 

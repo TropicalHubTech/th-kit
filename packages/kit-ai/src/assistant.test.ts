@@ -146,6 +146,23 @@ describe("answer", () => {
     expect(await ledger.monthSpentMicros("helper")).toBe(0); // fake models are free
   });
 
+  test("onToolRun reports each tool call as it finishes", async () => {
+    const { provider, deps } = await setup();
+    provider.script(askForTools({ name: "lookup_item", input: { id: 7 } }), {
+      reply: "It is item-7.",
+    });
+    const runs: { name: string; outcome: string; input: unknown }[] = [];
+    await answer(
+      helper,
+      {
+        ...deps,
+        onToolRun: (run) => runs.push({ name: run.name, outcome: run.outcome, input: run.input }),
+      },
+      { reference: "r-tool-run", question: "Where is item 7?", context },
+    );
+    expect(runs).toEqual([{ name: "lookup_item", outcome: "ok", input: { id: 7 } }]);
+  });
+
   test("an answer that fails the schema or the validator is invalid_output, never the model's text", async () => {
     const { provider, deps } = await setup();
     provider.script({ reply: 5 }, { reply: " " }, "not json at all");
