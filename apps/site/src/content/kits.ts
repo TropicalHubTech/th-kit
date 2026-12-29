@@ -311,6 +311,35 @@ export const KITS: readonly Kit[] = [
     },
   },
   {
+    slug: "kit-acceptance",
+    group: "forms",
+    install: "bun add @tropicalhub/kit-acceptance @tropicalhub/kit-hubspot",
+    text: {
+      en: {
+        line: "A review page the client accepts with one click.",
+        about:
+          "Each delivery is one package with steps, a before-and-after comparison and evidence. The answer is recorded as accepted or changes requested.",
+        care: [
+          "The package shape and safe links are checked before the page exists.",
+          "Notes of other packages on the same record are ignored.",
+          "The latest answer wins, with who answered and why.",
+          "A fake store and a conformance suite keep every destination honest.",
+        ],
+      },
+      pt: {
+        line: "Uma página de conferência que o cliente aceita com um clique.",
+        about:
+          "Cada entrega é um pacote com passos, comparativo antes x depois e evidências. A resposta fica registrada como aceita ou com ajustes pedidos.",
+        care: [
+          "O formato do pacote e os links seguros são conferidos antes da página existir.",
+          "Notas de outros pacotes no mesmo registro são ignoradas.",
+          "A resposta mais recente vale, com quem respondeu e por quê.",
+          "Um armazenamento falso e uma suíte de conformidade mantêm cada destino correto.",
+        ],
+      },
+    },
+  },
+  {
     slug: "kit-upload",
     group: "forms",
     text: {

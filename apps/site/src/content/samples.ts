@@ -328,6 +328,29 @@ installed .agents/skills/tropicalhub-kit-mail
 installed .agents/skills/tropicalhub-kit-queue
 updated   AGENTS.md
 done: 2 skill(s), 4 change(s).`,
+  "kit-acceptance": `import { createHubspot } from "@tropicalhub/kit-hubspot";
+import { parseAcceptancePackage } from "@tropicalhub/kit-acceptance";
+import { createHubspotAcceptanceStore } from "@tropicalhub/kit-acceptance/hubspot";
+
+const pack = parseAcceptancePackage({
+  ticket: "pricing",
+  title: "Price review",
+  summary: "Compare current and new prices.",
+  approvalTarget: { recordId: "123456789" },
+  steps: [{ title: "Compare the sample", expected: "Only interstate items change." }],
+});
+
+const hubspot = createHubspot({
+  token: () => process.env.HUBSPOT_SERVICE_KEY ?? "",
+});
+const store = createHubspotAcceptanceStore(hubspot);
+await store.record({
+  ticket: pack.ticket,
+  recordId: pack.approvalTarget.recordId,
+  decision: "approved",
+  reviewer: "Ada Lovelace",
+  comment: "",
+});`,
   "kit-hubspot": `import { createHubspot, isHubspotError } from "@tropicalhub/kit-hubspot";
 
 const hubspot = createHubspot({
