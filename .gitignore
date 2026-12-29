@@ -7,3 +7,5 @@ coverage
 .claude/
 bench-results.tmp
 .npmrc
+__pycache__/
+*.pyc
