@@ -30,17 +30,31 @@ export interface AcceptanceApprovalTarget {
   url?: string;
 }
 
+export type AcceptanceStepStatus = "passed" | "attention" | "pending";
+
+export const ACCEPTANCE_STEP_STATUSES: readonly AcceptanceStepStatus[] = [
+  "passed",
+  "attention",
+  "pending",
+];
+
 export interface AcceptanceStep {
   title: string;
   description?: string;
   href?: string;
   hrefLabel?: string;
   expected: string;
+  /** Outcome observed when the check was run; omitted means `passed` on the screen. */
+  status?: AcceptanceStepStatus;
+  /** What the test environment actually showed, when it adds detail beyond the expected rule. */
+  observed?: string;
 }
 
 export interface AcceptanceLink {
   label: string;
   href: string;
+  /** What the link opens and what to look at there, shown under the label. */
+  description?: string;
 }
 
 export interface AcceptanceComparison {
@@ -294,6 +308,23 @@ function stringList(
   return result;
 }
 
+function parseStepStatus(
+  record: Record<string, unknown>,
+  path: string,
+  issues: string[],
+): AcceptanceStepStatus | undefined {
+  const value = record.status;
+  if (value === undefined || value === null) return undefined;
+  if (
+    typeof value !== "string" ||
+    !ACCEPTANCE_STEP_STATUSES.includes(value as AcceptanceStepStatus)
+  ) {
+    issues.push(`${path}.status is passed, attention or pending.`);
+    return undefined;
+  }
+  return value as AcceptanceStepStatus;
+}
+
 function parseSteps(value: unknown, issues: string[]): AcceptanceStep[] {
   if (!Array.isArray(value) || value.length === 0) {
     issues.push("steps has at least one step.");
@@ -312,12 +343,16 @@ function parseSteps(value: unknown, issues: string[]): AcceptanceStep[] {
     const description = optionalString(raw, "description", path, issues, 1200);
     const href = optionalHref(raw, "href", path, issues);
     const hrefLabel = optionalString(raw, "hrefLabel", path, issues, 80);
+    const status = parseStepStatus(raw, path, issues);
+    const observed = optionalString(raw, "observed", path, issues, 600);
     steps.push({
       title,
       expected,
       ...(description === undefined ? {} : { description }),
       ...(href === undefined ? {} : { href }),
       ...(hrefLabel === undefined ? {} : { hrefLabel }),
+      ...(status === undefined ? {} : { status }),
+      ...(observed === undefined ? {} : { observed }),
     });
   });
   return steps;
@@ -734,8 +769,11 @@ export function parseAcceptancePackage(raw: unknown): AcceptancePackage {
         }
         const label = requiredString(rawLink, "label", path, issues, 100);
         const href = optionalHref(rawLink, "href", path, issues);
+        const description = optionalString(rawLink, "description", path, issues, 500);
         if (!href) issues.push(`${path}.href is required.`);
-        if (label && href) links.push({ label, href });
+        if (label && href) {
+          links.push({ label, href, ...(description === undefined ? {} : { description }) });
+        }
       });
     }
   }

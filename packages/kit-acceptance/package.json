@@ -1,7 +1,7 @@
 {
   "name": "@tropicalhub/kit-acceptance",
-  "version": "0.1.0",
-  "description": "Declarative acceptance packages for client review: one package per delivery or demand, from any origin (ticket, email, call, Slack, task), with guided steps, dynamic sections (rules, metrics, code, diff, media, custom), before-and-after comparison, evidence and a recorded accepted-or-changes decision. Core with no framework, a mandatory fake store, HubSpot record adapter and a conformance suite.",
+  "version": "0.2.0",
+  "description": "Declarative acceptance packages for client review: one package per delivery or demand from any origin, with prepared checks and links, dynamic sections (rules, metrics, code, diff, media, custom), before-and-after comparison, evidence and a recorded accepted-or-changes decision. Per-preview access codes and signed sessions, core with no framework, a mandatory fake store, HubSpot record adapter and a conformance suite.",
   "keywords": [
     "acceptance",
     "bun",
@@ -49,6 +49,11 @@
       "types": "./dist/testing.d.ts",
       "bun": "./src/testing.ts",
       "import": "./dist/testing.js"
+    },
+    "./access": {
+      "types": "./dist/access.d.ts",
+      "bun": "./src/access.ts",
+      "import": "./dist/access.js"
     },
     "./package.json": "./package.json"
   },

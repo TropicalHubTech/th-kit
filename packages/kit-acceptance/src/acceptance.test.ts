@@ -54,6 +54,43 @@ describe("parseAcceptancePackage", () => {
     expect(pkg.comparison?.rows[0]?.[2]).toBe(104);
   });
 
+  test("keeps the observed outcome of a prepared check and the description of a prepared link", () => {
+    const raw = validPackage();
+    raw.steps = [
+      {
+        title: "Zero price is accepted",
+        description: "Sent a sample quotation with a zero-price line.",
+        expected: "The screen allows sending to SAP.",
+        observed: "The create button stays enabled with a zero-price line.",
+        status: "passed",
+        href: "/deals/123",
+      },
+    ];
+    raw.links = [
+      {
+        label: "Open the sample",
+        href: "https://example.com/deals/123",
+        description: "Zero-price line in the quotation tab.",
+      },
+    ];
+    const pkg = parseAcceptancePackage(raw);
+    expect(pkg.steps[0]).toMatchObject({
+      status: "passed",
+      observed: "The create button stays enabled with a zero-price line.",
+    });
+    expect(pkg.links?.[0]?.description).toBe("Zero-price line in the quotation tab.");
+    raw.steps = [{ title: "Step", expected: "Something", status: "done" }];
+    try {
+      parseAcceptancePackage(raw);
+      throw new Error("expected AcceptancePackageError");
+    } catch (error) {
+      expect(error).toBeInstanceOf(AcceptancePackageError);
+      expect((error as AcceptancePackageError).issues).toContain(
+        "steps[0].status is passed, attention or pending.",
+      );
+    }
+  });
+
   test("refuses dangerous links, a bad record id and missing required fields", () => {
     const raw = validPackage();
     raw.steps = [{ title: "Step", expected: "Something", href: "javascript:alert(1)" }];
