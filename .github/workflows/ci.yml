@@ -12,27 +12,10 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # The checks a skill, a rule or a document can break: they reach every project, so they always run. The other jobs start
-  # side by side with this one and skip their work when a pull request only touches text, so a code change never waits for
-  # these checks before starting.
+  # The checks a skill, a rule or a document can break: they reach every project, so they always run. The browser suites run
+  # in this same job once they pass, sharing checkout and install; the other jobs start side by side and skip their work when
+  # a pull request only touches text, so a code change never waits for these checks before starting.
   text:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.5
-      - run: bun install --frozen-lockfile
-      - run: bun run plugins:check
-      - run: bun run docs:check
-      - run: bun run format:check
-      - run: bun run lint
-      - run: bun run check:generic
-
-  # In a real Chrome. kit-audit: capture, delivery when the page closes, and web vitals against the library of Google. kit-upload: reading
-  # the picture a person chose.
-  browser:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -42,12 +25,16 @@ jobs:
       - uses: ./.github/actions/code-change
         id: changed
       - uses: oven-sh/setup-bun@v2
-        if: steps.changed.outputs.code == 'true'
         with:
           bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bun run plugins:check
+      - run: bun run docs:check
+      - run: bun run format:check
+      - run: bun run lint
+      - run: bun run check:generic
       - if: steps.changed.outputs.code == 'true'
-        run: bun install --frozen-lockfile
-      - if: steps.changed.outputs.code == 'true'
+        name: Browser suites
         run: bun run test:browser
 
   typecheck:
@@ -204,7 +191,7 @@ jobs:
   # trusts this file by its name (trusted publishing), so renaming ci.yml breaks the publish until the packages trust the new name.
   publish:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [text, typecheck, test, test-db, browser, site]
+    needs: [text, typecheck, test, test-db, site]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
