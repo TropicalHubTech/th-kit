@@ -12,29 +12,14 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # The checks a skill, a rule or a document can break: they reach every project, so they always run. It also tells whether a pull
-  # request touches anything else. Only then the other jobs run. They still count as passed when skipped, so nothing waits for them.
-  # On main everything runs, because the publish depends on it.
+  # The checks a skill, a rule or a document can break: they reach every project, so they always run.
+  # The other jobs start side by side with this one and skip their work when a pull request only touches text, so a code
+  # change never waits for these checks before starting.
   text:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    outputs:
-      code: ${{ steps.changed.outputs.code }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-      - name: Does it change more than text?
-        id: changed
-        run: |
-          code=true
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            # The commit under test is the merge with the base, which is its first parent. Without --no-renames, code moved into a text
-            # folder would only show its new path.
-            files=$(git diff --no-renames --name-only HEAD^1 HEAD)
-            grep -qvE '^(plugins/|\.claude-plugin/|docs/[^/]+\.md$|[^/]+\.md$)' <<<"$files" || code=false
-          fi
-          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
@@ -43,76 +28,217 @@ jobs:
       - run: bun run docs:check
       - run: bun run format:check
 
-  verify:
-    needs: text
-    if: needs.text.outputs.code == 'true'
+  typecheck:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/code-change
+        id: changed
+      - uses: oven-sh/setup-bun@v2
+        if: steps.changed.outputs.code == 'true'
+        with:
+          bun-version: 1.4.5
+      - if: steps.changed.outputs.code == 'true'
+        run: bun install --frozen-lockfile
+      - if: steps.changed.outputs.code == 'true'
+        run: bunx tsc -b
+      - if: steps.changed.outputs.code == 'true'
+        run: bunx tsc -p tsconfig.check.json
+      - if: steps.changed.outputs.code == 'true'
+        run: bun run size
+      - if: steps.changed.outputs.code == 'true'
+        run: bun run check:bench
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/code-change
+        id: changed
+      - uses: oven-sh/setup-bun@v2
+        if: steps.changed.outputs.code == 'true'
+        with:
+          bun-version: 1.4.5
+      - if: steps.changed.outputs.code == 'true'
+        run: bun install --frozen-lockfile
+      - if: steps.changed.outputs.code == 'true'
+        run: bun run lint
+      - if: steps.changed.outputs.code == 'true'
+        run: bun run check:generic
+
+  # Unit tests run in four shards. The timing file balances the shards by duration, so the slow property and conformance
+  # files do not land together. Database files run in test-db, on their own server.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/code-change
+        id: changed
+      - uses: oven-sh/setup-bun@v2
+        if: steps.changed.outputs.code == 'true'
+        with:
+          bun-version: 1.4.5
+      - if: steps.changed.outputs.code == 'true'
+        run: bun install --frozen-lockfile
+      - if: steps.changed.outputs.code == 'true'
+        name: Test shard ${{ matrix.shard }} of 4
+        run: |
+          args=(
+            --timeout 30000
+            --shard=${{ matrix.shard }}/4
+            --timings=.github/ci-test-timings.json
+            --path-ignore-patterns=packages/kit-access/src/postgres.test.ts
+            --path-ignore-patterns=packages/kit-ai/src/ledger.test.ts
+            --path-ignore-patterns=packages/kit-auth/src/invitations-postgres.test.ts
+            --path-ignore-patterns=packages/kit-auth/src/oauth-postgres.test.ts
+            --path-ignore-patterns=packages/kit-auth/src/postgres.test.ts
+            --path-ignore-patterns=packages/kit-auth/src/saml-postgres.test.ts
+            --path-ignore-patterns=packages/kit-chat/src/chat.test.ts
+            --path-ignore-patterns=packages/kit-drafts/src/server.test.ts
+            --path-ignore-patterns=packages/kit-queue/src/postgres.test.ts
+            --path-ignore-patterns=packages/kit-rag/src/rag.test.ts
+            --path-ignore-patterns=packages/kit-realtime/src/postgres.test.ts
+            --path-ignore-patterns=packages/kit-upload/src/stores.test.ts
+            --path-ignore-patterns=packages/kit-workflow/src/postgres.test.ts
+          )
+          bun test "${args[@]}" packages examples
+
+  # The files that talk to Postgres run against a real server, split in two groups of tables. Starting the container here,
+  # while setup and install run, avoids the service container's initialization wait before the first step.
+  test-db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [auth, rest]
     env:
       TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/code-change
+        id: changed
+      - if: steps.changed.outputs.code == 'true'
+        name: Start Postgres
+        run: docker run -d --name postgres -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:17-alpine
       - uses: oven-sh/setup-bun@v2
+        if: steps.changed.outputs.code == 'true'
         with:
           bun-version: 1.4.5
-      - run: bun install --frozen-lockfile
-      - run: bunx tsc -b
-      - run: bunx tsc -p tsconfig.check.json
-      - run: bun run lint
-      - run: bun run check:generic
-      - run: bun test packages examples
-      - run: bun run size
-      - run: bun run check:bench
-      - run: bun run verify:package
+      - if: steps.changed.outputs.code == 'true'
+        run: bun install --frozen-lockfile
+      - if: steps.changed.outputs.code == 'true'
+        name: Wait for Postgres
+        run: |
+          for _ in $(seq 1 60); do
+            if docker exec postgres pg_isready -U postgres -h 127.0.0.1 >/dev/null 2>&1; then exit 0; fi
+            sleep 0.5
+          done
+          docker logs postgres
+          exit 1
+      - if: steps.changed.outputs.code == 'true' && matrix.group == 'auth'
+        name: Database tests of kit-auth
+        run: |
+          bun test --timeout 30000 \
+            packages/kit-auth/src/postgres.test.ts \
+            packages/kit-auth/src/oauth-postgres.test.ts \
+            packages/kit-auth/src/invitations-postgres.test.ts \
+            packages/kit-auth/src/saml-postgres.test.ts
+      - if: steps.changed.outputs.code == 'true' && matrix.group == 'rest'
+        name: Database tests of the other packages
+        run: |
+          bun test --timeout 30000 \
+            packages/kit-access/src/postgres.test.ts \
+            packages/kit-ai/src/ledger.test.ts \
+            packages/kit-chat/src/chat.test.ts \
+            packages/kit-drafts/src/server.test.ts \
+            packages/kit-queue/src/postgres.test.ts \
+            packages/kit-rag/src/rag.test.ts \
+            packages/kit-realtime/src/postgres.test.ts \
+            packages/kit-upload/src/stores.test.ts \
+            packages/kit-workflow/src/postgres.test.ts
+
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/code-change
+        id: changed
+      - uses: oven-sh/setup-bun@v2
+        if: steps.changed.outputs.code == 'true'
+        with:
+          bun-version: 1.4.5
+      - if: steps.changed.outputs.code == 'true'
+        run: bun install --frozen-lockfile
+      - if: steps.changed.outputs.code == 'true'
+        run: bun run verify:package
 
   # In a real Chrome. kit-audit: capture, delivery when the page closes, and web vitals against the library of Google. kit-upload: reading
   # the picture a person chose.
   browser:
-    needs: text
-    if: needs.text.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/code-change
+        id: changed
       - uses: oven-sh/setup-bun@v2
+        if: steps.changed.outputs.code == 'true'
         with:
           bun-version: 1.4.5
-      - run: bun install --frozen-lockfile
-      - run: bun run test:browser
+      - if: steps.changed.outputs.code == 'true'
+        run: bun install --frozen-lockfile
+      - if: steps.changed.outputs.code == 'true'
+        run: bun run test:browser
 
   # The website in apps/site: types, its one test and the production build. It is never published to npm.
   site:
-    needs: text
-    if: needs.text.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/code-change
+        id: changed
       - uses: oven-sh/setup-bun@v2
+        if: steps.changed.outputs.code == 'true'
         with:
           bun-version: 1.4.5
-      - run: bun install --frozen-lockfile
-      - run: bun run --filter th-kit-site typecheck
-      - run: bun run test:site
-      - run: bun run site:build
+      - if: steps.changed.outputs.code == 'true'
+        run: bun install --frozen-lockfile
+      - if: steps.changed.outputs.code == 'true'
+        run: bun run --filter th-kit-site typecheck
+      - if: steps.changed.outputs.code == 'true'
+        run: bun run test:site
+      - if: steps.changed.outputs.code == 'true'
+        run: bun run site:build
 
   # Publishes to npm every package whose version is not there yet, once the jobs above passed on main. No token: each package on npm
   # trusts this file by its name (trusted publishing), so renaming ci.yml breaks the publish until the packages trust the new name.
   publish:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [text, verify, browser, site]
+    needs: [text, typecheck, lint, test, test-db, package, browser, site]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
