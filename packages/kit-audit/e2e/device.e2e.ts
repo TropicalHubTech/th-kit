@@ -23,7 +23,7 @@ let server: Server;
 let browser: Browser;
 let baseUrl: string;
 let bundle = "";
-const received: Batch[] = [];
+const received: Record<string, Batch[]> = {};
 let probeHits = 0;
 
 beforeAll(async () => {
@@ -47,10 +47,11 @@ beforeAll(async () => {
       response.setHeader("content-type", "text/javascript");
       response.end(bundle);
     } else if (url.pathname === "/audit" && request.method === "POST") {
+      const slot = url.searchParams.get("slot") ?? "0";
       let body = "";
       request.on("data", (chunk) => (body += chunk));
       request.on("end", () => {
-        received.push(JSON.parse(body) as Batch);
+        (received[slot] ??= []).push(JSON.parse(body) as Batch);
         response.setHeader("content-type", "application/json");
         response.end('{"ok":true}');
       });
@@ -99,7 +100,7 @@ describe("device module in a real browser", () => {
       (window as never as { audit: unknown }).audit = api.startBrowserAudit({
         userId: () => "42",
         version: "1.0.0",
-        transport: api.createHttpTransport({ url: `${origin}/audit` }),
+        transport: api.createHttpTransport({ url: `${origin}/audit?slot=1` }),
         ignoreUrl: (url: string) => url.includes("/audit"),
         device: {
           allGroups: true,
@@ -117,8 +118,9 @@ describe("device module in a real browser", () => {
     await page.waitForTimeout(20_000);
     await page.close(); // pagehide: the minute in progress is written and delivered
 
-    await waitAbove(() => received.length, 0);
-    const events = received.flatMap((batch) => batch.events);
+    await waitAbove(() => received["1"]?.length ?? 0, 0);
+    const own = received["1"] ?? [];
+    const events = own.flatMap((batch) => batch.events);
     const device = events.find((event) => event.kind === "device")!;
     const bench = events.find((event) => event.kind === "bench")!;
     const healthLines = events.filter((event) => event.kind === "health");
@@ -164,14 +166,14 @@ describe("device module in a real browser", () => {
     // The probe reached the server, never as an `api` line, and nothing secret was written.
     expect(probeHits).toBeGreaterThan(0);
     expect(events.some((event) => event.text.includes("/api/ping"))).toBe(false);
-    expect(JSON.stringify(received)).not.toMatch(/hunter2|typed-secret|token=abc|abc/);
+    expect(JSON.stringify(own)).not.toMatch(/hunter2|typed-secret|token=abc|abc/);
     for (const event of events.filter((e) => ["device", "bench", "health"].includes(e.kind))) {
       expect(event.text.length).toBeLessThanOrEqual(320);
     }
   });
 
   it("on-demand recording writes `rec=full` windows with the cost of the collector itself", async () => {
-    const batchesBefore = received.length;
+    const batchesBefore = received["2"]?.length ?? 0;
     const page = await browser.newPage();
     await page.goto(baseUrl);
     await page.waitForFunction(() => "AuditBrowser" in window);
@@ -189,7 +191,7 @@ describe("device module in a real browser", () => {
       const audit = api.startBrowserAudit({
         userId: () => "43",
         version: "1.0.0",
-        transport: api.createHttpTransport({ url: `${origin}/audit` }),
+        transport: api.createHttpTransport({ url: `${origin}/audit?slot=2` }),
         ignoreUrl: (url: string) => url.includes("/audit"),
         device: {
           groups: {
@@ -207,8 +209,8 @@ describe("device module in a real browser", () => {
     await page.click("#save");
     await page.waitForTimeout(22_000);
     await page.close();
-    await waitAbove(() => received.length, batchesBefore);
-    const full = received
+    await waitAbove(() => received["2"]?.length ?? 0, batchesBefore);
+    const full = (received["2"] ?? [])
       .slice(batchesBefore)
       .flatMap((batch) => batch.events)
       .filter((event) => event.kind === "health")
@@ -226,7 +228,7 @@ describe("device module in a real browser", () => {
   });
 
   it("the explicit opt-in groups run without error: CPU pressure shows up or is named in `na`", async () => {
-    const batchesBefore = received.length;
+    const batchesBefore = received["3"]?.length ?? 0;
     const page = await browser.newPage();
     await page.goto(baseUrl);
     await page.waitForFunction(() => "AuditBrowser" in window);
@@ -242,7 +244,7 @@ describe("device module in a real browser", () => {
       api.startBrowserAudit({
         userId: () => "44",
         version: "1.0.0",
-        transport: api.createHttpTransport({ url: `${origin}/audit` }),
+        transport: api.createHttpTransport({ url: `${origin}/audit?slot=3` }),
         ignoreUrl: (url: string) => url.includes("/audit"),
         device: {
           groups: { health: true, cpuPressure: true, reports: true },
@@ -252,8 +254,8 @@ describe("device module in a real browser", () => {
     await page.waitForTimeout(6_500);
     const hasPressureApi = await page.evaluate(() => "PressureObserver" in window);
     await page.close();
-    await waitAbove(() => received.length, batchesBefore);
-    const events = received.slice(batchesBefore).flatMap((batch) => batch.events);
+    await waitAbove(() => received["3"]?.length ?? 0, batchesBefore);
+    const events = (received["3"] ?? []).slice(batchesBefore).flatMap((batch) => batch.events);
     const device = pairs(events.find((event) => event.kind === "device")!.text);
     expect(device["coleta"]).toBe("saude,cpuPress,reports");
     const health = events
