@@ -93,6 +93,7 @@ export {
   type ToolRun,
   type ToolRunOutcome,
 } from "./loop.ts";
+export * from "./subagents.ts";
 export {
   answer,
   resumeAnswer,

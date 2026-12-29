@@ -384,6 +384,12 @@ runAbuseSuite({
 
 From `@tropicalhub/kit-ai/testing`. Pass `ledger: () => yourPostgresLedger` to prove the ceiling under concurrency on the real database.
 
+## Subagents and fan-out
+
+- `runSubagents(tasks, { provider, ledger, pricing?, log? }, { timeoutMs?, concurrency?, budgetUsdMicros?, signal? })`: unique task `key`, `assistant`, `question`, `context` (optional `text`, `history`, `scope`, `subject`, `reference`). Runs tasks side by side up to `concurrency` (default all), each through `answer`; results in declared order with `status: ok | failed | timeout | budget | aborted`, `text`, `value`, `usage`, `toolRuns`, `errorCode`/`detail`. A group timeout aborts running signals and marks unfinished tasks `timeout`; a zero/failed budget marks `budget`; partial results stay. `costMicros` is the sum of successful/task usage costs.
+- `createBudgetLedger(ledger, { limitUsdMicros })`: wraps a `CostLedger` so every feature key shares one ceiling; `reserve` counts pending estimates and refuses with `scope` (becomes `budget`) when the limit would pass; `settle` replaces the estimate with the real cost once; `spentMicros()` reports committed cost.
+- `createSubagentTool({ assistant, provider, ledger, pricing?, name?, title?, description?, access?, text?, timeoutMs?, log? })`: `ToolDefinition<{question}, {text}>` (default access `authenticated`, default name from the assistant key, input question 1..4000 chars); calls `answer` with subject `context.principal`; failures throw `SubagentError(code, detail)` (runTool answers `failed`; host sees it via `onError`).
+
 ## Outside the kit
 
 The persona, your domain's tools, the customer-facing copy and the queue/channel that deliver the answer stay in the project. Delivering the answer over WebSocket uses `kit-realtime`.
@@ -414,6 +420,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `interface AssistantDeclaration<`
 - `interface AssistantLimits`
 - `interface AssistantRegistry`
+- `interface BudgetLedger extends CostLedger`: A ledger wrapper that enforces one shared ceiling across every assistant (feature key) of a group of tasks.
 - `function buildPrompt<Data`: System prompt and messages for one answer.
 - `interface CallOptions`
 - `const CHARACTERS_PER_TOKEN`: About three characters per token over-counts a little for most text, which is the safe side for a ceiling.
@@ -424,12 +431,14 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `const containsCodeOrLink`
 - `interface CostLedger`
 - `function createAssistantRegistry(`: What must be unique across assistants: the key; a tool name means one tool.
+- `function createBudgetLedger(`
 - `function createFakeProvider(options: FakeProviderOptions`
 - `function createGatewayProvider(options: GatewayOptions): AiProvider`: An OpenAI-dialect gateway with a JSON-schema response format.
 - `function createMemoryLedger(options:`: In-memory ledger with the same rules as the Postgres one (months are UTC calendar months).
 - `function createPricing(options: PricingOptions`: Models named `fake/...` are free; unknown ones cost the fallback, so ceilings trip early instead of late.
 - `function createRecitationCheck(rulesText: string): (text: string)`: Precomputes the seven-word windows of the rules once per assistant, so the check per answer is a set lookup.
 - `function createScreen(rules: readonly ScreenRule[]`: A screen that looks for the given rules only (each assistant keeps the reasons its scope needs).
+- `function createSubagentTool<Output, Context extends ToolContext`: A `kit-tools` tool that delegates a self-contained question to an assistant (a subagent) and returns its answer.
 - `function createUnconfiguredProvider(defaultModel: string): AiProvider`: Stands in when no key is set: every call says so, nothing leaves the machine, and the rest of the process still runs.
 - `const DEFAULT_SCREEN_RULES: readonly ScreenRule[]`: English patterns for the three attacks every assistant faces.
 - `const DEFAULT_TIMEOUT_MS`: The whole call, including the wait for the answer.
@@ -481,6 +490,10 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `type ReserveResult`
 - `async function resumeAnswer<Output, Context extends ToolContext`: Continues an answer that stopped with `approval_required`: runs the approved, edited or denied tools, then calls the model again.
 - `const rulesTextOf`: The rules text without canary and sections: what the output check looks for in a reply (a reply that recites it is a leak).
+- `async function runSubagents<Context extends ToolContext`: Runs several assistant tasks side by side with a shared budget, one timeout and per-task results (partial on failure).
+- `interface RunSubagentsDeps`
+- `interface RunSubagentsOptions`
+- `interface RunSubagentsResult`
 - `async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>`
 - `type Screen`
 - `interface ScreenRule`
@@ -490,6 +503,11 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `interface SettleInput`
 - `interface StreamedOutput`: A text field of the answer shown while the model writes it (`streamedField` from "@tropicalhub/kit-ai/streaming").
 - `function stripFence(raw: string): string`
+- `class SubagentError extends Error`
+- `interface SubagentResult`
+- `type SubagentStatus`
+- `interface SubagentTask<Context extends ToolContext`
+- `interface SubagentToolOptions<Output>`
 - `const TOOL_RESULT_MAX_CHARS`: A tool result longer than this (as text) is not handed to the model: it is told the tool failed.
 - `const TOOL_TAG`
 - `type ToolApprovalDecision`: A person's decision on one pending tool call.
@@ -4365,7 +4383,7 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 | `kit-realtime-client`                    | <!-- bench:size.sizes.kit-realtime-client.gzipBytes -->2,392 B                 | <!-- bench:size.sizes.kit-realtime-client.budgetBytes -->2,450 B                 | no server code (checked)                                                                                                    |
 | `kit-react`                              | <!-- bench:size.sizes.kit-react.gzipBytes -->496 B                             | <!-- bench:size.sizes.kit-react.budgetBytes -->700 B                             | with `react` external                                                                                                       |
 | `kit-tools`                              | <!-- bench:size.sizes.kit-tools.gzipBytes -->1,787 B                           | <!-- bench:size.sizes.kit-tools.budgetBytes -->1,850 B                           | tool declaration, validation, approval check                                                                                |
-| `kit-ai`                                 | <!-- bench:size.sizes.kit-ai.gzipBytes -->11,569 B                             | <!-- bench:size.sizes.kit-ai.budgetBytes -->11,800 B                             | gateway and fake, cost ledger, loop, defenses, tool approval                                                                |
+| `kit-ai`                                 | <!-- bench:size.sizes.kit-ai.gzipBytes -->13,111 B                             | <!-- bench:size.sizes.kit-ai.budgetBytes -->13,400 B                             | gateway and fake, cost ledger, loop, defenses, tool approval, subagents                                                     |
 | `kit-mcp`                                | <!-- bench:size.sizes.kit-mcp.gzipBytes -->6,037 B                             | <!-- bench:size.sizes.kit-mcp.budgetBytes -->6,150 B                             | tools, auth, limits, approval gate refusal                                                                                  |
 | `kit-mcp/client`                         | <!-- bench:size.sizes.kit-mcp/client.gzipBytes -->4,785 B                      | <!-- bench:size.sizes.kit-mcp/client.budgetBytes -->4,950 B                      | remote tools, modern/legacy negotiation, SSE reader, mapping and typed errors                                               |
 | `kit-chat` (server)                      | <!-- bench:size.sizes.kit-chat.gzipBytes -->3,673 B                            | <!-- bench:size.sizes.kit-chat.budgetBytes -->3,900 B                            | conversations, store and memory (kit-ai is external)                                                                        |
