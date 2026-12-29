@@ -387,6 +387,7 @@ const unsubscribe = engine.subscribe((event) => console.log(event.type));
 | `@tropicalhub/kit-workflow`          | the engine, `defineWorkflow`, the stage and gate helpers, `reduceEvents`, `createMemoryEventStore`, errors |
 | `@tropicalhub/kit-workflow/postgres` | `createPostgresEventStore`, `migrateWorkflowEvents`, `fromBunSql`                                          |
 | `@tropicalhub/kit-workflow/queue`    | `createWorkflowQueue`: one kit-queue job per step                                                          |
+| `@tropicalhub/kit-workflow/schedule` | `defineScheduledRun`, `scheduledWorkflow`, `scheduledAssistant`: cron/interval entries on kit-queue        |
 | `@tropicalhub/kit-workflow/testing`  | `runEventStoreConformance`, `runWorkflowConformance`, `createReferenceWorkflow`                            |
 
 The Postgres store appends in a single statement that inserts only if the log's end is exactly `expectedLastSeq` (no gaps), the `(run_id, seq)` key rejects a concurrent writer (`ConcurrencyError`), and triggers refuse UPDATE, DELETE and TRUNCATE.
@@ -407,6 +408,42 @@ await workflows.deliverSignal("r1", { name: "customer_replied", key: "mail-123",
 ```
 
 Step jobs default to `attempts: 1`, because a step may pay for a model call and a repeat would be paid twice. A run whose job died comes back with `workflows.resume`. While a step's job holds its lease, no other step of that run starts on any worker: `resume`, signals and a reconciliation kick (`workflows.kick(runId, { fresh: true })`) wait or add nothing. A job that outlives `timeoutMs` or loses its lease may overlap with the next one, so keep `timeoutMs` above the longest step and rely on the idempotency key.
+
+## ⏰ Scheduled runs
+
+`@tropicalhub/kit-workflow/schedule` declares cron or interval entries on [`kit-queue`](https://www.npmjs.com/package/@tropicalhub/kit-queue): several processes agree on one job per tick (the recurring key is name + tick), the queue keeps the job history and the workflow event log keeps the run.
+
+```ts
+import { createRecurringScheduler, createWorker } from "@tropicalhub/kit-queue";
+import { scheduledAssistant, scheduledWorkflow } from "@tropicalhub/kit-workflow/schedule";
+
+const nightly = scheduledWorkflow(workflows, {
+  name: "nightly.report",
+  cron: "0 9 * * *",
+  timeZone: "America/Sao_Paulo",
+  input: () => ({ day: "yesterday" }), // run id defaults to `${name}:${job.id}`, so one tick starts one run
+});
+
+const digest = scheduledAssistant({
+  name: "daily.digest",
+  everyMs: 86_400_000,
+  assistant: digestAssistant,
+  provider,
+  ledger,
+  question: "Summarize yesterday's tickets.",
+  text: (value) => value.reply,
+  onResult: async ({ text }) => postToSlack(text), // awaited before the job finishes
+});
+
+const worker = createWorker({ driver, jobs: [...workflows.jobs, nightly.job, digest.job] });
+const scheduler = createRecurringScheduler({
+  store: queue.store,
+  entries: [nightly.recurring, digest.recurring],
+});
+const stop = scheduler.start();
+```
+
+`defineScheduledRun({ name, cron? | everyMs?, timeZone?, queue?, attempts?, timeoutMs?, run })` is the base: `run({ job, signal })` receives the queue job record (its id makes run references/idempotency stable) and the job signal (aborted on timeout). `scheduledWorkflow` starts a run with `runId` default `${name}:${job.id}` and treats `RunAlreadyExistsError` as `{ duplicate: true }`; `scheduledAssistant` answers one question per tick with reference `schedule:${name}:${job.id}`, calls `onResult`/`onFailure`, refuses `attempts > 1` (a paid model call is never repeated on its own) and fails the job with the failure code. A missed tick is not replayed and ticks of one entry never overlap (kit-queue recurring guarantees).
 
 **Upgrading.** Stop every process that writes the log or enqueues steps (an API that records decisions included), apply kit-queue's `sql/queue.sql`, then start all of them on the new version. No rolling update, and no rollback once the new version has written: older reducers refuse or misread its events. A log written by the previous release replays to the same state.
 
