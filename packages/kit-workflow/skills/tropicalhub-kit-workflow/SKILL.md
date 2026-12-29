@@ -1,6 +1,6 @@
 ---
 name: tropicalhub-kit-workflow
-description: Guides correct use of @tropicalhub/kit-workflow, declarative agentic workflows for Bun (defineWorkflow, agentStage, actionStage, gateStage, checkStage, messagePreviewGate, choiceGate, criticalActionGate, createWorkflowEngine, createMemoryEventStore, createPostgresEventStore, createWorkflowQueue, runWorkflowConformance, runEventStoreConformance). Use when the user builds an agentic or multi-step AI flow, human approval before an action, a review or approval gate, resuming a run after a restart, a cost budget or retry limit for model calls, an event log or event sourcing for runs, external signals such as a customer reply or a webhook that must reach a running flow, assigning a run to an owner, pinning a run to a version of its rules, needs_decision or blocked_external outcomes, or when code imports @tropicalhub/kit-workflow, @tropicalhub/kit-workflow/postgres, /queue or /testing. Also use to test a workflow with the fake provider and the memory store.
+description: Guides correct use of @tropicalhub/kit-workflow, declarative agentic workflows for Bun (defineWorkflow, agentStage, actionStage, gateStage, checkStage, messagePreviewGate, choiceGate, criticalActionGate, createWorkflowEngine, createMemoryEventStore, createPostgresEventStore, createWorkflowQueue, defineScheduledRun, scheduledWorkflow, scheduledAssistant, runWorkflowConformance, runEventStoreConformance). Use when the user builds an agentic or multi-step AI flow, human approval before an action, a review or approval gate, resuming a run after a restart, a cost budget or retry limit for model calls, an event log or event sourcing for runs, external signals such as a customer reply or a webhook that must reach a running flow, assigning a run to an owner, pinning a run to a version of its rules, needs_decision or blocked_external outcomes, scheduled/cron runs of a workflow or assistant, or when code imports @tropicalhub/kit-workflow, @tropicalhub/kit-workflow/postgres, /queue, /schedule or /testing. Also use to test a workflow with the fake provider and the memory store.
 ---
 
 # @tropicalhub/kit-workflow
@@ -48,6 +48,11 @@ With `outcomes`, an agent answers `{ outcome: "resolved", output }`, `{ outcome:
 - Use `blocked_external` when the model cannot go on without something it cannot get (a missing fact, a system it cannot reach). The run goes to the intervention queue with the question and what was tried, with no new attempt. Declare it with `blockedExternal: true`.
 - Do not use either to hide a validation failure: a bad output is an attempt, retried up to `maxStageAttempts`, then `needs_intervention` with `intervention.history`.
 - A `needs_decision` that does not recommend approving (with `requireRecommendation`) is refused as an attempt with rule `not_recommended`.
+
+## Scheduled runs
+
+Use `@tropicalhub/kit-workflow/schedule` to run a workflow or assistant on a cron/interval through kit-queue:
+`defineScheduledRun({ name, cron? | everyMs?, timeZone?, run })` returns the `job` for the worker and the `recurring` entry for `createRecurringScheduler`. `scheduledWorkflow(workflows, { name, cron, input })` starts one run per tick with run id `${name}:${job.id}`; `scheduledAssistant({ name, everyMs, assistant, provider, ledger, question, onResult })` answers one question per tick with reference `schedule:${name}:${job.id}` (attempts stay 1; failures call `onFailure` and fail the job with the code). History is the kit-queue job history plus the workflow log.
 
 ## Pitfalls
 

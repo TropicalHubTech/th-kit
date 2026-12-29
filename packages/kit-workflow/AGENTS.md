@@ -110,6 +110,10 @@ Create the engine with `autoAdvance: false` and use `createWorkflowQueue({ engin
 
 **One step of a run at a time, while its job holds its lease.** Step jobs carry a kit-queue `concurrencyKey` per run: a signal or a resume that arrives while a step runs queues at most one more, which waits. `queue.kick(runId)` adds nothing while a step is already waiting; `queue.kick(runId, { fresh: true })` is the recovery kick for reconciliation (and what `resume` does on a `running` run): it adds nothing while a step waits or runs, so a job that waits long in the queue never gets a twin. A dead worker holds the run until the lease sweep; with `attempts > 1` the sweep requeues the step, with `attempts: 1` the job dies and the next recovery kick enqueues another. The protection follows the job's lease: set `timeoutMs` above the longest step (a step that outlives it keeps running while the key is free). Direct `engine.advance`, `step` and `executeAction` calls bypass the queue: they take the drive over, so the job's executor stops, but a call it already has in flight can overlap; keep them for recovery and tooling. The queue table needs the current `sql/queue.sql` of kit-queue. `queue.answer(runId, requestSeq, decision)` answers an agent's question (`state.pendingDecision.seq`) through the same rules as `engine.answer`, then enqueues the next step: a consumer that only enqueues needs nothing else. A repeated answer is refused with `DecisionAlreadyAnsweredError` but still enqueues the step if the first caller died between writing and enqueueing, and any worker, with its own engine over the same log, can run it. `queue.decide` takes the same `requestSeq` as `engine.decide`.
 
+## Scheduled runs (`/schedule`)
+
+`defineScheduledRun({ name, cron? | everyMs?, timeZone?, queue?, attempts?, timeoutMs?, run })` wraps a kit-queue `defineJob` + `defineRecurring` (kind `schedule.${name}`, empty payload schema, handler receives `{ job, signal }`) and returns `{ name, schedule, job, recurring }`; register `job` in the worker and `recurring` in `createRecurringScheduler`. `scheduledWorkflow(workflowQueue, { ...spec, input, runId?, version? })` starts a run per tick with default run id `${name}:${job.id}`, swallowing `RunAlreadyExistsError` as `{ duplicate: true }`. `scheduledAssistant({ ...spec, assistant, provider, ledger, pricing?, question, context?, text?, onResult?, onFailure? })` answers once per tick with reference `schedule:${name}:${job.id}` and signal from the job, calls `onResult`/`onFailure`, refuses `attempts > 1`, and throws the failure code when the answer fails. History is the kit-queue job history plus the workflow event log; missed ticks are not replayed.
+
 ## Testing
 
 ```ts
@@ -265,6 +269,19 @@ Errors tell you the fix and carry a stable `code` (`approval_required`, `gate_no
 - `interface StepPayload`
 - `interface WorkflowQueue`
 - `interface WorkflowQueueOptions`
+
+### `@tropicalhub/kit-workflow/schedule`
+
+- `function defineScheduledRun<Result>(`: Declares one scheduled job on kit-queue: the job to register in the worker and the recurring entry in the scheduler.
+- `function scheduledAssistant<Output, Context extends ToolContext`: Schedules one assistant answer per tick; the queue job history is the record of each run.
+- `interface ScheduledAssistantFailure`
+- `interface ScheduledAssistantSpec<`
+- `interface ScheduledAssistantSuccess<Output>`
+- `interface ScheduledRun`
+- `interface ScheduledRunContext`
+- `function scheduledWorkflow<Input>(`: Schedules a workflow start on each cron/interval tick; the job history and the workflow event log are the record.
+- `interface ScheduledWorkflowSpec<Input> extends ScheduleSpec`
+- `interface ScheduleSpec`
 
 ### `@tropicalhub/kit-workflow/testing`
 

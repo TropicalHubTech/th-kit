@@ -510,6 +510,13 @@ export const budgets: Budget[] = [
     external: ["@tropicalhub/kit-ai", "@tropicalhub/kit-tools", "@tropicalhub/kit-queue"],
   },
   {
+    name: "kit-workflow/schedule (server)",
+    entry: "packages/kit-workflow/dist/schedule.js",
+    target: "bun",
+    maxGzipBytes: 1_350,
+    external: ["@tropicalhub/kit-ai", "@tropicalhub/kit-tools", "@tropicalhub/kit-queue"],
+  },
+  {
     name: "kit-eval (server)",
     entry: "packages/kit-eval/dist/index.js",
     target: "bun",

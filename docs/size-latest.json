@@ -296,6 +296,10 @@
       "gzipBytes": 1222,
       "budgetBytes": 1250
     },
+    "kit-workflow/schedule": {
+      "gzipBytes": 1211,
+      "budgetBytes": 1350
+    },
     "kit-eval": {
       "gzipBytes": 9422,
       "budgetBytes": 9550

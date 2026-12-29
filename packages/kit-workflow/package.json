@@ -46,6 +46,11 @@
       "bun": "./src/queue.ts",
       "import": "./dist/queue.js"
     },
+    "./schedule": {
+      "types": "./dist/schedule.d.ts",
+      "bun": "./src/schedule.ts",
+      "import": "./dist/schedule.js"
+    },
     "./testing": {
       "types": "./dist/testing.d.ts",
       "bun": "./src/testing.ts",
