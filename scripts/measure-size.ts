@@ -210,6 +210,12 @@ export const budgets: Budget[] = [
     external: ["@tropicalhub/kit-ai"],
   },
   {
+    name: "kit-media (server)",
+    entry: "packages/kit-media/dist/index.js",
+    target: "bun",
+    maxGzipBytes: 2_600,
+  },
+  {
     name: "kit-rag (server)",
     entry: "packages/kit-rag/dist/index.js",
     target: "bun",

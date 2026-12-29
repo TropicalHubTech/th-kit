@@ -478,6 +478,33 @@ export const KITS: readonly Kit[] = [
     },
   },
   {
+    slug: "kit-media",
+    group: "ai",
+    install: "bun add @tropicalhub/kit-media",
+    text: {
+      en: {
+        line: "Images, speech and transcripts behind one provider.",
+        about:
+          "Generate or edit images, turn text into speech and transcribe audio with one contract, and save the bytes through kit-upload.",
+        care: [
+          "The OpenAI-dialect provider and a deterministic fake share the same interface.",
+          "Empty input and missing models fail before the network call.",
+          "Generated media stores in any kit-upload file store.",
+        ],
+      },
+      pt: {
+        line: "Imagens, fala e transcrições atrás de um só provedor.",
+        about:
+          "Gere ou edite imagens, transforme texto em fala e transcreva áudio com um único contrato, salvando os bytes pelo kit-upload.",
+        care: [
+          "O provedor OpenAI-dialect e o fake determinístico usam a mesma interface.",
+          "Entrada vazia e modelo ausente falham antes da chamada de rede.",
+          "A mídia gerada entra em qualquer file store do kit-upload.",
+        ],
+      },
+    },
+  },
+  {
     slug: "kit-mcp",
     group: "ai",
     install: "bun add @tropicalhub/kit-mcp @tropicalhub/kit-tools",

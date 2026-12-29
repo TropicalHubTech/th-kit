@@ -6,6 +6,7 @@
     { "path": "packages/kit-ai" },
     { "path": "packages/kit-chat" },
     { "path": "packages/kit-rag" },
+    { "path": "packages/kit-media" },
     { "path": "packages/kit-mcp" },
     { "path": "packages/kit-realtime" },
     { "path": "packages/kit-realtime-client" },

@@ -14,6 +14,7 @@
     "@tropicalhub/kit-hubspot": "workspace:*",
     "@tropicalhub/kit-mail": "workspace:*",
     "@tropicalhub/kit-mcp": "workspace:*",
+    "@tropicalhub/kit-media": "workspace:*",
     "@tropicalhub/kit-queue": "workspace:*",
     "@tropicalhub/kit-rag": "workspace:*",
     "@tropicalhub/kit-react": "workspace:*",

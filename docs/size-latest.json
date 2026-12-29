@@ -116,6 +116,10 @@
       "gzipBytes": 1769,
       "budgetBytes": 1900
     },
+    "kit-media": {
+      "gzipBytes": 2387,
+      "budgetBytes": 2600
+    },
     "kit-rag": {
       "gzipBytes": 4545,
       "budgetBytes": 4800
