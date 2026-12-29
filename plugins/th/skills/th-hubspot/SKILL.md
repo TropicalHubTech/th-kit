@@ -1,6 +1,6 @@
 ---
 name: th-hubspot
-description: Regras da Tropical Hub para HubSpot: nunca orientar o cliente sem confirmar o funcionamento (doc, skill, CLI ou API; navegador só em última instância), ler conversa de ticket do help desk pela CLI, CLI hubspot e hs primeiro, portais e HUBSPOT_PORTAL_ID, cuidados de escrita em CRM, HubSQL, cuidado extra com usuários, equipes e permissões, modelos de cotação, PDF e e-mail no CMS, e e-mail de sistema transacional pelo HubSpot (pré-requisitos, envio por API, modelo HTML, diagnóstico de 403 e 404). Use ao orientar cliente sobre HubSpot, usar a CLI ou a API, escrever no CRM, criar, mudar ou remover usuário, equipe, permissão ou proprietário, ou implementar/depurar qualquer e-mail disparado por código via HubSpot.
+description: Regras da Tropical Hub para HubSpot: nunca orientar o cliente sem confirmar o funcionamento (doc, skill, CLI ou API; navegador só em última instância), ler conversa de ticket do help desk pela CLI, CLI hubspot e hs primeiro, portais e HUBSPOT_PORTAL_ID, cuidados de escrita em CRM, HubSQL, cuidado extra com usuários, equipes e permissões, modelos de cotação, PDF e e-mail no CMS, e e-mail de sistema transacional pelo HubSpot (pré-requisitos, envio por API, modelo HTML, diagnóstico de 403 e 404). Inclui a trava obrigatória antes de qualquer gravação: nenhuma automação pode mandar e-mail ou notificação por causa do que o agente grava. Use ao importar, migrar, rodar carga ou script que grava, orientar cliente sobre HubSpot, usar a CLI ou a API, escrever no CRM, criar, mudar ou remover usuário, equipe, permissão ou proprietário, ou implementar/depurar qualquer e-mail disparado por código via HubSpot.
 ---
 
 ## HubSpot: nunca orientar o cliente sem confirmar o funcionamento
@@ -12,6 +12,10 @@ Toda orientação ao cliente sobre como a HubSpot funciona (configuração, perm
 2. **Ler a skill HubSpot** que cobre o assunto e usar a CLI quando ela alcançar.
 3. **Conferir no portal do cliente pela CLI ou pela API** (somente leitura): ler a configuração do item em questão, e não deduzir pelo que a lista sugere. Navegador só em última instância, para o que existe apenas na tela (se um botão ou uma opção aparece).
 4. **Dizer na mensagem só o que foi confirmado.** O que não deu para confirmar entra dito como não confirmado, nunca como instrução. Se doc e tela divergem, vale a tela, e a mensagem não afirma além disso.
+
+## Antes de gravar: nenhuma automação pode notificar
+
+Toda gravação no CRM, mesmo de um registro, só acontece depois que `scripts/automation-audit.py` sai com 0 (nenhuma automação ativa notifica alguém sobre o que vai ser gravado), e todo lote começa por poucos registros conferidos. Passo a passo em `references/automacoes.md`: leia antes de criar, atualizar, importar, associar, mover etapa ou rodar carga.
 
 ## HubSpot: CLI primeiro, API só no que a CLI não faz
 
