@@ -12,9 +12,9 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # The checks a skill, a rule or a document can break: they reach every project, so they always run.
-  # The other jobs start side by side with this one and skip their work when a pull request only touches text, so a code
-  # change never waits for these checks before starting.
+  # The checks a skill, a rule or a document can break: they reach every project, so they always run. The other jobs start
+  # side by side with this one and skip their work when a pull request only touches text, so a code change never waits for
+  # these checks before starting.
   text:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -27,6 +27,28 @@ jobs:
       - run: bun run plugins:check
       - run: bun run docs:check
       - run: bun run format:check
+      - run: bun run lint
+      - run: bun run check:generic
+
+  # In a real Chrome. kit-audit: capture, delivery when the page closes, and web vitals against the library of Google. kit-upload: reading
+  # the picture a person chose.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/code-change
+        id: changed
+      - uses: oven-sh/setup-bun@v2
+        if: steps.changed.outputs.code == 'true'
+        with:
+          bun-version: 1.4.5
+      - if: steps.changed.outputs.code == 'true'
+        run: bun install --frozen-lockfile
+      - if: steps.changed.outputs.code == 'true'
+        run: bun run test:browser
 
   typecheck:
     runs-on: ubuntu-latest
@@ -51,26 +73,6 @@ jobs:
         run: bun run size
       - if: steps.changed.outputs.code == 'true'
         run: bun run check:bench
-
-  lint:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-      - uses: ./.github/actions/code-change
-        id: changed
-      - uses: oven-sh/setup-bun@v2
-        if: steps.changed.outputs.code == 'true'
-        with:
-          bun-version: 1.4.5
-      - if: steps.changed.outputs.code == 'true'
-        run: bun install --frozen-lockfile
-      - if: steps.changed.outputs.code == 'true'
-        run: bun run lint
-      - if: steps.changed.outputs.code == 'true'
-        run: bun run check:generic
 
   # Unit tests run in four shards. The timing file balances the shards by duration, so the slow property and conformance
   # files do not land together. Database files run in test-db, on their own server.
@@ -191,26 +193,6 @@ jobs:
       - if: steps.changed.outputs.code == 'true'
         run: bun run verify:package
 
-  # In a real Chrome. kit-audit: capture, delivery when the page closes, and web vitals against the library of Google. kit-upload: reading
-  # the picture a person chose.
-  browser:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-      - uses: ./.github/actions/code-change
-        id: changed
-      - uses: oven-sh/setup-bun@v2
-        if: steps.changed.outputs.code == 'true'
-        with:
-          bun-version: 1.4.5
-      - if: steps.changed.outputs.code == 'true'
-        run: bun install --frozen-lockfile
-      - if: steps.changed.outputs.code == 'true'
-        run: bun run test:browser
-
   # The website in apps/site: types, its one test and the production build. It is never published to npm.
   site:
     runs-on: ubuntu-latest
@@ -238,7 +220,7 @@ jobs:
   # trusts this file by its name (trusted publishing), so renaming ci.yml breaks the publish until the packages trust the new name.
   publish:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [text, typecheck, lint, test, test-db, package, browser, site]
+    needs: [text, typecheck, test, test-db, package, browser, site]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
