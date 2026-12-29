@@ -213,6 +213,26 @@ joe.can("invoices.read", {
 });`,
   },
   {
+    slug: "kit-acceptance",
+    group: "forms",
+    line: "A review page the client accepts with one click.",
+    care: [
+      "Each delivery is one package with steps, comparison and evidence.",
+      "The answer is recorded as accepted or changes requested, with who and why.",
+      "Links are checked before the page exists.",
+    ],
+    usedWith: ["kit-hubspot"],
+    needs: [],
+    sample: `const store = createHubspotAcceptanceStore(hubspot);
+await store.record({
+  ticket: "pricing",
+  recordId: ticketId,
+  decision: "approved",
+  reviewer: "Ada Lovelace",
+  comment: "",
+});`,
+  },
+  {
     slug: "kit-upload",
     group: "forms",
     line: "Uploads that go on from where they stopped.",

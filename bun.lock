@@ -35,6 +35,7 @@
     "examples": {
       "name": "@tropicalhub/kit-examples",
       "dependencies": {
+        "@tropicalhub/kit-acceptance": "workspace:*",
         "@tropicalhub/kit-access": "workspace:*",
         "@tropicalhub/kit-ai": "workspace:*",
         "@tropicalhub/kit-audit": "workspace:*",
@@ -52,6 +53,13 @@
         "@tropicalhub/kit-tools": "workspace:*",
         "@tropicalhub/kit-upload": "workspace:*",
         "@tropicalhub/kit-workflow": "workspace:*",
+      },
+    },
+    "packages/kit-acceptance": {
+      "name": "@tropicalhub/kit-acceptance",
+      "version": "0.1.0",
+      "dependencies": {
+        "@tropicalhub/kit-hubspot": "workspace:*",
       },
     },
     "packages/kit-access": {
@@ -97,7 +105,7 @@
     },
     "packages/kit-auth": {
       "name": "@tropicalhub/kit-auth",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "devDependencies": {
         "@node-saml/node-saml": "^5.2.0",
         "@xmldom/xmldom": "^0.8.15",
@@ -483,6 +491,8 @@
     "@sinonjs/fake-timers": ["@sinonjs/fake-timers@15.5.0", "", { "dependencies": { "@sinonjs/commons": "^3.0.1" } }, "sha512-i7HpIYIsUmdSTQbtBjs2b3VqMgDsVDWfzVPV3MuUrXVqJNZmzFB8YJeM9SPms2bGg5zg7HvKH31sPS1WoLLRFg=="],
 
     "@swc/helpers": ["@swc/helpers@0.5.24", "", {}, "sha512-6tcXo4kA8HgGO7AVmawB57RYi/piBPYVHVcO6dXjX+SZw8GoHmi262sp4v2Ha2kNP9Cx84qei27yT+fjS1lxgg=="],
+
+    "@tropicalhub/kit-acceptance": ["@tropicalhub/kit-acceptance@workspace:packages/kit-acceptance"],
 
     "@tropicalhub/kit-access": ["@tropicalhub/kit-access@workspace:packages/kit-access"],
 

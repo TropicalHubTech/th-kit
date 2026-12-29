@@ -1,0 +1,5 @@
+# @tropicalhub/kit-acceptance
+
+> Declarative acceptance packages for client review: one package per delivery with guided steps, before-and-after comparison, evidence and a recorded accepted-or-changes decision. Core with no framework, a mandatory fake store, HubSpot tickets adapter and a conformance suite.
+
+Version 0.1.0. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.
