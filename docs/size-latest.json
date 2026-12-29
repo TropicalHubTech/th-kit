@@ -65,15 +65,15 @@
       "budgetBytes": 1850
     },
     "kit-ai": {
-      "gzipBytes": 13105,
-      "budgetBytes": 13400
+      "gzipBytes": 13671,
+      "budgetBytes": 14000
     },
     "kit-ai/router": {
       "gzipBytes": 1290,
       "budgetBytes": 1700
     },
     "kit-ai/decisions": {
-      "gzipBytes": 2506,
+      "gzipBytes": 2794,
       "budgetBytes": 3000
     },
     "kit-mcp": {

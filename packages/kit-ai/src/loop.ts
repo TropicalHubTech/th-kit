@@ -58,6 +58,8 @@ export interface ToolLoopInput {
   approvals?: readonly ToolApprovalDecision[];
   /** Continue a loop that stopped with `approval_required`. */
   resume?: ToolLoopResumeState;
+  /** Hooks around each model call and each tool call, in order. */
+  middleware?: readonly import("./middleware.ts").AiMiddleware[];
 }
 
 /** What one model call was asked and what it answered. Exactly one of `completion` and `failure` is set. */
@@ -349,19 +351,67 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
       });
       content = toolResultText(tool.name, { error: "denied" });
     } else {
-      const actualInput = action.kind === "edited" ? action.input : call.input;
-      const outcome = await runTool(tool, actualInput, toolContext);
-      const run: ToolRun = outcome.ok
-        ? { name: tool.name, outcome: "ok", output: outcome.output }
-        : { name: tool.name, outcome: outcome.reason };
-      toolRuns.push(run);
-      input.onToolRun?.({ step, callId: call.id, input: actualInput, ...run });
-      content = toolResultText(
-        tool.name,
-        outcome.ok ? { result: outcome.output } : { error: outcome.reason },
-      );
-      if (content.length > TOOL_RESULT_MAX_CHARS)
-        content = toolResultText(tool.name, { error: "bad_output" });
+      let actualInput = action.kind === "edited" ? action.input : call.input;
+      let blocked = false;
+      for (const middleware of input.middleware ?? []) {
+        if (!middleware.beforeTool) continue;
+        try {
+          const changed = await middleware.beforeTool({
+            step,
+            call,
+            tool,
+            input: actualInput,
+            context: toolContext,
+          });
+          if (changed?.block !== undefined) {
+            blocked = true;
+            break;
+          }
+          if (changed?.input !== undefined) actualInput = changed.input;
+        } catch {
+          blocked = true;
+          break;
+        }
+      }
+      if (blocked) {
+        toolRuns.push({ name: tool.name, outcome: "denied" });
+        input.onToolRun?.({
+          step,
+          callId: call.id,
+          name: tool.name,
+          input: actualInput,
+          outcome: "denied",
+        });
+        content = toolResultText(tool.name, { error: "denied" });
+      } else {
+        const outcome = await runTool(tool, actualInput, toolContext);
+        const run: ToolRun = outcome.ok
+          ? { name: tool.name, outcome: "ok", output: outcome.output }
+          : { name: tool.name, outcome: outcome.reason };
+        toolRuns.push(run);
+        input.onToolRun?.({ step, callId: call.id, input: actualInput, ...run });
+        for (const middleware of input.middleware ?? []) {
+          if (!middleware.afterTool) continue;
+          try {
+            await middleware.afterTool({
+              step,
+              call,
+              tool,
+              input: actualInput,
+              context: toolContext,
+              run,
+            });
+          } catch {
+            // A broken observer never changes the answer.
+          }
+        }
+        content = toolResultText(
+          tool.name,
+          outcome.ok ? { result: outcome.output } : { error: outcome.reason },
+        );
+        if (content.length > TOOL_RESULT_MAX_CHARS)
+          content = toolResultText(tool.name, { error: "bad_output" });
+      }
     }
     messages.push({ role: "tool", toolCallId: call.id, toolName: call.name, content });
     characters += content.length;
@@ -403,7 +453,33 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
   }
 
   for (; step <= input.maxSteps; step++) {
-    const request: CompletionRequest = { ...input.request, messages };
+    let request: CompletionRequest = { ...input.request, messages };
+    for (const middleware of input.middleware ?? []) {
+      if (!middleware.beforeModel) continue;
+      try {
+        const changed = await middleware.beforeModel({
+          step,
+          request,
+          ...(input.signal ? { signal: input.signal } : {}),
+        });
+        if (changed && "block" in changed) {
+          takeBack();
+          return {
+            ok: false,
+            reason: "provider",
+            providerCode: "refused",
+            toolRuns,
+            ...usage,
+          };
+        }
+        if (changed) request = changed;
+      } catch {
+        takeBack();
+        return { ok: false, reason: "provider", providerCode: "refused", toolRuns, ...usage };
+      }
+    }
+    characters = charactersOf(request);
+    attached = attachedCharactersOf(request);
     const estimate = pricing.estimateCostMicros(request.model, characters, request.maxOutputTokens);
     if (usage.costMicros + estimate > input.budgetMicros)
       return { ok: false, reason: "budget", toolRuns, ...usage };
@@ -448,6 +524,19 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
     });
 
     input.onExchange?.({ step, request, completion });
+    for (const middleware of input.middleware ?? []) {
+      if (!middleware.afterModel) continue;
+      try {
+        await middleware.afterModel({
+          step,
+          request,
+          completion,
+          ...(input.signal ? { signal: input.signal } : {}),
+        });
+      } catch {
+        // An observer never breaks or changes the call.
+      }
+    }
     const asked = completion.toolCalls ?? [];
     if (asked.length === 0)
       return { ok: true, content: completion.content, model: completion.model, toolRuns, ...usage };

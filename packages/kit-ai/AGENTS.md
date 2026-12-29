@@ -72,6 +72,12 @@ From `@tropicalhub/kit-ai/testing`. Pass `ledger: () => yourPostgresLedger` to p
 - `createBudgetLedger(ledger, { limitUsdMicros })`: wraps a `CostLedger` so every feature key shares one ceiling; `reserve` counts pending estimates and refuses with `scope` (becomes `budget`) when the limit would pass; `settle` replaces the estimate with the real cost once; `spentMicros()` reports committed cost.
 - `createSubagentTool({ assistant, provider, ledger, pricing?, name?, title?, description?, access?, text?, timeoutMs?, log? })`: `ToolDefinition<{question}, {text}>` (default access `authenticated`, default name from the assistant key, input question 1..4000 chars); calls `answer` with subject `context.principal`; failures throw `SubagentError(code, detail)` (runTool answers `failed`; host sees it via `onError`).
 
+## Middleware, typed schema and classify
+
+- `AiMiddleware` (`name`, `beforeModel` -> `CompletionRequest | { block } | void`, `afterModel`, `beforeTool` -> `{ input?, block? } | void`, `afterTool`) goes in `AnswerDeps.middleware` (and `runToolLoop({ middleware })`). Hooks run in order; a block stops before the model call (`provider`/`refused`) or denies the tool (`outcome: "denied"`); a broken observer never breaks the answer. `beforeTool` edits are validated again by `runTool`.
+- `schema` builds typed JSON schemas: `schema.string/integer/number/boolean/enum/array/nullable/object` (object takes `optional` keys; `additionalProperties: false`; required omits optional), each returning `{ schema, parse(value), parseJson(raw) }` using the kit-tools checker.
+- `createClassifier(source, { model?, threshold?, maxOutputTokens? })` in `@tropicalhub/kit-ai/decisions`: `yesNo(text, instructions, { yes?, no?, threshold? })`, `choice(text, instructions, options)`, `score(text, instructions, levels)`. `source` is a `DecisionProvider` or an `AiProvider`/router (wrapped with `createModelDecider`).
+
 ## Outside the kit
 
 The persona, your domain's tools, the customer-facing copy and the queue/channel that deliver the answer stay in the project. Delivering the answer over WebSocket uses `kit-realtime`.
@@ -87,6 +93,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 ### `@tropicalhub/kit-ai`
 
 - `type AiErrorCode`
+- `interface AiMiddleware`
 - `interface AiProvider`
 - `class AiProviderError extends Error`
 - `async function answer<Output, Context extends ToolContext, History`: One answer, in the one order that is safe: screen (free) -> switch -> preload tools -> reserve cost -> tool loop -> settle -> leak check -> schema -> your validate -> your finalize.
@@ -154,6 +161,8 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `interface LoopUsage`
 - `const MAX_TOOL_CALLS_PER_STEP`: Tool asks the base honours in one model turn (the rest are ignored): a model that asks for fifty is misbehaving.
 - `const MAYBE_CHARGED: readonly AiErrorCode[]`: After these the provider may have run the model: the reserved cost is kept instead of released.
+- `interface MiddlewareModelContext`
+- `interface MiddlewareToolContext`
 - `interface ModelPrice`
 - `function neutralizeUserText(text: string, options: ScrubOptions`: The text made safe to sit between the tags: no tag of ours can be closed or opened from inside it.
 - `const newCanary`: A random control code for one answer.
@@ -177,6 +186,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `interface RunSubagentsOptions`
 - `interface RunSubagentsResult`
 - `async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>`
+- `const schema`
 - `type Screen`
 - `interface ScreenRule`
 - `type ScreenVerdict`
@@ -202,6 +212,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `interface ToolRun`
 - `type ToolRunOutcome`
 - `interface ToolUse`: A tool the assistant may use.
+- `interface TypedSchema<T>`
 - `interface UpdateOptions`
 - `type UpdateResult`
 - `const USER_TAG`
@@ -253,6 +264,10 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 
 ### `@tropicalhub/kit-ai/decisions`
 
+- `interface Classifier`: Convenience over a decision provider or a kit-ai provider/router: typed yes/no, choice and score answers.
+- `interface ClassifierOptions`
+- `interface ClassifierYesNoOptions`
+- `function createClassifier(`
 - `function createFakeDecider(): FakeDecider`: Deterministic, for development and tests.
 - `function createFallbackDecider(`: Several providers of decisions behind one, tried in order while nothing was charged.
 - `function createModelDecider(`: The same questions put to a language model: slower and dearer, for when no decision model answers.

@@ -397,6 +397,23 @@ for (const result of fanout.results)
   if (result.status === "ok") console.log(result.key, result.text);
 ```
 
+## Pattern 10: middleware, typed schema and classify
+
+Pass `middleware: [policy]` to `answer`/`resumeAnswer` or `runToolLoop`: `beforeModel` may rewrite the `CompletionRequest` or return `{ block: reason }`, `afterModel` observes, `beforeTool` may rewrite the input (revalidated) or return `{ block: reason }` (tool outcome `denied`), `afterTool` observes. Use `schema` from `@tropicalhub/kit-ai` to build a closed object schema and typed `parse`/`parseJson`; use `createClassifier(source, { threshold })` from `@tropicalhub/kit-ai/decisions` for `yesNo`/`choice`/`score`, over a decision provider or any model provider/router.
+
+```ts
+import { schema, type AiMiddleware } from "@tropicalhub/kit-ai";
+const Reply = schema.object({
+  reply: schema.string({ maxLength: 400 }),
+  note: schema.nullable(schema.string()),
+});
+const mw: AiMiddleware = {
+  name: "short",
+  beforeModel: ({ request }) => ({ ...request, system: `${request.system}\nBe brief.` }),
+};
+const value = Reply.parseJson('{"reply":"hi","note":null}'); // typed
+```
+
 ## Pitfalls (each one verified against the source)
 
 1. **Provision at boot.** An assistant with no switch row answers `disabled`. `provisionAssistants` seeds `defaults` once and never overwrites; editing `defaults` in code later changes nothing for an existing database. Change live values with `ledger.update(key, patch, { expectedLockVersion })`.
