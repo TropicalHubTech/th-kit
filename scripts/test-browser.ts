@@ -5,7 +5,6 @@ const runs = [
     "test",
     "--timeout",
     "45000",
-    "--parallel=3",
     "./packages/kit-audit/e2e/browser.e2e.ts",
     "./packages/kit-audit/e2e/vitals.e2e.ts",
     "./packages/kit-upload/e2e/pictures.e2e.ts",
