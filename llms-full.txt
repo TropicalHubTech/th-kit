@@ -2647,10 +2647,14 @@ Generative media behind one contract: `MediaProvider` with optional `generateIma
 - `createFakeMediaProvider({ imageModel?, speechModel?, transcriptionModel?, transcriptions? })`: deterministic SVG image, `fake audio: <text>` bytes, scripted/fallback transcriptions; `calls`, `failNext(error)`, `reset()`.
 - `saveMedia(store, fileId, media)` validates id/bytes/contentType and calls `store.put`; `readMedia(store, fileId)` returns `{ fileId, bytes, contentType, data }` or null. The store shape is structural, so `createMemoryFileStore()` or S3/folder/Postgres `FileStore` from `@tropicalhub/kit-upload` fits.
 - `MediaProvider` methods are optional per capability; check the method exists before calling on a custom provider. Never log media bytes, transcripts or prompts with personal data; `MediaError` carries `code` and `status`, not the request.
+- `createMediaServer({ media, authenticate, path?, maxBytes?, onError? })` (`@tropicalhub/kit-media/server`): `POST` JSON endpoint, default path `/media`, returns `null` for other paths. `authenticate` true allows the request, false/null answers `401`; wrong method `405`; non-JSON `415`; body over `maxBytes` (16 MiB default) `413`; invalid JSON `400`; invalid action/field/base64/image type `422`; `MediaError` maps to `configuration` 500, `invalid_input` 422, `auth` 401, `timeout` 504, `unavailable` 503, `invalid_response` 502. Actions are `image` (`prompt`, optional `model`, `size`, `quality`, `inputImage`, `mask`), `speech` (`text`, optional `model`, `voice`, `format`) and `transcribe` (`audioBase64`, optional `contentType`, `name`, `model`, `language`); binary answers cross as base64 with `contentType` and `model`. The provider key never goes to the browser.
+- `createMediaClient({ url, headers?, fetch? })` (`@tropicalhub/kit-media/client`): `generateImage`, `speech` and `transcribe` with optional `{ signal }` per call; headers are an object or sync/async function; errors are `MediaClientError` with `code` and HTTP `status`; malformed responses are `invalid_response`.
+- `@tropicalhub/kit-media/react` (`"use client"`): `MediaClientProvider`, `useMediaClient`, `useMediaImage` (`image`, `isGenerating`, `error`, `generate`, `clear`), `useMediaSpeech` (`speech`, `isSpeaking`, `error`, `speak`, `clear`) and `useMediaTranscribe` (`transcript`, `isTranscribing`, `error`, `transcribe`, `clear`). Hooks abort superseded calls and unmount, return `null` on failure and expose `error` as `{ code, detail? }`; no visual component. Missing `MediaClientProvider` throws a message naming it.
+- `createFakeMediaClient({ provider? })` (`@tropicalhub/kit-media/testing`): deterministic `MediaClient` backed by `createFakeMediaProvider()`; records `calls` (`kind`, `input`), `failNext(error)` and `reset()`.
 
 ## Testing
 
-`createFakeMediaProvider` for provider plumbing and `saveMedia`/`readMedia` with a map-backed store or `createMemoryFileStore()`. No network is needed; OpenAI behavior is tested with an injected `fetch`.
+`createFakeMediaProvider` for provider plumbing, `createFakeMediaClient` for hook and screen tests, and `saveMedia`/`readMedia` with a map-backed store or `createMemoryFileStore()`. Test the web route by injecting a fake `fetch` that calls `createMediaServer().fetch(...)`. No network is needed; OpenAI behavior is tested with an injected `fetch`.
 
 ## Exports reference
 
@@ -2680,10 +2684,37 @@ Generative media behind one contract: `MediaProvider` with optional `generateIma
 - `interface TranscribeResult`
 - `interface TranscriptSegment`
 
+### `@tropicalhub/kit-media/server`
+
+- `function createMediaServer(options: MediaServerOptions): MediaServer`
+- `interface MediaServer`
+- `interface MediaServerOptions`
+
+### `@tropicalhub/kit-media/client`
+
+- `function createMediaClient(options: MediaClientOptions): MediaClient`
+- `interface MediaClient`
+- `class MediaClientError extends Error`
+- `interface MediaClientOptions`
+
+### `@tropicalhub/kit-media/react`
+
+- `function MediaClientProvider(props:`
+- `interface MediaErrorState`
+- `function useMediaClient(): MediaClient`
+- `function useMediaImage(): UseMediaImage`
+- `interface UseMediaImage`
+- `function useMediaSpeech(): UseMediaSpeech`
+- `interface UseMediaSpeech`
+- `function useMediaTranscribe(): UseMediaTranscribe`
+- `interface UseMediaTranscribe`
+
 ### `@tropicalhub/kit-media/testing`
 
+- `function createFakeMediaClient(options:`: Deterministic client for UI tests: answers from the fake provider and records every call.
 - `function createFakeMediaProvider(`: Deterministic in-process media provider for tests: SVG images, synthetic audio bytes and a fixed transcript script.
 - `function createOpenAiMediaProvider(options: OpenAiMediaOptions): MediaProvider`: OpenAI-dialect images, speech and transcriptions over plain fetch (OpenAI or a gateway of that dialect).
+- `interface FakeMediaClient extends MediaClient`
 - `interface FakeMediaProvider extends MediaProvider`
 - `interface MediaFileStore`
 - `interface MediaProvider`: One provider for image, speech and transcription; each capability is optional on a provider.
@@ -4491,7 +4522,10 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 | `kit-chat/client`                        | <!-- bench:size.sizes.kit-chat/client.gzipBytes -->1,574 B                     | <!-- bench:size.sizes.kit-chat/client.budgetBytes -->1,700 B                     | framework-free SSE client                                                                                                   |
 | `kit-chat/controller`                    | <!-- bench:size.sizes.kit-chat/controller.gzipBytes -->1,165 B                 | <!-- bench:size.sizes.kit-chat/controller.budgetBytes -->1,300 B                 | headless conversation state and cancellation                                                                                |
 | `kit-chat/react` (react external)        | <!-- bench:size.sizes.kit-chat/react.gzipBytes -->385 B                        | <!-- bench:size.sizes.kit-chat/react.budgetBytes -->500 B                        | provider and hooks, no visual component                                                                                     |
-| `kit-media` (server)                     | <!-- bench:size.sizes.kit-media.gzipBytes -->2,377 B                           | <!-- bench:size.sizes.kit-media.budgetBytes -->2,600 B                           | image, speech and transcription providers, fake and storage helpers                                                         |
+| `kit-media` (server)                     | <!-- bench:size.sizes.kit-media.gzipBytes -->2,387 B                           | <!-- bench:size.sizes.kit-media.budgetBytes -->2,600 B                           | image, speech and transcription providers, fake and storage helpers                                                         |
+| `kit-media/server` (server)              | <!-- bench:size.sizes.kit-media/server.gzipBytes -->1,691 B                    | <!-- bench:size.sizes.kit-media/server.budgetBytes -->1,800 B                    | JSON actions with auth hook and typed errors                                                                                |
+| `kit-media/client`                       | <!-- bench:size.sizes.kit-media/client.gzipBytes -->1,131 B                    | <!-- bench:size.sizes.kit-media/client.budgetBytes -->1,300 B                    | framework-free media client                                                                                                 |
+| `kit-media/react` (react external)       | <!-- bench:size.sizes.kit-media/react.gzipBytes -->735 B                       | <!-- bench:size.sizes.kit-media/react.budgetBytes -->850 B                       | provider, image, speech and transcription hooks                                                                             |
 | `kit-rag` (server)                       | <!-- bench:size.sizes.kit-rag.gzipBytes -->4,541 B                             | <!-- bench:size.sizes.kit-rag.budgetBytes -->4,800 B                             | chunking, provider/fake, cache, memory store and tool (kit-tools external)                                                  |
 | `kit-rag/server` (server)                | <!-- bench:size.sizes.kit-rag/server.gzipBytes -->1,264 B                      | <!-- bench:size.sizes.kit-rag/server.budgetBytes -->1,400 B                      | JSON routes with scope from authenticate                                                                                    |
 | `kit-rag/postgres` (server)              | <!-- bench:size.sizes.kit-rag/postgres.gzipBytes -->1,382 B                    | <!-- bench:size.sizes.kit-rag/postgres.budgetBytes -->1,550 B                    | Postgres vector store and SQL cosine search                                                                                 |
