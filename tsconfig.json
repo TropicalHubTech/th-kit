@@ -5,6 +5,7 @@
     { "path": "packages/kit-audit" },
     { "path": "packages/kit-ai" },
     { "path": "packages/kit-chat" },
+    { "path": "packages/kit-rag" },
     { "path": "packages/kit-mcp" },
     { "path": "packages/kit-realtime" },
     { "path": "packages/kit-realtime-client" },

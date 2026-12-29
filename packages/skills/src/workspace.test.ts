@@ -23,6 +23,19 @@ describe("the skills of this repository", () => {
     expect(discovery.errors).toEqual([]);
   });
 
+  test("a kit with a server surface also ships a headless client, React hooks and a testing entry", () => {
+    for (const name of kitPackages) {
+      const manifest = JSON.parse(
+        readFileSync(join(packagesDir, name, "package.json"), "utf8"),
+      ) as { exports: Record<string, unknown> };
+      if (!("./server" in manifest.exports)) continue;
+      const hasClient = "./client" in manifest.exports || "./browser" in manifest.exports;
+      expect([name, hasClient]).toEqual([name, true]);
+      expect([name, "./react" in manifest.exports]).toEqual([name, true]);
+      expect([name, "./testing" in manifest.exports]).toEqual([name, true]);
+    }
+  });
+
   for (const name of kitPackages) {
     test(`${name} publishes a skill, lists it in files, and th-skills discovers it`, () => {
       const manifest = JSON.parse(

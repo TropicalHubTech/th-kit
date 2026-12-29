@@ -451,6 +451,33 @@ export const KITS: readonly Kit[] = [
     },
   },
   {
+    slug: "kit-rag",
+    group: "ai",
+    install: "bun add @tropicalhub/kit-rag @tropicalhub/kit-tools",
+    text: {
+      en: {
+        line: "Knowledge base with embeddings and similarity search.",
+        about:
+          "Chunk documents, embed in batches with a cache, store vectors in Postgres and search inside a scope with a ready similarity_search tool.",
+        care: [
+          "Search never crosses the tenant scope chosen by the application.",
+          "Plain Postgres stores vectors without needing an extension.",
+          "The web route, headless client and React/Next.js hooks ship with it.",
+        ],
+      },
+      pt: {
+        line: "Base de conhecimento com embeddings e busca por similaridade.",
+        about:
+          "Divida documentos em pedaços, gere embeddings em lote com cache, guarde vetores no Postgres e busque dentro de um escopo com a ferramenta similarity_search.",
+        care: [
+          "A busca nunca cruza o escopo do cliente escolhido pela aplicação.",
+          "O Postgres comum guarda vetores sem precisar de extensão.",
+          "A rota web, o cliente headless e os hooks React/Next.js vêm junto.",
+        ],
+      },
+    },
+  },
+  {
     slug: "kit-mcp",
     group: "ai",
     install: "bun add @tropicalhub/kit-mcp @tropicalhub/kit-tools",

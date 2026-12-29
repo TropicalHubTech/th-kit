@@ -15,6 +15,7 @@
     "@tropicalhub/kit-mail": "workspace:*",
     "@tropicalhub/kit-mcp": "workspace:*",
     "@tropicalhub/kit-queue": "workspace:*",
+    "@tropicalhub/kit-rag": "workspace:*",
     "@tropicalhub/kit-react": "workspace:*",
     "@tropicalhub/kit-realtime": "workspace:*",
     "@tropicalhub/kit-realtime-client": "workspace:*",

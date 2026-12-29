@@ -1,3 +1,4 @@
+"use client";
 /**
  * React wiring of the audit: one browser session per mounted provider
  * (restarted when `restartKey` changes), torn down on unmount. The audit

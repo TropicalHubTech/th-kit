@@ -47,6 +47,7 @@
         "@tropicalhub/kit-mail": "workspace:*",
         "@tropicalhub/kit-mcp": "workspace:*",
         "@tropicalhub/kit-queue": "workspace:*",
+        "@tropicalhub/kit-rag": "workspace:*",
         "@tropicalhub/kit-react": "workspace:*",
         "@tropicalhub/kit-realtime": "workspace:*",
         "@tropicalhub/kit-realtime-client": "workspace:*",
@@ -178,6 +179,19 @@
     "packages/kit-queue": {
       "name": "@tropicalhub/kit-queue",
       "version": "0.3.3",
+    },
+    "packages/kit-rag": {
+      "name": "@tropicalhub/kit-rag",
+      "version": "0.1.0",
+      "dependencies": {
+        "@tropicalhub/kit-tools": "workspace:*",
+      },
+      "peerDependencies": {
+        "react": "^19.2.0",
+      },
+      "optionalPeers": [
+        "react",
+      ],
     },
     "packages/kit-react": {
       "name": "@tropicalhub/kit-react",
@@ -531,6 +545,8 @@
     "@tropicalhub/kit-mcp": ["@tropicalhub/kit-mcp@workspace:packages/kit-mcp"],
 
     "@tropicalhub/kit-queue": ["@tropicalhub/kit-queue@workspace:packages/kit-queue"],
+
+    "@tropicalhub/kit-rag": ["@tropicalhub/kit-rag@workspace:packages/kit-rag"],
 
     "@tropicalhub/kit-react": ["@tropicalhub/kit-react@workspace:packages/kit-react"],
 

@@ -309,6 +309,26 @@ await store.record({
 });`,
   },
   {
+    slug: "kit-rag",
+    group: "ai",
+    line: "Knowledge base with embeddings and similarity search.",
+    care: [
+      "Chunks on paragraph, line or sentence boundaries and embeds with batching and cache.",
+      "Scope is chosen by the app, never by the model, and search doesn't cross it.",
+      "Postgres stores vectors without an extension; the web client and React hooks are included.",
+    ],
+    usedWith: ["kit-tools"],
+    needs: ["Postgres"],
+    sample: `const rag = createRag({
+  provider,
+  store: createPostgresVectorStore(sql),
+});
+
+const tool = similaritySearchTool(rag, {
+  scope: (context) => context.principal ?? "",
+});`,
+  },
+  {
     slug: "kit-mcp",
     group: "ai",
     line: "An MCP server from the tools you already have.",
