@@ -11,6 +11,7 @@ export const AcceptanceErrorCode = {
   DecisionRequired: "decision_required",
   ReviewerRequired: "reviewer_required",
   ReviewerTooLong: "reviewer_too_long",
+  ReviewerNotAllowed: "reviewer_not_allowed",
   CommentRequired: "comment_required",
   CommentTooLong: "comment_too_long",
 } as const;
@@ -39,7 +40,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * Checks the body of an answer: the decision is one of the two kinds, the reviewer has a name and a request for changes
  * carries a reason. Returns the normalized input or the codes to show under each field.
  */
-export function validateAcceptanceDecisionInput(raw: unknown): AcceptanceDecisionInputResult {
+export function validateAcceptanceDecisionInput(
+  raw: unknown,
+  options: { reviewers?: readonly string[] } = {},
+): AcceptanceDecisionInputResult {
   const record = isRecord(raw) ? raw : {};
   const fieldErrors: AcceptanceDecisionFieldErrors = {};
   const decision = record.decision;
@@ -51,6 +55,13 @@ export function validateAcceptanceDecisionInput(raw: unknown): AcceptanceDecisio
     fieldErrors.reviewer = AcceptanceErrorCode.ReviewerRequired;
   } else if (reviewer.length > MAX_REVIEWER) {
     fieldErrors.reviewer = AcceptanceErrorCode.ReviewerTooLong;
+  } else {
+    const allowed = (options.reviewers ?? [])
+      .map((name) => name.trim().toLowerCase())
+      .filter(Boolean);
+    if (allowed.length > 0 && !allowed.includes(reviewer.toLowerCase())) {
+      fieldErrors.reviewer = AcceptanceErrorCode.ReviewerNotAllowed;
+    }
   }
   const comment = typeof record.comment === "string" ? record.comment.trim() : "";
   if (comment.length > MAX_COMMENT) {

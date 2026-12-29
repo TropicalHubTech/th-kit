@@ -38,7 +38,7 @@ Declarative acceptance packages for client review: one declaration per delivery 
 - Preview access is per preview scope (usually the pull request), stable across commits and different for every scope: `deriveAcceptanceAccessCode(secret, scope)`, `verifyAcceptanceAccessCode(code, expectedHash)`, `createAcceptanceAccessSession`/`verifyAcceptanceAccessSession` from `@tropicalhub/kit-acceptance/access`. Gate pages, the decision API and every route that writes the decision; the code is never in a URL or a log.
 - `steps` has 1 to 12 checks already performed: `title`, `description`, `expected`, optional `observed` (what the test environment showed), optional `status` (`passed`, `attention` or `pending`; omitted means passed on the screen) and optional `href`/`hrefLabel` to the prepared record. `links` has at most 10 prepared scenarios with `label`, `href` and optional `description` of what opens and what to look at. `comparison` has 2 to 12 columns and at most 500 rows; `evidence` has at most 20 items.
 - `sections` has at most 20 ordered blocks: `text` (body, optional tone), `list`, `table`, `metrics`, `code`, `diff`, `media` (relative/https src, required alt, kind image/video/file) and `custom` (`kind` slug plus bounded JSON `data`, rendered by the application). Use them for business rules, impact reports, dry-run diffs, screenshots and any application-specific shape instead of adding fields to the base.
-- A decision is `approved` or `changes_requested`; the reviewer has 2 to 120 characters; a change request needs a comment of at least 3 characters; comments are at most 2000 characters.
+- A decision is `approved` or `changes_requested`; the reviewer has 2 to 120 characters; a change request needs a comment of at least 3 characters; comments are at most 2000 characters. When the package declares `reviewers`, pass that list to `validateAcceptanceDecisionInput` and render only those names: anyone outside it returns `reviewer_not_allowed`.
 - The note format is plain text: `[acceptance:<slug>]` on the first line, then localized labels for decision, reviewer, comment, version and recorded date. Use the same `labels` when formatting and parsing. The HubSpot store reads the latest note of this format on the record and ignores unrelated notes.
 - Pass `labels` with the project's words and time zone; the defaults are English and UTC.
 - `record` returns the answer it created, with `recordedAt` as an ISO instant. `latest` returns the newest by `recordedAt`, or `null` before the first answer.
@@ -107,7 +107,7 @@ Another delivery or demand is another JSON package; another origin is another `o
 - `interface MemoryAcceptanceStoreOptions`
 - `function parseAcceptanceDecisionNote(`: Reads a note written by `formatAcceptanceDecisionNote`.
 - `function parseAcceptancePackage(raw: unknown): AcceptancePackage`: Checks a package declaration and returns the normalized value.
-- `function validateAcceptanceDecisionInput(raw: unknown): AcceptanceDecisionInputResult`: Checks the body of an answer: the decision is one of the two kinds, the reviewer has a name and a request for changes carries a reason.
+- `function validateAcceptanceDecisionInput(`: Checks the body of an answer: the decision is one of the two kinds, the reviewer has a name and a request for changes carries a reason.
 
 ### `@tropicalhub/kit-acceptance/node`
 

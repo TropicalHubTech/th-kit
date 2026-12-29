@@ -250,6 +250,27 @@ describe("validateAcceptanceDecisionInput", () => {
     }
   });
 
+  test("refuses a reviewer outside the package list when one is given", () => {
+    const reviewers = ["Ada Lovelace", "Grace Hopper"];
+    expect(
+      validateAcceptanceDecisionInput(
+        { decision: "approved", reviewer: " ada lovelace ", comment: "" },
+        { reviewers },
+      ),
+    ).toEqual({
+      ok: true,
+      value: { decision: "approved", reviewer: "ada lovelace", comment: "" },
+    });
+    const refused = validateAcceptanceDecisionInput(
+      { decision: "approved", reviewer: "Alan Turing", comment: "" },
+      { reviewers },
+    );
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) {
+      expect(refused.fieldErrors.reviewer).toBe(AcceptanceErrorCode.ReviewerNotAllowed);
+    }
+  });
+
   test("requires one of the two decisions", () => {
     const result = validateAcceptanceDecisionInput({
       decision: "",
