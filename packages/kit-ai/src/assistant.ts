@@ -30,6 +30,7 @@ import {
   type ToolLoopResult,
   type ToolRun,
 } from "./loop.ts";
+import type { AiMiddleware } from "./middleware.ts";
 import { defaultPricing, type Pricing } from "./pricing.ts";
 import { defaultScreen, type Screen } from "./screen.ts";
 import type { AiProvider, CompletionRequest } from "./types.ts";
@@ -262,6 +263,8 @@ export interface AnswerDeps {
   onText?: ((text: string) => void) | undefined;
   /** Told about each tool the model asked for, with its input and how it ended (never thrown to the caller). */
   onToolRun?: ((run: LoopToolRun) => void) | undefined;
+  /** Hooks around each model and tool call, in order; a hook may transform or block. */
+  middleware?: readonly AiMiddleware[] | undefined;
   /** Test seam: a fixed control code. */
   canary?: () => string;
 }
@@ -444,6 +447,7 @@ export async function answer<Output, Context extends ToolContext, History = unkn
     signal: deps.signal,
     onText: shown?.read,
     ...(deps.onToolRun ? { onToolRun: deps.onToolRun } : {}),
+    ...(deps.middleware ? { middleware: deps.middleware } : {}),
   });
   await settleLoop(ledger, reservation.usageId, loop);
   return finishAnswer(
@@ -539,6 +543,7 @@ export async function resumeAnswer<Output, Context extends ToolContext = ToolCon
       signal: deps.signal,
       onText: shown?.read,
       ...(deps.onToolRun ? { onToolRun: deps.onToolRun } : {}),
+      ...(deps.middleware ? { middleware: deps.middleware } : {}),
       approvals: input.decisions,
       resume: state.loop,
     });

@@ -125,7 +125,7 @@ export const budgets: Budget[] = [
     name: "kit-ai",
     entry: "packages/kit-ai/dist/index.js",
     target: "bun",
-    maxGzipBytes: 13_400, // +1.6 KB: subagents fan-out, shared budget ledger and subagent tool
+    maxGzipBytes: 14_000, // +600 B: middleware hooks, typed schema and classify
   },
   {
     name: "kit-ai/router",

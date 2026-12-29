@@ -33,7 +33,7 @@ The tool loop adds <!-- bench:ai.loop.overheadPerStepMicros -->0.84 µs per tool
 | Overhead on a plain answer         | <!-- bench:ai.loop.plainAnswerOverheadMicros -->0.48 µs |
 | Overhead per tool step             | <!-- bench:ai.loop.overheadPerStepMicros -->0.84 µs     |
 | Full `answer` call (memory ledger) | <!-- bench:ai.loop.fullAnswerMicros -->6.5 µs           |
-| Size (gzip)                        | <!-- bench:size.sizes.kit-ai.gzipBytes /1000 -->13.1 KB |
+| Size (gzip)                        | <!-- bench:size.sizes.kit-ai.gzipBytes /1000 -->13.7 KB |
 
 The provider and the ledger are stubs: a model call takes hundreds of milliseconds and a real ledger adds its database round trips.
 
@@ -459,6 +459,39 @@ const analysis = await runSubagents(
   { timeoutMs: 20_000, concurrency: 2, budgetUsdMicros: 200_000 },
 );
 ```
+
+### 🧩 Middleware, typed schema and classify
+
+`AnswerDeps.middleware` (also `runToolLoop` middleware) is a list of `AiMiddleware` hooks: `beforeModel` can replace the request or return `{ block: reason }` (stops before the paid call, result `provider`), `afterModel` observes the completion, `beforeTool` can replace the input (revalidated by `runTool`) or `{ block: reason }` (tool outcome `denied`), and `afterTool` sees the real outcome. Hooks run in order; a throwing observer never breaks the answer.
+
+```ts
+import { schema, createClassifier, type AiMiddleware } from "@tropicalhub/kit-ai";
+import { createModelDecider } from "@tropicalhub/kit-ai/decisions";
+
+const policy: AiMiddleware = {
+  name: "redact-log",
+  beforeModel: ({ request }) => ({ ...request, system: `${request.system}\nKeep it short.` }),
+  beforeTool: ({ tool, input }) =>
+    tool.name === "issue_refund" ? { block: "not here" } : { input },
+};
+
+const Reply = schema.object({
+  reply: schema.string({ maxLength: 400 }),
+  tags: schema.array(schema.string()),
+  note: schema.nullable(schema.string()),
+});
+// Reply.schema for defineAssistant/output, Reply.parse(value) or Reply.parseJson(raw) typed.
+
+const classifier = createClassifier(createModelDecider(provider), { threshold: 0.7 });
+const spam = await classifier.yesNo(comment, "Is this comment spam?");
+const team = await classifier.choice(comment, "Which team handles it?", {
+  billing: "Charges",
+  shipping: "Deliveries",
+});
+const urgency = await classifier.score(comment, "How urgent is it?", ["low", "medium", "high"]);
+```
+
+`createClassifier` takes a `DecisionProvider` or any `AiProvider`/router (wrapping it with `createModelDecider`); it is a thin typed helper over `decide` (the decision set stays in `@tropicalhub/kit-ai/decisions`).
 
 ## 🤝 Pairs well with
 

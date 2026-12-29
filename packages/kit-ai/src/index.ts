@@ -94,6 +94,8 @@ export {
   type ToolRunOutcome,
 } from "./loop.ts";
 export * from "./subagents.ts";
+export * from "./middleware.ts";
+export * from "./typed-schema.ts";
 export {
   answer,
   resumeAnswer,

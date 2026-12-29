@@ -317,6 +317,101 @@ export function createFallbackDecider(
   };
 }
 
+export interface ClassifierOptions {
+  /** Model or route, when the source is a language-model provider. */
+  model?: string;
+  /** Threshold for `yesNo` when the call does not give one. Default 0.5. */
+  threshold?: number;
+  maxOutputTokens?: number;
+}
+
+export interface ClassifierYesNoOptions {
+  yes?: string;
+  no?: string;
+  threshold?: number;
+}
+
+/** Convenience over a decision provider or a kit-ai provider/router: typed yes/no, choice and score answers. */
+export interface Classifier {
+  yesNo(
+    text: string,
+    instructions: string,
+    options?: ClassifierYesNoOptions,
+  ): Promise<{ value: boolean; probability: number }>;
+  choice<Options extends Readonly<Record<string, string | null>>>(
+    text: string,
+    instructions: string,
+    options: Options,
+  ): Promise<{
+    choice: keyof Options & string;
+    confidence: number;
+    probabilities: Record<keyof Options & string, number>;
+  }>;
+  score(
+    text: string,
+    instructions: string,
+    levels: readonly string[],
+  ): Promise<{ score: number; confidence: number }>;
+}
+
+export function createClassifier(
+  source: DecisionProvider | AiProvider,
+  options: ClassifierOptions = {},
+): Classifier {
+  const threshold = options.threshold ?? 0.5;
+  if (!Number.isFinite(threshold) || threshold < 0 || threshold > 1)
+    throw new TypeError("createClassifier: threshold must be between 0 and 1");
+  const decider: DecisionProvider =
+    "decide" in source && typeof source.decide === "function"
+      ? source
+      : createModelDecider(source as AiProvider, {
+          ...(options.model === undefined ? {} : { model: options.model }),
+          ...(options.maxOutputTokens === undefined
+            ? {}
+            : { maxOutputTokens: options.maxOutputTokens }),
+        });
+  const decide = (text: string, question: DecisionQuestion) =>
+    decider.decide({
+      ...(options.model === undefined ? {} : { model: options.model }),
+      state: text,
+      questions: { answer: question },
+    });
+  return {
+    async yesNo(text, instructions, call = {}) {
+      const { answers } = await decide(text, {
+        type: "yesNo",
+        instructions,
+        ...(call.yes === undefined ? {} : { yes: call.yes }),
+        ...(call.no === undefined ? {} : { no: call.no }),
+      });
+      const probability = (answers.answer as { probability: number }).probability;
+      return { value: probability >= (call.threshold ?? threshold), probability };
+    },
+    async choice(text, instructions, choices) {
+      const { answers } = await decide(text, {
+        type: "choice",
+        instructions,
+        options: choices,
+      });
+      const answer = answers.answer as {
+        choice: keyof typeof choices & string;
+        confidence: number;
+        probabilities: Record<keyof typeof choices & string, number>;
+      };
+      return {
+        choice: answer.choice,
+        confidence: answer.confidence,
+        probabilities: answer.probabilities,
+      };
+    },
+    async score(text, instructions, levels) {
+      const { answers } = await decide(text, { type: "score", instructions, levels });
+      const answer = answers.answer as { score: number; confidence: number };
+      return { score: answer.score, confidence: answer.confidence };
+    },
+  };
+}
+
 export type FakeDecision =
   | AiProviderError
   | Readonly<Record<string, number | string>>
