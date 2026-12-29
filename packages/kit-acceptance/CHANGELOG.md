@@ -1,5 +1,11 @@
 # @tropicalhub/kit-acceptance
 
+## 0.3.0
+
+### Minor Changes
+
+- e47f690: `validateAcceptanceDecisionInput` accepts an optional `reviewers` list from the package and returns `reviewer_not_allowed` for a name outside it. The package `reviewers` list is now the closed choice the page renders, instead of a free-text reviewer field.
+
 ## 0.2.0
 
 ### Minor Changes
