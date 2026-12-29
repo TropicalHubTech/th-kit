@@ -490,6 +490,7 @@ export const KITS: readonly Kit[] = [
           "The OpenAI-dialect provider and a deterministic fake share the same interface.",
           "Empty input and missing models fail before the network call.",
           "Generated media stores in any kit-upload file store.",
+          "The web route, headless client and React/Next.js hooks ship with it.",
         ],
       },
       pt: {
@@ -500,6 +501,7 @@ export const KITS: readonly Kit[] = [
           "O provedor OpenAI-dialect e o fake determinístico usam a mesma interface.",
           "Entrada vazia e modelo ausente falham antes da chamada de rede.",
           "A mídia gerada entra em qualquer file store do kit-upload.",
+          "A rota web, o cliente headless e os hooks React/Next.js vêm junto.",
         ],
       },
     },

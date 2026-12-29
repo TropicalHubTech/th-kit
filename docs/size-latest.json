@@ -120,6 +120,18 @@
       "gzipBytes": 2387,
       "budgetBytes": 2600
     },
+    "kit-media/server": {
+      "gzipBytes": 1691,
+      "budgetBytes": 1800
+    },
+    "kit-media/client": {
+      "gzipBytes": 1131,
+      "budgetBytes": 1300
+    },
+    "kit-media/react": {
+      "gzipBytes": 736,
+      "budgetBytes": 850
+    },
     "kit-rag": {
       "gzipBytes": 4545,
       "budgetBytes": 4800

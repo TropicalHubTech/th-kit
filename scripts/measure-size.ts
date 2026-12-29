@@ -216,6 +216,27 @@ export const budgets: Budget[] = [
     maxGzipBytes: 2_600,
   },
   {
+    name: "kit-media/server (server)",
+    entry: "packages/kit-media/dist/server.js",
+    target: "bun",
+    maxGzipBytes: 1_800,
+  },
+  {
+    name: "kit-media/client",
+    entry: "packages/kit-media/dist/client.js",
+    target: "browser",
+    maxGzipBytes: 1_300,
+    forbidden: ["createOpenAiMediaProvider", "createMediaServer", "createFakeMediaProvider"],
+  },
+  {
+    name: "kit-media/react (react external)",
+    entry: "packages/kit-media/dist/react.js",
+    target: "browser",
+    maxGzipBytes: 850,
+    external: ["react"],
+    forbidden: ["createOpenAiMediaProvider", "createMediaServer"],
+  },
+  {
     name: "kit-rag (server)",
     entry: "packages/kit-rag/dist/index.js",
     target: "bun",
