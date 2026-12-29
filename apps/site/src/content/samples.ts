@@ -333,10 +333,11 @@ import { parseAcceptancePackage } from "@tropicalhub/kit-acceptance";
 import { createHubspotAcceptanceStore } from "@tropicalhub/kit-acceptance/hubspot";
 
 const pack = parseAcceptancePackage({
-  ticket: "pricing",
+  slug: "pricing",
   title: "Price review",
   summary: "Compare current and new prices.",
-  approvalTarget: { recordId: "123456789" },
+  origin: { kind: "call", reference: "call-pricing-2026-12" },
+  approvalTarget: { recordId: "123456789", objectType: "deals" },
   steps: [{ title: "Compare the sample", expected: "Only interstate items change." }],
 });
 
@@ -345,8 +346,9 @@ const hubspot = createHubspot({
 });
 const store = createHubspotAcceptanceStore(hubspot);
 await store.record({
-  ticket: pack.ticket,
+  slug: pack.slug,
   recordId: pack.approvalTarget.recordId,
+  objectType: pack.approvalTarget.objectType,
   decision: "approved",
   reviewer: "Ada Lovelace",
   comment: "",

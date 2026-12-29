@@ -1,5 +1,6 @@
-// The decision store on a HubSpot ticket: each answer is a note on the ticket, associated on creation, and the latest
-// note written by this format is the current answer. Notes from other sources on the same ticket are ignored.
+// The decision store on a HubSpot record of any CRM object type: each answer is a note associated with the record on
+// creation, and the latest note written by this format is the current answer. Notes from other sources on the same
+// record are ignored.
 
 import type { Hubspot } from "@tropicalhub/kit-hubspot";
 
@@ -11,8 +12,13 @@ import {
 } from "./decision.ts";
 import type { AcceptanceDecisionStore } from "./store.ts";
 
-/** HubSpot's default association from a note to a ticket. */
-export const NOTE_TO_TICKET_ASSOCIATION_TYPE_ID = 228;
+/** HubSpot's default note associations, by object type. Custom objects need their own type id. */
+export const DEFAULT_NOTE_ASSOCIATION_TYPE_IDS = {
+  tickets: 228,
+  deals: 214,
+  contacts: 202,
+  companies: 190,
+} as const;
 
 const BODY_PROPERTY = "hs_note_body";
 const TIMESTAMP_PROPERTY = "hs_timestamp";
@@ -20,8 +26,10 @@ const TIMESTAMP_PROPERTY = "hs_timestamp";
 export interface HubspotAcceptanceStoreOptions {
   /** Labels used to write and read the note; pass the same labels to both directions. */
   labels?: Partial<AcceptanceNoteLabels>;
-  /** Defaults to HubSpot's default note-to-ticket association. */
-  associationTypeId?: number;
+  /** Object type used when the target does not declare one: `tickets`, `deals`, `contacts`, `companies` or a custom type. Defaults to `tickets`. */
+  objectType?: string;
+  /** Note association type ids by object type; merged over the defaults for tickets, deals, contacts and companies. */
+  associationTypeIds?: Record<string, number>;
   /** Clock used for the note timestamp and `recordedAt`; useful in tests. */
   now?: () => Date;
 }
@@ -34,20 +42,25 @@ function noteInstant(value: string | null | undefined, fallback: string): string
 }
 
 /**
- * A `AcceptanceDecisionStore` on tickets of a HubSpot account. Reads the ticket's notes, keeps the latest one written by
- * this package format, and records a new answer as a note associated with the ticket.
+ * An `AcceptanceDecisionStore` on records of a HubSpot account. Reads the record's notes, keeps the latest one written
+ * by this package format, and records a new answer as a note associated with the record.
  */
 export function createHubspotAcceptanceStore(
   hubspot: Hubspot,
   options: HubspotAcceptanceStoreOptions = {},
 ): AcceptanceDecisionStore {
   const labels = options.labels;
-  const associationTypeId = options.associationTypeId ?? NOTE_TO_TICKET_ASSOCIATION_TYPE_ID;
+  const defaultObjectType = options.objectType ?? "tickets";
+  const associationTypes: Record<string, number> = {
+    ...DEFAULT_NOTE_ASSOCIATION_TYPE_IDS,
+    ...options.associationTypeIds,
+  };
   const now = options.now ?? (() => new Date());
+  const objectTypeOf = (target: { objectType?: string }) => target.objectType ?? defaultObjectType;
   return {
     async latest(target) {
       const linked = await hubspot.associations.list(
-        { type: "tickets", id: target.recordId },
+        { type: objectTypeOf(target), id: target.recordId },
         "notes",
       );
       if (linked.length === 0) return null;
@@ -61,7 +74,7 @@ export function createHubspotAcceptanceStore(
         const fallback = record.createdAt || record.updatedAt || new Date(0).toISOString();
         const recordedAt = noteInstant(record.properties[TIMESTAMP_PROPERTY], fallback);
         const parsed = parseAcceptanceDecisionNote(
-          target.ticket,
+          target.slug,
           record.properties[BODY_PROPERTY],
           recordedAt,
           labels ? { labels } : {},
@@ -75,10 +88,21 @@ export function createHubspotAcceptanceStore(
       const instant = now();
       if (Number.isNaN(instant.getTime()))
         throw new Error("HubspotAcceptanceStore: now() is a valid date.");
+      const objectType = objectTypeOf(input);
+      const associationTypeId = associationTypes[objectType];
+      if (
+        associationTypeId === undefined ||
+        !Number.isInteger(associationTypeId) ||
+        associationTypeId <= 0
+      ) {
+        throw new Error(
+          `HubspotAcceptanceStore: no note association type for object type "${objectType}"; pass associationTypeIds.`,
+        );
+      }
       const recordedAt = instant.toISOString();
       const body = formatAcceptanceDecisionNote(
         {
-          ticket: input.ticket,
+          slug: input.slug,
           decision: input.decision,
           reviewer: input.reviewer,
           comment: input.comment,

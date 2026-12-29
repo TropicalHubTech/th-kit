@@ -249,16 +249,16 @@
       "budgetBytes": 19000
     },
     "kit-acceptance": {
-      "gzipBytes": 3396,
-      "budgetBytes": 3500
+      "gzipBytes": 3575,
+      "budgetBytes": 3650
     },
     "kit-acceptance/node": {
-      "gzipBytes": 2188,
-      "budgetBytes": 2300
+      "gzipBytes": 2352,
+      "budgetBytes": 2450
     },
     "kit-acceptance/hubspot": {
-      "gzipBytes": 1688,
-      "budgetBytes": 1750
+      "gzipBytes": 1813,
+      "budgetBytes": 1900
     },
     "kit-hubspot/migration": {
       "gzipBytes": 9555,

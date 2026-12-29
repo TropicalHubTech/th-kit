@@ -73,7 +73,7 @@ export interface AcceptanceDecision extends AcceptanceDecisionInput {
 }
 
 export interface AcceptanceNoteLabels {
-  /** The marker line is `<markerPrefix><ticket>]`. */
+  /** The marker line is `<markerPrefix><slug>]`. */
   markerPrefix: string;
   decision: string;
   approved: string;
@@ -141,15 +141,15 @@ export function formatAcceptanceDate(value: string | number | Date, timeZone = "
 
 /** The marker line that identifies a note of this package. */
 export function acceptanceNoteMarker(
-  ticket: string,
+  slug: string,
   labels: Partial<AcceptanceNoteLabels> = {},
 ): string {
   const resolved = resolveLabels(labels);
-  return `${resolved.markerPrefix}${ticket}]`;
+  return `${resolved.markerPrefix}${slug}]`;
 }
 
 export interface AcceptanceNoteInput extends AcceptanceDecisionInput {
-  ticket: string;
+  slug: string;
   recordedAt: string;
   version?: string;
   commit?: string;
@@ -176,7 +176,7 @@ export function formatAcceptanceDecisionNote(
           ? `${labels.commit} ${oneLine(commit, 12)}`
           : labels.notInformed;
   return [
-    acceptanceNoteMarker(input.ticket, labels),
+    acceptanceNoteMarker(input.slug, labels),
     `${labels.decision}: ${decisionLabel}`,
     `${labels.reviewer}: ${oneLine(input.reviewer, MAX_REVIEWER)}`,
     `${labels.comment}: ${
@@ -194,7 +194,7 @@ export function formatAcceptanceDecisionNote(
  * decision or has no reviewer. `recordedAt` comes from the record metadata of the destination.
  */
 export function parseAcceptanceDecisionNote(
-  ticket: string,
+  slug: string,
   body: string | null | undefined,
   recordedAt: string,
   options: { labels?: Partial<AcceptanceNoteLabels> } = {},
@@ -205,7 +205,7 @@ export function parseAcceptanceDecisionNote(
     .replace(/\r\n/g, "\n")
     .split("\n")
     .map((line) => line.trim());
-  if (lines[0] !== acceptanceNoteMarker(ticket, labels)) return null;
+  if (lines[0] !== acceptanceNoteMarker(slug, labels)) return null;
   const read = (label: string) => {
     const prefix = `${label}:`;
     const line = lines.find((candidate) => candidate.startsWith(prefix));

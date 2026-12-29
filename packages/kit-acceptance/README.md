@@ -2,7 +2,7 @@
 
 # ✅ @tropicalhub/kit-acceptance
 
-**One declaration per delivery: what the review checks, how values compare before and after, and the recorded accepted-or-changes answer. The base owns the shape and the rules; the application owns the theme, the data and the destination.**
+**One declaration per delivery or demand: where it came from, what the review checks, how values compare before and after, and the recorded accepted-or-changes answer. The base owns the shape and the rules; the application owns the theme, the data and the destination.**
 
 [![npm version](https://img.shields.io/npm/v/@tropicalhub/kit-acceptance?style=flat-square&color=cb3837&logo=npm)](https://www.npmjs.com/package/@tropicalhub/kit-acceptance)
 [![license: MIT](https://img.shields.io/npm/l/@tropicalhub/kit-acceptance?style=flat-square&color=blue)](https://www.npmjs.com/package/@tropicalhub/kit-acceptance)
@@ -14,9 +14,10 @@
 
 ## ✨ Why
 
-- 🧾 **The package is the declaration.** A JSON file (or one object) says what was delivered, the steps to check, the before-and-after table and the evidence. A second demand is another package; the base does not change.
+- 🧾 **The package is the declaration.** A JSON file (or one object) says what was delivered, where the demand came from, the steps to check, the before-and-after table and the evidence. A second demand is another package; the base does not change.
+- 🌱 **Not everything is a ticket.** `origin` names the email thread, call, Slack conversation, task or ticket that started the demand. The base keeps that reference opaque, so any source enters the same flow.
 - ✅ **One decision, recorded.** The reviewer marks accepted or requests changes with a reason; the store keeps the latest answer and the note carries the app version and commit.
-- 🔌 **Any destination, one interface.** Core has no framework and no dependency; the HubSpot ticket store, the directory loader, the in-memory fake and the conformance suite are subpaths you import.
+- 🔌 **Any origin, any destination, one interface.** Core has no framework and no dependency; the HubSpot record store (tickets, deals, contacts, companies or custom objects), the directory loader, the in-memory fake and the conformance suite are subpaths you import.
 - 🛡️ **Safe links by construction.** The parser refuses `javascript:`, protocol-relative and non-https links, and tells every problem with the path to fix.
 - 🌎 **Words stay in the application.** The input check returns codes and the note labels are configurable, so every project localizes its screen and its notes without forking the base.
 
@@ -32,10 +33,15 @@ Declare a package file at `acceptance/pricing.json`:
 
 ```json
 {
-  "ticket": "pricing",
+  "slug": "pricing",
   "title": "Price review",
   "summary": "Compare current and new prices before accepting.",
-  "approvalTarget": { "recordId": "123456789" },
+  "origin": {
+    "kind": "call",
+    "reference": "call-pricing-2026-12",
+    "url": "https://example.com/calls/1"
+  },
+  "approvalTarget": { "recordId": "123456789", "objectType": "deals" },
   "steps": [
     {
       "title": "Compare the sample",
@@ -50,6 +56,8 @@ Declare a package file at `acceptance/pricing.json`:
   "evidence": ["Unit tests pass."]
 }
 ```
+
+`origin.kind` is whatever the application uses (`ticket`, `email`, `call`, `slack`, `ops`, `internal`, ...); `reference` is the thread, call, conversation or task identifier. `approvalTarget.objectType` is optional and tells a multi-object store such as HubSpot where the decision is recorded.
 
 Server code reads the directory and records or reads the answer:
 
@@ -70,8 +78,9 @@ const store = createHubspotAcceptanceStore(hubspot, {
 });
 
 const answer = await store.latest({
-  ticket: "pricing",
+  slug: pricing!.slug,
   recordId: pricing!.approvalTarget.recordId,
+  objectType: pricing!.approvalTarget.objectType,
 });
 ```
 
@@ -94,25 +103,28 @@ if (!parsed.ok) showFieldErrors(parsed.fieldErrors); // codes, localized by the 
 | ------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `@tropicalhub/kit-acceptance`         | package parser, decision input check, note format/parse, `AcceptanceDecisionStore`, memory store |
 | `@tropicalhub/kit-acceptance/node`    | `readAcceptancePackageFile`, `listAcceptancePackageFiles`, `parseAcceptancePackageJson`          |
-| `@tropicalhub/kit-acceptance/hubspot` | `createHubspotAcceptanceStore` over tickets and notes of a `kit-hubspot` client                  |
+| `@tropicalhub/kit-acceptance/hubspot` | `createHubspotAcceptanceStore` over notes of any CRM record type on a `kit-hubspot` client       |
 | `@tropicalhub/kit-acceptance/testing` | `runAcceptanceStoreConformance(name, setup)`                                                     |
 
 ## 🗂️ What the application declares
 
-1. The package files: `acceptance/<ticket>.json`, one per delivery. The file name is `ticket`.
-2. `approvalTarget.recordId`: the opaque record that receives the answer (a HubSpot ticket id with the HubSpot store).
-3. The screen: theme, logo, labels and the decision form; the base does not ship visual components, so every project keeps its own design system.
-4. The store: `createHubspotAcceptanceStore` or an implementation of `AcceptanceDecisionStore` backed by its own system.
-5. The note labels when the notes are not in English; pass the same labels when formatting and parsing.
+1. The package files: `acceptance/<slug>.json`, one per delivery or demand. The file name is `slug`.
+2. `origin`: where the demand came from (a ticket, email, call, Slack conversation, task or other source) and its reference.
+3. `approvalTarget.recordId` and optional `objectType`: the destination record that receives the answer. With the HubSpot store it is a ticket, deal, contact, company or custom object id; another store can address its own demand record.
+4. The screen: theme, logo, labels and the decision form; the base does not ship visual components, so every project keeps its own design system.
+5. The store: `createHubspotAcceptanceStore` or an implementation of `AcceptanceDecisionStore` backed by its own system.
+6. The note labels when the notes are not in English; pass the same labels when formatting and parsing.
 
 ## 🧠 Rules the base keeps
 
+- `slug` is lowercase letters, digits and hyphens, 1 to 80 characters, and equals the file name.
+- `origin` is required: `kind` (lowercase letters, digits, hyphens and underscores), non-empty `reference`, optional safe `url`.
 - `steps` has 1 to 12 steps, `expected` is required; links are relative (`/path`) or `https://`.
 - `comparison` has 2 to 12 columns and 1 to 500 rows; values are text or finite numbers.
 - A decision is `approved` or `changes_requested`; the reviewer has at least 2 characters; changes need a reason.
-- The note marker is `[acceptance:<ticket>]`; notes of other packages and other integrations on the same record are ignored.
+- The note marker is `[acceptance:<slug>]`; notes of other packages and other integrations on the same record are ignored.
 - The latest answer is the one with the newest `recordedAt`; the store returns `null` before the first answer.
-- `recordId` and `ticket` isolate answers: two packages sharing one record never read each other's decision.
+- `recordId`, `objectType` and `slug` isolate answers: two packages sharing one record never read each other's decision.
 
 ## 🏎️ Performance
 
@@ -120,8 +132,8 @@ Size (gzip, minified, tree-shaken):
 
 | Entry                         | Gzip                                                                   |
 | ----------------------------- | ---------------------------------------------------------------------- |
-| `@tropicalhub/kit-acceptance` | <!-- bench:size.sizes.kit-acceptance.gzipBytes /1000 -->3.4 KB         |
-| `/hubspot`                    | <!-- bench:size.sizes.kit-acceptance/hubspot.gzipBytes /1000 -->1.7 KB |
+| `@tropicalhub/kit-acceptance` | <!-- bench:size.sizes.kit-acceptance.gzipBytes /1000 -->3.6 KB         |
+| `/hubspot`                    | <!-- bench:size.sizes.kit-acceptance/hubspot.gzipBytes /1000 -->1.8 KB |
 
 ## 🤖 For coding agents
 

@@ -2,11 +2,31 @@
 // the application declares the packages, the visual theme and which decision store receives the answer.
 
 /** Lowercase letters, digits and hyphens, starting with a letter or digit: the package slug and its file name. */
-export const ACCEPTANCE_TICKET_PATTERN = /^[a-z0-9][a-z0-9-]{0,79}$/;
+export const ACCEPTANCE_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,79}$/;
 
-/** Where the decision store keeps the answer: an opaque record id and an optional public link to it. */
+/** Lowercase letters, digits, hyphens and underscores: the kind of a source or destination record type. */
+export const ACCEPTANCE_KIND_PATTERN = /^[a-z][a-z0-9_-]{0,39}$/;
+
+/**
+ * Where the demand came from: a ticket, an email thread, a call, a Slack conversation, a task or another source. The
+ * base keeps the reference opaque; the application decides how to show and open it.
+ */
+export interface AcceptanceOrigin {
+  /** Source kind chosen by the application, such as `ticket`, `email`, `call`, `slack`, `ops` or `internal`. */
+  kind: string;
+  /** Identifier or subject of the conversation in that source; opaque to the base. */
+  reference: string;
+  /** Optional public link to the origin. */
+  url?: string;
+}
+
+/**
+ * Where the decision store keeps the answer: an opaque record id, an optional destination record type (HubSpot
+ * `tickets`, `deals`, `contacts`, `companies` or a custom object type) and an optional public link to it.
+ */
 export interface AcceptanceApprovalTarget {
   recordId: string;
+  objectType?: string;
   url?: string;
 }
 
@@ -32,9 +52,11 @@ export interface AcceptanceComparison {
 }
 
 export interface AcceptancePackage {
-  ticket: string;
+  /** Stable package name: the file name and the note marker, not necessarily a ticket. */
+  slug: string;
   title: string;
   summary: string;
+  origin: AcceptanceOrigin;
   approvalTarget: AcceptanceApprovalTarget;
   owner?: string;
   reviewers?: string[];
@@ -189,14 +211,42 @@ function parseSteps(value: unknown, issues: string[]): AcceptanceStep[] {
   return steps;
 }
 
+function parseOrigin(value: unknown, issues: string[]): AcceptanceOrigin {
+  if (!isRecord(value)) {
+    issues.push("origin is required and names where the demand came from.");
+    return { kind: "", reference: "" };
+  }
+  const kind = requiredString(value, "kind", "origin", issues, 40);
+  if (kind && !ACCEPTANCE_KIND_PATTERN.test(kind)) {
+    issues.push("origin.kind uses lowercase letters, digits, hyphens and underscores only.");
+  }
+  const reference = requiredString(value, "reference", "origin", issues, 500);
+  const url = optionalHref(value, "url", "origin", issues);
+  return {
+    kind,
+    reference,
+    ...(url === undefined ? {} : { url }),
+  };
+}
+
 function parseApprovalTarget(value: unknown, issues: string[]): AcceptanceApprovalTarget {
   if (!isRecord(value)) {
     issues.push("approvalTarget is required and names the record that receives the decision.");
     return { recordId: "" };
   }
   const recordId = requiredString(value, "recordId", "approvalTarget", issues, 120);
+  const objectType = optionalString(value, "objectType", "approvalTarget", issues, 40);
+  if (objectType && !ACCEPTANCE_KIND_PATTERN.test(objectType)) {
+    issues.push(
+      "approvalTarget.objectType uses lowercase letters, digits, hyphens and underscores only.",
+    );
+  }
   const url = optionalHref(value, "url", "approvalTarget", issues);
-  return { recordId, ...(url === undefined ? {} : { url }) };
+  return {
+    recordId,
+    ...(objectType === undefined ? {} : { objectType }),
+    ...(url === undefined ? {} : { url }),
+  };
 }
 
 function parseComparison(value: unknown, issues: string[]): AcceptanceComparison | undefined {
@@ -274,12 +324,13 @@ function parseComparison(value: unknown, issues: string[]): AcceptanceComparison
 export function parseAcceptancePackage(raw: unknown): AcceptancePackage {
   const issues: string[] = [];
   if (!isRecord(raw)) throw new AcceptancePackageError(["The package is a JSON object."]);
-  const ticket = requiredString(raw, "ticket", "package", issues, 80);
-  if (ticket && !ACCEPTANCE_TICKET_PATTERN.test(ticket)) {
-    issues.push("ticket uses lowercase letters, digits and hyphens only.");
+  const slug = requiredString(raw, "slug", "package", issues, 80);
+  if (slug && !ACCEPTANCE_SLUG_PATTERN.test(slug)) {
+    issues.push("slug uses lowercase letters, digits and hyphens only.");
   }
   const title = requiredString(raw, "title", "package", issues, 160);
   const summary = requiredString(raw, "summary", "package", issues, 4000);
+  const origin = parseOrigin(raw.origin, issues);
   const approvalTarget = parseApprovalTarget(raw.approvalTarget, issues);
   const owner = optionalString(raw, "owner", "package", issues, 120);
   const reviewers = stringList(raw.reviewers, "reviewers", issues, {
@@ -318,9 +369,10 @@ export function parseAcceptancePackage(raw: unknown): AcceptancePackage {
   }
   if (issues.length > 0) throw new AcceptancePackageError(issues);
   return {
-    ticket,
+    slug,
     title,
     summary,
+    origin,
     approvalTarget,
     steps,
     ...(owner === undefined ? {} : { owner }),

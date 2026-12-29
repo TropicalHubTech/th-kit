@@ -1,22 +1,23 @@
 # @tropicalhub/kit-acceptance
 
-Declarative acceptance packages for client review: one declaration per delivery with guided steps, a before-and-after comparison, evidence and a recorded accepted-or-changes answer. Core has no framework and no dependency; the application declares its packages, theme, labels and decision store.
+Declarative acceptance packages for client review: one declaration per delivery or demand with its origin, guided steps, a before-and-after comparison, evidence and a recorded accepted-or-changes answer. Core has no framework and no dependency; the application declares its packages, theme, labels and decision store.
 
 ## How to declare
 
-1. Write `acceptance/<ticket>.json` with `ticket`, `title`, `summary`, `approvalTarget: { recordId, url? }` and `steps`. Add `comparison`, `evidence`, `links`, `owner` and `reviewers` when they help.
-2. Load packages with `readAcceptancePackageFile(ticket, directory)` or `listAcceptancePackageFiles(directory)` from `/node`; a malformed file throws `AcceptancePackageError` with every issue and the file path.
+1. Write `acceptance/<slug>.json` with `slug`, `title`, `summary`, `origin: { kind, reference, url? }`, `approvalTarget: { recordId, objectType?, url? }` and `steps`. Add `comparison`, `evidence`, `links`, `owner` and `reviewers` when they help.
+2. Load packages with `readAcceptancePackageFile(slug, directory)` or `listAcceptancePackageFiles(directory)` from `/node`; a malformed file throws `AcceptancePackageError` with every issue and the file path.
 3. Check the answer with `validateAcceptanceDecisionInput` before recording; it returns codes by field, and the screen chooses the words.
-4. Record and read through a `AcceptanceDecisionStore`: `createMemoryAcceptanceStore` in tests, `createHubspotAcceptanceStore(hubspot)` on tickets, or your own implementation proven by `runAcceptanceStoreConformance`.
+4. Record and read through a `AcceptanceDecisionStore`: `createMemoryAcceptanceStore` in tests, `createHubspotAcceptanceStore(hubspot)` on a HubSpot record (tickets, deals, contacts, companies or a custom object), or your own implementation proven by `runAcceptanceStoreConformance`.
 
 ## Rules
 
-- The file name is the package `ticket`: lowercase letters, digits and hyphens, 1 to 80 characters. `ticket` inside the file must match the name.
-- `approvalTarget.recordId` is opaque to the base; the store decides what it means (a HubSpot ticket id for the HubSpot store).
+- The file name is the package `slug`: lowercase letters, digits and hyphens, 1 to 80 characters. `slug` inside the file must match the name.
+- `origin` is required and is not necessarily a ticket: `kind` is lowercase letters, digits, hyphens and underscores (for example `ticket`, `email`, `call`, `slack`, `ops`, `internal`), `reference` is the opaque identifier or subject in that source and `url` is an optional relative path or `https://` link.
+- `approvalTarget.recordId` is opaque to the base; the store decides what it means. `approvalTarget.objectType` optionally names the destination record type (HubSpot `tickets`, `deals`, `contacts`, `companies` or a custom object type such as `2-12345`).
 - Links are relative paths (`/deals/1`) or `https://` addresses. The parser refuses `javascript:`, protocol-relative and non-https links.
 - `steps` has 1 to 12 steps; `comparison` has 2 to 12 columns and at most 500 rows; `evidence` has at most 20 items.
 - A decision is `approved` or `changes_requested`; the reviewer has 2 to 120 characters; a change request needs a comment of at least 3 characters; comments are at most 2000 characters.
-- The note format is plain text: `[acceptance:<ticket>]` on the first line, then localized labels for decision, reviewer, comment, version and recorded date. Use the same `labels` when formatting and parsing. The HubSpot store reads the latest note of this format on the ticket and ignores unrelated notes.
+- The note format is plain text: `[acceptance:<slug>]` on the first line, then localized labels for decision, reviewer, comment, version and recorded date. Use the same `labels` when formatting and parsing. The HubSpot store reads the latest note of this format on the record and ignores unrelated notes.
 - Pass `labels` with the project's words and time zone; the defaults are English and UTC.
 - `record` returns the answer it created, with `recordedAt` as an ISO instant. `latest` returns the newest by `recordedAt`, or `null` before the first answer.
 - Packages are data. The screen, brand tokens, approval policy (who validates) and seed scenarios belong to the application.
@@ -31,9 +32,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-acceptance/` (`SKIL
 
 ## The second feature
 
-Another delivery is another JSON package; another destination is another `AcceptanceDecisionStore` passing the conformance suite. The base does not change for either.
-
-## Exports reference
+Another delivery or demand is another JSON package; another origin is another `origin.kind`; another destination is another `AcceptanceDecisionStore` passing the conformance suite. The base does not change for any of them.
 
 ## Exports reference
 
@@ -41,8 +40,9 @@ Another delivery is another JSON package; another destination is another `Accept
 
 ### `@tropicalhub/kit-acceptance`
 
-- `const ACCEPTANCE_TICKET_PATTERN`: Lowercase letters, digits and hyphens, starting with a letter or digit: the package slug and its file name.
-- `interface AcceptanceApprovalTarget`: Where the decision store keeps the answer: an opaque record id and an optional public link to it.
+- `const ACCEPTANCE_KIND_PATTERN`: Lowercase letters, digits, hyphens and underscores: the kind of a source or destination record type.
+- `const ACCEPTANCE_SLUG_PATTERN`: Lowercase letters, digits and hyphens, starting with a letter or digit: the package slug and its file name.
+- `interface AcceptanceApprovalTarget`: Where the decision store keeps the answer: an opaque record id, an optional destination record type (HubSpot `tickets`, `deals`, `contacts`, `companies` or a custom object type) and an optional public link to it.
 - `interface AcceptanceComparison`
 - `interface AcceptanceDecision extends AcceptanceDecisionInput`: One recorded answer.
 - `type AcceptanceDecisionFieldErrors`
@@ -56,6 +56,7 @@ Another delivery is another JSON package; another destination is another `Accept
 - `interface AcceptanceNoteInput extends AcceptanceDecisionInput`
 - `interface AcceptanceNoteLabels`
 - `function acceptanceNoteMarker(`: The marker line that identifies a note of this package.
+- `interface AcceptanceOrigin`: Where the demand came from: a ticket, an email thread, a call, a Slack conversation, a task or another source.
 - `interface AcceptancePackage`
 - `class AcceptancePackageError extends Error`: A package declaration refused at boot or load: `issues` tells what to fix, in order.
 - `interface AcceptanceStep`
@@ -73,15 +74,15 @@ Another delivery is another JSON package; another destination is another `Accept
 
 ### `@tropicalhub/kit-acceptance/node`
 
-- `function listAcceptancePackageFiles(directory: string): AcceptancePackage[]`: Reads every active package in the directory, sorted by ticket.
+- `function listAcceptancePackageFiles(directory: string): AcceptancePackage[]`: Reads every active package in the directory, sorted by slug.
 - `function parseAcceptancePackageJson(text: string): AcceptancePackage`: Parses JSON text into a package; a JSON syntax error names no file, the caller adds the context.
-- `function readAcceptancePackageFile(`: Reads `<directory>/<ticket>.json`.
+- `function readAcceptancePackageFile(`: Reads `<directory>/<slug>.json`.
 
 ### `@tropicalhub/kit-acceptance/hubspot`
 
-- `function createHubspotAcceptanceStore(`: A `AcceptanceDecisionStore` on tickets of a HubSpot account.
+- `function createHubspotAcceptanceStore(`: An `AcceptanceDecisionStore` on records of a HubSpot account.
+- `const DEFAULT_NOTE_ASSOCIATION_TYPE_IDS`: HubSpot's default note associations, by object type.
 - `interface HubspotAcceptanceStoreOptions`
-- `const NOTE_TO_TICKET_ASSOCIATION_TYPE_ID`: HubSpot's default association from a note to a ticket.
 
 ### `@tropicalhub/kit-acceptance/testing`
 

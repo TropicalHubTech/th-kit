@@ -6,10 +6,11 @@ import {
 import { createHubspotAcceptanceStore } from "@tropicalhub/kit-acceptance/hubspot";
 
 export const deliveryPackage = parseAcceptancePackage({
-  ticket: "pricing-check",
+  slug: "pricing-check",
   title: "Price review",
   summary: "Compare current and new prices before accepting.",
-  approvalTarget: { recordId: "123456789" },
+  origin: { kind: "call", reference: "call-pricing-2026-12", url: "https://example.com/calls/1" },
+  approvalTarget: { recordId: "123456789", objectType: "deals" },
   steps: [
     {
       title: "Compare the sample",
@@ -29,11 +30,17 @@ export const deliveryPackage = parseAcceptancePackage({
 
 export async function recordDeliveryAnswer() {
   const hubspot = createFakeHubspot();
-  const ticketId = hubspot.seed("tickets", { subject: "Price review" });
+  const dealId = hubspot.seed("deals", { dealname: "Price review" });
   const store = createHubspotAcceptanceStore(hubspot, {
     now: () => new Date("2026-12-29T19:30:00.000Z"),
   });
-  const target = { ticket: deliveryPackage.ticket, recordId: ticketId };
+  const target = {
+    slug: deliveryPackage.slug,
+    recordId: dealId,
+    ...(deliveryPackage.approvalTarget.objectType === undefined
+      ? {}
+      : { objectType: deliveryPackage.approvalTarget.objectType }),
+  };
   const parsed = validateAcceptanceDecisionInput({
     decision: "changes_requested",
     reviewer: "Ada Lovelace",
