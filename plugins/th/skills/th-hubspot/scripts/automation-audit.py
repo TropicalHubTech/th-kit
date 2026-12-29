@@ -72,7 +72,8 @@ def match(filt, record):
 
 def branch(node, record):
     """Three-valued evaluation of a HubSpot filter branch; only a proven False excludes."""
-    if not node:
+    # An association branch filters another object, whose properties are not the record profile.
+    if not node or node.get('filterBranchType') == 'ASSOCIATION':
         return None
     parts = [match(f, record) for f in node.get('filters', []) if f.get('filterType') == 'PROPERTY']
     parts += [None for f in node.get('filters', []) if f.get('filterType') != 'PROPERTY']
@@ -116,9 +117,40 @@ def walk(node):
             yield from walk(v)
 
 
+def next_ids(node):
+    if isinstance(node, dict):
+        if node.get('nextActionId'):
+            yield str(node['nextActionId'])
+        for v in node.values():
+            yield from next_ids(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from next_ids(v)
+
+
+def reachable(flow, record):
+    """Actions a record can get to: a list branch is cut only when its filter is proven False."""
+    actions = {str(a.get('actionId')): a for a in flow.get('actions', [])}
+    pending, seen = [str(flow.get('startActionId'))], set()
+    if pending[0] not in actions:
+        return list(actions.values())
+    while pending:
+        current = pending.pop()
+        if current in seen or current not in actions:
+            continue
+        seen.add(current)
+        a = actions[current]
+        if a.get('type') == 'LIST_BRANCH':
+            open_branches = [b for b in a.get('listBranches', []) if branch(b.get('filterBranch'), record) is not False]
+            pending += next_ids([open_branches, a.get('defaultBranch'), a.get('connection')])
+        else:
+            pending += next_ids(a)
+    return [actions[i] for i in seen]
+
+
 def findings(flow, record):
     out = []
-    for a in flow.get('actions', []):
+    for a in reachable(flow, record):
         kind, code, type_id = a.get('type'), a.get('sourceCode') or '', str(a.get('actionTypeId') or '')
         if kind in ('STATIC_BRANCH', 'LIST_BRANCH', 'AB_TEST_BRANCH', 'CRITERIA_BRANCH'):
             continue
@@ -151,7 +183,7 @@ def findings(flow, record):
 def with_enrolled(portal, flow, record, by_id, depth=0):
     """Findings of the flow plus those of any workflow it enrolls records into."""
     out = findings(flow, record)
-    for a in flow.get('actions', []):
+    for a in reachable(flow, record):
         if str(a.get('actionTypeId')) != '0-15' or depth > 2:
             continue
         target = str((a.get('fields') or {}).get('flow_id') or '')
@@ -167,7 +199,7 @@ def main():
     p.add_argument('--portal', required=True, help='id do portal')
     p.add_argument('--object', default='0-5', help='objectTypeId gravado (0-1 contato, 0-3 negócio, 0-5 ticket)')
     p.add_argument('--set', action='append', default=[], metavar='propriedade=valor',
-                   help='valor que os registros gravados podem ter; repita para vários (hs_pipeline_stage=1 e =2)')
+                   help='valor que os registros gravados podem ter; repita para vários; vazio (propriedade=) para o que eles não têm')
     p.add_argument('--update', action='store_true', help='atualização de registro existente, não criação')
     p.add_argument('--cache', help='onde guardar as definições (padrão ~/.cache/th-hubspot-automations/<portal>)')
     p.add_argument('--reviewed', help='arquivo com "flowId:revisionId  por que não alcança estes registros" por linha; '
