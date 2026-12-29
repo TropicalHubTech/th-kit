@@ -69,7 +69,15 @@ beforeAll(async () => {
   });
   await new Promise<void>((done) => server.listen(0, done));
   baseUrl = `http://localhost:${(server.address() as AddressInfo).port}`;
-  browser = await chromium.launch({ channel: "chrome", headless: true });
+  browser = await chromium.launch({
+    channel: "chrome",
+    headless: true,
+    args: [
+      "--disable-background-timer-throttling",
+      "--disable-backgrounding-occluded-windows",
+      "--disable-renderer-backgrounding",
+    ],
+  });
 });
 
 afterAll(async () => {
