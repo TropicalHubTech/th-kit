@@ -78,6 +78,7 @@ import { runHubspotConformance } from "@tropicalhub/kit-hubspot/testing";
 import { createMemoryAcceptanceStore, parseAcceptancePackage, validateAcceptanceDecisionInput } from "@tropicalhub/kit-acceptance";
 import { listAcceptancePackageFiles, readAcceptancePackageFile } from "@tropicalhub/kit-acceptance/node";
 import { createHubspotAcceptanceStore } from "@tropicalhub/kit-acceptance/hubspot";
+import { deriveAcceptanceAccessCode } from "@tropicalhub/kit-acceptance/access";
 import { runAcceptanceStoreConformance } from "@tropicalhub/kit-acceptance/testing";
 import { createSlack } from "@tropicalhub/kit-slack";
 import { createSlackReadTools } from "@tropicalhub/kit-slack/tools";

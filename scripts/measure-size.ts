@@ -428,6 +428,12 @@ export const budgets: Budget[] = [
     maxGzipBytes: 3_600,
   },
   {
+    name: "kit-acceptance/access (server)",
+    entry: "packages/kit-acceptance/dist/access.js",
+    target: "bun",
+    maxGzipBytes: 1_000,
+  },
+  {
     name: "kit-acceptance/hubspot (server)",
     entry: "packages/kit-acceptance/dist/hubspot.js",
     target: "bun",

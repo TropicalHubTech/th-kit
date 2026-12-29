@@ -14,12 +14,14 @@
 
 ## ✨ Why
 
-- 🧾 **The package is the declaration.** A JSON file (or one object) says what was delivered, where the demand came from, the steps to check, the before-and-after table and the evidence. A second demand is another package; the base does not change.
+- 🧾 **The package is the declaration.** A JSON file (or one object) says what was delivered, where the demand came from, the prepared checks, the prepared links, the before-and-after table and the evidence. A second demand is another package; the base does not change.
+- 🙋 **The reviewer only judges.** The package is ready when the scenario is prepared and tested by us: the reviewer opens the exact link, sees the result and approves or requests changes. A step is a check already performed (`status`, `observed`), never an instruction to create records, add items or compare environments. A page that asks the reviewer to operate is a defect.
 - 🌱 **Not everything is a ticket.** `origin` names the email thread, call, Slack conversation, task or ticket that started the demand. The base keeps that reference opaque, so any source enters the same flow.
 - ✅ **One decision, recorded.** The reviewer marks accepted or requests changes with a reason; the store keeps the latest answer and the note carries the app version and commit.
 - 🧩 **Any delivery shape.** After the review steps, `sections` carries ordered blocks: text with tone, list, table, metrics, code, diff (dry-run before and after), media (screenshots, videos or files) and `custom` blocks registered by the application. A rule change, a data report, an API dry-run, a document layout or a screen tour use the same package format.
 - 🔌 **Any origin, any destination, one interface.** Core has no framework and no dependency; the HubSpot record store (tickets, deals, contacts, companies or custom objects), the directory loader, the in-memory fake and the conformance suite are subpaths you import.
 - 🛡️ **Safe links by construction.** The parser refuses `javascript:`, protocol-relative and non-https links, and tells every problem with the path to fix.
+- 🔐 **Preview access per pull request.** One code per preview scope, stable across commits and different for every scope, derived from a server secret; the reviewer types it on the access screen and gets a short signed cookie for the page and the decision API.
 - 🌎 **Words stay in the application.** The input check returns codes and the note labels are configurable, so every project localizes its screen and its notes without forking the base.
 
 ## 📦 Install
@@ -43,10 +45,20 @@ Declare a package file at `acceptance/pricing.json`:
     "url": "https://example.com/calls/1"
   },
   "approvalTarget": { "recordId": "123456789", "objectType": "deals" },
+  "links": [
+    {
+      "label": "Open the sample deal",
+      "href": "/deals/123",
+      "description": "Quotation tab with the new price already calculated."
+    }
+  ],
   "steps": [
     {
-      "title": "Compare the sample",
+      "title": "New price is applied to the sample",
+      "description": "Ran the sample deal in the test environment.",
       "expected": "Only interstate items change.",
+      "observed": "Interstate line changed from 300.00 to 276.00; intrastate line unchanged.",
+      "status": "passed",
       "href": "/deals/123"
     }
   ],
@@ -132,6 +144,7 @@ if (!parsed.ok) showFieldErrors(parsed.fieldErrors); // codes, localized by the 
 | ------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `@tropicalhub/kit-acceptance`         | package parser, decision input check, note format/parse, `AcceptanceDecisionStore`, memory store |
 | `@tropicalhub/kit-acceptance/node`    | `readAcceptancePackageFile`, `listAcceptancePackageFiles`, `parseAcceptancePackageJson`          |
+| `@tropicalhub/kit-acceptance/access`  | per-preview access code derivation, hash check and signed access session                         |
 | `@tropicalhub/kit-acceptance/hubspot` | `createHubspotAcceptanceStore` over notes of any CRM record type on a `kit-hubspot` client       |
 | `@tropicalhub/kit-acceptance/testing` | `runAcceptanceStoreConformance(name, setup)`                                                     |
 
@@ -140,7 +153,8 @@ if (!parsed.ok) showFieldErrors(parsed.fieldErrors); // codes, localized by the 
 1. The package files: `acceptance/<slug>.json`, one per delivery or demand. The file name is `slug`.
 2. `origin`: where the demand came from (a ticket, email, call, Slack conversation, task or other source) and its reference.
 3. `approvalTarget.recordId` and optional `objectType`: the destination record that receives the answer. With the HubSpot store it is a ticket, deal, contact, company or custom object id; another store can address its own demand record.
-4. The screen: theme, logo, labels and the decision form; the base does not ship visual components, so every project keeps its own design system.
+4. The screen: theme, logo, labels and the decision form; the base does not ship visual components, so every project keeps its own design system. Show the prepared links and checks first, keep the decision prominent, prefill the reviewer when there is one and ask for a comment only on a change request.
+   - Protect the preview with one code per preview scope: derive it from a server secret and the scope (`deriveAcceptanceAccessCode`), post it in the pull request for the team to send, gate the page and the decision API, and keep a signed `httpOnly` cookie after the reviewer types it (`createAcceptanceAccessSession`). Never put the code in a URL; fail closed in a deployed preview when the secret or hash is missing.
 5. The store: `createHubspotAcceptanceStore` or an implementation of `AcceptanceDecisionStore` backed by its own system.
 6. The note labels when the notes are not in English; pass the same labels when formatting and parsing.
 
@@ -148,7 +162,8 @@ if (!parsed.ok) showFieldErrors(parsed.fieldErrors); // codes, localized by the 
 
 - `slug` is lowercase letters, digits and hyphens, 1 to 80 characters, and equals the file name.
 - `origin` is required: `kind` (lowercase letters, digits, hyphens and underscores), non-empty `reference`, optional safe `url`.
-- `steps` has 1 to 12 steps, `expected` is required; links are relative (`/path`) or `https://`.
+- `steps` has 1 to 12 prepared checks: `expected` is required, `status` is `passed`, `attention` or `pending` (omitted means passed on the screen), and `observed` records what the test environment showed. `links` describes the prepared scenarios (`description` says what opens and what to look at there). Links are relative (`/path`) or `https://`.
+- The reviewer only judges: run the check and leave the scenario ready, use a safe demo or `media` when test data cannot be created, and show changed values as numbers in `comparison`, `table` or `metrics`.
 - `comparison` and table-like sections have 2 to 12 columns and 1 to 500 rows; values are text or finite numbers.
 - `sections` has at most 20 blocks; unknown `type` values and unsafe media links are refused with the path to fix.
 - A decision is `approved` or `changes_requested`; the reviewer has at least 2 characters; changes need a reason.
@@ -162,7 +177,8 @@ Size (gzip, minified, tree-shaken):
 
 | Entry                         | Gzip                                                                   |
 | ----------------------------- | ---------------------------------------------------------------------- |
-| `@tropicalhub/kit-acceptance` | <!-- bench:size.sizes.kit-acceptance.gzipBytes /1000 -->4.7 KB         |
+| `@tropicalhub/kit-acceptance` | <!-- bench:size.sizes.kit-acceptance.gzipBytes /1000 -->4.8 KB         |
+| `/access`                     | <!-- bench:size.sizes.kit-acceptance/access.gzipBytes /1000 -->0.9 KB  |
 | `/hubspot`                    | <!-- bench:size.sizes.kit-acceptance/hubspot.gzipBytes /1000 -->1.8 KB |
 
 ## 🤖 For coding agents
