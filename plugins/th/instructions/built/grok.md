@@ -48,7 +48,7 @@ Leia a skill pelo nome (pasta de skills do ambiente) antes de agir; subagente qu
 | Foto de pessoa, avatar, logo de cliente ou empresa: enviar, trocar, importar, mostrar | `th-fotos` com `th-ui-telas` |
 | Barra ou menu lateral | `th-sidebar` com `th-ui-telas` |
 | Dashboard, painel de números, indicador, gráfico | `th-dashboard` com `th-ui-telas` |
-| Chat com agente de IA (ou entre pessoas): tela, composer, streaming, ferramentas, proposta, histórico | `th-chat` com `th-ui-telas` |
+| Conversa em app, com agente de IA, cliente ou colega: chat, caixa de entrada, composer, resposta para conferir e enviar, anexo, pedido, proposta | `th-chat` com `th-ui-telas` |
 | App interno: erro reportado sozinho, relato de defeito, roadmap com votos; app com IA: botão "Ajude a melhorar" | `th-bugs-e-roadmap` |
 | App interno: MCP e CLI para agentes, documentação para eles, funcionalidade nova entrando nos dois | `th-app-para-agentes` |
 | Projeto novo, API, monorepo, Bun | `th-bun-monorepo` |

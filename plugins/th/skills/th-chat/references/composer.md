@@ -14,6 +14,9 @@ Uma caixa só, com borda fina e o maior raio de superfície do app, na largura d
 - **O foco é da caixa inteira:** a borda escurece e o anel aparece na caixa, não num retângulo dentro dela. Clicar em qualquer área livre da caixa leva o cursor ao texto.
 - **O placeholder é curto** e diz o que se pode pedir naquele contexto. Ele não carrega instrução de teclado nem aviso.
 - **Sem rótulo de IA, brilho ou degradê na borda.**
+- **O texto da caixa começa na mesma linha vertical** do texto da resposta.
+- **Fila, plano e avisos acima da caixa** têm a largura e a margem dela e surgem com movimento, sem empurrá-la.
+- No celular o placeholder cabe em uma linha, e ícone de aviso vem com palavra.
 
 ## 2. Altura
 

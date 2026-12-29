@@ -77,14 +77,14 @@ Comparadas: bolha dos dois lados (mensageiros), tudo em linha com avatar e nome 
 
 - **Pedido da pessoa:** bolha discreta, à direita, no máximo 80% da coluna, tom neutro um degrau acima do fundo, sem borda, sem sombra, sem a cor da marca cheia. Quebras de linha preservadas. Acima de umas 12 linhas, recolhe com um botão de ver tudo.
 - **Resposta do agente:** texto solto na coluna inteira, sem bolha, sem caixa, sem fundo. Caixa fica para o que é objeto: proposta, resultado de ferramenta, arquivo, código.
-- **Entre pessoas, a dois:** bolhas, a sua à direita. **Em grupo:** linhas à esquerda, avatar e nome só no começo de cada grupo; mensagens do mesmo autor em até 5 minutos se juntam, com 2 px entre elas e 16 px entre grupos.
+- **Entre pessoas, a dois:** bolhas, a sua à direita, e a cor da marca pode ser a do lado da equipe quando ela é o que diz quem fala (`conversa-com-cliente.md`). **Em grupo:** linhas à esquerda, avatar e nome só no começo de cada grupo; mensagens do mesmo autor em até 5 minutos se juntam, com 2 px entre elas e 16 px entre grupos.
 
 ### Turno, datas e quem fala
 
 - **Turno** é o pedido e tudo o que o agente fez até terminar: trabalho, texto, cartões. As ações (copiar, refazer, avaliar) aparecem uma vez por turno, no fim.
 - **Sem avatar nem nome repetidos numa conversa a dois:** a posição e a forma já dizem quem falou. Com mais de um participante ou mais de um agente, avatar e nome no começo de cada grupo. Cada mensagem leva um rótulo só para leitor de tela com o nome de quem fala.
 - **Várias pessoas e o agente:** ele responde só quando é chamado, e o que traz respeita o que todos ali podem ver; resultado montado com o acesso de uma pessoa só entra no grupo depois que ela confirma.
-- **Divisor de dia** quando o dia muda, centrado e apagado. **Hora** não fica em cada mensagem: aparece ao passar o mouse, no foco e no toque na mensagem, sem mexer no layout, sempre no fuso da pessoa (`th-ui-telas/references/formatar-dados.md`).
+- **Com agente, divisor de dia** quando o dia muda, centrado e apagado, e **hora** só ao passar o mouse, no foco e no toque na mensagem, sem mexer no layout, sempre no fuso da pessoa (`th-ui-telas/references/formatar-dados.md`). **Com cliente ou colega,** dia e hora juntos no começo de cada grupo, no lugar do divisor.
 - **Eventos da conversa** (agente trocado, contexto resumido, parada pela pessoa) são uma linha apagada na transcrição, no ponto em que aconteceram.
 
 ### Só entre pessoas
