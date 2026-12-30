@@ -75,6 +75,12 @@ describe("discovery and listing", () => {
       version: "1.2.3",
     });
   });
+  test("modern results carry the cache hints the spec asks for: nothing cached, per caller", async () => {
+    const discovered = (await anonymous.call("server/discover")).body.result;
+    expect(discovered).toMatchObject({ resultType: "complete", ttlMs: 0, cacheScope: "private" });
+    const listed = (await anonymous.call("tools/list")).body.result;
+    expect(listed).toMatchObject({ resultType: "complete", ttlMs: 0, cacheScope: "private" });
+  });
   test("tools/list shows an anonymous caller only public tools, in declaration order, with the JSON schemas", async () => {
     const names = (await anonymous.call("tools/list")).body.result.tools.map(
       (tool: { name: string }) => tool.name,
@@ -325,6 +331,8 @@ describe("transport rules", () => {
     const listed: any = await legacyList.json();
     expect(listed.result.tools).toHaveLength(2);
     expect(listed.result.resultType).toBeUndefined();
+    expect(listed.result.ttlMs).toBeUndefined();
+    expect(listed.result.cacheScope).toBeUndefined();
   });
 });
 

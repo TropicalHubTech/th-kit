@@ -17,7 +17,7 @@
       "budgetBytes": 24450
     },
     "kit-audit/react": {
-      "gzipBytes": 9954,
+      "gzipBytes": 9955,
       "budgetBytes": 10000
     },
     "kit-audit/solid": {
@@ -77,7 +77,7 @@
       "budgetBytes": 3000
     },
     "kit-mcp": {
-      "gzipBytes": 6030,
+      "gzipBytes": 6057,
       "budgetBytes": 6150
     },
     "kit-mcp/client": {
