@@ -131,3 +131,69 @@ describe("loadAiProvider", () => {
     );
   });
 });
+
+test("auto format falls back to the JSON object with the schema in the prompt and remembers the model", async () => {
+  const calls: { url: string; body: Record<string, any>; headers: Record<string, string> }[] = [];
+  const provider = createGatewayProvider({
+    apiKey: "k",
+    url: "https://gw.test/v1/chat/completions",
+    defaultModel: "vendor/model",
+    format: "auto",
+    reasoning: true,
+    headers: () => ({ "X-Session": "s1" }),
+    body: { thinking: { type: "disabled" } },
+    fetch: (async (url: string, init: RequestInit) => {
+      calls.push({
+        url,
+        body: JSON.parse(init.body as string),
+        headers: init.headers as Record<string, string>,
+      });
+      if (calls.length === 1) return new Response("no", { status: 400 });
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: '{"ok":true}' } }],
+          usage: { prompt_tokens: 1, completion_tokens: 2 },
+        }),
+      );
+    }) as unknown as typeof fetch,
+  });
+  const { tools: _tools, ...plain } = request;
+  const first = await provider.complete(plain);
+  expect(first.content).toBe('{"ok":true}');
+  expect(calls).toHaveLength(2);
+  expect(calls[0]?.body.response_format.type).toBe("json_schema");
+  expect(calls[1]?.body.response_format).toEqual({ type: "json_object" });
+  expect(calls[1]?.body.messages[0].content).toContain("JSON Schema");
+  expect(calls[1]?.body.thinking).toEqual({ type: "disabled" });
+  expect(calls[1]?.body.reasoning).toBeUndefined();
+  expect(calls[0]?.headers["X-Session"]).toBe("s1");
+  await provider.complete(plain);
+  expect(calls).toHaveLength(3);
+  expect(calls[2]?.body.response_format).toEqual({ type: "json_object" });
+});
+
+test("fallbackUrl answers when the first address refuses the key and stays the address after it", async () => {
+  const urls: string[] = [];
+  let calls = 0;
+  const provider = createGatewayProvider({
+    apiKey: "k",
+    url: "https://primary.test/chat",
+    fallbackUrl: "https://fallback.test/chat",
+    defaultModel: "vendor/model",
+    reasoning: true,
+    fetch: (async (url: string) => {
+      urls.push(url);
+      calls += 1;
+      if (calls === 1) return new Response("no", { status: 403 });
+      return new Response(JSON.stringify({ choices: [{ message: { content: '{"ok":true}' } }] }));
+    }) as unknown as typeof fetch,
+  });
+  const { tools: _tools, ...plain } = request;
+  await provider.complete(plain);
+  await provider.complete(plain);
+  expect(urls).toEqual([
+    "https://primary.test/chat",
+    "https://fallback.test/chat",
+    "https://fallback.test/chat",
+  ]);
+});

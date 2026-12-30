@@ -15,6 +15,7 @@ export {
   createUnconfiguredProvider,
   loadAiProvider,
   DEFAULT_TIMEOUT_MS,
+  type GatewayFormat,
   type GatewayOptions,
   type GatewayStreamReader,
 } from "./gateway.ts";

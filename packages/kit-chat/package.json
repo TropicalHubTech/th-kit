@@ -1,6 +1,6 @@
 {
   "name": "@tropicalhub/kit-chat",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Conversations for AI assistants: owner-scoped conversation store (memory and Postgres), pending approvals, web SSE and AG-UI transport, a framework-free client and React hooks for building chat screens.",
   "keywords": [
     "ag-ui",

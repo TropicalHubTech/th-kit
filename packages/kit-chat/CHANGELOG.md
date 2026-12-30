@@ -1,5 +1,12 @@
 # @tropicalhub/kit-chat
 
+## 0.2.1
+
+### Patch Changes
+
+- Updated dependencies
+  - @tropicalhub/kit-ai@0.7.0
+
 ## 0.2.0
 
 ### Minor Changes

@@ -1,5 +1,11 @@
 # @tropicalhub/kit-ai
 
+## 0.7.0
+
+### Minor Changes
+
+- Connections between one provider and the two ways of paying for it. `@tropicalhub/kit-ai/connections` exports `createDeviceAuth` (OAuth device sign-in and token refresh), `createSubscriptionProvider` (a credential kept fresh before its expiry and after a refusal, with answers covered at zero cost), `coveredProvider` and `createAuthRouter` (each route chooses API or subscription; the other answers only when the chosen one is not configured, or on a failure that charged nothing when `fallbackToOther` is on). The gateway provider accepts `format` (`json_schema`, `json_object` or `auto`, falling back to a JSON object with the schema in the prompt on 400/422), `fallbackUrl` on 401/403, `headers` for one call and extra `body` fields.
+
 ## 0.6.0
 
 ### Minor Changes
