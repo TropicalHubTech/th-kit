@@ -1,7 +1,7 @@
 ---
 name: th-testes-ci
 description: >-
-  Regras da Tropical Hub para testes, verificação e CI: só teste que protege regra, TDD quando a mudança cria regra, auditoria e poda da suíte, nunca teste de ausência, de texto ou de layout, nunca instável, verificar com evidência antes de declarar pronto, CI com no máximo 2 shards, custo de Actions, mock de E2E sem estado global. Use ao escrever, alterar ou podar teste, antes de commit ou PR, ao validar uma mudança, ou ao mexer em workflow de CI, Playwright ou Vitest.
+  Regras da Tropical Hub para testes, verificação e CI: só teste que protege regra, TDD quando a mudança cria regra, auditoria e poda da suíte, nunca teste de ausência, de texto ou de layout, nunca instável, verificar com evidência antes de declarar pronto, CI com shards medidos pelo custo real, custo de Actions, runners mais baratos (Blacksmith), mock de E2E sem estado global e ajustes que runner rápido expõe. Use ao escrever, alterar ou podar teste, antes de commit ou PR, ao validar uma mudança, ao otimizar tempo ou custo de CI, ou ao mexer em workflow de CI, runner, Playwright ou Vitest.
 ---
 
 ## Testes: só os que protegem uma regra
@@ -28,7 +28,7 @@ Um teste só vale se **falha numa regressão realista de algo em que usuários o
 | Julgar se a suíte pega regressão real; manter, corrigir ou cortar | `references/qualidade-de-teste.md` |
 | Poda em lote de testes que não guardam comportamento | `references/podar-testes.md` |
 | Verificar a mudança antes de declarar pronta (comandos, QA, relatório) | `references/verificacao.md` |
-| CI: shards, custo de Actions, mock de E2E sem estado global, E2E sem flake | `references/ci.md` |
+| CI: shards por custo, Blacksmith e runners, custo de Actions, mock de E2E, E2E sem flake | `references/ci.md` |
 
 **Poda por conta própria:** ao remover uma feature (varrer os testes que sobraram) e quando o usuário pedir para limpar ou enxugar a suíte. Liste antes de apagar e rode a suíte entre os lotes; nunca mate um teste vermelho de contrato válido para esconder falha.
 
