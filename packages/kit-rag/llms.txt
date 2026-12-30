@@ -2,4 +2,4 @@
 
 > Declarative retrieval for Bun: chunk documents, embed with batching and a cache, store vectors in memory or Postgres, search by cosine similarity and expose a kit-tools similarity_search tool.
 
-Version 0.1.0. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.
+Version 0.2.0. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.

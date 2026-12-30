@@ -1,5 +1,17 @@
 # @tropicalhub/kit-mcp
 
+## 0.4.0
+
+### Minor Changes
+
+- 12888dc: Added `@tropicalhub/kit-mcp/client`: `createMcpClient` consumes a remote MCP server over Streamable HTTP (modern `server/discover` with legacy `initialize` fallback, session headers, JSON or SSE answers, paginated `tools/list` cached as `ToolDefinition`s), with prefix/rename/allowlist mapping, an `approve` mapper, per-request headers, timeout and typed `McpClientError`. `@tropicalhub/kit-mcp/testing` adds `createFakeMcpClient` with recorded calls and `failNext`.
+- 4c3de2e: Tools can declare `approve` (`true`, `false` or a predicate over the validated input and context). `kit-ai` pauses before any tool of that step runs and returns `approval_required` with pending approvals and a JSON-serializable `resume`; `resumeAnswer` continues with approve, edit or deny decisions without repeating a paid call or charging twice, and settles only what each attempt spent. `kit-tools` exports `needsApproval` and validates `approve` at boot. `kit-mcp` refuses at boot a registry with an approval-gated tool because MCP has no approval step. `kit-eval` replay reports the loop reason when it stops for approval.
+
+### Patch Changes
+
+- Updated dependencies [4c3de2e]
+  - @tropicalhub/kit-tools@0.4.0
+
 ## 0.3.1
 
 ### Patch Changes

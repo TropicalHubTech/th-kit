@@ -1,5 +1,19 @@
 # @tropicalhub/kit-eval
 
+## 0.1.6
+
+### Patch Changes
+
+- 4c3de2e: Tools can declare `approve` (`true`, `false` or a predicate over the validated input and context). `kit-ai` pauses before any tool of that step runs and returns `approval_required` with pending approvals and a JSON-serializable `resume`; `resumeAnswer` continues with approve, edit or deny decisions without repeating a paid call or charging twice, and settles only what each attempt spent. `kit-tools` exports `needsApproval` and validates `approve` at boot. `kit-mcp` refuses at boot a registry with an approval-gated tool because MCP has no approval step. `kit-eval` replay reports the loop reason when it stops for approval.
+- Updated dependencies [3e170eb]
+- Updated dependencies [9af3321]
+- Updated dependencies [ec31dad]
+- Updated dependencies [4c3de2e]
+- Updated dependencies [3aa4567]
+  - @tropicalhub/kit-ai@0.6.0
+  - @tropicalhub/kit-tools@0.4.0
+  - @tropicalhub/kit-workflow@0.4.0
+
 ## 0.1.5
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @tropicalhub/kit-drafts
 
+## 0.2.3
+
+### Patch Changes
+
+- 989343d: The React entry points start with the `"use client"` directive so Next.js App Router components can import the hooks directly from the package subpath.
+
 ## 0.2.2
 
 ### Patch Changes
