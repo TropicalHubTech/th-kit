@@ -1,6 +1,7 @@
 ---
 name: th-documentos
-description: Regra da Tropical Hub para qualquer documento (PDF, Excel, deck, relatório, proposta, handoff): identidade visual 2027 (skill th-2027), logo bem aparente, fontes estáticas nítidas, páginas sem buraco. Use ao gerar documento ou PDF.
+description: >-
+  Regra da Tropical Hub para qualquer documento (PDF, Excel, deck, relatório, proposta, handoff): identidade visual 2027 (skill th-2027), logo bem aparente, fontes estáticas nítidas, páginas sem buraco. Use ao gerar documento ou PDF.
 ---
 
 ## Documentos da Tropical Hub: identidade 2027, logo bem aparente

@@ -1,6 +1,7 @@
 ---
 name: th-infra-aws
-description: Regras da Tropical Hub para servidores AWS e EC2: entrar pelo SSM sem pedir acesso, máquinas e logs, limites de segurança, auditoria de instância, vigia de VPN, disk-guard, backup DLM, alertas ntfy e Slack com emoji, pegadinhas do SSM, e script longo com progresso visível. Use ao investigar ou mexer em servidor, VPN, disco, deploy, pm2, ou rodar backfill e lote.
+description: >-
+  Regras da Tropical Hub para servidores AWS e EC2: entrar pelo SSM sem pedir acesso, máquinas e logs, limites de segurança, auditoria de instância, vigia de VPN, disk-guard, backup DLM, alertas ntfy e Slack com emoji, pegadinhas do SSM, e script longo com progresso visível. Use ao investigar ou mexer em servidor, VPN, disco, deploy, pm2, ou rodar backfill e lote.
 ---
 
 ## Servidores na AWS: os agentes entram pelo SSM, sem pedir acesso

@@ -1,6 +1,7 @@
 ---
 name: th-mensagem-cliente
-description: Regras da Tropical Hub para escrever mensagem a cliente, parceiro ou colega (ticket, e-mail, Slack, HubSpot): abrir no editor com o helper, quando gerar, tom de gente, sem culpa, sem nome interno, ritmo de entrega, casos de bug, melhoria e cliente que não achou algo, revisão final. Use SEMPRE antes de gerar ou revisar qualquer mensagem para pessoas.
+description: >-
+  Regras da Tropical Hub para escrever mensagem a cliente, parceiro ou colega (ticket, e-mail, Slack, HubSpot): abrir no editor com o helper, quando gerar, tom de gente, sem culpa, sem nome interno, ritmo de entrega, casos de bug, melhoria e cliente que não achou algo, revisão final. Use SEMPRE antes de gerar ou revisar qualquer mensagem para pessoas.
 ---
 
 Complementos: investigação em `th-ticket-investigacao` (leia antes de concluir um laudo). Postura, verificar sozinho e regra de negócio do cliente estão nas instruções globais (`CLAUDE.md`/`AGENTS.md`).

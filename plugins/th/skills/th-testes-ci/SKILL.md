@@ -1,6 +1,7 @@
 ---
 name: th-testes-ci
-description: Regras da Tropical Hub para testes, verificação e CI: só teste que protege regra, TDD quando a mudança cria regra, auditoria e poda da suíte, nunca teste de ausência, de texto ou de layout, nunca instável, verificar com evidência antes de declarar pronto, CI com no máximo 2 shards, custo de Actions, mock de E2E sem estado global. Use ao escrever, alterar ou podar teste, antes de commit ou PR, ao validar uma mudança, ou ao mexer em workflow de CI, Playwright ou Vitest.
+description: >-
+  Regras da Tropical Hub para testes, verificação e CI: só teste que protege regra, TDD quando a mudança cria regra, auditoria e poda da suíte, nunca teste de ausência, de texto ou de layout, nunca instável, verificar com evidência antes de declarar pronto, CI com no máximo 2 shards, custo de Actions, mock de E2E sem estado global. Use ao escrever, alterar ou podar teste, antes de commit ou PR, ao validar uma mudança, ou ao mexer em workflow de CI, Playwright ou Vitest.
 ---
 
 ## Testes: só os que protegem uma regra

@@ -1,6 +1,7 @@
 ---
 name: th-productive-tasks
-description: Regras da Tropical Hub para tasks no Productive: levantamento completo do dia, trava contra task repetida, tabela com aprovação do usuário antes de criar, como escrever título e descrição, lançamento de tempo. Use ao criar, sugerir ou atualizar task, lançar horas ou fazer as tasks do dia de um cliente.
+description: >-
+  Regras da Tropical Hub para tasks no Productive: levantamento completo do dia, trava contra task repetida, tabela com aprovação do usuário antes de criar, como escrever título e descrição, lançamento de tempo. Use ao criar, sugerir ou atualizar task, lançar horas ou fazer as tasks do dia de um cliente.
 ---
 
 ## Tasks do dia no Productive

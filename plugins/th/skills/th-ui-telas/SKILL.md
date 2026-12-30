@@ -1,11 +1,14 @@
 ---
 name: th-ui-telas
-description: Regras de interface da Tropical Hub: primitivos sem tag HTML crua, composição Name.Root, SCSS e Next.js, designer, estados, animação, formulários com erro por campo, diálogos, painel lateral (sheet), migalhas (breadcrumbs), listagens em tabela ou cards, telas vazias, abas, troca de página, calendário, contexto por cliente ou projeto (seletor de escopo), primeiro uso, primeiros passos e ajuda dentro do app, rascunho que não se perde sem conexão, situações e filas de trabalho por papel (abas, de quem é a vez, devolução, urgência, aceites), seletores e datas próprios, barra de rolagem, refino visual em 25 regras (cantos, espaço, alinhamento, ícones, peso), poluição visual, direção estética, assistir animação quadro a quadro, quadro em colunas (Kanban), arrastar e selecionar, estados e teclado, velocidade percebida, responsivo, texto de tela e tipografia em português, formatação de dados, editor de texto com formatação. Use ao criar ou editar tela, componente, formulário, tabela, diálogo, CSS ou SCSS, ao briefar o designer, ao revisar se uma tela está poluída ou uma animação está errada, ou quando o usuário disser poluído, cheio, confuso, carregado, denso demais, genérico ou com cara de IA.
+description: >-
+  Interface da Tropical Hub: primitivos sem tag HTML crua, composição Name.Root, SCSS e Next.js, designer, estados, animação, formulários com erro por campo, diálogos, painel lateral, migalhas, listagens em tabela ou cards, telas vazias, abas, troca de página, calendário, contexto por cliente ou projeto, primeiro uso e ajuda, rascunho que não se perde sem conexão, situações e filas de trabalho por papel, seletores e datas próprios, barra de rolagem, refino visual em 25 regras, poluição visual, direção estética, assistir animação quadro a quadro, quadro em colunas (Kanban), arrastar e selecionar, estados e teclado, velocidade percebida, responsivo, texto de tela e tipografia em português, formatação de dados, editor de texto. Use ao criar ou editar tela, componente, formulário, tabela, diálogo, CSS ou SCSS, ao briefar o designer, ao revisar se uma tela está poluída ou uma animação está errada, ou quando o usuário disser poluído, cheio, confuso, carregado, denso demais, genérico ou com cara de IA.
 ---
 
 # Interface da Tropical Hub (índice)
 
 Esta skill é o índice das regras de interface. O texto completo de cada regra está em `references/`. **Leia o arquivo da referência antes de agir naquele assunto** (não decida de memória). Em dúvida, leia `telas-e-primitivos.md` e `componentes.md` primeiro.
+
+Carregue também a skill `hugeicons` como primeira ação antes de abrir qualquer arquivo visual (tela, componente, site, HTML, CSS, SCSS, e-mail).
 
 | Vai fazer... | Leia antes |
 |---|---|
