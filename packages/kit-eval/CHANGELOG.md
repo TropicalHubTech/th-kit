@@ -1,5 +1,13 @@
 # @tropicalhub/kit-eval
 
+## 0.1.7
+
+### Patch Changes
+
+- Updated dependencies
+  - @tropicalhub/kit-ai@0.7.0
+  - @tropicalhub/kit-workflow@0.4.1
+
 ## 0.1.6
 
 ### Patch Changes

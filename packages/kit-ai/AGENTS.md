@@ -151,6 +151,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `type FeaturePatch`
 - `interface FeatureSwitch extends FeatureDefaults`
 - `function fillSchema(schema: Record<string, unknown>): unknown`: A value that fits the schema, the plainest one: what a well-behaved model says when nothing is scripted.
+- `type GatewayFormat`: How the endpoint takes the JSON Schema of the answer: a strict schema, a JSON object with the schema in the prompt, or `auto` (the strict schema first, the object when the endpoint answers 400 or 422).
 - `interface GatewayOptions`
 - `type GatewayStreamReader`: A streamed answer put back into the shape of a plain body; undefined when the response is not a stream.
 - `interface HistoryTurn<Data`: One past turn.
@@ -252,6 +253,23 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `interface FakeRun`
 - `const openingLine`
 - `function successLine(output: unknown, usage: Record<string, number>`: The last line of a run that answered, as the binary writes it.
+
+### `@tropicalhub/kit-ai/connections`
+
+- `const AUTH_METHODS`
+- `type AuthMethod`
+- `interface AuthRoute`
+- `interface AuthRouterOptions<Route extends string>`
+- `function coveredProvider(provider: AiProvider): AiProvider`: Answers of a subscription do not add to the cost of the month: the ledger sees zero, and the tokens still count.
+- `function createAuthRouter<Route extends string>(`: One provider behind its two possible connections, answering each route by the connection chosen for it.
+- `function createDeviceAuth(options: DeviceAuthOptions): DeviceAuth`: The device sign-in of an OAuth provider (RFC 8628) and the refresh of what it gives.
+- `function createSubscriptionProvider(options: SubscriptionConnectionOptions): AiProvider`: An OAuth subscription kept fresh: refreshes near expiry or after a refusal, once per call, and only when nothing was charged.
+- `interface DeviceAuth`
+- `interface DeviceAuthOptions`
+- `interface DeviceAuthorization`
+- `type DeviceAuthorizationPoll`
+- `interface OAuthCredential`
+- `interface SubscriptionConnectionOptions`
 
 ### `@tropicalhub/kit-ai/router`
 

@@ -33,7 +33,7 @@ The tool loop adds <!-- bench:ai.loop.overheadPerStepMicros -->0.84 µs per tool
 | Overhead on a plain answer         | <!-- bench:ai.loop.plainAnswerOverheadMicros -->0.48 µs |
 | Overhead per tool step             | <!-- bench:ai.loop.overheadPerStepMicros -->0.84 µs     |
 | Full `answer` call (memory ledger) | <!-- bench:ai.loop.fullAnswerMicros -->6.5 µs           |
-| Size (gzip)                        | <!-- bench:size.sizes.kit-ai.gzipBytes /1000 -->13.5 KB |
+| Size (gzip)                        | <!-- bench:size.sizes.kit-ai.gzipBytes /1000 -->14.0 KB |
 
 The provider and the ledger are stubs: a model call takes hundreds of milliseconds and a real ledger adds its database round trips.
 
@@ -199,6 +199,8 @@ const provider = loadAiProvider(process.env, process.env.NODE_ENV === "productio
 
 `loadAiProvider` uses the fake in development when no provider is named and no gateway key is set, and refuses `AI_PROVIDER=fake` in a deployed environment. A deployed environment without a key gets a provider whose every call fails friendly instead of stopping the process.
 
+The gateway takes the dialect of the endpoint: `format: "json_schema"` (default), `"json_object"` for an endpoint that only accepts a JSON object (the schema goes in the prompt) or `"auto"` (the strict schema first, the object when the endpoint answers 400 or 422, remembered per model). `fallbackUrl` is tried when the first address refuses the key (401 or 403), `headers` adds headers asked once per call (a session id, for one), and `body` adds fields of the dialect (`thinking`, `reasoning_effort`).
+
 The Anthropic provider sends no sampling parameters (current models reject them, so `temperature` has no effect there) and drops the schema keywords structured output rejects (`maxLength`, `minimum` and the like); `answer` still checks them. Current models reason before answering and that counts against `maxOutputTokens`: leave room for it.
 
 ### 🔀 Several providers, with fallback
@@ -227,6 +229,55 @@ await answer(writer, { provider: router, ledger, pricing: router.pricing }, inpu
 ```
 
 The next target is tried only when nothing was charged (`not_configured`, `model_unknown`, `refused`, `unavailable`). After a `timeout` or an `invalid_response` the model may have run, so the call fails instead of being paid twice. A target that failed is tried last for `cooldownMs` (30 s), so an outage does not cost its wait on every call. `router.pricing` reserves the price of the dearest model of a route; what is settled is the price of the one that served. The router is a plain `AiProvider`: a route name is also what the admin's switch may hold.
+
+### 🔌 One provider, two ways to pay for it
+
+A provider can answer through an API key, paid per use, or through a subscription already paid for. `@tropicalhub/kit-ai/connections` brings the parts that repeat in every app: a subscription that costs zero in the ledger, the device sign-in of an OAuth provider with its refresh, and a route table where each route chooses its connection.
+
+```ts
+import {
+  createAuthRouter,
+  createDeviceAuth,
+  createSubscriptionProvider,
+} from "@tropicalhub/kit-ai/connections";
+import { createGatewayProvider } from "@tropicalhub/kit-ai";
+
+// The device sign-in (RFC 8628) and the token refresh are one object.
+const device = createDeviceAuth({
+  authorizationUrl: "https://provider.example/oauth/device/code",
+  tokenUrl: "https://provider.example/oauth/token",
+  clientId: "your-app",
+});
+
+// A credential kept fresh: refreshes before expiring and after a refusal, once per call.
+const subscription = createSubscriptionProvider({
+  credential: savedCredential, // { accessToken, refreshToken, expiresAt }
+  refresh: device.refresh,
+  save: (credential) => store.save(credential),
+  providerFor: (accessToken) =>
+    createGatewayProvider({
+      apiKey: accessToken,
+      url: "https://provider.example/inference/v1/chat/completions",
+      defaultModel: "your-default-model",
+      format: "auto",
+    }),
+});
+
+const api = createGatewayProvider({ apiKey, url: apiUrl, defaultModel: "your-default-model" });
+
+// fast and strong may choose different connections; answers from the subscription cost zero.
+const router = createAuthRouter({
+  connections: { api, subscription },
+  routes: {
+    fast: { auth: "subscription", model: "small-model" },
+    strong: { auth: "api", model: "large-model" },
+  },
+  defaultRoute: "fast",
+  pricing,
+});
+```
+
+Only the chosen connection answers; when it is not configured, the other answers if it is. `fallbackToOther` moves to the other on a failure that charged nothing. `coveredProvider` marks any provider whose answers a subscription already paid for. Keep the credentials and the choice of each route in the app.
 
 ### ⚖️ Models that decide
 
@@ -395,6 +446,7 @@ await answer(
 | `@tropicalhub/kit-ai`                     | `defineAssistant`, `answer`, `resumeAnswer`, `provisionAssistants`, gateway, fake, pricing, memory ledger, `runToolLoop`, screen and prompt guards, re-exported tool API |
 | `@tropicalhub/kit-ai/anthropic`           | `createAnthropicProvider` (Claude Messages API), `readAnthropicMessage`, `AnthropicStreamError`                                                                          |
 | `@tropicalhub/kit-ai/claude-subscription` | `createClaudeSubscriptionProvider` (the `claude` binary, in isolation), `ClaudeSubscriptionError`                                                                        |
+| `@tropicalhub/kit-ai/connections`         | `createAuthRouter`, `createDeviceAuth`, `createSubscriptionProvider`, `coveredProvider`                                                                                  |
 | `@tropicalhub/kit-ai/claude-fake`         | `createFakeClaude`, `openingLine`, `successLine`, `failureLines`                                                                                                         |
 | `@tropicalhub/kit-ai/streaming`           | `streamedField`, `createTextFeed`, `readPartialAnswer`, `readGatewayStream`, `readServerSentEvents`                                                                      |
 | `@tropicalhub/kit-ai/postgres`            | `createPostgresLedger`, `fromBunSql`                                                                                                                                     |
