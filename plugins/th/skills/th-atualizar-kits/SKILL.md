@@ -1,6 +1,7 @@
 ---
 name: th-atualizar-kits
-description: Como conferir se os kits da Tropical Hub (`@tropicalhub/*`, como kit-auth, kit-queue e kit-mail) usados num projeto têm versão nova e como atualizar com segurança: ler o que mudou, subir a versão, aplicar o SQL, atualizar o guia do kit e provar com os testes. Use quando o aviso de versão nova aparecer no início da sessão, quando a pessoa perguntar se os kits estão em dia ou pedir para atualizar um kit, e quando um defeito de um kit já tiver sido corrigido numa versão mais nova.
+description: >-
+  Como conferir se os kits da Tropical Hub (`@tropicalhub/*`, como kit-auth, kit-queue e kit-mail) usados num projeto têm versão nova e como atualizar com segurança: ler o que mudou, subir a versão, aplicar o SQL, atualizar o guia do kit e provar com os testes. Use quando o aviso de versão nova aparecer no início da sessão, quando a pessoa perguntar se os kits estão em dia ou pedir para atualizar um kit, e quando um defeito de um kit já tiver sido corrigido numa versão mais nova.
 ---
 
 # Atualizar os kits de um projeto

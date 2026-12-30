@@ -1,6 +1,7 @@
 ---
 name: th-ticket-investigacao
-description: Checklist obrigatório da Tropical Hub antes de concluir a investigação de um ticket, antes de gerar a mensagem ao cliente e sempre que houver entrega para o cliente validar: correção já existe (produção x homologação), linha do tempo do dado, tickets e decisões anteriores, quem confirmou a regra, causa só com evidência, preparar o cenário de teste por API na homologação e entregar link e passos. Inclui o primeiro passo para PDF, orçamento, cotação, proposta, e-mail ou documento: abrir o modelo no CMS do HubSpot antes do código. Use ao investigar ticket, bug de cliente, fechar laudo ou preparar entrega para o cliente validar.
+description: >-
+  Checklist obrigatório da Tropical Hub antes de concluir a investigação de um ticket, antes de gerar a mensagem ao cliente e sempre que houver entrega para o cliente validar: correção já existe (produção x homologação), linha do tempo do dado, tickets e decisões anteriores, quem confirmou a regra, causa só com evidência, preparar o cenário de teste por API na homologação e entregar link e passos. Inclui o primeiro passo para PDF, orçamento, cotação, proposta, e-mail ou documento: abrir o modelo no CMS do HubSpot antes do código. Use ao investigar ticket, bug de cliente, fechar laudo ou preparar entrega para o cliente validar.
 ---
 
 ## Investigação de ticket: checklist obrigatório antes de concluir e de escrever

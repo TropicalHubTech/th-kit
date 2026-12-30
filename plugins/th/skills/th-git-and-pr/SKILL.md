@@ -1,6 +1,7 @@
 ---
 name: th-git-and-pr
-description: Fluxo de git e pull request da Tropical Hub: um PR por repositório e por rodada, quando separar, gates locais, merge sem squash, o que fazer depois do merge e quais branches nunca se apagam. Use ao commitar, abrir, atualizar ou mergear PR, limpar worktree e branch, ou decidir se divide a entrega em mais de um PR.
+description: >-
+  Fluxo de git e pull request da Tropical Hub: um PR por repositório e por rodada, quando separar, gates locais, merge sem squash, o que fazer depois do merge e quais branches nunca se apagam. Use ao commitar, abrir, atualizar ou mergear PR, limpar worktree e branch, ou decidir se divide a entrega em mais de um PR.
 ---
 
 # Git e PR

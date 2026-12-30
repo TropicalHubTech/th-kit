@@ -1,6 +1,7 @@
 ---
 name: th-canva-semanal
-description: Regras da Tropical Hub para o Canva de alinhamento semanal com o cliente: o Productive é sempre a fonte da verdade, ordem de atualização (Productive primeiro, Canva depois), legenda das bolinhas de status e como editar o design pelo conector do Canva. Use ao atualizar, corrigir ou conferir o Canva de pendências de um cliente.
+description: >-
+  Regras da Tropical Hub para o Canva de alinhamento semanal com o cliente: o Productive é sempre a fonte da verdade, ordem de atualização (Productive primeiro, Canva depois), legenda das bolinhas de status e como editar o design pelo conector do Canva. Use ao atualizar, corrigir ou conferir o Canva de pendências de um cliente.
 ---
 
 # Canva de alinhamento semanal

@@ -1,6 +1,7 @@
 ---
 name: th-ata-coordenador
-description: Regra da Tropical Hub para revisar a ATA de reunião preparada pelo Coordenador: conferir contra as fontes, humildade, mensagem simples. Use quando o usuário colar uma ATA.
+description: >-
+  Regra da Tropical Hub para revisar a ATA de reunião preparada pelo Coordenador: conferir contra as fontes, humildade, mensagem simples. Use quando o usuário colar uma ATA.
 ---
 
 ## ATA do Coordenador: olhar crítico e humilde

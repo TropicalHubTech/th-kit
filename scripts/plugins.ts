@@ -124,9 +124,26 @@ function check(): string[] {
       problems.push(`${where}: no SKILL.md with a frontmatter`);
       continue;
     }
-    if (/^name:\s*(\S+)\s*$/m.exec(head)?.[1] !== name)
-      problems.push(`${where}: the name in the frontmatter differs from the folder`);
-    if (!/^description:\s*\S/m.test(head)) problems.push(`${where}: no description`);
+    let frontmatter: Record<string, unknown> | undefined;
+    try {
+      const parsed = Bun.YAML.parse(head);
+      if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed))
+        frontmatter = parsed as Record<string, unknown>;
+      else problems.push(`${where}: the frontmatter is not a mapping`);
+    } catch {
+      problems.push(`${where}: the frontmatter is not valid YAML`);
+    }
+    if (frontmatter !== undefined) {
+      if (frontmatter.name !== name)
+        problems.push(`${where}: the name in the frontmatter differs from the folder`);
+      const description = frontmatter.description;
+      if (typeof description !== "string" || description.trim() === "")
+        problems.push(`${where}: no description`);
+      else if (description.length > 1024)
+        problems.push(
+          `${where}: the description has ${description.length} characters; the limit is 1024`,
+        );
+    }
   }
   for (const name of existsSync(support) ? readdirSync(support) : [])
     problems.push(...supportProblems(name));

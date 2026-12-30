@@ -1,6 +1,7 @@
 ---
 name: th-delegation
-description: Como delegar a subagentes na Tropical Hub: quando delegar, qual agente usa (executor, scout, designer, refuter, revisor-risco, qa-explorador), modelo e esforço, briefing, briefing e revisão do designer, revisão com achados por gravidade, QA de portal ou fluxo grande e a matriz caso, capturado, veredito. Use ao abrir ou briefar subagente, ao receber o resumo de um, ao pedir revisão ou QA.
+description: >-
+  Como delegar a subagentes na Tropical Hub: quando delegar, qual agente usa (executor, scout, designer, refuter, revisor-risco, qa-explorador), modelo e esforço, briefing, briefing e revisão do designer, revisão com achados por gravidade, QA de portal ou fluxo grande e a matriz caso, capturado, veredito. Use ao abrir ou briefar subagente, ao receber o resumo de um, ao pedir revisão ou QA.
 ---
 
 # Delegar a subagentes

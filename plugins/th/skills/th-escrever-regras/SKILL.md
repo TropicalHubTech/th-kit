@@ -1,6 +1,7 @@
 ---
 name: th-escrever-regras
-description: Como escrever ou editar uma regra, skill, agente ou as instruções globais (`CLAUDE.md`/`AGENTS.md`) da Tropical Hub: só a instrução, sem jargão de origem ("regra do usuário", "regra da casa"), sem datas no texto (só a da última alteração, que é registrada fora do texto), sem dado de cliente (LGPD), sem frase pronta como exemplo de texto que a IA vai escrever (descreve-se o que o texto contém, nunca a redação), e onde cada coisa mora (skill, regra compartilhada, anexo, agente, arquivo montado). Use SEMPRE ao criar, editar, atualizar, melhorar, podar ou revisar qualquer regra, skill, agente, instruções globais (`CLAUDE.md`/`AGENTS.md`) ou entrada de memória, inclusive quando o usuário só pedir "lembre disso".
+description: >-
+  Como escrever ou editar uma regra, skill, agente ou as instruções globais (`CLAUDE.md`/`AGENTS.md`) da Tropical Hub: só a instrução, sem jargão de origem ("regra do usuário", "regra da casa"), sem datas no texto (só a da última alteração, que é registrada fora do texto), sem dado de cliente (LGPD), sem frase pronta como exemplo de texto que a IA vai escrever (descreve-se o que o texto contém, nunca a redação), e onde cada coisa mora (skill, regra compartilhada, anexo, agente, arquivo montado). Use SEMPRE ao criar, editar, atualizar, melhorar, podar ou revisar qualquer regra, skill, agente, instruções globais (`CLAUDE.md`/`AGENTS.md`) ou entrada de memória, inclusive quando o usuário só pedir "lembre disso".
 ---
 
 # Escrever regra e skill: só a instrução

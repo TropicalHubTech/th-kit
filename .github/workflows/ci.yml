@@ -26,7 +26,7 @@ jobs:
         id: changed
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.5
+          bun-version: 1.5.0
       - run: bun install --frozen-lockfile
       - run: bun run plugins:check
       - run: bun run docs:check
@@ -49,7 +49,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         if: steps.changed.outputs.code == 'true'
         with:
-          bun-version: 1.4.5
+          bun-version: 1.5.0
       - if: steps.changed.outputs.code == 'true'
         run: bun install --frozen-lockfile
       - if: steps.changed.outputs.code == 'true'
@@ -81,7 +81,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         if: steps.changed.outputs.code == 'true'
         with:
-          bun-version: 1.4.5
+          bun-version: 1.5.0
       - if: steps.changed.outputs.code == 'true'
         run: bun install --frozen-lockfile
       - if: steps.changed.outputs.code == 'true'
@@ -130,7 +130,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         if: steps.changed.outputs.code == 'true'
         with:
-          bun-version: 1.4.5
+          bun-version: 1.5.0
       - if: steps.changed.outputs.code == 'true'
         run: bun install --frozen-lockfile
       - if: steps.changed.outputs.code == 'true'
@@ -177,7 +177,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         if: steps.changed.outputs.code == 'true'
         with:
-          bun-version: 1.4.5
+          bun-version: 1.5.0
       - if: steps.changed.outputs.code == 'true'
         run: bun install --frozen-lockfile
       - if: steps.changed.outputs.code == 'true'
@@ -207,7 +207,7 @@ jobs:
           node-version: 24
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.5
+          bun-version: 1.5.0
       - run: bun install --frozen-lockfile
       - name: Identity of the release tags
         run: |

@@ -1,6 +1,7 @@
 ---
 name: th-session-hygiene
-description: Higiene de sessão da Tropical Hub: níveis de memória e o que cada um libera ou proíbe, prova de que uma tarefa em segundo plano realmente começou, faxina de fim de vez (agentes, processos, monitores, abas) e lista de tarefas. Use ao rodar build, teste, E2E, vários subagentes ou script longo, quando o aviso de RAM aparecer, ao subir servidor ou monitor, antes do resumo final de uma entrega e ao manter a lista de tarefas.
+description: >-
+  Higiene de sessão da Tropical Hub: níveis de memória e o que cada um libera ou proíbe, prova de que uma tarefa em segundo plano realmente começou, faxina de fim de vez (agentes, processos, monitores, abas) e lista de tarefas. Use ao rodar build, teste, E2E, vários subagentes ou script longo, quando o aviso de RAM aparecer, ao subir servidor ou monitor, antes do resumo final de uma entrega e ao manter a lista de tarefas.
 ---
 
 # Higiene de sessão
