@@ -314,7 +314,7 @@ Use `createMemoryAccessStore()` in tests. A store of your own runs `runAccessCon
 
 ---
 
-# @tropicalhub/kit-ai 0.5.1
+# @tropicalhub/kit-ai 0.6.0
 
 # @tropicalhub/kit-ai
 
@@ -634,7 +634,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 
 ---
 
-# @tropicalhub/kit-audit 1.1.1
+# @tropicalhub/kit-audit 1.1.2
 
 # @tropicalhub/kit-audit
 
@@ -1191,7 +1191,7 @@ const { status, json } = await handle(objectId, body);
 
 ---
 
-# @tropicalhub/kit-auth 0.4.2
+# @tropicalhub/kit-auth 0.4.3
 
 # @tropicalhub/kit-auth
 
@@ -1694,7 +1694,7 @@ The fakes never go to a deployed environment: `defineAuth` takes the fake hasher
 
 ---
 
-# @tropicalhub/kit-chat 0.1.0
+# @tropicalhub/kit-chat 0.2.0
 
 # @tropicalhub/kit-chat
 
@@ -1841,7 +1841,7 @@ Conversations around a Kit AI assistant: owner-scoped conversation store (memory
 
 ---
 
-# @tropicalhub/kit-drafts 0.2.2
+# @tropicalhub/kit-drafts 0.2.3
 
 # @tropicalhub/kit-drafts
 
@@ -2027,7 +2027,7 @@ Nothing a person types is lost: drafts in the browser and in the account, the ne
 
 ---
 
-# @tropicalhub/kit-eval 0.1.5
+# @tropicalhub/kit-eval 0.1.6
 
 # @tropicalhub/kit-eval
 
@@ -2525,7 +2525,7 @@ Another email is another `defineMailTemplate` in the `templates` list; another v
 
 ---
 
-# @tropicalhub/kit-mcp 0.3.1
+# @tropicalhub/kit-mcp 0.4.0
 
 # @tropicalhub/kit-mcp
 
@@ -2632,7 +2632,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-mcp/` (`SKILL.md` w
 
 ---
 
-# @tropicalhub/kit-media 0.1.0
+# @tropicalhub/kit-media 0.2.0
 
 # @tropicalhub/kit-media
 
@@ -2906,7 +2906,7 @@ Another job is another `defineJob`; another queue is just a new name in `queues`
 
 ---
 
-# @tropicalhub/kit-rag 0.1.0
+# @tropicalhub/kit-rag 0.2.0
 
 # @tropicalhub/kit-rag
 
@@ -3326,7 +3326,7 @@ The package ships the `tropicalhub-kit-realtime-client` agent skill in `skills/`
 
 ---
 
-# @tropicalhub/kit-slack 0.1.1
+# @tropicalhub/kit-slack 0.1.2
 
 # @tropicalhub/kit-slack
 
@@ -3521,7 +3521,7 @@ The package ships its own skill in `skills/tropicalhub-kit-slack/SKILL.md`, plus
 
 ---
 
-# @tropicalhub/kit-tools 0.3.1
+# @tropicalhub/kit-tools 0.4.0
 
 # @tropicalhub/kit-tools
 
@@ -3597,7 +3597,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-tools/` (`SKILL.md`
 
 ---
 
-# @tropicalhub/kit-upload 1.1.0
+# @tropicalhub/kit-upload 1.1.1
 
 # @tropicalhub/kit-upload
 
@@ -3958,7 +3958,7 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 
 ---
 
-# @tropicalhub/kit-workflow 0.3.5
+# @tropicalhub/kit-workflow 0.4.0
 
 # @tropicalhub/kit-workflow
 
