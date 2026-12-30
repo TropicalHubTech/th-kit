@@ -4,9 +4,9 @@
   "version": "0.0.0",
   "description": "Tropical Hub kit: declarative bases (queue, realtime, AI with tools and MCP, mail) with client SDKs, in plain Bun.",
   "type": "module",
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "engines": {
-    "bun": ">=1.4.5"
+    "bun": ">=1.5.0"
   },
   "workspaces": ["packages/*", "examples", "apps/*"],
   "scripts": {
@@ -43,7 +43,7 @@
   "devDependencies": {
     "@changesets/cli": "^2.29.0",
     "@happy-dom/global-registrator": "^21.0.4",
-    "@types/bun": "^1.4.4",
+    "@types/bun": "^1.5.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "fake-indexeddb": "^6.2.9",

@@ -1,4 +1,4 @@
-# API com `Bun.serve` puro (padrão provado com Bun 1.4.5)
+# API com `Bun.serve` puro (padrão provado com Bun 1.5.0)
 
 Sem Hono, Express ou roteador próprio. O Bun traz roteamento (`routes`), erro (`error`), fallback (`fetch`), WebSocket, SQL e hash de senha.
 

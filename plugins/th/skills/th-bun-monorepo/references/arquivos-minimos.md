@@ -1,4 +1,4 @@
-# Arquivos mínimos do monorepo (provados com Bun 1.4.5)
+# Arquivos mínimos do monorepo (provados com Bun 1.5.0)
 
 Escopo de exemplo: `@acme`. Troque pelo nome do projeto, em inglês.
 
@@ -34,7 +34,7 @@ Escopo de exemplo: `@acme`. Troque pelo nome do projeto, em inglês.
   "scripts": {
     "typecheck": "bun check",
     "format:check": "bun fmt --check",
-    "lint": "bunx oxlint",
+    "lint": "bun lint --no-script",
     "test": "bun test",
     "check:names": "bun run packages/config/check-names.ts"
   }
