@@ -1097,23 +1097,8 @@ export const MIGRATION_ROWS: readonly MigrationRow[] = [
     "/crm/objects/2026-09/partner_clients/batch/read",
     null,
   ],
-  [
-    "/crm/v3/objects/partner_clients/batch/update",
-    "/crm/objects/2026-09/partner_clients/batch/update",
-    null,
-  ],
   ["/crm/v3/objects/partner_clients/search", "/crm/objects/2026-09/partner_clients/search", null],
   ["/crm/v3/objects/partner_clients/{}", "/crm/objects/2026-09/partner_clients/{}", null],
-  [
-    "/crm/v3/objects/partner_clients/{}/associations/{}",
-    "/crm/objects/2026-09/partner_clients/{}/associations/{}",
-    "GET parameters and response differ",
-  ],
-  [
-    "/crm/v3/objects/partner_clients/{}/associations/{}/{}/{}",
-    null,
-    "DELETE has no counterpart; PUT has no counterpart",
-  ],
   ["/crm/v3/objects/partner_services", "/crm/objects/2026-09/partner_services", null],
   [
     "/crm/v3/objects/partner_services/batch/read",
@@ -1403,7 +1388,11 @@ export const MIGRATION_ROWS: readonly MigrationRow[] = [
   ["/files/v3/folders", "/files/2026-09/folders", null],
   ["/files/v3/folders/search", "/files/2026-09/folders/search", null],
   ["/files/v3/folders/update/async", null, "POST has no counterpart"],
-  ["/files/v3/folders/update/async/tasks/{}/status", null, "GET has no counterpart"],
+  [
+    "/files/v3/folders/update/async/tasks/{}/status",
+    "/files/2026-09/folders/update/async/tasks/{}/status",
+    null,
+  ],
   [
     "/files/v3/folders/{}",
     "/files/2026-09/folders/{}",
