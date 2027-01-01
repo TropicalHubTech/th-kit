@@ -353,7 +353,7 @@
       "budgetBytes": 1650
     },
     "kit-acceptance/postgres": {
-      "gzipBytes": 1800,
+      "gzipBytes": 1823,
       "budgetBytes": 2200
     },
     "kit-acceptance/hubspot": {
@@ -361,11 +361,11 @@
       "budgetBytes": 1900
     },
     "kit-hubspot/migration": {
-      "gzipBytes": 9336,
+      "gzipBytes": 9311,
       "budgetBytes": 12000
     },
     "kit-hubspot/cli": {
-      "gzipBytes": 13045,
+      "gzipBytes": 13020,
       "budgetBytes": 13500
     },
     "kit-slack": {
