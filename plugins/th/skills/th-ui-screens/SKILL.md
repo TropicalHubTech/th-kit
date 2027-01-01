@@ -28,7 +28,7 @@ Also load the `hugeicons` skill as the first action, before opening any visual f
 | Forms or long text a person types; offline, reload, closing without losing work; a submission that waits for the connection to return | `references/drafts.md` |
 | Emails the system sends (code, invitation, notice, digest): brand, colors, typography, button, dark mode, proof | `references/emails.md` |
 | Data from several clients, projects, stores, or spaces; choosing which context is in view; a list that grows in the sidebar | `references/context-and-scope.md` |
-| Onboarding, welcome, first steps, tutorial, in-app help, what's new, user questions, "is this intuitive?" | `references/first-use-and-help.md` |
+| Onboarding, welcome, first steps, tutorial, in-app help, the "i" (info button) that explains a term, what's new, user questions, "is this intuitive?" | `references/first-use-and-help.md` |
 | New screen, redesign, visual review or judgment: corners, spacing, alignment, icons, weight, shadow, the 25 rules with pictures on computer, tablet, and phone | `references/visual-refinement.md` (script in `scripts/screens.ts`) |
 | Empty screen, no results, no permission, line drawing, centering the page | `references/visual-finish.md` |
 | Page transitions, tabs, segmented control | `references/motion-and-transitions.md` |
