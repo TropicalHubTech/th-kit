@@ -1,4 +1,4 @@
-# @tropicalhub/kit-chat 0.2.2
+# @tropicalhub/kit-chat 0.2.3
 
 > Conversations for AI assistants: owner-scoped conversation store (memory and Postgres), pending approvals, web SSE and AG-UI transport, a framework-free client and React hooks for building chat screens.
 
