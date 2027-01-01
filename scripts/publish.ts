@@ -4,6 +4,9 @@
 // It runs in the `publish` job of `.github/workflows/ci.yml` on every push to main. There is no npm token: each package on npm trusts that
 // workflow (trusted publishing), so npm exchanges the identity of the job for a short credential and adds provenance by itself.
 // From a maintainer machine it still works after `npm login`, without provenance.
+// A package npm refuses does not hold back the ones that do not need it: the run goes on, and fails at the end naming who stayed behind.
+// The usual reason is a package first published by hand, which does not trust the workflow yet. A maintainer fixes it once, with
+// `npm trust github <package> --file ci.yml --repo TropicalHubTech/th-kit --allow-publish`, and runs the job again.
 // `--dry-run` lists what would be published and publishes nothing.
 import { $ } from "bun";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
@@ -19,6 +22,8 @@ interface Manifest {
   name: string;
   version: string;
   private?: boolean;
+  dependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
 }
 
 async function isPublished(name: string, version: string): Promise<boolean> {
@@ -48,11 +53,33 @@ if (!dryRun) {
   await $`bunx tsc -b --force`.cwd(root);
 }
 let published = 0;
-for (const { dir, manifest } of packages) {
+const behind = new Set<string>();
+
+/** Each one after the packages of ours it needs: on npm, nobody finds a version whose dependency is not there. */
+function inOrder(): typeof packages {
+  const ordered = new Set<(typeof packages)[number]>();
+  const add = (entry: (typeof packages)[number]) => {
+    if (ordered.has(entry)) return;
+    for (const needed of packages) if (needs(entry.manifest, needed.manifest.name)) add(needed);
+    ordered.add(entry);
+  };
+  packages.forEach(add);
+  return [...ordered];
+}
+function needs({ dependencies, peerDependencies }: Manifest, name: string): boolean {
+  return name in { ...dependencies, ...peerDependencies };
+}
+for (const { dir, manifest } of inOrder()) {
   if (manifest.private) continue;
   const label = `${manifest.name}@${manifest.version}`;
   if (await isPublished(manifest.name, manifest.version)) {
     console.log(`skip ${label} (already on the registry)`);
+    continue;
+  }
+  const missing = [...behind].find((name) => needs(manifest, name));
+  if (missing) {
+    console.error(`${label} waits: it needs ${missing}, which was not published`);
+    behind.add(manifest.name);
     continue;
   }
   if (dryRun) {
@@ -70,14 +97,21 @@ for (const { dir, manifest } of packages) {
       stdio: ["inherit", "inherit", "inherit"],
     },
   );
-  if ((await publish.exited) !== 0) throw new Error(`npm publish failed for ${label}`);
+  if ((await publish.exited) !== 0) {
+    console.error(`npm publish failed for ${label}`);
+    behind.add(manifest.name);
+    continue;
+  }
   console.log(`New tag: ${label}`);
   published += 1;
 }
+rmSync(workDir, { recursive: true, force: true });
+// Before the tags: changesets would also tag what stayed behind. The next run that publishes everything makes them.
+if (behind.size > 0)
+  throw new Error(`${published} package(s) published; not published: ${[...behind].join(", ")}`);
 // Tag what was published so changesets and humans can see the release in git. It skips the tags that exist, and in CI it runs even when
 // nothing was published, so a run that stopped between the publish and the tag is repaired by the next one.
 if ((published > 0 || trusted) && !dryRun) await $`bunx changeset tag`.cwd(root);
-rmSync(workDir, { recursive: true, force: true });
 console.log(
   dryRun ? "release dry run: nothing published" : `release: ${published} package(s) published`,
 );
