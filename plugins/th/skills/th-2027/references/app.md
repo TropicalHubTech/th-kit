@@ -1,70 +1,70 @@
-# App: a marca em tela de trabalho
+# App: the brand on a work screen
 
 ## Tokens
 
-Copie `assets/tokens.scss` e `assets/_forest.scss`. A tela usa papel (`--color-text-muted`, `--color-raised`), nunca o hexadecimal nem a cor da marca. Se o app já tem nomes de token, mantenha os nomes dele e troque os valores: renomear tudo mistura mudança visual com mudança de código e esconde defeito.
+Copy `assets/tokens.scss` and `assets/_forest.scss`. A screen uses a role (`--color-text-muted`, `--color-raised`), never the hex or the brand color. If the app already has token names, keep its names and change the values: renaming everything mixes a visual change with a code change and hides defects.
 
-Os dois temas saem de `light-dark()` sobre `color-scheme`: uma propriedade no `<html>` troca o tema, sem script antes da primeira pintura e sem bloco duplicado.
+Both themes come from `light-dark()` over `color-scheme`: one property on `<html>` switches the theme, with no script before the first paint and no duplicated block.
 
-Mudou ou acrescentou cor, rode `scripts/contrast.py` no arquivo de tokens do app. Mínimo de 4,5:1 em texto e 3:1 em contorno de controle, ícone e preenchimento, nos dois temas e em toda superfície onde a cor aparece.
+If you changed or added a color, run `scripts/contrast.py` on the app's token file. Minimum of 4.5:1 for text and 3:1 for control outlines, icons, and fills, in both themes and on every surface where the color appears.
 
-## O que muda em relação à marca, e por quê
+## What changes from the brand, and why
 
-| Na marca | No app | Motivo |
+| In the brand | In the app | Reason |
 |---|---|---|
-| Gradiente da folha no botão, texto branco | `--gradient-action`, os mesmos tons mais escuros | Branco no laranja puro dá 3,4:1 |
-| Magenta e laranja como destaque de texto | Só na folha, no botão principal e em desenho | Não têm contraste para letra pequena no creme |
-| Baskerville em H1 a H4, até 108 px | Só no título da página, no título da entrada e em número de abertura, quando houver | Serifa em rótulo e tabela cansa e desalinha |
-| Corpo de 18 px | 14 a 15 px, 13 px no secundário, 12 px no mínimo | Densidade de trabalho |
-| "Bora conectar →" | O verbo da ação | A frase é do site |
-| Preto `#080808` de fundo escuro | Verde muito escuro (`#0c1a17`) | Preto puro com texto creme vibra em uso longo |
-| Estampa, 3D, folha caindo | Fora | Disputam com o trabalho |
+| Leaf gradient on the button, white text | `--gradient-action`, the same hues darkened | White on pure orange gives 3.4:1 |
+| Magenta and orange as text accents | Only on the leaf, the primary button, and in drawings | Not enough contrast for small text on cream |
+| Baskerville on H1 to H4, up to 108 px | Only on the page title, the entry title, and an opening number, when there is one | Serif in labels and tables tires and misaligns |
+| 18 px body | 14 to 15 px, 13 px for secondary, 12 px minimum | Work density |
+| "Bora conectar →" | The verb of the action | The phrase belongs to the website |
+| Black `#080808` as dark background | Very dark green (`#0c1a17`) | Pure black with cream text vibrates in long use |
+| Pattern, 3D, falling leaves | Out | They compete with the work |
 
-## Superfícies
+## Surfaces
 
-- **Três planos no claro:** página creme, área de apoio um tom acima, cartão branco. No escuro, os mesmos três em verdes que clareiam. Separe por plano e linha fina; sombra só no que flutua (menu, diálogo, cartão arrastado).
-- **A superfície verde** (`forest`) é da barra lateral, da barra de baixo no celular e das telas de entrada. É igual nos dois temas e redefine os papéis de cor, então qualquer componente funciona nela sem variante própria. A página fica dentro dela, como um cartão de cantos arredondados.
-- **Medidas:** respiro de cartão em `--card-inset` (24 px, 16 no celular); cantos de 6 px na etiqueta, 8 no controle pequeno, 12 no controle e no bloco dentro de cartão, 16 no cartão. O porquê, com as outras regras de acabamento: `th-ui-screens/references/visual-refinement.md`.
-- **Nada de fundo colorido em bloco de conteúdo** para "dar vida". Cor aparece onde significa alguma coisa.
+- **Three planes in light:** cream page, support area one shade above, white card. In dark, the same three in greens that get lighter. Separate with planes and thin lines; shadow only on what floats (menu, dialog, dragged card).
+- **The green surface** (`forest`) is for the sidebar, the bottom bar on phones, and the entry screens. It is the same in both themes and redefines the color roles, so any component works on it without a variant of its own. The page sits inside it, as a card with rounded corners.
+- **Measures:** card padding in `--card-inset` (24 px, 16 on phones); corners of 6 px on a tag, 8 on a small control, 12 on a control and on a block inside a card, 16 on a card. The reasoning, with the other finishing rules: `th-ui-screens/references/visual-refinement.md`.
+- **No colored background on a content block** to "bring it to life". Color appears where it means something.
 
-## Botão
+## Button
 
-- Principal: gradiente de ação, um por vista. Diálogo aberto é outra vista.
-- Secundário: contorno de 1 px em `--color-control-line`. Discreto: sem contorno. Texto: sublinhado leve. Perigo: vermelho sólido, só na confirmação do que não volta.
-- Alturas `--control-sm/md/lg`; no toque, 44 px. Raio menor no pequeno, 12 px no grande. A borda em gradiente da marca é do site.
-- Item selecionado, aba ativa e filtro ligado não usam o gradiente: usam `--color-selected` com texto forte.
+- Primary: action gradient, one per view. An open dialog is another view.
+- Secondary: 1 px outline in `--color-control-line`. Quiet: no outline. Text: light underline. Danger: solid red, only on the confirmation of what cannot be undone.
+- Heights `--control-sm/md/lg`; on touch, 44 px. Smaller radius on the small one, 12 px on the large one. The brand's gradient border belongs to the website.
+- A selected item, active tab, and enabled filter do not use the gradient: they use `--color-selected` with strong text.
 
-## Situação, categoria e gráfico
+## Status, category, and chart
 
-- **Significado** (sucesso, atenção, perigo, informação) tem três peças: texto, preenchimento e fundo leve. Sempre com rótulo ou ícone ao lado, nunca só a cor. Nenhum deles é um tom do gradiente, para a marca não parecer alerta.
-- **Categoria** criada pela pessoa ou pelo sistema usa os nove `--tone-*`, ícone na tinta e fundo no `-tint`. A ordem importa: vizinhos diferem também em claridade.
-- **Gráfico** usa `--chart-1` a `--chart-3`, na ordem e fixos por assunto. Não use laranja e magenta da marca como séries: lado a lado confundem quem não separa vermelho de verde.
-- As cores das unidades (revops, solutions, studio, training) identificam a unidade, e só. Nunca viram situação, série ou tema do app.
-- Cor de outra marca (serviço conectado, assistente) fica no logo dela.
+- **Meaning** (success, warning, danger, info) has three pieces: text, fill, and light background. Always with a label or icon beside it, never color alone. None of them is a stop of the gradient, so the brand does not look like an alert.
+- A **category** created by the person or by the system uses the nine `--tone-*`, icon in the ink and background in the `-tint`. Order matters: neighbors differ in lightness too.
+- A **chart** uses `--chart-1` to `--chart-3`, in order and fixed by subject. Do not use the brand's orange and magenta as series: side by side they confuse people who cannot tell red from green.
+- The business unit colors (revops, solutions, studio, training) identify the unit, and that is all. They never become status, series, or app theme.
+- Another brand's color (connected service, assistant) stays in its logo.
 
-## Marca dentro do app
+## Brand inside the app
 
-- Logo no alto da barra lateral e nas telas de entrada; no trilho recolhido e no ícone do navegador, só a folha.
-- A folha pode ter um papel de estado, um só, escolhido para o app: carregando a versão nova, conquista, agente trabalhando. Folha como enfeite em cartão, título ou lista, não.
-- Folha que aparece na primeira pintura vai em SVG dentro da página (`assets/brand/leaf.svg`); por máscara, ela carrega depois e pisca. Com mais de uma na página, dê um id próprio ao gradiente de cada uma.
-- Folha montada só com a máscara do corpo fica sem veio: use corpo e veio.
-- Se o app tem nome próprio, o nome vai em Albert Sans ao lado do logo ou abaixo, sem imitar o lettering das unidades.
+- Logo at the top of the sidebar and on the entry screens; in the collapsed rail and the browser icon, only the leaf.
+- The leaf may have one state role, only one, chosen for the app: loading the new version, achievement, agent working. Leaf as decoration on a card, title, or list, no.
+- A leaf that appears on the first paint goes as SVG inside the page (`assets/brand/leaf.svg`); through a mask, it loads later and flashes. With more than one on the page, give each one's gradient its own id.
+- A leaf assembled only with the body mask has no vein: use body and vein.
+- If the app has its own name, the name goes in Albert Sans beside or below the logo, without imitating the business units' lettering.
 
-## Tela vazia, entrada e e-mail
+## Empty screen, entry, and email
 
-- **Tela vazia:** desenho em linha fina na cor do texto, com uma única peça em cor da marca, uma frase e a ação. Mostre as direções à pessoa antes, como manda a `th-ui-screens`.
-- **Entrada (login, convite, código):** superfície verde, logo creme, título em Baskerville, uma coluna estreita.
-- **E-mail do sistema:** faixa verde com o logo creme em imagem e o título em Baskerville; corpo branco sobre creme; botão no gradiente de ação com `#e02056` de cor sólida para quem não desenha gradiente; link `#c90482` no claro e `#ff6fc4` no escuro. Toda família termina numa fonte que o leitor de e-mail tem.
+- **Empty screen:** a thin line drawing in the text color, with a single piece in a brand color, one sentence, and the action. Show the person the directions first, as `th-ui-screens` requires.
+- **Entry (login, invite, code):** green surface, cream logo, title in Baskerville, one narrow column.
+- **System email:** green band with the cream logo as an image and the title in Baskerville; white body on cream; button in the action gradient with `#e02056` as the solid color for clients that do not render gradients; link `#c90482` in light and `#ff6fc4` in dark. Every font stack ends in a font the email reader has.
 
-## Fontes
+## Fonts
 
-Carregue Albert Sans (variável) e Libre Baskerville 400 pelo carregador de fontes do framework, servidas pelo próprio app. Números com `font-variant-numeric: tabular-nums` no corpo inteiro. Código em `--font-code`, do sistema.
+Load Albert Sans (variable) and Libre Baskerville 400 through the framework's font loader, served by the app itself. Numbers with `font-variant-numeric: tabular-nums` across the whole body. Code in `--font-code`, from the system.
 
-## Conferência
+## Verification
 
-1. `scripts/contrast.py` sem falha no arquivo de tokens do app.
-2. Nenhum hexadecimal fora do arquivo de tokens, dos desenhos e do tema de e-mail.
-3. Um botão em gradiente por vista, contado tela a tela.
-4. Capturas em claro e escuro, no computador, no tablet e no celular, abertas e olhadas pelas 25 regras de `visual-refinement.md`: tela cheia de dado, vazia, com erro, diálogo e menu abertos.
-5. Em tons de cinza, situação e gráfico ainda se entendem.
-6. Lado a lado com outro app da Tropical Hub no mesmo padrão, parecem da mesma casa.
+1. `scripts/contrast.py` with no failure on the app's token file.
+2. No hex outside the token file, the drawings, and the email theme.
+3. One gradient button per view, counted screen by screen.
+4. Captures in light and dark, on computer, tablet, and phone, opened and examined against the 25 rules of `visual-refinement.md`: screen full of data, empty, with an error, dialog and menu open.
+5. In grayscale, status and charts are still understandable.
+6. Side by side with another Tropical Hub app on the same standard, they look like they come from the same house.

@@ -1,13 +1,13 @@
-# Recolher para trilho e gaveta no celular
+# Collapsing to a rail and the phone drawer
 
-**Só a largura muda.** Ao recolher, nenhum ícone sai do eixo e nenhuma linha sobe ou desce.
+**Only the width changes.** On collapse, no icon leaves the axis and no row moves up or down.
 
-## Geometria recolhida
+## Collapsed geometry
 
-- Largura final `--sb-rail` (`row + 2 * pad`): 44, 48 ou 56px para linhas de 28, 32 e 40px.
-- A linha tem `width: 100%` e encolhe junto: termina como um quadrado de lado `--sb-row`, com o ícone no centro. Nunca dê largura fixa à linha.
-- O eixo é o mesmo aberto e recolhido, porque depende só de `pad` e `row`.
-- O botão de recolher fica preso à borda direita do cabeçalho e viaja com a largura até parar no eixo. Com `margin-left: auto` ou recentralizando por flex, ele para fora do eixo ou pula no fim.
+- Final width `--sb-rail` (`row + 2 * pad`): 44, 48, or 56px for rows of 28, 32, and 40px.
+- The row has `width: 100%` and shrinks along: it ends up as a square with side `--sb-row`, with the icon in the center. Never give the row a fixed width.
+- The axis is the same open and collapsed, because it depends only on `pad` and `row`.
+- The collapse button is pinned to the right edge of the header and travels with the width until it stops on the axis. With `margin-left: auto` or recentering through flex, it stops off the axis or jumps at the end.
 
 ```scss
 .sidebar {
@@ -39,74 +39,74 @@
 
 .sidebar[data-collapsed] .label { opacity: 0; visibility: hidden; }
 
-// Até o primeiro desenho e ao cruzar o ponto de celular
+// Until the first paint and when crossing the phone breakpoint
 .sidebar[data-static],
 .sidebar[data-static] * { transition: none; }
 ```
 
-`visibility` espera a opacidade terminar, tira o rótulo do teclado e do leitor de tela e não anima quando a página carrega. A duração das duas é a mesma, senão o efeito é cortado.
+`visibility` waits for the opacity to finish, removes the label from the keyboard and the screen reader, and does not animate when the page loads. Both have the same duration, otherwise the effect is cut off.
 
-Só use `display: none` se o rótulo precisar sair do layout. Aí `display` pede `allow-discrete` na transição (sem ele, o rótulo some no primeiro quadro) e `@starting-style` para a volta, que também dispara na carga da página: ligue-o só depois do primeiro desenho. Nos dois casos o elemento continua no DOM; não desmonte o rótulo pelo framework.
+Only use `display: none` if the label has to leave the layout. Then `display` needs `allow-discrete` in the transition (without it, the label disappears on the first frame) and `@starting-style` for the way back, which also fires on page load: turn it on only after the first paint. In both cases the element stays in the DOM; do not unmount the label through the framework.
 
-## O que acontece com cada parte
+## What happens to each part
 
-| Parte | Recolhida |
+| Part | Collapsed |
 |---|---|
-| Rótulo | Esmaece no lugar, cortado pela largura; nunca quebra linha nem desliza |
-| Título de seção | Só o texto some; a altura fica, senão as linhas pulam para cima |
-| Seção fechada | Três pontos no eixo, que abrem um menu ao lado com os itens |
-| Contagem que pede ação | Vira um ponto no canto superior direito do ícone |
-| Ponto de atenção | Vai para o canto do ícone |
-| Contagem que só informa, etiqueta | Some |
-| Filhos da árvore | Recolhem junto; o ícone do pai abre um menu ao lado com os filhos, e o pai assume o ativo e o ponto deles, também no nome acessível |
-| Marca | Esmaece e é cortada pela largura, nunca encolhida (`flex: none`), porque o botão de recolher termina onde ela estava; sai da ordem do teclado (`inert`) |
-| Outros botões do cabeçalho | Somem; a busca continua pelo atalho |
-| Abas de modo | A do modo atual vira um quadrado no eixo e abre um menu com os modos; a outra encolhe até sumir. Tirar as duas faria a navegação subir |
-| Ação principal | Vira botão quadrado só com o ícone |
-| Cartão de situação | Vira só o medidor, no eixo, com o número na dica; medidor em barra some |
-| Ponto de sinal no ícone | Anel na cor do fundo da linha, não da barra, para não sumir sobre o item ativo |
-| Cartão do usuário | O link fica por cima do cartão inteiro e fora do texto que some, senão o anel de foco e a dica somem com a barra recolhida. Perde a borda e fica só o avatar, no eixo. É a única peça que pode andar na horizontal, até 8px, junto com a largura |
+| Label | Fades in place, cut off by the width; never wraps or slides |
+| Section heading | Only the text disappears; the height stays, otherwise the rows jump up |
+| Closed section | Three dots on the axis, which open a side menu with the items |
+| Count that asks for action | Becomes a dot in the top right corner of the icon |
+| Attention dot | Moves to the corner of the icon |
+| Count that only informs, tag | Disappears |
+| Tree children | Collapse along; the parent's icon opens a side menu with the children, and the parent takes over their active state and dot, in the accessible name too |
+| Brand | Fades and is cut off by the width, never shrunk (`flex: none`), because the collapse button ends up where it was; leaves the keyboard order (`inert`) |
+| Other header buttons | Disappear; search stays available by shortcut |
+| Mode tabs | The current mode's tab becomes a square on the axis and opens a menu with the modes; the other shrinks until it disappears. Removing both would make the navigation move up |
+| Primary action | Becomes a square button with only the icon |
+| Status card | Becomes only the meter, on the axis, with the number in the tooltip; a bar meter disappears |
+| Signal dot on the icon | Ring in the color of the row background, not the sidebar's, so it does not vanish over the active item |
+| User card | The link sits on top of the whole card and outside the text that disappears, otherwise the focus ring and tooltip vanish with the sidebar collapsed. It loses the border and only the avatar remains, on the axis. It is the only piece that may move horizontally, up to 8px, along with the width |
 
-Quando a altura de um bloco precisa mudar (árvore, cartões), a mudança acontece no rodapé ou abaixo dos itens que ficam. Grupo com árvore aberta recolhe os filhos com a mesma duração da largura, e é a única situação em que linhas abaixo se movem.
+When the height of a block has to change (tree, cards), the change happens in the footer or below the items that stay. A group with an open tree collapses the children with the same duration as the width, and it is the only situation in which rows below move.
 
-## Movimento
+## Motion
 
-- Largura em 200ms com curva de saída forte, `cubic-bezier(0.23, 1, 0.32, 1)`: no primeiro quadro (16ms) já andou ao menos 20%. Curva que começa devagar parece atraso no clique.
-- Ao fechar, o rótulo termina de sumir em 150ms, antes da largura. Ao abrir, os dois começam juntos.
-- Durante o movimento, troque as reticências por corte simples (`text-overflow: clip`); elas piscam a cada quadro e voltam quando a largura assenta.
-- Página pesada ao lado, que engasga com a mudança de largura: deixe a barra por cima e anime `transform`, e acerte o espaço da página uma vez só no fim.
-- `prefers-reduced-motion`: `transition: none` na largura, no rótulo e nas seções.
+- Width in 200ms with a strong ease-out curve, `cubic-bezier(0.23, 1, 0.32, 1)`: on the first frame (16ms) it has already moved at least 20%. A curve that starts slowly feels like click delay.
+- When closing, the label finishes disappearing in 150ms, before the width. When opening, both start together.
+- During the movement, replace the ellipsis with a plain cut (`text-overflow: clip`); ellipses flicker on every frame and come back when the width settles.
+- Heavy page beside it that stutters with the width change: leave the sidebar on top and animate `transform`, and adjust the page's space only once, at the end.
+- `prefers-reduced-motion`: `transition: none` on the width, the label, and the sections.
 
-## Estado
+## State
 
-- Lembre a escolha por pessoa e aplique antes do primeiro desenho (cookie lido no servidor). Barra que nasce aberta e fecha sozinha é defeito.
-- Atalho de teclado para alternar, mostrado na dica do botão, sem disparar enquanto a pessoa digita.
-- Largura média de tela nasce recolhida. Aberta nessa faixa, ela fica por cima da página, que não se mexe, e fecha com Esc, com clique fora, ao trocar de página e quando o foco sai dela. Essa abertura não é lembrada.
-- Abaixo do ponto de celular, vira gaveta, ou a barra inferior que o produto já tiver.
+- Remember the choice per person and apply it before the first paint (cookie read on the server). A sidebar that is born open and closes by itself is a defect.
+- Keyboard shortcut to toggle, shown in the button's tooltip, not firing while the person is typing.
+- Medium screen width is born collapsed. Opened in that range, it sits over the page, which does not move, and closes with Esc, with a click outside, on page change, and when focus leaves it. This opening is not remembered.
+- Below the phone breakpoint, it becomes a drawer, or the bottom bar the product already has.
 
-## Acesso no trilho
+## Accessibility in the rail
 
-- O botão tem `aria-expanded`, `aria-controls` e nome que muda com o estado.
-- Rótulo escondido não dá nome a ninguém: cada linha leva `aria-label`.
-- Dica própria ao lado do ícone, no hover e no foco, por portal, depois de um atraso curto. O atributo `title` sozinho não aparece para quem usa teclado.
-- O ponto de contagem entra no nome acessível da linha, com a quantidade.
+- The button has `aria-expanded`, `aria-controls`, and a name that changes with the state.
+- A hidden label names nobody: each row gets `aria-label`.
+- Own tooltip beside the icon, on hover and focus, through a portal, after a short delay. The `title` attribute alone does not show for keyboard users.
+- The count dot is part of the row's accessible name, with the quantity.
 
-## Gaveta no celular
+## Phone drawer
 
-- Mesma barra, mesma ordem, linha de 44px. Nunca uma segunda árvore de componentes.
-- Entra por `transform`, com fundo escurecido; a página atrás não rola.
-- É um diálogo: prende o foco, fecha com Esc, com toque fora e ao navegar, e devolve o foco ao botão que abriu. Todo menu ao lado do trilho devolve o foco do mesmo jeito.
-- Fica visível no mesmo quadro em que abre, senão o foco não entra nela.
-- Largura de até 85% da tela, com um pedaço da página à mostra. Respeita as áreas seguras do aparelho no topo e no rodapé.
+- Same sidebar, same order, 44px row. Never a second component tree.
+- It enters by `transform`, with a dimmed background; the page behind does not scroll.
+- It is a dialog: it traps focus, closes with Esc, with a tap outside, and on navigation, and returns focus to the button that opened it. Every side menu of the rail returns focus the same way.
+- It is visible in the same frame in which it opens, otherwise focus does not get into it.
+- Width of up to 85% of the screen, with a piece of the page showing. It respects the device's safe areas at the top and bottom.
 
-## Conferência
+## Verification
 
-- [ ] Largura recolhida igual a `row + 2 * pad`, e linhas quadradas com o ícone no centro.
-- [ ] Amostrando quadro a quadro, o centro X de cada ícone não varia mais que 0,5px e o topo de cada linha fixa não varia.
-- [ ] O botão de recolher termina no eixo.
-- [ ] No primeiro quadro a largura andou ao menos 20%; os rótulos somem até 150ms, sem quebrar linha.
-- [ ] Contagem que pede ação virou ponto; dica e anel de foco aparecem inteiros.
-- [ ] Teclado: toda linha do trilho tem nome e foco visível.
-- [ ] Recarregar recolhida nasce recolhida, sem piscar.
-- [ ] Cruzar o ponto de celular não anima a largura.
-- [ ] Movimento reduzido: muda num quadro só.
+- [ ] Collapsed width equals `row + 2 * pad`, and rows are square with the icon in the center.
+- [ ] Sampling frame by frame, the center X of each icon varies no more than 0.5px and the top of each fixed row does not vary.
+- [ ] The collapse button ends on the axis.
+- [ ] On the first frame the width has moved at least 20%; the labels disappear within 150ms, without wrapping.
+- [ ] A count that asks for action has become a dot; tooltip and focus ring show in full.
+- [ ] Keyboard: every rail row has a name and visible focus.
+- [ ] Reloading while collapsed is born collapsed, without flashing.
+- [ ] Crossing the phone breakpoint does not animate the width.
+- [ ] Reduced motion: it changes in a single frame.

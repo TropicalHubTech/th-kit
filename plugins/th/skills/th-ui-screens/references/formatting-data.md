@@ -1,113 +1,113 @@
-Leia ao mostrar qualquer valor na tela, no e-mail ou na exportação (número, dinheiro, porcentagem, contagem, horas, duração, data, tempo relativo, lista, plural, tamanho de arquivo) e ao criar ou mudar o módulo de formatação. As palavras ao redor do valor: `screen-copy.md`.
+Read this when showing any value on screen, in email, or in an export (number, money, percentage, count, hours, duration, date, relative time, list, plural, file size) and when creating or changing the formatting module. The words around the value: `screen-copy.md`.
 
-# Formatar dados: um módulo, `Intl`, pt-BR e fuso de São Paulo
+# Formatting data: one module, `Intl`, pt-BR, and the São Paulo time zone
 
-O banco guarda o valor exato; a tela mostra a forma mais curta que continua verdadeira naquele lugar. Quando cada tela formata do seu jeito, a mesma coisa aparece de três formas, o plural erra, a data muda de dia perto da meia-noite e a coluna não alinha.
+The database stores the exact value; the screen shows the shortest form that is still true in that place. When each screen formats its own way, the same thing appears in three forms, the plural is wrong, the date shifts a day near midnight, and the column does not align.
 
-## Um módulo só
+## One module only
 
-- **Todo valor mostrado passa por um módulo de formatação** (um arquivo por app, perto de `lib/`), que cria os formatadores do `Intl` uma vez e os reutiliza. Telas, o primitivo `Time`, tabelas, avisos, e-mails e relatórios chamam esse módulo.
-- **Proibido formatar à mão:** `toFixed`, `"R$ " + valor`, `valor + "%"`, `toLocaleString()` sem argumentos, `slice` em data ISO, mês escrito em lista, `n > 1 ? "s" : ""`, divisão por 1024 solta no componente.
-- **Sempre com o locale explícito `pt-BR`** (e o fuso explícito). Construtor sem locale usa o do servidor na primeira pintura e o do navegador depois, e o texto troca de forma ao hidratar. Servidor e navegador chamam o mesmo módulo.
-- **Criar o formatador custa muito mais do que usá-lo.** `toLocaleString(locale, opções)` cria um a cada chamada: o módulo guarda um por combinação de opções, nunca dentro de laço ou de renderização de linha.
-- **O valor de máquina anda junto com o humano:** o primitivo `Time` leva o instante ISO em `datetime` e a data completa em `title`; número copiável leva o valor cru. Para estilizar partes (símbolo da moeda apagado, unidade menor), use `formatToParts`, nunca corte o texto formatado na vírgula.
-- **Ordenar, somar e comparar usam o valor cru, nunca o texto.** Nome com número ordena com `Intl.Collator("pt-BR", { numeric: true })`. Busca e colagem normalizam acento, separadores e aspas antes de comparar.
+- **Every displayed value goes through a formatting module** (one file per app, near `lib/`), which creates the `Intl` formatters once and reuses them. Screens, the `Time` primitive, tables, notices, emails, and reports call that module.
+- **Formatting by hand is forbidden:** `toFixed`, `"R$ " + value`, `value + "%"`, `toLocaleString()` with no arguments, `slice` on an ISO date, month names written out in a list, `n > 1 ? "s" : ""`, a loose division by 1024 in a component.
+- **Always with an explicit `pt-BR` locale** (and an explicit time zone). A constructor with no locale uses the server's on first paint and the browser's afterward, and the text changes form on hydration. Server and browser call the same module.
+- **Creating a formatter costs far more than using it.** `toLocaleString(locale, options)` creates one on every call: the module keeps one per combination of options, never inside a loop or a row render.
+- **The machine value travels with the human one:** the `Time` primitive carries the ISO instant in `datetime` and the full date in `title`; a copyable number carries the raw value. To style parts (dimmed currency symbol, smaller unit), use `formatToParts`, never split the formatted text at the comma.
+- **Sorting, summing, and comparing use the raw value, never the text.** A name containing a number sorts with `Intl.Collator("pt-BR", { numeric: true })`. Search and paste normalize accents, separators, and quotes before comparing.
 
-## Os tipos
+## The types
 
-Saídas conferidas em `pt-BR` (confira de novo no motor que o app roda).
+Outputs verified in `pt-BR` (verify again on the engine the app runs on).
 
-| Tipo | Como mostra | API |
+| Type | How it shows | API |
 |---|---|---|
-| Contagem | 12.345; inteiro nunca tem decimal. Ano, CEP, número de pedido e identificador não agrupam: `useGrouping: false` | `NumberFormat` |
-| Número compacto | 48,2 mil, 1,2 mi, 123 mil: no máximo 3 dígitos significativos e 1 decimal. Nunca "K" nem "M" escritos à mão, e 999.950 vira "1 mi", não "1000 mil" | `notation: "compact"`, `roundingPriority: "lessPrecision"`, `maximumSignificantDigits: 3`, `maximumFractionDigits: 1` |
-| Dinheiro | R$ 1.234,50; moeda vem do dado, não do locale; dólar fora de contexto único sai como US$ | `style: "currency"` |
-| Porcentagem | 12,3%; entra razão (0,123), no máximo 1 casa em destaque e a quantidade fixa de casas na coluna; abaixo de 0,1% diz "<0,1%", nunca "0%"; progresso arredonda para baixo (`roundingMode: "floor"`) | `style: "percent"` |
-| Variação | +8,2%, sinal em todo valor menos o zero, nunca "-0%"; cor e seta somam ao sinal, nunca o substituem | `signDisplay: "exceptZero"` |
-| Unidade | 88 km/h, 4,4 MB; o `Intl` conhece as unidades | `style: "unit"` |
-| Data | 20 de dez., 20 de dezembro de 2026; veja a seção de datas | `DateTimeFormat` |
-| Intervalo | 14 – 20 de dez. de 2026: escreve o que se repete uma vez | `formatRange` (datas e números) |
-| Relativo | agora, há 2 horas, ontem, amanhã | `RelativeTimeFormat`, `numeric: "auto"` |
-| Lista | Ana, Bia e Caio (sem vírgula antes do "e"); "ou" para alternativa | `ListFormat` |
-| Plural | uma forma por categoria; o número dentro da frase sai pelo mesmo locale | `PluralRules` |
-| Duração | duas maiores unidades (2 h e 5 min), ou relógio (1:24) em mídia e cronômetro | `DurationFormat` (ver nota) |
-| Ordem de nomes | arquivo 9 antes de arquivo 10 | `Collator` com `numeric: true` |
+| Count | 12.345; an integer never has decimals. Year, CEP, order number, and identifier are not grouped: `useGrouping: false` | `NumberFormat` |
+| Compact number | 48,2 mil, 1,2 mi, 123 mil: at most 3 significant digits and 1 decimal. Never a handwritten "K" or "M", and 999,950 becomes "1 mi", not "1000 mil" | `notation: "compact"`, `roundingPriority: "lessPrecision"`, `maximumSignificantDigits: 3`, `maximumFractionDigits: 1` |
+| Money | R$ 1.234,50; the currency comes from the data, not the locale; dollar outside a single-currency context shows as US$ | `style: "currency"` |
+| Percentage | 12,3%; the input is a ratio (0.123), at most 1 decimal place in a highlight and a fixed number of places in a column; below 0.1% it says "<0,1%", never "0%"; progress rounds down (`roundingMode: "floor"`) | `style: "percent"` |
+| Change | +8,2%, a sign on every value except zero, never "-0%"; color and arrow add to the sign, never replace it | `signDisplay: "exceptZero"` |
+| Unit | 88 km/h, 4,4 MB; `Intl` knows the units | `style: "unit"` |
+| Date | "20 de dez.", "20 de dezembro de 2026"; see the dates section | `DateTimeFormat` |
+| Range | 14 – 20 de dez. de 2026: writes what repeats only once | `formatRange` (dates and numbers) |
+| Relative | "agora", "há 2 horas", "ontem", "amanhã" | `RelativeTimeFormat`, `numeric: "auto"` |
+| List | Ana, Bia e Caio (no comma before the `e`, "and"); `ou` ("or") for an alternative | `ListFormat` |
+| Plural | one form per category; the number inside the sentence comes out in the same locale | `PluralRules` |
+| Duration | the two largest units (2 h e 5 min), or clock form (1:24) in media and stopwatches | `DurationFormat` (see note) |
+| Name order | file 9 before file 10 | `Collator` with `numeric: true` |
 
-`Intl.DurationFormat` existe nos motores atuais; onde faltar, o módulo junta as unidades pelo `style: "unit"`, e a regra das duas maiores unidades continua.
+`Intl.DurationFormat` exists in current engines; where it is missing, the module joins the units through `style: "unit"`, and the two-largest-units rule still holds.
 
-## Por superfície
+## By surface
 
-O mesmo valor se escreve diferente conforme o lugar. Decida por superfície, não por componente.
+The same value is written differently depending on the place. Decide by surface, not by component.
 
-| Superfície | Precisão |
+| Surface | Precision |
 |---|---|
-| Tile, etiqueta, eixo de gráfico | Compacto, valor exato em `title` ou dica |
-| Célula de tabela | Valor completo com casas fixas na coluna; moeda ou unidade no cabeçalho quando todas as linhas repetem |
-| Detalhe, dica, confirmação | Exato, com a moeda escrita quando duas poderiam se encontrar |
-| Frase, aviso, e-mail | Palavras quando leem melhor (um valor aproximado dito por extenso, "há 2 horas") |
-| Campo de edição | Valor editável cru; máscara de `forms-and-dialogs.md` |
-| API, URL, JSON, banco | Forma de máquina: ponto decimal, sem agrupamento, sem símbolo, ISO 8601, inteiros nas unidades do domínio |
-| Planilha | Decida e teste: célula numérica de verdade, ou CSV com a vírgula e o separador que o Excel pt-BR espera, em UTF-8 com marca de ordem. Exportação para planilha não segue a forma de máquina da API |
+| Tile, tag, chart axis | Compact, exact value in `title` or tooltip |
+| Table cell | Full value with fixed decimal places across the column; currency or unit in the header when every row repeats it |
+| Detail, tooltip, confirmation | Exact, with the currency written out when two could meet |
+| Sentence, notice, email | Words when they read better (an approximate value spelled out, "há 2 horas") |
+| Edit field | Raw editable value; mask from `forms-and-dialogs.md` |
+| API, URL, JSON, database | Machine form: decimal point, no grouping, no symbol, ISO 8601, integers in domain units |
+| Spreadsheet | Decide and test: a real numeric cell, or CSV with the comma and separator that pt-BR Excel expects, in UTF-8 with a byte order mark. A spreadsheet export does not follow the API's machine form |
 
-## Dinheiro, taxa e porcentagem guardados como inteiro
+## Money, rates, and percentages stored as integers
 
-- **O valor guardado é inteiro na unidade do domínio** (centavos, décimos de milésimo, centésimos de ponto percentual). Divide-se por potência de dez só na hora de mostrar; o resultado dividido nunca volta para somar, comparar ou gravar.
-- **Casas pela moeda e pela superfície:** reais com 2 casas; taxa guardada com 4 casas mostra as 4 onde a conta é conferida e menos em tile. Acima do que um `number` guarda sem erro, passe string decimal ou `BigInt` ao `Intl`, nunca `parseFloat`.
-- **Nunca mais precisão do que o dado tem.** Pesquisa de 48 pessoas não mostra 22,917%.
-- **Negativo:** o `Intl` pt-BR escreve o sinal na frente (-R$ 1.234,50), e o formato contábil com parênteses não existe nesse locale; se o produto quiser parênteses, é decisão de interface, em um lugar só. Nunca prefixe "-" a um texto já formatado. Sinal de menos tipográfico: `screen-copy.md`.
-- **Várias moedas na mesma tela:** mostre o código ou o símbolo longo; nunca some valores de moedas diferentes sem converter e dizer que converteu.
+- **The stored value is an integer in the domain unit** (cents, ten-thousandths, hundredths of a percentage point). Divide by a power of ten only when displaying; the divided result never goes back to be summed, compared, or saved.
+- **Decimal places by currency and surface:** reais with 2 places; a rate stored with 4 places shows all 4 where the math is checked and fewer in a tile. Above what a `number` holds without error, pass a decimal string or `BigInt` to `Intl`, never `parseFloat`.
+- **Never more precision than the data has.** A survey of 48 people does not show 22,917%.
+- **Negative:** pt-BR `Intl` writes the sign in front (-R$ 1.234,50), and the accounting format with parentheses does not exist in this locale; if the product wants parentheses, that is an interface decision, in a single place. Never prefix "-" to already formatted text. Typographic minus sign: `screen-copy.md`.
+- **Several currencies on the same screen:** show the code or the long symbol; never sum values in different currencies without converting and saying that you converted.
 
-## Horas: minutos e centésimos de hora
+## Hours: minutes and hundredths of an hour
 
-Horas são guardadas como **minutos inteiros** ou como **centésimos de hora inteiros**, nunca como hora decimal de ponto flutuante.
+Hours are stored as **integer minutes** or as **integer hundredths of an hour**, never as a floating-point decimal hour.
 
-- **Três formas, e cada coluna usa uma só, dita no cabeçalho:**
-  - horas e minutos (`8:30`) em folha de horas e totais, em algarismos tabulares, com os minutos sempre em duas casas;
-  - hora decimal (`8,50 h`) em orçamento, contrato e custo, sempre com 2 casas, com a unidade no cabeçalho ou como sufixo com espaço sem quebra;
-  - duas maiores unidades em frase (`2 h 5 min`).
-  Nunca `8,5` e `8:30` na mesma tabela, nem meia-hora como 8,3.
-- **Total passa de 24 horas sem virar dia:** `130:15`, nunca "5 d 10 h", porque hora de trabalho não é dia de calendário.
-- **Zero é zero (`0:00`, `0,00 h`); o que ainda não existe é traço.**
-- **A conversão entre minutos e centésimos é regra de negócio,** com a regra de arredondamento do documento de cálculo, feita em aritmética inteira no pacote de domínio. O formatador recebe o inteiro já convertido e só apresenta, nunca arredonda por conta própria.
-- **Saldo e diferença** levam sinal em todo valor diferente de zero, e a cor acompanha o sinal sem substituí-lo.
-- **Entrada de horas:** o campo aceita as formas digitadas pelas pessoas (vírgula decimal, dois-pontos, "h" entre horas e minutos), normaliza ao sair e mostra a leitura feita; a máscara é a de `forms-and-dialogs.md`.
+- **Three forms, and each column uses only one, stated in the header:**
+  - hours and minutes (`8:30`) in timesheets and totals, in tabular figures, with minutes always in two digits;
+  - decimal hours (`8,50 h`) in quotes, contracts, and cost, always with 2 places, with the unit in the header or as a suffix with a non-breaking space;
+  - the two largest units in a sentence (`2 h 5 min`).
+  Never `8,5` and `8:30` in the same table, and never half an hour written as 8,3.
+- **A total goes past 24 hours without turning into days:** `130:15`, never "5 d 10 h", because a work hour is not a calendar day.
+- **Zero is zero (`0:00`, `0,00 h`); what does not exist yet is a dash.**
+- **Conversion between minutes and hundredths is a business rule,** with the rounding rule from the calculation document, done in integer arithmetic in the domain package. The formatter receives the already converted integer and only presents it, never rounds on its own.
+- **Balance and difference** carry a sign on every nonzero value, and color follows the sign without replacing it.
+- **Hour input:** the field accepts the forms people type (decimal comma, colon, "h" between hours and minutes), normalizes on leaving, and shows how it read the value; the mask is the one in `forms-and-dialogs.md`.
 
-## Datas e fuso
+## Dates and time zones
 
-- **Dois tipos, guardados diferente.** *Dia* (vencimento, aniversário, competência) é texto `AAAA-MM-DD`, sem hora e sem fuso, comparado como texto. *Instante* (lançamento, mensagem, log) é ISO em UTC, mostrado no fuso da empresa (`America/Sao_Paulo`) ou da pessoa.
-- **Nunca `new Date("2026-12-24")`** para dia: vira meia-noite em UTC e aparece como véspera no Brasil. Para mostrar um dia, formate com `timeZone: "UTC"` a partir de `T00:00:00Z`, ou use o texto direto.
-- **"Hoje" é o dia em São Paulo,** tirado do formatador do fuso, nunca de `toISOString()` (depois das 21h daria amanhã). Todo relógio da página lê a mesma função `agora`, injetável em teste.
-- **Dias se somam pelo calendário, não por 86.400.000 ms;** mês soma por calendário e, em dia que não existe no mês novo, cai no último dia. Não assuma deslocamento fixo de -03:00 no código: use o nome do fuso, porque a regra de horário pode mudar.
-- **Primeiro dia da semana:** o calendário civil do Brasil começa no domingo, e muito app de trabalho começa na segunda. O app decide uma vez e usa o mesmo em todo seletor, agenda, relatório e agrupamento.
-- **O mês é escrito por extenso na frase** (dia, "de", mês, e o ano só quando não é o corrente). Data numérica `dd/mm/aaaa` é permitida em coluna de tabela e em campo digitado, porque no Brasil o dia vem primeiro e não há leitura ambígua; nunca `mm/dd`. Dia da semana quando ajuda a planejar; hora só quando importa, em 24 horas (`14:32`), sem forçar `hour12`.
-- **Composição de "quando aconteceu":** rótulo do dia (hoje, ontem ou a data), conectivo e a hora; o ano entra quando não é o corrente. O texto sai de um helper só.
-- **Relativo tem limiares:** "agora" até uns 45 segundos, minutos até uns 45 minutos, horas até uns 22 horas, dias do calendário na semana (contados no fuso de quem vê, não em blocos de 24 horas), depois a data. Todo relativo leva a data e a hora exatas no `<time datetime>` e no `title`.
-- **Rótulo relativo se mantém verdadeiro sozinho:** um temporizador para a página toda, que atualiza cada rótulo só quando ele mudaria, pausa com a aba escondida e não anima a troca. Em tela ao vivo, o evento do servidor traz o instante, e a tela recalcula o texto.
-- **Intervalo de dias inclui as duas pontas** na contagem ("19 dias" entre 21/12 e 8/1). A API que quer fim exclusivo recebe `fim + 1 dia`, convertido na borda e nunca na tela.
-- **Hora de outra pessoa diz o fuso** quando quem lê pode estar em outro (reunião, prazo, lançamento). Na empresa toda no mesmo fuso, ele fica implícito e escrito uma vez nas configurações.
+- **Two types, stored differently.** A *day* (due date, birthday, accounting period) is `YYYY-MM-DD` text, with no time and no zone, compared as text. An *instant* (time entry, message, log) is ISO in UTC, shown in the company's zone (`America/Sao_Paulo`) or the person's.
+- **Never `new Date("2026-12-24")`** for a day: it becomes midnight UTC and shows up as the previous day in Brazil. To show a day, format with `timeZone: "UTC"` from `T00:00:00Z`, or use the text directly.
+- **"Today" is the day in São Paulo,** taken from the zone's formatter, never from `toISOString()` (after 9 p.m. it would give tomorrow). Every clock on the page reads the same `now` function, injectable in tests.
+- **Days are added by the calendar, not by 86,400,000 ms;** months are added by the calendar and, on a day that does not exist in the new month, land on the last day. Do not assume a fixed -03:00 offset in code: use the zone name, because the time rules can change.
+- **First day of the week:** Brazil's civil calendar starts on Sunday, and many work apps start on Monday. The app decides once and uses the same one in every picker, schedule, report, and grouping.
+- **The month is written out in a sentence** (day, `de`, month, and the year only when it is not the current one). A numeric `dd/mm/aaaa` date is allowed in a table column and in a typed field, because in Brazil the day comes first and there is no ambiguous reading; never `mm/dd`. Day of the week when it helps planning; time only when it matters, in 24-hour form (`14:32`), without forcing `hour12`.
+- **Composing "when it happened":** day label (`hoje`, `ontem`, or the date), connector, and the time; the year is added when it is not the current one. The text comes from a single helper.
+- **Relative time has thresholds:** "agora" up to about 45 seconds, minutes up to about 45 minutes, hours up to about 22 hours, calendar days within the week (counted in the viewer's zone, not in 24-hour blocks), then the date. Every relative time carries the exact date and time in `<time datetime>` and in `title`.
+- **A relative label stays true on its own:** one timer for the whole page, which updates each label only when it would change, pauses with the tab hidden, and does not animate the swap. On a live screen, the server event brings the instant, and the screen recalculates the text.
+- **A range of days includes both ends** in the count (`19 dias` between 21/12 and 8/1). An API that wants an exclusive end receives `end + 1 day`, converted at the boundary and never on the screen.
+- **Someone else's time states the zone** when the reader may be in another one (meeting, deadline, time entry). With the whole company in the same zone, it stays implicit and is written once in the settings.
 
-## Contagem, plural e lista
+## Counts, plurals, and lists
 
-- **Plural vem de `Intl.PluralRules("pt-BR")`, não de "s".** Em pt-BR o zero conta como "um" (0 e 1,5 dão `one`), então **o zero tem sempre mensagem própria** (a de vazio). Números redondos de milhão e acima dão `many`, que exige "de" antes do substantivo; teste 0, 1, 2 e 1.000.000 em toda contagem que pode chegar lá.
-- **Uma mensagem por forma, com o número dentro** formatado pelo mesmo locale. Particípio, adjetivo e artigo da frase mudam junto, e vão na mesma mensagem.
-- **Lista para em duas pessoas.** O `ListFormat` junta com vírgula e "e"; depois de duas, mostre as duas e a contagem do resto como mensagem de plural; nunca "e mais 1": quando sobraria uma, mostre o nome.
-- **Cortar nome no meio, texto no fim.** Nome de arquivo, caminho, URL, e-mail e identificador mantêm começo e fim e a extensão inteira, cortados em limite de palavra, medidos com a fonte do elemento; nome de pessoa, título e frase cortam no fim com `text-overflow: ellipsis`. O valor inteiro continua para leitor de tela e cópia, e a dica mostra só quando houve corte.
+- **The plural comes from `Intl.PluralRules("pt-BR")`, not from an "s".** In pt-BR zero counts as "one" (0 and 1.5 give `one`), so **zero always has its own message** (the empty one). Round numbers of a million and above give `many`, which requires `de` before the noun; test 0, 1, 2, and 1,000,000 in every count that can reach that.
+- **One message per form, with the number inside** formatted by the same locale. The participle, adjective, and article in the sentence change together, and go in the same message.
+- **A list of people stops at two.** `ListFormat` joins with commas and `e`; past two, show the two and the count of the rest as a plural message; never `e mais 1` ("and 1 more"): when only one would be left over, show the name.
+- **Names truncate in the middle, text at the end.** File name, path, URL, email, and identifier keep the beginning, the end, and the whole extension, cut at a word boundary, measured with the element's font; a person's name, title, and sentence are cut at the end with `text-overflow: ellipsis`. The full value remains for screen readers and copying, and the tooltip shows only when there was truncation.
 
-## Tamanho de arquivo
+## File size
 
-- **Uma base para o app todo, a mesma do limite de envio.** O que é recusado nunca pode parecer permitido: se o limite é 10 MB contados em 1.024, o tamanho mostrado conta em 1.024; se o limite é decimal, em 1.000. Escolha uma vez e escreva no módulo.
-- **Rótulos KB, MB, GB, com 3 dígitos significativos e no máximo 1 decimal;** abaixo da primeira unidade, "bytes" por extenso com o singular correto. A unidade vai colada ao número por espaço sem quebra.
+- **One base for the whole app, the same as the upload limit.** What is rejected can never look allowed: if the limit is 10 MB counted in 1,024, the displayed size counts in 1,024; if the limit is decimal, in 1,000. Choose once and write it in the module.
+- **Labels KB, MB, GB, with 3 significant digits and at most 1 decimal;** below the first unit, `bytes` spelled out with the correct singular. The unit is attached to the number with a non-breaking space.
 
-## Ausente, zero e tabela
+## Missing, zero, and tables
 
-- **Ausente é um traço só, o mesmo em todo o app,** com nome acessível ("sem valor"), em tom calmo. Nunca 0, `NaN`, `null`, `undefined`, "N/A" nem célula vazia. Zero real é "0", "R$ 0,00", "0%". `valor ?? 0` antes de formatar troca "não sei" por "nada".
-- **Coluna numérica:** alinhada à direita (inclusive o cabeçalho), `tabular-nums`, mesma quantidade de casas em toda a coluna, a unidade no cabeçalho. Texto e data alinham à esquerda. Sinal, moeda e unidade ficam do lado fixo ou em coluna própria; senão a vírgula desalinha.
+- **Missing is a single dash, the same across the whole app,** with an accessible name (`sem valor`, "no value"), in a calm tone. Never 0, `NaN`, `null`, `undefined`, "N/A", or an empty cell. A real zero is "0", "R$ 0,00", "0%". `value ?? 0` before formatting swaps "I don't know" for "nothing".
+- **Numeric column:** right-aligned (header included), `tabular-nums`, the same number of decimal places across the column, the unit in the header. Text and dates align left. Sign, currency, and unit stay on a fixed side or in their own column; otherwise the decimal comma goes out of line.
 
-## Como conferir
+## How to verify
 
-- **Procura no código:** `toFixed(`, `toLocaleString(` sem locale, `"R$ "` concatenado, `* 100` seguido de "%", `new Date(` com texto só de data, `toISOString().slice(0, 10)`, `% 24`, `/ 1024` fora do módulo. Cada achado vai para o módulo ou é justificado.
-- **Valores de borda em toda função:** nulo, zero, negativo pequeno, 999.950, 1.000.000, valor acima de 2^53, hora 23:59 e 00:01 em São Paulo, domingo e segunda no limite da semana. Ausente mostra traço, zero mostra zero, nada diz "-0%", `NaN` ou "1000 mil".
-- **Tela com o servidor em outro idioma:** carregue a página renderizada no servidor com o navegador em inglês: sem aviso de hidratação e sem texto que muda depois de carregar.
-- **Tabelas:** cada coluna numérica com a vírgula numa vertical só; reduza a largura e confira o corte no meio nos nomes de arquivo.
-- **Cópia e exportação:** cole um valor da tabela na planilha e abra uma exportação no Excel e no Sheets em pt-BR; os números chegam como números.
-- **Testes só de regra, no módulo de domínio:** o dia de hoje às 23h30 em São Paulo, dia de texto sem deslocar, a conversão entre minutos e centésimos, o total de horas acima de 24, o plural de 0, 1 e 1.000.000. Nunca teste que compara o texto de um formato com o texto esperado em todas as telas.
+- **Search the code:** `toFixed(`, `toLocaleString(` without a locale, concatenated `"R$ "`, `* 100` followed by "%", `new Date(` with date-only text, `toISOString().slice(0, 10)`, `% 24`, `/ 1024` outside the module. Each finding moves to the module or is justified.
+- **Edge values in every function:** null, zero, a small negative, 999,950, 1,000,000, a value above 2^53, 23:59 and 00:01 in São Paulo, Sunday and Monday at the week boundary. Missing shows a dash, zero shows zero, nothing says "-0%", `NaN`, or "1000 mil".
+- **Screen with the server in another language:** load the server-rendered page with the browser in English: no hydration warning and no text that changes after loading.
+- **Tables:** each numeric column has the decimal comma on a single vertical line; reduce the width and check the middle truncation on file names.
+- **Copy and export:** paste a value from the table into a spreadsheet and open an export in Excel and in Sheets in pt-BR; the numbers arrive as numbers.
+- **Rule tests only, in the domain module:** today's date at 11:30 p.m. in São Paulo, a text day that does not shift, the conversion between minutes and hundredths, the hour total above 24, the plural of 0, 1, and 1,000,000. Never a test that compares a format's text with the expected text across all screens.

@@ -1,105 +1,105 @@
-## Onde o formulário mora: decidir antes de desenhar
+## Where the form lives: decide before you draw
 
-Criar e editar são os momentos em que a pessoa mais olha para a tela. Antes de desenhar qualquer formulário, mesmo o de um campo só, decida o lugar dele e diga o motivo no relatório.
+Creating and editing are the moments when people look at the screen the most. Before drawing any form, even a one-field form, decide where it lives and state the reason in your report.
 
-| Situação | Lugar |
+| Situation | Place |
 |---|---|
-| Criar ou editar algo curto a partir de um botão da página (cabeçalho, tela vazia, menu): de um a três campos simples, ou confirmação | **Diálogo**, com a página intacta por trás |
-| Criar ou editar com quatro campos ou mais, lista de escolhas, blocos que se repetem, ou olhando o que está atrás | **Painel lateral** (sheet), com a lista à vista ao lado |
-| Acrescentar mais um item a uma série que já está à vista (linha de tarefa, item de checklist, opção de um campo) | **No lugar**, exatamente onde o item novo vai ficar e com a forma dos irmãos |
-| Trocar um texto que já está na tela (nome, título) | **Edição no lugar**, na mesma posição, fonte e altura, sem nada se mover |
-| Longo, com etapas ou com consequência grande | **Página própria**, em coluna centrada e com passos |
+| Create or edit something short from a button on the page (header, empty screen, menu): one to three simple fields, or a confirmation | **Dialog**, with the page intact behind it |
+| Create or edit with four fields or more, a list of choices, repeating blocks, or while looking at what is behind | **Side panel** (sheet), with the list in view beside it |
+| Add one more item to a series that is already in view (task row, checklist item, option of a field) | **In place**, exactly where the new item will be and shaped like its siblings |
+| Change a text that is already on screen (name, title) | **Inline editing**, in the same position, font, and height, with nothing moving |
+| Long, with steps or with a large consequence | **Its own page**, in a centered column with steps |
 
-Diálogo e painel trazem moldura, título, foco e saída prontos: na dúvida entre deixar no lugar e usar um dos dois, use um dos dois. Entre eles, o curto é diálogo e o que respira melhor na vertical é painel. Criar e editar o mesmo tipo de registro abrem no mesmo lugar, em todas as telas.
+A dialog and a panel come with frame, title, focus, and exit built in: when in doubt between keeping it in place and using one of the two, use one of the two. Between them, the short one is a dialog and the one that breathes better vertically is a panel. Creating and editing the same kind of record open in the same place, on every screen.
 
-**O painel lateral:** entra pela direita, com altura inteira e largura pelo conteúdo (de 28 a 40 rem), cabeçalho e rodapé fixos e só o corpo rolando. Nada atrás muda de largura. Desliza na entrada e na saída, 200 a 280 ms. Foco preso, Esc fecha, foco volta ao botão de origem. No celular é folha de altura inteira. Sair com algo digitado pergunta ou guarda o rascunho, nunca perde em silêncio. O mesmo primitivo serve ao detalhe de um registro.
+**The side panel:** it enters from the right, with full height and width set by the content (28 to 40 rem), fixed header and footer, and only the body scrolling. Nothing behind it changes width. It slides on entry and exit, 200 to 280 ms. Focus is trapped, Esc closes it, and focus returns to the button that opened it. On phones it is a full-height sheet. Leaving with something typed either asks or saves the draft, never loses it silently. The same primitive serves the detail view of a record.
 
-**Diálogo e painel nunca abrem outro por cima.** O segundo passo vira etapa dentro do mesmo, edição no lugar ou página própria. A pergunta de descartar o que foi digitado aparece dentro do próprio diálogo ou painel.
+**A dialog or panel never opens another one on top.** The second step becomes a step inside the same one, inline editing, or its own page. The question about discarding what was typed appears inside the dialog or panel itself.
 
-**O que todo formulário tem, em qualquer lugar:**
-- título com o verbo e o que se cria, rótulo visível em cada campo (o placeholder é exemplo, nunca rótulo) e botões à vista para confirmar e para desistir; Enter e Esc são atalhos, nunca a única saída;
-- uma frase curta quando quem cria pela primeira vez não saberia para que serve aquilo;
-- foco no primeiro campo, Esc que desiste e devolve o foco ao botão de origem, e o registro novo destacado onde entrou.
+**What every form has, wherever it lives:**
+- a title with the verb and what is being created, a visible label on each field (the placeholder is an example, never a label), and buttons in view to confirm and to give up; Enter and Esc are shortcuts, never the only way out;
+- one short sentence when a first-time creator would not know what the thing is for;
+- focus on the first field, Esc that gives up and returns focus to the button that opened it, and the new record highlighted where it landed.
 
-**Fora do diálogo o cuidado é maior,** porque nada em volta segura o formulário:
-- **nunca um campo solto na página.** Ele fica dentro de um bloco com fundo ou contorno próprio, alinhado às colunas do conteúdo, com largura de leitura e respiro interno igual nos quatro lados;
-- **nunca é a única coisa da tela.** Se abrir o formulário apaga a tela vazia e deixa um campo no topo com o resto em branco, o lugar certo era o diálogo, com a tela vazia por trás;
-- sozinho numa página própria, fica em coluna centrada, com título e contexto, não colado no topo;
-- no meio de uma série, nasce com a mesma altura, margem e colunas dos irmãos, e o que está em volta abre espaço com animação.
+**Outside a dialog, take more care,** because nothing around the form holds it:
+- **never a lone field on the page.** It sits inside a block with its own background or outline, aligned to the content columns, with reading width and equal inner padding on all four sides;
+- **it is never the only thing on the screen.** If opening the form erases the empty screen and leaves one field at the top with the rest blank, the right place was a dialog, with the empty screen behind it;
+- alone on its own page, it sits in a centered column, with title and context, not glued to the top;
+- in the middle of a series, it is born with the same height, margin, and columns as its siblings, and what surrounds it makes room with animation.
 
-**Conferência:** capture o formulário aberto com a tela vazia e com a tela cheia, em 1440, 768 e 390 px. Cubra o cursor e pergunte: dá para dizer o que está sendo criado, onde vai ficar e como confirmar? Parece parte da tela ou algo que caiu nela? Ao criar ou revisar um app, liste todos os formulários, abra um por um e preencha a tabela de casos com o lugar e o veredito. Campo solto, sem título, sem rótulo ou sem botão é **must-fix**.
+**Check:** capture the open form with the screen empty and with the screen full, at 1440, 768, and 390 px. Cover the cursor and ask: can you tell what is being created, where it will go, and how to confirm? Does it look like part of the screen or like something that fell into it? When creating or reviewing an app, list every form, open them one by one, and fill in the case table with the place and the verdict. A lone field, with no title, no label, or no button, is **must-fix**.
 
-## Diálogos e modais: largos, arejados e sem aperto
+## Dialogs and modals: wide, airy, and uncramped
 
-Diálogo com formulário saiu estreito e com campos colados (28 rem de largura, três linhas de campos e uma lista de papéis encostadas, rolagem interna logo no começo). Em todo projeto, ao criar ou revisar diálogo, folha ou modal:
+A dialog with a form shipped narrow and with fields glued together (28 rem wide, three rows of fields and a list of roles touching each other, inner scroll right at the start). In every project, when creating or reviewing a dialog, sheet, or modal:
 
-- **Largura pelo conteúdo, não um padrão único.** Tamanhos nomeados no primitivo (`sm` ~ 26 rem para confirmação, `md` ~ 36 rem para formulário curto, `lg` ~ 46 rem para formulário com duas colunas ou lista de escolhas, `viewer` para arquivo). Formulário com mais de três campos ou com lista de opções nunca usa o menor. Campos lado a lado só quando cada um fica com pelo menos ~16 rem; se não cabe, empilha. Celular continua folha de baixo para cima, de largura total.
-- **Respiro de verdade:** padding interno do diálogo de pelo menos `--space-6` (24 px) nas laterais e no topo, `--space-4` entre campos, `--space-6` entre grupos de campos, `--space-3` entre itens de uma lista de escolhas, e o rótulo a `--space-2` do controle. Mensagem de apoio e erro dentro da faixa reservada do campo (regra de formulário), sem encostar no próximo rótulo. Título, corpo e rodapé separados por respiro ou linha suave, nunca coladas.
-- **Altura e cabeçalho que nunca some:** o modal tem três partes no primitivo, cabeçalho (título e botão de fechar), corpo e rodapé, e **só o corpo rola**. Cabeçalho e rodapé ficam sempre à vista em qualquer modal, folha ou painel, de qualquer tamanho, com sombra ou linha suave na borda quando há conteúdo passando por baixo. A barra de rolagem começa abaixo do cabeçalho, nunca ao lado dele. O corpo rola só quando passa de ~85% da altura da tela; formulário que rola logo nos primeiros campos tem de ficar mais largo, em duas colunas, ou virar etapas. Título que sai da tela ao rolar é **must-fix**.
-- **Conferência por captura:** abra cada diálogo em 1440, 768 e 375 px, com erro em um campo, e olhe só o espaçamento: algum rótulo, campo, dica, opção ou botão está a menos de 12 px do vizinho de outro grupo? A largura parece de "balão"? Refaça. Diálogo apertado é **should-fix** (must-fix se aparece no fluxo principal). O briefing do designer repete esta seção.
+- **Width set by the content, not a single default.** Named sizes on the primitive (`sm` ~ 26 rem for confirmation, `md` ~ 36 rem for a short form, `lg` ~ 46 rem for a form with two columns or a list of choices, `viewer` for a file). A form with more than three fields or with a list of options never uses the smallest one. Fields sit side by side only when each gets at least ~16 rem; if they do not fit, stack them. On phones it remains a bottom sheet at full width.
+- **Real breathing room:** inner dialog padding of at least `--space-6` (24 px) on the sides and top, `--space-4` between fields, `--space-6` between groups of fields, `--space-3` between items in a list of choices, and the label `--space-2` from its control. Helper and error messages stay inside the field's reserved strip (form rule), without touching the next label. Title, body, and footer are separated by space or a soft line, never glued together.
+- **Height, and a header that never disappears:** the primitive gives the modal three parts, header (title and close button), body, and footer, and **only the body scrolls**. Header and footer are always in view in any modal, sheet, or panel, of any size, with a shadow or soft line on the edge when content is passing underneath. The scrollbar starts below the header, never beside it. The body scrolls only when it exceeds ~85% of the screen height; a form that scrolls within its first fields must get wider, use two columns, or become steps. A title that leaves the screen on scroll is **must-fix**.
+- **Screenshot check:** open each dialog at 1440, 768, and 375 px, with an error on one field, and look only at spacing: is any label, field, hint, option, or button less than 12 px from its neighbor in another group? Does the width look like a "balloon"? Redo it. A cramped dialog is **should-fix** (must-fix if it appears in the main flow). The designer briefing repeats this section.
 
-## Formulários: validação em tempo real, erro por campo, sem mexer no layout
+## Forms: real-time validation, per-field errors, no layout shift
 
-Vale para todo formulário de toda tela, em qualquer projeto. O erro aparece junto do campo que errou, na hora, e nunca é um aviso único no topo ou no fim do formulário listando "o que pode estar errado".
+This applies to every form on every screen, in any project. The error appears next to the field that failed, right away, and is never a single notice at the top or bottom of the form listing "what might be wrong".
 
-- **Validação em tempo real, campo a campo.** Cada campo valida enquanto a pessoa digita ou ao sair dele (`blur`), com as mesmas regras do servidor (o servidor continua sendo a autoridade e devolve erro por campo quando a regra só ele conhece). Não espere o envio para avisar. Não mostre erro de campo que a pessoa ainda nem tocou, e não grite enquanto ela ainda está digitando algo que só falta terminar (valide ao sair, e depois a cada tecla enquanto o campo estiver inválido). Regra que o servidor decide (ex.: senha comum, CPF já cadastrado) tem de ter a mesma checagem no navegador sempre que for possível, senão o indicador fica parado em "neutro" e nunca confirma nada.
-- **Componente próprio de mensagem de erro do campo** (`Field.Error`, dentro do `Field.Root`), no padrão `Name.Root`: aparece **abaixo do campo**, com animação suave (150 a 250 ms, `ease-out`, fade e deslocamento de poucos pixels), some do mesmo jeito quando o campo fica válido, tem `id` ligado ao campo por `aria-describedby`, `aria-invalid` no controle e `aria-live="polite"`, respeita `prefers-reduced-motion` e usa ícone Huge Icons com texto (nunca só cor).
-- **A mensagem NÃO pode mexer em nada.** Nenhum campo, rótulo, botão ou bloco pode se mover, crescer ou desalinhar quando um erro aparece ou some. O caso que importa: dois campos lado a lado, o da esquerda com erro e o da direita sem; os dois têm de continuar na mesma linha e na mesma altura. Por isso o espaço da mensagem é **reservado de forma fixa** abaixo de cada campo (a altura do campo já inclui a faixa do erro; a mensagem entra dentro dessa faixa com opacidade e deslocamento, nunca empurrando o conteúdo seguinte). Mensagem curta, de uma linha; em tela estreita, a faixa reservada comporta o texto quebrado sem empurrar nada. Conferir com captura: campo sozinho, dois campos lado a lado com erro em só um, celular de 320 px, mensagem mais longa.
-- **Placeholder útil em todo campo:** nenhum campo fica sem placeholder, e o placeholder nunca repete o rótulo nem diz algo vazio ("Digite aqui", "Nome"). Ele é um **exemplo realista do formato esperado**, no idioma da tela: `000.000.000-00` só ajuda se mostrar o formato; melhor ainda um exemplo de gente (`Ex.: Maria da Silva Souza`, `nome@clinica.com.br`, `(11) 91234-5678`, `Mínimo de 10 caracteres`). Dica de regra (tamanho mínimo, o que não pode) vai no placeholder só quando cabe em uma linha; o resto vai em texto de apoio ou na lista de regras. Placeholder **não substitui rótulo** (o rótulo fica sempre visível e ligado ao campo), tem contraste legível (mais claro que o texto digitado, mas dentro do mínimo de acessibilidade) e some ao digitar. Campo de senha com mostrar/ocultar e campo de código seguem a mesma regra (`6 dígitos`). Revisão (PR, designer): campo sem placeholder ou com placeholder genérico é **should-fix**.
-- **Validação enquanto digita, não só ao sair:** campo com formato conhecido (CPF, CNPJ, e-mail, telefone, CEP, data, senha) mostra o erro **conforme a pessoa digita**, assim que o dado tem o tamanho completo ou deixa de poder ser válido (CPF com 11 dígitos e dígito verificador errado erra na hora do 11º dígito; e-mail sem `@` ou domínio válido erra quando a pessoa para de digitar, com atraso curto de uns 400 ms; data impossível erra ao completar). Nunca deixar o erro de formato só para o clique em "Continuar". O que exige consulta ao servidor (já existe cadastro, disponibilidade) fica no avanço do passo, com loading no botão, a menos que a consulta seja segura contra enumeração e tenha limite de requisições; nunca consultar a cada tecla um dado pessoal (CPF, e-mail) no servidor.
-- **Dica (hint) some quando o erro aparece:** o texto de apoio abaixo do campo ("Use um e-mail que você acessa sempre") sai do lugar quando a mensagem de erro do mesmo campo aparece, para não ficar dica e erro empilhados, e volta quando o erro some. Só nos campos em que fizer sentido: se a dica traz a regra que o erro explica (ex.: tamanho mínimo da senha), mantenha-a; se é um lembrete genérico, esconda. Fica no primitivo do campo (Field), com a mesma altura reservada, sem mexer no layout.
-- **Nunca mensagem genérica quando dá para dizer o quê:** "Confira os dados informados e tente de novo" e parecidas não podem aparecer se o servidor ou a validação sabem qual campo e qual problema. Todo erro de validação do servidor (422) é **mapeado para o campo certo**, com texto específico e a saída ("Esse e-mail não parece válido. Confira se não há vírgula ou espaço sobrando."), e a validação do navegador usa a **mesma regra** do servidor (fonte única) para o erro aparecer antes de enviar. O alerta genérico fica só para falha que de fato não é de campo (rede, sessão, serviço fora do ar), e mesmo assim diz o que a pessoa pode fazer. Revisão (PR, designer): mensagem genérica onde o campo é conhecido é **should-fix**; validação do navegador mais frouxa que a do servidor é **should-fix**.
-- **Erros que não são de um campo** (rede fora do ar, conta bloqueada, sessão expirada) continuam em um alerta próprio, fora da lista de campos, e também sem empurrar o formulário.
-- **Formulário grande não rola: divide em etapas.** Passou de uns cinco ou seis campos, ou da altura de uma tela de celular, vira passos curtos com indicador de progresso. Cada passo valida os campos dele antes de avançar, o botão Voltar não perde o que foi digitado, e o foco vai para o primeiro campo ou erro do passo novo.
-- **Teste e conferência:** só testes de regra (a função de validação), nunca de texto ou de animação; a conferência do layout é por captura de tela (o designer entrega a matriz de estados com o caso "erro só no campo da esquerda").
+- **Real-time validation, field by field.** Each field validates while the person types or on leaving it (`blur`), with the same rules as the server (the server remains the authority and returns a per-field error when only it knows the rule). Do not wait for submit to warn. Do not show an error on a field the person has not touched yet, and do not shout while they are still typing something that only needs to be finished (validate on leaving, then on every keystroke while the field is invalid). A rule the server decides (e.g. common password, CPF already registered) must have the same check in the browser whenever possible, otherwise the indicator stays stuck on "neutral" and never confirms anything.
+- **Own component for the field error message** (`Field.Error`, inside `Field.Root`), in the `Name.Root` pattern: it appears **below the field**, with a soft animation (150 to 250 ms, `ease-out`, fade and a shift of a few pixels), disappears the same way when the field becomes valid, has an `id` tied to the field by `aria-describedby`, `aria-invalid` on the control and `aria-live="polite"`, respects `prefers-reduced-motion`, and uses a Huge Icons icon with text (never color alone).
+- **The message MUST NOT move anything.** No field, label, button, or block may move, grow, or misalign when an error appears or disappears. The case that matters: two fields side by side, the left one with an error and the right one without; both must stay on the same row and at the same height. That is why the message space is **permanently reserved** below each field (the field's height already includes the error strip; the message enters that strip with opacity and offset, never pushing the content after it). Short, one-line message; on a narrow screen, the reserved strip holds the wrapped text without pushing anything. Verify with screenshots: a field alone, two fields side by side with an error on only one, a 320 px phone, the longest message.
+- **Useful placeholder on every field:** no field goes without a placeholder, and the placeholder never repeats the label or says something empty (`Digite aqui`, `Nome`). It is a **realistic example of the expected format**, in the language of the screen: `000.000.000-00` only helps if it shows the format; better still, a human example (`Ex.: Maria da Silva Souza`, `nome@clinica.com.br`, `(11) 91234-5678`, `Mínimo de 10 caracteres`). A rule hint (minimum length, what is not allowed) goes in the placeholder only when it fits on one line; the rest goes in helper text or in the list of rules. A placeholder **does not replace a label** (the label is always visible and tied to the field), has readable contrast (lighter than typed text, but within the accessibility minimum), and disappears on typing. A password field with show/hide and a code field follow the same rule (`6 dígitos`). Review (PR, designer): a field with no placeholder or with a generic one is **should-fix**.
+- **Validate while typing, not only on leaving:** a field with a known format (CPF, CNPJ, email, phone, CEP, date, password) shows the error **as the person types**, as soon as the value reaches its full length or can no longer be valid (a CPF with 11 digits and a wrong check digit fails the moment the 11th digit is typed; an email without `@` or a valid domain fails when the person stops typing, with a short delay of about 400 ms; an impossible date fails on completion). Never leave a format error to surface only on clicking `Continuar`. What requires a server lookup (already registered, availability) waits for the step advance, with loading on the button, unless the lookup is safe against enumeration and rate limited; never query the server with personal data (CPF, email) on every keystroke.
+- **The hint disappears when the error appears:** the helper text below the field (`Use um e-mail que você acessa sempre`) leaves when the error message of the same field appears, so hint and error are not stacked, and returns when the error goes away. Only on fields where it makes sense: if the hint carries the rule the error explains (e.g. minimum password length), keep it; if it is a generic reminder, hide it. This lives in the field primitive (Field), with the same reserved height, without moving the layout.
+- **Never a generic message when you can say what is wrong:** `Confira os dados informados e tente de novo` and the like must not appear if the server or the validation knows which field and which problem. Every server validation error (422) is **mapped to the right field**, with specific text and the way out (`Esse e-mail não parece válido. Confira se não há vírgula ou espaço sobrando.`), and the browser validation uses the **same rule** as the server (single source) so the error appears before submitting. The generic alert is only for failures that truly belong to no field (network, session, service down), and even then it says what the person can do. Review (PR, designer): a generic message where the field is known is **should-fix**; browser validation looser than the server's is **should-fix**.
+- **Errors that do not belong to a field** (network down, account locked, session expired) stay in their own alert, outside the field list, and also without pushing the form.
+- **A large form does not scroll: split it into steps.** Past about five or six fields, or past the height of a phone screen, it becomes short steps with a progress indicator. Each step validates its fields before advancing, the `Voltar` (back) button does not lose what was typed, and focus goes to the first field or error of the new step.
+- **Test and verification:** rule tests only (the validation function), never of text or animation; the layout is verified by screenshot (the designer delivers the state matrix with the case "error only on the left field").
 
-## Máscara em todo campo de valor: a pessoa pensa o mínimo
+## A mask on every value field: the person thinks as little as possible
 
-Quem preenche não deveria pensar em formato. Todo campo de valor com forma conhecida se formata sozinho enquanto a pessoa digita: ela digita só os números, e o campo põe pontos, vírgula, barras, traços e parênteses no lugar certo.
+Whoever fills it in should not have to think about format. Every value field with a known shape formats itself while the person types: they type only the digits, and the field puts periods, comma, slashes, hyphens, and parentheses in the right places.
 
-- **Vale para todo campo de valor:** dinheiro, CPF, CNPJ, telefone, CEP, data, hora, porcentagem, horas com fração, placa, cartão e número grande. Um primitivo por tipo em `components/ui`, usado em todas as telas; nunca máscara montada à mão num formulário.
-- **Dinheiro:** a separação de milhar aparece a cada dígito (digitar 10000 mostra 10.000). A vírgula separa os centavos, aceita tanto vírgula quanto ponto digitados como decimal e trava em duas casas. Ao sair do campo, completa os centavos (10.000,00). O símbolo da moeda fica fora do texto editável, como prefixo fixo. O valor guardado é inteiro em centavos, nunca texto nem número quebrado.
-- **Documento e telefone:** CPF vira `000.000.000-00`, CNPJ `00.000.000/0000-00`, CEP `00000-000`, telefone com DDD e nono dígito quando houver. O campo que aceita CPF ou CNPJ escolhe a máscara pela quantidade de dígitos. O dígito verificador é conferido ao completar (ver validação enquanto digita).
-- **Data e hora digitadas:** barras e dois-pontos entram sozinhos (`dd/mm/aaaa`, `hh:mm`), junto do seletor próprio.
-- **A máscara nunca atrapalha:**
-  - o cursor fica onde a pessoa estava, também ao apagar e ao editar no meio;
-  - apagar um ponto ou uma vírgula apaga o dígito vizinho, e não trava;
-  - colar um valor com ou sem formatação (`R$ 1.234,56`, `1234.56`, `123.456.789-09`) dá o mesmo resultado;
-  - letra e símbolo que não cabem no tipo são ignorados em silêncio;
-  - o teclado do celular é o numérico (`inputMode`);
-  - o leitor de tela lê o valor formatado.
-- **Prova:** um teste de regra por máscara, cobrindo digitar, apagar, colar, editar no meio e o valor guardado. Campo de valor sem máscara é **should-fix**. Máscara que move o cursor ou perde dígito é **must-fix**.
+- **It applies to every value field:** money, CPF, CNPJ, phone, CEP, date, time, percentage, fractional hours, license plate, card, and large number. One primitive per type in `components/ui`, used on every screen; never a hand-built mask inside a form.
+- **Money:** the thousands separator appears with each digit (typing 10000 shows 10.000). The comma separates the cents, accepts either a typed comma or period as the decimal, and stops at two places. On leaving the field, it completes the cents (10.000,00). The currency symbol stays outside the editable text, as a fixed prefix. The stored value is an integer in cents, never text or a fractional number.
+- **Document and phone:** CPF becomes `000.000.000-00`, CNPJ `00.000.000/0000-00`, CEP `00000-000`, phone with area code and ninth digit when present. A field that accepts CPF or CNPJ picks the mask by the number of digits. The check digit is verified on completion (see validation while typing).
+- **Typed date and time:** slashes and colons are inserted automatically (`dd/mm/aaaa`, `hh:mm`), alongside our own picker.
+- **The mask never gets in the way:**
+  - the cursor stays where the person was, also when deleting and editing in the middle;
+  - deleting a period or a comma deletes the neighboring digit, and does not get stuck;
+  - pasting a value with or without formatting (`R$ 1.234,56`, `1234.56`, `123.456.789-09`) gives the same result;
+  - letters and symbols that do not fit the type are silently ignored;
+  - the phone keyboard is numeric (`inputMode`);
+  - the screen reader reads the formatted value.
+- **Proof:** one rule test per mask, covering typing, deleting, pasting, editing in the middle, and the stored value. A value field with no mask is **should-fix**. A mask that moves the cursor or loses a digit is **must-fix**.
 
-## Editor de texto: selecionar nunca perde pedaço
+## Text editor: selecting never loses a piece
 
-Quem arrasta para selecionar quase sempre passa um pouco da borda do campo. O navegador para a seleção no último ponto em que o mouse ainda estava dentro do texto, e as primeiras ou as últimas palavras ficam de fora sem a pessoa entender por quê.
+People who drag to select almost always overshoot the edge of the field a little. The browser stops the selection at the last point where the mouse was still inside the text, and the first or last words are left out without the person understanding why.
 
-- **Ao passar da borda,** a seleção segue até ela: para o lado, vai até a ponta daquela linha; para cima, até o começo do texto; para baixo, até o fim. Vale para todo editor feito sobre `contenteditable` (ProseMirror, Tiptap, Lexical e similares), que não faz isso sozinho.
-- **O resto continua do jeito nativo:** dois e três cliques, Shift com clique, Ctrl+A e arrastar o trecho já selecionado para movê-lo.
-- **Prova:** arraste rápido, em poucos passos, de fora da ponta direita até além da esquerda, e o inverso, e confira o texto selecionado inteiro. Um teste de regra da função que decide até onde a seleção vai.
+- **On crossing the edge,** the selection follows up to it: sideways, it goes to the end of that line; upward, to the start of the text; downward, to the end. This applies to every editor built on `contenteditable` (ProseMirror, Tiptap, Lexical, and similar), which does not do this by itself.
+- **Everything else stays native:** double and triple click, Shift-click, Ctrl+A, and dragging an already selected range to move it.
+- **Proof:** drag fast, in few steps, from outside the right end to past the left one, and the reverse, and check that the whole text is selected. One rule test of the function that decides how far the selection goes.
 
-## Formulários: campo obrigatório sempre indicado
+## Forms: required fields are always marked
 
-Todo campo obrigatório de qualquer formulário tem uma **indicação visível junto do rótulo**, para a pessoa saber o que precisa preencher antes de tentar enviar. O jeito fica a critério do agente (a mais comum é o asterisco vermelho depois do rótulo, mas vale outra solução se combinar melhor com a tela), desde que:
-- seja o **mesmo padrão em todo o app**, vindo do primitivo `Field.Label` (prop `required`), nunca desenhado à mão em cada tela;
-- **não dependa só de cor** (asterisco ou texto "obrigatório" com `aria-hidden` no símbolo, e `required`/`aria-required` no controle; leitor de tela lê "obrigatório");
-- exista uma **legenda** quando houver o símbolo ("* obrigatório") no topo do formulário ou da etapa;
-- o campo **opcional** seja o caso sem marca (ou "opcional" em texto discreto quando a maioria for obrigatória);
-- a validação em tempo real (seção acima) trate o campo obrigatório vazio **ao sair dele**, não ao carregar a tela.
-Revisão (PR, designer): campo obrigatório sem indicação é **should-fix**.
+Every required field of any form has a **visible indication next to the label**, so the person knows what they must fill in before trying to submit. How to do it is up to the agent (the most common is a red asterisk after the label, but another solution is fine if it fits the screen better), as long as:
+- it is the **same pattern across the whole app**, coming from the `Field.Label` primitive (prop `required`), never drawn by hand on each screen;
+- it **does not depend on color alone** (asterisk or the text `obrigatório` with `aria-hidden` on the symbol, and `required`/`aria-required` on the control; the screen reader reads `obrigatório`, "required");
+- there is a **legend** when the symbol is used (`* obrigatório`) at the top of the form or step;
+- the **optional** field is the unmarked case (or `opcional` in discreet text when most fields are required);
+- real-time validation (section above) handles an empty required field **on leaving it**, not on screen load.
+Review (PR, designer): a required field with no indication is **should-fix**.
 
-## Faixa reservada de erro: o designer julga o tamanho, sempre
+## Reserved error strip: the designer always judges the size
 
-Reservar espaço para a mensagem evita deslocamento, mas a faixa não pode virar um vazio entre campos. O designer, em todo formulário novo ou revisado, olha a captura **sem erro** e **com erro** e decide, caso a caso:
-- **Folga entre um campo e o rótulo do próximo:** deve parecer um ritmo único e deliberado. Se a soma de faixa reservada mais espaço entre campos faz os campos parecerem soltos, reduza: faixa de uma linha de texto (não duas), espaço entre campos menor, ou erro e dica compartilhando a mesma faixa. Só mantenha uma faixa de duas linhas quando o texto de erro realmente quebra em largura estreita.
-- **Mensagem de erro versus ação seguinte:** a última mensagem de erro do formulário nunca encosta no botão principal. Entre o texto de erro (inclusive quebrado em duas linhas, em 320 px) e o botão fica respiro de pelo menos `--space-4`, conferido com o erro ligado no último campo.
-- **Medir, não supor:** mede-se a distância visual entre campos com e sem erro, em 390 e 320 px. Se a avaliação conclui que não há o que melhorar, deixa-se como está e registra-se o veredito `ok` na tabela de casos.
+Reserving space for the message prevents shifting, but the strip must not turn into a void between fields. On every new or reviewed form, the designer looks at the screenshot **without errors** and **with errors** and decides, case by case:
+- **Gap between a field and the next label:** it should look like a single, deliberate rhythm. If the sum of the reserved strip and the space between fields makes the fields look loose, reduce it: a one-line strip (not two), less space between fields, or error and hint sharing the same strip. Keep a two-line strip only when the error text really wraps at narrow width.
+- **Error message versus the next action:** the last error message of the form never touches the primary button. Between the error text (even wrapped onto two lines, at 320 px) and the button there is at least `--space-4` of space, verified with the error shown on the last field.
+- **Measure, do not assume:** measure the visual distance between fields with and without errors, at 390 and 320 px. If the assessment concludes there is nothing to improve, leave it as is and record the verdict `ok` in the case table.
 
-## Linha de lançamento não se confunde com filtro
+## An entry row must not be mistaken for a filter
 
-Campos em linha acima de uma lista são lidos como filtro. Quando servem para criar um registro:
-- o bloco tem título com o verbo do que cria, fundo ou contorno próprio e rótulo visível em cada campo, não só placeholder;
-- a ação fica dentro do bloco e diz o que faz; o campo que depende de outro explica o que falta escolher;
-- filtro e busca ficam em outra faixa, com a lista que filtram, e só quando há registros;
-- depois de criar, o registro novo aparece logo abaixo, destacado por um instante, e o foco volta ao primeiro campo.
-Se quem nunca viu a tela pergunta se aquilo filtra ou cria, refaça. É **should-fix**.
+Inline fields above a list are read as a filter. When they are meant to create a record:
+- the block has a title with the verb for what it creates, its own background or outline, and a visible label on each field, not just a placeholder;
+- the action sits inside the block and says what it does; a field that depends on another explains what still needs to be chosen;
+- filter and search sit in another strip, with the list they filter, and only when there are records;
+- after creating, the new record appears right below, highlighted for a moment, and focus returns to the first field.
+If someone who has never seen the screen asks whether it filters or creates, redo it. It is **should-fix**.

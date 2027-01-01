@@ -1,22 +1,22 @@
-# IA e assistentes como base declarativa
+# AI and assistants as a declarative base
 
-## Camadas do pacote de IA
+## Layers of the AI package
 
-1. **Provedor**: uma interface com uma chamada (entrada de mensagens, esquema de saída, limites; saída com texto, modelo e uso de tokens). Implementação real via gateway HTTP e implementação fake roteirizável. Nunca repetir chamada paga automaticamente; o erro diz se o custo foi ou não cobrado.
-2. **Livro de custo**: reserva do teto antes da chamada, dentro de transação com trava por chave, e acerto depois com o uso real. Tabela de preços por modelo; modelo desconhecido usa preço conservador.
-3. **Registro de ferramentas**: cada ferramenta tem nome único, descrição para o modelo, esquema de entrada, função, autorização declarada (quem pode acionar e sobre quais dados) e esquema de saída. A função só devolve dados que o usuário daquela conversa já poderia ver. Resultado da ferramenta é dado, nunca instrução.
-4. **Laço de uso**: o modelo pede ferramenta, a base valida a entrada contra o esquema, executa, devolve o resultado e repete até um limite fixo de passos e de custo; ao final valida a saída contra o esquema. Escrito uma vez, nunca por assistente.
-5. **Assistente declarativo**: objeto com chave, papel e tom, ferramentas permitidas, esquema de saída, regras de escopo (o que nunca faz), limites de custo e de uso por pessoa, política de retenção, mensagem amigável por tipo de falha. A base transforma a declaração em fila, job, canal ao vivo, painel de ligar e desligar, sonda de teste e suíte de abuso.
-6. **Defesas padrão de toda declaração**: texto do usuário sempre delimitado como dado e fora do prompt de sistema; triagem barata antes de gastar; saída validada e reescrita (promessas, valores, links, vazamento do prompt); referências a registros do sistema validadas no banco na entrega; desligado, sem teto ou falha viram resposta amigável e o resto do produto continua.
+1. **Provider**: an interface with a single call (input: messages, output schema, limits; output: text, model, and token usage). A real implementation through an HTTP gateway and a scriptable fake implementation. Never automatically repeat a paid call; the error says whether the cost was charged or not.
+2. **Cost ledger**: reserve the cap before the call, inside a transaction with a lock per key, and settle afterwards with actual usage. Price table per model; an unknown model uses a conservative price.
+3. **Tool registry**: each tool has a unique name, a description for the model, an input schema, a function, declared authorization (who can trigger it and over which data), and an output schema. The function returns only data that the user of that conversation could already see. A tool result is data, never an instruction.
+4. **Usage loop**: the model requests a tool, the base validates the input against the schema, executes it, returns the result, and repeats up to a fixed limit of steps and cost; at the end it validates the output against the schema. Written once, never per assistant.
+5. **Declarative assistant**: an object with key, role and tone, allowed tools, output schema, scope rules (what it never does), cost and per-person usage limits, retention policy, and a friendly message per failure type. The base turns the declaration into a queue, job, live channel, on/off panel, test probe, and abuse suite.
+6. **Default defenses for every declaration**: user text always delimited as data and kept out of the system prompt; cheap triage before spending; output validated and rewritten (promises, amounts, links, prompt leakage); references to system records validated against the database at delivery; switched off, out of budget, or failed all become a friendly response and the rest of the product keeps working.
 
-## O que uma nova IA deve precisar declarar
+## What a new AI should need to declare
 
-Papel, ferramentas, esquema de saída, regras de escopo, tetos e retenção. Se precisar de mais que isso, a base está incompleta: complete a base.
+Role, tools, output schema, scope rules, caps, and retention. If it needs more than that, the base is incomplete: complete the base.
 
-## Painel
+## Panel
 
-Todo assistente aparece no painel administrativo com interruptor, modelo, teto e teste de sonda. Sem isso não entra em produção.
+Every assistant appears in the admin panel with an on/off switch, model, cap, and probe test. Without this it does not go to production.
 
-## Testes que a base fornece
+## Tests the base provides
 
-Escopo fechado com um modelo que obedece ao ataque, injeção por texto do usuário e por resultado de ferramenta, teto sob concorrência, falha sem repetição, job duplicado, autorização entre usuários, retenção e apagamento.
+Closed scope with a model that obeys the attack, injection through user text and through tool results, cap under concurrency, failure without retry, duplicate job, authorization across users, retention, and erasure.

@@ -1,113 +1,113 @@
 ---
 name: th-agent-ready-app
-description: Regra da Tropical Hub para todo app interno nascer pronto para agentes - um servidor MCP e uma CLI sobre a mesma API, com a chave de uma pessoa e as permissões dela, uma única declaração por operação de onde saem a ferramenta, o comando e a documentação, um lugar fixo para o agente consultar como usar cada coisa, e a obrigação de toda funcionalidade nova entrar no MCP, na CLI ou nos dois no mesmo trabalho, para nunca ficarem atrás do app. Use ao criar app interno, ao criar ou mudar funcionalidade de app interno, ao escrever ferramenta MCP, comando de CLI ou a documentação para agentes, e ao revisar se um app interno ficou dependente da tela.
+description: Tropical Hub rule that every internal app is born ready for agents, with an MCP server and a CLI over the same API, using a person's key and permissions, a single declaration per operation that produces the tool, the command, and the documentation, a fixed place where the agent looks up how to use each thing, and the obligation that every new feature goes into the MCP, the CLI, or both in the same piece of work, so they never fall behind the app. Use when creating an internal app, when creating or changing a feature of an internal app, when writing an MCP tool, a CLI command, or agent documentation, and when reviewing whether an internal app has become dependent on the screen.
 ---
 
-# App interno pronto para agentes
+# Agent-ready internal app
 
-No time, quem mais usa um app interno é um agente trabalhando para uma pessoa. Cada coisa que só dá para fazer clicando é trabalho que o agente não faz. Por isso todo app interno nasce com dois acessos além da tela, e os dois crescem junto com ele. App de cliente só leva isto quando o cliente pedir.
+On the team, the heaviest user of an internal app is an agent working for a person. Everything that can only be done by clicking is work the agent does not do. So every internal app is born with two ways in besides the screen, and both grow along with it. A client app gets this only when the client asks.
 
-## Os dois acessos
+## The two ways in
 
-- **MCP:** para o agente que conversa com a pessoa (Claude, Codex, Grok e o que vier). Ferramentas de ler e de fazer, com descrição que diz quando usar, o que precisa e o que devolve.
-- **CLI:** o comando sempre se chama `th-<nome do app>` (por exemplo `th-ops`), para todas as CLIs da casa se acharem juntas e não colidirem com outro programa. Serve ao terminal, a scripts e a lotes. Também é o caminho para o que não cabe numa conversa: importar ou exportar arquivo, rodar em lote, encadear com outros comandos, rodar agendado.
-- **Os dois falam com a mesma API e as mesmas regras da tela.** Nenhum acesso tem atalho para o banco nem regra própria: permissão, validação, tempo real, auditoria e limites são os mesmos, e a ação feita pelo agente aparece ao vivo para quem está olhando.
-- **Entram em nome de uma pessoa,** pela conta dela (OAuth) ou por uma chave criada por ela no app, e só podem o que ela pode. Nunca chave de sistema com tudo liberado, nunca cookie de navegador. Chave e conexão se revogam na tela, e o que fizeram fica registrado com o nome da pessoa.
+- **MCP:** for the agent that talks with the person (Claude, Codex, Grok, and whatever comes next). Tools to read and to act, each with a description that says when to use it, what it needs, and what it returns.
+- **CLI:** the command is always named `th-<app name>` (for example `th-ops`), so that all in-house CLIs are found together and do not collide with other programs. It serves the terminal, scripts, and batches. It is also the path for what does not fit in a conversation: importing or exporting files, running in batch, chaining with other commands, running on a schedule.
+- **Both talk to the same API and the same rules as the screen.** Neither has a shortcut to the database or rules of its own: permissions, validation, realtime, audit, and limits are the same, and an action taken by an agent appears live to whoever is watching.
+- **They sign in on behalf of a person,** through that person's account (OAuth) or a key the person created in the app, and can do only what that person can. Never a system key with everything unlocked, never a browser cookie. Keys and connections are revoked on the screen, and what they did is recorded under the person's name.
 
-## Qualquer assistente, qualquer lugar
+## Any assistant, anywhere
 
-- **Funciona com Claude, Codex e Grok,** e com o assistente que o time adotar depois, seja qual for o lugar em que a pessoa o usa: a web, o app de desktop ou a CLI do próprio fornecedor. Superfície que não consegue se conectar aparece na tela como indisponível, com o motivo, e não some.
-- **Os passos de cada fornecedor saem da documentação dele,** conferida ao escrever e anotada com o link no repositório, nunca de memória: nome de menu, comando e forma de entrar mudam de uma versão para outra. O que não deu para confirmar fica de fora ou aparece como "confira no app", nunca como um nome de menu inventado.
-- **Dois caminhos, cada um com o seu público e o seu lugar na tela:**
-  - **Apps conectados, para quem não é técnico:** o assistente no navegador ou no app (plugins, conectores) entra com a conta da pessoa, por OAuth, sem chave. Tudo o que se explica sobre plugins e conectores fica nesta seção, e a de chaves não ensina nada disso.
-  - **Chaves, para quem configura MCP e CLI:** a CLI do app, o terminal e o arquivo de configuração de cada assistente (Claude Code, Codex, Grok).
-- **Conectar com o mínimo de cliques:** a seção de apps conectados tem um botão por assistente, com o logo.
-  - Onde o fornecedor oferece link que abre o formulário de conector já preenchido, o botão usa esse link, com o nome da conexão e o endereço daquele ambiente codificados na URL. Hoje o Claude oferece (`claude.ai/customize/connectors?modal=add-custom-connector&connectorName=…&connectorUrl=…`). A pessoa só confirma no assistente, vincula e clica em Permitir no app.
-  - Onde não há esse link, o botão copia o endereço e abre a página de plugins do fornecedor, mostrando dois ou três passos curtos.
-  - Ao voltar ao app, a conexão já aparece ao vivo na lista, com um aviso de que foi conectada.
-  - No localhost o botão não aparece, porque o assistente na nuvem não alcança a máquina da pessoa.
-- **A conexão pela conta** aparece em apps conectados, se desfaz ali e cai na hora quando a pessoa é desativada. A pessoa escolhe só ler ou ler e escrever na página de permissão.
-- **O app conhece o cliente oficial de cada assistente:** os endereços exatos do documento de cliente (CIMD) que cada fornecedor usa ficam numa lista, conferidos ao ler o documento, para o app aparecer como verificado e com o logo. Documento de cliente que lista um tipo de concessão que o servidor não oferece é aceito, e esse tipo é ignorado. O registro automático (DCR) continua aceito, e o app que entra por ele aparece como não verificado.
-- **Erro de conexão é página, nunca JSON:** quando o pedido de autorização não pode voltar ao assistente (app não reconhecido, endereço de retorno recusado), a pessoa vê uma página com a marca. Ela diz, em palavras simples, que a conexão não deu certo, por quê, e o que fazer. O código técnico fica, no máximo, numa linha pequena para o suporte.
+- **Works with Claude, Codex, and Grok,** and with whatever assistant the team adopts later, wherever the person uses it: the web, the desktop app, or the vendor's own CLI. A surface that cannot connect shows up on the screen as unavailable, with the reason, and does not disappear.
+- **Each vendor's steps come from its documentation,** checked at the time of writing and recorded with the link in the repository, never from memory: menu names, commands, and ways of signing in change from one version to the next. What could not be confirmed is left out or appears as "confira no app" (check in the app), never as a made-up menu name.
+- **Two paths, each with its own audience and its own place on the screen:**
+  - **`Apps conectados` (connected apps), for non-technical people:** the assistant in the browser or app (plugins, connectors) signs in with the person's account, through OAuth, with no key. Everything explained about plugins and connectors lives in this section, and the keys section teaches none of it.
+  - **`Chaves` (keys), for people who set up MCP and CLI:** the app's CLI, the terminal, and each assistant's configuration file (Claude Code, Codex, Grok).
+- **Connect with as few clicks as possible:** the connected apps section has one button per assistant, with its logo.
+  - Where the vendor offers a link that opens the connector form already filled in, the button uses that link, with the connection name and that environment's address encoded in the URL. Today Claude offers one (`claude.ai/customize/connectors?modal=add-custom-connector&connectorName=…&connectorUrl=…`). The person only confirms in the assistant, links the account, and clicks `Permitir` (allow) in the app.
+  - Where there is no such link, the button copies the address and opens the vendor's plugins page, showing two or three short steps.
+  - On returning to the app, the connection already appears live in the list, with a notice that it was connected.
+  - On localhost the button does not appear, because the assistant in the cloud cannot reach the person's machine.
+- **A connection through the account** appears in the connected apps, is undone there, and drops immediately when the person is deactivated. The person chooses read only or read and write on the permission page.
+- **The app knows each assistant's official client:** the exact addresses of the client document (CIMD) each vendor uses are kept in a list, verified by reading the document, so the app shows as verified and with the logo. A client document that lists a grant type the server does not offer is accepted, and that type is ignored. Dynamic registration (DCR) remains accepted, and an app that comes in through it shows as unverified.
+- **A connection error is a page, never JSON:** when the authorization request cannot return to the assistant (unrecognized app, rejected return address), the person sees a branded page. It says, in simple words, that the connection did not work, why, and what to do. The technical code appears, at most, in one small line for support.
 
-## Apresentação profissional
+## Professional presentation
 
-O servidor MCP é a cara do app dentro do assistente. Ele se apresenta com o mesmo cuidado da tela.
+The MCP server is the app's face inside the assistant. It presents itself with the same care as the screen.
 
-- **Identidade completa:** o servidor manda nome técnico, título legível, versão, descrição curta, site e ícones, com todos os campos de apresentação que a versão do protocolo oferece, conferidos na especificação. O cliente antigo recebe só o que a versão dele entende.
-- **Ícone da marca, nunca redesenhado:** sai dos arquivos oficiais, quadrado e legível em tamanho pequeno, nas versões clara e escura e em mais de um tamanho. Fica num endereço público estável que passa pelo código de acesso do teste. Onde o assistente mostra o favicon do domínio, e não o ícone do servidor, o favicon também é o da marca.
-- **Teste e real com cara diferente:** o título e o nome levam o ambiente, para ninguém confundir as duas conexões na lista do assistente.
-- **Cada ferramenta tem título curto em português** e as dicas de comportamento certas:
-  - só leitura em toda leitura;
-  - destrutiva em apagar, arquivar, remover e revogar;
-  - idempotente onde repetir com o mesmo id é seguro;
-  - mundo aberto desligado quando a ferramenta só age dentro do app.
+- **Complete identity:** the server sends a technical name, a readable title, version, short description, website, and icons, with every presentation field the protocol version offers, checked against the specification. An older client receives only what its version understands.
+- **The brand icon, never redrawn:** it comes from the official files, square and legible at small size, in light and dark versions and in more than one size. It sits at a stable public address that gets past the test environment's access code. Where the assistant shows the domain's favicon instead of the server's icon, the favicon is also the brand's.
+- **Test and live look different:** the title and name carry the environment, so nobody confuses the two connections in the assistant's list.
+- **Each tool has a short title in Portuguese** and the correct behavior hints:
+  - read-only on every read;
+  - destructive on delete, archive, remove, and revoke;
+  - idempotent where repeating with the same id is safe;
+  - open world off when the tool acts only inside the app.
 
-  O assistente usa essas dicas para decidir quando pedir confirmação à pessoa.
-- **Tudo nasce na mesma declaração** de onde saem o comando da CLI e a documentação. Um teste falha quando falta título ou dica numa ferramenta.
+  The assistant uses these hints to decide when to ask the person for confirmation.
+- **Everything comes from the same declaration** that produces the CLI command and the documentation. A test fails when a tool is missing a title or a hint.
 
-## A tela de criar chave
+## The key creation screen
 
-O app é usado por gente técnica e não técnica, então a criação da chave pergunta e explica, em vez de supor.
+The app is used by technical and non-technical people, so key creation asks and explains instead of assuming.
 
-- **Para qual assistente:** a pessoa marca um, dois ou os três, com o logo de cada fornecedor.
-- **Para quê:** MCP (conversar com o assistente), CLI (terminal e scripts) ou os dois. Cada opção tem uma linha simples dizendo o que significa, sem jargão.
-- **A escolha guia, não tranca:** o servidor não sabe qual programa o chama, então assistente e uso são rótulos que montam as instruções e a lista. A ajuda diz isso com palavras de quem usa.
-- **Ao criar, as instruções são as da escolha:** um bloco por assistente marcado, só com o que usa a chave: o terminal e o arquivo de configuração de cada assistente, e o comando de login da CLI quando ela foi escolhida. Plugins e conectores do navegador e do app não aparecem aqui; uma linha aponta para apps conectados. Cada comando sai pronto para copiar, com o endereço, o ambiente e o nome da conexão daquele lugar. O segredo só vai no comando que precisa dele, e esse comando o grava na configuração do assistente, só do usuário, para valer em qualquer terminal e depois de reiniciar. Nunca use variável de ambiente nem `export`: ela vale só para a janela em que foi digitada, e o assistente aberto em outra janela recebe 401. Fornecedor sem opção de cabeçalho no comando de adicionar ganha um bloco que escreve no arquivo de configuração dele e pode ser rodado de novo sem duplicar.
-- **A lista mostra** para quais assistentes e para qual uso cada chave foi criada, ao vivo como o resto.
+- **For which assistant:** the person checks one, two, or all three, with each vendor's logo.
+- **For what:** MCP (talking with the assistant), CLI (terminal and scripts), or both. Each option has a simple line saying what it means, without jargon.
+- **The choice guides, it does not lock:** the server does not know which program is calling it, so assistant and use are labels that assemble the instructions and the list. The help text says this in users' words.
+- **On creation, the instructions match the choice:** one block per checked assistant, with only what uses the key: each assistant's terminal and configuration file, and the CLI login command when the CLI was chosen. Browser and app plugins and connectors do not appear here; one line points to the connected apps. Each command comes ready to copy, with that place's address, environment, and connection name. The secret goes only in the command that needs it, and that command writes it to the assistant's user-only configuration, so it works in any terminal and after a restart. Never use an environment variable or `export`: it applies only to the window where it was typed, and an assistant opened in another window gets a 401. A vendor with no header option in its add command gets a block that writes to its configuration file and can be run again without duplicating.
+- **The list shows** for which assistants and for which use each key was created, live like everything else.
 
-## A CLI se instala do próprio servidor
+## The CLI installs from the server itself
 
-Quem cria a chave quase nunca tem a CLI, então as instruções da CLI começam pela instalação, antes do login.
+Whoever creates the key almost never has the CLI, so the CLI instructions start with installation, before login.
 
-- **Um comando copiado da tela:** um para macOS e Linux, outro para Windows (PowerShell). Cada um baixa um script que o servidor entrega já com o próprio endereço público. Cada ambiente instala de si mesmo, e a CLI tem sempre a versão do servidor com que fala.
-- **O servidor serve a CLI:** um arquivo único, gerado no build do app, que roda com Node ou Bun. Ele fica em caminhos exatos que passam pelo código de acesso do teste, porque um terminal não tem cookie e ali não há dado do app. Fica fora um prefixo inteiro aberto.
-- **O instalador não surpreende:** não usa sudo nem mexe fora da pasta pessoal. Sem Node nem Bun, ele diz o que falta, com o link oficial, e sai sem instalar nada. Ele baixa para um temporário e só troca no fim. Se a pasta não está no PATH, ele mostra a linha a acrescentar. Rodar de novo atualiza.
-- **Versão:** `--version` mostra a versão do servidor. A CLI compara a sua com a do servidor no máximo uma vez por dia e avisa numa linha, sem bloquear. Um comando de atualizar troca o arquivo sozinho.
-- **Copiar o comando de instalar não vale como copiar a chave.**
+- **One command copied from the screen:** one for macOS and Linux, another for Windows (PowerShell). Each downloads a script that the server delivers already containing its own public address. Each environment installs from itself, and the CLI always has the version of the server it talks to.
+- **The server serves the CLI:** a single file, generated in the app build, that runs with Node or Bun. It sits at exact paths that get past the test environment's access code, because a terminal has no cookie and there is no app data there. Opening a whole prefix is ruled out.
+- **The installer does not surprise:** it does not use sudo or touch anything outside the home folder. Without Node or Bun, it says what is missing, with the official link, and exits without installing anything. It downloads to a temporary location and swaps only at the end. If the folder is not on PATH, it shows the line to add. Running it again updates.
+- **Version:** `--version` shows the server version. The CLI compares its own with the server's at most once a day and warns in one line, without blocking. An update command replaces the file on its own.
+- **Copying the install command does not count as copying the key.**
 
-## O registro diz de onde veio
+## The record says where it came from
 
-Quem olha um registro precisa saber se uma pessoa o fez na tela ou se ele veio de um assistente, da CLI ou de uma rotina, como o CRM mostra a origem de cada mudança.
+Whoever looks at a record needs to know whether a person made it on the screen or whether it came from an assistant, the CLI, or a routine, the way the CRM shows the source of each change.
 
-- **Origem gravada no gesto:** toda criação e toda mudança guardam, ao lado do autor, por onde chegaram e quem agiu.
-  - **Canal:** a tela, o MCP ou a CLI.
-  - **Credencial:** uma chave ou um app conectado pela conta, com o nome dela ou dele.
-  - **Quem agiu:** uma pessoa, o Claude, o Codex, o Grok ou desconhecido.
-  - **Autor:** continua sendo a pessoa dona da chave. A origem complementa o autor, nunca o substitui.
-- **A CLI exige dizer quem roda:** todo comando que muda dado leva uma flag obrigatória com quem está rodando: pessoa, Claude, Codex ou Grok. A CLI sabe quais comandos mudam dado pelas dicas de efeito das ferramentas. Sem a flag, ela recusa antes de chamar o servidor e mostra o comando corrigido. Não há variável de ambiente que dispense a flag: cada comando declara quem roda. A CLI manda isso no `_meta` da chamada, e a ajuda e a documentação para agentes ensinam a flag.
-- **No MCP, quem agiu vem da conexão:** quem fala MCP é sempre um assistente, e o programa se identifica no `initialize` (`clientInfo`). Esse nome é traduzido para a família do assistente, e o que não se reconhece fica desconhecido, mostrado como veio. As ferramentas não ganham argumento extra. O que vem no `_meta` só vale quando quem conecta é a própria CLI.
-- **Na tela, junto do autor:** o detalhe e o histórico do registro mostram o canal e quem agiu, em linguagem de quem usa e com o logo do assistente quando ele é conhecido. O que foi feito pela tela, o caminho comum, não leva marca nenhuma, para não poluir.
-- **O que o programa diz de si é rótulo, não prova:** o nome que o cliente manda na conexão pode ser qualquer um. A tela não trata esse nome como verificado. O que é certo (a chave ou o app conectado, e a pessoa) vem do servidor.
-- **Filtrável e ao vivo:** a origem entra no evento ao vivo, como o resto do registro, e pode filtrar listas e relatórios. Assim se acha o que um assistente fez num dia, para revisar ou desfazer.
-- **Sem dado de quem usa:** a origem guarda nomes de canal e de programa, nunca texto digitado nem a chave.
+- **Origin recorded with the action:** every creation and every change stores, next to the author, how it arrived and who acted.
+  - **Channel:** the screen, MCP, or the CLI.
+  - **Credential:** a key or an app connected through the account, with its name.
+  - **Who acted:** a person, Claude, Codex, Grok, or unknown.
+  - **Author:** remains the person who owns the key. The origin complements the author, never replaces it.
+- **The CLI requires saying who is running it:** every command that changes data takes a mandatory flag saying who is running it: a person, Claude, Codex, or Grok. The CLI knows which commands change data from the tools' effect hints. Without the flag, it refuses before calling the server and shows the corrected command. No environment variable waives the flag: each command declares who runs it. The CLI sends it in the call's `_meta`, and the help and the agent documentation teach the flag.
+- **In MCP, who acted comes from the connection:** whoever speaks MCP is always an assistant, and the program identifies itself in `initialize` (`clientInfo`). That name is translated into the assistant family, and anything unrecognized stays unknown, shown as received. The tools get no extra argument. What comes in `_meta` counts only when the connecting client is the CLI itself.
+- **On the screen, next to the author:** the record's detail and history show the channel and who acted, in users' language and with the assistant's logo when it is known. What was done through the screen, the common path, carries no mark at all, to avoid clutter.
+- **What the program says about itself is a label, not proof:** the name the client sends on connection can be anything. The screen does not treat that name as verified. What is certain (the key or connected app, and the person) comes from the server.
+- **Filterable and live:** the origin goes into the live event, like the rest of the record, and can filter lists and reports. That is how you find what an assistant did on a given day, to review or undo it.
+- **No user data:** the origin stores channel and program names, never typed text or the key.
 
-## Teste e real nunca se confundem
+## Test and live are never confused
 
-- **Cada ambiente tem a sua chave,** criada nele: a chave do teste não abre o real. O assistente tem uma conexão MCP para cada um, com nomes diferentes.
-- **O servidor diz onde está,** sem variável nova quando der para derivar (o teste fica atrás de código de acesso, o real não): no nome do servidor MCP, na primeira linha das instruções (no teste, que os dados não são os reais e o que se faz ali não chega ao real) e na resposta que a CLI lê.
-- **A CLI tem um perfil por ambiente** (`--env`), e o real nunca é o padrão: cada comando no real pede a escolha explícita, na flag ou na variável. O cabeçalho da ajuda diz para onde o comando vai, e a CLI recusa quando o perfil diz um ambiente e o servidor responde outro.
+- **Each environment has its own key,** created in it: the test key does not open live. The assistant has one MCP connection for each, with different names.
+- **The server says where it is,** without a new variable when it can be derived (test sits behind an access code, live does not): in the MCP server name, in the first line of the instructions (on test, that the data is not real and that what is done there does not reach live), and in the response the CLI reads.
+- **The CLI has one profile per environment** (`--env`), and live is never the default: every command against live requires an explicit choice, by flag or variable. The help header says where the command is going, and the CLI refuses when the profile says one environment and the server answers another.
 
-## Uma declaração, três saídas
+## One declaration, three outputs
 
-- **Cada operação é declarada uma vez,** com nome, descrição, entrada e saída pelo contrato do app (`th-bun-monorepo`) e a permissão que pede. Dessa declaração saem a ferramenta MCP, o comando da CLI (com flags, `--help` e saída em JSON) e a documentação para agentes. Ferramenta e comando escritos à mão, um ao lado do outro, ficam diferentes com o tempo.
-- **Exceções declaradas:** o que só faz sentido em um dos dois (arquivo local e lote na CLI; resposta formatada para conversa no MCP) é marcado assim na declaração, com o motivo em uma linha.
-- **Saída para máquina:** a CLI responde JSON quando pedido, com código de saída diferente de zero e o código de erro do contrato quando falha. O MCP devolve o erro com o campo e o código, nunca texto genérico.
+- **Each operation is declared once,** with name, description, input and output through the app's contract (`th-bun-monorepo`), and the permission it requires. That declaration produces the MCP tool, the CLI command (with flags, `--help`, and JSON output), and the agent documentation. A tool and a command written by hand, side by side, drift apart over time.
+- **Declared exceptions:** what only makes sense in one of the two (local files and batch in the CLI; a response formatted for conversation in MCP) is marked as such in the declaration, with the reason in one line.
+- **Machine-readable output:** the CLI responds in JSON when asked, with a nonzero exit code and the contract's error code on failure. MCP returns the error with the field and the code, never generic text.
 
-## Onde o agente aprende a usar
+## Where the agent learns to use it
 
-- **Um lugar fixo:** a documentação gerada da declaração fica no repositório (por exemplo `docs/agents.md` ou `llms.txt`) e também é servida pelo próprio app, para um agente sem o repositório. O `--help` de cada comando e a descrição de cada ferramenta dizem o mesmo.
-- **Os artigos de ajuda do app** (quando existirem) também ficam disponíveis pelo MCP, para o agente explicar à pessoa com os nomes da tela.
-- **O `AGENTS.md` do projeto** diz como instalar a CLI, como criar a chave e onde está essa documentação.
+- **One fixed place:** the documentation generated from the declaration lives in the repository (for example `docs/agents.md` or `llms.txt`) and is also served by the app itself, for an agent without the repository. Each command's `--help` and each tool's description say the same thing.
+- **The app's help articles** (when they exist) are also available through MCP, so the agent can explain things to the person using the screen's names.
+- **The project's `AGENTS.md`** says how to install the CLI, how to create the key, and where this documentation is.
 
-## Toda funcionalidade nova entra no mesmo trabalho
+## Every new feature goes in during the same piece of work
 
-- **A regra vai no `AGENTS.md` do projeto:** funcionalidade nova, ou mudança no que uma existente faz, atualiza a declaração no mesmo commit. Quem implementa decide se vai para o MCP, para a CLI ou para os dois, e quando fica fora de um deles diz por quê na declaração.
-- **Um teste de paridade** percorre as declarações e falha quando uma operação que muda dado não tem ferramenta nem comando, ou quando a documentação gerada está desatualizada. Assim o app não cresce deixando os agentes para trás.
-- Na revisão, funcionalidade nova sem entrada no MCP ou na CLI é **must-fix**.
+- **The rule goes in the project's `AGENTS.md`:** a new feature, or a change to what an existing one does, updates the declaration in the same commit. The implementer decides whether it goes to MCP, to the CLI, or to both, and when it stays out of one of them, says why in the declaration.
+- **A parity test** walks the declarations and fails when an operation that changes data has no tool or command, or when the generated documentation is out of date. This way the app does not grow while leaving agents behind.
+- In review, a new feature with no entry in MCP or the CLI is **must-fix**.
 
-## Pronto quando
+## Done when
 
-- Um agente de qualquer dos assistentes, só com o acesso de uma pessoa e a documentação, faz pelo MCP e pela CLI as tarefas do dia a dia que a tela faz, e o resultado aparece ao vivo na tela de outra pessoa.
-- Sem a permissão, o agente recebe a mesma recusa que a tela receberia.
-- Apagar a entrada de uma operação da declaração faz o teste de paridade falhar.
+- An agent from any of the assistants, with only one person's access and the documentation, does through MCP and the CLI the everyday tasks the screen does, and the result appears live on another person's screen.
+- Without the permission, the agent gets the same refusal the screen would get.
+- Deleting an operation's entry from the declaration makes the parity test fail.

@@ -1,36 +1,36 @@
 ---
 name: th-2027
-description: Identidade visual 2027 da Tropical Hub, para app e para site. Cores (Verde Profundo, Creme e o gradiente da folha, do laranja ao magenta), Libre Baskerville com Albert Sans, folha com veio, logos e unidades, e a camada de produto que a marca não traz, com tokens prontos em claro e escuro com contraste conferido, botão, barra lateral, formulário, tabela, situação, gráfico, tela vazia, e-mail e movimento. Traz também o roteiro para repensar o design de um app que já existe sem quebrar o que funciona. Use ao criar, redesenhar, repensar ou revisar o visual de qualquer app, site, landing page, e-mail, post ou peça da Tropical Hub, ao trocar a identidade antiga pela nova, ao criar tokens, tema claro e escuro, logo ou ícone do app, e quando disserem "padrão Tropical", "design 2027", "TH 2027", "rebrand" ou "cara da Tropical".
+description: Tropical Hub's 2027 visual identity, for apps and websites. Colors (deep green, cream, and the leaf gradient, orange to magenta), Libre Baskerville with Albert Sans, the leaf with its vein, logos and business units, and the product layer the brand does not provide, with ready light and dark tokens with checked contrast, button, sidebar, form, table, status, chart, empty screen, email, and motion. Also includes the playbook to rethink the design of an existing app without breaking what works. Use to create, redesign, rethink, or review the look of any Tropical Hub app, website, landing page, email, post, or piece, to replace the old identity with the new one, to create tokens, light and dark themes, app logo or icon, and when someone says "padrão Tropical" (Tropical standard), "design 2027", "TH 2027", "rebrand", or "cara da Tropical" (the Tropical look).
 ---
 
 # TH 2027
 
-A marca foi desenhada para site. Um app é outra coisa: a pessoa passa o dia nele, com texto pequeno, tabela, formulário e tema escuro. Por isso a skill tem dois caminhos sobre a mesma marca. Escolha um antes de desenhar.
+The brand was designed for websites. An app is something else: the person spends the day in it, with small text, tables, forms, and a dark theme. So the skill has two paths over the same brand. Choose one before designing.
 
-| Vai fazer | Leia |
+| About to do | Read |
 |---|---|
-| App: tela, componente, tema, e-mail do sistema | `references/app.md` |
-| Trocar o visual de um app que já existe | `references/rethinking-an-app.md`, depois `references/app.md` |
-| Site, landing page, post, deck | `references/brand.md`, `references/site-components.md`, `references/site-patterns.md` |
-| Logo, folha, unidade, estampa, uso da marca HubSpot | `references/brand.md` |
+| App: screen, component, theme, system email | `references/app.md` |
+| Replace the look of an existing app | `references/rethinking-an-app.md`, then `references/app.md` |
+| Website, landing page, post, deck | `references/brand.md`, `references/site-components.md`, `references/site-patterns.md` |
+| Logo, leaf, business unit, pattern, use of the HubSpot brand | `references/brand.md` |
 
-Como a tela se comporta (estados, formulário, lista, movimento, texto, responsivo) é da `th-ui-screens`; barra lateral, `th-sidebar`; painel e gráfico, `th-dashboard`; conversa, `th-chat`. Esta skill diz só com que cara isso aparece. Se as duas discordarem num valor visual, vale esta.
+How the screen behaves (states, form, list, motion, text, responsiveness) belongs to `th-ui-screens`; sidebar, `th-sidebar`; dashboard and chart, `th-dashboard`; chat, `th-chat`. This skill only says what it all looks like. If they disagree on a visual value, this one wins.
 
-## Arquivos
+## Files
 
-- `assets/tokens.scss`: tokens de app, claro e escuro. Copie para o projeto; não reescreva de memória.
-- `assets/_forest.scss`: a superfície verde (barra lateral, entrada), que redefine os mesmos papéis de cor.
-- `assets/brand/`: logos verde e creme, folha em SVG e PNG, máscaras do corpo e do veio, folha de sinapses, estampa.
-- `assets/units/`: lettering oficial das quatro unidades, para usar como máscara.
-- `scripts/contrast.py <tokens.scss>`: confere o contraste dos pares nos dois temas.
-- `examples/starter.html`: página de site com tudo junto. Não é modelo de app.
+- `assets/tokens.scss`: app tokens, light and dark. Copy it into the project; do not rewrite it from memory.
+- `assets/_forest.scss`: the green surface (sidebar, entry), which redefines the same color roles.
+- `assets/brand/`: green and cream logos, leaf in SVG and PNG, masks of the body and the vein, synapse leaf, pattern.
+- `assets/units/`: official lettering of the four business units, to use as a mask.
+- `scripts/contrast.py <tokens.scss>`: checks the contrast of the pairs in both themes.
+- `examples/starter.html`: a website page with everything together. It is not a model for apps.
 
-## Vale em tudo
+## Applies everywhere
 
-- **Cores da marca:** Verde Profundo `#10312B` é a âncora; Creme `#FDF5EB` é o fundo claro; laranja `#FF4800` e magenta `#E40694` vivem no gradiente da folha e em destaque pequeno.
-- **O gradiente é raro.** Folha, um botão principal por vista e, em site, uma palavra de título. Espalhado, ele deixa de apontar para o que importa.
-- **Fontes:** Libre Baskerville 400 só em título; Albert Sans em todo o resto. Botão, rótulo, número e campo nunca em Baskerville.
-- **Botão é retângulo de cantos arredondados,** nunca pílula.
-- **Folha:** sempre a oficial, com o veio. Veio escuro no claro, creme no escuro.
-- **Logo:** só o arquivo oficial, com 120 px de largura no mínimo, sem distorcer, recolorir nem digitar com fonte.
-- **Contenção.** Na dúvida entre mais um efeito e mais respiro, respiro. Folha caindo, brilho, vidro e 3D são de página de site.
+- **Brand colors:** deep green (Verde Profundo) `#10312B` is the anchor; cream (Creme) `#FDF5EB` is the light background; orange `#FF4800` and magenta `#E40694` live in the leaf gradient and in small accents.
+- **The gradient is rare.** Leaf, one primary button per view and, on a website, one word of a title. Spread around, it stops pointing at what matters.
+- **Fonts:** Libre Baskerville 400 only in titles; Albert Sans everywhere else. Buttons, labels, numbers, and fields never in Baskerville.
+- **A button is a rectangle with rounded corners,** never a pill.
+- **Leaf:** always the official one, with the vein. Dark vein on light, cream on dark.
+- **Logo:** only the official file, at least 120 px wide, never distorted, recolored, or typed with a font.
+- **Restraint.** When in doubt between one more effect and more breathing room, choose room. Falling leaves, glow, glass, and 3D belong to website pages.

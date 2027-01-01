@@ -1,58 +1,58 @@
-# Quadro em colunas (Kanban)
+# Column board (Kanban)
 
-Leia ao criar, redesenhar ou revisar qualquer quadro: tarefas por status, funil, roadmap, fila por etapa. A física do arrasto (seguir o ponteiro, soltar, teclado) está em `drag-and-select.md`; ícone e cor da etapa, em `statuses-and-queues.md`.
+Read this when you create, redesign or review any board: tasks by status, funnel, roadmap, queue by stage. Drag physics (following the pointer, dropping, keyboard) is in `drag-and-select.md`; the stage's icon and color, in `statuses-and-queues.md`.
 
-## O que o quadro precisa dizer sozinho
+## What the board has to say on its own
 
-Quem nunca viu um quadro entende três coisas em poucos segundos, sem ler ajuda: cada coluna é uma etapa, o trabalho anda da esquerda para a direita, e o cartão se pega e se leva. Se uma delas só se descobre por acidente, o quadro está errado, por mais limpo que pareça.
+Someone who has never seen a board understands three things in a few seconds, without reading help: each column is a stage, work moves from left to right, and a card can be picked up and carried. If any of them can only be discovered by accident, the board is wrong, however clean it looks.
 
-## A coluna é um lugar
+## The column is a place
 
-- **Tem corpo próprio:** superfície com fundo, canto e borda discreta, distinta da página, da primeira à última linha da área. Título e cartões soltos no fundo da página não formam coluna: o olho não vê onde uma acaba nem onde soltar.
-- **Três planos, sempre nesta ordem:** página, coluna, cartão. O cartão é o mais claro no tema claro e o mais elevado no escuro; a diferença entre planos vizinhos se vê sem procurar, nos dois temas.
-- **Altura igual para todas,** até o fim da área, inclusive a vazia: o alvo de soltar é a coluna inteira, cabeçalho incluído, nunca só o espaço entre cartões.
-- **Cabeçalho fixo** com a marca da etapa, o nome e a contagem, na mesma posição em todas; a contagem existe também quando é zero. A cor da etapa aparece na marca e, no máximo, num detalhe do cabeçalho: coluna inteira pintada disputa com os cartões.
-- **Intervalo constante** entre colunas, nunca menor que o respiro interno delas: cada coluna se lê como uma peça e o conjunto como uma fila. Largura entre 17 e 20 rem.
-- **Há mais para o lado:** a coluna seguinte aparece cortada na borda, com sombra ou esmaecer que some no fim da rolagem. Quadro que termina exatamente na borda da janela esconde o resto.
-- **Coluna vazia não é buraco:** mostra um lugar de soltar tracejado e discreto, com uma linha que diz o que vai ali e o que fazer. O texto é da etapa, não um genérico igual em todas.
-- **Coluna longa rola por dentro,** com o cabeçalho parado e um esmaecer na borda em que há mais.
+- **It has a body of its own:** a surface with background, corner radius and a discreet border, distinct from the page, from the first to the last row of the area. A title and cards loose on the page background do not form a column: the eye cannot see where one ends or where to drop.
+- **Three planes, always in this order:** page, column, card. The card is the lightest in the light theme and the most elevated in the dark one; the difference between neighboring planes is visible without searching, in both themes.
+- **Equal height for all,** to the end of the area, including an empty one: the drop target is the whole column, header included, never just the space between cards.
+- **Fixed header** with the stage marker, name and count, in the same position in all of them; the count also exists when it is zero. The stage color shows in the marker and, at most, in one detail of the header: a fully painted column competes with the cards.
+- **Constant gap** between columns, never smaller than their inner padding: each column reads as one piece and the set as a row. Width between 17 and 20 rem.
+- **There is more to the side:** the next column shows cut off at the edge, with a shadow or fade that disappears at the end of the scroll. A board that ends exactly at the window edge hides the rest.
+- **An empty column is not a hole:** it shows a discreet dashed drop spot, with a line that says what goes there and what to do. The text belongs to the stage, not a generic one repeated in all of them.
+- **A long column scrolls inside,** with the header still and a fade on the edge where there is more.
 
-## O cartão pede para ser pego
+## The card asks to be picked up
 
-- **Parece um objeto:** borda e sombra curta em repouso; com o ponteiro em cima, sobe um pouco, mostra o cursor `grab` e uma alça de pontos. Ao apertar, `grabbing`. O cursor só aparece onde o arrasto de fato começa.
-- **Título primeiro,** até três linhas, e depois só o que ajuda a escolher o próximo: quem, quando, sinal de bloqueio ou atraso. Descrição não entra. Informação ausente não deixa espaço reservado.
-- **Clique abre, arrasto move:** poucos pixels de folga separam os dois, e soltar um arrasto nunca abre o cartão.
-- **Mover sem arrastar:** todo cartão tem um botão de ações, visível no foco, no ponteiro e sempre no toque, com a lista de etapas e a atual marcada. É o caminho do celular, do teclado e de quem não descobriu o arrasto; faz exatamente o mesmo que soltar, inclusive o aviso com desfazer.
+- **It looks like an object:** border and short shadow at rest; with the pointer over it, it lifts a little and shows the `grab` cursor and a dotted handle. On press, `grabbing`. The cursor only appears where the drag actually starts.
+- **Title first,** up to three lines, and then only what helps choose the next one: who, when, a blocker or delay signal. The description stays out. Missing information leaves no reserved space.
+- **Click opens, drag moves:** a few pixels of slack separate the two, and releasing a drag never opens the card.
+- **Moving without dragging:** every card has an actions button, visible on focus, on pointer and always on touch, with the list of stages and the current one marked. It is the path for phones, for the keyboard and for those who have not discovered dragging; it does exactly the same as dropping, including the notice with undo.
 
-## Durante o arrasto
+## During the drag
 
-- **Todo o quadro responde ao levantar:** as colunas que aceitam o cartão ganham um contorno leve ao mesmo tempo; a que está sob a mão acende de verdade (fundo e contorno), e só ela. É isso que ensina para onde levar.
-- **O lugar de origem fica marcado** com o cartão esmaecido ou um vão tracejado; o quadro não se fecha atrás da mão.
-- **O lugar de chegada é mostrado:** um vão tracejado da altura do cartão, entre os vizinhos, ou uma linha de 2 px, um dos dois no app inteiro. Coluna ordenada por regra (votos, prazo) não finge posição: acende inteira e diz que entra pela ordem dela.
-- **O que está na mão é o próprio cartão,** com sombra maior e no máximo 2 graus de inclinação, até uns 280 px de largura. Nada de botão nem menu aberto nele.
-- **O quadro rola sozinho** perto das bordas, para os lados e dentro da coluna, com a velocidade crescendo com a proximidade.
-- **Soltar confirma:** o cartão assenta no lugar, a coluna que recebeu pisca uma vez de leve (até 700 ms), as duas contagens mudam na hora, e o aviso diz de onde para onde, com desfazer. Recusado: volta ao lugar com o motivo. Solto fora de qualquer coluna: volta, sem mudar nada.
+- **The whole board responds to the lift:** the columns that accept the card get a light outline at the same time; the one under the hand truly lights up (background and outline), and only that one. That is what teaches where to take it.
+- **The origin spot stays marked** with the dimmed card or a dashed gap; the board does not close up behind the hand.
+- **The destination is shown:** a dashed gap the height of the card, between its neighbors, or a 2 px line, one of the two across the whole app. A column sorted by a rule (votes, deadline) does not fake a position: it lights up whole and says that the card enters according to its order.
+- **What is in the hand is the card itself,** with a larger shadow and at most 2 degrees of tilt, up to about 280 px wide. No button or open menu on it.
+- **The board scrolls on its own** near the edges, sideways and inside the column, with speed growing with proximity.
+- **Dropping confirms:** the card settles into place, the receiving column flashes once lightly (up to 700 ms), both counts change immediately, and the notice says from where to where, with undo. Refused: it goes back to its place with the reason. Dropped outside any column: it goes back, changing nothing.
 
-## Ensinar uma vez
+## Teach once
 
-- Na primeira vez que a pessoa vê um quadro com cartão que ela pode mover, uma dica curta junto do quadro mostra o gesto com uma demonstração pequena (um cartão indo de uma coluna à outra), sem cobrir o trabalho nem travar a tela. Some quando ela move o primeiro cartão ou fecha, e não volta: o registro é da conta, não do navegador.
-- Quem só pode ler não vê alça, cursor de pegar, botão de mover nem dica; a tela diz que o quadro é de consulta quando alguém tenta.
+- The first time a person sees a board with a card they can move, a short hint next to the board shows the gesture with a small demonstration (a card going from one column to another), without covering the work or locking the screen. It disappears when they move their first card or close it, and does not come back: the record belongs to the account, not the browser.
+- A read-only user sees no handle, grab cursor, move button or hint; the screen says the board is view-only when someone tries.
 
-## Celular
+## Phone
 
-- Uma coluna por vez quase inteira, com um pedaço da seguinte à vista, encaixe por coluna e um seletor de etapas no alto, com nome e contagem, que leva até ela.
-- Tocar e segurar levanta o cartão (cerca de 350 ms, com retorno visível); antes disso o dedo rola. Levantado, o encaixe se desliga e as bordas puxam o quadro.
-- O botão de mover fica à vista em cada cartão, com alvo de 44 px.
+- One column at a time almost full width, with a piece of the next one in view, snap per column and a stage selector at the top, with name and count, that takes you to it.
+- Touch and hold lifts the card (about 350 ms, with visible feedback); before that, the finger scrolls. Once lifted, snapping turns off and the edges pull the board.
+- The move button is visible on each card, with a 44 px target.
 
-## Ao vivo
+## Live
 
-- Cartão movido por outra pessoa anda até o lugar novo com uma marca breve de quem mexeu; não rouba foco, não rola o quadro e não mexe no que está na mão, que espera o soltar.
-- Contagem, ordem e coluna vazia acompanham sem recarregar. Filtro que esvazia todas as colunas mantém as colunas e diz isso uma vez, por cima.
+- A card moved by someone else travels to the new place with a brief mark of who moved it; it does not steal focus, scroll the board or touch what is in the hand, which waits for the drop.
+- Count, order and the empty column keep up without reloading. A filter that empties all columns keeps the columns and says so once, on top.
 
-## Conferência
+## Verification
 
-- Captura em claro e escuro, com 0, 1 e 40 cartões na coluna, título enorme, 3 e 8 colunas, e 1440, 1024 e 390 px. Com o olho semicerrado, as colunas ainda se distinguem da página.
-- Medido: todas as colunas começam e terminam na mesma linha; soltar em qualquer ponto da coluna funciona, inclusive no cabeçalho, na vazia e abaixo do último cartão.
-- Assistido quadro a quadro: levantar, atravessar três colunas, soltar no meio, no fim e fora, e desistir com Escape.
-- Pelo teclado e pelo botão de mover chega-se ao mesmo resultado, com o leitor de tela dizendo o cartão, a etapa de antes e a nova.
-- Alguém que não conhece o app diz, olhando a tela parada, o que são as colunas e como mudar um cartão de etapa.
+- Screenshot in light and dark, with 0, 1 and 40 cards in the column, a huge title, 3 and 8 columns, and 1440, 1024 and 390 px. Squinting, the columns are still distinct from the page.
+- Measured: all columns start and end on the same line; dropping anywhere in the column works, including on the header, on an empty one and below the last card.
+- Watched frame by frame: lift, cross three columns, drop in the middle, at the end and outside, and cancel with Escape.
+- The keyboard and the move button reach the same result, with the screen reader saying the card, the previous stage and the new one.
+- Someone who does not know the app says, looking at the still screen, what the columns are and how to move a card to another stage.

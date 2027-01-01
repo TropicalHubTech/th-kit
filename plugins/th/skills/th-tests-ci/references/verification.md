@@ -1,59 +1,61 @@
-# Verificar
+# Verify
 
-Verificar é rodar a mudança, não reler o código. Entregue evidência (comando e resultado), nunca só "funciona". Uma checagem que a própria mudança pode alterar para passar não é checagem.
+Verifying means running the change, not rereading the code. Deliver evidence (command and result), never just "it works". A check that the change itself can alter in order to pass is not a check.
 
-## 1. Descubra o repositório (não assuma comandos)
+## 1. Discover the repository (do not assume commands)
 
-- **Gerenciador de pacotes pelo lockfile:** `bun.lock`/`bun.lockb` (bun), `pnpm-lock.yaml` (pnpm), `yarn.lock` (yarn), `package-lock.json` (npm); `Gemfile.lock` (bundler); `uv.lock`, `poetry.lock`, `requirements*.txt` (Python); `Cargo.toml` (cargo); `go.mod` (go). Mais de um lockfile: pergunte-se qual é o oficial (README, CI, `packageManager` no `package.json`) em vez de escolher um.
-- **Scripts disponíveis:** campo `scripts` do `package.json`, `Makefile`/`justfile`, `bin/`, `Rakefile`, `pyproject.toml`, e o que a CI roda (`.github/workflows`). O que a CI roda é o mínimo que precisa passar. Leia também o `AGENTS.md` e o `CLAUDE.md` do projeto.
-- Use o comando que o projeto já define para teste, typecheck, lint, formatação e build. Se um deles não existir, diga "não existe" em vez de inventar um comando.
+- **Package manager from the lockfile:** `bun.lock`/`bun.lockb` (bun), `pnpm-lock.yaml` (pnpm), `yarn.lock` (yarn), `package-lock.json` (npm); `Gemfile.lock` (bundler); `uv.lock`, `poetry.lock`, `requirements*.txt` (Python); `Cargo.toml` (cargo); `go.mod` (go). More than one lockfile: work out which one is official (README, CI, `packageManager` in `package.json`) instead of picking one.
+- **Available scripts:** the `scripts` field of `package.json`, `Makefile`/`justfile`, `bin/`, `Rakefile`, `pyproject.toml`, and what CI runs (`.github/workflows`). What CI runs is the minimum that has to pass. Also read the project's `AGENTS.md` and `CLAUDE.md`.
+- Use the command the project already defines for test, typecheck, lint, formatting, and build. If one of them does not exist, say "não existe" (does not exist) instead of inventing a command.
 
-## 2. Escolha as verificações que se aplicam à mudança
+## 2. Choose the checks that apply to the change
 
-| Mudança | Verificação |
+| Change | Check |
 |---|---|
-| Qualquer código | testes relacionados, typecheck, lint e build, os mais baratos primeiro |
-| Comportamento que o usuário vê | executar a aplicação e percorrer o fluxo (passo 4); teste E2E só se for fluxo crítico de ponta a ponta |
-| Função com invariante clara (cálculo, dinheiro, parsing, encode/decode, idempotência, otimização que deve igualar a versão simples) | property test: JS/TS `fast-check`, Python `Hypothesis`, Rust `proptest`. Os casos gerados não carregam o viés de quem escreveu o código |
-| Migração, reescrita, otimização | teste diferencial: a versão antiga é o oráculo; mesmas entradas nas duas (geradas ou amostra real), normalizando ruído irrelevante (espaços, ordem); toda diferença é investigada ou entra numa lista de mudanças aprovadas |
-| Só texto, estilo ou configuração sem promessa de compatibilidade | nenhum teste novo; confirme que nada existente quebrou |
+| Any code | related tests, typecheck, lint, and build, cheapest first |
+| Behavior the user sees | run the application and walk through the flow (step 4); E2E test only if it is a critical end-to-end flow |
+| Function with a clear invariant (calculation, money, parsing, encode/decode, idempotence, optimization that must equal the simple version) | property test: JS/TS `fast-check`, Python `Hypothesis`, Rust `proptest`. Generated cases do not carry the bias of whoever wrote the code |
+| Migration, rewrite, optimization | differential test: the old version is the oracle; the same inputs to both (generated or a real sample), normalizing irrelevant noise (whitespace, order); every difference is investigated or goes on a list of approved changes |
+| Only text, style, or configuration without a compatibility promise | no new test; confirm that nothing existing broke |
 
-Não crie teste só para provar que a verificação aconteceu: siga a regra "Testes" das instruções globais (`CLAUDE.md`/`AGENTS.md`): só testa o que protege uma regra em que alguém confia; nunca testa ausência.
+Do not create a test just to prove that verification happened: follow the "Test only what protects a rule" rule in the global instructions (`CLAUDE.md`/`AGENTS.md`): test only what protects a rule someone relies on; never test absence.
 
-## 3. Rode, barato primeiro
+## 3. Run, cheap first
 
-1. Formatação e lint, depois typecheck, depois testes relacionados, depois a suíte completa se a mudança é ampla, depois build.
-2. Leia a saída inteira. Aviso, info e sugestão contam como pendência, não só erro.
-3. Falhou: corrija a **causa** e rode de novo. Após **três tentativas falhas na mesma verificação, pare e peça ajuda**, dizendo o que tentou e o que viu.
+1. Formatting and lint, then typecheck, then related tests, then the full suite if the change is broad, then build.
+2. Read the whole output. Warnings, info, and suggestions count as pending work, not just errors.
+3. On failure: fix the **cause** and run again. After **three failed attempts at the same check, stop and ask for help**, saying what you tried and what you saw.
 
-## 4. Execute como um QA (quando houver como)
+## 4. Run it as a QA would (when there is a way)
 
-- Suba a aplicação com o script do projeto (`dev`, `start`) e use-a: web pelo navegador (extensão Chrome ou Playwright), API com requisições reais, CLI com entradas reais, mobile ou desktop pelo meio que existir. PR para `homolog`: o endereço é o preview daquele commit (`th-staging-preview`), não o localhost nem o host compartilhado.
-- Percorra o caminho principal e os vizinhos: estado vazio, erro, entrada extrema, repetir a ação, voltar. Capture a tela ou a resposta e olhe de verdade.
-- Respeite o limite de memória da máquina (aviso do hook `ram-watch`) e pare o que você subiu ao terminar.
-- Não deu para executar (sem ambiente, credencial ou dependência externa)? Diga isso explicitamente. Nunca apresente como verificado.
+- Start the application with the project's script (`dev`, `start`) and use it: web through the browser (Chrome extension or Playwright), API with real requests, CLI with real input, mobile or desktop by whatever means exists. PR to `homolog` (staging): the address is the preview of that commit (`th-staging-preview`), not localhost or the shared host.
+- Walk the main path and its neighbors: empty state, error, extreme input, repeating the action, going back. Capture the screen or the response and actually look at it.
+- Respect the machine's memory limit (warning from the `ram-watch` hook) and stop what you started when you finish.
+- Could not run it (no environment, credential, or external dependency)? Say so explicitly. Never present it as verified.
 
-## 5. Teste instável
+## 5. Flaky test
 
-Não pule, não repita automaticamente até passar, não adicione `sleep`. Investigue a causa (ordem dos testes, tempo, estado compartilhado, rede, relógio). Sem causa encontrada: remova o teste e documente o motivo na resposta e no commit.
+Do not skip it, do not retry automatically until it passes, do not add `sleep`. Investigate the cause (test order, timing, shared state, network, clock). No cause found: remove the test and document the reason in the answer and in the commit.
 
-## 6. Não mexa no juiz
+## 6. Do not touch the judge
 
-Não altere testes, configuração de lint ou de tipos, nem regras de verificação para a mudança passar, a menos que o usuário peça explicitamente. Teste que parece errado: diga por quê e pergunte. Única exceção: teste que cobria um comportamento que o próprio usuário mandou remover (apague-o, ache quem ainda usava o comportamento e rode o que sobrou).
+Do not change tests, lint or type configuration, or verification rules to make the change pass, unless the user explicitly asks. A test that looks wrong: say why and ask. Only exception: a test that covered a behavior the user asked to remove (delete it, find who still used the behavior, and run what is left).
 
-## 7. Relatório (formato fixo, curto)
+## 7. Report (fixed format, short)
 
-- **Rodei:** `comando` → resultado (passou/falhou, contagens), um por linha.
-- **Executei a aplicação:** o que percorri e o que vi (ou "não executei: motivo").
-- **Não rodei ou não consegui:** o que ficou sem verificação e por quê.
-- **Risco restante:** em uma frase.
+Write it in Brazilian Portuguese, with these labels:
 
-Referência: https://claude.dev/blog/how-the-claude-code-team-thinks-about-verification/
+- **Rodei** (I ran): `comando` (command) → result (passed/failed, counts), one per line.
+- **Executei a aplicação** (I ran the application): what I walked through and what I saw (or "não executei: motivo" (not run: reason)).
+- **Não rodei ou não consegui** (did not run or could not): what went unverified and why.
+- **Risco restante** (remaining risk): in one sentence.
 
-## 8. Lacunas: feche na mesma entrega
+Reference: https://claude.dev/blog/how-the-claude-code-team-thinks-about-verification/
 
-Lacuna é o que você sabe que ficou sem prova. Feche-a: rode, quebre a regra numa cópia descartável e veja o teste falhar, ou traga a cobertura para o nível que é dono da regra. Confiar em outro branch, agente ou commit sem repetir a conferência não fecha. Só fica aberta a decisão do cliente ou o recurso que você não tem, dito em uma linha depois de tentar. A seção "o que verifiquei" do relatório lista o que foi provado e como.
+## 8. Gaps: close them in the same delivery
 
-## 9. Zero aviso, zero info, zero sugestão
+A gap is what you know was left unproven. Close it: run it, break the rule in a disposable copy and watch the test fail, or bring the coverage to the level that owns the rule. Trusting another branch, agent, or commit without repeating the check does not close it. Only a client decision or a resource you do not have stays open, said in one line after trying. The "o que verifiquei" (what I verified) section of the report lists what was proven and how.
 
-Toda saída que não seja verde entra no trabalho (warn, info, sugestão, deprecação). Corrija no mesmo PR, mesmo em arquivo que não é seu e mesmo se já estava na base. Falso positivo comprovado: suprima na linha, com o motivo; nunca desligue a regra do projeto. "Só 2 infos antigas" é pendência.
+## 9. Zero warnings, zero info, zero suggestions
+
+Any output that is not green goes into the work (warn, info, suggestion, deprecation). Fix it in the same PR, even in a file that is not yours and even if it was already in the base. Proven false positive: suppress it on the line, with the reason; never turn off the project's rule. "Só 2 infos antigas" (just 2 old info messages) is pending work.

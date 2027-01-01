@@ -1,42 +1,42 @@
-# Conferência
+# Verification
 
-## Casos a capturar
+## Cases to capture
 
-Todos se abrem pela simulação (`references/simulating.md`), pelo endereço da combinação.
+All open through the simulation (`references/simulating.md`), by the combination's address.
 
-Dado: um registro e um mês; três meses; doze meses; ano sem custo ou sem a medida principal; ano futuro; valor negativo; estouro acima de 200%; lucro quase igual à receita; cem registros; nome longo; valores de milhões.
+Data: one record and one month; three months; twelve months; year with no cost or without the main measure; future year; negative value; overrun above 200%; profit almost equal to revenue; a hundred records; long name; values in the millions.
 
-Atenção: nenhum item, um, cinco, mais de cinco.
+Attention: no item, one, five, more than five.
 
-Estados: carregando, recusado, atualizando, filtro com zero linhas, busca sem resultado, pessoa que não vê dinheiro.
+States: loading, denied, updating, filter with zero rows, search with no result, person who does not see money.
 
-Tela: 1440, 1280, 1024, 768, 390 e 320 px, claro e escuro, movimento reduzido, zoom de 200%.
+Screen: 1440, 1280, 1024, 768, 390, and 320 px, light and dark, reduced motion, 200% zoom.
 
-## Medir, não achar
+## Measure, do not guess
 
-- **Alinhamento:** blocos da mesma linha têm topo e base iguais (diferença de 0 px); todas as superfícies compartilham as verticais da página.
-- **Buraco:** nenhum bloco tem mais de um terço da altura sem conteúdo.
-- **Destaque:** o corpo do valor principal é pelo menos o dobro do rótulo e maior que qualquer outro número da página.
-- **Filtro:** ligar e desligar cada um, com zero linhas, não move o controle clicado nem a rolagem.
-- **Tempo real:** dado novo troca zero elementos do que não mudou.
-- **Paleta:** `check-palette.ts` sem falha nos dois temas.
-- **Conta:** o número de cima é a soma da tabela, e a dica bate com a célula.
+- **Alignment:** blocks in the same row have equal top and bottom (0 px difference); all surfaces share the page's verticals.
+- **Hole:** no block has more than a third of its height without content.
+- **Emphasis:** the type size of the main value is at least twice the label's and larger than any other number on the page.
+- **Filter:** turning each one on and off, with zero rows, moves neither the clicked control nor the scroll.
+- **Real time:** new data replaces zero elements of what did not change.
+- **Palette:** `check-palette.ts` with no failure in both themes.
+- **Math:** the number at the top is the sum of the table, and the tooltip matches the cell.
 
-## Olhar
+## Look
 
-Diminua a captura a 25%: o que se vê primeiro é a resposta? Os blocos formam uma grade ou ilhas? Cubra os títulos: dá para dizer a que cada bloco pertence? Ponha ao lado de um produto que a pessoa admira: qual parece inacabado, e por quê?
+Shrink the capture to 25%: is the answer what you see first? Do the blocks form a grid or islands? Cover the titles: can you tell what each block belongs to? Put it next to a product the person admires: which looks unfinished, and why?
 
-## Defeitos que reprovam
+## Failing defects
 
-- Ponto solto num eixo vazio; rótulos de série um sobre o outro.
-- Quatro números iguais em tamanho, soltos entre duas linhas.
-- Coluna lateral vazia ao lado de um gráfico cheio.
-- Controles que somem, ou página que encurta, ao filtrar.
-- A mesma ressalva repetida em cada cartão.
-- Total que repete a única linha.
-- Vermelho em algo que não pede ação; verde em custo que subiu.
-- Frase de abertura genérica, que serviria com qualquer dado.
-- Só a versão com o ano cheio foi capturada.
-- Painel sem simulação das combinações em dev e homologação, ou com ela alcançável em produção.
+- A lone point on an empty axis; series labels on top of each other.
+- Four numbers of equal size, loose between two lines.
+- Empty side column next to a full chart.
+- Controls that disappear, or a page that gets shorter, on filtering.
+- The same caveat repeated on every card.
+- A total that repeats the only row.
+- Red on something that asks for no action; green on a cost that went up.
+- Generic opening sentence that would fit any data.
+- Only the full-year version was captured.
+- Panel without simulation of the combinations in dev and staging, or with it reachable in production.
 
-A entrega traz a matriz `caso | capturado | veredito` e o resultado de cada medição.
+The delivery includes the matrix `case | captured | verdict` and the result of each measurement.

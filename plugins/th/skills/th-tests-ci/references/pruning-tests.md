@@ -1,52 +1,52 @@
-# Podar testes que não guardam comportamento
+# Prune tests that do not guard behavior
 
-Pode todo teste que não guarda comportamento.
+Prune every test that does not guard behavior.
 
-## 1. Descubra de que cada teste depende
+## 1. Find out what each test depends on
 
-Mantenha um teste só se ele depende do comportamento pretendido: muda só quando esse comportamento muda e falha só quando ele regride.
+Keep a test only if it depends on the intended behavior: it changes only when that behavior changes and fails only when it regresses.
 
-Se outro teste já guarda o mesmo comportamento, pode a cópia.
+If another test already guards the same behavior, prune the copy.
 
-Pode testes que dependem de:
+Prune tests that depend on:
 
-**O passado:** guarda código que não existe mais, então não tem motivo próprio para mudar.
+**The past:** it guards code that no longer exists, so it has no reason of its own to change.
 
-Por exemplo:
+For example:
 
-- A feature saiu e o teste afirma que ela não está. Código removido não muda, então o teste não pega regressão.
-- Um módulo mudou de lugar e o teste afirma que ele sumiu do caminho antigo.
+- The feature was removed and the test asserts that it is not there. Removed code does not change, so the test catches no regression.
+- A module moved and the test asserts that it is gone from the old path.
 
-**Nada:** nenhuma mudança no código consegue fazê-lo falhar.
+**Nothing:** no change in the code can make it fail.
 
-Por exemplo:
+For example:
 
-- Testa o navegador: um `<button>` renderiza, ou um clique dispara. O navegador já é testado.
-- Zomba da unidade sob teste e afirma o que o mock devolve.
-- Afirma o que o sistema de tipos já garante.
+- It tests the browser: a `<button>` renders, or a click fires. The browser is already tested.
+- It mocks the unit under test and asserts what the mock returns.
+- It asserts what the type system already guarantees.
 
-**A implementação:** muda sempre que o código muda, mesmo quando o comportamento não mudou.
+**The implementation:** it changes whenever the code changes, even when the behavior did not.
 
-Por exemplo:
+For example:
 
-- O valor esperado sai da mesma lógica do código, então um resultado errado ainda passa.
-- Afirma estado privado, ordem interna de chamadas ou qual helper rodou.
+- The expected value comes from the same logic as the code, so a wrong result still passes.
+- It asserts private state, internal call order, or which helper ran.
 
-## 2. Pode
+## 2. Prune
 
-- Apague todo teste que não está ancorado no comportamento pretendido.
-- Se ele também cobre comportamento de que algo depende, reescreva contra esse comportamento.
-- Apague código de produção que só existia para os testes removidos.
+- Delete every test that is not anchored in the intended behavior.
+- If it also covers behavior that something depends on, rewrite it against that behavior.
+- Delete production code that existed only for the removed tests.
 
-## Como fica pronto
+## What done looks like
 
-- Cada teste que ficou está ancorado no comportamento pretendido.
-- Cada um falharia numa regressão, e só numa regressão.
-- Nenhum teste afirma código que não existe mais.
-- Nenhum par de testes guarda o mesmo comportamento.
-- Nenhum código de produção existe só para teste.
+- Every remaining test is anchored in the intended behavior.
+- Each one would fail on a regression, and only on a regression.
+- No test asserts code that no longer exists.
+- No pair of tests guards the same behavior.
+- No production code exists only for tests.
 
-## Exemplo
+## Example
 
 ```diff
 --- a/pricing.test.ts
@@ -90,10 +90,10 @@ Por exemplo:
 -export function _getCacheSize() { return cache.size; }
 ```
 
-## Regras locais
+## Local rules
 
-- Esta referência complementa `references/test-quality.md` (julga e recomenda) e `references/tdd.md` (decide e escreve); não as substitui. Teste pouco claro: julgue primeiro pela auditoria de qualidade.
-- Liste antes de apagar: arquivo, categoria (passado, nada, implementação, duplicata) e o motivo em uma linha. Apague só depois da lista. Em execução autônoma, apague os casos claros e reporte o resto como "mantido, dúvida".
-- Rode a suíte afetada antes e depois de cada lote. Teste que já estava vermelho não se poda para esconder a falha: corrija o código ou reporte.
-- Nunca enfraqueça um teste vermelho cujo contrato é válido. Apagar código de produção que só existia para o teste removido exige mostrar a busca de chamadores (ninguém mais usa).
-- Mantenha as regras de teste do projeto (nomes em inglês, sem teste novo para mudança só visual).
+- This reference complements `references/test-quality.md` (judges and recommends) and `references/tdd.md` (decides and writes); it does not replace them. Unclear test: judge it with the quality audit first.
+- List before deleting: file, category (past, nothing, implementation, duplicate), and the reason in one line. Delete only after the list. In an autonomous run, delete the clear cases and report the rest as "mantido, dúvida" (kept, in doubt).
+- Run the affected suite before and after each batch. Do not prune a test that was already red to hide the failure: fix the code or report it.
+- Never weaken a red test whose contract is valid. Deleting production code that existed only for the removed test requires showing the caller search (nobody else uses it).
+- Keep the project's test rules (names in English, no new test for a visual-only change).

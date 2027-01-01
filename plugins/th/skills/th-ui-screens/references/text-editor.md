@@ -1,82 +1,82 @@
-Leia ao criar ou mudar um editor de texto com formatação (comentário, descrição, nota, ajuda): menu de barra, atalhos de Markdown, colagem, menção, barra de seleção, teclado e desfazer. Seleção com o mouse que passa da borda: seção "Editor de texto" de `forms-and-dialogs.md`; salvar rascunho: `drafts.md`.
+Read this when you create or change a rich text editor (comment, description, note, help): slash menu, Markdown shortcuts, pasting, mentions, selection toolbar, keyboard and undo. Mouse selection that goes past the edge: "Text editor" section of `forms-and-dialogs.md`; saving drafts: `drafts.md`.
 
-# Editor de texto: comportamento que parece de produto, não de demonstração
+# Text editor: behavior that feels like a product, not a demo
 
-Um `contenteditable` com uma barra colada em cima falha em detalhes: a barra aparece onde o mouse soltou e não onde está a seleção; clicar em Negrito tira a seleção e nada acontece; o menu de comandos desliza a cada letra; "##" fica escrito no texto; a colagem traz a formatação de outro programa. Cada flutuante nasce do texto (o caractere que abriu, a seleção, a primeira linha do bloco), nada monta duas vezes nem mexe na seleção, e cada conversão sai do que havia para o que há.
+A `contenteditable` with a toolbar glued on top fails in the details: the toolbar shows up where the mouse was released instead of where the selection is; clicking Bold drops the selection and nothing happens; the command menu slides with every letter; "##" stays written in the text; pasting brings in another program's formatting. Every floating element is born from the text (the character that opened it, the selection, the first line of the block), nothing mounts twice or touches the selection, and every conversion goes from what was there to what is there now.
 
-## O formato é um só
+## There is one format
 
-- **O conteúdo vive num esquema único, compartilhado pela API e pela tela:** tipos de bloco, marcas, nós de menção e limites estão declarados uma vez, e o editor (extensões do Tiptap ou equivalente), a validação da API, o componente de leitura e a exportação derivam dele. Bloco ou marca nova nasce no esquema e na extensão, e um teste prova que os dois aceitam o mesmo.
-- **Nunca HTML guardado nem desenhado.** O que se grava é o documento do esquema; o HTML do editor é só apresentação. Ler um documento que a API não aceitaria é defeito.
-- **O editor é dono do documento.** Não se re-renderiza a área editável a partir do estado a cada tecla; o estado externo recebe o documento por evento (com atraso curto) e o editor só é reiniciado quando muda o registro aberto. Atualização de outra pessoa nunca apaga o que está sendo digitado nem tira o cursor do lugar.
-- **O texto de tela do editor** (rótulos dos comandos, dicas, nomes de bloco, avisos) vem do módulo de mensagens (`screen-copy.md`).
+- **The content lives in a single schema, shared by the API and the screen:** block types, marks, mention nodes and limits are declared once, and the editor (Tiptap extensions or equivalent), API validation, the read-only component and export all derive from it. A new block or mark is born in the schema and in the extension, and a test proves that both accept the same thing.
+- **HTML is never stored or rendered.** What gets saved is the schema document; the editor's HTML is presentation only. Reading a document the API would not accept is a defect.
+- **The editor owns the document.** Do not re-render the editable area from state on every keystroke; external state receives the document through an event (with a short delay) and the editor is reset only when the open record changes. Another person's update never erases what is being typed or moves the cursor.
+- **The editor's screen copy** (command labels, hints, block names, warnings) comes from the messages module (`screen-copy.md`).
 
-## Menus que abrem a partir do texto
+## Menus that open from the text
 
-- **Ancoram no caractere que os abriu** (a barra ou a arroba), medido do retângulo do próprio intervalo de seleção, nunca na posição do mouse nem do elemento em volta da seleção (o parágrafo inteiro). Em bloco vazio, onde o retângulo vem zerado, o editor usa a borda do último caractere ou o retângulo do nó.
-- **O menu fica onde abriu.** O x é o do gatilho, e não segue o cursor enquanto a pessoa digita a busca. Decide abaixo ou acima uma vez, pela folga do contêiner que rola (não da janela), e mantém o lado enquanto a lista encolhe. No máximo 8 linhas visíveis, com a seguinte cortada para indicar rolagem; a linha ativa entra na vista sem animação.
-- **Abre só onde faz sentido:** no começo de um bloco ou depois de um espaço, nunca no meio de uma palavra, de uma URL ou dentro de bloco de código. Fecha com Esc (deixando o texto digitado como texto), ao sair do gatilho, com uma busca de três caracteres sem resultado ou ao mover o cursor para fora.
-- **O foco nunca sai do texto.** O menu é uma lista que o editor aponta; o mouse sobre o menu não rouba a linha ativa de quem usa o teclado (a linha muda só quando o ponteiro de fato se mexe), e o clique no menu não tira o cursor do editor.
+- **They anchor to the character that opened them** (the slash or the at sign), measured from the rectangle of the selection range itself, never from the mouse position or from the element around the selection (the whole paragraph). In an empty block, where the rectangle comes back zeroed, the editor uses the edge of the last character or the node's rectangle.
+- **The menu stays where it opened.** Its x is the trigger's, and it does not follow the cursor while the person types the search. It decides once between below and above, based on the room in the scrolling container (not the window), and keeps that side while the list shrinks. At most 8 visible rows, with the next one cut off to signal scrolling; the active row scrolls into view without animation.
+- **It opens only where it makes sense:** at the start of a block or after a space, never in the middle of a word, a URL or inside a code block. It closes on Esc (leaving the typed text as text), when the person leaves the trigger, after a three-character search with no results, or when the cursor moves away.
+- **Focus never leaves the text.** The menu is a list the editor points to; the mouse over the menu does not steal the active row from a keyboard user (the row changes only when the pointer actually moves), and clicking the menu does not take the cursor out of the editor.
 
-## Ordem da busca (menu de comandos e de menções)
+## Search ranking (command and mention menus)
 
-- Um trecho contíguo ganha de um espalhado; começo do texto ou de palavra ganha de meio de palavra; uma ou duas letras precisam abrir uma palavra; palavras-chave e apelidos (nome em inglês, atalho de Markdown) ficam logo abaixo do título e não destacam nada; empate mantém a ordem declarada, ou a recência.
-- **Compara sem acento e sem diferença de caixa** (normalização que separa a letra do acento), de modo que digitar sem acento acha a palavra com acento. O destaque das letras casadas é uma tinta leve, nunca negrito que muda a largura.
-- Sem resultado ainda, a lista diz isso e não some.
-- Cada comando tem rótulo em português, ícone do conjunto do app, dica de atalho de Markdown quando existe e grupo. Comando que a pessoa não pode usar (permissão) não aparece.
+- A contiguous match beats a scattered one; the start of the text or of a word beats the middle of a word; one or two letters must open a word; keywords and aliases (English name, Markdown shortcut) rank just below the title and highlight nothing; ties keep the declared order, or recency.
+- **Compare ignoring accents and case** (normalization that separates the letter from the accent), so that typing without accents finds the accented word. The highlight on matched letters is a light tint, never bold that changes the width.
+- With no results yet, the list says so and does not disappear.
+- Every command has a label in Portuguese, an icon from the app's set, a Markdown shortcut hint when one exists, and a group. A command the person cannot use (permission) does not appear.
 
-## Atalhos de Markdown
+## Markdown shortcuts
 
-- **Blocos** convertem quando o espaço (ou o fecho) é digitado no começo do bloco: títulos, lista, lista numerada, lista de tarefas, citação, bloco de código e linha divisória. Nunca ao colar e nunca dentro de código.
-- **Marcas** (negrito, itálico, código, tachado) aplicam quando o caractere de fecho é digitado, com um caractere que não é espaço logo dentro das marcas.
-- **A conversão vai embora com o marcador:** o texto digitado some, o bloco muda de tipo e o cursor mantém a posição. **Um Backspace logo depois devolve os caracteres literais**, para quem queria escrever os caracteres não brigar com o editor.
-- O que o esquema não tem não vira atalho. Atalho de teclado padrão (Ctrl ou Cmd B, I, K, Z, Shift Z) funciona e aparece na dica dos botões.
+- **Blocks** convert when the space (or the closing character) is typed at the start of the block: headings, list, numbered list, task list, quote, code block and divider. Never on paste and never inside code.
+- **Marks** (bold, italic, code, strikethrough) apply when the closing character is typed, with a non-space character right inside the markers.
+- **The conversion takes the marker with it:** the typed text disappears, the block changes type and the cursor keeps its position. **A Backspace right after brings back the literal characters**, so that someone who wanted to type the characters does not have to fight the editor.
+- What the schema does not have does not become a shortcut. Standard keyboard shortcuts (Ctrl or Cmd B, I, K, Z, Shift Z) work and appear in the button tooltips.
 
-## Colagem
+## Pasting
 
-- **Tudo passa pelo esquema.** O HTML colado é lido por regras de análise e só sobra o que o esquema tem (blocos, marcas, links, menções válidas); estilo, classe, cor, fonte, tamanho, script, atributo de evento, imagem embutida e o resto são descartados. Texto vindo de editor de documentos de terceiros chega com marcas falsas (um envoltório de negrito de peso normal em volta de tudo, parágrafos vazios, espaços sem quebra repetidos, quebras de linha sobrando): normalize antes de aceitar.
-- **Colar só o texto** (Ctrl ou Cmd + Shift + V) existe e ignora toda formatação. Texto puro com linhas em branco vira parágrafos; uma quebra simples vira quebra de linha.
-- **Endereço sozinho colado sobre um trecho selecionado vira link desse trecho.** Colado sem seleção, entra como link na hora, usável. Se o editor resolve o endereço em um cartão e a resposta chega logo, o cartão substitui o endereço; se chega depois de a pessoa ter continuado a digitar, fica link, porque cartão que aparece tarde empurra o texto. Backspace logo depois devolve o endereço.
-- **Arquivo e imagem colados ou soltos** vão pelo envio de arquivos do projeto (a base de upload, uma declaração por tipo), com a regra do tipo e a permissão conferidas, nunca embutidos no documento.
-- **Limite:** colagem maior que o limite do campo é cortada com aviso por campo, não aceita pela metade em silêncio.
+- **Everything goes through the schema.** Pasted HTML is read by parse rules and only what the schema has survives (blocks, marks, links, valid mentions); style, class, color, font, size, script, event attributes, embedded images and the rest are discarded. Text coming from third-party document editors arrives with fake marks (a normal-weight bold wrapper around everything, empty paragraphs, repeated non-breaking spaces, leftover line breaks): normalize before accepting.
+- **Paste as plain text** (Ctrl or Cmd + Shift + V) exists and ignores all formatting. Plain text with blank lines becomes paragraphs; a single break becomes a line break.
+- **A lone address pasted over a selected passage becomes that passage's link.** Pasted without a selection, it goes in as a link right away, usable. If the editor resolves the address into a card and the response arrives quickly, the card replaces the address; if it arrives after the person has kept typing, it stays a link, because a card that shows up late pushes the text. Backspace right after brings back the address.
+- **Pasted or dropped files and images** go through the project's file upload (the upload base, one declaration per type), with the type rule and permission checked, never embedded in the document.
+- **Limit:** a paste larger than the field's limit is cut with a per-field warning, not silently accepted halfway.
 
-## Menção
+## Mentions
 
-- **A menção é um átomo que lê como o nome:** o cursor nunca entra nela, Backspace apaga inteira, e depois dela entra um espaço normal. Guarda o **id** da pessoa, nunca o nome: quem muda de nome aparece com o nome novo, e quem é desativado continua legível.
-- **A lista só traz quem pode ver aquele item,** com as pessoas recentes primeiro enquanto a busca está vazia; depois, prefixo do primeiro nome, prefixo do sobrenome e letras em ordem. Mencionar alguém que não vê o item não é uma opção, e o aviso para a pessoa mencionada respeita a mesma regra.
-- Menção em item privado só enxerga quem participa dele.
-- Link para o perfil quando existir, e o chip tem texto legível; avatar e ícone são decorativos.
+- **A mention is an atom that reads as the name:** the cursor never goes inside it, Backspace deletes it whole, and a normal space follows it. It stores the person's **id**, never the name: someone who changes their name shows up with the new one, and someone who is deactivated stays readable.
+- **The list only includes people who can see that item,** with recent people first while the search is empty; then first-name prefix, last-name prefix and letters in order. Mentioning someone who cannot see the item is not an option, and the notification to the mentioned person follows the same rule.
+- A mention in a private item only sees those who take part in it.
+- Link to the profile when one exists, and the chip has readable text; avatar and icon are decorative.
 
-## Barra da seleção
+## Selection toolbar
 
-- **Uma barra só, montada uma vez,** que aparece quando o mouse sobe (nunca durante o arrasto) ou quando uma seleção por teclado fica parada uns 300 ms. Fica 8 px acima da primeira linha, centrada na caixa da seleção e presa 8 px dentro do contêiner; vai para baixo se em cima não cabe. Enquanto a seleção muda, ela desliza para o novo centro por `translate`; não é desmontada nem apaga e reaparece a cada mudança de seleção. Some ao colapsar a seleção, no Esc e ao digitar.
-- **Os botões nunca tomam a seleção:** o `mousedown` na barra é cancelado (ou o comando devolve o foco ao editor), o botão de marca tem `aria-pressed` lido da seleção (tudo em negrito, pressionado) e mostra o estado na hora, antes do documento confirmar.
-- **Teclado:** `role="toolbar"`, uma parada de tabulação, setas entre os botões, Alt+F10 leva o foco para a barra e Esc devolve ao texto com a seleção intacta. Todo comando da barra também existe por atalho.
-- **Link:** abre um campo ao lado da barra, com validação do endereço e o botão de remover; sem diálogo que roube o foco do texto.
+- **One toolbar only, mounted once,** that appears when the mouse is released (never during the drag) or when a keyboard selection stays put for about 300 ms. It sits 8 px above the first line, centered on the selection box and clamped 8 px inside the container; it goes below if it does not fit above. While the selection changes, it slides to the new center with `translate`; it is not unmounted and does not fade out and back in on every selection change. It disappears when the selection collapses, on Esc and while typing.
+- **The buttons never take the selection:** the `mousedown` on the toolbar is canceled (or the command returns focus to the editor), the mark button has `aria-pressed` read from the selection (all bold, pressed) and shows the state immediately, before the document confirms.
+- **Keyboard:** `role="toolbar"`, one tab stop, arrows between buttons, Alt+F10 moves focus to the toolbar and Esc returns to the text with the selection intact. Every toolbar command also exists as a shortcut.
+- **Link:** opens a field next to the toolbar, with address validation and a remove button; no dialog that steals focus from the text.
 
-## Desfazer e refazer
+## Undo and redo
 
-- **Uma ação é um passo.** Conversão de bloco, menção inserida, link colado, cartão de endereço, colagem e formatação de uma seleção desfazem de uma vez; digitação contínua se agrupa por pausa (uns 500 ms) e a troca de tipo de ação (digitar, apagar, formatar) fecha o grupo.
-- **Desfazer devolve a seleção** onde ela estava, e o atalho funciona também com o foco na barra.
-- **Atualização de outra pessoa não entra na pilha de quem desfaz,** para Ctrl Z nunca desfazer o que outra pessoa escreveu.
-- **Reiniciar o editor** (trocar de registro) limpa a pilha: desfazer nunca traz o conteúdo do registro anterior.
+- **One action is one step.** Block conversion, inserted mention, pasted link, address card, paste and formatting a selection undo all at once; continuous typing groups by pause (about 500 ms) and a change of action type (typing, deleting, formatting) closes the group.
+- **Undo restores the selection** to where it was, and the shortcut also works with focus on the toolbar.
+- **Another person's update does not enter the stack of whoever is undoing,** so that Ctrl Z never undoes what someone else wrote.
+- **Resetting the editor** (switching records) clears the stack: undo never brings back the previous record's content.
 
-## Placeholder, blocos e acessibilidade
+## Placeholder, blocks and accessibility
 
-- **Só o bloco vazio que tem o cursor mostra dica,** e ela diz o tipo do bloco; um documento vazio mostra uma dica na primeira linha mesmo sem foco. Desenhada por pseudo-elemento, sem capturar clique e com o cursor antes dela; `aria-placeholder` informa o leitor de tela.
-- **Papéis:** a área editável é `role="textbox"` com `aria-multiline` e `aria-label`; o menu é uma lista (`role="listbox"` com rótulo e `role="option"` nas linhas, `aria-selected`); enquanto está aberto, o editor aponta o menu (`aria-controls`) e a linha ativa (`aria-activedescendant`), e o foco não sai do texto.
-- **Anúncios em uma região educada, uma vez:** a quantidade de comandos ao abrir o menu, o bloco depois de uma conversão, a pessoa mencionada. Nunca por tecla da busca.
-- **Alça de arrastar bloco,** se existir: uma só, na primeira linha do bloco sob o ponteiro, com nome acessível e equivalente por teclado.
+- **Only the empty block that has the cursor shows a hint,** and it says the block type; an empty document shows a hint on the first line even without focus. Drawn with a pseudo-element, without capturing clicks and with the cursor before it; `aria-placeholder` informs the screen reader.
+- **Roles:** the editable area is `role="textbox"` with `aria-multiline` and `aria-label`; the menu is a list (`role="listbox"` with a label and `role="option"` on the rows, `aria-selected`); while it is open, the editor points to the menu (`aria-controls`) and the active row (`aria-activedescendant`), and focus does not leave the text.
+- **Announcements in a polite region, once:** the number of commands when the menu opens, the block after a conversion, the person mentioned. Never per search keystroke.
+- **Block drag handle,** if there is one: a single handle, on the first line of the block under the pointer, with an accessible name and a keyboard equivalent.
 
-## Movimento
+## Motion
 
-- Menu e barra aparecem com um esmaecer curto (120 a 200 ms) e um deslocamento de poucos pixels; a troca de linha ativa e a conversão de bloco são breves. Nada pisca nem remonta. Com movimento reduzido, tudo muda no lugar, sem deslizar, e os anúncios continuam. Valem as regras de `motion-and-transitions.md` e `render-stability.md`.
+- Menu and toolbar appear with a short fade (120 to 200 ms) and a shift of a few pixels; the active row change and block conversion are brief. Nothing blinks or remounts. With reduced motion, everything changes in place, without sliding, and announcements continue. The rules in `motion-and-transitions.md` and `render-stability.md` apply.
 
-## Como conferir
+## How to verify
 
-- **Teclado:** digite a barra e a busca inteira sem soltar o teclado; Esc, setas, Enter e Tab; abra a barra da seleção por teclado; mude de bloco por atalho de Markdown e desfaça com um Backspace.
-- **Seleção:** selecione com arrasto lento, rápido e por teclado; a barra aparece uma vez e acompanha. Clique em Negrito: a seleção permanece e a marca aplica.
-- **Colagem:** cole de um editor de documentos, de uma página web, de uma planilha e de texto puro; nada de estilo, cor ou fonte entra e nenhuma marca falsa envolve o texto todo.
-- **Menção e permissão:** com duas contas, uma que vê o item e outra que não; a que não vê não é oferecida.
-- **Desfazer:** uma sequência de digitação, conversão, menção e colagem desfaz em passos coerentes.
-- **Teste automático só de regra:** o esquema aceita e recusa o que deve (a mesma suíte para tela e API), a ordem da busca e a regra de colagem. Nunca teste que compara a posição de pixels de um menu.
+- **Keyboard:** type the slash and the whole search without letting go of the keyboard; Esc, arrows, Enter and Tab; open the selection toolbar from the keyboard; change the block with a Markdown shortcut and undo with one Backspace.
+- **Selection:** select with a slow drag, a fast drag and the keyboard; the toolbar appears once and follows. Click Bold: the selection stays and the mark applies.
+- **Pasting:** paste from a document editor, a web page, a spreadsheet and plain text; no style, color or font gets in and no fake mark wraps the whole text.
+- **Mention and permission:** with two accounts, one that sees the item and one that does not; the one that does not is not offered.
+- **Undo:** a sequence of typing, conversion, mention and paste undoes in coherent steps.
+- **Automated tests for rules only:** the schema accepts and rejects what it should (the same suite for screen and API), search ranking and the paste rule. Never a test that compares a menu's pixel position.

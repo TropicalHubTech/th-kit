@@ -1,78 +1,78 @@
-# Conferência de um chat
+# Checking a chat
 
-Rode no app de verdade, com o provedor falso roteirizado. Capture e olhe; meça o que tem número.
+Run it on the real app, with the scripted fake provider. Capture and look; measure whatever has a number.
 
-## 0. Primeira entrega e depois
+## 0. First delivery and later
 
-A primeira entrega é um chat pequeno e inteiro. **O que o produto ainda não faz não aparece:** nenhum botão apagado, em breve ou de enfeite, e nenhum texto do agente prometendo. Cada item de depois entra com a base dele.
+The first delivery is a small, complete chat. **What the product does not do yet does not appear:** no grayed-out, coming-soon, or decorative button, and no agent text promising it. Each later item comes in with its foundation.
 
-| Parte | Primeira entrega | Depois |
+| Part | First delivery | Later |
 |---|---|---|
-| Lugar e lista | página ou painel (o que o trabalho pede), lista por recência, nova, excluir | o outro lugar, busca, fixar, renomear, arquivar, compartilhar |
-| Transcrição | medidas, bolha e texto solto, Markdown seguro, pedido ancorado, ir para o fim | resposta em peça ao lado, fontes numeradas, versões |
-| Composer | texto, Enter e IME, parar, rascunho no navegador; durante o trabalho se escreve e o Enter espera o fim | fila com enviar agora, anexos, `@` e `/`, ditado, modelo |
-| Agente | linha viva do que faz, recolhida ao terminar, resultado em componente | plano, subagentes, vários agentes com conversa direta |
-| Efeito | cartão de proposta em toda ação com efeito (sem cartão, o agente não age) | ajustar no cartão, lote, aplicar direto com desfazer |
-| Estados | carregando, sem conexão, sem modelo, limite, falha no meio, parado | resumo de conversa longa, conversa de outra pessoa, passar para uma pessoa |
-| Base | envio idempotente, turno no servidor, parar, recarregar mostra o que já saiu | retomada ao vivo do texto, rascunho na conta, várias abas |
-| Acesso | teclado, foco, anúncio à parte, celular | atalhos, ações por toque longo |
-| Outros | contexto visível quando o agente o recebe, visual nos dois temas | ensino, avaliação, virtualização |
+| Place and list | page or panel (whichever the work calls for), list by recency, new, delete | the other place, search, pin, rename, archive, share |
+| Transcript | measurements, bubble and unboxed text, safe Markdown, anchored request, jump to end | answer in a side piece, numbered sources, versions |
+| Composer | text, Enter and IME, stop, draft in the browser; you can write during the work and Enter waits for it to finish | queue with "enviar agora" (send now), attachments, `@` and `/`, dictation, model |
+| Agent | live line of what it is doing, collapsed when done, result as a component | plan, subagents, several agents with direct conversation |
+| Effect | proposal card on every action with an effect (without a card, the agent does not act) | adjust on the card, batch, apply directly with undo |
+| States | loading, offline, no model, limit, mid-way failure, stopped | long-conversation summary, someone else's conversation, handoff to a person |
+| Foundation | idempotent send, turn on the server, stop, reload shows what already went out | live resume of the text, draft in the account, multiple tabs |
+| Access | keyboard, focus, separate announcement, mobile | shortcuts, long-press actions |
+| Other | visible context when the agent receives it, visuals in both themes | teaching, rating, virtualization |
 
-- O que já existe no app sobe para a primeira entrega: se o pedido pelo chat dispara uma execução, o cartão vivo dela é obrigatório; se há dois agentes com conversa direta, quem fala também.
-- A lista de casos e de medidas abaixo vale para o que a entrega tem; o resto se anota como fora.
+- What already exists in the app moves up to the first delivery: if a request through chat starts a run, its live card is mandatory; if there are two agents with direct conversation, who is speaking is too.
+- The list of cases and measurements below applies to what the delivery has; note the rest as out of scope.
 
-## 1. Casos a capturar
+## 1. Cases to capture
 
-Cada um na página, no painel e a 375 px; os marcados com * também no tema escuro.
+Each one on the page, in the panel, and at 375 px; those marked * also in the dark theme.
 
-- conversa nova com sugestões reais *; conversa curta; conversa longa com título, lista, código e tabela *
-- dois agentes na mesma conversa com a passagem; oferta de guardar regra e a lista do que foi aprendido; cartão de execução rodando, terminado e sem permissão
-- pedido enviado (ancorado no topo); resposta no meio do streaming; usuário rolado para cima com o botão de ir para o fim
-- ferramentas em andamento e recolhidas; passo com falha; plano de trabalho longo; pergunta do agente
-- proposta pendente *, aplicada, recusada, desatualizada, sem permissão
-- composer com várias linhas, fichas, anexo subindo e com erro, fila com duas mensagens, linha removida com desfazer, fila parada com e sem resposta em andamento, menu de `@` e de `/`
-- sem conexão com mensagem esperando e com proposta pendente, mensagem não enviada de antes, sozinha e junto de uma parada, conversa que não abriu, senha no texto, sem modelo, limite, falha no meio, parado, conversa resumida, conversa de outra pessoa
-- nomes enormes, endereço sem espaço, 30 anexos, 50 conversas na lista
+- new conversation with real suggestions *; short conversation; long conversation with heading, list, code, and table *
+- two agents in the same conversation with the handoff; offer to keep a rule and the list of what was learned; run card running, finished, and without permission
+- request sent (anchored at the top); answer mid-streaming; user scrolled up with the jump-to-end button
+- tools in progress and collapsed; failed step; long work plan; question from the agent
+- proposal pending *, applied, declined, outdated, without permission
+- composer with several lines, chips, attachment uploading and with an error, queue with two messages, removed line with undo, held queue with and without a response in progress, `@` and `/` menus
+- offline with a waiting message and with a pending proposal, earlier unsent message, alone and together with a held one, conversation that did not open, password in the text, no model, limit, mid-way failure, stopped, summarized conversation, someone else's conversation
+- huge names, an address without spaces, 30 attachments, 50 conversations in the list
 
-## 2. O que medir
+## 2. What to measure
 
-- [ ] Coluna até 736 px; linha de 60 a 80 caracteres; corpo nas medidas de `anatomy.md`.
-- [ ] Da tecla Enter à mensagem na tela: no mesmo quadro. Sinal do agente em até 100 ms.
-- [ ] Durante o streaming: salto de layout zero, elementos substituídos zero, altura que nunca diminui, rolagem parada para quem não está no fim.
-- [ ] Composer cresce até o teto e volta a uma linha ao enviar, sem mover a leitura.
-- [ ] Recarregar no meio da resposta retoma; segunda aba mostra igual; dois cliques em enviar e em aprovar dão um efeito só.
-- [ ] Com 500 mensagens e CPU 4×: metas de `foundation-and-realtime.md`.
-- [ ] Um Esc não para o agente; o cartão de uma execução e a tela dela mostram o mesmo estado ao mesmo tempo.
-- [ ] Nenhum controle na tela sem função de verdade por trás.
-- [ ] Só teclado: escrever, enviar, parar, editar a fila, decidir proposta, trocar de conversa, fechar.
-- [ ] Leitor de tela: nada lido letra a letra; resposta, proposta e erro anunciados. Diga o que não testou em leitor e aparelho reais.
-- [ ] IME com acento morto e composição asiática não envia; no toque, Enter quebra linha.
-- [ ] Nenhum nome interno, identificador, JSON ou mensagem crua de erro em tela.
-- [ ] A conferência visual de `chat-visual-direction.md`.
+- [ ] Column up to 736 px; lines of 60 to 80 characters; body at the measurements in `anatomy.md`.
+- [ ] From the Enter key to the message on screen: same frame. Agent signal within 100 ms.
+- [ ] During streaming: zero layout shift, zero replaced elements, height that never shrinks, scroll still for anyone not at the end.
+- [ ] Composer grows up to the cap and returns to one line on send, without moving the reading position.
+- [ ] Reloading mid-answer resumes; a second tab shows the same; two clicks on send and on approve produce a single effect.
+- [ ] With 500 messages and 4× CPU: the targets in `foundation-and-realtime.md`.
+- [ ] A single Esc does not stop the agent; a run's card and its screen show the same state at the same time.
+- [ ] No control on screen without real function behind it.
+- [ ] Keyboard only: write, send, stop, edit the queue, decide a proposal, switch conversations, close.
+- [ ] Screen reader: nothing read letter by letter; answer, proposal, and error announced. Say what you did not test on a real reader and device.
+- [ ] IME with dead keys and Asian composition does not send; on touch, Enter breaks the line.
+- [ ] No internal name, identifier, JSON, or raw error message on screen.
+- [ ] The visual check in `chat-visual-direction.md`.
 
-## 3. Defeitos comuns
+## 3. Common defects
 
-| Defeito | Gravidade |
+| Defect | Severity |
 |---|---|
-| Ação com efeito sem cartão, ou aplicada duas vezes | must-fix |
-| Um Esc solto parando o agente | must-fix |
-| Botão que não faz nada, ou promessa de algo que não existe | must-fix |
-| Conversa e tela da execução com estados diferentes | must-fix |
-| Regra guardada sem a pessoa saber, ou que não se acha para remover | must-fix |
-| Digitado perdido ou alterado (recarga, falha, troca de conversa, rascunho mascarado) | must-fix |
-| Mensagem parada que sai sem a pessoa mandar, ou que parece que vai sair | must-fix |
-| Envio duplicado; fechar a aba cancela o trabalho | must-fix |
-| A tela puxa quem está lendo para baixo; texto pula ou pisca no streaming | must-fix |
-| Enter envia no meio de composição de IME ou no celular | must-fix |
-| Falha que some, gira para sempre ou vira resposta do agente | must-fix |
-| Dado de outra pessoa em ficha, fonte ou conversa; imagem externa carregada | must-fix |
-| Leitor de tela lendo cada pedaço, ou nada | must-fix |
-| Nome interno, JSON ou Markdown cru em tela | must-fix |
-| Teclado cobrindo o composer; rolagem lateral no celular | must-fix |
-| Aviso passageiro cobrindo o composer; desfazer longe da ação | should-fix |
-| Marca de alerta no que só tranquiliza | should-fix |
-| Composer travado enquanto o agente trabalha; sem parar | should-fix |
-| Trabalho sem dizer o que faz; ferramenta sem rótulo | should-fix |
-| Contexto enviado sem aparecer | should-fix |
-| Linha longa demais, caixas e avatares sobrando, cara de modelo pronto | should-fix |
-| Ações em toda mensagem; sugestões genéricas | should-fix |
+| Action with an effect without a card, or applied twice | must-fix |
+| A stray Esc stopping the agent | must-fix |
+| Button that does nothing, or a promise of something that does not exist | must-fix |
+| Conversation and run screen with different states | must-fix |
+| Rule kept without the person knowing, or that cannot be found to remove | must-fix |
+| Typed input lost or altered (reload, failure, conversation switch, masked draft) | must-fix |
+| Held message that goes out without the person sending it, or that looks like it will go out | must-fix |
+| Duplicate send; closing the tab cancels the work | must-fix |
+| The screen pulls the reader down; text jumps or flickers during streaming | must-fix |
+| Enter sends in the middle of IME composition or on mobile | must-fix |
+| Failure that vanishes, spins forever, or turns into an agent answer | must-fix |
+| Another person's data in a chip, source, or conversation; external image loaded | must-fix |
+| Screen reader reading every fragment, or nothing | must-fix |
+| Internal name, JSON, or raw Markdown on screen | must-fix |
+| Keyboard covering the composer; horizontal scroll on mobile | must-fix |
+| Transient notice covering the composer; undo far from the action | should-fix |
+| Alert mark on something that only reassures | should-fix |
+| Composer locked while the agent works; no stop | should-fix |
+| Work that does not say what it is doing; tool without a label | should-fix |
+| Context sent without appearing | should-fix |
+| Lines too long, surplus boxes and avatars, template look | should-fix |
+| Actions on every message; generic suggestions | should-fix |

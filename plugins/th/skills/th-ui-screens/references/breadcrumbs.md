@@ -1,36 +1,36 @@
-# Migalhas (breadcrumbs): onde estou e como subo
+# Breadcrumbs: where am I and how do I go up
 
-A barra lateral (ou o menu do topo) mostra as áreas; a migalha mostra o caminho dentro da área. Todo app ou site com páginas dentro de páginas tem migalha desde a primeira versão, com barra lateral ou sem ela: sem a migalha, quem abriu um registro por link, busca ou aviso não sabe onde caiu nem como subir um nível. Sem barra lateral ela faz ainda mais falta, porque é o único mapa do caminho.
+The sidebar (or top menu) shows the areas; the breadcrumb shows the path within the area. Every app or site with pages inside pages has breadcrumbs from the first version, with or without a sidebar: without them, someone who opened a record through a link, search or notification does not know where they landed or how to go up a level. Without a sidebar they matter even more, because they are the only map of the path.
 
-## Quando aparece
+## When they appear
 
-- **A partir do segundo nível:** registro aberto em página própria, subpágina de um registro, relatório dentro de uma área. Fica sempre no mesmo lugar, na linha acima do título, alinhada à margem do conteúdo.
-- **Página de primeiro nível não tem:** repetiria o título e o item marcado na barra lateral. O título fica na mesma altura com e sem migalha, ou a diferença é deliberada e igual em todas as telas.
-- **Área de páginas irmãs em abas não tem:** quando as irmãs já estão em abas sobre o conteúdo, as abas dizem onde se está e mostram as vizinhas, e o título nomeia a área. A migalha só repetiria, e o nível da área levaria à primeira aba. Página que fica abaixo de uma aba (um registro aberto a partir dela) volta a ter migalha.
-- **O que a migalha diz sai do cabeçalho:** registro pai, cliente ou área escritos ao lado ou abaixo do título passam a ser repetição quando a migalha entra. Tire-os no mesmo trabalho e deixe no cabeçalho só o que a migalha não diz (situação, saldo, ações).
-- **Painel ou diálogo sobre a página não muda a migalha** da página de trás. Painel que também abre como página própria ganha a migalha nessa página.
+- **From the second level on:** a record opened on its own page, a record's subpage, a report inside an area. Always in the same place, on the line above the title, aligned to the content margin.
+- **A first-level page has none:** it would repeat the title and the item marked in the sidebar. The title sits at the same height with and without a breadcrumb, or the difference is deliberate and the same on every screen.
+- **An area of sibling pages in tabs has none:** when the siblings are already in tabs above the content, the tabs say where you are and show the neighbors, and the title names the area. The breadcrumb would only repeat, and the area level would lead to the first tab. A page that sits below a tab (a record opened from it) has a breadcrumb again.
+- **What the breadcrumb says leaves the header:** a parent record, client or area written beside or below the title becomes repetition once the breadcrumb comes in. Remove it in the same piece of work and keep in the header only what the breadcrumb does not say (status, balance, actions).
+- **A panel or dialog over the page does not change the breadcrumb** of the page behind. A panel that also opens as its own page gets a breadcrumb on that page.
 
-## O que contém
+## What they contain
 
-- **O caminho do dado, não o histórico de cliques:** área, registro pai, página atual. É o mesmo para todos que abrem aquele endereço. Histórico é o botão de voltar do navegador.
-- **Cada nível é um link de verdade** (abre em nova aba, tem foco, busca antecipada), com o mesmo nome da barra lateral e do título daquela página. O último é a página atual: texto, sem link, com `aria-current="page"`.
-- **Só o que a pessoa pode abrir vira link.** Nível sem permissão aparece como texto ou some; nunca leva a uma recusa.
-- **Trocar de irmão sem subir:** quando o nível tem irmãos que se visitam em sequência (projetos, clientes, relatórios), o separador ou uma seta ao lado do nome abre a lista deles, com busca se forem muitos e o atual marcado. O clique no nome continua subindo para ele.
-- **Volta ao estado em que estava:** subir para uma lista devolve filtro, ordem e posição de rolagem.
+- **The data path, not the click history:** area, parent record, current page. It is the same for everyone who opens that address. History is the browser's back button.
+- **Each level is a real link** (opens in a new tab, takes focus, prefetches), with the same name as in the sidebar and in that page's title. The last one is the current page: text, no link, with `aria-current="page"`.
+- **Only what the person can open becomes a link.** A level without permission shows as text or disappears; it never leads to a refusal.
+- **Switching siblings without going up:** when a level has siblings that are visited in sequence (projects, clients, reports), the separator or an arrow next to the name opens their list, with search if there are many and the current one marked. Clicking the name still goes up to it.
+- **Returns to the state it was in:** going up to a list restores filter, order and scroll position.
 
-## Como se comporta
+## How they behave
 
-- **Uma linha só, sempre.** Nome longo corta com reticências e mostra o inteiro na dica. Sem espaço para todos, os níveis do meio viram um botão de reticências que abre um menu com eles; o primeiro e o atual ficam.
-- **No celular** fica só o nível acima, com uma seta de voltar e o nome dele, em alvo de 44 px. É link para o pai, não para o histórico.
-- **Discreta:** texto pequeno e suave, separador leve, o atual um pouco mais forte. Ícone só no primeiro nível, o mesmo da barra lateral, e só se ajudar. Nunca concorre com o título.
-- **Ao vivo e sem piscar:** renomear um registro muda a migalha na hora, para todos. Enquanto o nome carrega, o lugar dele fica reservado; nunca aparece um id nem um texto provisório que troca.
-- **A barra lateral concorda:** o item marcado é o primeiro nível da migalha.
-- Marcação: `nav` com `aria-label` próprio e lista ordenada; separador fora da leitura.
+- **One line only, always.** A long name is cut with an ellipsis and shows in full in the tooltip. Without room for all of them, the middle levels become an ellipsis button that opens a menu with them; the first and the current one stay.
+- **On a phone** only the level above remains, with a back arrow and its name, in a 44 px target. It is a link to the parent, not to history.
+- **Discreet:** small, soft text, a light separator, the current one slightly stronger. An icon only on the first level, the same as in the sidebar, and only if it helps. It never competes with the title.
+- **Live and without flashing:** renaming a record changes the breadcrumb immediately, for everyone. While the name loads, its place stays reserved; an id or a provisional text that then swaps never appears.
+- **The sidebar agrees:** the marked item is the first level of the breadcrumb.
+- Markup: `nav` with its own `aria-label` and an ordered list; the separator is hidden from screen readers.
 
-## Como se constrói
+## How to build them
 
-Um primitivo só (`Breadcrumbs.Root`, `Breadcrumbs.Item`), usado pelo cabeçalho de página, e o caminho de cada rota declarado num lugar só, a partir da mesma lista de telas que alimenta a barra lateral e a busca. Página nova declara o pai e a migalha nasce pronta; nenhuma tela monta o caminho à mão.
+A single primitive (`Breadcrumbs.Root`, `Breadcrumbs.Item`), used by the page header, and each route's path declared in one place only, from the same list of screens that feeds the sidebar and search. A new page declares its parent and the breadcrumb comes ready; no screen assembles the path by hand.
 
-## Conferência
+## Verification
 
-Abra por endereço direto cada página de segundo nível em diante, em 1440, 768 e 390 px, com nome curto e enorme: dá para dizer onde está e subir com um clique? Uma linha, sem rolagem lateral, teclado completo. Página de segundo nível sem migalha é **should-fix**; nível que leva a uma recusa ou caminho que muda conforme de onde se veio é **must-fix**.
+Open by direct address each page from the second level on, at 1440, 768 and 390 px, with a short name and a huge one: can you tell where you are and go up with one click? One line, no sideways scrolling, full keyboard. A second-level page without a breadcrumb is **should-fix**; a level that leads to a refusal, or a path that changes depending on where you came from, is **must-fix**.

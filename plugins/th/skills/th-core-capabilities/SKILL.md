@@ -1,66 +1,66 @@
 ---
 name: th-core-capabilities
 description: >-
-  Regra da Tropical Hub para capacidades que se repetem num projeto (IA e assistentes, tempo real por WebSocket, fila e jobs, e-mail, pagamento, frete, busca): cada uma nasce como pacote de base declarativo no monorepo, e o primeiro uso é só uma declaração sobre ela. Traz o teste da segunda aparição, o formato da base (interface de provedor, registro de ferramentas, canal declarado, fake obrigatório) e a lista do que a base deve dar de graça. Inclui o SDK de cliente (núcleo sem framework mais adaptadores finos para web e celular) que consome a mesma base. Use ao implementar IA, assistente, ferramenta de modelo, realtime, canal, notificação ao vivo, integração externa nova, ou ao notar que uma capacidade seria reescrita em outro lugar. Use também antes de cogitar um pacote novo no kit compartilhado: traz o critério do que não deve virar pacote.
+  Tropical Hub rule for capabilities that repeat within a project (AI and assistants, realtime over WebSocket, queues and jobs, email, payments, shipping, search): each one is born as a declarative base package in the monorepo, and the first use is just a declaration on top of it. Covers the second-appearance test, the shape of the base (provider interface, tool registry, declared channel, mandatory fake), and the list of what the base must give for free. Includes the client SDK (framework-free core plus thin adapters for web and mobile) that consumes the same base. Use when implementing AI, an assistant, a model tool, realtime, a channel, live notifications, or a new external integration, or on noticing that a capability would be rewritten somewhere else. Also use before considering a new package in the shared kit: it gives the criteria for what should not become a package.
 ---
 
-# Capacidade que se repete vira pacote de base
+# A capability that repeats becomes a base package
 
-Capacidade é algo que o sistema fará em mais de um lugar: falar com um modelo de IA, empurrar evento ao navegador, rodar trabalho em fila, enviar e-mail, cobrar, cotar frete, guardar rascunho do que a pessoa digita, pedir desbloqueio a quem resolve. A primeira entrega não escreve "a feature"; escreve a **base** em `packages/<capacidade>` e depois a feature como declaração sobre ela. Quem implementar a segunda IA, o segundo canal ao vivo ou o segundo provedor não pode precisar copiar nem reescrever a primeira.
+A capability is something the system will do in more than one place: talk to an AI model, push events to the browser, run work in a queue, send email, charge, quote shipping, save a draft of what the person types, request an unblock from whoever can grant it. The first delivery does not write "the feature"; it writes the **base** in `packages/<capability>` and then the feature as a declaration on top of it. Whoever implements the second AI, the second live channel, or the second provider must not need to copy or rewrite the first.
 
-## Teste da segunda aparição
+## The second-appearance test
 
-Antes de dar a base por pronta, pergunte como seria a próxima feature da mesma capacidade. Se a resposta for "copiar o arquivo e trocar", a base falhou: o que mudou entre as duas vira declaração (dados), e o que não mudou fica na base (código). Ao entregar a primeira feature, escreva no documento da base, em poucas linhas, o que uma segunda feature precisaria declarar. Quando a segunda de fato aparecer, ela prova a base; se exigir editar a base além de declarar, volte e ajuste a base antes de seguir.
+Before considering the base done, ask what the next feature of the same capability would look like. If the answer is "copy the file and swap things", the base failed: what changed between the two becomes a declaration (data), and what did not change stays in the base (code). When you deliver the first feature, write in the base's document, in a few lines, what a second feature would need to declare. When the second one actually appears, it proves the base; if it requires editing the base beyond declaring, go back and adjust the base before moving on.
 
-## Formato da base
+## Shape of the base
 
-1. **Pacote próprio** no monorepo (`packages/<capacidade>`), escopo do projeto, sem depender de `apps/*`. Quem consome (API, worker, web) importa o pacote; nunca o contrário.
-2. **Interface de provedor** estreita e uma implementação real mais uma **fake** determinística (roteirizável nos testes). A troca de fornecedor é configuração. A fake é obrigatória e recusada em ambiente publicado.
-3. **Declaração em vez de código**: a feature é um objeto com chave, esquema de entrada e saída, permissões, limites e regras; a base valida a declaração na subida e falha alto se estiver incompleta.
-4. **Registro**: ferramentas, canais, templates e jobs entram num registro com nome único; o registro rejeita duplicado e exige autorização declarada, nunca implícita.
-5. **Contrato compartilhado**: tipos, validadores, códigos de erro e nomes de evento ficam no pacote de contrato, usados pelos dois lados.
-6. **O que a base entrega de graça** a toda feature: autorização, limite de uso, custo ou cota quando houver, idempotência, auditoria, falha amigável ao usuário (nunca erro técnico), observabilidade com chaves de log fixas, testes de abuso e de concorrência prontos para reaproveitar, e documentação de "como declarar a próxima". E-mail tem ainda o tema visual do app declarado uma vez na base (regra visual em `th-ui-screens/references/emails.md`).
-7. **Serviço externo só no worker**; a requisição grava e enfileira, o resultado chega ao navegador pelo canal ao vivo, com retomada sem perda.
+1. **Its own package** in the monorepo (`packages/<capability>`), project scope, with no dependency on `apps/*`. Consumers (API, worker, web) import the package; never the other way around.
+2. A narrow **provider interface** with one real implementation plus a deterministic **fake** (scriptable in tests). Switching vendors is configuration. The fake is mandatory and refused in deployed environments.
+3. **Declaration instead of code**: the feature is an object with a key, input and output schema, permissions, limits, and rules; the base validates the declaration at startup and fails loudly if it is incomplete.
+4. **Registry**: tools, channels, templates, and jobs go into a registry with unique names; the registry rejects duplicates and requires declared authorization, never implicit.
+5. **Shared contract**: types, validators, error codes, and event names live in the contract package, used by both sides.
+6. **What the base gives every feature for free**: authorization, usage limits, cost or quota where applicable, idempotency, audit, friendly failure for the user (never a technical error), observability with fixed log keys, reusable abuse and concurrency tests, and "how to declare the next one" documentation. Email also has the app's visual theme declared once in the base (visual rule in `th-ui-screens/references/emails.md`).
+7. **External services only in the worker**; the request writes and enqueues, and the result reaches the browser through the live channel, resumable without loss.
 
-## O outro lado: SDK de cliente da mesma base
+## The other side: a client SDK for the same base
 
-Toda base tem as duas pontas, e o front (web ou celular) nunca fala com a base na mão (fetch solto, socket cru, parsing de resposta em cada tela). Cada capacidade entrega, no mesmo pacote ou num irmão, um **SDK de cliente**:
+Every base has two ends, and the front end (web or mobile) never talks to the base by hand (loose fetch, raw socket, response parsing on every screen). Each capability ships, in the same package or a sibling, a **client SDK**:
 
-1. **Núcleo sem framework** em TypeScript puro (sem React, sem DOM obrigatório), que roda igual no navegador, no celular e em teste: recebe o transporte por injeção (fetch, WebSocket, armazenamento), usa os tipos e validadores do contrato e devolve estados explícitos (carregando, pendente, pronto, falhou com código amigável).
-2. **Adaptadores finos** por plataforma, só colando o núcleo ao framework: hooks para React na web, o equivalente no app móvel. Sem regra de negócio nos adaptadores.
-3. **Mesmo contrato dos dois lados**: o SDK importa tipos, códigos de erro, nomes de evento e canais do pacote de contrato; mudar o servidor sem mudar o contrato quebra a compilação do cliente.
-4. **Comportamento de rede resolvido uma vez**: reconexão com recuo, retomada sem perda, queda para consulta periódica, cancelamento, deduplicação, idempotência por chave do cliente, expiração de sessão, modo offline quando fizer sentido.
-5. **Fake de cliente** para testes de tela e storybook, roteirizável como a fake do servidor.
-6. A tela nova de uma feature declarada na base deve caber em poucas linhas: assinar o canal ou chamar a operação pelo SDK e desenhar os estados que ele devolve.
+1. A **framework-free core** in plain TypeScript (no React, no required DOM) that runs the same in the browser, on mobile, and in tests: it receives the transport by injection (fetch, WebSocket, storage), uses the contract's types and validators, and returns explicit states (loading, pending, ready, failed with a friendly code).
+2. **Thin adapters** per platform that only glue the core to the framework: React hooks on the web, the equivalent in the mobile app. No business rules in the adapters.
+3. **Same contract on both sides**: the SDK imports types, error codes, event names, and channels from the contract package; changing the server without changing the contract breaks the client build.
+4. **Network behavior solved once**: reconnection with backoff, resumption without loss, fallback to polling, cancellation, deduplication, idempotency by client key, session expiry, offline mode where it makes sense.
+5. A **client fake** for screen tests and storybook, scriptable like the server fake.
+6. The new screen for a feature declared on the base must fit in a few lines: subscribe to the channel or call the operation through the SDK and draw the states it returns.
 
-Teste da segunda aparição vale aqui também: a segunda tela (ou o primeiro app móvel) que precisar de mais que o SDK mostra o que falta nele.
+The second-appearance test applies here too: the second screen (or the first mobile app) that needs more than the SDK shows what it is missing.
 
-## Experiência de uso própria, pensada para agente
+## Its own developer experience, designed for agents
 
-Não se copia a experiência de outro framework nem se cria comando gerador por imitação. Quem mais escreve código com a base é um agente, então a experiência é feita para ele: funções `define*` fortemente tipadas (o compilador diz o que falta declarar), mensagens de erro de declaração que dizem o conserto, exemplos mínimos executáveis por capacidade, um arquivo de documentação para agente gerado a partir do código (resumo curto mais referência completa) e uma suíte de conformidade que toda declaração nova pode rodar. Gerador de arquivos só entra se a segunda aparição mostrar repetição que o tipo e o exemplo não resolvem.
+Do not copy another framework's experience or create a generator command in imitation of one. The heaviest writer of code against the base is an agent, so the experience is built for it: strongly typed `define*` functions (the compiler says what is left to declare), declaration error messages that say how to fix them, minimal runnable examples per capability, an agent documentation file generated from the code (short summary plus full reference), and a conformance suite that every new declaration can run. A file generator comes in only if the second appearance shows repetition that types and examples do not solve.
 
-## Loop de melhoria da base
+## Base improvement loop
 
-Quem mexe numa base e acha bug, lacuna de tipo, gargalo de desempenho ou melhoria no pacote compartilhado não contorna dentro do projeto consumidor: corrige na base, no repositório dela.
+Whoever works on a base and finds a bug, a type gap, a performance bottleneck, or an improvement in the shared package does not work around it inside the consuming project: fix it in the base, in its repository.
 
-1. Reproduza com um teste que falha no próprio repositório da base.
-2. Corrija numa worktree do repositório da base, com os gates dele verdes (tipos, lint, formato, testes e tamanho do pacote; desempenho medido à mão quando a mudança toca caminho quente, com o número no PR, nunca como teste que falha).
-3. Agrupe as correções da mesma rodada num único PR; descreva o que era, o que passou a ser e a prova, e inclua entrada de versão.
-4. O projeto consumidor aponta para a versão corrigida (link local durante o trabalho, versão publicada depois) e passa a rodar a suíte dele contra ela.
-5. Mudança que quebra contrato público da base exige nota de migração e ajuste de todos os consumidores conhecidos no mesmo ciclo.
+1. Reproduce it with a failing test in the base's own repository.
+2. Fix it in a worktree of the base's repository, with its gates green (types, lint, format, tests, and package size; performance measured by hand when the change touches a hot path, with the number in the PR, never as a failing test).
+3. Group the fixes from the same round into a single PR; describe what it was, what it became, and the proof, and include a version entry.
+4. The consuming project points to the fixed version (local link during the work, published version afterwards) and then runs its own suite against it.
+5. A change that breaks a public contract of the base requires a migration note and updates to all known consumers in the same cycle.
 
-Além do loop sob demanda, uma rotina periódica audita a base (testes, tamanho, desempenho, dependências, tipos frouxos, documentação de agente desatualizada), corrige o que achar e abre o PR; a rotina nunca muda contrato público sem nota de migração e nunca publica versão sozinha sem os gates verdes.
+Besides the on-demand loop, a periodic routine audits the base (tests, size, performance, dependencies, loose types, outdated agent documentation), fixes what it finds, and opens the PR; the routine never changes a public contract without a migration note and never publishes a version on its own without green gates.
 
-## Quando não criar pacote
+## When not to create a package
 
-Nem tudo vira pacote. São dois níveis, com exigências diferentes:
+Not everything becomes a package. There are two levels, with different requirements:
 
-- **Pacote dentro do projeto (`packages/<capacidade>`):** quando a capacidade se repete no próprio projeto. Usada num lugar só, sem sinal de repetição, continua dentro do app, escrita já com as fronteiras da base (interface estreita, fake, declaração) para a extração ser mecânica. Extraia na segunda aparição, não na terceira.
-- **Pacote compartilhado entre projetos (kit publicado):** quando as três respostas forem sim: (1) a capacidade pode servir a outro projeto nosso, existente ou do tipo que fazemos (portal de cliente, app com IA, integração com HubSpot ou ERP), mesmo que nenhum outro a use hoje; (2) o que vai para o kit é genérico, sem regra deste produto nem de cliente, e a parte específica fica no app como declaração sobre o kit; (3) nenhum serviço de plataforma ou biblioteca consolidada resolve bem. Pacote publicado custa revisão, versão, documentação, skill e medição, e o de segurança traz responsabilidade permanente: pese isso na resposta (1), sem que seja motivo para guardar no app o que outro projeto poderia usar.
+- **Package inside the project (`packages/<capability>`):** when the capability repeats within the project itself. Used in a single place, with no sign of repetition, it stays inside the app, already written with the base's boundaries (narrow interface, fake, declaration) so that extraction is mechanical. Extract on the second appearance, not the third.
+- **Package shared across projects (published kit):** when all three answers are yes: (1) the capability can serve another project of ours, existing or of the kind we build (client portal, app with AI, integration with HubSpot or ERP), even if none uses it today; (2) what goes into the kit is generic, with no rule from this product or from a client, and the specific part stays in the app as a declaration on top of the kit; (3) no platform service or established library solves it well. A published package costs review, versioning, documentation, a skill, and measurement, and a security package brings permanent responsibility: weigh that in answer (1), without it being a reason to keep in the app what another project could use.
 
-Ao propor um pacote novo no kit, apresente as três respostas ao usuário antes de começar.
+When proposing a new package in the kit, present the three answers to the user before starting.
 
-## Referências
+## References
 
-- `references/ai-and-assistants.md`: provedor, registro de ferramentas, laço de uso, assistente declarativo, defesas e custo.
-- `references/realtime.md`: canal declarado, autorização por tipo, replay, cliente do navegador e limites.
+- `references/ai-and-assistants.md`: provider, tool registry, usage loop, declarative assistant, defenses, and cost.
+- `references/realtime.md`: declared channel, authorization by type, replay, browser client, and limits.

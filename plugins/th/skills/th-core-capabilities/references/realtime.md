@@ -1,18 +1,18 @@
-# Tempo real como base declarativa
+# Realtime as a declarative base
 
-## Camadas
+## Layers
 
-1. **Saída transacional (outbox)**: quem muda o estado grava o evento na mesma transação; a entrega nunca depende de o processo estar de pé naquele instante.
-2. **Hub no servidor**: entrega a partir do outbox por notificação do banco mais varredura de segurança, sem consulta por conexão, lendo a linha pelo id exato para não pular id que confirmou depois.
-3. **Canal declarado**: cada tipo de canal é declarado em um só lugar com: formato do nome, como autorizar (credencial por token, por sessão do dono, só administração), quais eventos circulam e o payload tipado de cada um. A autorização é conferida a cada inscrição e canal inexistente, malformado ou alheio dá a mesma resposta, para ninguém sondar ids. Criar canal novo é declarar, nunca editar o hub.
-4. **Retomada**: o cliente informa o último id visto; o servidor reenvia o que faltou, ou pede releitura completa quando o histórico não é confiável. Evento carrega pouco: o necessário para a tela reconciliar, nunca dado sensível.
-5. **Cliente do navegador** único: um socket por página, reconexão com recuo e variação, retomada, queda para consulta periódica quando o socket falha, ponto único de leitura do estado inicial e após lacuna.
-6. **Limites padrão**: conexões por IP e total, inscrições por conexão, taxa e tamanho de mensagem, origem conferida, sessão reconferida em intervalo, contrapressão, encerramento limpo.
+1. **Transactional outbox**: whoever changes state writes the event in the same transaction; delivery never depends on the process being up at that instant.
+2. **Server hub**: delivers from the outbox through database notification plus a safety sweep, with no per-connection query, reading the row by its exact id so as not to skip an id that committed later.
+3. **Declared channel**: each channel type is declared in one place with: name format, how to authorize (credential by token, by owner session, admin only), which events flow, and the typed payload of each. Authorization is checked on every subscription, and a nonexistent, malformed, or someone else's channel gives the same response, so nobody can probe ids. Creating a new channel is declaring it, never editing the hub.
+4. **Resumption**: the client reports the last id seen; the server resends what was missed, or asks for a full reload when the history is not reliable. An event carries little: what the screen needs to reconcile, never sensitive data.
+5. A single **browser client**: one socket per page, reconnection with backoff and jitter, resumption, fallback to polling when the socket fails, a single point for reading the initial state and re-reading after a gap.
+6. **Default limits**: connections per IP and in total, subscriptions per connection, message rate and size, origin checked, session rechecked at intervals, backpressure, clean shutdown.
 
-## O que uma feature nova deve precisar declarar
+## What a new feature should need to declare
 
-Nome do canal, regra de autorização, eventos e payloads. O resto vem da base.
+Channel name, authorization rule, events, and payloads. The rest comes from the base.
 
-## Em produção
+## In production
 
-O endpoint do socket sai no mesmo host da loja, com o proxy repassando o upgrade; cookie preso ao host não viaja para outro domínio.
+The socket endpoint is served on the same host as the store, with the proxy forwarding the upgrade; a host-bound cookie does not travel to another domain.

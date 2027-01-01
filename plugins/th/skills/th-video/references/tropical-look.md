@@ -1,38 +1,40 @@
-# A cara de um vídeo da Tropical Hub
+# The look of a Tropical Hub video
 
-Todo vídeo de produto da Tropical Hub parte daqui, para que dois vídeos feitos por pessoas diferentes pareçam da mesma casa. O método está em `creating.md`; aqui estão as escolhas que já vêm feitas. Mude uma delas só quando a pessoa pedir ou quando o vídeo é de um cliente.
+Every Tropical Hub product video starts from here, so that two videos made by different people look like they come from the same house. The method is in `creating.md`; here are the choices that are already made. Change one of them only when the person asks or when the video is for a client.
 
-**Em uma linha:** colegas resolvendo juntos um dia de trabalho, na tela de verdade, em fundo claro e quente, com música tropical e movimento sem pressa. Quem assiste tem de se reconhecer, não admirar um software.
+**In one line:** colleagues working through a day of work together, on the real screen, on a warm light background, with tropical music and unhurried motion. Viewers should recognize themselves, not admire a piece of software.
 
-## O que se vê
+## What you see
 
-| Peça | Como é |
+| Piece | How it is |
 |---|---|
-| Fundo | Creme quente com manchas largas de luz, quase imperceptíveis (`light` em `scripts/canvas-film/plan.example.js`). Igual do começo ao fim |
-| Abertura | A folha se abre no centro, desliza, e o nome do produto sai de trás dela, em 4 a 5 s. Depois, direto para a promessa em uma frase, com três telas reais subindo embaixo |
-| Frase da cena | Verde Profundo, letra enorme, em duas linhas desencontradas: a segunda começa mais à direita. Vira o título no alto quando a janela sobe |
-| Cor viva | O gradiente da folha pinta só as duas ou três palavras que carregam o ganho, em cada frase. Fora isso, no clique e na logo |
-| Janela | O app no tema claro, de frente, com cerca de 80% da largura do quadro, canto arredondado e sombra longa |
-| Quem está ali | Etiqueta branca com foto e primeiro nome no alto de cada janela, inclusive do celular |
-| Legenda | Pílula verde-escura com letra creme, embaixo, uma por vez, clara da parte da tela que se lê. Só diz o que a tela não conta |
-| Movimento | Tudo desliza e pousa. Nada pisca, nada corta, nada quica |
-| Música | Tropical, uma levada só, alegre e adulta (`creating.md`, seção 8) |
-| Fim | Uma frase que resume a convivência, e a logo oficial por extenso com o nome do produto ao lado, parada até a música acabar |
+| Background | Warm cream with broad, almost imperceptible patches of light (`light` in `scripts/canvas-film/plan.example.js`). The same from start to end |
+| Opening | The leaf opens in the center, slides, and the product name comes out from behind it, in 4 to 5 s. Then straight to the promise in one sentence, with three real screens rising below |
+| Scene sentence | Verde Profundo (the brand's deep green), huge type, on two staggered lines: the second starts further right. It becomes the title at the top when the window rises |
+| Vivid color | The leaf gradient paints only the two or three words that carry the gain, in each sentence. Apart from that, only the click and the logo |
+| Window | The app in the light theme, head-on, about 80% of the frame width, rounded corners and a long shadow |
+| Who is there | A white tag with photo and first name at the top of each window, including the phone |
+| Caption | A dark green pill with cream type, at the bottom, one at a time, clear of the part of the screen being read. It only says what the screen does not |
+| Motion | Everything slides and lands. Nothing blinks, nothing cuts, nothing bounces |
+| Music | Tropical, a single groove, cheerful and grown-up (`creating.md`, section 8) |
+| End | A sentence that sums up working together, and the official full logo with the product name beside it, still until the music ends |
 
-Cores, fontes e logos: skill `th-2027`.
+Colors, fonts, and logos: skill `th-2027`.
 
-## O que se conta
+## What you tell
 
-- **Gente antes de recurso.** As mesmas três a cinco pessoas inventadas, com foto, atravessam o vídeo. Uma faz, a outra recebe. O recurso é o meio.
-- **Comece pelo ganho de cada um** (o meu dia, o que é meu), depois o que se faz junto. Quem não se vê na primeira cena não presta atenção nas outras.
-- **O que surpreende ganha tempo; o que é útil passa dentro de outra cena.** Tempo real, ser chamado e responder, pedir a um assistente e ver o trabalho nascer costumam surpreender. Anexo, foto, reação e etapa aparecem no caminho.
-- **Feche com o time dentro:** a última cena antes da frase final mostra que a pessoa também participa do produto, por exemplo com uma ideia dela que é votada e fica pronta.
-- **Uma ordem que funciona** para apresentar um app a todos: marca, promessa, meu dia, o que chega do cliente, ao vivo entre colegas, alguém me chama, o assistente (ligar e pedir), achar rápido, celular, preferência pessoal, minha ideia, frase, logo. Tire as que o produto não tem; não encha o lugar delas.
+- **People before features.** The same three to five invented people, with photos, run through the video. One does something, another receives it. The feature is the means.
+- **Start with what each person gains** (my day, what is mine), then what is done together. Someone who does not see themselves in the first scene pays no attention to the rest.
+- **What surprises gets time; what is useful goes by inside another scene.** Real time, being called and answering, asking an assistant and watching the work appear tend to surprise. Attachments, photos, reactions, and stages show up along the way.
+- **Close with the team inside:** the last scene before the final sentence shows that the viewer also takes part in the product, for example with an idea of theirs that gets voted on and shipped.
+- **An order that works** for presenting an app to everyone: brand, promise, my day, what arrives from the client, live between colleagues, someone calls me, the assistant (connect and ask), finding things fast, phone, personal preference, my idea, sentence, logo. Drop the ones the product does not have; do not fill their place.
 
-## Como se escreve
+## How to write
 
-- Fala de colega: curta, concreta, na ordem em que se fala. Vale a pergunta que a pessoa já se fez, seguida da resposta na mesma frase.
-- Diz **quem faz**. Gesto da pessoa vai no imperativo; o que acontece sozinho diz que acontece sozinho. Trocar um pelo outro faz a plateia procurar um botão que não existe, ou não perceber que precisa clicar.
-- Nomeia o produto quando a frase poderia falar de qualquer coisa.
-- Diz **onde fica e como se chega**, em uma legenda, quando a tela não mostra o caminho: em que menu, com que tecla (no Windows e no Mac), se precisa instalar.
-- Não promete, não se elogia e não conta como o produto é por dentro.
+The video copy is written in Brazilian Portuguese, with correct accents.
+
+- A colleague talking: short, concrete, in the order people say it. A question the viewer has already asked themselves, followed by the answer in the same sentence, works well.
+- Says **who does it**. A gesture the person makes goes in the imperative; what happens on its own says that it happens on its own. Swapping one for the other makes the audience look for a button that does not exist, or miss that they need to click.
+- Names the product when the sentence could be about anything.
+- Says **where it is and how to get there**, in one caption, when the screen does not show the way: in which menu, with which key (on Windows and on Mac), whether anything needs installing.
+- Does not promise, does not praise itself, and does not tell what the product is like inside.

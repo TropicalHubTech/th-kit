@@ -1,44 +1,44 @@
-# Perspectiva de quem lê e leitor novo
+# The reader's perspective and the fresh reader
 
-Quem investigou não consegue reler como quem não investigou: completa as lacunas sem perceber. Por isso a mensagem é planejada pela cabeça de quem recebe e testada por um agente que nunca viu o caso.
+Whoever investigated cannot reread as someone who did not: they fill the gaps without noticing. So the message is planned from the recipient's point of view and tested by an agent that has never seen the case.
 
-## 1. Antes de redigir: quatro perguntas
+## 1. Before drafting: four questions
 
-Responda para si, em uma linha cada. As respostas não vão para a mensagem nem para o chat.
+Answer them for yourself, one line each. The answers do not go into the message or the chat.
 
-1. **O que a pessoa já sabe?** O que ela escreveu, o que já respondemos, o que ela vê na tela. Isso não se repete.
-2. **O que ela precisa saber para agir ou ficar tranquila?** Só isso é a mensagem.
-3. **O que ela não deve saber?** Motivo interno, restrição nossa, dúvida entre nós, dado de outro cliente, o que foi cogitado e descartado.
-4. **O que ela vai deduzir?** Do que está escrito e do que falta: "já está em produção?", "o erro foi meu?", "vou ter de refazer?", "tem mais pedido errado?", "quando?". Dedução errada previsível se corrige no texto, com o fato.
+1. **What does the person already know?** What they wrote, what we already replied, what they see on screen. This is not repeated.
+2. **What do they need to know to act or to feel at ease?** Only this is the message.
+3. **What should they not know?** Internal motive, our constraint, doubt among ourselves, another client's data, what was considered and discarded.
+4. **What will they infer?** From what is written and what is missing: "já está em produção?" (is it in production already?), "o erro foi meu?" (was it my mistake?), "vou ter de refazer?" (will I have to redo it?), "tem mais pedido errado?" (are more orders wrong?), "quando?" (when?). A predictable wrong inference is corrected in the text, with the fact.
 
-**Privado por padrão.** O que ajudou a escrever não é o que se escreve. Contexto, motivo, restrição e deliberação só entram quando mudam o que a pessoa entende ou faz. Omitir não autoriza enganar: se a omissão leva a uma conclusão falsa que a prejudica, diga o fato no nível da tela. Quando o fato omitido for decisão comercial ou risco para o cliente, quem conduz a sessão decide antes do envio.
+**Private by default.** What helped you write is not what you write. Context, motive, constraint, and deliberation go in only when they change what the person understands or does. Omitting does not authorize misleading: if the omission leads to a false conclusion that harms them, state the fact at screen level. When the omitted fact is a commercial decision or a risk to the client, whoever is running the session decides before it is sent.
 
-## 2. Leitor novo
+## 2. Fresh reader
 
-**Quando:** toda mensagem com causa, instrução de teste, pergunta que decide algo, ou mais de um parágrafo. Resposta curta de uma ou duas frases dispensa.
+**When:** every message with a cause, test instructions, a question that decides something, or more than one paragraph. A short reply of one or two sentences is exempt.
 
-**Quem:** um `general-purpose` em `model: "haiku"`, **novo a cada rodada**. Quem já leu uma versão não serve mais. Ambiente sem subagente: faça as perguntas abaixo numa sessão limpa; sem isso, diga a quem conduz que o teste não foi feito.
+**Who:** a `general-purpose` agent on `model: "haiku"`, **new in every round**. One that has already read a version is no longer useful. Environment without subagents: ask the questions below in a clean session; without that, tell whoever is running the session that the test was not done.
 
-**O que ele recebe:** a conversa anterior que a pessoa de fato viu, quem ela é em uma linha (papel e o que usa no dia a dia) e o rascunho. **O que ele não recebe:** a investigação, a intenção da mensagem, o que você teme que esteja confuso, nem rodadas anteriores. Explicar o caso estraga o teste. Ele só lê e responde, sem abrir arquivo nem reescrever.
+**What it receives:** the earlier conversation the person actually saw, who they are in one line (role and what they use day to day), and the draft. **What it does not receive:** the investigation, the intent of the message, what you fear is confusing, or earlier rounds. Explaining the case ruins the test. It only reads and answers, without opening files or rewriting.
 
-**O que ele responde**, no lugar da pessoa:
-1. Com as palavras dele, o que aconteceu e em que pé está.
-2. O que se espera que ele faça agora, passo a passo, e o que ele responderia.
-3. O que ele concluiu que não está escrito.
-4. O que ficou ambíguo, sem explicação ou com palavra que ele não usaria.
-5. O que pareceu desculpa, cobrança, bastidor ou texto de robô.
-6. O que poderia sair sem fazer falta.
+**What it answers**, in the person's place:
+1. In its own words, what happened and where things stand.
+2. What it is expected to do now, step by step, and what it would reply.
+3. What it concluded that is not written.
+4. What was ambiguous, unexplained, or used a word it would not use.
+5. What seemed like an excuse, a demand, behind-the-scenes talk, or robot text.
+6. What could be removed without being missed.
 
-Nas respostas 4 a 6, peça no máximo dois pontos cada, do mais grave ao menos, e diga que "nada" é resposta válida. Sem esse limite ele inventa crítica até em texto bom, e o ciclo não termina.
+In answers 4 to 6, ask for at most two points each, from most to least serious, and say that "nothing" is a valid answer. Without that limit it invents criticism even of good text, and the cycle never ends.
 
-**Como julgar:** compare as respostas 1 a 3 com as quatro perguntas da seção 1. Confira também número, nome e data: se ele juntou o dado de um registro com o de outro, o texto permitiu. Entendeu diferente, deduziu errado ou não soube o que fazer é defeito do texto, mesmo que a frase pareça clara para você. As respostas 4 a 6 são opinião: aceite só o que respeita as regras desta skill. O leitor não conhece os fatos nem as proibições, então sugestão dele de acrescentar prazo, detalhe técnico, saudação ou nome interno se recusa.
+**How to judge:** compare answers 1 to 3 with the four questions in section 1. Also check numbers, names, and dates: if it merged data from one record with another's, the text allowed it. Understanding it differently, inferring wrongly, or not knowing what to do is a defect in the text, even if the sentence seems clear to you. Answers 4 to 6 are opinion: accept only what respects the rules of this skill. The reader knows neither the facts nor the prohibitions, so its suggestion to add a deadline, technical detail, greeting, or internal name is rejected.
 
-## 3. Encurtar
+## 3. Shorten
 
-1. **Primeiro a clareza:** corrija e teste com leitor novo até ele entender situação, ação e implicação sem perguntar nada.
-2. **Depois o tamanho:** corte o que nenhuma resposta usou e teste de novo com outro leitor.
-3. **Pare** quando o próximo corte tirar sentido, completude ou naturalidade. Telegráfico também é defeito: a mensagem continua soando como gente.
+1. **Clarity first:** fix and test with a fresh reader until it understands the situation, the action, and the implication without asking anything.
+2. **Then length:** cut what no answer used and test again with another reader.
+3. **Stop** when the next cut would remove meaning, completeness, or naturalness. Telegraphic is also a defect: the message still sounds like a person.
 
-Teto de três rodadas no total. Se na terceira ainda houver entendimento errado, o problema costuma ser de conteúdo (falta um fato ou uma decisão), não de redação: leve a dúvida a quem conduz a sessão.
+A ceiling of three rounds in total. If the third still shows a misunderstanding, the problem is usually content (a fact or decision is missing), not wording: take the question to whoever is running the session.
 
-Ao abrir a mensagem, uma linha no chat diz quantas rodadas houve e o que o leitor fez mudar. O texto da mensagem continua fora do chat.
+When you open the message, one line in the chat says how many rounds there were and what the reader made you change. The message text stays out of the chat.

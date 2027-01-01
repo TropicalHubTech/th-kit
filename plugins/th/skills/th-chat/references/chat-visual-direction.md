@@ -1,53 +1,53 @@
-# Direção visual do chat
+# Chat visual direction
 
-Leia antes de desenhar ou redesenhar. O método (palavras de referência, tokens, conferência do que parece modelo pronto) está em `th-ui-screens/references/visual-direction.md`; aqui está o que muda numa conversa. Tokens do projeto mandam; os números abaixo são o ponto de partida.
+Read before designing or redesigning. The method (reference words, tokens, checking for what looks like a template) is in `th-ui-screens/references/visual-direction.md`; here is what changes in a conversation. Project tokens rule; the numbers below are the starting point.
 
-## 1. O que faz um chat parecer bonito
+## 1. What makes a chat look good
 
-Um chat bonito parece **um bom documento com uma boa caixa de escrever**. O conteúdo é o desenho; a interface quase some.
+A good-looking chat looks like **a good document with a good writing box**. The content is the design; the interface almost disappears.
 
-- **Uma coluna, muito respiro, nenhuma caixa sobrando.** A hierarquia vem do espaço entre turnos e da forma do pedido, não de bordas. Coluna de até 46rem e ritmo de 12, 24 e 40 px (`anatomy.md`).
-- **A letra é o principal acabamento:** 16 px com linha 1,6 na página, peso normal, negrito raro, títulos pequenos (18, 16, 15) com mais espaço acima (24 px) do que abaixo (8 px).
-- **Uma cor de destaque, em pouco lugar:** botão de enviar, foco, link, sinal de que se aguarda a pessoa. Todo o resto é neutro. Cor de estado só onde há estado.
-- **Três superfícies, não mais:** o fundo da conversa; um degrau acima para o pedido, o bloco de código e a caixa de ferramenta; e a elevada, para o composer, o menu e o cartão de decisão. Uma sombra suave só na elevada.
-- **Raios em família, pelos tokens do app:** o maior raio de superfície do app no composer e na bolha, o do cartão em cartão e código, o do botão em linha, botão e ficha. Dois deles podem ser o mesmo; valor novo só para o chat, nunca. App sem tokens de raio começa em 16, 12 e 8 px. Raio de dentro é o de fora menos o respiro.
-- **O composer é a peça mais bem-acabada da tela:** borda de 1 px, respiro de 12 a 16 px, sombra leve, botão de enviar redondo ou quadrado de cantos, de 32 px (44 px de alvo no toque), que só ganha a cor quando há o que enviar.
-- **Alinhamento único:** texto da resposta, título de passo, cartão e composer começam na mesma linha vertical; o que é maior que a coluna passa igual dos dois lados.
-- **Ícones de um conjunto só,** finos, 16 ou 20 px, onde dizem algo.
+- **One column, lots of breathing room, no surplus boxes.** Hierarchy comes from the space between turns and the shape of the request, not from borders. Column up to 46rem and a rhythm of 12, 24, and 40 px (`anatomy.md`).
+- **Type is the main finish:** 16 px with line height 1.6 on the page, regular weight, rare bold, small headings (18, 16, 15) with more space above (24 px) than below (8 px).
+- **One accent color, in few places:** send button, focus, link, the signal that the person is being waited on. Everything else is neutral. Status color only where there is status.
+- **Three surfaces, no more:** the conversation background; one step above for the request, the code block, and the tool box; and the elevated one, for the composer, the menu, and the decision card. A soft shadow only on the elevated one.
+- **Radii as a family, from the app tokens:** the app's largest surface radius on the composer and the bubble, the card radius on cards and code, the button radius on rows, buttons, and chips. Two of them may be the same; a new value just for the chat, never. An app without radius tokens starts at 16, 12, and 8 px. The inner radius is the outer one minus the padding.
+- **The composer is the best-finished piece on the screen:** 1 px border, 12 to 16 px padding, light shadow, a send button that is round or a rounded square, 32 px (44 px target on touch), which only gets color when there is something to send.
+- **A single alignment:** answer text, step title, card, and composer start on the same vertical line; whatever is wider than the column sticks out equally on both sides.
+- **Icons from a single set,** thin, 16 or 20 px, where they say something.
 
-## 2. O que faz parecer genérico ou feio
+## 2. What makes it look generic or ugly
 
-| Sinal | Em vez disso |
+| Sign | Instead |
 |---|---|
-| Degradê roxo, brilho, faíscas, borda animada para dizer "IA" | o nome, um sinal pequeno e constante, e o conteúdo |
-| Bolha nos dois lados, com avatar e hora em cada uma | pedido em bolha discreta, resposta solta |
-| A conversa dentro de um cartão dentro de outro, com bordas | coluna direto no fundo |
-| Texto de ponta a ponta numa tela larga | coluna de 46rem |
-| Tudo do mesmo tamanho e colado | a escala de espaços de `anatomy.md` |
-| Saudação enorme com quatro cartões iguais | uma linha e até 4 sugestões reais em fichas ou linhas |
-| Barra de botões em todas as mensagens, emojis, selos | ações no último turno, o resto no passar do mouse |
-| JSON, nome de ferramenta, identificador | componente do app e rótulo em português |
-| Cabeçalho pesado com avatar, subtítulo e modelo | uma linha com título e quatro botões no máximo |
-| Três pontinhos saltando para sempre | o que está fazendo, e há quanto tempo |
-| Cor de fundo na resposta ou cores por participante | neutro |
+| Purple gradient, glow, sparkles, animated border to say "IA" (AI) | the name, a small constant sign, and the content |
+| Bubbles on both sides, with avatar and time on each | request in a discreet bubble, unboxed answer |
+| The conversation inside a card inside another, with borders | column directly on the background |
+| Text edge to edge on a wide screen | 46rem column |
+| Everything the same size and crammed together | the spacing scale in `anatomy.md` |
+| Huge greeting with four identical cards | one line and up to 4 real suggestions as chips or rows |
+| Button bar on every message, emojis, badges | actions on the last turn, the rest on hover |
+| JSON, tool name, identifier | app component and a label in Brazilian Portuguese |
+| Heavy header with avatar, subtitle, and model | one line with title and at most four buttons |
+| Three dots bouncing forever | what it is doing, and for how long |
+| Background color on the answer or colors per participant | neutral |
 
-## 3. Movimento
+## 3. Motion
 
-- **Mensagem enviada:** entra com opacidade e 6 px de baixo para cima, em 180 ms, desacelerando. Só a que chega; abrir conversa não anima nada.
-- **Resposta:** o texto surge sem cursor piscando pesado; se houver marca de andamento, é um ponto quieto no fim. Palavra nova pode esmaecer em até 120 ms, nunca deslizar.
-- **Cartão e linha de ferramenta:** abrem em altura e opacidade, 200 ms; troca do rótulo vivo em fade de 120 ms no mesmo lugar.
-- **Composer:** cresce sem atraso (a altura acompanha a digitação sem transição); do centro ao pé na primeira conversa, 250 ms.
-- **Botão enviar e parar:** um ícone esmaece no outro na mesma caixa.
-- Nada em loop sobre o texto; com movimento reduzido, só opacidade.
+- **Sent message:** enters with opacity and 6 px from bottom to top, in 180 ms, decelerating. Only the one arriving; opening a conversation animates nothing.
+- **Answer:** text appears without a heavy blinking cursor; if there is a progress mark, it is a quiet dot at the end. A new word may fade in over up to 120 ms, never slide.
+- **Card and tool line:** open in height and opacity, 200 ms; the live label swaps with a 120 ms fade in the same place.
+- **Composer:** grows without delay (height follows typing with no transition); from center to bottom in the first conversation, 250 ms.
+- **Send and stop button:** one icon fades into the other in the same box.
+- Nothing looping over text; with reduced motion, opacity only.
 
-## 4. Claro e escuro
+## 4. Light and dark
 
-- Os dois nascem juntos, por tokens. No escuro as superfícies **clareiam** ao subir, a sombra quase não conta e a borda fina assume; fundo não é preto puro nem o texto branco puro.
-- Destaque de código com um tema para cada modo, sem bloco escuro gritando na tela clara.
-- Contraste de texto 4,5:1, inclusive o apagado; borda de campo e foco 3:1.
+- The two are born together, through tokens. In dark, surfaces get **lighter** as they rise, shadow barely counts and the thin border takes over; the background is not pure black and the text not pure white.
+- Code highlighting with a theme for each mode, with no dark block shouting on the light screen.
+- Text contrast 4.5:1, including muted text; field border and focus 3:1.
 
-## 5. Antes de aprovar o desenho
+## 5. Before approving the design
 
-- Capture conversa vazia, curta, longa com código e tabela, trabalhando com ferramentas e com proposta, nos dois temas, na página, no painel e a 375 px.
-- Desfoque a captura: aparecem só os pedidos, a decisão pendente e o composer? Se caixas e ícones competem, tire.
-- Compare com o resto do app: letra, raio, cor e botão são os mesmos. Chat que parece outro produto está errado.
+- Capture an empty conversation, a short one, a long one with code and table, one working with tools, and one with a proposal, in both themes, on the page, in the panel, and at 375 px.
+- Blur the capture: do only the requests, the pending decision, and the composer show? If boxes and icons compete, remove them.
+- Compare with the rest of the app: type, radius, color, and button are the same. A chat that looks like another product is wrong.

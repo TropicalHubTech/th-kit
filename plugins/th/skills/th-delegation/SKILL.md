@@ -1,41 +1,41 @@
 ---
 name: th-delegation
 description: >-
-  Como delegar a subagentes na Tropical Hub: quando delegar, qual agente usa (executor, scout, designer, refuter, risk-reviewer, qa-explorer), modelo e esforço, briefing, briefing e revisão do designer, revisão com achados por gravidade, QA de portal ou fluxo grande e a matriz caso, capturado, veredito. Use ao abrir ou briefar subagente, ao receber o resumo de um, ao pedir revisão ou QA.
+  How to delegate to subagents at Tropical Hub: when to delegate, which agent to use (executor, scout, designer, refuter, risk-reviewer, qa-explorer), model and effort, briefing, designer briefing and review, review with findings by severity, QA of a portal or large flow and the case, captured, verdict matrix. Use when opening or briefing a subagent, when receiving its summary, when asking for a review or QA.
 ---
 
-# Delegar a subagentes
+# Delegating to subagents
 
-## Quando e quem
+## When and who
 
-- **Delegue quando compensa.** Cada subagente refaz o contexto e devolve um relatório que a sessão relê. Delegue trabalho grande e independente que ganha em rodar em paralelo (módulos sem relação, investigação ampla em muitos arquivos); o que a sessão termina em poucas chamadas, ela mesma faz. Se um subagente basta, abra um só. Independentes saem juntos, em segundo plano, cada um com seus arquivos; diga na hora o que foi delegado. A sessão integra (diff, gates, commit) e não refaz o que o subagente já entregou.
-- Não abra agente para o que depende do resultado de outro. `Workflow` só com pedido explícito. A memória disponível limita quantos (`th-session-hygiene`).
-- `executor`: código que não é design. `scout`: leitura, logs, varredura, conferir fato; devolve um resumo só com o que responde ao briefing. `designer`: só visual. `refuter`: revisão de rotina. `risk-reviewer`: segurança, concorrência, migração, máquina de estados, API pública, dinheiro. `qa-explorer`: portal ou fluxo grande.
-- **Saída bruta não entra na sessão principal:** varrer repositório, ler arquivo grande, log, transcrição ou busca longa vai para o `scout`. O `executor` não é batedor. Leitura pontual que cabe numa chamada fica na sessão, com recorte (`offset`/`limit`, `head`, contagem, `jq`).
-- **Modelo e esforço:** Opus só no design; `scout` em Haiku, com esforço `low`; o resto em Sonnet; Opus e Sonnet em `high`. Nunca passe `model: "opus"` ao `general-purpose` nem ao `refuter`: o `general-purpose` fica em Sonnet e raciocínio fixado é o `executor`. Revisão mais exigente pede briefing mais cuidadoso, não mais modelo. Fork segue o modelo da sessão: não use fork para pesquisa. O nome do modelo no agente é sugestão: sem o slug, use a família equivalente.
+- **Delegate when it pays off.** Each subagent rebuilds the context and returns a report that the session rereads. Delegate large, independent work that benefits from running in parallel (unrelated modules, broad investigation across many files); what the session can finish in a few calls, it does itself. If one subagent is enough, open only one. Independent ones go out together, in the background, each with its own files; say right away what was delegated. The session integrates (diff, gates, commit) and does not redo what the subagent already delivered.
+- Do not open an agent for something that depends on another one's result. `Workflow` only on explicit request. Available memory limits how many (`th-session-hygiene`).
+- `executor`: code that is not design. `scout`: reading, logs, sweeps, fact checking; returns a summary with only what answers the briefing. `designer`: visual only. `refuter`: routine review. `risk-reviewer`: security, concurrency, migration, state machine, public API, money. `qa-explorer`: portal or large flow.
+- **Raw output does not enter the main session:** sweeping a repository, reading a large file, log, transcript or long search goes to the `scout`. The `executor` is not a scout. A targeted read that fits in one call stays in the session, trimmed (`offset`/`limit`, `head`, count, `jq`).
+- **Model and effort:** Opus only for design; `scout` on Haiku, with effort `low`; everything else on Sonnet; Opus and Sonnet at `high`. Never pass `model: "opus"` to `general-purpose` or `refuter`: `general-purpose` stays on Sonnet, and pinned reasoning is the `executor`. A more demanding review calls for a more careful briefing, not more model. A fork follows the session's model: do not use a fork for research. The model name on the agent is a suggestion: without the slug, use the equivalent family.
 
 ## Briefing
 
-Um subagente por entrega, abaixo de 100K tokens, dizendo o que já está pronto. Escreva pela cabeça de quem recebe: o que ele não tem como saber, o que precisa para agir e o que deduziria errado. Repasse documentos (se houver), a lista de tarefas e a regra de nomes em inglês (identificador, campo, arquivo, teste em inglês; português só no texto de tela). Deliberação que não muda a tarefa fica de fora. Mande corrigir o que achar no escopo e encerrar o que subiu.
+One subagent per deliverable, under 100K tokens, saying what is already done. Write from the receiver's point of view: what it has no way of knowing, what it needs in order to act and what it would infer wrong. Pass along documents (if any), the task list and the English naming rule (identifier, field, file, test in English; Portuguese only in screen text). Deliberation that does not change the task stays out. Tell it to fix what it finds within scope and to shut down what it started.
 
 ## Designer
 
-Único em Opus, só visual, e não vê a conversa. O briefing traz: worktree e branch; arquivos só de UI, CSS, teste e copy; o objetivo nas palavras do usuário; o comportamento; as informações que a tela mostra ou coleta, em palavras; as restrições (`data-testid`, textos de teste, acessibilidade, o que reaproveitar); o que a lógica entrega em cada estado (espera, erros, quantidade, tamanho real dos dados).
+The only one on Opus, visual only, and it does not see the conversation. The briefing includes: worktree and branch; only UI, CSS, test and copy files; the goal in the user's words; the behavior; the information the screen shows or collects, in words; the constraints (`data-testid`, test texts, accessibility, what to reuse); what the logic delivers in each state (waiting, errors, quantity, real data size).
 
-**Quem decide a estrutura é ele:** não dite componentes, props nem fluxo quando isso for design. Dado da API é fato; a ligação com os dados se adapta ao que ele definiu. Ajustes voltam a ele por `SendMessage`.
+**It decides the structure:** do not dictate components, props or flow when that is design. API data is fact; the data wiring adapts to what it defined. Adjustments go back to it through `SendMessage`.
 
-Ao receber o resumo, confira a tabela `caso | capturado | veredito`. Faltou loading, erro, lista cheia, nome enorme ou item recém-adicionado? Devolva. Abra você 2 ou 3 capturas dos casos mais arriscados antes de integrar. Exija desktop e celular, `prefers-reduced-motion`, formatação, typecheck, specs relacionados e nenhum commit. Veredito diferente de ok volta ao designer, não ao usuário.
+When you receive the summary, check the table `case | captured | verdict`. Missing loading, error, full list, huge name or newly added item? Send it back. Open 2 or 3 screenshots of the riskiest cases yourself before integrating. Require desktop and phone, `prefers-reduced-motion`, formatting, typecheck, related specs and no commit. A verdict other than ok goes back to the designer, not to the user.
 
-## Revisão
+## Review
 
-Depois do `executor`, mudança de rotina passa pelo `refuter`, que abre quem chama o código alterado; mudança de risco passa pelo `risk-reviewer`. Na resposta ao usuário, liste cada achado (blocker, must-fix, should-fix, nice), o que era e como foi corrigido ou por que ficou de fora; não resuma em "zero must-fix". Não crie `docs/refutador.md`: o resultado vai no PR. A rodada seguinte revisa só o diff das correções.
+After the `executor`, a routine change goes through the `refuter`, which opens whatever calls the changed code; a risky change goes through the `risk-reviewer`. In the answer to the user, list each finding (blocker, must-fix, should-fix, nice), what it was and how it was fixed or why it was left out; do not sum it up as "zero must-fix". Do not create `docs/refutador.md`: the result goes in the PR. The next round reviews only the diff of the fixes.
 
-Julgamento de performance e beleza antes de terminar funcionalidade ou correção: `th-judgment`. Em mudança pequena, ele entra no mesmo passe do `refuter`.
+Performance and beauty judgment before finishing a feature or fix: `th-judgment`. On a small change, it goes in the same pass as the `refuter`.
 
 ## QA
 
-Portal ou fluxo grande, antes de avisar o cliente: `qa-explorer`, que só testa, com contas de cada perfil, a spec e o histórico de retornos. Corrija os apontamentos e rode de novo.
+Portal or large flow, before notifying the client: `qa-explorer`, which only tests, with accounts for each profile, the spec and the history of returns. Fix what it points out and run it again.
 
-## Imperfeição achada
+## Flaws you find
 
-Todo briefing manda corrigir o que for defeito do escopo. O resumo vem com a matriz `caso | capturado | veredito`; veredito diferente de ok volta ao subagente.
+Every briefing says to fix whatever is a defect within scope. The summary comes with the matrix `case | captured | verdict`; a verdict other than ok goes back to the subagent.

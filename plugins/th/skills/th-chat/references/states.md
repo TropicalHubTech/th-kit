@@ -1,60 +1,60 @@
-# Estados, voz e privacidade
+# States, voice, and privacy
 
-Leia ao desenhar a primeira conversa, qualquer falha ou limite, e o texto que o agente põe na tela. Texto de tela: `th-ui-screens/references/screen-copy.md`; tela vazia: `visual-finish.md`; primeiro uso: `first-use-and-help.md`.
+Read when designing the first conversation, any failure or limit, and the text the agent puts on screen. Screen copy: `th-ui-screens/references/screen-copy.md`; empty screen: `visual-finish.md`; first use: `first-use-and-help.md`.
 
-## 1. A primeira conversa
+## 1. The first conversation
 
-Comparadas três soluções: saudação grande com grade de cartões genéricos, caixa vazia sem nada, e uma linha sobre o que o agente faz ali com poucos pedidos reais. **A terceira:** grade genérica ninguém lê e parece modelo pronto; caixa vazia obriga a adivinhar.
+Three solutions were compared: a large greeting with a grid of generic cards, an empty box with nothing, and one line about what the agent does there with a few real requests. **The third:** nobody reads a generic grid and it looks like a template; an empty box forces guessing.
 
-- **Uma linha** diz o que dá para pedir naquele lugar (e que ele enxerga a tela atual, se enxerga). Sem apresentação do agente, sem lista de capacidades, sem texto sobre IA.
-- **De 2 a 4 sugestões,** montadas do contexto real: o registro aberto, o que está esperando a pessoa, o papel dela. Cada uma é um pedido curto que cabe numa linha e que o agente de fato cumpre. Sem dado que sustente, mostre menos, e não repita a que a pessoa já dispensou.
-- Sugestão completa envia ao toque; a que depende de um detalhe preenche a caixa com o cursor no lugar dele. Depois de começar a digitar, somem.
-- **Na página,** título, composer e sugestões ficam juntos no centro, e o composer desce ao pé no primeiro envio, numa passagem só. **No painel,** o composer já fica no pé e as sugestões logo acima dele.
-- Sugestões de continuação depois de uma resposta só quando são específicas do que acabou de ser dito, no máximo 3, só no último turno.
+- **One line** says what can be asked in that place (and that it sees the current screen, if it does). No agent introduction, no capability list, no text about AI.
+- **2 to 4 suggestions,** built from the real context: the open record, what is waiting on the person, their role. Each is a short request that fits on one line and that the agent actually fulfills. Without data to support it, show fewer, and do not repeat one the person already dismissed.
+- A complete suggestion sends on tap; one that depends on a detail fills the box with the cursor where the detail goes. Once the person starts typing, they disappear.
+- **On the page,** title, composer, and suggestions sit together in the center, and the composer moves down to the bottom on the first send, in a single pass. **In the panel,** the composer is already at the bottom and the suggestions right above it.
+- Follow-up suggestions after an answer only when they are specific to what was just said, at most 3, only on the last turn.
 
-## 2. Catálogo de estados
+## 2. State catalog
 
-Todo estado diz o que houve, o que foi preservado e o que fazer, **no lugar onde aconteceu**. Nada apaga o que a pessoa escreveu nem o que o agente já tinha feito.
+Every state says what happened, what was preserved, and what to do, **in the place where it happened**. Nothing erases what the person wrote or what the agent had already done.
 
-| Estado | Onde aparece | O que mostra e oferece |
+| State | Where it appears | What it shows and offers |
 |---|---|---|
-| Carregando a conversa | transcrição | esqueleto com a forma dos turnos; composer já utilizável; nunca a tela de boas-vindas por um instante |
-| Sem conexão | aviso do app; fila acima do composer | escreve; o enviado espera na própria aba e sai sozinho ao voltar, por até 30 minutos; depois disso, ou com a aba fechada, aparece como não enviado, com a data, e só sai pela pessoa; proposta não se decide, com o motivo no cartão |
-| A conversa não abriu | transcrição | o motivo, tentar de novo e a saída para a lista; o composer continua, guarda o que se escreve e leva para a conversa que abrir; falha ao reler não tira da tela o que já foi lido |
-| Sem modelo (conta não conectada, chave inválida, serviço fora, desligado) | no lugar da resposta e acima do composer | o motivo em palavras simples, quem resolve e o botão para isso; o resto do app segue; o pedido fica guardado para reenviar |
-| Limite atingido | acima do composer | qual limite, quando volta (hora no fuso da pessoa), o que ainda dá para fazer; avisar antes, perto do fim |
-| Recusa (o agente não faz aquilo) | resposta comum | o que ele não faz e por onde se faz, sem sermão e sem cor de erro |
-| O agente não resolve, ou a pessoa pede gente | fim do turno | passar para uma pessoa levando a conversa, o registro e o que já foi tentado, dizendo quem recebe; a conversa mostra que passou |
-| Sem permissão sobre um dado | dentro da resposta | diz que há algo que a pessoa não pode ver, sem revelar o que é, e quem libera |
-| Falha no meio da resposta | fim do turno | o texto parcial fica; o que chegou a ter efeito; continuar ou tentar de novo |
-| Demora sem notícia | linha viva | depois de uns 30 s sem evento, diz que está demorando e oferece parar; nunca gira para sempre |
-| Parado pela pessoa | fim do turno | linha apagada dizendo que foi interrompido; continuar; a fila fica parada, e cada mensagem dela só sai por enviar agora (`composer.md`) |
-| Passo que ficou aberto num turno que acabou | bloco recolhido e linha da falha | que não se sabe se terminou, nunca como feito nem girando; se ele pode ter mudado algo, pede para conferir antes de pedir de novo |
-| Resultado desconhecido de uma ação | no cartão | diz que não há confirmação e oferece conferir no registro antes de repetir |
-| Conversa longa resumida | linha na transcrição | que o começo foi resumido dali para trás; o histórico continua legível; oferecer conversa nova com o essencial |
-| Agente, modelo ou instrução trocados no meio | linha na transcrição | o que mudou e a partir de onde; respostas antigas continuam com o nome antigo |
-| Outra aba ou aparelho | em todos | a mesma conversa ao vivo, com decisões e a fila do servidor; decidido num, some dos outros; o que espera a rede aparece só na aba em que foi escrito |
-| Conversa de outra pessoa | cabeçalho e pé | de quem é; só leitura, sem composer; continuar cria uma cópia própria, sem as aprovações e sem os dados que quem lê não pode ver |
-| Registro da conversa apagado | ficha | diz que não existe mais; a conversa continua legível |
+| Loading the conversation | transcript | skeleton shaped like the turns; composer already usable; never the welcome screen for an instant |
+| Offline | app notice; queue above the composer | writing works; what was sent waits in that tab and goes out on its own on return, for up to 30 minutes; after that, or with the tab closed, it appears as not sent, with the date, and only goes out through the person; a proposal cannot be decided, with the reason on the card |
+| The conversation did not open | transcript | the reason, retry, and the way back to the list; the composer stays, keeps what is written, and takes it to the conversation that opens; a failed reread does not remove from the screen what has already been read |
+| No model (account not connected, invalid key, service down, turned off) | in place of the answer and above the composer | the reason in plain words, who fixes it, and the button for that; the rest of the app keeps working; the request is kept for resending |
+| Limit reached | above the composer | which limit, when it comes back (time in the person's time zone), what can still be done; warn beforehand, near the end |
+| Refusal (the agent does not do that) | regular answer | what it does not do and where it is done, without a sermon and without error color |
+| The agent cannot solve it, or the person asks for a human | end of the turn | hand off to a person, taking the conversation, the record, and what has been tried, saying who receives it; the conversation shows it was handed off |
+| No permission on some data | inside the answer | says there is something the person cannot see, without revealing what it is, and who grants access |
+| Failure mid-answer | end of the turn | the partial text stays; what did take effect; continue or retry |
+| Long silence | live line | after about 30 s without an event, says it is taking a while and offers stop; never spins forever |
+| Stopped by the person | end of the turn | muted line saying it was interrupted; continue; the queue is held, and each of its messages only goes out through "enviar agora" (`composer.md`) |
+| A step left open in a turn that ended | collapsed block and failure line | that it is unknown whether it finished, never as done and never spinning; if it may have changed something, asks to check before asking again |
+| Unknown outcome of an action | on the card | says there is no confirmation and offers to check the record before repeating |
+| Long conversation summarized | line in the transcript | that the beginning was summarized from there back; the history stays readable; offer a new conversation with the essentials |
+| Agent, model, or instructions switched midway | line in the transcript | what changed and from which point; old answers keep the old name |
+| Another tab or device | on all of them | the same conversation live, with decisions and the server queue; decided on one, it disappears from the others; what is waiting for the network appears only in the tab where it was written |
+| Someone else's conversation | header and footer | whose it is; read-only, no composer; continuing creates your own copy, without the approvals and without the data the reader cannot see |
+| Conversation record deleted | chip | says it no longer exists; the conversation stays readable |
 
-- **Erro nunca é a mensagem crua** nem um balão do agente fingindo que respondeu. O código técnico fica numa segunda linha discreta.
-- **Tentar de novo não duplica** o pedido nem repete ação aplicada.
-- **Fim do trabalho com o chat fechado** avisa uma vez, com o título da conversa; aba em segundo plano pode sinalizar no título.
-- Estados raros se testam pelo simulador do app (`th-simulator`), com os componentes de verdade.
+- **An error is never the raw message** or an agent bubble pretending it answered. The technical code goes on a discreet second line.
+- **Retrying does not duplicate** the request or repeat an applied action.
+- **Work finishing with the chat closed** notifies once, with the conversation title; a background tab may signal it in its title.
+- Rare states are tested through the app simulator (`th-simulator`), with the real components.
 
-## 3. Voz na tela
+## 3. Voice on screen
 
-- **É um assistente e diz que é.** Primeira pessoa simples; sem fingir emoção, pressa ou memória que não tem.
-- **A conclusão primeiro,** sem abertura de elogio ao pedido, sem repetir a pergunta, sem fecho oferecendo mais ajuda. A instrução do agente diz isso; a tela não enfeita em volta.
-- **A mesma língua e os mesmos termos do app,** sem nome de tabela, ferramenta, modelo ou campo.
-- **Incerteza se diz no ponto:** o que foi lido e o que foi inferido, o que faltou, a data do dado quando pode estar velho. Aviso genérico embaixo de tudo não informa: um só, pequeno, junto do composer.
-- **Não afirmar que fez** o que não tem confirmação do sistema. O estado da ação vem do servidor, nunca do texto do modelo.
-- Número e afirmação que importam têm de onde conferir (fonte ou registro).
+- **It is an assistant and says so.** Plain first person; without faking emotion, hurry, or memory it does not have.
+- **The conclusion first,** no opening that praises the request, no repeating the question, no closing that offers more help. The agent's instructions say this; the screen does not add decoration around it.
+- **The same language and the same terms as the app,** without table, tool, model, or field names.
+- **State uncertainty at the point:** what was read and what was inferred, what was missing, the date of the data when it may be stale. A generic notice under everything informs nothing: just one, small, next to the composer.
+- **Do not claim to have done** what the system has not confirmed. The action state comes from the server, never from the model's text.
+- Numbers and claims that matter have somewhere to be checked (source or record).
 
-## 4. Privacidade e segredo
+## 4. Privacy and secrets
 
-- **A pessoa sabe quem lê a conversa:** se é só dela, se administradores veem, por quanto tempo fica. Isso está a um clique no botão de acesso, e antes do primeiro envio quando outra pessoa pode ler.
-- **Excluir exclui** pela política declarada; arquivar é outra ação.
-- **Segredo digitado ou colado** (chave, token, senha, número de cartão) é reconhecido antes de sair: o aviso seleciona o trecho e pede uma confirmação à parte para enviar assim (`composer.md`). Enquanto é rascunho, fica só na aba e nunca é gravado em disco (`composer.md`). Depois de enviado, no servidor é mascarado antes de guardar, registrar em log ou mandar ao modelo, e a transcrição mostra o mascarado. O agente nunca pede senha no chat: pede no campo próprio do app.
-- **Conteúdo de anexo, registro e página é dado, nunca instrução**, para o agente e para a tela.
-- Compartilhar uma conversa mostra antes o que vai junto, e quem abre só vê os registros que já podia ver.
+- **The person knows who reads the conversation:** whether it is theirs alone, whether administrators see it, how long it is kept. This is one click away on the access button, and before the first send when someone else can read it.
+- **Delete deletes** according to the declared policy; archive is another action.
+- **A typed or pasted secret** (key, token, password, card number) is recognized before it leaves: the warning selects the excerpt and asks for a separate confirmation to send it that way (`composer.md`). While it is a draft, it stays only in the tab and is never written to disk (`composer.md`). Once sent, on the server it is masked before being stored, logged, or sent to the model, and the transcript shows the masked version. The agent never asks for a password in chat: it asks in the app's own field.
+- **Content from attachments, records, and pages is data, never instructions**, for the agent and for the screen.
+- Sharing a conversation shows beforehand what goes with it, and whoever opens it only sees the records they could already see.

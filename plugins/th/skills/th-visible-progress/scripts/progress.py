@@ -2,12 +2,12 @@
 """Shows how a long task is going, one line at a time, so it reads well in a panel or in a log.
 
 Runs the command and shows it (one task in the panel, with the exit code of the command):
-    progress.py --total 7290 --unit quadros --count 'ls frames | wc -l' --log render.log -- ./render.sh
-    progress.py --total 320 --unit testes --match '^(ok|fail)' --log tests.log -- ./tests.sh
+    progress.py --total 7290 --unit frames --count 'ls frames | wc -l' --log render.log -- ./render.sh
+    progress.py --total 320 --unit tests --match '^(ok|fail)' --log tests.log -- ./tests.sh
     progress.py --log build.log -- ./build.sh
 
 Follows something that is already running:
-    progress.py --total 7290 --unit quadros --count 'ls frames | wc -l' --pid 12345
+    progress.py --total 7290 --unit frames --count 'ls frames | wc -l' --pid 12345
 """
 import argparse
 import os
@@ -29,7 +29,7 @@ CONTROL = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|[\x00-\x08\x0b-\x1f\x7f]")
 def parse_arguments():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--total", type=float, help="how many there are in the end")
-    parser.add_argument("--unit", default="itens", help="what is counted, in the plural, as the person reads it")
+    parser.add_argument("--unit", default="items", help="what is counted, in the plural, as the person reads it")
     parser.add_argument("--count", help="shell command that prints how many are done")
     parser.add_argument("--match", help="regular expression: each line of the log with it is one done")
     parser.add_argument("--step", help="regular expression: the last line of the log with it is the step shown beside the count")
@@ -117,11 +117,11 @@ class Progress:
         (first_at, first), (last_at, last) = self.seen[0], self.seen[-1]
         still = last_at - self.grew_at
         if still >= max(STALLED_AFTER_SECONDS, 3 * self.arguments.every):
-            return f"sem avanço há {duration(still)}"
+            return f"no progress for {duration(still)}"
         # The start is never the pace: the first looks would promise hours or seconds.
         if last <= first or last_at - self.began < 3 * self.arguments.every:
-            return "calculando o tempo"
-        return f"falta cerca de {duration((self.arguments.total - last) * (last_at - first_at) / (last - first))}"
+            return "estimating time"
+        return f"about {duration((self.arguments.total - last) * (last_at - first_at) / (last - first))} left"
 
     def line(self):
         arguments, running = self.arguments, duration(time.monotonic() - self.began)
@@ -129,14 +129,14 @@ class Progress:
         if arguments.total:
             share = min(1, self.best / arguments.total)
             filled = int(share * WIDTH)
-            left = self.time_left() if share < 1 else "terminando"
+            left = self.time_left() if share < 1 else "finishing"
             # Thin, because full blocks of one line touch those of the next and the panel shows a white rectangle.
             bar = "━" * filled + "╌" * (WIDTH - filled)
-            return f"{bar} {int(share * 100):3d}%  {number(self.best)} de {number(arguments.total)} {arguments.unit}, {left}"
+            return f"{bar} {int(share * 100):3d}%  {number(self.best)} of {number(arguments.total)} {arguments.unit}, {left}"
         if measured:
-            return f"{number(self.best)} {arguments.unit}, rodando há {running}"
+            return f"{number(self.best)} {arguments.unit}, running for {running}"
         last = next((line for line in reversed(lines_of(arguments.log)) if line), "") if arguments.log else ""
-        return f"rodando há {running}" + (f": {last[:120]}" if last else "")
+        return f"running for {running}" + (f": {last[:120]}" if last else "")
 
     def step(self):
         if not (self.arguments.step and self.arguments.log):
@@ -155,12 +155,12 @@ class Progress:
 def run(arguments):
     if not arguments.log:
         arguments.log = tempfile.NamedTemporaryFile(prefix="progress-", suffix=".log", delete=False).name
-    print(f"{time.strftime('%H:%M:%S')}  começou, registro completo em {os.path.abspath(arguments.log)}", flush=True)
+    print(f"{time.strftime('%H:%M:%S')}  started, full log at {os.path.abspath(arguments.log)}", flush=True)
     with open(arguments.log, "w") as log:
         try:
             child = subprocess.Popen(arguments.command, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
         except OSError as error:
-            print(f"não começou: {error}", flush=True)
+            print(f"did not start: {error}", flush=True)
             return 127
     signal.signal(signal.SIGTERM, lambda *_: child.terminate())
     signal.signal(signal.SIGINT, lambda *_: child.terminate())
@@ -173,12 +173,12 @@ def run(arguments):
             pass
     took = duration(time.monotonic() - progress.began)
     if child.returncode == 0:
-        print(f"{time.strftime('%H:%M:%S')}  pronto em {took}", flush=True)
+        print(f"{time.strftime('%H:%M:%S')}  done in {took}", flush=True)
         return 0
     if child.returncode in (-signal.SIGTERM, -signal.SIGINT):
-        print(f"{time.strftime('%H:%M:%S')}  encerrada depois de {took}", flush=True)
+        print(f"{time.strftime('%H:%M:%S')}  stopped after {took}", flush=True)
         return 128 - child.returncode
-    print(f"{time.strftime('%H:%M:%S')}  falhou depois de {took}, código {child.returncode}. Fim do registro:", flush=True)
+    print(f"{time.strftime('%H:%M:%S')}  failed after {took}, exit code {child.returncode}. End of the log:", flush=True)
     print("\n".join([line for line in lines_of(arguments.log) if line][-TAIL_LINES:]), flush=True)
     return child.returncode if child.returncode > 0 else 128 - child.returncode
 
@@ -193,9 +193,9 @@ def follow(arguments):
             break
         time.sleep(arguments.every)
     if arguments.total and not progress.is_complete():
-        print(f"{time.strftime('%H:%M:%S')}  o processo terminou antes de completar", flush=True)
+        print(f"{time.strftime('%H:%M:%S')}  the process ended before completing", flush=True)
         return 1
-    print(f"{time.strftime('%H:%M:%S')}  o processo terminou", flush=True)
+    print(f"{time.strftime('%H:%M:%S')}  the process ended", flush=True)
     return 0
 
 

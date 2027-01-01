@@ -1,15 +1,15 @@
-# Diagnóstico de e-mail transacional no HubSpot
+# Transactional email diagnosis in HubSpot
 
-| Sintoma | Causa provável | O que fazer |
+| Symptom | Likely cause | What to do |
 |---|---|---|
-| `403 MISSING_SCOPES` com `transactional-email` mesmo com o escopo salvo no app | Complemento de e-mail transacional não contratado, ou escopo no app errado | Conferir na tela se o tipo "Transactional" existe; conferir que o token do ambiente é o do app editado (os primeiros caracteres da chave); levar a contratação ao cliente |
-| Listar e-mails (marketing) dá 200 e o envio transacional dá 403 | São escopos diferentes | Não concluir que o transacional funciona; fazer o teste do item 2 da skill |
-| `hs filemanager upload` "com sucesso" mas o arquivo está na raiz com o nome da pasta | O destino é o caminho do arquivo, não da pasta | Subir com o nome final do arquivo; apagar o arquivo criado por engano |
-| URL pública do arquivo em 404 logo após subir para pasta nova | Atraso da CDN em pasta nova | Subir na raiz ou esperar; só usar a URL com 200 |
-| Upload do modelo falha: falta nome, endereço ou tag de descadastro | O validador do portal trata o modelo como e-mail com exigências legais | Acrescentar as variáveis de configuração do site e o tag de descadastro no rodapé |
-| E-mail criado por API aparece como lote e não transacional | A API ignora o tipo na criação e no `PATCH` | Definir o tipo "Transactional" na tela e publicar |
-| Envio responde 200 mas o e-mail não chega | Domínio ou remetente não autenticado; barrado como spam; `sendId` repetido | Consultar `send-statuses`, conferir DKIM e SPF e o remetente, usar `sendId` novo |
-| Reenvio some em silêncio | `sendId` reutilizado | Gerar UUID por tentativa |
-| Dado pessoal apareceu no contato do HubSpot | `contactProperties` preenchido | Enviar só `customProperties` |
-| Erro de API ecoa o e-mail do usuário nos logs | Log do corpo de erro | Registrar só o status HTTP |
-| Chrome: captura de tela com timeout, diálogo invisível | Renderer pesado e diálogo fora da árvore de acessibilidade | Parar após poucas tentativas e passar o passo ao usuário |
+| `403 MISSING_SCOPES` with `transactional-email` even with the scope saved in the app | Transactional email add-on not purchased, or scope on the wrong app | Check on screen whether the "Transactional" type exists; check that the environment's token belongs to the app you edited (the first characters of the key); take the purchase to the client |
+| Listing emails (marketing) returns 200 and the transactional send returns 403 | They are different scopes | Do not conclude that transactional works; run the test in item 2 of the skill |
+| `hs filemanager upload` "succeeds" but the file is at the root with the folder's name | The destination is the file path, not the folder | Upload with the final file name; delete the file created by mistake |
+| Public file URL returns 404 right after uploading to a new folder | CDN delay on a new folder | Upload to the root or wait; only use the URL once it returns 200 |
+| Template upload fails: missing name, address, or unsubscribe tag | The portal validator treats the template as an email with legal requirements | Add the site settings variables and the unsubscribe tag in the footer |
+| Email created through the API shows as batch and not transactional | The API ignores the type on creation and on `PATCH` | Set the "Transactional" type on screen and publish |
+| Send returns 200 but the email does not arrive | Unauthenticated domain or sender; blocked as spam; repeated `sendId` | Query `send-statuses`, check DKIM and SPF and the sender, use a new `sendId` |
+| A resend silently disappears | Reused `sendId` | Generate a UUID per attempt |
+| Personal data appeared on the HubSpot contact | `contactProperties` filled in | Send only `customProperties` |
+| API error echoes the user's email in the logs | Logging the error body | Log only the HTTP status |
+| Chrome: screenshot times out, dialog invisible | Heavy renderer and dialog outside the accessibility tree | Stop after a few attempts and hand the step to the user |

@@ -1,35 +1,35 @@
-# Pouco dado e estados
+# Sparse data and states
 
-Um painel desenhado com o ano cheio quebra no primeiro mês de uso, que é quando se decide se ele presta.
+A panel designed with the full year breaks in the first month of use, which is when people decide whether it is any good.
 
-## Pouco dado
+## Sparse data
 
-- **Um mês:** os indicadores ganham o destaque; no lugar da linha do tempo entra a composição do mês. Nada de ponto solto num eixo de doze meses.
-- **Um registro:** sem linha de total que repete a única linha. Some a busca só se a lista nunca teve mais registros; filtro ligado não conta como lista pequena.
-- **Séries que se sobrepõem** (lucro quase igual à receita): os rótulos se afastam e a forma muda para uma que separe as duas, como a coluna dividida.
-- **Uma série muito menor que as outras:** ela é escrita em número. Eixo quebrado ou logarítmico, não.
-- **Começou no meio do período:** o texto diz desde quando se mede, uma vez, junto do que ele afeta. A mesma ressalva em vários cartões vira ruído.
+- **One month:** the metrics get the emphasis; the month's composition takes the timeline's place. No lone point on a twelve-month axis.
+- **One record:** no total row that repeats the only row. Hide the search only if the list never had more records; an active filter does not count as a small list.
+- **Overlapping series** (profit almost equal to revenue): the labels spread apart and the shape changes to one that separates the two, such as a split column.
+- **One series much smaller than the others:** it is written as a number. No broken or logarithmic axis.
+- **Started in the middle of the period:** the text says since when it has been measured, once, next to what it affects. The same caveat on several cards becomes noise.
 
-## Zero, vazio e desconhecido
+## Zero, empty, and unknown
 
-Três coisas diferentes, três aparências: zero medido é marca na base; nada a medir é traço; ainda não registrado é espaço marcado com o motivo na dica. A linha para no último ponto conhecido e nunca desce a zero por falta de dado. Buraco no meio interrompe a linha.
+Three different things, three appearances: a measured zero is a mark on the baseline; nothing to measure is a dash; not yet recorded is a marked space with the reason in the tooltip. The line stops at the last known point and never drops to zero for lack of data. A gap in the middle breaks the line.
 
-## Período em curso
+## Period in progress
 
-- Marcado no gráfico e no texto. Receita do mês inteiro com custo até hoje dá lucro alto demais: diga isso ao lado do lucro, ou compare até a mesma data.
-- Projeção só com método que o cliente aprovou, tracejada e com nome.
-- Indicador que resume o ano diz até quando conta.
+- Marked in the chart and in the text. A full month's revenue with cost up to today gives too high a profit: say so next to the profit, or compare up to the same date.
+- Projection only with a method the client approved, dashed and named.
+- A metric that summarizes the year says up to when it counts.
 
-## Estados do bloco
+## Block states
 
-| Estado | O que aparece |
+| State | What shows |
 |---|---|
-| Carregando | Esqueleto com a forma e a altura finais, na mesma grade |
-| Atualizando | O dado anterior continua; só depois de um tempo perceptível, um sinal discreto |
-| Recusado ou falhou | No bloco, com o motivo e tentar de novo; os outros blocos seguem |
-| Velho | O último dado com a hora dele; nunca troque dado bom por vazio |
-| Vazio de verdade | O motivo e o que fazer para haver dado |
-| Vazio pelo filtro | Ver `filters-and-interaction.md` |
-| Sem permissão para parte | A página se monta só com o que a pessoa vê, sem cadeado nem buraco |
+| Loading | Skeleton with the final shape and height, on the same grid |
+| Updating | The previous data stays; only after a noticeable time, a discreet signal |
+| Denied or failed | In the block, with the reason and retry; the other blocks carry on |
+| Stale | The last data with its time; never trade good data for empty |
+| Truly empty | The reason and what to do to get data |
+| Empty because of the filter | See `filters-and-interaction.md` |
+| No permission for a part | The page is built only with what the person sees, with no padlock or hole |
 
-Todos os estados ocupam a mesma caixa: trocar de um para outro não desloca o vizinho.
+All states take up the same box: switching from one to another does not move the neighbor.

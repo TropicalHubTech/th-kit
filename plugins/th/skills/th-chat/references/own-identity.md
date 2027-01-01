@@ -1,58 +1,58 @@
-# Cara própria: nenhuma conversa igual à outra
+# Its own look: no two conversations alike
 
-Leia antes de desenhar qualquer tela de conversa, chat, envio ou pedido. As outras referências dizem como a tela se comporta; aqui está como ela ganha uma aparência que só aquele projeto tem. **Não existe layout pronto para copiar, nem o do último projeto.**
+Read before designing any conversation, chat, sending, or request screen. The other references say how the screen behaves; here is how it gets an appearance only that project has. **There is no ready-made layout to copy, not even the last project's.**
 
-## 1. O que é fixo e o que se inventa
+## 1. What is fixed and what is invented
 
-| Fixo em todo projeto | Inventado em cada um |
+| Fixed in every project | Invented in each one |
 |---|---|
-| Os inegociáveis da skill, acesso, estados e desempenho | A composição da tela e onde a decisão mora |
-| Marca da Tropical Hub ou do cliente, pelos tokens (`th-2027` ou o tema do cliente) | Qual cor, letra ou superfície da marca faz qual papel |
-| Componentes do app (botão, campo, menu, diálogo) | A forma da fala, o ritmo, a densidade, o que marca a troca de assunto |
-| Quem vai ler está claro antes de enviar | O gesto visual que faz lembrar da tela |
+| The skill's non-negotiables, access, states, and performance | The screen composition and where the decision lives |
+| Tropical Hub's or the client's brand, through tokens (`th-2027` or the client's theme) | Which brand color, typeface, or surface plays which role |
+| App components (button, field, menu, dialog) | The shape of speech, the rhythm, the density, what marks a change of subject |
+| Who will read is clear before sending | The visual gesture that makes the screen memorable |
 
-Dentro de um mesmo projeto as telas são **família:** os mesmos tokens, componentes e gestos, com composição própria para o trabalho de cada uma. Entre projetos, só o que é fixo se repete.
+Within one project the screens are a **family:** the same tokens, components, and gestures, with its own composition for each one's job. Between projects, only what is fixed repeats.
 
-## 2. Método
+## 2. Method
 
-1. **Olhe o que já existe.** Abra as telas de conversa do projeto e as de outros projetos da casa a que você tem acesso, e anote em uma linha a decisão de cada uma em cada eixo abaixo. Esse é o repertório a não repetir.
-2. **Entenda a cena:** quem usa, com que pressa, quantas conversas por dia, o que dá errado, em que aparelho. A cara nasce disso, não de enfeite.
-3. **Olhe referências de fora,** de várias áreas, com imagem: ferramenta de atendimento, mensageiro, editor de texto, correspondência impressa, painel de operação. De cada uma anote o princípio que serve, nunca a tela.
-4. **Escolha uma ideia que caiba numa frase** e que explique o resto (o que a tela imita do mundo ou do trabalho). Se a frase serve a qualquer produto, ainda não é uma ideia.
-5. **Decida os eixos,** diferindo do projeto mais parecido em pelo menos três.
-6. **Esboce duas ou três composições** bem distintas e compare com dados reais ou longos antes de refinar uma.
-7. **Escreva a ideia e as exceções a esta skill** no README de componentes do projeto, para a próxima tela ser família e o próximo projeto ser outro.
+1. **Look at what already exists.** Open the project's conversation screens and those of other in-house projects you have access to, and note in one line each one's decision on each axis below. That is the repertoire not to repeat.
+2. **Understand the scene:** who uses it, how rushed, how many conversations a day, what goes wrong, on what device. The look is born from that, not from decoration.
+3. **Look at outside references,** from several fields, with images: support tool, messenger, text editor, printed correspondence, operations dashboard. From each, note the principle that serves, never the screen.
+4. **Pick an idea that fits in one sentence** and explains the rest (what the screen imitates from the world or from the work). If the sentence fits any product, it is not an idea yet.
+5. **Decide the axes,** differing from the most similar project on at least three.
+6. **Sketch two or three** clearly distinct compositions and compare them with real or long data before refining one.
+7. **Write the idea and the exceptions to this skill** in the project's component README, so the next screen is family and the next project is different.
 
-### Eixos
+### Axes
 
-- **Quem fala:** lado, superfície, recuo, margem com nome, cor de linha, peso da letra.
-- **Forma da fala:** papel, bolha, bloco sem fundo, citação, registro em linhas.
-- **Onde a decisão mora:** folha no pé, coluna ao lado, cartão no meio da conversa, barra que surge.
-- **Ritmo e densidade:** correspondência com muito ar, mesa de operação compacta, leitura de documento.
-- **Tempo:** divisor, coluna de horas, data na fala, linha do caso.
-- **Marca:** onde a cor forte aparece uma vez, onde a letra de título entra, o que fica neutro.
-- **Gesto:** uma coisa pequena e própria (como a folha se abre, como a mensagem sai, como o agente trabalha).
+- **Who speaks:** side, surface, indent, margin with name, line color, type weight.
+- **Shape of speech:** paper, bubble, block without background, quote, record in rows.
+- **Where the decision lives:** sheet at the bottom, side column, card in the middle of the conversation, bar that appears.
+- **Rhythm and density:** airy correspondence, compact operations desk, document reading.
+- **Time:** divider, column of times, date in the speech, case timeline.
+- **Brand:** where the strong color appears once, where the display typeface comes in, what stays neutral.
+- **Gesture:** one small thing of its own (how the sheet opens, how the message leaves, how the agent works).
 
-Eixo decidido por gosto sem motivo na cena é enfeite: tire.
+An axis decided by taste with no reason in the scene is decoration: remove it.
 
-## 3. Sinais de que repetiu
+## 3. Signs that you repeated
 
-- Trocando a marca e as cores, a tela é a de outro projeto.
-- A ideia não se diz numa frase, ou é "moderno e limpo".
-- Os eixos foram copiados de uma referência só.
-- Medidas, textos ou componentes vieram colados de outro repositório sem a razão deles.
-- A novidade está no enfeite (degradê, brilho, animação) e a composição é a de sempre.
+- Swap the brand and colors and the screen is another project's.
+- The idea cannot be said in one sentence, or it is "moderno e limpo" (modern and clean).
+- The axes were copied from a single reference.
+- Measurements, copy, or components came pasted from another repository without their reason.
+- The novelty is in the decoration (gradient, glow, animation) and the composition is the usual one.
 
-O julgamento (`th-judgment`) recebe a frase da ideia e as telas do repertório, e reprova a que cair num desses sinais.
+The judgment (`th-judgment`) receives the idea sentence and the repertoire screens, and rejects a screen that falls into one of these signs.
 
-## 4. Onde olhar
+## 4. Where to look
 
-Pontos de partida, para estudar hierarquia e ritmo. Procure outros a cada projeto: a lista igual leva a telas iguais. Não copie marca, texto nem composição.
+Starting points for studying hierarchy and rhythm. Look for others on each project: the same list leads to the same screens. Do not copy brand, copy, or composition.
 
-- Rascunho de IA revisado antes de sair: [Front](https://www.saasframe.io/examples/front-collaborative-review-of-ai-reply), [Plain](https://plain.com/channels/chat), [Pylon](https://www.usepylon.com/ai-agents/assist)
-- Resposta com fontes e caixa de envio: [Intercom](https://www.intercom.com/helpdesk/inbox), [Help Scout](https://articles.helpscout.com/blog/redesigned-inbox/)
-- Conversa como documento: [Attio](https://attio.com/platform/ask)
-- Equipe e cliente na mesma conversa: [Missive](https://missiveapp.com), [Front](https://front.com/blog/front-inbox-redesign)
-- Trabalho de agente no celular e no escuro: [Linear](https://linear.app/changelog/2026-03-12-ui-refresh)
+- AI draft reviewed before it goes out: [Front](https://www.saasframe.io/examples/front-collaborative-review-of-ai-reply), [Plain](https://plain.com/channels/chat), [Pylon](https://www.usepylon.com/ai-agents/assist)
+- Answer with sources and send box: [Intercom](https://www.intercom.com/helpdesk/inbox), [Help Scout](https://articles.helpscout.com/blog/redesigned-inbox/)
+- Conversation as a document: [Attio](https://attio.com/platform/ask)
+- Team and client in the same conversation: [Missive](https://missiveapp.com), [Front](https://front.com/blog/front-inbox-redesign)
+- Agent work on mobile and in dark mode: [Linear](https://linear.app/changelog/2026-03-12-ui-refresh)
 
-O que se repete nas boas: a conversa é o centro e o resto recua; o envio diz para onde vai e tem um botão forte; a sugestão da IA tem autor e fonte e não se passa por texto digitado; cor só para estado e ação. Site que bloqueia a captura se troca por outro; imagem de referência fica fora do repositório.
+What repeats in the good ones: the conversation is the center and the rest recedes; sending says where it goes and has a strong button; the AI suggestion has an author and a source and does not pass for typed text; color only for status and action. A site that blocks capture is swapped for another; reference images stay out of the repository.

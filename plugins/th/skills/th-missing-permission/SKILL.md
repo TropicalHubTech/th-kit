@@ -1,59 +1,59 @@
 ---
 name: th-missing-permission
-description: Regra da Tropical Hub para quando uma integração (Slack, GitHub, Google, HubSpot, Microsoft, AWS, ERP ou qualquer outra) recusa algo por falta de permissão, escopo ou acesso. A resposta e o aviso do app dizem o nome técnico exato do que falta, copiado do erro ou confirmado na documentação oficial, de que tipo é (de usuário, de bot, do app, do administrador), onde se libera e o que fazer depois. Use ao conectar ou reconectar um serviço, ao receber 401, 403, missing_scope, insufficient permissions ou AccessDenied, ao pedir a alguém que libere um acesso, e ao criar ou revisar tela de conexão, aviso de permissão, manifesto ou lista de escopos.
+description: Tropical Hub rule for when an integration (Slack, GitHub, Google, HubSpot, Microsoft, AWS, ERP, or any other) refuses something for lack of a permission, scope, or access. The answer and the app's notice give the exact technical name of what is missing, copied from the error or confirmed in the official documentation, what type it is (user, bot, app, administrator), where it is granted, and what to do next. Use when connecting or reconnecting a service, on receiving 401, 403, missing_scope, insufficient permissions, or AccessDenied, when asking someone to grant access ("libera o acesso", "falta permissão"), and when creating or reviewing a connection screen, permission notice, manifest, or scope list.
 ---
 
-# Permissão que falta: sempre pelo nome exato
+# Missing permission: always by its exact name
 
-Quem vai liberar um acesso procura uma palavra numa lista longa de permissões. Aviso que só descreve o que falta obriga a pessoa a adivinhar qual é, e ela volta a perguntar. Vale para o que o agente responde e para o que o app mostra.
+Whoever is going to grant access looks for one word in a long list of permissions. A notice that only describes what is missing forces the person to guess which one it is, and they come back to ask. This applies to what the agent answers and to what the app shows.
 
-## O que todo aviso e todo pedido trazem
+## What every notice and every request carries
 
-1. **O nome técnico, copiável e idêntico ao do serviço** (`im:history`, `Contents: Read and write`), com tudo o que falta de uma vez. O nome vem junto da explicação em palavras simples, nunca no lugar dela.
-2. **O que ele libera,** em poucas palavras, para a pessoa saber o que está autorizando.
-3. **De que tipo é e de quem depende:** do usuário ou do bot, delegada ou do aplicativo, leitura ou escrita; e se é a própria pessoa, o dono do app ou o administrador que libera.
-4. **Onde se libera:** o nome da página e da seção como aparecem no serviço, com link direto quando houver.
-5. **O passo seguinte:** reconectar, reinstalar, aprovar, trocar a chave. Na maioria dos serviços, o acesso já dado não ganha a permissão nova sozinho.
+1. **The technical name, copyable and identical to the service's** (`im:history`, `Contents: Read and write`), with everything that is missing at once. The name comes together with the plain-language explanation, never in place of it.
+2. **What it unlocks,** in a few words, so the person knows what they are authorizing.
+3. **What type it is and who it depends on:** user or bot, delegated or application, read or write; and whether it is the person themselves, the app owner, or the administrator who grants it.
+4. **Where it is granted:** the name of the page and section as they appear in the service, with a direct link when there is one.
+5. **The next step:** reconnect, reinstall, approve, replace the key. In most services, access already granted does not gain the new permission on its own.
 
-## Como descobrir o nome, nesta ordem
+## How to find the name, in this order
 
-1. **Leia o erro inteiro,** corpo e cabeçalhos. Muitos serviços já dizem o que falta.
-2. **Compare o que a conexão tem com o que o código precisa.** O que ela tem vem do próprio serviço, nunca do que se pediu: a pessoa pode ter desmarcado um item na tela de autorização.
-3. **Confirme na documentação oficial, pesquisando na internet, mesmo quando achar que sabe.** Nomes mudam, se dividem e saem de uso. Procure a página do método ou da ação que falhou; ela lista a permissão exigida. Fórum serve de pista, não de prova.
-4. **Não achou ou não conseguiu abrir a página?** Diga o que foi tentado e o erro recebido. Nunca invente um nome nem apresente palpite como certo.
+1. **Read the whole error,** body and headers. Many services already say what is missing.
+2. **Compare what the connection has with what the code needs.** What it has comes from the service itself, never from what was requested: the person may have unchecked an item on the authorization screen.
+3. **Confirm in the official documentation, searching the internet, even when you think you know.** Names change, split, and get retired. Find the page of the method or action that failed; it lists the required permission. A forum is a lead, not proof.
+4. **Could not find or open the page?** Say what you tried and the error you got. Never make up a name or present a guess as certain.
 
-Nunca imprima o token para descobrir isso.
+Never print the token to find this out.
 
-## Onde cada serviço diz
+## Where each service says it
 
-| Serviço | Onde ler o que falta | O que confundir custa caro |
+| Service | Where to read what is missing | What is costly to confuse |
 |---|---|---|
-| Slack | Erro `missing_scope`; o cabeçalho `x-oauth-scopes` traz o que o token tem; a página de cada método lista o exigido | Escopo de usuário (User Token Scopes) e de bot (Bot Token Scopes) são listas separadas. Receber mensagem pede também o evento inscrito, como `message.im`. Escopo novo só vale depois de cada pessoa autorizar de novo |
-| GitHub | Cabeçalho `X-Accepted-GitHub-Permissions` na resposta recusada | GitHub App e token refinado usam permissão com nível (Contents: write); token clássico usa escopo (`repo`). Permissão nova em GitHub App precisa ser aceita em cada instalação |
-| Google | Motivo `ACCESS_TOKEN_SCOPE_INSUFFICIENT` ou `insufficientPermissions`; o escopo é um endereço inteiro, como `https://www.googleapis.com/auth/drive.readonly` | `accessNotConfigured` e `SERVICE_DISABLED` não são escopo: a API está desativada no projeto, e o que se diz é o nome da API. Papel do IAM não resolve escopo que falta |
-| HubSpot | Categoria `MISSING_SCOPES`, com o nome em `requiredGranularScopes`; no `@tropicalhub/kit-hubspot`, `error.missingScopes` | O mesmo erro pode sair quando o plano da conta não inclui o recurso: confira o plano antes de mandar marcar o escopo |
-| Microsoft | Página do método no Microsoft Graph, em permissões | A mesma permissão (`Mail.Read`) existe como delegada e como de aplicativo, com alcance diferente; a de aplicativo pede consentimento do administrador |
-| AWS | A mensagem de `AccessDenied` traz a ação (`ec2:DescribeInstances`) | Diga também o recurso e a identidade que foi recusada |
-| Outros | Página de autenticação ou do método na documentação oficial | Se o serviço não dá nome técnico, use o nome da opção como aparece na tela dele |
+| Slack | `missing_scope` error; the `x-oauth-scopes` header shows what the token has; each method's page lists what is required | User scopes (User Token Scopes) and bot scopes (Bot Token Scopes) are separate lists. Receiving messages also requires the subscribed event, such as `message.im`. A new scope only takes effect after each person authorizes again |
+| GitHub | `X-Accepted-GitHub-Permissions` header in the refused response | GitHub Apps and fine-grained tokens use permissions with a level (Contents: write); classic tokens use scopes (`repo`). A new permission on a GitHub App has to be accepted in each installation |
+| Google | `ACCESS_TOKEN_SCOPE_INSUFFICIENT` or `insufficientPermissions` reason; the scope is a full address, such as `https://www.googleapis.com/auth/drive.readonly` | `accessNotConfigured` and `SERVICE_DISABLED` are not scopes: the API is disabled in the project, and what you state is the API name. An IAM role does not fix a missing scope |
+| HubSpot | `MISSING_SCOPES` category, with the name in `requiredGranularScopes`; in `@tropicalhub/kit-hubspot`, `error.missingScopes` | The same error can appear when the account's plan does not include the feature: check the plan before telling anyone to check the scope |
+| Microsoft | The method's page in Microsoft Graph, under permissions | The same permission (`Mail.Read`) exists as delegated and as application, with different reach; the application one requires administrator consent |
+| AWS | The `AccessDenied` message carries the action (`ec2:DescribeInstances`) | Also state the resource and the identity that was refused |
+| Others | The authentication or method page in the official documentation | If the service gives no technical name, use the option's name as it appears on its screen |
 
-## No app
+## In the app
 
-- **O servidor diz o que falta, a tela mostra.** A resposta leva a lista de nomes, calculada da mesma lista que o código usa para pedir o acesso. Um aviso com o nome escrito à mão envelhece na primeira permissão nova.
-- **Um só lugar define o que o app precisa.** O pedido de autorização, o manifesto do app e a conferência saem dele; se um deles esquece um item, a pessoa reconecta e o aviso continua.
-- **Tudo num pedido só.** Junte o que falta agora e o que a próxima funcionalidade já pronta vai precisar, para a pessoa autorizar uma vez.
-- **Só o necessário.** Entre duas permissões que servem, a menor.
-- **O nome é selecionável ou tem botão de copiar,** em fonte de código, sem quebrar no meio nem estourar a largura no celular.
-- **O resto continua funcionando.** Falta de uma permissão desliga só o que depende dela, e o aviso diz o quê.
-- **Quem lê não pode liberar?** O aviso segue a skill `th-unblock-request`: diz quem libera e leva o nome exato até essa pessoa.
-- **Página de cliente é exceção:** ele lê o que deixou de funcionar e que a equipe já foi avisada, sem nome técnico, salvo se for ele quem libera.
+- **The server says what is missing, the screen shows it.** The response carries the list of names, computed from the same list the code uses to request access. A notice with the name typed by hand goes stale at the first new permission.
+- **A single place defines what the app needs.** The authorization request, the app manifest, and the check come from it; if one of them forgets an item, the person reconnects and the notice persists.
+- **Everything in one request.** Combine what is missing now with what the next already finished feature will need, so the person authorizes once.
+- **Only what is necessary.** Between two permissions that work, the narrower one.
+- **The name is selectable or has a copy button,** in a code font, without breaking in the middle or overflowing the width on a phone.
+- **The rest keeps working.** A missing permission turns off only what depends on it, and the notice says what.
+- **The reader cannot grant it?** The notice follows the `th-unblock-request` skill: it says who grants it and takes the exact name to that person.
+- **A client-facing page is the exception:** the client reads what stopped working and that the team has already been notified, without the technical name, unless they are the one who grants it.
 
-## Prova
+## Proof
 
-Teste de regra: tire um escopo da conexão simulada e confira que a resposta traz aquele nome, e só ele; confira que o manifesto e o pedido de autorização têm os mesmos escopos da conferência.
+Rule test: remove a scope from the simulated connection and check that the response carries that name, and only that one; check that the manifest and the authorization request have the same scopes as the check.
 
-## Revisão
+## Review
 
-- Aviso ou resposta que diz que falta permissão sem o nome exato: **must-fix**.
-- Nome não confirmado no erro nem na documentação oficial: **must-fix**.
-- Erro do serviço que traz o nome e o app descarta: **should-fix**.
-- Manifesto, pedido e conferência com listas diferentes: **should-fix**.
+- A notice or answer that says a permission is missing without the exact name: **must-fix**.
+- A name not confirmed in the error or the official documentation: **must-fix**.
+- A service error that carries the name and the app discards it: **should-fix**.
+- Manifest, request, and check with different lists: **should-fix**.

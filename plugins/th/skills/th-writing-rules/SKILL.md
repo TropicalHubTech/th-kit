@@ -1,67 +1,75 @@
 ---
 name: th-writing-rules
 description: >-
-  Como escrever ou editar uma regra, skill, agente ou as instruções globais (`CLAUDE.md`/`AGENTS.md`) da Tropical Hub: só a instrução, sem jargão de origem ("regra do usuário", "regra da casa"), sem datas no texto (só a da última alteração, que é registrada fora do texto), sem dado de cliente (LGPD), sem frase pronta como exemplo de texto que a IA vai escrever (descreve-se o que o texto contém, nunca a redação), e onde cada coisa mora (skill, regra compartilhada, anexo, agente, arquivo montado). Use SEMPRE ao criar, editar, atualizar, melhorar, podar ou revisar qualquer regra, skill, agente, instruções globais (`CLAUDE.md`/`AGENTS.md`) ou entrada de memória, inclusive quando o usuário só pedir "lembre disso".
+  How to write or edit a Tropical Hub rule, skill, agent or the global instructions (`CLAUDE.md`/`AGENTS.md`): only the instruction, no origin jargon ("regra do usuário", "regra da casa"), no dates in the text (only that of the last change, which is recorded outside the text), no client data (LGPD), no ready-made sentence as an example of text the AI will write (describe what the text contains, never the wording), and where each thing lives (skill, shared rule, annex, agent, built file), in English. ALWAYS use when creating, editing, updating, improving, pruning or reviewing any rule, skill, agent, global instructions (`CLAUDE.md`/`AGENTS.md`) or memory entry, including when the user only asks "lembre disso" (remember this).
 ---
 
-# Escrever regra e skill: só a instrução
+# Writing rules and skills: only the instruction
 
-Quando o usuário pedir "crie uma regra", "salve essa skill", "lembre disso daqui para frente" ou mandar corrigir uma regra existente, o texto que fica no arquivo é **a instrução**, não a história de quem pediu nem de quando.
+When the user asks to "crie uma regra" (create a rule), "salve essa skill" (save this skill), "lembre disso daqui para frente" (remember this from now on) or says to fix an existing rule, the text that stays in the file is **the instruction**, not the story of who asked for it or when.
 
-## 1. Sem jargão de origem
+## 1. No origin jargon
 
-Não escreva "regra do usuário", "regra da casa", "decisão do dono", "pedido do usuário", "reforçada em", "caso que originou" seguido de data, ticket ou cliente. A regra vale por si. Se o porquê ajuda a aplicar bem, escreva-o em uma frase neutra, sem nome nem data ("evita que o cliente aprenda que tudo é instantâneo").
+Do not write "regra do usuário" (user's rule), "regra da casa" (house rule), "decisão do dono" (owner's decision), "pedido do usuário" (user's request), "reforçada em" (reinforced on), "caso que originou" (originating case) followed by a date, ticket or client. The rule stands on its own. If the reason helps apply it well, write it in one neutral sentence, with no name or date ("keeps the client from learning that everything is instant").
 
-Errado: um título de regra seguido de "regra do usuário" e uma data entre parênteses.
-Certo: o título sozinho, que diz o que fazer ("Imperfeição achada: corrigir, não listar").
+Wrong: a rule title followed by "regra do usuário" and a date in parentheses.
+Right: the title alone, saying what to do ("Flaws you find: fix them, do not list them").
 
-## 2. Sem datas no texto
+## 2. No dates in the text
 
-Nenhuma data no título, em parênteses, em "testado em", "aprendido em", "pesquisa de" ou "atualizado em". A única data que existe é a da **última alteração** de cada regra, skill ou agente, e ela fica fora do texto: o histórico do git a registra sozinho. Não escreva essa data à mão.
+No date in the title, in parentheses, in "tested on", "learned on", "research from" or "updated on". The only date that exists is that of the **last change** to each rule, skill or agent, and it stays outside the text: git history records it by itself. Do not write that date by hand.
 
-Exceção: data que faz parte da instrução (versão de ferramenta, prazo de uma regra de negócio, formato de exemplo como `DD/MM/AAAA`).
+Exception: a date that is part of the instruction (tool version, deadline of a business rule, example format such as `DD/MM/AAAA`).
 
-## 3. Sem dado de cliente (LGPD)
+## 3. No client data (LGPD)
 
-Regra, skill e agente podem ser copiados para o time e publicados. Nunca cite neles:
-- nome de cliente, empresa, pessoa, apelido ou cargo que identifique alguém;
-- endereço, e-mail, telefone, domínio, CNPJ, CPF;
-- número de ticket, ID de portal, de conta, de instância, de negócio, de projeto;
-- valor, contrato, nome de repositório ou de servidor que identifique um cliente.
+Rules, skills and agents can be copied to the team and published. Never put in them:
+- the name of a client, company or person, a nickname or a job title that identifies someone;
+- address, email, phone, domain, CNPJ, CPF;
+- ticket number, portal, account, instance, deal or project ID;
+- amount, contract, repository or server name that identifies a client.
 
-Use "o cliente", `<id do portal>`, `<ticket>` ou um número de exemplo (`12345678`). O caso que motivou a regra entra como cenário genérico ("um cliente que mudou a configuração sozinho"), nunca com os nomes reais. Exemplo de mensagem ou de comando usa dados inventados.
+Use "the client", `<portal id>`, `<ticket>` or a sample number (`12345678`). The case that motivated the rule goes in as a generic scenario ("a client who changed the configuration on their own"), never with the real names. A sample message or command uses invented data.
 
-## 4. Antes de salvar
+## 4. Always in English
 
-1. Releia o texto novo procurando: nome de cliente ou de pessoa, número com 7 ou mais dígitos, domínio, `regra do usuário`, `regra da casa`, qualquer `dd/mm`.
-2. Uma regra por assunto; se já existe regra parecida, edite-a em vez de criar outra.
-3. Skill nova: nome com prefixo `th-`, guardada na pasta de skills do projeto/equipe e versionada.
+Everything in `plugins/` is in English: name of the skill, folder, file, script, flag, heading, prose, comment. The agent reads English better, and answers in the language of the person anyway.
 
-## 5. Nunca frase pronta como exemplo de texto que a IA vai escrever
+- **Portuguese only as a quoted specimen:** what a person would type to trigger the skill, screen text, wording of a message, a forbidden phrase, a field of a Brazilian system. In quotes or backticks.
+- **A skill that produces text for a client or end user** says that the text is written in Brazilian Portuguese with correct accents.
+- `bun run plugins:check` refuses Portuguese prose and Portuguese names.
 
-Skill, regra ou agente que ensina a escrever mensagem, comentário, e-mail, laudo, resposta ou qualquer texto para pessoas não traz frase pronta como modelo, nem "padrão de abertura", nem "exemplo de fecho", nem lista de saudações permitidas. Toda IA que ler a skill copia a frase ao pé da letra, e todas as mensagens passam a sair com a mesma sequência de palavras, o que o leitor percebe e rejeita.
+## 5. Before saving
 
-- **Descreva o que o texto precisa conter e em que ordem** (elementos, intenção, tom, tamanho), em termos abstratos, nunca a redação. Ex.: "diga que o motivo foi encontrado, nomeie os dois recursos pelo que fazem, diga que cada um funcionava bem" em vez de uma frase completa com lacunas.
-- **Proibição pode ter texto:** lista do que NÃO escrever (fórmulas gastas, frases que soam a desculpa ou a culpa) é permitida, porque ensina a evitar. Frase positiva a imitar, não.
-- **Se o exemplo for indispensável**, use contraste: dois ou mais exemplos bem diferentes entre si, marcados como ilustração do tipo de variação, nunca um só. Prefira descrever a variação ("troque a ordem, o vocabulário e o tamanho") a exemplificá-la.
-- **Código, comando e sintaxe são exceção:** comandos, flags e formatos fixos (`--nome`, sintaxe de Slack, URLs com `<id>`) podem ter exemplo literal, porque devem sair exatamente iguais.
-- Antes de salvar, releia a skill procurando aspas com frase completa em contexto positivo ("escreva", "use", "abra com", "por exemplo"). Troque cada uma por descrição.
+1. Reread the new text looking for: client or person names, numbers with 7 or more digits, domains, `regra do usuário`, `regra da casa`, any `dd/mm`.
+2. One rule per subject; if a similar rule already exists, edit it instead of creating another.
+3. New skill: English name with the `th-` prefix, stored in the project's/team's skills folder and versioned.
 
-## 6. Onde cada coisa mora e como a mudança chega a todos
+## 6. Never a ready-made sentence as an example of text the AI will write
 
-Tudo mora no repositório público `TropicalHubTech/th-kit`, em `plugins/`. Cada projeto carrega uma cópia, gravada por `plugins/enable.sh` e comitada com ele. A cópia (`.agents/skills`, `.claude/skills`, `~/.claude/plugins/...`, `~/.codex/skills`, `~/.grok/skills`) é descartável: nunca a edite.
+A skill, rule or agent that teaches how to write a message, comment, email, findings report, answer or any text for people contains no ready-made sentence as a model, no "standard opening", no "sample closing" and no list of allowed greetings. Every AI that reads the skill copies the sentence word for word, and all messages start coming out with the same sequence of words, which the reader notices and rejects.
 
-- **Skill de trabalho** (vale em qualquer projeto): `plugins/th/skills/<nome>/SKILL.md`.
-- **Skill de rotina** (Productive, prazos, ata, agenda): `plugins/th-routine/skills/<nome>/SKILL.md`.
-- **Regra que vale sempre:** `plugins/th/instructions/core.md`. Detalhe de um ambiente só: `claude.md`, `codex.md` ou `grok.md` na mesma pasta. Depois de editar, rode `bun run plugins:build`; nunca edite `instructions/built/`.
-- **Resumo das regras de interface:** `plugins/th/rules/interface.md`. **Agente:** `plugins/th/agents/<nome>.md`. **Hook:** `plugins/th/hooks/`, registrado em `hooks.json`.
-- **Regra que só vale num projeto:** no `AGENTS.md` ou em `.claude/skills/` daquele projeto, não aqui.
-- **Procedimento longo vira skill;** o núcleo guarda a regra, o porquê e a indicação da skill. O que um hook já recusa fica em uma linha que diz isso.
-- **Dado de cliente ou de pessoa** que uma skill precisa (ids, domínios, nomes) fica em arquivo local em `~/.config/tropical-hub/`, que a skill manda ler. O repositório é público e o histórico do git não esquece.
+- **Describe what the text needs to contain and in what order** (elements, intent, tone, length), in abstract terms, never the wording. E.g., "say that the reason was found, name both features by what they do, say that each one worked well" instead of a full sentence with blanks.
+- **A prohibition may include text:** a list of what NOT to write (worn-out formulas, sentences that sound like an excuse or like blame) is allowed, because it teaches what to avoid. A positive sentence to imitate is not.
+- **If an example is indispensable**, use contrast: two or more examples very different from each other, marked as an illustration of the kind of variation, never just one. Prefer describing the variation ("change the order, the vocabulary and the length") to exemplifying it.
+- **Code, commands and syntax are an exception:** commands, flags and fixed formats (`--name`, Slack syntax, URLs with `<id>`) may have a literal example, because they must come out exactly the same.
+- Before saving, reread the skill looking for quotes with a complete sentence in a positive context ("write", "use", "open with", "for example"). Replace each one with a description.
 
-**Aprendeu algo no meio de um projeto e a skill precisa mudar:**
+## 7. Where each thing lives and how the change reaches everyone
 
-1. Clone o `th-kit` ou use o clone que já existe na máquina, atualize a `main` e abra uma branch. Não misture com o repositório do projeto.
-2. Edite a skill e rode `bun run plugins:check`.
-3. Abra o pull request no `th-kit`, em inglês no título e na descrição, dizendo o que a skill passa a ensinar.
-4. Depois do merge, os projetos se atualizam sozinhos: a próxima entrega em cada um começa por `bash .agents/th/update.sh`, em um commit só disso, e os demais devs recebem no `git pull`. No projeto em que você está, rode agora. Não existe número de versão para subir: cada commit é uma versão, e o que entra na `main` chega a todos sem outra conferência.
+Everything lives in the public repository `TropicalHubTech/th-kit`, under `plugins/`. Each project carries a copy, written by `plugins/enable.sh` and committed with it. The copy (`.agents/skills`, `.claude/skills`, `~/.claude/plugins/...`, `~/.codex/skills`, `~/.grok/skills`) is disposable: never edit it.
+
+- **Work skill** (applies in any project): `plugins/th/skills/<name>/SKILL.md`.
+- **Routine skill** (Productive, deadlines, meeting minutes, calendar): `plugins/th-routine/skills/<name>/SKILL.md`.
+- **Rule that always applies:** `plugins/th/instructions/core.md`. Detail for a single environment: `claude.md`, `codex.md` or `grok.md` in the same folder. After editing, run `bun run plugins:build`; never edit `instructions/built/`.
+- **Summary of the interface rules:** `plugins/th/rules/interface.md`. **Agent:** `plugins/th/agents/<name>.md`. **Hook:** `plugins/th/hooks/`, registered in `hooks.json`.
+- **A rule that applies to only one project:** in that project's `AGENTS.md` or `.claude/skills/`, not here.
+- **A long procedure becomes a skill;** the core keeps the rule, the reason and the pointer to the skill. What a hook already refuses gets one line saying so.
+- **Client or personal data** that a skill needs (ids, domains, names) goes in a local file in `~/.config/tropical-hub/`, which the skill says to read. The repository is public and git history does not forget.
+
+**Learned something in the middle of a project and the skill needs to change:**
+
+1. Clone `th-kit` or use the clone that already exists on the machine, update `main` and open a branch. Do not mix it with the project's repository.
+2. Edit the skill and run `bun run plugins:check`.
+3. Open the pull request in `th-kit`, with title and description in English, saying what the skill now teaches.
+4. After the merge, projects update on their own: the next delivery in each one starts with `bash .agents/th/update.sh`, in a commit with only that, and the other devs get it on `git pull`. In the project you are in, run it now. There is no version number to bump: each commit is a version, and what enters `main` reaches everyone without another check.

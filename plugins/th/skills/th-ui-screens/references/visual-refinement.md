@@ -1,75 +1,75 @@
-# Refino visual: 25 regras para acertar o que o olho sente
+# Visual refinement: 25 rules to get right what the eye feels
 
-Leia ao criar, redesenhar ou revisar qualquer tela, e ao julgar uma. Uma tela pode ter o layout certo e ainda parecer amadora: vãos quase iguais, um raio só em tudo, ícone fora da linha do texto, tudo em negrito. Refinar é acertar isso **sem trocar o layout**. Os números daqui são o padrão; onde o design system do projeto diz outro valor, vale o dele, e o desvio é dito a quem pediu.
+Read this when you create, redesign or review any screen, and when you judge one. A screen can have the right layout and still look amateur: nearly equal gaps, a single radius for everything, an icon off the text line, everything bold. Refining means getting this right **without changing the layout**. The numbers here are the default; where the project's design system says a different value, its value wins, and the deviation is told to whoever asked.
 
-A numeração é fixa: a `th-judgment` cobra estas regras uma a uma, pelo número.
+The numbering is fixed: `th-judgment` enforces these rules one by one, by number.
 
-## Cantos e formas
+## Corners and shapes
 
-1. **O raio acompanha o tamanho.** Quatro degraus que se distinguem a olho: 6 px na etiqueta, 8 no controle pequeno, 12 no controle e no bloco dentro de um cartão, 16 no cartão. Degraus de 2 px (10, 12, 14) parecem erro, não escala.
-2. **O raio de dentro nasce do de fora:** raio de fora menos o espaço entre os dois. Menu de 12 com respiro de 4 pede item de 8. Quando a conta dá menos de 4 (cartão de 16 com respiro de 24), use o degrau do tamanho da peça, sempre menor que o de fora.
-3. **Cápsula só no que é redondo por natureza:** avatar, contagem, chave, ponto. Botão, rótulo e campo são retângulos de canto arredondado.
-4. **Mesmo tipo e tamanho, mesmo raio,** em todas as telas. O seletor ao lado do botão tem o raio do botão.
+1. **Radius follows size.** Four steps the eye can tell apart: 6 px on a tag, 8 on a small control, 12 on a control and on a block inside a card, 16 on a card. Steps of 2 px (10, 12, 14) look like a mistake, not a scale.
+2. **The inner radius comes from the outer one:** outer radius minus the space between the two. A 12 menu with 4 of padding calls for an 8 item. When the calculation gives less than 4 (a 16 card with 24 of padding), use the step for the piece's size, always smaller than the outer one.
+3. **Pill shape only on what is round by nature:** avatar, count, toggle switch, dot. Buttons, labels and fields are rounded-corner rectangles.
+4. **Same type and size, same radius,** on every screen. The selector next to the button has the button's radius.
 
-## Espaço
+## Space
 
-5. **Escala curta: 4, 8, 12, 16, 24, 32, 48 px.** 6, 10, 14, 20 e 40 saem. Fora dela fica só ajuste óptico, conta de alinhamento e medida de toque, com o motivo ao lado.
-6. **Dentro do grupo, menos que entre grupos.** Cada nível sobe pelo menos um degrau: 8 a 12 na linha, 16 entre cartões, 24 do título ao primeiro cartão, 32 ou mais entre partes da página. Título colado no próprio bloco e longe do anterior.
-7. **Texto nunca encosta na borda.** Um token só para o respiro de todo cartão (24 px, 16 no celular), nunca um valor por tela.
-8. **Vazio tem função.** Caixa com altura mínima para uma frase, cartão de uma linha com rodapé e faixa vazia num tablet largo são vazios sem propósito: a altura vem do conteúdo. Tela vazia: `visual-finish.md`.
+5. **Short scale: 4, 8, 12, 16, 24, 32, 48 px.** 6, 10, 14, 20 and 40 go. Only optical adjustments, alignment calculations and touch measurements stay off the scale, with the reason next to them.
+6. **Less inside a group than between groups.** Each level goes up at least one step: 8 to 12 within a row, 16 between cards, 24 from the title to the first card, 32 or more between parts of the page. A title sits close to its own block and far from the previous one.
+7. **Text never touches the edge.** A single token for every card's padding (24 px, 16 on a phone), never one value per screen.
+8. **Empty space has a job.** A box with a minimum height for one sentence, a one-line card with a footer and an empty band on a wide tablet are voids with no purpose: height comes from content. Empty screen: `visual-finish.md`.
 
-## Alinhamento e layout
+## Alignment and layout
 
-9. **Uma linha de partida por página.** Título, texto, ícone, botão e borda do cartão começam no mesmo x, e o que fica lado a lado tem o mesmo meio, com tolerância de 1 px, medidos com `getBoundingClientRect`. Onde mais se erra está na tabela abaixo.
-10. **Uma família de ícones, um traço, poucos tamanhos,** cada um com seu papel (16 em linha pequena, 18 a 20 ao lado de texto, 24 em destaque), em coluna de largura fixa para os textos começarem juntos. Espaço entre letras é o da fonte: nada de maiúsculas espaçadas em rótulo.
-11. **Nível se mostra com recuo.** O subitem começa na coluna do texto do pai, com linha de ligação se houver três ou mais. Menu de um nível só não ganha recuo. Medidas: `th-sidebar`.
-12. **Nem tudo é cartão, e cartões não são todos iguais.** Item sem nada dentro é linha de um cartão só; ganha cartão próprio quem tem conteúdo. Parede de cartões iguais com uma frase cada vira lista.
+9. **One starting line per page.** Title, text, icon, button and card edge start at the same x, and what sits side by side shares the same center, with 1 px tolerance, measured with `getBoundingClientRect`. Where it fails most is in the table below.
+10. **One icon family, one stroke, few sizes,** each with its role (16 in a small row, 18 to 20 next to text, 24 for emphasis), in a fixed-width column so the texts start together. Letter spacing is the font's: no spaced capitals in labels.
+11. **Level is shown by indentation.** A subitem starts at the parent's text column, with a connector line if there are three or more. A single-level menu gets no indentation. Measurements: `th-sidebar`.
+12. **Not everything is a card, and cards are not all alike.** An item with nothing inside is a row in a single card; what has content gets its own card. A wall of identical cards with one sentence each becomes a list.
 
-## Tipografia e hierarquia
+## Typography and hierarchy
 
-13. **Cada área tem um foco.** Desfoque a captura: o que sobra em cada área é o que importa? O título da parte é maior que o nome das linhas dela (18 contra 15 px), e não só mais forte. O que é secundário encolhe, vai para o detalhe ou sai.
-14. **Negrito é exceção.** Seminegrito no título e no que pede ação; nome de linha em 500; o resto em 400. O mesmo papel tem o mesmo peso em todas as telas, e o que não pede nada nunca pesa mais do que o que pede.
-15. **Apoio recua sem sumir:** um tom mais apagado e um tamanho menor, com contraste de 4,5:1 nos dois temas e no mínimo 12 px. O apoio nunca é mais forte que o título da própria linha.
-16. **Número principal grande, número em coluna alinhado.** `tabular-nums`, à direita na coluna, a mesma quantidade de casas, a unidade perto. A variação vai numa etiqueta ao lado, e não disputa. Formatos: `formatting-data.md`; indicadores: `th-dashboard`.
+13. **Each area has one focus.** Blur the screenshot: is what remains in each area what matters? The section title is larger than the names in its rows (18 versus 15 px), not just bolder. Secondary content shrinks, moves to the detail or goes.
+14. **Bold is the exception.** Semibold on the title and on what asks for action; row name at 500; the rest at 400. The same role has the same weight on every screen, and what asks for nothing never weighs more than what does.
+15. **Supporting text recedes without vanishing:** a dimmer tone and a smaller size, with 4.5:1 contrast in both themes and at least 12 px. Supporting text is never stronger than the title of its own row.
+16. **Main number large, numbers in a column aligned.** `tabular-nums`, right-aligned in the column, the same number of decimal places, the unit nearby. The change goes in a tag beside it and does not compete. Formats: `formatting-data.md`; indicators: `th-dashboard`.
 
-## Cor e enfeite
+## Color and decoration
 
-17. **Sem gradiente azul-roxo e sem brilho por hábito.** Gradiente só se for da marca, num papel só.
-18. **Ícone genérico não tem fundo.** O fundo colorido em todos apaga a diferença entre eles. Ganha fundo ou contorno só o que se confunde sem ele (produção cheia, teste tracejado) ou é a marca de alguém. Tirou o fundo, o ícone encosta na linha de partida, e a coluna encolhe junto.
-19. **Uma borda por separação.** Cartão dentro de cartão vira bloco com fundo leve ou só espaço. Onde o espaço já separa, a linha sai: linha entre partes de página que já são cartões está sobrando.
-20. **Sombra só no que flutua** (menu, diálogo, item na mão): larga, baixa e transparente, na cor do fundo e nunca preta. Cartão parado se separa por plano e linha fina.
-21. **Estado nunca só pela cor:** ícone com desenho próprio mais palavra. Em tons de cinza ainda se entende. Onde só cabe o ícone, o caso normal fica só com ele, e o que pede ação mantém a palavra.
+17. **No blue-purple gradient and no glow out of habit.** A gradient only if it belongs to the brand, in one role only.
+18. **A generic icon has no background.** A colored background on all of them erases the difference between them. Only what gets confused without it (solid production, dashed test) or is someone's brand gets a background or outline. With the background removed, the icon moves to the starting line, and the column shrinks with it.
+19. **One border per separation.** A card inside a card becomes a block with a light background or just space. Where space already separates, the line goes: a line between parts of a page that are already cards is surplus.
+20. **Shadow only on what floats** (menu, dialog, item in hand): wide, low and transparent, in the background's color and never black. A static card is separated by plane and a thin line.
+21. **Status never by color alone:** an icon with its own shape plus a word. It still reads in grayscale. Where only the icon fits, the normal case keeps just the icon, and what asks for action keeps the word.
 
-## Identidade
+## Identity
 
-22. **A primeira tela não é a de todo mundo.** Quatro indicadores em cima, gráfico no meio e tabela embaixo é o modelo pronto: comece pelo que a pessoa vem fazer ali.
-23. **O estilo vem do uso.** Ferramenta de trabalho o dia todo é densa e quieta; página que se visita uma vez pode ser expressiva. Direção: `visual-direction.md`.
-24. **Só conteúdo real.** Nenhum dado, função, botão ou frase que o produto não tenha. Demonstração usa dado inventado com cara de verdadeiro, nunca de cliente.
-25. **Uma casa só.** Marca, tipografia, controles e gestos iguais em todas as telas: mudou uma, leve às irmãs na mesma entrega. Troca que para no meio reprova.
+22. **The first screen is not everyone else's.** Four indicators on top, a chart in the middle and a table below is the stock template: start with what the person comes there to do.
+23. **Style comes from use.** An all-day work tool is dense and quiet; a page visited once can be expressive. Direction: `visual-direction.md`.
+24. **Only real content.** No data, feature, button or sentence the product does not have. A demo uses made-up data that looks real, never a client's.
+25. **One house.** Brand, typography, controls and gestures are the same on every screen: if you change one, carry it to its siblings in the same delivery. A change that stops halfway fails.
 
-**Quando a marca e a regra discordam, vence a marca** (na Tropical Hub, a `th-2027`: gradiente laranja e magenta no botão principal, barra verde). Liste o conflito para quem pediu, em vez de decidir calado.
+**When the brand and a rule disagree, the brand wins** (at Tropical Hub, `th-2027`: orange and magenta gradient on the primary button, green bar). List the conflict for whoever asked, instead of deciding silently.
 
-## Onde o alinhamento mais falha
+## Where alignment fails most
 
-| Lugar | O erro | O certo |
+| Place | Wrong | Right |
 |---|---|---|
-| Botões ao lado do título da página | Centrados na altura deles, uns 4 px acima do título | A linha do título e a dos botões têm a mesma altura mínima |
-| Botão sem contorno, seta de voltar | O respiro do botão empurra o texto 12 a 16 px para dentro | Recuo negativo do tamanho do respiro: quem alinha é o texto |
-| Título e "fechar" do diálogo | Meios diferentes em 2 a 3 px | O título tem a altura mínima do botão |
-| Avatar numa coluna de ícones | Maior que a coluna, tira o texto da linha | Avatar do tamanho da coluna |
-| Situação e ação em linhas diferentes | Cada linha começa num x, conforme o texto da ação | Colunas iguais em todas as linhas, a da ação com largura fixa |
-| Cartão no celular | Mais largo que o título | A mesma margem do título |
-| Marca ao lado do nome, no celular | O ícone cai sozinho na linha de baixo | Espaço que não quebra entre a última palavra e ele |
-| Largura de tablet | Metade das telas com uma margem, metade com outra | Uma margem só nessa faixa |
+| Buttons next to the page title | Centered on their own height, about 4 px above the title | The title row and the button row have the same minimum height |
+| Borderless button, back arrow | The button padding pushes the text 12 to 16 px inward | A negative indent the size of the padding: the text is what aligns |
+| Dialog title and "close" | Centers differ by 2 to 3 px | The title has the button's minimum height |
+| Avatar in a column of icons | Larger than the column, pushes the text off the line | Avatar the size of the column |
+| Status and action on different rows | Each row starts at an x, depending on the action text | Same columns on every row, the action column with a fixed width |
+| Card on a phone | Wider than the title | The same margin as the title |
+| Brand mark next to the name, on a phone | The icon drops alone to the line below | A non-breaking space between the last word and it |
+| Tablet width | Half the screens with one margin, half with another | A single margin in that range |
 
-## Passo a passo
+## Step by step
 
-1. **Fotografe antes de mexer,** as telas todas, com dados iguais aos que vai usar no fim:
+1. **Photograph before touching anything,** all the screens, with the same data you will use at the end:
    ```bash
-   bun <pasta desta skill>/scripts/screens.ts <endereço> / /pessoas /ajustes --state=<login.json> --out=<pasta>
+   bun <this skill's folder>/scripts/screens.ts <address> / /pessoas /ajustes --state=<login.json> --out=<folder>
    ```
-   Rode da raiz do projeto, que precisa ter o `playwright`; `--state` é a sessão salva dele. Sai cada tela em 1440 × 900, 820 × 1180 e 390 × 844, clara, escura e inteira, e uma contagem de raios, espaços fora da escala, pesos, ícones com fundo, sombras e cartão dentro de cartão. A contagem é pista; quem decide é o olho.
-2. **Corrija pela base:** token, depois primitivo, depois tela. Um token para o respiro do cartão e uma escala de raios resolvem a maior parte sem tocar em tela nenhuma.
-3. **Fotografe de novo e abra as imagens,** no computador, no tablet e no celular. Olhe também 320 px, nome longo, diálogo e menu abertos, vazio e erro. Achou, corrija e fotografe outra vez: código lido não prova tela.
-4. **Preencha a tabela** `regra | computador | tablet | celular | o que se viu`, com as 25 linhas.
-5. **Mostre o antes e o depois** com valor medido e a mesma tela, tamanho e dados, com marcas numeradas. Diga o que já estava certo e o que quase não mudou: regra que já era cumprida não é melhoria.
+   Run it from the project root, which needs to have `playwright`; `--state` is its saved session. You get each screen at 1440 × 900, 820 × 1180 and 390 × 844, light, dark and full-page, and a count of radii, off-scale spaces, weights, icons with backgrounds, shadows and cards inside cards. The count is a clue; the eye decides.
+2. **Fix from the base:** token, then primitive, then screen. One token for card padding and one radius scale solve most of it without touching any screen.
+3. **Photograph again and open the images,** on computer, tablet and phone. Also look at 320 px, a long name, an open dialog and menu, empty and error. If you find something, fix it and photograph again: reading code does not prove a screen.
+4. **Fill in the table** `rule | computer | tablet | phone | what was seen`, with all 25 rows.
+5. **Show before and after** with the measured value and the same screen, size and data, with numbered marks. Say what was already right and what barely changed: a rule that was already met is not an improvement.

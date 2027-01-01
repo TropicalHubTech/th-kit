@@ -1,41 +1,41 @@
 ---
 name: th-tests-ci
 description: >-
-  Regras da Tropical Hub para testes, verificação e CI: só teste que protege regra, TDD quando a mudança cria regra, auditoria e poda da suíte, nunca teste de ausência, de texto ou de layout, nunca instável, verificar com evidência antes de declarar pronto, CI com shards medidos pelo custo real, custo de Actions, runners mais baratos (Blacksmith), mock de E2E sem estado global e ajustes que runner rápido expõe. Use ao escrever, alterar ou podar teste, antes de commit ou PR, ao validar uma mudança, ao otimizar tempo ou custo de CI, ou ao mexer em workflow de CI, runner, Playwright ou Vitest.
+  Tropical Hub rules for tests, verification, and CI: only tests that protect a rule, TDD when a change creates one, suite audit and pruning, never tests of absence, text, or layout, never flaky tests, verification with evidence before claiming done, CI shards sized by real cost, GitHub Actions cost, cheaper runners (Blacksmith), E2E mocks without global state, and fixes that a fast runner exposes. Use when writing, changing, or pruning a test, before a commit or PR, when validating a change, when optimizing CI time or cost, or when touching a CI workflow, runner, Playwright, or Vitest. Also triggers on requests in Portuguese such as "escreve um teste", "limpa os testes", "confere se está pronto", "o CI está lento".
 ---
 
-## Testes: só os que protegem uma regra
+## Tests: only those that protect a rule
 
-Um teste só vale se **falha numa regressão realista de algo em que usuários ou chamadores confiam**. Cobertura e quantidade não contam.
+A test is worth something only if it **fails on a realistic regression of something users or callers rely on**. Coverage and count do not matter.
 
-- **Teste só quando a mudança cria ou altera uma regra** em que alguém vai confiar daqui para frente. Senão, diga em uma linha "sem teste" e implemente.
-- **Nunca teste ausência** (botão, rota, opção, menu removido), nem texto, cópia, estilo, layout, navegação ou configuração sem promessa de compatibilidade. Exceção: ausência prometida (endpoint recusa sem login, ação destrutiva começa desligada), testada pelo resultado.
-- **Nunca teste de desempenho como portão:** nada de teste que falha por latência, tempo de resposta, milissegundos, uso de CPU ou de memória, nem por "terminou em menos de X". O resultado depende de quem mais está usando a máquina (outra sessão, outro agente, o CI ao lado) e fica vermelho sem o código ter mudado, travando o push de todo mundo. Desempenho se trabalha no próprio app: mede-se durante o trabalho, no navegador ou com o perfilador, e o número vai no relato da entrega, nunca numa asserção. Teste de tempo real confere que a mudança chega à outra tela, com espera generosa, sem limite de tempo. Achou um teste assim, corte a asserção de tempo e mantenha o que ele prova de comportamento.
-- **Remoção de feature:** apague os testes que a cobriam, ache quem ainda a chamava e rode o que sobrou. Não crie teste novo.
-- **Mudança só visual ou de copy:** nenhum teste novo; só ajuste os existentes que quebrarem por causa dela e que leem esse texto ou `data-testid`.
-- **Bug real:** um teste de regressão, no nível mais estreito que seja dono do comportamento (unitário antes de E2E), que falhava antes da correção.
-- **E2E só para fluxo crítico de ponta a ponta** (dinheiro, pedido, integração), nunca para provar uma mudança de tela. Antes de criar E2E, pergunte-se se um teste menor protege o mesmo.
-- **Não altere a expectativa de um teste existente só porque a saída nova é diferente.** Só quando a regra mudou ou o teste estava errado, dizendo por quê. Teste que fica sem sentido depois da mudança é apagado, não "ajustado até passar".
-- Ao revisar PR (refutação, risco): teste de ausência, de texto estático ou que repete a implementação é **should-fix** (cortar).
+- **Write a test only when the change creates or alters a rule** that someone will rely on from now on. Otherwise, say "sem teste" (no test) in one line and implement.
+- **Never test absence** (a removed button, route, option, or menu), nor text, copy, style, layout, navigation, or configuration without a compatibility promise. Exception: a promised absence (an endpoint refuses requests without login, a destructive action starts disabled), tested through its result.
+- **Never use a performance test as a gate:** no test that fails on latency, response time, milliseconds, CPU or memory usage, or "finished in under X". The result depends on who else is using the machine (another session, another agent, the CI next door) and turns red without any code change, blocking everyone's push. Work on performance in the app itself: measure during the work, in the browser or with the profiler, and put the number in the delivery report, never in an assertion. A real-time test checks that the change reaches the other screen, with a generous wait and no time limit. If you find such a test, cut the time assertion and keep what it proves about behavior.
+- **Feature removal:** delete the tests that covered it, find who still called it, and run what is left. Do not create a new test.
+- **Visual-only or copy-only change:** no new test; only adjust existing tests that break because of it and that read that text or `data-testid`.
+- **Real bug:** one regression test, at the narrowest level that owns the behavior (unit before E2E), that failed before the fix.
+- **E2E only for a critical end-to-end flow** (money, order, integration), never to prove a screen change. Before creating an E2E test, ask yourself whether a smaller test protects the same thing.
+- **Do not change an existing test's expectation just because the new output differs.** Only when the rule changed or the test was wrong, and say why. A test that no longer makes sense after the change is deleted, not "adjusted until it passes".
+- When reviewing a PR (refutation, risk): a test of absence, of static text, or one that repeats the implementation is **should-fix** (cut it).
 
-**Projeto novo (monorepo Bun, `th-bun-monorepo`):** teste unitário e de API com `bun test` (`bun:test`), instalação em CI com `bun ci`, partição com `--shard`; Playwright continua o único runner de E2E de navegador. As receitas com `npm ci` e Vitest em `references/ci.md` valem para projeto legado e não são migradas sozinhas.
+**New project (Bun monorepo, `th-bun-monorepo`):** unit and API tests with `bun test` (`bun:test`), CI install with `bun ci`, partitioning with `--shard`; Playwright remains the only browser E2E runner. The recipes with `npm ci` and Vitest in `references/ci.md` apply to legacy projects and are not migrated on their own.
 
-## Referências desta skill (leia antes de agir no assunto)
+## References in this skill (read before acting on the subject)
 
-| Assunto | Referência |
+| Subject | Reference |
 |---|---|
-| Decidir e escrever teste primeiro (red → green → refactor) e evidência de cada contrato | `references/tdd.md` (a evidência está no fim do mesmo arquivo) |
-| Julgar se a suíte pega regressão real; manter, corrigir ou cortar | `references/test-quality.md` |
-| Poda em lote de testes que não guardam comportamento | `references/pruning-tests.md` |
-| Verificar a mudança antes de declarar pronta (comandos, QA, relatório) | `references/verification.md` |
-| CI: shards por custo, Blacksmith e runners, custo de Actions, mock de E2E, E2E sem flake | `references/ci.md` |
+| Deciding on and writing the test first (red → green → refactor) and evidence for each contract | `references/tdd.md` (the evidence is at the end of the same file) |
+| Judging whether the suite catches real regressions; keep, fix, or cut | `references/test-quality.md` |
+| Batch pruning of tests that do not guard behavior | `references/pruning-tests.md` |
+| Verifying the change before claiming it is done (commands, QA, report) | `references/verification.md` |
+| CI: cost-based shards, Blacksmith and runners, Actions cost, E2E mocks, flake-free E2E | `references/ci.md` |
 
-**Poda por conta própria:** ao remover uma feature (varrer os testes que sobraram) e quando o usuário pedir para limpar ou enxugar a suíte. Liste antes de apagar e rode a suíte entre os lotes; nunca mate um teste vermelho de contrato válido para esconder falha.
+**Pruning on your own initiative:** when removing a feature (sweep the tests left behind) and when the user asks to clean up or slim down the suite. List before deleting and run the suite between batches; never kill a red test with a valid contract to hide a failure.
 
-## Verificação: evidência, não afirmação
+## Verification: evidence, not assertion
 
-Antes de declarar qualquer tarefa pronta, siga `references/verification.md`. Em resumo: descubra os comandos no repositório (lockfile, `scripts`, CI); rode formatação, lint, typecheck, testes e build aplicáveis; execute a aplicação como um QA faria quando houver como; reporte comandos e resultados, inclusive o que não rodou e por quê. Após três tentativas falhas na mesma verificação, pare e peça ajuda. Não altere testes, lint ou tipos para a mudança passar (única exceção: comportamento que o usuário mandou remover).
+Before claiming any task is done, follow `references/verification.md`. In short: discover the commands in the repository (lockfile, `scripts`, CI); run the applicable formatting, lint, typecheck, tests, and build; run the application as a QA would when there is a way; report commands and results, including what did not run and why. After three failed attempts at the same check, stop and ask for help. Do not change tests, lint, or types to make the change pass (only exception: behavior the user asked to remove).
 
-## Nunca teste instável
+## Never a flaky test
 
-Teste que passa e falha sem mudar o código é pior que nenhum. Nada de `waitForTimeout`/sleep como sincronização (janela fixa só para provar ausência, curta e comentada); espere sinal real; antes de clicar, espere o elemento estável; nada de relógio real, ordem entre testes, estado global, porta fixa ou dado deixado por outro; cada teste monta e limpa o seu. Rode com CPU ocupada (`taskset -c 0`) e repetido (`--repeat-each=5`) antes de entregar. Teste que falhou sem causa no código é investigado; sem causa achada, é removido e o motivo documentado.
+A test that passes and fails without a code change is worse than none. No `waitForTimeout`/sleep as synchronization (a fixed window only to prove absence, short and commented); wait for a real signal; before clicking, wait for the element to be stable; no real clock, no order between tests, no global state, no fixed port, no data left by another test; each test sets up and cleans up its own. Run with a busy CPU (`taskset -c 0`) and repeated (`--repeat-each=5`) before delivering. A test that failed with no cause in the code gets investigated; if no cause is found, remove it and document the reason.

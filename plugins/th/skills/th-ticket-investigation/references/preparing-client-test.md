@@ -1,58 +1,58 @@
-# Preparar o teste para o cliente
+# Preparing the test for the client
 
-O cliente não monta cenário. Quando a entrega é testável, nós deixamos o caso pronto, no mesmo estado do relato, e ele só abre e confere. Passo a passo longo que começa em "crie uma cotação, adicione itens, converta..." é trabalho devolvido ao cliente: só vale para o que ele realmente precisa fazer, que é a ação testada.
+The client does not set up scenarios. When the delivery is testable, we leave the case ready, in the same state as the report, and they only open it and check. A long step list that starts with "crie uma cotação, adicione itens, converta..." (create a quote, add items, convert) is work handed back to the client: it is only justified for what they really need to do, which is the action being tested.
 
-## 1. Monte por API, nunca clicando
+## 1. Build it through the API, never by clicking
 
-- **Nada de navegador para montar dado.** Abrir a tela e clicar é lento, frágil e não deixa registro. Use a CLI do CRM e a API do ERP; o navegador só serve para conferir a tela depois, se der.
-- **CRM (CLI `hubspot`):** `HUBSPOT_PORTAL_ID` explícito; criar o registro no funil de homologação, com as associações (empresa, contato) e a pessoa que vai testar como proprietária; atualizar propriedades com `--dry-run` e depois `--digest` e `--confirm` quando a CLI pedir. Releia o registro depois.
-- **ERP (qualquer um, só homologação):** o cliente pode ter SAP ou outro ERP. Use o jeito que o próprio projeto da API já usa para falar com o ERP (cliente HTTP, SDK, credenciais do `.env` de desenvolvimento lidas dentro do processo, num script em `/tmp`), sem inventar outro caminho. Nunca imprima credencial. Confira o ambiente antes de gravar: host e base de homologação, nunca os de produção (compare o host por hash se os nomes forem iguais e confira a numeração dos documentos). Leitura de apoio no banco do ERP só com `SELECT` (ou o equivalente de leitura).
-- **Nunca em produção** e nunca com dado de cliente real: o cenário usa cliente e itens do ambiente de teste.
+- **No browser for creating data.** Opening the screen and clicking is slow, fragile, and leaves no record. Use the CRM CLI and the ERP API; the browser is only for checking the screen afterwards, if possible.
+- **CRM (`hubspot` CLI):** explicit `HUBSPOT_PORTAL_ID`; create the record in the staging pipeline, with the associations (company, contact) and the person who will test as owner; update properties with `--dry-run` and then `--digest` and `--confirm` when the CLI asks. Reread the record afterwards.
+- **ERP (any of them, staging only):** the client may have SAP or another ERP. Use the way the API project itself already talks to the ERP (HTTP client, SDK, development `.env` credentials read inside the process, in a script in `/tmp`), without inventing another path. Never print a credential. Check the environment before writing: staging host and database, never production's (compare the host by hash if the names are the same and check the document numbering). Supporting reads in the ERP database only with `SELECT` (or the read equivalent).
+- **Never in production** and never with a real client's data: the scenario uses a customer and items from the test environment.
 
-### Se o ERP for SAP Business One
+### If the ERP is SAP Business One
 
-- **Escrita pela Service Layer de homologação, usando o cliente HTTP do projeto como ele já é.** Ele é o jeito como a API conversa com esse servidor todos os dias; certificado vencido ou autoassinado na homologação é comum e não é problema nem motivo de parar, de abrir pedido de renovação ou de pedir autorização. Não troque nem reconfigure o cliente do projeto, e não faça um teste "mais seguro" por fora que falhe por causa disso.
-- Confira só o que importa: o host da Service Layer e o do banco de homologação são diferentes dos de produção (hash do host), e a numeração dos documentos bate com a de homologação.
-- Leitura de apoio no HANA só com `SELECT`; o histórico por versão do documento (`ADOC`/`ADO1`) mostra o antes e o depois de cada gravação.
+- **Write through the staging Service Layer, using the project's HTTP client as it already is.** It is how the API talks to that server every day; an expired or self-signed certificate in staging is common and is not a problem or a reason to stop, to open a renewal request, or to ask for authorization. Do not replace or reconfigure the project's client, and do not run a "safer" test on the side that fails because of this.
+- Check only what matters: the Service Layer host and the staging database host are different from production's (host hash), and the document numbering matches staging's.
+- Supporting reads in HANA only with `SELECT`; the document's version history (`ADOC`/`ADO1`) shows the before and after of each write.
 
-## 2. Clone um molde, não invente
+## 2. Clone an existing document, do not invent one
 
-1. Ache no ambiente de teste um documento que já esteja no estado que o caso precisa (ex.: parcialmente convertido, com aprovação pendente, com anexo).
-2. Leia-o inteiro, remova campos somente leitura, nulos e vazios (o ERP recusa string vazia em campo com lista de valores) e grave um novo, trocando só o que identifica: vínculo com o registro do CRM, datas, comentário.
-3. Marque tudo como teste no comentário ou no nome ("TESTE <ticket> - pode excluir"), para ninguém confundir.
-4. Se o ERP recusar, leia a mensagem e ajuste **um campo por vez**, copiando o valor do molde. Validações de add-on costumam cobrir: fatores x quantidade (o produto tem de bater exatamente), data de entrega não menor que a do documento, imposto, incoterms, comprimento mínimo. Não chute valor.
-5. Para criar o estado derivado (pedido a partir de linhas da cotação, por exemplo), clone também o documento derivado de um molde e aponte para o novo documento base.
+1. Find in the test environment a document already in the state the case needs (e.g. partially converted, pending approval, with an attachment).
+2. Read all of it, remove read-only, null, and empty fields (the ERP rejects an empty string in a field with a list of values), and write a new one, changing only what identifies it: the link to the CRM record, dates, comment.
+3. Mark everything as a test in the comment or name ("TESTE <ticket> - pode excluir", meaning test, safe to delete), so nobody gets confused.
+4. If the ERP rejects it, read the message and adjust **one field at a time**, copying the value from the source document. Add-on validations usually cover: factors vs. quantity (the product has to match exactly), delivery date not earlier than the document date, tax, incoterms, minimum length. Do not guess values.
+5. To create the derived state (an order from quote lines, for example), also clone the derived document from an existing one and point it to the new base document.
 
-## 3. Vincule e confira
+## 3. Link and check
 
-- Preencha no registro do CRM as propriedades de vínculo que a tela lê (id e número do documento, cliente, filial, contato, vendedor) copiando as de um registro de referência, e confira que o documento do ERP aponta de volta para o registro.
-- **Releia tudo antes de afirmar "está pronto":** status do documento, estado de cada linha, valores, vínculos nos dois lados.
-- Se não abriu a tela com o cenário, diga isso ao usuário: é um limite conhecido, não um detalhe.
+- Fill in on the CRM record the link properties the screen reads (document id and number, customer, branch, contact, salesperson), copying them from a reference record, and check that the ERP document points back to the record.
+- **Reread everything before claiming it is ready:** document status, state of each line, amounts, links on both sides.
+- If you did not open the screen with the scenario, tell the user: it is a known limitation, not a detail.
 
-## 4. Prove o gatilho
+## 4. Prove the trigger
 
-Quando o cliente testa já com o ajuste, o teste dele passa sempre e não mostra o defeito. Por isso, no mesmo cenário, **prove você mesmo o antes e o depois**: reproduza a falha com o comportamento antigo (ex.: o valor que a produção enviava é recusado) e mostre que o comportamento novo passa, relendo depois para confirmar que nada foi gravado errado. Relate as duas pontas ao usuário. Se não conseguiu provocar o gatilho pelo fluxo real da tela, diga qual parte provou por API e qual não provou.
+When the client tests with the fix already in place, their test always passes and does not show the defect. So, in the same scenario, **prove the before and after yourself**: reproduce the failure with the old behavior (e.g. the value production used to send is rejected) and show that the new behavior passes, rereading afterwards to confirm that nothing was written wrong. Report both ends to the user. If you could not set off the trigger through the screen's real flow, say which part you proved through the API and which you did not.
 
-## 5. O que vai na mensagem ao cliente
+## 5. What goes in the message to the client
 
-O objeto de teste é uma facilidade que oferecemos, não uma obrigação do cliente. A mensagem traz **os dois caminhos**:
+The test object is a convenience we offer, not an obligation for the client. The message carries **both paths**:
 
-**A. Com o que deixamos preparado**
-- Uma frase dizendo que deixamos o cenário pronto e que ele pode usá-lo.
-- Link direto do registro de teste.
-- O estado de partida em uma frase, em palavras da tela (o que já existe no registro e o que ainda está aberto).
-- Passos curtos, só ações e rótulos da tela, e o que ele deve ver no fim.
+**A. With what we left prepared**
+- One sentence saying we left the scenario ready and that they can use it.
+- Direct link to the test record.
+- The starting state in one sentence, in the screen's words (what already exists on the record and what is still open).
+- Short steps, only actions and screen labels, and what they should see at the end.
 
-**B. Sem o que deixamos preparado**
-- Uma frase dizendo que, se ele preferir testar com um registro dele (de teste), também dá.
-- O que o registro precisa ter para o teste valer (o estado de partida, descrito em palavras da tela, conforme o caso), e o ambiente onde fazer.
-- Os mesmos passos da ação testada e o resultado esperado, escritos de modo que sirvam com qualquer registro nesse estado, sem depender de id, número ou nome do que preparamos.
-- Se montar o estado exige muitos cliques, diga o caminho mais curto para chegar nele.
+**B. Without what we left prepared**
+- One sentence saying that, if they prefer to test with a (test) record of their own, that works too.
+- What the record needs to have for the test to count (the starting state, described in the screen's words, as the case requires), and the environment to do it in.
+- The same steps for the action being tested and the expected result, written so they work with any record in that state, without depending on the id, number, or name of what we prepared.
+- If building the state takes many clicks, give the shortest path to get there.
 
-Nunca deixe o cliente sem o caminho B: o objeto preparado pode ter sido alterado, apagado ou não servir ao caso dele. Nada de id interno, nome de campo, nome de tabela ou de script. Siga a skill `th-client-message` para o resto.
+Never leave the client without path B: the prepared object may have been changed, deleted, or not fit their case. No internal id, field name, table name, or script name. Follow the `th-client-message` skill for the rest.
 
-## 6. Registro, autorização e limpeza
+## 6. Record, authorization, and cleanup
 
-- Criar registro de teste em homologação a pedido do usuário é permitido; liste antes o que vai criar. Escrita em propriedade espelhada do ERP, mudança em dado existente de outra pessoa ou exclusão exigem ordem explícita.
-- **Nunca exclua** o que criou: documento de ERP não se apaga, e fechar pode exigir motivo. Registre tudo o que foi criado (ambiente, tipo e ids) na resposta ao usuário e no comentário da issue, para a limpeza ser de quem decidir.
-- Apague seus scripts e arquivos temporários ao terminar (nomes literais, sem glob) e feche abas de navegador que abriu.
+- Creating a test record in staging at the user's request is allowed; list what you are going to create beforehand. Writing to a property mirrored from the ERP, changing someone else's existing data, or deleting requires an explicit order.
+- **Never delete** what you created: ERP documents are not erased, and closing one may require a reason. Record everything that was created (environment, type, and ids) in the answer to the user and in the issue comment, so the cleanup belongs to whoever decides it.
+- Delete your temporary scripts and files when done (literal names, no globs) and close the browser tabs you opened.

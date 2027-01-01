@@ -1,71 +1,71 @@
 ---
 name: th-ui-screens
 description: >-
-  Interface da Tropical Hub: primitivos sem tag HTML crua, composição Name.Root, SCSS e Next.js, designer, estados, animação, formulários com erro por campo, diálogos, painel lateral, migalhas, listagens em tabela ou cards, telas vazias, abas, troca de página, calendário, contexto por cliente ou projeto, primeiro uso e ajuda, rascunho que não se perde sem conexão, situações e filas de trabalho por papel, seletores e datas próprios, barra de rolagem, refino visual em 25 regras, poluição visual, direção estética, assistir animação quadro a quadro, quadro em colunas (Kanban), arrastar e selecionar, estados e teclado, velocidade percebida, responsivo, texto de tela e tipografia em português, formatação de dados, editor de texto. Use ao criar ou editar tela, componente, formulário, tabela, diálogo, CSS ou SCSS, ao briefar o designer, ao revisar se uma tela está poluída ou uma animação está errada, ou quando o usuário disser poluído, cheio, confuso, carregado, denso demais, genérico ou com cara de IA.
+  Tropical Hub UI: primitives without raw HTML, Name.Root, SCSS and Next.js, designer, states, animation, per-field form errors, dialogs, side panel, breadcrumbs, table or card lists, empty screens, tabs, page transitions, calendar, client or project context, first use and help, offline drafts, statuses and role queues, custom pickers and dates, scrollbar, 25-rule visual refinement, clutter, art direction, frame-by-frame animation review, Kanban, drag and select, keyboard, perceived speed, responsive, Portuguese screen copy and typography, data formatting, text editor. Use when creating or editing a screen, component, form, table, dialog, CSS or SCSS, briefing the designer, reviewing whether a screen is cluttered or an animation is wrong, or when the user says cluttered, crowded, confusing, heavy, too dense, generic, or AI-looking ("poluído", "cheio", "confuso", "carregado", "denso demais", "genérico", "com cara de IA").
 ---
 
-# Interface da Tropical Hub (índice)
+# Tropical Hub UI (index)
 
-Esta skill é o índice das regras de interface. O texto completo de cada regra está em `references/`. **Leia o arquivo da referência antes de agir naquele assunto** (não decida de memória). Em dúvida, leia `screens-and-primitives.md` e `components.md` primeiro.
+This skill is the index of the UI rules. The full text of each rule is in `references/`. **Read the reference file before acting on that subject** (do not decide from memory). When in doubt, read `screens-and-primitives.md` and `components.md` first.
 
-Carregue também a skill `hugeicons` como primeira ação antes de abrir qualquer arquivo visual (tela, componente, site, HTML, CSS, SCSS, e-mail).
+Also load the `hugeicons` skill as the first action, before opening any visual file (screen, component, site, HTML, CSS, SCSS, email).
 
-| Vai fazer... | Leia antes |
+| About to do... | Read first |
 |---|---|
-| Qualquer tela ou componente novo; tag HTML, primitivos, designer, estados, ícones | `references/screens-and-primitives.md` e `references/components.md` |
-| Animação, transição, duração e curva, objeto que gira ou abre (porta, gaveta, cartão), desenho que se traça, movimento brusco ou lento, campo ou bloco que aparece e some (condicional, opcional), hover, entrada de conteúdo, arte de fundo, degradê entre seções; lista que ganha, perde ou reordena linhas, menu e dica por hover com intenção, superfície que abre do gatilho, número e texto que mudam, toast | `references/motion-and-transitions.md` |
-| Arrastar (folha, deslize para descartar, reordenar), seleção por caixa e seleção múltipla, divisória que redimensiona painel | `references/drag-and-select.md` |
-| Quadro em colunas, Kanban, funil, roadmap em colunas, cartão que muda de etapa; quando disserem que o quadro está solto, plano ou que ninguém descobre que se arrasta | `references/kanban-board.md` e `references/drag-and-select.md` |
-| Estado de controle (hover, press, foco, ocupado, desabilitado, selecionado, alvo de toque), para onde o foco vai, atalhos de teclado | `references/states-and-keyboard.md` |
-| Carregamento: esqueleto, spinner, progresso, mudança otimista e desfazer, pré-busca, salto de layout | `references/perceived-speed.md` |
-| Ponto de quebra, container query, texto e espaço fluidos, altura de tela, teclado virtual, área segura, toque | `references/responsive.md` |
-| Texto de tela: botão, erro, vazio, confirmação, aviso, rótulo, maiúsculas, aspas, traços, espaço sem quebra | `references/screen-copy.md` |
-| Mostrar número, dinheiro, porcentagem, horas, duração, data, tempo relativo, lista, plural, tamanho de arquivo, fuso | `references/formatting-data.md` |
-| Editor de texto com formatação: menu de barra, atalhos de Markdown, colagem, menção, desfazer | `references/text-editor.md` |
-| Criar ou editar qualquer coisa: onde o formulário mora (diálogo, no lugar, painel, página), campo, validação, máscara de valor (dinheiro, CPF, CNPJ, telefone, data), placeholder, obrigatório, diálogo ou modal | `references/forms-and-dialogs.md` |
-| Qualquer listagem de registros, tabela, cards, ordenação, comportamento da tabela (cabeçalho fixo, seleção, linha clicável, teclado) | `references/pickers-and-tables.md` |
-| Página dentro de página, app com ou sem barra lateral, voltar, cabeçalho de página, onde estou | `references/breadcrumbs.md` |
-| Formulário ou texto longo que a pessoa digita; sem conexão, recarregar, fechar sem perder; envio que espera a conexão voltar | `references/drafts.md` |
-| E-mail que o sistema manda (código, convite, aviso, resumo): marca, cores, tipografia, botão, modo escuro, prova | `references/emails.md` |
-| Dado de vários clientes, projetos, lojas ou espaços; escolher o contexto que se vê; lista que cresce na barra lateral | `references/context-and-scope.md` |
-| Onboarding, boas-vindas, primeiros passos, tutorial, ajuda dentro do app, novidades, dúvida de quem usa, "está intuitivo?" | `references/first-use-and-help.md` |
-| Tela nova, redesenho, revisão ou julgamento do visual: cantos, espaço, alinhamento, ícones, peso, sombra, as 25 regras com fotos em computador, tablet e celular | `references/visual-refinement.md` (script em `scripts/screens.ts`) |
-| Tela vazia, sem resultado, sem permissão, desenho em linha, centralização da página | `references/visual-finish.md` |
-| Troca de página, abas, controle segmentado | `references/motion-and-transitions.md` |
-| Fila de trabalho, situação ou status de item, categoria que a pessoa cria (status, campo, opção, etiqueta) com ícone e cor, abas por papel, devolução, urgência, pedido à outra parte, aceite de termo ou declaração | `references/statuses-and-queues.md` |
-| Select, combobox, calendário, data (inclusive digitada em texto natural), faixa de dias, hora, número, arquivo | `references/pickers-and-tables.md` |
-| Barra de rolagem, scroll fantasma, cores nativas, alinhamento, capturas do designer | `references/visual-finish.md` |
-| Qualquer tela que atualiza sozinha (lista, chip, botão, relógio, stream), hover que revela ações, animação de entrada, "piscando" ou "flick" | `references/render-stability.md` |
-| Tela, lista, sidebar, card, barra, chip, badge ou painel: o que mostrar, orçamento de ruído, revelação progressiva, auditoria (inclusive quando disserem "poluído", "cheio", "confuso", "genérico", "cara de IA") | `references/visual-clutter.md` |
-| Sidebar ou menu lateral: geometria, regiões, recolher, gaveta | skill `th-sidebar` |
-| Dashboard, painel, indicador (KPI), gráfico, medidor | skill `th-dashboard` |
-| Chat ou conversa com agente de IA: transcrição, composer, streaming, ferramentas, proposta, painel de conversa | skill `th-chat` |
-| Direção estética marcante ao criar UI nova ou redesenhar: tipografia, paleta, estrutura, evitar cara de modelo genérico | `references/visual-direction.md` |
-| Revisar ou entregar qualquer animação (CSS, WAAPI, SVG, timers, requestAnimationFrame) ou investigar animação estranha/travando | `references/watching-animation.md` (script em `scripts/frames.ts`) |
+| Any new screen or component; HTML tags, primitives, designer, states, icons | `references/screens-and-primitives.md` and `references/components.md` |
+| Animation, transition, duration and easing, an object that rotates or opens (door, drawer, card), a drawing that traces itself, abrupt or slow motion, a field or block that appears and disappears (conditional, optional), hover, content entrance, background art, gradients between sections; a list that gains, loses, or reorders rows, menus and tooltips with hover intent, a surface that opens from its trigger, numbers and text that change, toast | `references/motion-and-transitions.md` |
+| Dragging (sheet, swipe to dismiss, reordering), box selection and multiple selection, a divider that resizes a panel | `references/drag-and-select.md` |
+| Column board, Kanban, funnel, column roadmap, a card that changes stage; when someone says the board is loose or flat, or that nobody finds out cards can be dragged | `references/kanban-board.md` and `references/drag-and-select.md` |
+| Control states (hover, press, focus, busy, disabled, selected, touch target), where focus goes, keyboard shortcuts | `references/states-and-keyboard.md` |
+| Loading: skeleton, spinner, progress, optimistic updates and undo, prefetch, layout shift | `references/perceived-speed.md` |
+| Breakpoints, container queries, fluid type and spacing, screen height, virtual keyboard, safe area, touch | `references/responsive.md` |
+| Screen copy: button, error, empty state, confirmation, notice, label, capitalization, quotes, dashes, non-breaking spaces | `references/screen-copy.md` |
+| Showing numbers, money, percentages, hours, durations, dates, relative time, lists, plurals, file sizes, time zones | `references/formatting-data.md` |
+| Rich text editor: bar menu, Markdown shortcuts, paste, mentions, undo | `references/text-editor.md` |
+| Creating or editing anything: where the form lives (dialog, in place, panel, page), fields, validation, value masks (money, CPF, CNPJ, phone, date), placeholders, required fields, dialog or modal | `references/forms-and-dialogs.md` |
+| Any record list, table, cards, sorting, table behavior (sticky header, selection, clickable row, keyboard) | `references/pickers-and-tables.md` |
+| Pages within pages, app with or without a sidebar, back, page header, "where am I" | `references/breadcrumbs.md` |
+| Forms or long text a person types; offline, reload, closing without losing work; a submission that waits for the connection to return | `references/drafts.md` |
+| Emails the system sends (code, invitation, notice, digest): brand, colors, typography, button, dark mode, proof | `references/emails.md` |
+| Data from several clients, projects, stores, or spaces; choosing which context is in view; a list that grows in the sidebar | `references/context-and-scope.md` |
+| Onboarding, welcome, first steps, tutorial, in-app help, what's new, user questions, "is this intuitive?" | `references/first-use-and-help.md` |
+| New screen, redesign, visual review or judgment: corners, spacing, alignment, icons, weight, shadow, the 25 rules with pictures on computer, tablet, and phone | `references/visual-refinement.md` (script in `scripts/screens.ts`) |
+| Empty screen, no results, no permission, line drawing, centering the page | `references/visual-finish.md` |
+| Page transitions, tabs, segmented control | `references/motion-and-transitions.md` |
+| Work queue, item state or status, a category the user creates (status, field, option, tag) with icon and color, tabs by role, sending back, urgency, a request to the other party, accepting a term or declaration | `references/statuses-and-queues.md` |
+| Select, combobox, calendar, date (including typed in natural language), day range, time, number, file | `references/pickers-and-tables.md` |
+| Scrollbar, phantom scroll, native colors, alignment, designer captures | `references/visual-finish.md` |
+| Any screen that updates itself (list, chip, button, clock, stream), hover that reveals actions, entrance animation, "blinking" or "flicker" | `references/render-stability.md` |
+| Screen, list, sidebar, card, bar, chip, badge, or panel: what to show, noise budget, progressive disclosure, audit (including when someone says "poluído" (cluttered), "cheio" (crowded), "confuso" (confusing), "genérico" (generic), "cara de IA" (AI-looking)) | `references/visual-clutter.md` |
+| Sidebar or side menu: geometry, regions, collapse, drawer | `th-sidebar` skill |
+| Dashboard, panel, indicator (KPI), chart, gauge | `th-dashboard` skill |
+| Chat or conversation with an AI agent: transcript, composer, streaming, tools, proposal, conversation panel | `th-chat` skill |
+| Distinctive art direction when creating new UI or redesigning: typography, palette, structure, avoiding the generic-template look | `references/visual-direction.md` |
+| Reviewing or delivering any animation (CSS, WAAPI, SVG, timers, requestAnimationFrame) or investigating a strange or stuttering one | `references/watching-animation.md` (script in `scripts/frames.ts`) |
 
-## Inegociáveis (valem mesmo antes de ler a referência)
+## Non-negotiables (they apply even before you read the reference)
 
-1. Tela e componente de tela só compõem primitivos nossos; tag HTML crua só dentro de `components/ui/**`, e essa pasta só guarda primitivo genérico: estrutura de página vai em `components/layout/**` e o que é de uma funcionalidade fica em `features/<feature>/components/**`.
-2. Estilo sempre SCSS (CSS Modules), nunca Tailwind; páginas sempre Server Components; ícones só Huge Icons, com o nome sempre resolvido pelo MCP `hugeicons` (nunca de memória), e marca conhecida (produto, serviço, empresa) sempre com o logo da própria marca, nunca um glifo genérico.
-3. Tela e componente visual novo passam pelo `designer` desde a primeira versão. Ele aplica `references/visual-direction.md` para o gosto, sem quebrar tokens, primitivos e regras do repositório.
-4. Todo elemento que muda de estado tem `transition` por token, nunca `transition: all`, com `prefers-reduced-motion` respeitado.
-5. Erro de formulário aparece por campo, em tempo real, sem mexer no layout; nunca mensagem genérica quando o campo é conhecido. Todo campo de valor (dinheiro, CPF, CNPJ, telefone, data, porcentagem) se formata sozinho enquanto a pessoa digita, para ela pensar o mínimo.
-6. Nada de controle nativo do navegador (`select`, `input date`, `table`) à mostra: componente próprio.
-7. Nada pisca: nunca recriar o que já está na tela por causa de atualização de estado (reconciliar por chave), animação de entrada só quando o item chega de verdade, rótulo nunca cai em "padrão" por falta de dado momentâneo, controle mexido pelo usuário mostra o novo valor na hora. Provar com medição (elementos substituídos por segundo = 0 no que não mudou).
-8. Dado que vem do servidor é lido com TanStack Query (chave por recurso, revalidação e invalidação pelos eventos de tempo real), atrás de uma fronteira de dados única que usa o cliente tipado do contrato; a tela nunca chama `fetch` à mão nem guarda cópia própria do que o servidor já entrega.
-9. Antes de entregar tela nova de lista, sidebar ou barra, e toda animação, faça a auditoria de `references/visual-clutter.md` e a revisão de `references/watching-animation.md`; defeito achado é corrigido e capturado de novo antes de entregar.
-10. Listagem de registros tem tabela e cards, com tabela por padrão; se a linha não cabe inteira no contêiner, são cards, sem rolagem lateral.
-11. Tela vazia fica no centro dos dois eixos, com peça própria e a ação dentro dela. O estilo é escolha da pessoa: na primeira vez no projeto, mostre 5 direções visuais em uma página e espere a escolha antes de aplicar; busca, filtro, ordenação e exportar só existem quando há registro.
-12. Barra de rolagem é sempre a do design system, nas duas direções; em todo modal só o corpo rola, e o cabeçalho nunca some.
-13. Trocar de página ou de aba tem passagem curta, com o marcador da aba andando até a escolhida; o que foi clicado aparece selecionado na hora.
-14. Em todo calendário, clicar no mês escolhe o mês e clicar no ano escolhe o ano.
-15. Nenhum formulário é um campo solto na página. Antes de desenhar, decida se ele mora em diálogo (curto), em painel lateral (médio, com a tela à vista), no lugar (mais um item de uma série) ou em página própria (longo); em todos há título, rótulo e botões à vista.
-16. Animação de entrada decorativa roda só na primeira vez que é vista; volta apenas quando a página recarrega ou o navegador reabre.
-17. Todo app ou site com páginas dentro de páginas, com barra lateral ou sem ela, tem migalhas em toda página do segundo nível em diante: o caminho do dado, cada nível um link, o mesmo primitivo em todas.
-18. Coluna de tabela nunca fica em branco: toda célula diz o seu valor, inclusive o caso normal.
-19. Sistema com dado de vários clientes, projetos ou espaços decide no começo se tem seletor de contexto (`references/context-and-scope.md`); lista de registros que cresce nunca mora na barra lateral.
-20. Toda tela nova responde "como a pessoa descobre que isto existe e o que fazer aqui" sem depender de quem a fez; app interno ou de equipe decide no começo o primeiro uso, os primeiros passos por papel e a ajuda dentro do app (`references/first-use-and-help.md`).
-21. Nada do que a pessoa digita se perde: todo formulário e texto longo guarda rascunho no navegador (sem internet) e na conta (com internet), e envio sem conexão espera a conexão voltar sem duplicar (`references/drafts.md`).
-22. Todo e-mail que o sistema manda nasce com o design system do app e muito bem-acabado, em qualquer fase (MVP e teste inclusive): logo em imagem, cores, fonte de título e botão do app, corpo legível, provado em captura clara, escura e no celular (`references/emails.md`).
-23. Foto de pessoa e logo de empresa são tratadas pelo app antes de aparecer (`th-photos`): a pessoa manda a imagem como tem, e a tela não oferece recorte nem pede proporção, formato ou tamanho.
-24. Tela nova ou alterada é fotografada no computador, no tablet e no celular, claro e escuro, e conferida pelas 25 regras de `references/visual-refinement.md` antes de entregar. Ler o código não prova a tela.
+1. Screens and screen components compose only our own primitives; raw HTML tags appear only inside `components/ui/**`, and that folder holds only generic primitives: page structure goes in `components/layout/**`, and whatever belongs to a feature stays in `features/<feature>/components/**`.
+2. Styling is always SCSS (CSS Modules), never Tailwind; pages are always Server Components; icons are Huge Icons only, with the name always resolved through the `hugeicons` MCP (never from memory), and a well-known brand (product, service, company) always gets that brand's own logo, never a generic glyph.
+3. A new screen or visual component goes through the `designer` from the first version. The designer applies `references/visual-direction.md` for taste, without breaking the repository's tokens, primitives, and rules.
+4. Every element that changes state has a token-based `transition`, never `transition: all`, and respects `prefers-reduced-motion`.
+5. Form errors appear per field, in real time, without moving the layout; never a generic message when the field is known. Every value field (money, CPF, CNPJ, phone, date, percentage) formats itself while the person types, so they think as little as possible.
+6. No native browser control (`select`, `input date`, `table`) on display: use our own component.
+7. Nothing blinks: never recreate what is already on screen because of a state update (reconcile by key), run an entrance animation only when the item truly arrives, never let a label fall back to "default" because data is momentarily missing, and a control the user changes shows the new value immediately. Prove it by measurement (elements replaced per second = 0 in whatever did not change).
+8. Server data is read with TanStack Query (a key per resource, with revalidation and invalidation driven by real-time events), behind a single data boundary that uses the contract's typed client; a screen never calls `fetch` by hand or keeps its own copy of what the server already delivers.
+9. Before delivering a new list, sidebar, or bar screen, and any animation, run the audit in `references/visual-clutter.md` and the review in `references/watching-animation.md`; fix every defect found and capture it again before delivering.
+10. A record list has a table and cards, with the table as default; if a row does not fit entirely in its container, use cards, with no sideways scrolling.
+11. An empty screen sits centered on both axes, with its own piece and the action inside it. The style is the person's choice: the first time in a project, show 5 visual directions on one page and wait for the choice before applying one; search, filter, sort, and export exist only when there are records.
+12. The scrollbar is always the design system's, in both directions; in every modal only the body scrolls, and the header never disappears.
+13. Changing page or tab has a short transition, with the tab indicator traveling to the chosen tab; whatever was clicked shows as selected immediately.
+14. In every calendar, clicking the month picks the month and clicking the year picks the year.
+15. No form is a loose field on the page. Before drawing it, decide whether it lives in a dialog (short), in a side panel (medium, with the screen in view), in place (one more item in a series), or on its own page (long); all of them have a title, labels, and buttons in view.
+16. A decorative entrance animation runs only the first time it is seen; it comes back only when the page reloads or the browser reopens.
+17. Every app or site with pages inside pages, with or without a sidebar, has breadcrumbs on every page from the second level down: the path of the data, each level a link, the same primitive everywhere.
+18. A table column is never blank: every cell states its value, including the normal case.
+19. A system with data from several clients, projects, or spaces decides at the start whether it has a context switcher (`references/context-and-scope.md`); a record list that grows never lives in the sidebar.
+20. Every new screen answers "how does a person find out this exists and what to do here" without depending on whoever built it; an internal or team app decides at the start on first use, first steps per role, and in-app help (`references/first-use-and-help.md`).
+21. Nothing a person types is lost: every form and long text keeps a draft in the browser (offline) and in the account (online), and a submission made offline waits for the connection to return without duplicating (`references/drafts.md`).
+22. Every email the system sends is born with the app's design system and a very polished finish, at any stage (MVP and testing included): logo as an image, the app's colors, heading font, and button, readable body, proven with light, dark, and phone captures (`references/emails.md`).
+23. The app processes people's photos and company logos before they appear (`th-photos`): the person sends the image as they have it, and the screen offers no cropping and asks for no aspect ratio, format, or size.
+24. A new or changed screen is photographed on computer, tablet, and phone, light and dark, and checked against the 25 rules of `references/visual-refinement.md` before delivery. Reading the code does not prove the screen.

@@ -1,58 +1,58 @@
 ---
 name: th-api-and-config
-description: Regras da Tropical Hub para contrato entre API e front (uma regra, erro com campo, tipos iguais, teste de contrato), para proteção contra requisição forjada por outro site (CSRF), para o .env enxuto (só segredo e o que muda por ambiente), para o acesso rápido em localhost e homologação (entrar como qualquer pessoa sem código) e para projeto novo (ROADMAP.md; a stack e o monorepo estão em th-bun-monorepo). Use ao criar ou mudar rota, formulário que chama API, validação, variável de ambiente, login de teste ou projeto novo.
+description: Tropical Hub rules for the contract between API and front end (one rule, errors that name the field, identical types, contract test), protection against cross-site request forgery (CSRF), a lean .env (only secrets and what changes per environment), quick access on localhost and staging (sign in as any person without a code), and new projects (ROADMAP.md; the stack and monorepo are in th-bun-monorepo). Use when creating or changing a route, a form that calls an API, validation, an environment variable, a test login, or a new project.
 ---
 
-## API e front falam a mesma língua: um contrato, uma regra, nenhum erro mudo
+## API and front end speak the same language: one contract, one rule, no silent errors
 
-Dois defeitos de contrato recorrentes: a regra do front mais frouxa que a da API (ex.: e-mail com vírgula no fim aceito pelo navegador e recusado com 422) e o erro da API sem dizer o campo (a tela mostra só "Confira os dados informados"). Em todo projeto com API e tela (nossa API e nosso front), os dois lados têm de conversar sem ruído:
+Two recurring contract defects: a front-end rule looser than the API's (e.g., an email with a trailing comma accepted by the browser and rejected with 422), and an API error that does not name the field (the screen shows only "Confira os dados informados"). In every project with an API and a screen (our API and our front end), both sides must talk without noise:
 
-- **Uma regra, uma fonte.** Regra de validação (e-mail, CPF, tamanho, formato, intervalo, obrigatório) existe uma vez só e os dois lados a usam. Em projeto novo (monorepo Bun, ver `th-bun-monorepo`), o front e a API importam o schema (`zod`) do mesmo pacote de contrato, sem cópia, e o conversor do contrato transforma o erro do schema no formato de erro da API. Só em projeto legado com repositórios separados o front copia **exatamente** a regra do schema da API (mesmo regex, mesmos limites, mesmo critério de "vazio") com um comentário apontando o arquivo de origem, e um teste de contrato (abaixo) trava a divergência. Front mais frouxo que a API é **should-fix**; front mais rígido que a API (recusa o que o servidor aceitaria) também.
-- **O servidor é a autoridade e sempre diz o campo.** Todo erro de validação (422) devolve **quais campos** falharam e **um código estável do motivo** (`invalid_email`, `too_short`, `already_exists`), sem repetir o valor digitado (LGPD: nunca ecoar CPF, e-mail, senha). Formato único de erro em toda a API (ex.: `{ error: { code, message, fields: { email: "invalid_email" } } }`); o front traduz o **código** para a mensagem pt-BR da tela (a API não é dona do texto de tela, e o texto vive num lugar só). Erro sem campo identificado numa rota de formulário é defeito da API (must-fix).
-- **O front mapeia sempre.** Todo erro com campo vai para o campo certo (e para o passo certo, em formulário em etapas), com mensagem específica e a saída. O alerta genérico só existe para o que não é de campo (rede, sessão, serviço fora) e diz o que fazer. Um código de erro que o front não conhece cai numa mensagem de campo segura ("Confira este campo"), nunca no alerta do formulário todo, e vira aviso no console de desenvolvimento para alguém completar o mapa.
-- **Tipos e formas iguais nos dois lados.** O formato de cada resposta e de cada requisição (nomes, nulos, listas vazias, datas em ISO UTC, números e dinheiro) é um tipo declarado e exportado pelo pacote de contrato compartilhado (em projeto legado, gerado a partir do schema da API), nunca reescrito à mão com "mais ou menos igual". Lista vazia é `[]`, não `null`; campo opcional ausente é omitido, não string vazia; se a API muda, o tipo muda e o compilador do front acusa. Exemplo: front que manda `null` para lista vazia e API que responde 422 "Envie uma lista".
-- **Mudança de contrato é mudança nos dois lados, no mesmo trabalho.** Quem altera uma rota, um campo, uma regra ou um código de erro atualiza o consumidor, o tipo e a doc no mesmo PR (ou em PRs ligados e entregues juntos), e confere a outra ponta de verdade antes de dizer "pronto": roda o fluxo no navegador contra a API real, não só os testes de cada lado. Mudança que quebraria o front em produção em deploy separado é compatível para trás (aceita o antigo e o novo) até os dois estarem no ar.
-- **Teste de contrato curto e de regra:** um teste que alimenta a regra de validação do front com um conjunto de casos (válidos e inválidos, os que já deram problema, como e-mail com vírgula no fim) e confere o veredito contra o schema/regra da API, para uma divergência falhar na hora. Vale só para regras em que o usuário confia (CPF, e-mail, telefone, data, senha, o que o servidor recusa); sem teste de texto.
-- **Resiliência combinada:** erro que o servidor pode dar por corrida (CPF que ficou indisponível entre o "Continuar" e o envio final) tem rede de segurança no passo final, com mensagem tão específica quanto a segurança permite (ver anti-enumeração: dado pessoal existente se diz de forma neutra). Limites de taxa e estados de espera (429, "aguarde 30 s") chegam ao front com o tempo de espera e viram mensagem e contagem na tela, nunca um erro mudo.
-- **Revisão (PR, refutação):** rota de formulário que devolve erro sem campo é **must-fix**; regra duplicada à mão no front sem referência à origem nem teste de contrato é **should-fix**; tipo escrito à mão que difere da resposta real é **should-fix**; alerta genérico onde o campo é conhecido é **should-fix**. O briefing de todo subagente que mexe em API ou em formulário repete esta seção.
+- **One rule, one source.** A validation rule (email, CPF, length, format, range, required) exists only once and both sides use it. In a new project (Bun monorepo, see `th-bun-monorepo`), the front end and the API import the schema (`zod`) from the same contract package, with no copy, and the contract's converter turns the schema error into the API error format. Only in a legacy project with separate repositories does the front end copy the API schema rule **exactly** (same regex, same limits, same definition of "empty"), with a comment pointing to the source file, and a contract test (below) locks out divergence. A front end looser than the API is **should-fix**; a front end stricter than the API (rejecting what the server would accept) is too.
+- **The server is the authority and always names the field.** Every validation error (422) returns **which fields** failed and **a stable reason code** (`invalid_email`, `too_short`, `already_exists`), without repeating the value typed (LGPD: never echo CPF, email, password). A single error format across the whole API (e.g., `{ error: { code, message, fields: { email: "invalid_email" } } }`); the front end translates the **code** into the screen's Brazilian Portuguese message (the API does not own screen text, and the text lives in one place only). An error with no identified field on a form route is an API defect (must-fix).
+- **The front end always maps.** Every field error goes to the right field (and to the right step, in a multi-step form), with a specific message and the way out. The generic alert exists only for what is not about a field (network, session, service down) and says what to do. An error code the front end does not know falls back to a safe field message ("Confira este campo"), never to the whole-form alert, and logs a warning in the development console so someone completes the map.
+- **Identical types and shapes on both sides.** The shape of every response and request (names, nulls, empty lists, dates in ISO UTC, numbers and money) is a type declared and exported by the shared contract package (in a legacy project, generated from the API schema), never rewritten by hand as "more or less the same". An empty list is `[]`, not `null`; an absent optional field is omitted, not an empty string; if the API changes, the type changes and the front-end compiler flags it. Example: a front end that sends `null` for an empty list and an API that responds 422 "Envie uma lista".
+- **A contract change is a change on both sides, in the same piece of work.** Whoever changes a route, a field, a rule, or an error code updates the consumer, the type, and the docs in the same PR (or in linked PRs delivered together), and actually checks the other end before saying "done": runs the flow in the browser against the real API, not only each side's tests. A change that would break the production front end in a separate deploy is backward compatible (accepts both old and new) until both are live.
+- **A short, rule-based contract test:** a test that feeds the front-end validation rule a set of cases (valid and invalid, including ones that have caused trouble, such as an email with a trailing comma) and checks the verdict against the API schema/rule, so a divergence fails immediately. Applies only to rules the user relies on (CPF, email, phone, date, password, anything the server rejects); no text test.
+- **Combined resilience:** an error the server can raise due to a race (a CPF that became unavailable between "Continuar" and the final submit) has a safety net at the final step, with a message as specific as security allows (see anti-enumeration: existing personal data is stated neutrally). Rate limits and wait states (429, "aguarde 30 s") reach the front end with the wait time and become a message and a countdown on screen, never a silent error.
+- **Review (PR, refutation):** a form route that returns an error with no field is **must-fix**; a rule duplicated by hand in the front end with no reference to the source and no contract test is **should-fix**; a hand-written type that differs from the real response is **should-fix**; a generic alert where the field is known is **should-fix**. The briefing of every subagent that touches an API or a form repeats this section.
 
-## `.env` enxuto: só segredo e o que muda por ambiente
+## Lean `.env`: only secrets and what changes per environment
 
-Variável demais no `.env` vira uma lista que ninguém mantém. Em qualquer projeto, o `.env` leva **somente**:
+Too many variables in `.env` turn into a list nobody maintains. In any project, `.env` holds **only**:
 
-1. **Segredos** (tokens, senhas, chaves, pepper, URL de banco de produção com senha).
-2. **O mínimo que muda de verdade entre ambientes** e não tem valor padrão seguro (ex.: URL pública do front em produção).
+1. **Secrets** (tokens, passwords, keys, pepper, production database URL with password).
+2. **The minimum that really changes between environments** and has no safe default (e.g., the front end's public URL in production).
 
-Fica **fora do `.env`**, sempre:
-- **Regra de negócio e parâmetro editável** (prazos, validades, limites, tentativas, textos, listas): vai em constante nomeada no código (um arquivo de configuração só) e, quando o cliente precisar mudar, vira configuração na interface administrativa guardada no banco. Nunca uma variável por parâmetro, nem "override por env" de cada número.
-- **Identificadores que não são segredo** (ids de template de e-mail, id de portal, nomes de fila, URLs públicas fixas): constante no código ou configuração na UI.
-- **O que dá para derivar** de outra variável ou do ambiente (origens permitidas a partir da URL do front, modo do notificador a partir de `NODE_ENV` e da presença do token, porta, nome do cookie).
-- **Chaves de comportamento de desenvolvimento** (modo de senha simples, e-mail real em vez de console): script do `package.json` (`dev:easy`, `dev:mail`), nunca linha permanente no `.env`.
-- **O que dá para configurar na UI** do serviço (HubSpot, Vercel, painel do provedor) em vez de no código.
+Always **outside `.env`**:
+- **Business rules and editable parameters** (deadlines, validity periods, limits, attempts, texts, lists): a named constant in the code (a single configuration file) and, when the client needs to change it, a setting in the admin interface stored in the database. Never one variable per parameter, and no "env override" for each number.
+- **Non-secret identifiers** (email template ids, portal id, queue names, fixed public URLs): a constant in the code or a setting in the UI.
+- **What can be derived** from another variable or from the environment (allowed origins from the front-end URL, notifier mode from `NODE_ENV` and the presence of the token, port, cookie name).
+- **Development behavior switches** (simple password mode, real email instead of console): a `package.json` script (`dev:easy`, `dev:mail`), never a permanent line in `.env`.
+- **What can be configured in the service's UI** (HubSpot, Vercel, provider dashboard) instead of in code.
 
-Regras de bolso:
-- Valor padrão seguro para desenvolvimento vai no código; só a produção exige a variável, e o programa recusa subir sem ela com mensagem clara.
-- Antes de criar uma variável nova, pergunte-se: é segredo? muda por ambiente sem padrão seguro? Se as duas respostas forem não, é constante ou configuração.
-- `.env.example` lista só o que o `.env` realmente precisa, com uma linha de comentário curta cada; nunca uma lista de "opções disponíveis".
-- Ao mexer em um projeto cujo `.env` já cresceu, enxugue no mesmo trabalho (mova para código/UI, apague o que ficou sem uso) e diga o que mudou. Revisão (PR, refutação): variável nova que não é segredo nem muda por ambiente é **should-fix**.
+Rules of thumb:
+- A safe default for development goes in the code; only production requires the variable, and the program refuses to start without it, with a clear message.
+- Before creating a new variable, ask yourself: is it a secret? Does it change per environment with no safe default? If both answers are no, it is a constant or a setting.
+- `.env.example` lists only what `.env` actually needs, each with a short one-line comment; never a list of "available options".
+- When working on a project whose `.env` has already grown, trim it in the same piece of work (move to code/UI, delete what is unused) and say what changed. Review (PR, refutation): a new variable that is neither a secret nor changes per environment is **should-fix**.
 
-## Requisição forjada por outro site (CSRF)
+## Cross-site request forgery (CSRF)
 
-- **A defesa vem do login da kit, sem token de formulário:** cookie de sessão `__Host-`, `HttpOnly` e `SameSite=Lax`, e toda rota que muda dado confere a origem antes de ler qualquer coisa: com `Sec-Fetch-Site`, `cross-site` e `none` são recusados, e `same-site` só passa com o `Origin` na lista exata do app; sem o cabeçalho, vale o `Origin` na mesma lista. Teste e real são domínios irmãos, e é a lista exata que os separa.
-- **GET nunca muda dado.**
-- **Fica fora da conferência só o que não usa cookie** (MCP com chave, troca de token do OAuth), e o motivo fica escrito ao lado.
-- **O teste percorre a tabela de rotas do próprio servidor,** nunca uma lista escrita à mão: rota nova sem a conferência falha sozinha. Rota que recusa de outro jeito entra numa lista curta, com o porquê.
+- **The defense comes from the kit's login, with no form token:** a session cookie that is `__Host-`, `HttpOnly`, and `SameSite=Lax`, and every route that changes data checks the origin before reading anything: with `Sec-Fetch-Site`, `cross-site` and `none` are rejected, and `same-site` passes only with the `Origin` on the app's exact list; without the header, the `Origin` on the same list decides. Test and live are sibling domains, and the exact list is what separates them.
+- **GET never changes data.**
+- **Only what does not use cookies is exempt from the check** (MCP with a key, OAuth token exchange), and the reason is written next to it.
+- **The test walks the server's own route table,** never a hand-written list: a new route without the check fails on its own. A route that rejects in some other way goes on a short list, with the reason.
 
-## Acesso rápido fora da produção
+## Quick access outside production
 
-Projeto com login tem, em localhost e homologação, uma entrada rápida: a tela de login lista as pessoas ativas e um clique entra como a escolhida, para testar papéis e tempo real com duas contas. O login normal continua disponível ao lado.
+A project with login has, on localhost and staging, a quick entrance: the login screen lists the active people and one click signs in as the chosen one, to test roles and realtime with two accounts. The normal login remains available alongside.
 
-- **Em localhost, ligado sozinho. Em homologação, só com uma variável explícita,** e com dado inventado: quem tem o link entra como qualquer pessoa. **Em produção, nunca** ligue a variável; com ela ligada fora do localhost, o programa avisa no log a cada subida.
-- **Quem decide é o servidor.** Desligado, a rota responde como inexistente e a tela não traz a lista nem rastro dela. Em localhost, o pedido também precisa ter vindo pelo próprio localhost, sem proxy ou túnel no caminho.
-- A sessão criada é a mesma do login normal, com as mesmas permissões e a mesma conta ativa; nada de atalho que pule a conferência de acesso.
-- Teste de regra: desligado responde 404, pessoa inativa não entra, origem de fora é recusada.
+- **On localhost, on by itself. On staging, only with an explicit variable,** and with made-up data: whoever has the link signs in as anyone. **In production, never** turn the variable on; with it on outside localhost, the program warns in the log on every startup.
+- **The server decides.** When off, the route responds as nonexistent and the screen carries neither the list nor any trace of it. On localhost, the request must also have come through localhost itself, with no proxy or tunnel in the path.
+- The session created is the same as with the normal login, with the same permissions and the same active account; no shortcut that skips the access check.
+- Rule test: off responds 404, an inactive person cannot sign in, an outside origin is rejected.
 
-## Projeto novo: monorepo Bun e ROADMAP.md
+## New project: Bun monorepo and ROADMAP.md
 
-- **Stack e estrutura:** todo projeto novo (API, front, worker, biblioteca) nasce como monorepo Bun, seguindo a skill `th-bun-monorepo` (invoque-a antes de criar qualquer pasta). Não há framework de API fora do Bun, nem gerenciador de pacotes diferente do Bun.
-- **Roadmap:** todo projeto novo tem um `ROADMAP.md` na raiz (feito, em andamento, pendente, com a origem de cada item) e o `AGENTS.md` aponta para ele; marque o item no mesmo PR que o entrega.
+- **Stack and structure:** every new project (API, front end, worker, library) starts as a Bun monorepo, following the `th-bun-monorepo` skill (invoke it before creating any folder). There is no API framework outside Bun, and no package manager other than Bun.
+- **Roadmap:** every new project has a `ROADMAP.md` at the root (done, in progress, pending, with the origin of each item) and `AGENTS.md` points to it; mark the item in the same PR that delivers it.

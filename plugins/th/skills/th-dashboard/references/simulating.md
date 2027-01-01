@@ -1,39 +1,39 @@
-# Simular combinações
+# Simulating combinations
 
-Ninguém julga um painel com o dado que calhou de existir. Em desenvolvimento, teste e homologação, a própria tela deixa escolher como o dado está e mostra o painel de verdade naquela condição. Em produção isso não existe. Base e regras do Simulador do app: `th-simulator`.
+Nobody can judge a panel with whatever data happens to exist. In development, test, and staging, the screen itself lets you choose what the data looks like and shows the real panel under that condition. In production this does not exist. Basis and rules of the app's Simulator: `th-simulator`.
 
-## O que se combina
+## What gets combined
 
-Eixos independentes, um valor de cada, todos ao alcance de um clique:
+Independent axes, one value from each, all one click away:
 
-| Eixo | Valores mínimos |
+| Axis | Minimum values |
 |---|---|
-| Tempo com dado | nenhum, 1 mês, 3, 6, 12; começo no meio do período |
-| Quantidade de registros | 0, 1, poucos, 100 ou mais |
-| Situação | tudo tranquilo, um perto do limite, vários estourados, estouro extremo |
-| Resultado | folgado, apertado, negativo, sem a medida (custo não cadastrado) |
-| Período | passado, em curso, futuro |
-| Tamanho | valores pequenos, milhões, nomes longos |
-| Quem vê | cada papel que muda o que a página mostra |
-| Resposta | normal, demorada, recusada, chegando ao vivo |
+| Time with data | none, 1 month, 3, 6, 12; start in the middle of the period |
+| Number of records | 0, 1, few, 100 or more |
+| Situation | all fine, one near the limit, several over, extreme overrun |
+| Result | comfortable, tight, negative, without the measure (cost not registered) |
+| Period | past, in progress, future |
+| Size | small values, millions, long names |
+| Who is viewing | each role that changes what the page shows |
+| Response | normal, slow, denied, arriving live |
 
-Os eixos saem do que o painel mostra: acrescente os do assunto, tire o que não existe nele. Combinação impossível fica desabilitada, com o motivo.
+The axes come from what the panel shows: add the ones for the subject, remove what does not exist in it. An impossible combination is disabled, with the reason.
 
-- **Cenários prontos** com nome para os casos que mais quebram: primeiro mês de uso, ano saudável, ano ruim, casa cheia, sem dinheiro à vista, nada ainda. Partir de um e mexer num eixo é o uso comum.
-- Voltar ao dado real está sempre a um clique.
+- **Ready-made scenarios** with names for the cases that break the most: first month of use, healthy year, bad year, full house, no money in sight, nothing yet. Starting from one and changing an axis is the common use.
+- Going back to the real data is always one click away.
 
-## Como se constrói
+## How it is built
 
-- **Finja só a origem:** a resposta da API, no formato do contrato, montada por uma função pura a partir da combinação. Cálculo, componentes, filtros, gráfico e estados são os de verdade; painel de mentira ao lado do real não prova nada.
-- A função respeita as contas do negócio: total é a soma das linhas, lucro é receita menos custo. Mesma combinação, mesmo dado, sempre; sem sorteio solto, para a captura se repetir.
-- O papel simulado só tira o que a pessoa vê, nunca dá o que ela não pode ver.
-- **Nada se grava** e nada sai do navegador. Vale só naquela aba. Ação que mudaria dado real fica desabilitada enquanto se simula, e arquivo exportado leva no nome que é simulado.
-- **Sempre se sabe que é simulação:** uma faixa discreta e fixa diz que os números são inventados, com o cenário e a saída.
-- A combinação vai no endereço, para mandar o link do caso a outra pessoa e para o script de captura abrir cada um. Endereço de simulação aberto em produção mostra o dado real.
-- O servidor diz em que lugar está; a tela nunca decide pelo nome do domínio. O pacote de produção não carrega os cenários.
+- **Fake only the source:** the API response, in the contract's format, assembled by a pure function from the combination. Calculation, components, filters, chart, and states are the real ones; a fake panel beside the real one proves nothing.
+- The function respects the business math: total is the sum of the rows, profit is revenue minus cost. Same combination, same data, always; no loose randomness, so captures repeat.
+- The simulated role only takes away what the person sees, it never grants what they cannot see.
+- **Nothing is saved** and nothing leaves the browser. It applies only to that tab. An action that would change real data is disabled while simulating, and an exported file says in its name that it is simulated.
+- **It is always clear that it is a simulation:** a discreet, fixed strip says the numbers are made up, with the scenario and the way out.
+- The combination goes in the address, to send the case's link to another person and for the capture script to open each one. A simulation address opened in production shows the real data.
+- The server says which environment it is; the screen never decides by domain name. The production bundle does not ship the scenarios.
 
-## Uso
+## Use
 
-- O controle abre a partir da própria página do painel e também do Simulador do app. É um painel pequeno que não cobre o que se está avaliando: os números mudam com ele aberto.
-- Quem desenha começa por aqui, e quem revisa percorre os cenários antes de aprovar. Defeito achado em uso real vira cenário no mesmo trabalho.
-- Eixo novo no painel (medida, papel, estado) ganha o valor dele na simulação no mesmo trabalho.
+- The control opens from the panel's own page and also from the app's Simulator. It is a small panel that does not cover what is being evaluated: the numbers change with it open.
+- Whoever designs starts here, and whoever reviews goes through the scenarios before approving. A defect found in real use becomes a scenario in the same task.
+- A new axis in the panel (measure, role, state) gets its value in the simulation in the same task.

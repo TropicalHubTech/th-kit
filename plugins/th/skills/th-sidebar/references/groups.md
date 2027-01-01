@@ -1,44 +1,44 @@
-# Dividir a barra em grupos
+# Splitting the sidebar into groups
 
-Uma lista única funciona com cinco links e vira um amontoado com quinze, porque todos têm o mesmo peso: o que a pessoa abre vinte vezes por dia fica igual ao que ela configurou uma vez. O grupo diz do que cada item trata e deixa a pessoa pular o bloco inteiro com os olhos.
+A single list works with five links and turns into a heap with fifteen, because they all carry the same weight: what the person opens twenty times a day looks the same as what they set up once. A group says what each item is about and lets the person skip the whole block with their eyes.
 
-## Decidir os grupos
+## Deciding the groups
 
-1. **Liste todos os itens do papel que vê mais.** É a barra dele que fica cheia primeiro; quem desenha com a conta de um usuário comum não vê o problema.
-2. **Separe o uso diário.** De 3 a 6 itens que quase todo mundo abre todo dia ficam no topo, sem título e sem fechar. Na dúvida, o item não é de uso diário.
-3. **Agrupe o resto pelo assunto, na língua de quem usa.** A pergunta é "onde a pessoa procuraria isto?", e não de que módulo, tabela ou time o item veio. Nome de uma ou duas palavras, que não repita o nome de um item nem de outro lugar do app (menu da conta, página de configurações).
-4. **Ordene os grupos por frequência** e, dentro de cada um, também. Administração e configuração vêm por último.
-5. **Confira o tamanho:** de 2 a 5 itens por grupo, no máximo 4 grupos. Grupo com 6 ou mais pede divisão, ou parte dele vira aba de uma página. Mais de 4 grupos pede trilho duplo (`models.md`) ou cortar itens.
-6. **Corte antes de agrupar.** Item que é uma visão de outra tela vira aba dela; preferência pessoal vai para a página de configurações; o que se usa uma vez por ano se acha pela busca. Fechar um grupo não é desculpa para guardar o que não devia estar ali.
+1. **List every item of the role that sees the most.** Their sidebar is the one that fills up first; whoever designs with an ordinary user's account does not see the problem.
+2. **Separate the daily use.** The 3 to 6 items that almost everyone opens every day stay at the top, with no heading and no closing. When in doubt, the item is not daily use.
+3. **Group the rest by subject, in the users' language.** The question is "where would the person look for this?", not which module, table, or team the item came from. A name of one or two words, that does not repeat the name of an item or of another place in the app (account menu, settings page).
+4. **Order the groups by frequency** and the items inside each one too. Administration and configuration come last.
+5. **Check the size:** 2 to 5 items per group, at most 4 groups. A group with 6 or more calls for a split, or part of it becomes a tab of a page. More than 4 groups calls for a double rail (`models.md`) or cutting items.
+6. **Cut before grouping.** An item that is a view of another screen becomes a tab of it; a personal preference goes to the settings page; what is used once a year is found through search. Closing a group is no excuse to keep what should not be there.
 
-"Outros", "Geral", "Mais" e "Diversos" não são assunto: um grupo com esse nome é a lista solta de novo. Só dois níveis: grupo e item. Grupo dentro de grupo vai para a página.
+"Outros", "Geral", "Mais", and "Diversos" (Other, General, More, Miscellaneous) are not subjects: a group with such a name is the loose list again. Only two levels: group and item. A group inside a group goes on the page.
 
-A divisão é decisão de quem constrói: proponha a que os critérios acima dão, aplique e diga em uma linha o motivo. Pergunte só quando o nome de um grupo depende de como a empresa se organiza.
+The split is the builder's decision: propose the one the criteria above give, apply it, and state the reason in one line. Ask only when a group's name depends on how the company is organized.
 
-## Abrir e fechar
+## Opening and closing
 
-- **Todo grupo com título fecha.** O uso diário, sem título, nunca.
-- **Estado inicial:** abertos os que a pessoa usa na semana; fechado o de administração. Com tudo no estado inicial, a barra do papel que vê mais cabe sem rolar numa janela de 900px de altura.
-- **O app lembra a escolha** por pessoa e a aplica no primeiro desenho (cookie lido no servidor). Guarde só o que ela mudou: quem nunca mexeu segue o estado inicial, mesmo que ele mude numa versão nova.
-- **Fechado, o grupo não esconde nada importante.** O título assume o destaque quando a página aberta está dentro dele, com `aria-current`, e mostra no eixo da direita a soma das contagens. Aberto, a soma some, porque cada linha mostra a sua.
-- **Navegar não abre nem fecha grupo.** Chegar por busca ou link a uma página de um grupo fechado só destaca o título: a barra que se mexe sozinha tira as coisas do lugar.
-- **Abrir traz o grupo para a vista.** No fim da barra os itens nasceriam abaixo da borda: enquanto o grupo cresce, a rolagem acompanha até ele caber inteiro, com folga para o esmaecer.
+- **Every group with a heading closes.** Daily use, with no heading, never.
+- **Initial state:** the ones the person uses during the week are open; administration is closed. With everything in the initial state, the sidebar of the role that sees the most fits without scrolling in a window 900px tall.
+- **The app remembers the choice** per person and applies it on the first paint (cookie read on the server). Store only what they changed: someone who never touched it follows the initial state, even if it changes in a new version.
+- **Closed, the group hides nothing important.** The heading takes the highlight when the open page is inside it, with `aria-current`, and shows the sum of the counts on the right axis. Open, the sum disappears, because each row shows its own.
+- **Navigating does not open or close a group.** Arriving by search or link at a page in a closed group only highlights the heading: a sidebar that moves by itself puts things out of place.
+- **Opening brings the group into view.** At the end of the sidebar the items would appear below the edge: while the group grows, the scroll follows until it fits entirely, with room to spare for the fade.
 
-## Por papel e no celular
+## By role and on phones
 
-- **Só entra o que a pessoa pode abrir.** Grupo vazio some, com o espaço dele. Grupo com um item só perde o título e a seta, e o item fica no mesmo lugar, separado pelo mesmo espaço: título sobre uma linha diz a mesma coisa duas vezes.
-- **Acesso que muda com o app aberto** acrescenta ou tira linhas dentro do grupo, sem trocar a ordem dos outros.
-- **Barra inferior do celular não tem grupos:** ela leva só itens de uso diário, e os grupos ficam no menu da conta ou na gaveta. Por isso, item que está na barra do celular nunca fica dentro de um grupo que fecha. Na gaveta, os grupos são os mesmos.
+- **Only what the person can open goes in.** An empty group disappears, along with its space. A group with a single item loses the heading and the arrow, and the item stays in the same place, separated by the same space: a heading over one row says the same thing twice.
+- **Access that changes with the app open** adds or removes rows inside the group, without changing the order of the others.
+- **The phone's bottom bar has no groups:** it carries only daily-use items, and the groups live in the account menu or in the drawer. So an item that is in the phone's bar is never inside a group that closes. In the drawer, the groups are the same.
 
-## No código
+## In the code
 
-- **Uma lista declarada só:** cada grupo com identificador estável, título, itens e se nasce fechado; cada item aponta para o cadastro de telas do app (nome, ícone, permissão), o mesmo que a busca e as migalhas usam. Um componente por link espalha a ordem pelo código e é o que deixa a barra crescer sem ninguém ver.
-- **Um teste protege a lista:** toda tela que tem de estar na barra pertence a um lugar dela. Tela nova sem grupo reprova.
-- **A ajuda anda junto:** texto que ensina a abrir uma tela diz em que grupo ela está.
+- **A single declared list:** each group with a stable identifier, heading, items, and whether it starts closed; each item points to the app's screen registry (name, icon, permission), the same one that search and breadcrumbs use. One component per link spreads the order across the code and is what lets the sidebar grow without anyone noticing.
+- **A test protects the list:** every screen that must be in the sidebar belongs to a place in it. A new screen with no group fails.
+- **Help moves along:** text that teaches how to open a screen says which group it is in.
 
-## Acrescentar um item
+## Adding an item
 
-1. Existe um grupo do mesmo assunto? Entra nele, na posição pela frequência.
-2. Não existe? Procure antes uma página da qual o item seja aba.
-3. O grupo passou de 5? Divida-o pelo assunto, em vez de criar um grupo de um item só.
-4. Refaça a conta de altura com o papel que vê mais.
+1. Is there a group on the same subject? It goes in there, at the position given by frequency.
+2. There is none? First look for a page the item could be a tab of.
+3. The group went past 5? Split it by subject, instead of creating a group with a single item.
+4. Redo the height math with the role that sees the most.

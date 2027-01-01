@@ -1,98 +1,98 @@
-# Anatomia: onde o chat mora e o que cada parte faz
+# Anatomy: where the chat lives and what each part does
 
-Leia ao decidir se é um chat, onde ele fica e ao montar lista de conversas, cabeçalho e transcrição. O composer está em `composer.md`; a resposta, o trabalho do agente e a proposta, em `answers-and-tools.md`; cor, letra e movimento, em `chat-visual-direction.md`. Vale para conversa com agente; o que é marcado "entre pessoas" serve ao chat sem IA.
+Read when deciding whether something is a chat and where it goes, and when building the conversation list, header, and transcript. The composer is in `composer.md`; the answer, the agent's work, and the proposal, in `answers-and-tools.md`; color, type, and motion, in `chat-visual-direction.md`. Applies to conversations with an agent; anything marked "between people" serves chat without AI.
 
-## 1. Chat ou outra interface
+## 1. Chat or another interface
 
-Conversa custa digitar, ler e adivinhar o que pedir. Ela só ganha quando o caminho não é conhecido antes.
+Conversation costs typing, reading, and guessing what to ask. It only wins when the path is not known in advance.
 
-| A pessoa quer | Interface |
+| The person wants to | Interface |
 |---|---|
-| Fazer uma ação conhecida sobre um registro (aprovar, atribuir, mudar situação) | Botão ou menu no próprio registro |
-| Preencher campos que o sistema já conhece | Formulário, com o agente preenchendo se ajudar |
-| Ajustar um registro olhando a lista | Painel lateral ou edição no lugar |
-| Ver, comparar, filtrar muitos registros | Tabela ou cards |
-| Perguntar, investigar, juntar dados de vários lugares, redigir, um trabalho de várias etapas em que o próximo passo depende do anterior | Chat |
+| Perform a known action on a record (approve, assign, change status) | Button or menu on the record itself |
+| Fill in fields the system already knows | Form, with the agent filling it in if that helps |
+| Adjust a record while looking at the list | Side panel or inline editing |
+| View, compare, filter many records | Table or cards |
+| Ask, investigate, gather data from several places, write, a multi-step job where the next step depends on the previous one | Chat |
 
-- **Nada existe só no chat.** O que o agente faz também tem caminho pela tela: conexão com o modelo cai, e procurar um botão é mais rápido que escrever.
-- **A entrada nasce no lugar do trabalho:** um botão no registro abre o chat já com aquele registro no contexto.
-- **Um agente como porta padrão.** Vários assistentes espalhados com nomes e lugares diferentes confundem. Falar direto com um especialista, quem fala e passagem entre agentes: `teaching-and-work-agents.md`.
-- **Conversa que precisa de campo vira campo:** quando o agente precisa de data, pessoa ou escolha entre poucas opções, ele mostra o seletor do app na própria transcrição, em vez de pedir que a pessoa digite.
+- **Nothing exists only in chat.** What the agent does also has a path through the screen: the connection to the model drops, and finding a button is faster than writing.
+- **The entry point is born where the work is:** a button on the record opens the chat with that record already in context.
+- **One agent as the default door.** Several assistants scattered around with different names and places cause confusion. Talking directly to a specialist, who is speaking, and handoffs between agents: `teaching-and-work-agents.md`.
+- **A conversation that needs a field becomes a field:** when the agent needs a date, a person, or a choice among a few options, it shows the app's picker in the transcript itself instead of asking the person to type.
 
-## 2. Página e painel lateral, a mesma conversa
+## 2. Page and side panel, the same conversation
 
-- **Página** para trabalho longo e para achar conversas antigas. **Painel ao lado** para usar o agente sem largar o que se está fazendo.
-- **É o mesmo componente e a mesma conversa.** Alternar mantém rascunho, anexos, posição de leitura e a resposta em andamento; nada reinicia. A página tem endereço próprio por conversa, e o painel lembra aberto ou fechado, largura e conversa ao navegar e recarregar.
-- **Painel:** 400 px de largura inicial, redimensionável de 360 a 640 px (`th-ui-screens/references/drag-and-select.md`), largura guardada por pessoa. A partir de uns 1200 px de janela ele empurra o conteúdo, para nada ficar escondido atrás; abaixo disso vira folha por cima; no celular, tela inteira.
-- **Sem lista de conversas fixa no painel:** um botão de histórico no cabeçalho abre a lista no lugar da transcrição e volta. Duas colunas em 400 px não cabem.
-- **Abrir e fechar tem botão visível e atalho declarado** que não colide com o navegador; Esc fecha o painel quando não há menu nem resposta a parar (ordem do Esc em `composer.md`), e o foco volta ao gatilho.
+- **Page** for long work and for finding old conversations. **Side panel** to use the agent without leaving what you are doing.
+- **It is the same component and the same conversation.** Switching keeps draft, attachments, read position, and the response in progress; nothing restarts. The page has its own address per conversation, and the panel remembers open or closed, width, and conversation across navigation and reload.
+- **Panel:** 400 px initial width, resizable from 360 to 640 px (`th-ui-screens/references/drag-and-select.md`), width saved per person. From a window of about 1200 px it pushes the content so nothing stays hidden behind it; below that it becomes a sheet on top; on mobile, full screen.
+- **No fixed conversation list in the panel:** a history button in the header opens the list in place of the transcript and goes back. Two columns do not fit in 400 px.
+- **Opening and closing has a visible button and a declared shortcut** that does not collide with the browser; Esc closes the panel when there is no menu and no response to stop (Esc order in `composer.md`), and focus returns to the trigger.
 
-## 3. Contexto visível e removível
+## 3. Visible, removable context
 
-- **Tudo o que o agente recebe sobre a tela aparece** como ficha dentro da caixa do composer, acima do texto: ícone do tipo, nome do registro e botão de remover. Contexto escondido faz a resposta parecer adivinhação, ou vazar o que a pessoa não queria mandar.
-- **A ficha da tela atual entra sozinha** e acompanha a navegação, valendo para a próxima mensagem. A que a pessoa anexou à mão fica até ela tirar. Removida a automática, ela não volta naquela página.
-- **A mensagem enviada guarda as fichas** com que foi: quem relê sabe sobre o que se perguntou. Ficha leva ao registro; registro que a pessoa não pode mais ver mostra isso, sem o nome.
-- **Mais de 3 fichas viram uma** com a contagem, que abre a lista.
+- **Everything the agent receives about the screen appears** as a chip inside the composer box, above the text: type icon, record name, and a remove button. Hidden context makes the answer look like guesswork, or leaks what the person did not want to send.
+- **The chip for the current screen is added automatically** and follows navigation, applying to the next message. One the person attached by hand stays until they remove it. Once the automatic one is removed, it does not come back on that page.
+- **The sent message keeps the chips** it went with: whoever rereads it knows what was asked about. A chip leads to the record; a record the person can no longer see shows that, without the name.
+- **More than 3 chips become one** with the count, which opens the list.
 
-## 4. Lista de conversas
+## 4. Conversation list
 
-Largura, tokens e alinhamento pela skill `th-sidebar`.
+Width, tokens, and alignment come from the `th-sidebar` skill.
 
-- **Ordem:** fixadas, depois por recência em grupos (hoje, ontem, últimos 7 dias, últimos 30, por mês). Comparadas três soluções: recência agrupada com fixadas, pastas ou projetos, e conversa presa a um registro. A recência é a base, porque conversa se procura por "quando falei disso" e não exige arrumar nada; pasta só quando a pessoa pede; e a conversa que nasceu de um registro aparece também nele, que é onde vão procurar.
-- **Uma linha por conversa:** o título, e um único sinal quando há desvio, nesta ordem: espera a sua decisão, falhou, trabalhando, resposta não lida. Sem prévia da última mensagem, sem hora, sem avatar.
-- **Título sai do primeiro pedido,** curto e dizendo o assunto, e a pessoa renomeia no lugar. Título que muda sozinho depois faz a pessoa perder a conversa: gere uma vez.
-- **Busca no topo** procura no título e no texto, e abre a conversa na mensagem achada, destacada.
-- **Ações no passar do mouse e no foco:** renomear, fixar, arquivar, excluir. Excluir se desfaz por alguns segundos.
-- **Nova conversa** é o botão principal da lista, com atalho; numa conversa ainda vazia ele só foca o composer, sem criar outra.
+- **Order:** pinned, then by recency in groups (today, yesterday, last 7 days, last 30, by month). Three solutions were compared: grouped recency with pins, folders or projects, and conversation tied to a record. Recency is the base, because people search for a conversation by "when did I talk about that" and it requires no tidying; folders only when the person asks; and a conversation born from a record also appears on it, which is where people will look.
+- **One line per conversation:** the title, and a single signal when something deviates, in this order: waiting on your decision, failed, working, unread response. No preview of the last message, no time, no avatar.
+- **The title comes from the first request,** short and stating the subject, and the person renames it in place. A title that changes on its own later makes the person lose the conversation: generate it once.
+- **Search at the top** looks in title and text, and opens the conversation at the matched message, highlighted.
+- **Actions on hover and focus:** rename, pin, archive, delete. Delete can be undone for a few seconds.
+- **New conversation** is the list's primary button, with a shortcut; in a conversation that is still empty it only focuses the composer, without creating another.
 
-## 5. Cabeçalho
+## 5. Header
 
-Uma linha, com a altura da barra do app. À esquerda, o sinal do agente e o título da conversa (o nome do agente, se ela é nova). À direita, no máximo quatro botões de ícone: no painel, histórico, nova conversa, expandir e fechar; na página, nova conversa e o menu da conversa.
+One line, the height of the app bar. On the left, the agent signal and the conversation title (the agent's name, if it is new). On the right, at most four icon buttons: in the panel, history, new conversation, expand, and close; on the page, new conversation and the conversation menu.
 
-- **Quem é:** nome e um sinal único e constante de que é IA, nunca nome ou foto que passe por gente.
-- **O que alcança:** o sinal do agente é um botão (o acesso) que abre uma lista curta, nas palavras da pessoa, do que o agente lê, do que ele pode mudar e do que sempre pede aprovação. Vem da declaração do assistente (`th-core-capabilities`), nunca escrito à mão.
-- **Estado só no desvio:** sem conexão, desligado, no limite. Ligado e normal não se mostra.
-- **Nome do modelo não é título.** Escolha de modelo mora no composer, quando existe.
+- **Who it is:** a name and a single, constant sign that it is AI, never a name or photo that passes for a person.
+- **What it reaches:** the agent signal is a button (the access button) that opens a short list, in the person's words, of what the agent reads, what it can change, and what always asks for approval. It comes from the assistant declaration (`th-core-capabilities`), never written by hand.
+- **Status only on deviation:** offline, turned off, at the limit. On and normal is not shown.
+- **The model name is not a title.** Model choice lives in the composer, when it exists.
 
-## 6. Transcrição
+## 6. Transcript
 
-### Coluna e ritmo
+### Column and rhythm
 
-| Medida | Página | Painel e celular |
+| Measure | Page | Panel and mobile |
 |---|---|---|
-| Largura máxima da coluna | 46rem (736 px), centrada | a do painel |
-| Margem lateral mínima | 24 px | 16 px |
-| Corpo do texto | 16 px, linha 1,6 | 15 px no painel, 16 px no celular; linha 1,55 |
-| Entre parágrafos e blocos da mesma resposta | 12 px | 12 px |
-| Entre o pedido e a resposta dele | 24 px | 20 px |
-| Entre um turno e o próximo pedido | 40 px | 32 px |
+| Maximum column width | 46rem (736 px), centered | the panel's |
+| Minimum side margin | 24 px | 16 px |
+| Body text | 16 px, line height 1.6 | 15 px in the panel, 16 px on mobile; line height 1.55 |
+| Between paragraphs and blocks of the same answer | 12 px | 12 px |
+| Between the request and its answer | 24 px | 20 px |
+| Between one turn and the next request | 40 px | 32 px |
 
-- **Texto corrido fica entre 60 e 80 caracteres por linha.** Tabela e código podem passar da coluna até a largura do contêiner; o texto não.
-- **O composer tem a largura da coluna** e fica no pé, com a transcrição rolando por trás dele sobre um fundo opaco e um esmaecer curto na borda.
-- **Conversa curta começa no topo,** não grudada no pé: quem lê começa de cima, e a resposta cresce para baixo sem empurrar o que já está ali.
+- **Running text stays between 60 and 80 characters per line.** Tables and code may go past the column up to the container width; text may not.
+- **The composer is as wide as the column** and sits at the bottom, with the transcript scrolling behind it over an opaque background and a short fade at the edge.
+- **A short conversation starts at the top,** not stuck to the bottom: the reader starts from the top, and the answer grows downward without pushing what is already there.
 
-### Bolha e texto solto
+### Bubble and unboxed text
 
-Comparadas: bolha dos dois lados (mensageiros), tudo em linha com avatar e nome (canais de equipe), e bolha só no pedido com resposta solta (assistentes). Com agente, a terceira: a resposta é longa, tem título, tabela e código, e uma bolha a aperta e enfeita; o pedido é curto e a bolha é o marco que a pessoa acha ao rolar.
+Compared: bubbles on both sides (messengers), everything in rows with avatar and name (team channels), and a bubble only on the request with an unboxed answer (assistants). With an agent, the third: the answer is long, has headings, tables, and code, and a bubble squeezes and decorates it; the request is short and the bubble is the landmark the person finds while scrolling.
 
-- **Pedido da pessoa:** bolha discreta, à direita, no máximo 80% da coluna, tom neutro um degrau acima do fundo, sem borda, sem sombra, sem a cor da marca cheia. Quebras de linha preservadas. Acima de umas 12 linhas, recolhe com um botão de ver tudo.
-- **Resposta do agente:** texto solto na coluna inteira, sem bolha, sem caixa, sem fundo. Caixa fica para o que é objeto: proposta, resultado de ferramenta, arquivo, código.
-- **Entre pessoas, a dois:** bolhas, a sua à direita, e a cor da marca pode ser a do lado da equipe quando ela é o que diz quem fala (`client-conversation.md`). **Em grupo:** linhas à esquerda, avatar e nome só no começo de cada grupo; mensagens do mesmo autor em até 5 minutos se juntam, com 2 px entre elas e 16 px entre grupos.
+- **The person's request:** a discreet bubble, on the right, at most 80% of the column, a neutral tone one step above the background, no border, no shadow, not the solid brand color. Line breaks preserved. Above about 12 lines, it collapses with a see-all button.
+- **The agent's answer:** unboxed text across the whole column, no bubble, no box, no background. Boxes are for things that are objects: a proposal, a tool result, a file, code.
+- **Between two people:** bubbles, yours on the right, and the brand color may be the team's side when it is what says who is speaking (`client-conversation.md`). **In a group:** rows on the left, avatar and name only at the start of each group; messages from the same author within 5 minutes are joined, with 2 px between them and 16 px between groups.
 
-### Turno, datas e quem fala
+### Turn, dates, and who is speaking
 
-- **Turno** é o pedido e tudo o que o agente fez até terminar: trabalho, texto, cartões. As ações (copiar, refazer, avaliar) aparecem uma vez por turno, no fim.
-- **Sem avatar nem nome repetidos numa conversa a dois:** a posição e a forma já dizem quem falou. Com mais de um participante ou mais de um agente, avatar e nome no começo de cada grupo. Cada mensagem leva um rótulo só para leitor de tela com o nome de quem fala.
-- **Várias pessoas e o agente:** ele responde só quando é chamado, e o que traz respeita o que todos ali podem ver; resultado montado com o acesso de uma pessoa só entra no grupo depois que ela confirma.
-- **Com agente, divisor de dia** quando o dia muda, centrado e apagado, e **hora** só ao passar o mouse, no foco e no toque na mensagem, sem mexer no layout, sempre no fuso da pessoa (`th-ui-screens/references/formatting-data.md`). **Com cliente ou colega,** dia e hora juntos no começo de cada grupo, no lugar do divisor.
-- **Eventos da conversa** (agente trocado, contexto resumido, parada pela pessoa) são uma linha apagada na transcrição, no ponto em que aconteceram.
+- **A turn** is the request and everything the agent did until it finished: work, text, cards. The actions (copy, regenerate, rate) appear once per turn, at the end.
+- **No repeated avatar or name in a two-party conversation:** position and shape already say who spoke. With more than one participant or more than one agent, avatar and name at the start of each group. Each message carries a screen-reader-only label with the speaker's name.
+- **Several people and the agent:** it answers only when called, and what it brings respects what everyone there can see; a result built with one person's access only goes into the group after that person confirms.
+- **With an agent, a day divider** when the day changes, centered and muted, and the **time** only on hover, on focus, and on tapping the message, without shifting layout, always in the person's time zone (`th-ui-screens/references/formatting-data.md`). **With a client or coworker,** day and time together at the start of each group, instead of the divider.
+- **Conversation events** (agent switched, context summarized, stopped by the person) are a muted line in the transcript, at the point where they happened.
 
-### Só entre pessoas
+### Between people only
 
-- **Quem está escrevendo** é uma linha no lugar reservado acima do composer, sem empurrar a lista.
-- **Lido** aparece uma vez, na última mensagem lida, nunca em todas; não lidas começam num divisor.
-- **Responder citando** mostra o trecho acima da resposta e leva ao original. Mensagem editada leva a marca de editada; apagada deixa o lugar dizendo que foi apagada.
+- **Who is typing** is a line in the reserved space above the composer, without pushing the list.
+- **Read** appears once, on the last read message, never on all of them; unread messages start at a divider.
+- **Quote reply** shows the excerpt above the reply and leads to the original. An edited message carries the edited mark; a deleted one leaves its place saying it was deleted.
 
-### O que não entra
+### What does not go in
 
-Cartão em volta da conversa, linha entre mensagens, fundo alternado, degradê, brilho ou ícone de IA em cada resposta, selo repetido, aviso de "a IA pode errar" embaixo de cada resposta (um, pequeno, junto do composer, basta), barra de ações visível em todas as mensagens antigas, horário em todas.
+A card around the conversation, lines between messages, alternating backgrounds, gradients, glow, or an AI icon on every answer, repeated badges, an "a IA pode errar" (the AI can make mistakes) notice under every answer (one small one next to the composer is enough), an action bar visible on all old messages, a time on all of them.

@@ -1,166 +1,166 @@
-# Gravar a tela e montar o vídeo
+# Recording the screen and editing the video
 
-Caminho provado em Linux. Os scripts ficam em `scripts/` desta skill e recebem tudo por argumento: copie a pasta para o projeto do vídeo e não edite a da skill por causa de um app só.
+A path proven on Linux. The scripts are in this skill's `scripts/` and take everything as arguments: copy the folder into the video project and do not edit the skill's copy because of a single app.
 
-## Ferramentas
+## Tools
 
-| Para quê | O quê | Observação |
+| For | What | Note |
 |---|---|---|
-| Gravar a tela | Playwright (`playwright-core`) com `chrome-headless-shell` | O gravador é `scripts/record.mjs` |
-| Montar e renderizar | HyperFrames, versão fixada na pasta do vídeo | Licença livre para empresa. O Remotion exige licença paga acima de 3 pessoas |
-| Montar numa máquina sem placa de vídeo | `scripts/canvas-film/` | Desenha em canvas, em função pura do tempo ("Montar em canvas") |
-| Cortar, medir, conferir | `ffmpeg` e `ffprobe` | |
+| Recording the screen | Playwright (`playwright-core`) with `chrome-headless-shell` | The recorder is `scripts/record.mjs` |
+| Editing and rendering | HyperFrames, version pinned in the video folder | Free license for companies. Remotion requires a paid license above 3 people |
+| Editing on a machine without a graphics card | `scripts/canvas-film/` | Draws on canvas, as a pure function of time ("Editing on canvas") |
+| Cutting, measuring, checking | `ffmpeg` and `ffprobe` | |
 
-- **Nada sai da máquina:** exporte `DO_NOT_TRACK=1 HYPERFRAMES_NO_TELEMETRY=1` antes de qualquer comando do HyperFrames, inclusive ajuda e análise de som. Não faça login no serviço dele nem instale as skills ou plugins dele, que pedem para enviar avisos de uso.
-- **Projeto durável:** `videos/<nome>` ao lado dos repositórios, nunca em pasta temporária. Guarde lá `VIDEO.md`, cenas, composição, músicas e licenças.
+- **Nothing leaves the machine:** export `DO_NOT_TRACK=1 HYPERFRAMES_NO_TELEMETRY=1` before any HyperFrames command, including help and sound analysis. Do not log in to its service or install its skills or plugins, which ask to send usage reports.
+- **Durable project:** `videos/<name>` next to the repositories, never in a temporary folder. Keep `VIDEO.md`, scenes, composition, music, and licenses there.
 
-## Passo a passo
+## Step by step
 
 ```bash
 export DO_NOT_TRACK=1 HYPERFRAMES_NO_TELEMETRY=1
 (cd scripts && bun install)                                   # playwright-core
-(cd film && bun install)                                      # hyperframes, versão fixa no package.json
-node scripts/record.mjs --scenario scenes/<cena>.mjs --out captures/<cena>
-node scripts/take-to-js.mjs --take captures/<cena> --film film
-(cd film && ./node_modules/.bin/hyperframes audio audio/<faixa>.mp3 --only bpm,downbeats --json)
-node scripts/fit-music.mjs --in film/audio/<faixa>.mp3 --out film/assets/music.wav --start <batida forte> --seconds <duração>
+(cd film && bun install)                                      # hyperframes, version pinned in package.json
+node scripts/record.mjs --scenario scenes/<scene>.mjs --out captures/<scene>
+node scripts/take-to-js.mjs --take captures/<scene> --film film
+(cd film && ./node_modules/.bin/hyperframes audio audio/<track>.mp3 --only bpm,downbeats --json)
+node scripts/fit-music.mjs --in film/audio/<track>.mp3 --out film/assets/music.wav --start <strong beat> --seconds <length>
 (cd film && ./node_modules/.bin/hyperframes check)
-scripts/render.sh film <saida>.mp4 60 2
-scripts/inspect.sh <saida>.mp4 review <instantes dos cortes, separados por vírgula>
+scripts/render.sh film <output>.mp4 60 2
+scripts/inspect.sh <output>.mp4 review <instants of the cuts, comma-separated>
 ```
 
-Primeiro grave e monte **uma cena de 10 segundos do começo ao fim**. Quase todo problema aparece nela. Depois vêm as duas paradas para o veredito (`creating.md`, seção 9): o render na qualidade final é só o último, com tudo aprovado. O rascunho também sai em 60 quadros.
+First record and edit **one 10-second scene from start to end**. Almost every problem shows up in it. Then come the two verdict stops (`creating.md`, section 9): the final-quality render is only the last one, with everything approved. The draft also comes out at 60 frames.
 
-## Preparar o app
+## Prepare the app
 
-- Compilado como em produção, em uma cópia e um banco só do vídeo, com dado inventado que pareça uso de verdade.
-- **Trocou ou recriou o banco, reinicie o servidor e prove que o antigo morreu:** porta livre antes de subir, e o registro do novo sem erro de porta em uso. Um servidor que sobrou responde às leituras normalmente, mas guarda a contagem de eventos do banco anterior e deixa de entregar parte das mudanças ao vivo: a tela mostra item sem grupo ou fora de ordem, e o clique gravado cai no item errado.
-- **Olhe a folha de quadros da gravação, não só a do ensaio:** compare as duas cena a cena (agrupamento, ordem, item aberto) antes de montar. A gravação pode terminar sem erro e mostrar outra coisa.
-- Entre por API, na função `signIn` da cena, antes de abrir a página. Selo de ambiente, login rápido e aviso de versão não podem aparecer: resolva pela configuração da cópia, nunca editando a tela.
-- **O dia da história se escolhe.** Um dia útil, no meio do expediente, igual em todas as tomadas. A página, o servidor e o banco precisam viver no mesmo dia, senão a tela diz uma coisa e o dado outra:
-  - página: `export const laterSeconds = <segundos>` no cenário. O navegador não abre com o relógio do sistema trocado, por isso ele vai pela página;
-  - servidor: `libfaketime`, com `FAKETIME="+<segundos>"` e `FAKETIME_DONT_FAKE_MONOTONIC=1`;
-  - Postgres: no banco só do vídeo, `now()` e `clock_timestamp()` recriadas em `public` com o avanço, e `search_path = public, pg_catalog`.
-- Cada tomada começa do mesmo estado: a cena zera os dados e os rascunhos dela antes de gravar.
+- Built as in production, on a copy and a database used only by the video, with invented data that looks like real use.
+- **If you switched or recreated the database, restart the server and prove the old one is dead:** port free before starting, and the new one's log with no port-in-use error. A leftover server answers reads normally, but keeps the event count of the previous database and stops delivering some of the live changes: the screen shows an item with no group or out of order, and the recorded click lands on the wrong item.
+- **Look at the frame sheet of the recording, not only the rehearsal's:** compare the two scene by scene (grouping, order, open item) before editing. The recording can finish without error and show something else.
+- Sign in through the API, in the scene's `signIn` function, before opening the page. Environment badge, quick login, and version notice must not appear: solve it through the copy's configuration, never by editing the screen.
+- **The day of the story is chosen.** A business day, in the middle of working hours, the same in every take. The page, the server, and the database need to live on the same day, otherwise the screen says one thing and the data another:
+  - page: `export const laterSeconds = <seconds>` in the scenario. The browser does not open with the system clock changed, so it goes through the page;
+  - server: `libfaketime`, with `FAKETIME="+<seconds>"` and `FAKETIME_DONT_FAKE_MONOTONIC=1`;
+  - Postgres: in the video-only database, `now()` and `clock_timestamp()` recreated in `public` with the offset, and `search_path = public, pg_catalog`.
+- Every take starts from the same state: the scene resets its data and drafts before recording.
 
-## Gravar
+## Recording
 
-- **Quadro a quadro, com o relógio da página controlado** (modo padrão do gravador). O screencast ao vivo e a tela virtual perderam a maioria dos quadros de um arrasto; o relógio controlado não perde nenhum e independe de quanto a máquina está ocupada.
-- **A rede continua honesta:** como um segundo do vídeo leva vários segundos para gravar, uma resposta pareceria instantânea. O `network-gate.mjs` mede o tempo real de cada resposta e a entrega com esse mesmo atraso no relógio do vídeo. Confira a chegada da mudança contra navegadores normais.
-- **A cena é declarada** (`scenario.example.mjs`): janelas, contas, gestos e esperas. Espere pelo que a tela mostra (`see`), nunca por um tempo chutado. Gestos na batida com `until(segundos)`.
-- **O que é desenhado por cima só sai quando o da tela chegou.** Foto que voa até a linha, legenda que vira texto, janela que dá lugar a outra: o instante da troca é o que foi visto na gravação (`see`), nunca o do pedido mais um tempo fixo. A resposta varia de um item para outro, e a diferença vira um lugar vazio. Confira cada item, não só o primeiro.
-- **Troca de tela sem página em branco e sem texto sobre texto.** Dissolver uma tela cheia de texto na outra mostra as duas ao mesmo tempo e parece defeito. A antiga some até o fundo liso do próprio app (uns 0,14 s) e só então a nova aparece (uns 0,22 s), sem mexer no que é igual nas duas, como a barra lateral. Quando algo se abre no meio da página, o que já estava lá desliza inteiro para o lugar novo e só o que é novo aparece. Confira em tamanho real o quadro do meio de cada troca: nenhuma palavra pode estar por cima de outra.
-- **Etiqueta no mesmo lugar espera a anterior sair.** A nova começa quando a antiga termina; as duas juntas, mesmo por poucos quadros, misturam as letras.
-- **Passo que a tela lista e o vídeo não mostra ganha uma legenda curta,** com a lista parada por mais de um segundo. Sem isso, quem assiste entende que o passo não existe.
-- **Sequência de passos é uma tomada só.** Menu, configuração, botão, confirmação: a mesma janela com a câmera acompanhando, sem corte seco entre um passo e outro. Janela de outra página entra por cima da primeira e sai; o cursor é um só e vai de uma à outra. Deixe pelo menos um segundo entre um clique e o seguinte, porque quem assiste precisa achar o cursor, ler e entender; "rápido" no pedido é não ter passo sobrando, não gesto acelerado.
-- **Mudou o motor do filme, não uma cena?** As assinaturas mudam todas. Rode com `ADOPT=1`: o script abre a página que gerou o que está guardado e a de agora no mesmo navegador, compara os mesmos instantes byte a byte, reaproveita só o que for igual e registra em `adopted.log`. Nunca ligue arquivo antigo a assinatura nova à mão. Página se compara com página, nunca com o vídeo pronto: o navegador do gerador quebra linha e pinta de outro jeito.
-- **Duas pessoas:** duas janelas na mesma cena, cada uma com a sua conta, no mesmo relógio.
-- **Gestos prontos:** além de mover, clicar, arrastar e digitar, o gravador solta arquivos vindos de fora (`dropFiles`), rola (`wheel`), usa atalho com tecla presa (`key("k", { with: ["Control"] })`) e faz o relógio da página correr para mostrar tempo passando (`hurry`, com `hasBendableClock` na janela). `app` com `tls` no cenário grava um app que se diz em https.
-- **O gravador anota** onde o cursor estava em cada quadro, cada gesto e as caixas em que a câmera vai mirar. É isso que mantém o cursor desenhado em cima do efeito de passar o mouse.
-- **Grave acima do maior zoom** (`--scale`), nunca em 2x por hábito: a regra está em "Nitidez no zoom".
+- **Frame by frame, with the page clock under control** (the recorder's default mode). The live screencast and the virtual screen lost most of the frames of a drag; the controlled clock loses none and does not depend on how busy the machine is.
+- **The network stays honest:** since one second of video takes several seconds to record, a response would seem instant. `network-gate.mjs` measures the real time of each response and delivers it with that same delay on the video clock. Check the arrival of the change against normal browsers.
+- **The scene is declared** (`scenario.example.mjs`): windows, accounts, gestures, and waits. Wait for what the screen shows (`see`), never for a guessed time. Put gestures on the beat with `until(seconds)`.
+- **What is drawn on top leaves only when the one on screen has arrived.** A photo that flies to the row, a caption that becomes text, a window that gives way to another: the instant of the swap is the one seen in the recording (`see`), never the request plus a fixed time. The response varies from one item to another, and the difference becomes an empty spot. Check every item, not just the first.
+- **Screen changes with no blank page and no text over text.** Dissolving a screen full of text into another shows both at the same time and looks like a defect. The old one fades to the app's own plain background (about 0.14 s) and only then the new one appears (about 0.22 s), without touching what is the same in both, such as the sidebar. When something opens in the middle of the page, what was already there slides whole to its new place and only what is new appears. Check the middle frame of each change at full size: no word may sit on top of another.
+- **A label in the same spot waits for the previous one to leave.** The new one starts when the old one ends; the two together, even for a few frames, mix the letters.
+- **A step that the screen lists and the video does not show gets a short caption,** with the list held still for more than a second. Without that, the viewer concludes the step does not exist.
+- **A sequence of steps is a single take.** Menu, setting, button, confirmation: the same window with the camera following, with no hard cut between one step and the next. Another page's window comes in on top of the first and leaves; there is only one cursor and it goes from one to the other. Leave at least one second between one click and the next, because the viewer needs to find the cursor, read, and understand; "fast" in the request means having no spare step, not a sped-up gesture.
+- **Changed the film's engine, not a scene?** All the signatures change. Run with `ADOPT=1`: the script opens the page that generated what is stored and the current one in the same browser, compares the same instants byte for byte, reuses only what is identical, and logs it in `adopted.log`. Never link an old file to a new signature by hand. Compare page with page, never with the finished video: the renderer's browser breaks lines and paints differently.
+- **Two people:** two windows in the same scene, each with its own account, on the same clock.
+- **Ready-made gestures:** besides moving, clicking, dragging, and typing, the recorder drops files coming from outside (`dropFiles`), scrolls (`wheel`), uses a shortcut with a held key (`key("k", { with: ["Control"] })`), and runs the page clock forward to show time passing (`hurry`, with `hasBendableClock` on the window). `app` with `tls` in the scenario records an app that calls itself https.
+- **The recorder notes** where the cursor was on each frame, each gesture, and the boxes the camera will aim at. That is what keeps the drawn cursor on top of the hover effect.
+- **Record above the largest zoom** (`--scale`), never at 2x out of habit: the rule is in "Sharpness at zoom".
 
-## Montar
+## Editing
 
-- `scripts/stage.js` dá a câmera, o cursor e a posição de cada janela como funções puras do tempo: um quadro é sempre igual, peça quem pedir.
-- Fontes do app em arquivo local, com os pesos usados. Biblioteca nunca por CDN.
-- Só `transform` e `opacity` na animação. Nenhum `setTimeout`, `Date.now`, `requestAnimationFrame` nem sorteio sem semente; procure por eles antes do render final.
-- Tela dividida: mostre uma coluna ou um painel de cada janela, não a tela inteira, senão nada se lê no celular.
+- `scripts/stage.js` gives the camera, the cursor, and the position of each window as pure functions of time: a frame is always the same, whoever asks for it.
+- App fonts from local files, with the weights used. A library never from a CDN.
+- Only `transform` and `opacity` in the animation. No `setTimeout`, `Date.now`, `requestAnimationFrame`, or unseeded randomness; search for them before the final render.
+- Split screen: show one column or one panel of each window, not the whole screen, otherwise nothing can be read on a phone.
 
-## Montar em canvas
+## Editing on canvas
 
-Caminho para máquina sem placa de vídeo, como a de uma sessão na nuvem, onde animar a página inteira no navegador sai lento e com quadros perdidos. Com 4 núcleos, sai perto de 40 quadros por segundo em 1080p, e o filme inteiro de dois minutos leva menos de quatro minutos.
+The path for a machine without a graphics card, like that of a cloud session, where animating the whole page in the browser comes out slow and with dropped frames. With 4 cores, it does about 40 frames per second at 1080p, and the whole two-minute film takes under four minutes.
 
 ```bash
 cp -r scripts/canvas-film film && cp film/plan.example.js film/plan.js && (cd film && bun add playwright-core)
-film/frames.sh captures film <cena> <cena>         # quadros, tempos e os saltos do próprio produto
-(cd film && node render.mjs stills <cena> 12)      # folha de uma cena, antes de gerar qualquer coisa
-(cd film && node render.mjs times > times.json)    # quando cada cena começa, para a música
+film/frames.sh captures film <scene> <scene>      # frames, timings and the jumps of the product itself
+(cd film && node render.mjs stills <scene> 12)    # sheet of one scene, before generating anything
+(cd film && node render.mjs times > times.json)   # when each scene begins, for the music
 uv run scripts/tropical-track.py film/times.json music.wav
 (cd film && node render.mjs all) && film/encode.sh film music.wav draft.mp4
 uv run --with numpy python scripts/smooth.py draft.mp4 108
 ```
 
-- **Navegador:** o Playwright usa o que ele mesmo baixou. Se a máquina já traz um, como na nuvem, aponte-o com `CHROME=<caminho>` antes de `node render.mjs`.
-- **Só o `plan.js` muda de um vídeo para outro:** cenas, frases, câmera, cores e marca. `film.js` sabe como as coisas se movem e não conhece o produto. Ele espera ao lado a fonte (`brand.woff2`), o símbolo, a logo e `faces/<nome>.jpg`.
-- **Câmera e trocas se prendem às marcas da gravação** (`mark` e `see`), nunca a segundos escritos à mão: regravou, a montagem se acerta sozinha.
-- **Mudou uma cena só:** regrave essa. Se o filme continua com a mesma duração, gere só os quadros dela (`render.mjs all <de> <até>`) e junte de novo; se mudou, gere daquele ponto em diante e refaça a música, que segue os tempos.
-- **Legenda** é `notes` no capítulo, com o texto e os instantes; o atalho de teclado (`keys`) aceita `also`, para dizer a tecla do outro sistema.
-- **Cena que ainda não foi gravada fica de fora sem quebrar o filme,** e a que chega por último entra no lugar dela.
-- **Confira por folha de quadros e gere uma vez.** Gerar o filme para ver se um ajuste ficou bom custa vinte vezes a folha.
-- **Quadro guardado em JPG de qualidade alta,** nunca PNG: a diferença não se vê e o disco agradece. Sombra e desfoque grandes se desenham uma vez, em um quarto do tamanho, e se esticam.
+- **Browser:** Playwright uses the one it downloaded itself. If the machine already ships one, as in the cloud, point to it with `CHROME=<path>` before `node render.mjs`.
+- **Only `plan.js` changes from one video to another:** scenes, sentences, camera, colors, and brand. `film.js` knows how things move and does not know the product. It expects next to it the font (`brand.woff2`), the symbol, the logo, and `faces/<name>.jpg`.
+- **Camera and transitions are tied to the recording's marks** (`mark` and `see`), never to hand-written seconds: record again and the edit adjusts itself.
+- **Only one scene changed:** record that one again. If the film keeps the same length, generate only its frames (`render.mjs all <from> <to>`) and join again; if the length changed, generate from that point on and remake the music, which follows the timings.
+- **A caption** is `notes` on the chapter, with the text and the instants; the keyboard shortcut (`keys`) accepts `also`, to name the key on the other system.
+- **A scene not recorded yet is left out without breaking the film,** and the one that arrives last slots into its place.
+- **Check with a frame sheet and generate once.** Generating the film to see whether an adjustment turned out well costs twenty times the sheet.
+- **Frames stored as high-quality JPG,** never PNG: the difference is invisible and the disk is grateful. Large shadows and blurs are drawn once, at a quarter of the size, and stretched.
 
-## Janela de outro programa
+## Another program's window
 
-Quando a história passa por um programa que não se pode gravar (exige conta de verdade, bloqueia robô, mostra dado de alguém), desenhe a janela dele em uma página HTML simples, servida na própria máquina, e grave-a com o mesmo gravador.
+When the story goes through a program you cannot record (it requires a real account, blocks bots, shows someone's data), draw its window in a simple HTML page, served on your own machine, and record it with the same recorder.
 
-- Desenhe só o que a cena usa, com os dados inventados do vídeo, no jeito e nas cores que fazem reconhecer o programa. Logo de terceiro só se a regra de uso da marca dele permitir; na dúvida, o nome escrito.
-- Ela nunca mostra um recurso que o programa de verdade não tem, e **quem recebe o vídeo é avisado de que aquela janela é um desenho.** O que acontece dentro do seu produto por causa dela é real: o pedido feito ali chama a API de verdade.
-- **Autorização de conta** se grava com a página verdadeira do seu produto. O retorno para o outro serviço é interceptado no navegador da gravação e respondido ali mesmo, para nada sair da máquina.
+- Draw only what the scene uses, with the video's invented data, in the manner and colors that make the program recognizable. A third party's logo only if its brand usage rules allow it; when in doubt, the name written out.
+- It never shows a feature the real program does not have, and **whoever receives the video is told that the window is a drawing.** What happens inside your product because of it is real: the request made there calls the real API.
+- **Account authorization** is recorded with your product's real page. The return to the other service is intercepted in the recording browser and answered right there, so nothing leaves the machine.
 
-## Música
+## Music
 
-- Baixe pelo site de origem e leia a licença lá. A gratuita da Mixkit cobre web, redes e anúncios de empresa; não cobre TV, rádio, jogo nem CD. A Pixabay permite uso comercial, mas recusa download automático: quem baixa é uma pessoa. Não contorne bloqueio.
-- Guarde o texto da licença, o endereço e o dia da leitura em `film/licenses`.
-- O pico sobe na compressão do arquivo final: deixe a trilha em -2 dBTP para o vídeo sair em -1. Só acertar o volume não segura o pico; é preciso um limitador depois, que o `encode.sh` já tem.
+- Download from the source site and read the license there. Mixkit's free license covers web, social networks, and company ads; it does not cover TV, radio, games, or CDs. Pixabay allows commercial use but refuses automated downloads: a person does the downloading. Do not get around a block.
+- Keep the license text, the address, and the date you read it in `film/licenses`.
+- The peak rises in the compression of the final file: leave the soundtrack at -2 dBTP so the video comes out at -1. Adjusting the volume alone does not hold the peak; a limiter is needed afterward, which `encode.sh` already has.
 
-## Pegadinhas
+## Pitfalls
 
-| Sintoma | Causa e saída |
+| Symptom | Cause and way out |
 |---|---|
-| Vídeo borrado no zoom | Gravação: `deviceScaleFactor` sozinho grava em 1x, precisa também de `--force-device-scale-factor`. Montagem: a janela está sendo desenhada pequena e esticada ("Nitidez no zoom") |
-| A cena anterior reaparece em um corte | O HyperFrames controla a `visibility` do vídeo: esconda por `opacity` em um elemento em volta |
-| Processo que não termina depois do `check` | Ele deixa um navegador aquecido: encerre pelo PID |
-| Texto de uma tomada anterior no campo | O app guardou o rascunho: zere antes de cada tomada |
-| Argumento negativo ignorado | Use `=`: `--lufs=-15` |
-| Contador que o servidor calcula não anda com o relógio do filme | O relógio controlado é só o da página. Acerte no banco a hora de início, com folga para a tomada dar sempre o mesmo número, e confira o mesmo número em todas as cenas |
-| Clique que não faz nada na primeira vez | Dica de primeiro uso por cima do botão: marque-a como vista ao preparar os dados |
-| Visualizador de PDF vazio | O navegador sem tela não abre PDF: mostre o documento como imagem |
-| A troca de página deixa a tela vazia por alguns quadros | A página nova ainda carregava. Em `tl/<cena>.json`, faça o salto ir do último quadro cheio da antiga ao primeiro cheio da nova |
-| Máquina reiniciou no meio | Banco e servidores do vídeo caíram, e o que restou parece erro da cena. Confira os serviços antes de procurar defeito |
-| O arquivo publicado tem outra soma que o original | O armazenamento pode gravar uma etiqueta nele. Compare o conteúdo: `ffmpeg -i <arquivo> -map 0 -c copy -f md5 -` |
-| Uma cena falhou e as seguintes também | Rode cada cena a 1x e 30 quadros antes da gravação boa, na ordem do filme: uma deixa dado para a outra |
-| `check` verde e quadro errado | Ele não vê tudo. Abra as folhas |
+| Blurry video in the zoom | Recording: `deviceScaleFactor` alone records at 1x, it also needs `--force-device-scale-factor`. Editing: the window is being drawn small and stretched ("Sharpness at zoom") |
+| The previous scene reappears at a cut | HyperFrames controls the video's `visibility`: hide with `opacity` on a wrapping element |
+| A process that does not end after `check` | It leaves a browser warm: kill it by PID |
+| Text from a previous take in the field | The app saved the draft: reset before each take |
+| Negative argument ignored | Use `=`: `--lufs=-15` |
+| A counter computed by the server does not advance with the film clock | The controlled clock is only the page's. Set the start time in the database, with slack so the take always gives the same number, and check for the same number in all scenes |
+| A click that does nothing the first time | A first-use tip on top of the button: mark it as seen when preparing the data |
+| Empty PDF viewer | The headless browser does not open PDF: show the document as an image |
+| The page change leaves the screen empty for a few frames | The new page was still loading. In `tl/<scene>.json`, make the jump go from the last full frame of the old one to the first full frame of the new one |
+| The machine rebooted midway | The video's database and servers went down, and what is left looks like a scene error. Check the services before hunting for a defect |
+| The published file has a different checksum from the original | Storage may write a tag into it. Compare the content: `ffmpeg -i <file> -map 0 -c copy -f md5 -` |
+| One scene failed and so did the following ones | Run each scene at 1x and 30 frames before the real recording, in film order: one leaves data for the next |
+| `check` is green and a frame is wrong | It does not see everything. Open the sheets |
 
-## Nitidez no zoom
+## Sharpness at zoom
 
-Todo quadro tem de aguentar ser visto em 100%, e o zoom é onde a falha aparece: letra macia, borda em degrau. A nitidez se perde em três lugares, e resolver um não resolve os outros. Conferir só o tamanho do arquivo gravado engana.
+Every frame has to hold up when viewed at 100%, and the zoom is where the flaw shows: soft letters, jagged edges. Sharpness is lost in three places, and solving one does not solve the others. Checking only the size of the recorded file is misleading.
 
-1. **Gravação:** pontos por pixel ≥ maior zoom da câmera × (altura do filme ÷ 1080). Zoom de 2,5 num filme em 1080p pede gravação em 3x. Imagem posta dentro da tela (PDF, foto, avatar) segue a mesma conta.
-2. **Montagem:** sob `perspective`, o navegador desenha a camada no tamanho dela e estica o resultado, então uma gravação em 4x sai tão macia quanto a de 1x, e gerar o filme em 4K não conserta. Monte a janela já no tamanho do maior zoom (CSS `zoom: Z` no elemento que a câmera move) e devolva na transformação: `new DOMMatrix().scale(1 / Z, 1 / Z, 1 / Z).multiply(camera)`. A câmera e a geometria não mudam. Não use `will-change: transform` nesse elemento.
-3. **Codificação:** x264 no processador, `--crf 10` ou menor no original. A cópia leve que vai junto (`creating.md`, seção 11) sai do original, nunca de uma já comprimida, e o texto pequeno dela se confere num quadro.
+1. **Recording:** dots per pixel ≥ largest camera zoom × (film height ÷ 1080). A 2.5 zoom in a 1080p film calls for recording at 3x. An image placed inside the screen (PDF, photo, avatar) follows the same math.
+2. **Editing:** under `perspective`, the browser draws the layer at its own size and stretches the result, so a 4x recording comes out as soft as a 1x one, and rendering the film in 4K does not fix it. Build the window already at the size of the largest zoom (CSS `zoom: Z` on the element the camera moves) and give it back in the transform: `new DOMMatrix().scale(1 / Z, 1 / Z, 1 / Z).multiply(camera)`. The camera and the geometry do not change. Do not use `will-change: transform` on that element.
+3. **Encoding:** x264 on the processor, `--crf 10` or lower for the original. The light copy that goes with it (`creating.md`, section 11) comes from the original, never from an already compressed one, and its small text is checked on a frame.
 
-- **Como provar:** para cada zoom do roteiro, tire um quadro do filme gerado, corte um pedaço com texto e borda inclinada, amplie 3x com `flags=neighbor` e olhe ao lado do mesmo quadro sem a correção. Faça isso na primeira cena de 10 segundos, antes de gravar o resto, e de novo no arquivo final e na versão leve.
-- **Texto, ícone e logo** desenhados na montagem são vetor ou texto de verdade, nunca imagem.
-- **Memória:** em 3x ou 4x o x264 com as opções normais guarda dezenas de quadros e passa de 3 GB por janela. Limite com `-threads 3 -rc-lookahead 8`. Duas janelas ao mesmo tempo dobram a conta.
-- **Disco:** o gerador extrai todos os quadros da cena em PNG (cerca de 1 GB a cada 15 s de janela em 3x). Aponte `--frames-cache-dir` para um disco com folga, e apague o que um teste interrompido deixou: ele não é reaproveitado.
+- **How to prove it:** for each zoom in the script, take a frame of the generated film, cut out a piece with text and a slanted edge, enlarge it 3x with `flags=neighbor`, and look at it next to the same frame without the fix. Do this on the first 10-second scene, before recording the rest, and again on the final file and the light version.
+- **Text, icons, and logos** drawn in editing are vector or real text, never an image.
+- **Memory:** at 3x or 4x, x264 with the normal options holds dozens of frames and goes over 3 GB per window. Limit it with `-threads 3 -rc-lookahead 8`. Two windows at the same time double the bill.
+- **Disk:** the renderer extracts all the scene's frames as PNG (about 1 GB for every 15 s of window at 3x). Point `--frames-cache-dir` to a disk with room, and delete what an interrupted test left behind: it is not reused.
 
-## Placa de vídeo e processador: os dois, cada um no que faz melhor
+## Graphics card and processor: both, each for what it does best
 
-- **Gravação, geração e junção mostram a porcentagem no painel** (`th-visible-progress`): total em quadros (duração vezes quadros por segundo), contagem pelos quadros já desenhados ou pelo `-progress` do ffmpeg. Filme gerado em trechos conta o filme inteiro, não cada trecho.
-- **Ajuste refaz só a cena que mudou.** Nunca gere o filme inteiro por causa de um pedido. `scripts/render-changed.sh` monta a página, divide o filme nos pontos de corte, dá a cada trecho uma assinatura feita do que o gerador vai ler (`scripts/stretches.mjs`: a página montada, cada arquivo dela, as gravações, os tempos contados do próprio começo, a qualidade e a versão do gerador) e só gera a que ainda não existe. Cena que apenas mudou de lugar é a mesma, e voltar atrás numa mudança não custa nada. `LIST=1` diz o que seria gerado: rode antes e diga à pessoa quantos segundos do filme vão ser refeitos.
-  - O script só prepara as gravações da cena que vai desenhar (`scripts/only-stretch.mjs`), porque o gerador extrai os quadros de todo vídeo da página antes do primeiro quadro, e já mostra a barra por quadros.
-  - Monte o corte já para isso: cada trecho começa e termina num quadro em que só um lado aparece (cenas que se sobrepõem ficam no mesmo trecho), esses instantes vão em `cuts` no `cut.js` (sem ele, o script corta no começo de cada frase), `cut.js` diz em `code` que arquivo é lido só por algumas cenas, e nada desenhado depende da posição da cena na lista. O que ninguém declarou vale para todas: na dúvida o script refaz, porque refazer custa minutos e cena velha vai ao ar. Depois de mexer em `code`, mude um arquivo de cada tipo (foto, texto, ícone, código) numa cópia e confira que a assinatura das cenas dele muda.
-  - O depósito dos trechos fica fora do `/tmp` e sobrevive à entrega: apagá-lo faz o próximo ajuste custar o filme inteiro. Limpe os quadros extraídos (`frames`), não os trechos.
-  - Música contínua entra só na união. Cena nova tem a duração de um número inteiro de compassos, para o que vem depois continuar no tempo.
-  - Gravação que a montagem trata (parada, trecho pulado, troca de tela) também fica guardada pelo que a compõe. Tratar de novo a cada montagem custa minutos e não muda nada.
-- **Comprima uma vez só.** Cada trecho é guardado já na qualidade do arquivo final, e unir é copiar. No x264, `-preset faster -crf 16` gastou perto de um terço do processador do `slow` com a mesma qualidade medida (SSIM); meça em três segundos do filme antes de escolher outro. Etapa que só junta ou comprime não pode levar mais que a geração.
+- **Recording, rendering, and joining show the percentage in the panel** (`th-visible-progress`): total in frames (length times frames per second), counted by the frames already drawn or by ffmpeg's `-progress`. A film rendered in stretches counts the whole film, not each stretch.
+- **A fix redoes only the scene that changed.** Never render the whole film because of one request. `scripts/render-changed.sh` builds the page, splits the film at the cut points, gives each stretch a signature made of what the renderer will read (`scripts/stretches.mjs`: the built page, each of its files, the recordings, the times counted from its own start, the quality, and the renderer version), and renders only the one that does not exist yet. A scene that only moved is the same, and reverting a change costs nothing. `LIST=1` says what would be rendered: run it first and tell the person how many seconds of the film will be redone.
+  - The script only prepares the recordings of the scene it is going to draw (`scripts/only-stretch.mjs`), because the renderer extracts the frames of every video on the page before the first frame, and it already shows the bar by frames.
+  - Build the cut with this in mind: each stretch starts and ends on a frame where only one side appears (scenes that overlap stay in the same stretch), those instants go in `cuts` in `cut.js` (without it, the script cuts at the start of each sentence), `cut.js` says in `code` which file is read only by some scenes, and nothing drawn depends on the scene's position in the list. Whatever nobody declared applies to all: when in doubt the script redoes it, because redoing costs minutes and a stale scene goes on the air. After touching `code`, change one file of each type (photo, text, icon, code) in a copy and check that the signature of its scenes changes.
+  - The stretch store lives outside `/tmp` and survives the delivery: deleting it makes the next adjustment cost the whole film. Clean up the extracted frames (`frames`), not the stretches.
+  - Continuous music goes in only at the join. A new scene lasts a whole number of bars, so that what comes after stays in time.
+  - A recording that the edit processes (hold, skipped stretch, screen swap) is also stored by what composes it. Processing it again on every edit costs minutes and changes nothing.
+- **Compress only once.** Each stretch is stored already at the final file's quality, and joining is copying. With x264, `-preset faster -crf 16` used about a third of the processor of `slow` for the same measured quality (SSIM); measure on three seconds of the film before choosing another. A step that only joins or compresses must not take longer than the rendering.
 
-Não é uma fila de um depois do outro. As etapas correm juntas, e cada uma tem o seu lugar certo:
+It is not a queue, one after the other. The stages run together, and each has its right place:
 
-| Etapa | Onde | Como |
+| Stage | Where | How |
 |---|---|---|
-| Desenhar os quadros (página, zoom, WebGL) | Placa, se houver | O HyperFrames detecta sozinho (`--browser-gpu` automático). Não desligue |
-| Codificar os rascunhos | Placa, se ela souber codificar | `--gpu` |
-| Codificar o arquivo final | **Processador** | Sem `--gpu`: o x264 dá mais nitidez no mesmo tamanho, e texto de tela é onde a perda aparece |
-| Gravar a tela quadro a quadro | Processador | O gravador desta skill, com relógio controlado, não usa a placa |
-| Vários quadros ao mesmo tempo | Processador e memória | `--workers 2`. Mais que isso só num trecho de teste, nunca direto no arquivo final: cada um ocupa memória da placa, e quando ela acaba o vídeo sai pronto, sem erro, com imagem faltando |
+| Drawing the frames (page, zoom, WebGL) | Graphics card, if there is one | HyperFrames detects it on its own (`--browser-gpu` automatic). Do not turn it off |
+| Encoding the drafts | Graphics card, if it can encode | `--gpu` |
+| Encoding the final file | **Processor** | No `--gpu`: x264 gives more sharpness at the same size, and screen text is where the loss shows |
+| Recording the screen frame by frame | Processor | This skill's recorder, with a controlled clock, does not use the card |
+| Several frames at the same time | Processor and memory | `--workers 2`. More than that only on a test stretch, never straight into the final file: each one takes card memory, and when it runs out the video comes out finished, with no error, with images missing |
 
-- **Ter placa não garante codificar.** Modelos de entrada desenham, mas não têm codificador, e aí `--gpu` não serve. Teste antes: `ffmpeg -v error -f lavfi -i testsrc2=s=1920x1080:d=1 -c:v h264_nvenc -f null -` (NVIDIA). Falhou: codifique no processador, sem insistir.
-- **Vídeo pronto não é vídeo certo.** Placa sem memória apaga desenho feito em canvas e embaralha pedaços de um quadro só, que passam em folha de quadros espaçada. Todo arquivo final passa por duas conferências, com `uv run --with numpy python`: `scripts/lone-frames.py <final>` (um a seis quadros em que parte da imagem salta e volta ao que era; mostra o primeiro quadro e quantos são) e `scripts/same-as-draft.py <final> <rascunho>` (o que o rascunho mostra e o final perdeu). Passe a primeira também no rascunho: uma folha de um quadro por segundo quase nunca pega esse defeito. Achou algo: gere de novo, com um worker, o trecho inteiro entre dois pontos de corte (`--start` e `--end`, no mesmo modo do resto) e emende neles; nunca remende o quadro.
-- **Placa fraca ou com pouca memória** pode empatar com o processador, e ela também desenha a área de trabalho de quem está usando a máquina. Com menos de 1 GB livre nela (`nvidia-smi`), use 1 worker, e não grave nem gere outra coisa ao mesmo tempo. A cena com janelas grandes empilhadas e desfocadas é a primeira a sair quebrada.
-- **Meça, não suponha:** renderize o mesmo trecho curto com `--browser-gpu` e com `--no-browser-gpu`, duas vezes cada, e compare o tempo de `capture` no resumo do comando.
-- **Do primeiro ao último quadro, o mesmo modo.** Não junte trechos renderizados de um jeito com trechos do outro: a suavização das bordas pode mudar.
+- **Having a card does not guarantee encoding.** Entry-level models draw but have no encoder, and then `--gpu` is no use. Test first: `ffmpeg -v error -f lavfi -i testsrc2=s=1920x1080:d=1 -c:v h264_nvenc -f null -` (NVIDIA). If it fails: encode on the processor, without insisting.
+- **A finished video is not a correct video.** A card out of memory erases drawing done on canvas and scrambles pieces of a single frame, which slip through a spaced-out frame sheet. Every final file goes through two checks, with `uv run --with numpy python`: `scripts/lone-frames.py <final>` (one to six frames in which part of the image jumps and goes back to what it was; it shows the first frame and how many there are) and `scripts/same-as-draft.py <final> <draft>` (what the draft shows and the final lost). Run the first one on the draft too: a sheet with one frame per second almost never catches this defect. If you find something: render again, with one worker, the whole stretch between two cut points (`--start` and `--end`, in the same mode as the rest) and splice at them; never patch the frame.
+- **A weak card or one with little memory** may only tie with the processor, and it also draws the desktop of whoever is using the machine. With less than 1 GB free on it (`nvidia-smi`), use 1 worker, and do not record or render anything else at the same time. The scene with large, stacked, blurred windows is the first to come out broken.
+- **Measure, do not assume:** render the same short stretch with `--browser-gpu` and with `--no-browser-gpu`, twice each, and compare the `capture` time in the command's summary.
+- **From the first frame to the last, the same mode.** Do not join stretches rendered one way with stretches rendered the other: edge smoothing may change.
 
-## Custo
+## Cost
 
-Por passada, numa máquina de 12 núcleos: gravar leva cerca de 10 vezes a duração da cena, e renderizar cerca de 8 vezes a do vídeo, com uns 1,5 GB. Grave cenas separadas, para refazer só a que mudou. Apague quadros brutos e tomadas velhas ao terminar.
+Per pass, on a 12-core machine: recording takes about 10 times the scene's length, and rendering about 8 times the video's, with around 1.5 GB. Record scenes separately, so you redo only the one that changed. Delete raw frames and old takes when you finish.

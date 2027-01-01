@@ -1,119 +1,134 @@
 ---
 name: th-bun-monorepo
-description: Stack da Tropical Hub para todo projeto novo (API, serviço, worker, front, biblioteca) - um único ecossistema, o Bun, sempre em monorepo de verdade (apps e packages, bun.lock único, workspace:*, catalog, pacote de contrato compartilhado). API com Bun.serve puro, sem Hono, Express nem outro framework. Traz o layout, os arquivos mínimos, os comandos provados (bun install, check, fmt, test, build, filter), as exceções permitidas e as pegadinhas. Use ao criar projeto novo, API, serviço, worker, biblioteca, ao mexer em estrutura de pastas, gerenciador de pacotes, workspaces, CI de projeto Bun ou ao responder "como montamos isso".
+description: >-
+  Everything Tropical Hub creates runs on Bun, always on its latest version: project, API, service, worker, front end, library, script, command, CLI, automation, desktop app. Covers how to keep Bun current, the real monorepo (apps and packages, a single bun.lock, workspace:*, catalog, a shared contract package), plain Bun.serve with no Hono, Express or other framework, minimal files, proven commands (install, check, fmt, lint, test, build, filter), allowed exceptions and pitfalls. Use ALWAYS before creating anything new that runs code, even a single script, and when touching folder structure, package manager, workspaces or CI of a Bun project, or answering "como montamos isso", "cria um script", "cria um comando".
 ---
 
-# Projeto novo: Bun puro, em monorepo de verdade
+# Everything new is in Bun, on the latest version
 
-Um ecossistema só. Não misture ferramenta onde o Bun já entrega: nada de npm, pnpm, yarn, Node, ts-node, tsx, nodemon, Jest, Vitest, Hono, Express, Fastify, Turborepo, Nx, Lerna, esbuild, Vite nem webpack em projeto novo. Detalhe de uma API do Bun que esta skill não cobre: `references/bun-runtime.md` e a documentação oficial (bun.com/docs).
+One ecosystem only. Do not mix in tools where Bun already delivers: no npm, pnpm, yarn, Node, ts-node, tsx, nodemon, Jest, Vitest, Hono, Express, Fastify, Turborepo, Nx, Lerna, esbuild, Vite, or webpack in a new project. For details of a Bun API that this skill does not cover, see `references/bun-runtime.md` and the official documentation (bun.com/docs).
 
-Projeto existente em npm, pnpm, yarn ou em repositório separado não é migrado sozinho: diga em uma linha que ele diverge desta skill e siga o padrão dele. Código novo dentro dele segue o padrão dele.
+An existing project on npm, pnpm, yarn, or in separate repositories is not migrated on your own initiative: say in one line that it diverges from this skill and follow its conventions. New code inside it follows its conventions.
 
-Versão de referência: Bun 1.5.0. Antes de usar um comando, confira `bun --version`; se for mais antiga, atualize com `bun upgrade`. Registre a versão no README e no CI.
+## Always the latest Bun
 
-## Monorepo de verdade
+1. **Before creating anything, run `bun upgrade`.** It installs the latest stable release and changes nothing when the machine is current. Bun missing: `curl -fsSL https://bun.com/install | bash` (Windows: `powershell -c "irm bun.com/install.ps1 | iex"`). Installed by a package manager (Homebrew, Scoop, mise), update through it. Offline or refused: go on with the installed version and say so in one line.
+2. **Record the version that resulted** (`bun --version`) in `packageManager` of the root `package.json` (`"bun@<version>"`), in CI and in the README, so that every machine and the runner use the same one.
+3. **Working in a project that already uses Bun:** if the recorded version is behind, updating it is a commit of its own, with the whole verification green. Do not mix it with the delivery.
 
-"De verdade" quer dizer: todo código do projeto mora num repositório só, dividido em pacotes que se declaram dependência uns dos outros, com um único `bun.lock`. Não é uma pasta com vários projetos soltos.
+The commands below were proven on Bun 1.5.0. On a newer version, check `bun <command> --help` before relying on a flag.
 
-- `apps/*`: o que roda (API, front, worker, jobs agendados). Nenhum app importa outro app.
-- `packages/*`: o que é compartilhado. App depende de pacote; pacote depende de pacote; nunca de app.
-- Raiz: `private: true`, `workspaces: ["apps/*", "packages/*"]`, `catalog` com as versões compartilhadas, scripts que delegam com `bun run --filter`, `bunfig.toml`, `tsconfig.json` só de referências, `bun.lock`, `.gitignore` (com `node_modules`, `dist` e `.env*`), `ROADMAP.md` e `AGENTS.md`. A raiz não tem código de negócio e não declara dependência de runtime.
-- Nome de pacote com escopo do projeto (`@<projeto>/<pacote>`), em inglês. Dependência interna sempre `workspace:*`. Versão compartilhada entre pacotes (TypeScript, tipos do Bun) vai no `catalog` da raiz e entra como `catalog:`.
-- Pacotes que quase todo projeto tem:
-  - `packages/contract`: contrato entre API e front. Schemas de requisição e resposta (`zod`), tipos inferidos deles, códigos de erro estáveis, constantes de regra de negócio. Única dependência do pacote: `zod`. É a "uma regra, uma fonte" da skill `th-api-and-config`: API e front importam daqui, nada é copiado.
-  - `packages/config`: `tsconfig.base.json` e qualquer configuração compartilhada.
-  - `packages/db`: só se houver banco; conexão, migrações em arquivos `.sql` e consultas. Sem ORM por padrão.
-- Pacote só de TypeScript (sem build) aponta `exports` direto para o `.ts` (`"exports": { ".": "./src/index.ts" }`). Sem `exports` ou `main`, o pacote não resolve nem em execução nem no tipo.
-- Dividir em pacote só quando há segundo consumidor ou fronteira real de responsabilidade. O contrato é a exceção: nasce no primeiro dia.
+## What counts as new
 
-Arquivos mínimos provados (adapte nomes) estão em `references/minimal-files.md`.
+Anything that runs code: a project, but also a loose script, a command, a CLI, a scheduled job, a test helper, a development tool.
 
-## Exceções permitidas (as únicas)
+- **Script or command:** TypeScript run by Bun (`bun scripts/<name>.ts`), with `Bun.$` for shell commands and `Bun.file` for files, exposed in `scripts` of `package.json` under an English name (`bun run <name>`). No new Python, Node or long bash script for what Bun does. A few lines of `sh` are fine where Bun cannot be assumed to exist: an installer, a git or agent hook, a container entrypoint.
+- **Host with its own runtime** (Electron, HubSpot serverless functions, browser extension, a cloud function without Bun): the code runs on the host's runtime, and Bun remains the package manager, the script runner and, where it fits, the bundler. Use the host's build tool only if Bun does not cover it, and say why in one line.
+- **Single file or small tool:** it does not need a monorepo. It becomes one when the second app or package appears.
 
-1. **Front com Server Components: Next.js**, como `apps/web`. O Bun não tem SSR nem Server Components, e a skill `th-ui-screens` exige páginas Server Components. O Next roda sob o Bun (`bun --bun next dev|build`), instalado e versionado pelo Bun, e declara `transpilePackages` para os pacotes do monorepo que são TypeScript puro. Front sem necessidade de SSR (painel interno, ferramenta) pode ser um app do próprio Bun com importação de HTML no `Bun.serve`; escolha isso só se o projeto não precisa de Server Components.
-2. **E2E de navegador: Playwright**, executado por `bunx playwright`, só para fluxo crítico (regras da `th-tests-ci`).
+## A real monorepo
 
-Lint é `bun lint`, nativo desde o Bun 1.5: sem oxlint nem ESLint. Regras no `bunfig.toml` (`bun lint --init`) ou por `--rule`; no `package.json`, o script da raiz é `"lint": "bun lint --no-script"` (sem `--no-script`, o script chamado `lint` ganha do comando do Bun).
+"Real" means that all the project's code lives in a single repository, split into packages that declare dependencies on each other, with a single `bun.lock`. It is not a folder holding several unrelated projects.
 
-Validação: `zod`, declarado uma vez em `packages/contract`. Do mesmo schema saem o tipo (`z.infer`), a validação na API e no front, o JSON Schema das ferramentas e das saídas estruturadas de modelo (`z.toJSONSchema`) e a documentação da API. Cada regra devolve um código de erro estável por campo (a mensagem do schema é o código, nunca o texto de tela), e um único conversor no contrato transforma o erro do `zod` no formato de erro da API, sem ecoar o valor digitado. Núcleos de biblioteca do kit continuam sem dependência e recebem uma função de parse, que o schema do `zod` satisfaz. Não adicione outra biblioteca de schema ou de validação ao lado do `zod`.
+- `apps/*`: what runs (API, front end, worker, scheduled jobs). No app imports another app.
+- `packages/*`: what is shared. Apps depend on packages; packages depend on packages; never on an app.
+- Root: `private: true`, `workspaces: ["apps/*", "packages/*"]`, `catalog` with the shared versions, scripts that delegate with `bun run --filter`, `bunfig.toml`, a `tsconfig.json` with references only, `bun.lock`, `.gitignore` (with `node_modules`, `dist`, and `.env*`), `ROADMAP.md`, and `AGENTS.md`. The root has no business code and declares no runtime dependency.
+- Package names are scoped to the project (`@<project>/<package>`), in English. Internal dependencies are always `workspace:*`. A version shared across packages (TypeScript, Bun types) goes in the root `catalog` and is referenced as `catalog:`.
+- Packages that almost every project has:
+  - `packages/contract`: the contract between API and front end. Request and response schemas (`zod`), types inferred from them, stable error codes, business rule constants. The package's only dependency: `zod`. This is the "one rule, one source" of the `th-api-and-config` skill: API and front end import from here, nothing is copied.
+  - `packages/config`: `tsconfig.base.json` and any shared configuration.
+  - `packages/db`: only if there is a database; connection, migrations in `.sql` files, and queries. No ORM by default.
+- A TypeScript-only package (no build) points `exports` straight at the `.ts` file (`"exports": { ".": "./src/index.ts" }`). Without `exports` or `main`, the package resolves neither at runtime nor for types.
+- Split into a package only when there is a second consumer or a real boundary of responsibility. The contract is the exception: it exists from day one.
 
-Qualquer outra dependência de runtime precisa de uma razão que o Bun não cobre; diga qual em uma linha ao adicionar. Antes de adicionar pacote, confira se há API nativa: servidor HTTP e WebSocket (`Bun.serve`), SQL Postgres/MySQL/SQLite (`Bun.sql`, `bun:sqlite`), Redis (`Bun.redis`), S3 (`Bun.S3Client`), hash de senha (`Bun.password`, argon2id por padrão), cron (`Bun.cron`), shell (`Bun.$`), arquivos (`Bun.file`, `Bun.write`), glob, YAML/TOML, teste, bundler, formatador, linter e verificador de tipos.
+Proven minimal files (adapt the names) are in `references/minimal-files.md`.
 
-## Bibliotecas adotadas: usar, não recriar
+## Allowed exceptions (the only ones)
 
-Além do `zod` no contrato, o que é padrão de mercado e não é diferencial nosso se adota pronto. O que é a nossa cara (motor de workflow, IA, fila, tempo real, e-mail, cofre, orquestra) continua sendo base própria no kit (`th-core-capabilities`).
+1. **Front end with Server Components: Next.js**, as `apps/web`. Bun has no SSR or Server Components, and the `th-ui-screens` skill requires Server Component pages. Next runs on Bun (`bun --bun next dev|build`), installed and versioned by Bun, and declares `transpilePackages` for the monorepo packages that are plain TypeScript. A front end that does not need SSR (internal dashboard, tool) can be a Bun app that uses HTML imports in `Bun.serve`; choose this only if the project does not need Server Components.
+2. **Browser E2E: Playwright**, run with `bunx playwright`, only for critical flows (rules in `th-tests-ci`).
 
-- **OpenTelemetry (API e SDK)** para rastro e métricas em API, worker e motor: um span por requisição, por etapa de workflow, por chamada de modelo e por chamada de ferramenta, com atributos de latência, tokens e custo. Atributo nunca leva dado pessoal, texto de mensagem de cliente nem segredo. O destino (endpoint OTLP) é a única variável de ambiente da telemetria; sem ela, a instrumentação fica desligada e não quebra nada. A instrumentação vive em um pacote próprio (`packages/observability`) e os apps só o chamam.
-- **Sentry** para erro em produção (API, worker e front), com redação de dado pessoal e de segredo antes de enviar. A chave do projeto é segredo e opcional: sem ela, desligado.
-- **TanStack Query** no front (`apps/web`) para o estado vindo do servidor: cache por chave, revalidação e invalidação pelos eventos de tempo real, sem recriar o que já está na tela (regra de estabilidade da `th-ui-screens`). Estado só de interface continua local.
-- **Playwright** para E2E de fluxo crítico (regras da `th-tests-ci`); lint pelo `bun lint` nativo.
+Lint is `bun lint`, native since Bun 1.5: no oxlint or ESLint. Rules go in `bunfig.toml` (`bun lint --init`) or through `--rule`; in `package.json`, the root script is `"lint": "bun lint --no-script"` (without `--no-script`, the script named `lint` takes precedence over the Bun command).
 
-Antes de adicionar qualquer outra biblioteca, confirme que ela não é uma capacidade nossa e que não substitui uma das acima.
+Validation: `zod`, declared once in `packages/contract`. The same schema produces the type (`z.infer`), the validation in the API and in the front end, the JSON Schema for tools and structured model outputs (`z.toJSONSchema`), and the API documentation. Each rule returns a stable per-field error code (the schema message is the code, never the screen text), and a single converter in the contract turns the `zod` error into the API error format, without echoing the value typed. Kit library cores remain dependency-free and receive a parse function, which the `zod` schema satisfies. Do not add another schema or validation library next to `zod`.
 
-## Comandos (todos provados na versão de referência)
+Any other runtime dependency needs a reason that Bun does not cover; state it in one line when you add it. Before adding a package, check whether there is a native API: HTTP and WebSocket server (`Bun.serve`), Postgres/MySQL/SQLite SQL (`Bun.sql`, `bun:sqlite`), Redis (`Bun.redis`), S3 (`Bun.S3Client`), password hashing (`Bun.password`, argon2id by default), cron (`Bun.cron`), shell (`Bun.$`), files (`Bun.file`, `Bun.write`), glob, YAML/TOML, testing, bundler, formatter, linter, and type checker.
 
-| Para quê | Comando |
+## Adopted libraries: use them, do not rebuild them
+
+Besides `zod` in the contract, whatever is an industry standard and not our differentiator is adopted off the shelf. What is distinctly ours (workflow engine, AI, queue, realtime, email, vault, orchestration) remains our own base in the kit (`th-core-capabilities`).
+
+- **OpenTelemetry (API and SDK)** for traces and metrics in API, worker, and engine: one span per request, per workflow step, per model call, and per tool call, with latency, token, and cost attributes. An attribute never carries personal data, client message text, or secrets. The destination (OTLP endpoint) is the only environment variable for telemetry; without it, instrumentation stays off and breaks nothing. Instrumentation lives in its own package (`packages/observability`) and the apps only call it.
+- **Sentry** for errors in production (API, worker, and front end), redacting personal data and secrets before sending. The project key is a secret and optional: without it, Sentry is off.
+- **TanStack Query** in the front end (`apps/web`) for server state: cache by key, revalidation, and invalidation from realtime events, without recreating what is already on the screen (stability rule in `th-ui-screens`). UI-only state stays local.
+- **Playwright** for E2E of critical flows (rules in `th-tests-ci`); lint with the native `bun lint`.
+
+Before adding any other library, confirm that it is not one of our own capabilities and does not replace one of the above.
+
+## Commands (all proven on the reference version)
+
+| Purpose | Command |
 |---|---|
-| Instalar | `bun install` (local), `bun ci` (CI; falha com exit 1 se o lock estiver desatualizado) |
-| Adicionar dependência a um pacote | `bun add <pkg>` dentro da pasta do pacote; `--catalog` grava a versão no catalog da raiz |
-| Instalar só um app | `bun install --filter '@projeto/api'` |
-| Rodar arquivo TypeScript | `bun src/index.ts` (sem ts-node nem tsx) |
-| Rodar script em todos os pacotes, em ordem de dependência | `bun run --filter '*' build` |
-| Um pacote só | `bun run --filter @projeto/api test` |
-| Verificar tipos do monorepo todo | `bun check` na raiz, com `tsconfig.json` de referências (ou `bun check .`) |
-| Verificar tipos dos testes junto ao rodar | `bun test --check` |
-| Formatar / conferir no CI | `bun fmt` / `bun fmt --check` |
+| Install | `bun install` (local), `bun ci` (CI; fails with exit 1 if the lockfile is out of date) |
+| Add a dependency to a package | `bun add <pkg>` inside the package folder; `--catalog` writes the version to the root catalog |
+| Install a single app | `bun install --filter '@project/api'` |
+| Run a TypeScript file | `bun src/index.ts` (no ts-node or tsx) |
+| Run a script in all packages, in dependency order | `bun run --filter '*' build` |
+| A single package | `bun run --filter @project/api test` |
+| Type check the whole monorepo | `bun check` at the root, with a references `tsconfig.json` (or `bun check .`) |
+| Type check tests while running them | `bun test --check` |
+| Format / verify in CI | `bun fmt` / `bun fmt --check` |
 | Lint | `bun lint` |
-| Testes | `bun test` na raiz acha os de todos os workspaces |
-| Testes em CI particionados | `bun test --parallel --shard=1/2` (com `--timings=<arquivo>` e `--update-timings` para balancear) |
-| Build de servidor | `bun build --target=bun --outdir=dist src/index.ts` (pacotes do workspace entram no bundle) |
-| Executável único | `bun build --compile src/index.ts --outfile <nome>` (cerca de 105 MB) |
-| Auditar / desatualizados | `bun audit`, `bun outdated` |
+| Tests | `bun test` at the root finds the tests of all workspaces |
+| Sharded tests in CI | `bun test --parallel --shard=1/2` (with `--timings=<file>` and `--update-timings` to balance) |
+| Server build | `bun build --target=bun --outdir=dist src/index.ts` (workspace packages are bundled) |
+| Single-file executable | `bun build --compile src/index.ts --outfile <name>` (about 105 MB) |
+| Audit / outdated | `bun audit`, `bun outdated` |
 
-Scripts de raiz recomendados: `typecheck` (`bun check`), `format:check` (`bun fmt --check`), `lint` (`bun lint --no-script`), `test` (`bun test`), `check:names` (conferência de nomes em português, ver `CLAUDE.md`).
+Recommended root scripts: `typecheck` (`bun check`), `format:check` (`bun fmt --check`), `lint` (`bun lint --no-script`), `test` (`bun test`), `check:names` (check for Portuguese names, see `CLAUDE.md`).
 
-Pipeline de CI de projeto novo: `bun ci`, `bun fmt --check`, `bun lint --no-script`, `bun check`, `bun test` (particionado se demorar), build. Instalar o Bun no runner com a versão registrada.
+CI pipeline for a new project: `bun ci`, `bun fmt --check`, `bun lint --no-script`, `bun check`, `bun test` (sharded if slow), build. Install Bun on the runner with the recorded version.
 
-## Pegadinhas provadas
+## Proven pitfalls
 
-- **Linker:** num workspace novo o padrão é o isolado: cada pacote tem o próprio `node_modules` com symlinks, e a raiz não expõe `@projeto/*`. Isso é o desejado (impede importar o que não declarou). Não mude para hoisted para "fazer funcionar"; declare a dependência no `package.json` de quem usa.
-- **`bun check` exige `"types": ["bun"]`** no tsconfig de cada app (e `@types/bun` nas devDependencies). Sem isso ele falha com `Bun` não encontrado e módulos `bun:test` e `bun:sqlite` ausentes, mesmo quando o `tsc` passa.
-- **`bun check` na raiz sem tsconfig falha.** Crie um `tsconfig.json` na raiz com `files: []` e `references` para cada pacote com tsconfig; aí `bun check` verifica todos como `tsc -b`.
-- **Script chamado `check`, `fmt` ou `lint` no `package.json` ganha do comando do Bun.** Use `bun check --no-script` ou `bun lint --no-script` quando precisar do comando nativo, e dê aos scripts os nomes `typecheck`, `format:check`, `lint`.
-- **`bun run --parallel --filter` ignora a ordem de dependência;** `--filter` sem `--parallel` respeita (o pacote de contrato termina antes de quem depende dele). Para build, não use `--parallel`.
-- **`bun test --changed` não acompanha import entre workspaces:** mudar `packages/contract` não roda os testes dos apps. Em CI e antes de entregar, rode a suíte inteira; `--changed` só serve de atalho local para mudança dentro de um app.
-- **`.env` é lido a partir do diretório de onde o comando roda, não da pasta do script.** Rode o app de dentro da pasta dele (os scripts do app fazem isso via `--filter`) ou passe `--cwd`. Precedência: variável do shell, `.env.local`, `.env.production|development|test` (por `NODE_ENV`), `.env`. Em `bun test` o `NODE_ENV` é `test` e o `.env.local` não é lido.
-- **Variável obrigatória:** o app confere no boot e aborta com mensagem clara se faltar (fail-fast), em um único arquivo de configuração (`.env` enxuto, ver `th-api-and-config`).
-- **`bun fmt --staged` escreve nos arquivos e reindexa;** para verificar, use `--check`. O `bun fmt` também reformata o `package.json`. Sem `.gitignore`, o git indexa `node_modules`.
-- **`bun fmt --init`** cria o `bunfig.toml` com a seção `[fmt]`; o `bun fmt` lê também `.editorconfig`, configuração do Prettier e do oxfmt.
-- **`bun add` dentro de um app grava só no `package.json` dele** e no lock; só a raiz tem o `catalog`.
-- **Next sob Bun:** `bun --bun next build` compila com Turbopack e consome o contrato do workspace (com `transpilePackages`).
+- **Linker:** in a new workspace the default is isolated: each package has its own `node_modules` with symlinks, and the root does not expose `@project/*`. This is what you want (it prevents importing what was not declared). Do not switch to hoisted to "make it work"; declare the dependency in the `package.json` of the package that uses it.
+- **`bun check` requires `"types": ["bun"]`** in each app's tsconfig (and `@types/bun` in devDependencies). Without it, it fails with `Bun` not found and the `bun:test` and `bun:sqlite` modules missing, even when `tsc` passes.
+- **`bun check` at the root without a tsconfig fails.** Create a root `tsconfig.json` with `files: []` and `references` to each package that has a tsconfig; then `bun check` verifies all of them like `tsc -b`.
+- **A script named `check`, `fmt`, or `lint` in `package.json` takes precedence over the Bun command.** Use `bun check --no-script` or `bun lint --no-script` when you need the native command, and name the scripts `typecheck`, `format:check`, `lint`.
+- **`bun run --parallel --filter` ignores dependency order;** `--filter` without `--parallel` respects it (the contract package finishes before its dependents). Do not use `--parallel` for builds.
+- **`bun test --changed` does not follow imports across workspaces:** changing `packages/contract` does not run the apps' tests. In CI and before delivering, run the whole suite; `--changed` is only a local shortcut for changes inside one app.
+- **`.env` is read from the directory where the command runs, not from the script's folder.** Run the app from inside its folder (the app scripts do this through `--filter`) or pass `--cwd`. Precedence: shell variable, `.env.local`, `.env.production|development|test` (by `NODE_ENV`), `.env`. In `bun test`, `NODE_ENV` is `test` and `.env.local` is not read.
+- **Required variable:** the app checks it at boot and aborts with a clear message if it is missing (fail fast), in a single configuration file (lean `.env`, see `th-api-and-config`).
+- **`bun fmt --staged` writes to the files and re-stages them;** to verify, use `--check`. `bun fmt` also reformats `package.json`. Without a `.gitignore`, git stages `node_modules`.
+- **`bun fmt --init`** creates `bunfig.toml` with the `[fmt]` section; `bun fmt` also reads `.editorconfig` and Prettier and oxfmt configuration.
+- **`bun add` inside an app writes only to that app's `package.json`** and to the lockfile; only the root has the `catalog`.
+- **Next on Bun:** `bun --bun next build` compiles with Turbopack and consumes the workspace contract (with `transpilePackages`).
 
-## API: `Bun.serve` puro
+## API: plain `Bun.serve`
 
-O padrão de código, com roteamento, erro único, corpo inválido, validação com campo e teste, está em `references/api-bun-serve.md`. Regras de estrutura:
+The code pattern, with routing, single error handler, invalid body, field validation, and test, is in `references/api-bun-serve.md`. Structure rules:
 
-- **Uma fábrica `createApp(options)`** que devolve o servidor, em arquivo próprio; o `index.ts` só lê a configuração, chama a fábrica e registra o endereço. O teste chama a fábrica com porta 0 e derruba o servidor no fim.
-- **Tabela `routes`, sem roteador próprio:** cada rota é função ou objeto por método. Rota com função aceita qualquer método, então rota que muda dado usa sempre o objeto `{ POST: ... }`. Método não listado cai no `fetch` (ou 404 vazio, nunca 405): o `fetch` de fallback devolve o 404 padrão no formato de erro da API, e o 405 é responsabilidade nossa se o contrato pedir.
-- **Precedência provada:** rota literal ganha de `:param`, que ganha de `*`. Barra final não casa (`/a/b/` não é `/a/b`); `/users` sem barra não casa com `/users/*`.
-- **Handler `error` único** devolve o formato de erro da API (`th-api-and-config`) com código `internal_error` e 500, e registra a exceção sem dado pessoal. Violação de unicidade do banco chega ali como 500 genérico se ninguém tratar: trate no ponto da escrita e devolva o código de campo (`already_exists`), sem ecoar o valor.
-- **Corpo da requisição:** `request.json()` dentro de `try/catch`, JSON inválido é 400 com código próprio; JSON válido passa pelo validador do contrato, falha é 422 com `fields`.
-- **`request.params`** vem tipado pela rota; não faça `as`.
-- **Camadas dentro do app:** `routes` (HTTP, fino) chama `services` (regra) que chama `db`/`integrations` (I/O). Validador e tipo vêm do contrato, nunca declarados na rota.
-- **Senha:** `Bun.password.hash` e `verify`; nunca guarde nem registre em log o valor recebido.
+- **One `createApp(options)` factory** that returns the server, in its own file; `index.ts` only reads the configuration, calls the factory, and logs the address. The test calls the factory with port 0 and stops the server at the end.
+- **The `routes` table, no custom router:** each route is a function or an object keyed by method. A function route accepts any method, so a route that changes data always uses the object form `{ POST: ... }`. A method that is not listed falls through to `fetch` (or an empty 404, never 405): the fallback `fetch` returns the standard 404 in the API error format, and 405 is our responsibility if the contract requires it.
+- **Proven precedence:** a literal route beats `:param`, which beats `*`. A trailing slash does not match (`/a/b/` is not `/a/b`); `/users` without a slash does not match `/users/*`.
+- **A single `error` handler** returns the API error format (`th-api-and-config`) with code `internal_error` and 500, and logs the exception without personal data. A database uniqueness violation reaches it as a generic 500 if nobody handles it: handle it at the write site and return the field code (`already_exists`), without echoing the value.
+- **Request body:** `request.json()` inside `try/catch`; invalid JSON is 400 with its own code; valid JSON goes through the contract validator, and a failure is 422 with `fields`.
+- **`request.params`** is typed by the route; do not use `as`.
+- **Layers inside the app:** `routes` (HTTP, thin) call `services` (rules), which call `db`/`integrations` (I/O). Validators and types come from the contract, never declared in the route.
+- **Passwords:** `Bun.password.hash` and `verify`; never store or log the value received.
 
-## Banco
+## Database
 
-`Bun.sql` para Postgres/MySQL e `bun:sqlite` para SQLite embutido, em `packages/db`. Migração é arquivo `.sql` numerado e um script que aplica em ordem e registra o que já rodou; sem ORM. Consulta sempre parametrizada (template tag), nunca concatenada. Teste de API usa SQLite em memória quando a regra não depende de dialeto, ou o banco real do ambiente de teste quando depende.
+`Bun.sql` for Postgres/MySQL and `bun:sqlite` for embedded SQLite, in `packages/db`. A migration is a numbered `.sql` file, plus a script that applies them in order and records what has already run; no ORM. Queries are always parameterized (template tag), never concatenated. API tests use in-memory SQLite when the rule does not depend on the SQL dialect, or the test environment's real database when it does.
 
-## Ao criar um projeto novo
+## When creating a new project
 
-1. Invoque também `th-api-and-config` (contrato, `.env`, `ROADMAP.md`) e, se houver tela, `th-ui-screens`; `th-tests-ci` para os testes.
-2. Crie a raiz, `packages/config`, `packages/contract` e o primeiro app; rode `bun install`, `bun fmt` (uma vez, porque os arquivos recém-criados ainda não estão no formato do formatador), depois `bun check`, `bun fmt --check`, `bun test` e mostre a saída antes de seguir.
-3. Escreva o `AGENTS.md` com os comandos reais (instalar, verificar, testar, subir cada app) e a versão do Bun, e o `ROADMAP.md`.
-4. Nomes em inglês em tudo (pacote, pasta, arquivo, rota, coluna); só texto de tela e mensagem em português.
-5. Não há template `bun create` da casa; monte pelo layout e pelos arquivos mínimos desta skill.
+1. Run `bun upgrade`. Also invoke `th-api-and-config` (contract, `.env`, `ROADMAP.md`) and, if there is a screen, `th-ui-screens`; `th-tests-ci` for the tests.
+2. Create the root, `packages/config`, `packages/contract`, and the first app; run `bun install`, `bun fmt` (once, because the newly created files are not yet in the formatter's format), then `bun check`, `bun fmt --check`, `bun test`, and show the output before moving on.
+3. Write `AGENTS.md` with the real commands (install, check, test, start each app) and the Bun version, and `ROADMAP.md`.
+4. English everywhere (package, folder, file, route, column, command, script, flag, comment, commit, technical documentation); only screen text and messages to clients and end users are in Portuguese (Brazilian, with correct accents).
+5. There is no in-house `bun create` template; assemble the project from the layout and minimal files in this skill.
 
-## Revisão
+## Review
 
-Em PR ou refutação: lockfile de outro gerenciador, framework de API fora do Bun, dependência de runtime com equivalente nativo, regra de validação duplicada fora do contrato, `--parallel` em build e import entre apps são **must-fix**; `--changed` como único gate de CI é **must-fix**; script chamado `check`, `fmt` ou `lint` é **should-fix**.
+In a PR or refutation: a lockfile from another package manager, a new script outside Bun without one of the reasons above, a Portuguese command, script or flag name, an API framework outside Bun, a runtime dependency with a native equivalent, a validation rule duplicated outside the contract, `--parallel` in a build, and imports between apps are **must-fix**; `--changed` as the only CI gate is **must-fix**; a script named `check`, `fmt`, or `lint` is **should-fix**.

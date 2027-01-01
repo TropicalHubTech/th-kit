@@ -1,46 +1,48 @@
 ---
 name: th-weekly-canva
 description: >-
-  Regras da Tropical Hub para o Canva de alinhamento semanal com o cliente: o Productive é sempre a fonte da verdade, ordem de atualização (Productive primeiro, Canva depois), legenda das bolinhas de status e como editar o design pelo conector do Canva. Use ao atualizar, corrigir ou conferir o Canva de pendências de um cliente.
+  Tropical Hub rules for the weekly alignment Canva with the client: Productive is always the source of truth, update order (Productive first, Canva second), legend of the status dots and how to edit the design through the Canva connector. Use when updating, fixing or checking a client's Canva of pending items.
 ---
 
-# Canva de alinhamento semanal
+# Weekly alignment Canva
 
-## 1. Fonte da verdade: o Productive
+The slide text is written in Brazilian Portuguese.
 
-O Productive é a fonte da verdade. O Canva é só a vitrine das pendências; ele nunca decide status, prazo nem existência de tarefa.
+## 1. Source of truth: Productive
 
-- **Ordem fixa:** primeiro atualize o Productive, só depois o Canva. Nunca o contrário.
-- **Item que está no Canva e não está no Productive:** não deixe assim. Busque no projeto uma task igual ou parecida (inclusive fechadas). Se existir, atualize essa task. Se não existir, crie a task no Productive e só então mantenha o item no Canva. Criar e atualizar task segue `th-productive-tasks`: busca de duplicata, tabela e aprovação do usuário antes de criar.
-- **Divergência de status ou de prazo entre os dois:** vale o Productive; corrija o Canva para espelhá-lo. Se o Canva está certo e o Productive está desatualizado, corrija o Productive primeiro (com aprovação) e depois o Canva.
-- Antes de editar o Canva, leia o status real de cada item no Productive na hora; não confie na última leitura nem no que já está escrito no slide.
+Productive is the source of truth. The Canva is only the display window for pending items; it never decides the status, deadline or existence of a task.
 
-## 2. Legenda das bolinhas
+- **Fixed order:** update Productive first, only then the Canva. Never the reverse.
+- **Item that is in the Canva and not in Productive:** do not leave it that way. Search the project for an identical or similar task (including closed ones). If it exists, update that task. If it does not, create the task in Productive and only then keep the item in the Canva. Creating and updating tasks follows `th-productive-tasks`: duplicate search, table and user approval before creating.
+- **Status or deadline mismatch between the two:** Productive wins; fix the Canva to mirror it. If the Canva is right and Productive is outdated, fix Productive first (with approval) and then the Canva.
+- Before editing the Canva, read the real status of each item in Productive right then; do not trust the last reading or what is already written on the slide.
 
-- Roxa: está com o cliente (Productive: Aguardando retorno cliente, Aprovação Cliente).
-- Amarela: está com a gente, em andamento (Em andamento, Revisão Interna, Backlog).
-- Verde: finalizado (Completo).
+## 2. Dot legend
 
-Cada linha tem uma bolinha só, a que corresponde ao status atual da task.
+- Purple: with the client (Productive: Aguardando retorno cliente, Aprovação Cliente).
+- Yellow: with us, in progress (Em andamento, Revisão Interna, Backlog).
+- Green: finished (Completo).
 
-## 3. Como editar pelo conector do Canva
+Each line has only one dot, the one that matches the task's current status.
 
-- Use as ferramentas do conector do Canva (`read-design` abrindo uma transação, depois `edit-design`). **Não edite pelo navegador com teclado e cliques**: a posição do cursor em texto longo é imprecisa e já corrompeu linhas.
-- Troque a bolinha com `find_and_replace_text` usando um trecho único da linha (o final do texto, a bolinha e a data). Confira que o trecho é único antes.
-- Aplique com `keep_open`, releia o texto devolvido e a miniatura (nenhuma outra linha mudou, o layout é o mesmo), mostre ao usuário o que muda e salve (`commit`) em seguida, sem pedir permissão de novo: quando o Productive já foi atualizado com a aprovação do usuário, o Canva só espelha essa fonte da verdade e o salvamento está autorizado. Antes de salvar, confira a miniatura e o texto devolvido; se algo divergir do Productive, corrija e só então salve.
-- Slides ocultos também entram na conferência.
-- Data do título e data do slide: não mude sem pedido; avise o usuário se estiverem desatualizadas.
+## 3. How to edit through the Canva connector
 
-## 4. Quando atualizar: depois de toda call com o cliente, só com o ok do usuário
+- Use the Canva connector tools (`read-design` opening a transaction, then `edit-design`). **Do not edit through the browser with keyboard and clicks**: cursor position in long text is imprecise and has already corrupted lines.
+- Change the dot with `find_and_replace_text` using a unique snippet of the line (the end of the text, the dot and the date). Check that the snippet is unique first.
+- Apply with `keep_open`, reread the returned text and the thumbnail (no other line changed, the layout is the same), show the user what changes and then save (`commit`), without asking permission again: when Productive has already been updated with the user's approval, the Canva only mirrors that source of truth and saving is authorized. Before saving, check the thumbnail and the returned text; if anything differs from Productive, fix it and only then save.
+- Hidden slides are also part of the check.
+- Title date and slide date: do not change them unless asked; tell the user if they are outdated.
 
-- **Toda call de alinhamento com o cliente termina com a atualização do Canva.** Depois da call (e da transcrição, quando houver), o agente levanta o que mudou e **pergunta ao usuário se pode atualizar o Canva**. Sem o ok explícito do usuário na conversa, nada é editado, nem a título de "só deixar em dia".
-- **A pergunta traz a proposta pronta:** o que entra de novo (o que foi combinado na call e o que surgiu ou foi feito depois dela), o que muda de bolinha, o que sai e o que fica. Uma tabela curta, para o usuário aprovar ou ajustar de uma vez.
-- **Entra no Canva:** pendência nova que nasceu na call, trabalho que fizemos desde a última atualização e que o cliente precisa enxergar, item que passou para o cliente ou voltou para nós.
-- **Fica no Canva o que estava em andamento antes da call**, inclusive o que acabou virando verde depois dela: o verde mostra ao cliente o que andou. Só sai item concluído quando o usuário disser que já cumpriu o papel (por exemplo, depois de uma rodada em que o cliente já viu o verde).
-- **Ordem:** o Productive é atualizado primeiro (seção 1), depois o Canva, e o Canva é salvo sem novo pedido de permissão, porque a aprovação do usuário já cobriu a atualização do Productive (seção 3).
+## 4. When to update: after every call with the client, only with the user's ok
 
-## 5. Primeira página sempre
+- **Every alignment call with the client ends with the Canva update.** After the call (and the transcript, when there is one), the agent works out what changed and **asks the user whether it may update the Canva**. Without the user's explicit ok in the conversation, nothing is edited, not even to "just keep it current".
+- **The question comes with the proposal ready:** what goes in as new (what was agreed on the call and what came up or was done after it), which dots change, what comes out and what stays. A short table, for the user to approve or adjust in one go.
+- **Goes into the Canva:** a new pending item born on the call, work we did since the last update that the client needs to see, an item that moved to the client or came back to us.
+- **What was in progress before the call stays in the Canva**, including what ended up turning green after it: green shows the client what moved. A finished item only comes out when the user says it has served its purpose (for example, after a round in which the client has already seen it green).
+- **Order:** Productive is updated first (section 1), then the Canva, and the Canva is saved without a new permission request, because the user's approval already covered the Productive update (section 3).
 
-- **A página 1 é a que o cliente lê.** Toda pendência, nova ou antiga, entra primeiro nela, com o resto da lista. Continuação em outra página só existe quando a página 1 estiver cheia de verdade, e nunca com item importante (com o cliente, com prazo na semana, novidade pós-call) fora da 1.
-- Ordem dentro da página: o que está com o cliente primeiro, depois o que está conosco, e os verdes por último.
-- Ao atualizar, confira a miniatura da página 1 antes das outras: a data do título, o conteúdo e o espaço que sobra. Se há espaço sobrando na 1 e item na 2, traga o item para a 1.
+## 5. Always the first page
+
+- **Page 1 is the one the client reads.** Every pending item, new or old, goes there first, with the rest of the list. A continuation on another page exists only when page 1 is truly full, and never with an important item (with the client, due this week, news after the call) off page 1.
+- Order within the page: what is with the client first, then what is with us, and the green ones last.
+- When updating, check the thumbnail of page 1 before the others: the title date, the content and the space left. If there is spare space on page 1 and an item on page 2, bring the item to page 1.

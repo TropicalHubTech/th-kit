@@ -1,27 +1,27 @@
-# Estabilidade de renderização: nada pisca
+# Render stability: nothing blinks
 
-Interface que pisca, "dá flick" ou perde o hover quando alguma coisa atualiza ao fundo parece quebrada, mesmo com o visual certo. A causa quase sempre é a mesma: o bloco é **recriado** a cada atualização de estado, e o elemento novo recomeça animação, perde hover, foco e rolagem. Estas regras valem para qualquer interface (web, Electron, terminal gráfico).
+An interface that blinks, "flickers", or loses hover when something updates in the background looks broken, even when the visuals are right. The cause is almost always the same: the block is **recreated** on every state update, and the new element restarts its animation and loses hover, focus, and scroll. These rules apply to any interface (web, Electron, graphical terminal).
 
-## Regras
+## Rules
 
-1. **Nunca recrie o que já está na tela por causa de uma atualização de estado.** Proibido refazer a lista inteira (`replaceChildren`, `innerHTML`, trocar o nó pai) para refletir uma mudança pequena. Reconcilie por chave estável: reaproveite o elemento existente e atualize só o texto, os atributos e as classes que mudaram; crie só o que é novo e remova só o que saiu. A chave é o id do registro: nunca o índice (o nó reaproveitado só troca o texto), nunca um valor novo a cada render e nunca `id-índice`, e o elemento da lista não leva chave de ordenação ou filtro, ou é trocado inteiro. Seleção e estado de interação ficam guardados por chave, nunca no nó.
-2. **Animação de entrada só quando o item chega de verdade.** A animação é do evento "apareceu", nunca do render. Guarde o que já foi mostrado (chave, classe ou flag) e não anime de novo no redesenho do mesmo item. Animar a cada render é a causa mais comum de pisca.
-3. **O que se revela no hover ou no foco aparece sem transição de entrada** (já na opacidade final) e só some com transição curta. Nunca dependa de o navegador recalcular `:hover` depois de uma reconstrução.
-4. **Rótulo calculado nunca cai em "padrão" por falta de dado momentânea.** Se a informação ainda não chegou ou veio parcial, mantenha o último valor conhecido (ou o valor salvo da sessão) até chegar um valor novo e válido. Um chip que alterna entre o valor certo e um valor padrão é um bug, mesmo que dure um quadro.
-5. **Relógios e contadores vivos usam um único timer por tela** que troca só o texto dos nós afetados; nunca re-renderizam o bloco pai.
-6. **Atualização frequente (stream, tick, evento a cada poucos centésimos) é coalescida e comparada:** agrupe no próximo quadro (`requestAnimationFrame`) e compare uma assinatura do que será exibido com a anterior; se for igual, não toque no DOM.
-7. **Preserve estado de interação em toda atualização:** foco, posição de rolagem, seleção de texto, popover ou menu aberto, item arrastado, valor digitado. O que chega acima do que a pessoa está lendo não empurra a linha dela: corrija a rolagem ou mostre a contagem de novos (`motion-and-transitions.md`). Controle que o usuário acabou de mudar mostra o novo valor **na hora** (atualização otimista) e só reverte se o salvamento falhar; nunca redesenha com o valor antigo esperando a confirmação.
-8. **Estado de carregamento e de erro não trocam o layout do conteúdo** (reserve o espaço; transição curta de opacidade, sem salto).
-9. **Dado do servidor passa por cache de consulta (TanStack Query).** Mantenha a chave estável por recurso, troque só o dado alterado (compartilhamento estrutural) e use o último valor conhecido como `placeholder` durante a revalidação, para a tela não voltar a "carregando" ao atualizar. Um evento de tempo real invalida ou atualiza a chave afetada; nunca refaz a lista inteira.
+1. **Never recreate what is already on screen because of a state update.** Rebuilding the whole list (`replaceChildren`, `innerHTML`, swapping the parent node) to reflect a small change is forbidden. Reconcile by stable key: reuse the existing element and update only the text, attributes, and classes that changed; create only what is new and remove only what left. The key is the record's id: never the index (the reused node only swaps its text), never a new value on each render, and never `id-index`; and the list element carries no sort or filter key, or it is replaced entirely. Selection and interaction state are stored by key, never on the node.
+2. **Run an entrance animation only when the item truly arrives.** The animation belongs to the "appeared" event, never to the render. Record what has already been shown (key, class, or flag) and do not animate again when the same item is redrawn. Animating on every render is the most common cause of blinking.
+3. **Whatever is revealed on hover or focus appears without an entrance transition** (already at final opacity) and only leaves with a short transition. Never depend on the browser recalculating `:hover` after a rebuild.
+4. **A computed label never falls back to "default" because data is momentarily missing.** If the information has not arrived yet or arrived partial, keep the last known value (or the value saved in the session) until a new, valid value arrives. A chip that alternates between the right value and a default value is a bug, even if it lasts one frame.
+5. **Live clocks and counters use a single timer per screen** that changes only the text of the affected nodes; they never re-render the parent block.
+6. **Coalesce and compare frequent updates (stream, tick, an event every few hundredths of a second):** batch them into the next frame (`requestAnimationFrame`) and compare a signature of what will be displayed with the previous one; if they match, do not touch the DOM.
+7. **Preserve interaction state on every update:** focus, scroll position, text selection, open popover or menu, dragged item, typed value. What arrives above what the person is reading does not push their line: correct the scroll or show the count of new items (`motion-and-transitions.md`). A control the user just changed shows the new value **immediately** (optimistic update) and reverts only if saving fails; never redraw it with the old value while waiting for confirmation.
+8. **Loading and error states do not change the content's layout** (reserve the space; short opacity transition, no jump).
+9. **Server data goes through a query cache (TanStack Query).** Keep the key stable per resource, change only the data that changed (structural sharing), and use the last known value as `placeholder` during revalidation, so the screen does not go back to "loading" when it updates. A real-time event invalidates or updates the affected key; it never rebuilds the whole list.
 
-## Como provar antes de entregar
+## How to prove it before delivering
 
-- Meça: com um observador de mutações (MutationObserver) na área alterada, em ociosidade e com uma atualização frequente simulada (ex.: a cada 500 ms), o número de elementos **substituídos** por segundo tem de ser zero para tudo o que não mudou.
-- Com o mouse parado sobre um controle de hover e depois movendo-o para fora do controle, capture quadros (ou meça a opacidade/posição) e confirme que não há quadro escurecido nem deslocado.
-- Feche e reabra o item aberto (popover, menu) durante as atualizações: ele não pode fechar nem perder o foco.
-- Meça o salto de layout com um `PerformanceObserver` de `layout-shift` durante as atualizações: a soma é zero.
-- Repita em tema claro e escuro e com movimento reduzido.
+- Measure: with a mutation observer (MutationObserver) on the changed area, both idle and with a simulated frequent update (e.g., every 500 ms), the number of elements **replaced** per second must be zero for everything that did not change.
+- With the mouse resting on a hover control and then moving off it, capture frames (or measure opacity/position) and confirm that no frame is darkened or displaced.
+- Close and reopen the open item (popover, menu) during updates: it must not close or lose focus.
+- Measure layout shift with a `layout-shift` `PerformanceObserver` during updates: the sum is zero.
+- Repeat in light and dark themes and with reduced motion.
 
-## Para quem briefa (designer, executor, subagente)
+## For whoever briefs (designer, executor, subagent)
 
-O briefing de qualquer tarefa que escreva ou altere interface repete estas regras e exige a medição acima no resumo. Um componente novo que atualiza com frequência nasce já com reconciliação por chave, não como correção posterior.
+The briefing for any task that writes or changes UI repeats these rules and requires the measurement above in the summary. A new component that updates frequently is built with key-based reconciliation from the start, not as a later fix.

@@ -1,26 +1,26 @@
 ---
 name: th-update-kits
 description: >-
-  Como conferir se os kits da Tropical Hub (`@tropicalhub/*`, como kit-auth, kit-queue e kit-mail) usados num projeto têm versão nova e como atualizar com segurança: ler o que mudou, subir a versão, aplicar o SQL, atualizar o guia do kit e provar com os testes. Use quando o aviso de versão nova aparecer no início da sessão, quando a pessoa perguntar se os kits estão em dia ou pedir para atualizar um kit, e quando um defeito de um kit já tiver sido corrigido numa versão mais nova.
+  How to check whether the Tropical Hub kits (`@tropicalhub/*`, such as kit-auth, kit-queue, and kit-mail) used in a project have a new version and how to update safely: read what changed, bump the version, apply the SQL, update the kit guide, and prove it with the tests. Use when the new-version notice appears at the start of a session, when the person asks whether the kits are up to date or asks to update a kit, and when a kit defect has already been fixed in a newer version.
 ---
 
-# Atualizar os kits de um projeto
+# Updating a project's kits
 
-Versão nova de kit pode mudar tabela, login ou contrato. Por isso a atualização só começa com o ok da pessoa e vai numa branch e num pull request próprios, nunca misturada com a tarefa em andamento.
+A new kit version can change tables, login, or contracts. So the update starts only with the person's ok and goes on its own branch and pull request, never mixed with the task in progress.
 
-## Conferir
+## Check
 
-Na raiz do projeto, `bun outdated --filter '*' '@tropicalhub/*'` mostra a versão instalada e a mais nova de cada kit. Nada listado: está tudo em dia. Em projeto que não usa Bun, rode o `outdated` do gerenciador dele.
+At the project root, `bun outdated --filter '*' '@tropicalhub/*'` shows the installed and latest version of each kit. Nothing listed: everything is up to date. In a project that does not use Bun, run its package manager's `outdated`.
 
-Diga à pessoa o que mudou para este projeto, não a lista inteira, e se há correção de segurança. Um kit atrasado sem relação com a tarefa não a interrompe.
+Tell the person what changed for this project, not the whole list, and whether there is a security fix. An outdated kit unrelated to the task does not interrupt it.
 
-## Atualizar
+## Update
 
-1. **Leia o que mudou** entre a versão instalada e a nova em `https://raw.githubusercontent.com/TropicalHubTech/th-kit/main/packages/<kit>/CHANGELOG.md`. Procure mudança de contrato, tabela nova e exigência para quem escreveu o próprio store. Em versão `0.x`, o número do meio pode quebrar contrato.
-2. **Suba a versão** em cada `package.json` que declara o kit, com `bun add @tropicalhub/<kit>@<versão>` na pasta dele (`-d` se for dependência de desenvolvimento). O `bun update` sem `--latest` não passa de `0.3` para `0.4`. Kits que dependem um do outro sobem juntos.
-3. **Banco:** se o kit traz pasta `sql/`, compare o arquivo com o que o projeto já aplicou e leve a diferença para uma migração do projeto. Em produção, a migração segue `th-zero-downtime-deploy`.
-4. **Guia do kit:** se o projeto guarda as skills dos kits em `.claude/skills` ou `.agents/skills`, rode `bunx @tropicalhub/skills install` na raiz, para o guia corresponder à versão instalada.
-5. **Prove:** tipos, lint e testes do projeto, mais a tela ou o fluxo que usa o kit. Se o projeto tem store próprio, rode a suíte de conformidade do kit.
-6. **Pull request** com a versão de antes e a de depois, o que muda para o projeto e o que precisa rodar no banco.
+1. **Read what changed** between the installed and new versions at `https://raw.githubusercontent.com/TropicalHubTech/th-kit/main/packages/<kit>/CHANGELOG.md`. Look for contract changes, new tables, and requirements for anyone who wrote their own store. In `0.x` versions, the middle number can break the contract.
+2. **Bump the version** in each `package.json` that declares the kit, with `bun add @tropicalhub/<kit>@<version>` in its folder (`-d` if it is a development dependency). `bun update` without `--latest` does not go from `0.3` to `0.4`. Kits that depend on each other are bumped together.
+3. **Database:** if the kit ships a `sql/` folder, compare the file with what the project has already applied and carry the difference into a project migration. In production, the migration follows `th-zero-downtime-deploy`.
+4. **Kit guide:** if the project keeps the kit skills in `.claude/skills` or `.agents/skills`, run `bunx @tropicalhub/skills install` at the root, so the guide matches the installed version.
+5. **Prove it:** the project's types, lint, and tests, plus the screen or flow that uses the kit. If the project has its own store, run the kit's conformance suite.
+6. **Pull request** with the before and after versions, what changes for the project, and what needs to run on the database.
 
-Quebrou por defeito do kit: corrija no `th-kit`, pelo loop de melhoria de `th-core-capabilities`, em vez de contornar no projeto.
+Broken because of a kit defect: fix it in `th-kit`, through the improvement loop in `th-core-capabilities`, instead of working around it in the project.

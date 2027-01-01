@@ -1,51 +1,51 @@
-# Anatomia da página
+# Page anatomy
 
-## Antes de desenhar
+## Before designing
 
-Para cada bloco, uma linha: a pergunta, quem a faz, o que a pessoa faz com a resposta. Sem ação, o bloco sai ou vai para o detalhe.
+For each block, one line: the question, who asks it, what the person does with the answer. With no action, the block goes away or moves to the detail view.
 
-- **Visão de decisão** (direção): 3 a 5 indicadores, tendência longa, o que saiu do combinado.
-- **Visão de operação** (quem age hoje): a fila do que pede ação primeiro, com o prazo ou o limite à vista; os números vêm menores.
-- **Análise:** filtros e tabela mandam; gráfico responde ao recorte.
+- **Decision view** (leadership): 3 to 5 metrics, long trend, what went off plan.
+- **Operations view** (who acts today): the queue of what asks for action first, with the deadline or limit in sight; the numbers come smaller.
+- **Analysis:** filters and table lead; the chart responds to the slice.
 
-Misturar as três na mesma página é a causa mais comum de painel confuso. Três níveis no máximo: visão geral, item, registros.
+Mixing the three on one page is the most common cause of a confusing panel. Three levels at most: overview, item, records.
 
-## Ordem
+## Order
 
-1. **Cabeçalho:** nome da página e período, com o controle do período à direita. Um período vale para a página inteira; bloco que usa outro diz qual.
-2. **Resposta:** uma frase que muda com o dado e nomeia o que exige atenção. Abaixo, em texto menor, a ressalva que evita leitura errada e a hora do cálculo.
-3. **Peça de abertura:** os indicadores e o gráfico que os explica, na mesma superfície.
-4. **Onde agir:** a lista do que saiu do combinado, a pior primeiro, no máximo cinco, com caminho para o resto.
-5. **Tudo:** a tabela completa, com busca, filtros e exportação.
+1. **Header:** page name and period, with the period control on the right. One period applies to the whole page; a block that uses another says which.
+2. **Answer:** a sentence that changes with the data and names what requires attention. Below it, in smaller text, the caveat that prevents a wrong reading and the time of the calculation.
+3. **Opening piece:** the metrics and the chart that explains them, on the same surface.
+4. **Where to act:** the list of what went off plan, worst first, five at most, with a way to the rest.
+5. **Everything:** the full table, with search, filters, and export.
 
-Resposta, indicador principal e começo do gráfico cabem na primeira tela de um notebook comum (cerca de 800 px de altura útil).
+Answer, main metric, and the start of the chart fit on the first screen of an ordinary notebook (about 800 px of usable height).
 
-## Peça de abertura
+## Opening piece
 
-- Uma superfície única: faixa de indicadores em cima, gráfico embaixo, sem espaço de página entre eles. Divisória interna fina separa um indicador do outro.
-- **A faixa é a legenda:** o indicador leva a marca da cor da série dele, e escolher um indicador põe a série em evidência no gráfico. O que está escolhido se vê, e desfazer é clicar de novo.
-- O indicador que responde à pergunta ocupa mais largura e corpo maior; os outros dividem o resto por igual.
+- A single surface: metric band on top, chart below, with no page space between them. A thin internal divider separates one metric from another.
+- **The band is the legend:** the metric carries the color mark of its series, and choosing a metric highlights the series in the chart. What is chosen is visible, and undoing it is clicking again.
+- The metric that answers the question takes more width and a larger size; the others split the rest evenly.
 
-## Superfície
+## Surface
 
-- Painel tem superfície própria sobre o fundo da página: cor de cartão, borda de 1 px ou sombra curta, raio do design system, respiro interno de 20 a 28 px. Um tratamento só para todos os painéis.
-- Cartão dentro de cartão, não. Dentro do painel, a separação é espaço e linha fina.
-- Tabela larga pode ficar direto no fundo, porque a própria grade dela já a delimita, desde que as bordas alinhem com os painéis acima.
-- Sem degradê decorativo, ícone em círculo colorido ao lado de cada número nem sombra diferente por cartão.
+- A panel has its own surface over the page background: card color, 1 px border or short shadow, design system radius, inner padding of 20 to 28 px. A single treatment for all panels.
+- No card inside a card. Inside the panel, separation is space and thin lines.
+- A wide table may sit straight on the background, because its own grid already bounds it, as long as its edges align with the panels above.
+- No decorative gradient, icon in a colored circle next to each number, or a different shadow per card.
 
-## Grade
+## Grid
 
-- **Doze colunas.** Combinações: 12; 8 + 4; 6 + 6; 4 + 4 + 4. No máximo três gráficos por linha.
-- **Mesma linha, mesma altura:** topo e base de blocos vizinhos coincidem, e a linha de base dos títulos também. A altura vem da grade, nunca de margem calibrada à mão.
-- Espaço entre blocos igual nas duas direções. Todas as bordas esquerdas e direitas da página caem nas mesmas duas verticais.
-- Altura de gráfico: 280 a 340 px no principal, 160 a 200 px no secundário, 32 a 48 px na sparkline.
+- **Twelve columns.** Combinations: 12; 8 + 4; 6 + 6; 4 + 4 + 4. Three charts per row at most.
+- **Same row, same height:** top and bottom of neighboring blocks coincide, and so does the baseline of the titles. Height comes from the grid, never from hand-tuned margins.
+- Equal space between blocks in both directions. All left and right edges of the page fall on the same two verticals.
+- Chart height: 280 to 340 px on the main one, 160 to 200 px on the secondary, 32 to 48 px on a sparkline.
 
-## O bloco do lado que pode ficar vazio
+## The side block that can be empty
 
-Lista de "pede atenção" vazia é boa notícia e o caso comum: não pode custar um terço da tela.
+An empty "needs attention" list is good news and the common case: it cannot cost a third of the screen.
 
-- **Com itens:** coluna de 4 ao lado do principal, mesma altura, a lista preenche de cima para baixo.
-- **Sem itens:** a coluna deixa de existir e o principal toma as 12; a boa notícia já está na frase de resposta. Se a pessoa precisa saber quem está mais perto do limite, a coluna fica e mostra os mais próximos, com o título dizendo isso.
-- **Poucos itens:** o espaço que sobra recebe o próximo dado útil do mesmo assunto, nunca ilustração.
-- Mudou enquanto a pessoa olha: a troca de grade espera a próxima visita ou o fim da interação; nada anda sob o cursor.
-- Ilustração de tela vazia é para página vazia. Dentro de painel, uma linha de texto.
+- **With items:** a column of 4 beside the main block, same height, the list fills from top to bottom.
+- **Without items:** the column ceases to exist and the main block takes all 12; the good news is already in the answer sentence. If the person needs to know who is closest to the limit, the column stays and shows the closest ones, with the title saying so.
+- **Few items:** the leftover space gets the next useful data on the same subject, never an illustration.
+- Changed while the person is looking: the grid swap waits for the next visit or the end of the interaction; nothing moves under the cursor.
+- An empty screen illustration is for an empty page. Inside a panel, one line of text.

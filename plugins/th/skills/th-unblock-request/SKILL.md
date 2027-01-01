@@ -1,81 +1,81 @@
 ---
 name: th-unblock-request
-description: Regra da Tropical Hub para quando alguém tenta fazer algo e é travado por uma coisa que só outra pessoa resolve (cadastro que falta, permissão, aprovação, limite, configuração). A recusa diz o que falta e quem resolve, e oferece um botão para avisar essa pessoa; o aviso é uma notificação própria, de alguém travado, sem repetição (uma por bloqueio, quem chega depois só se junta à espera), e se resolve sozinho quando o bloqueio some, avisando todos que esperavam. Use ao criar ou revisar mensagem de recusa, permissão, aprovação, notificação ou qualquer fluxo em que alguém dependa de outra pessoa para continuar, em qualquer app, site ou sistema.
+description: Tropical Hub rule for when someone tries to do something and is blocked by something only another person can solve (missing record, permission, approval, limit, configuration). The refusal says what is missing and who solves it, and offers a button to notify that person; the notice is a notification of its own type, from someone who is blocked, without repetition (one per block, later arrivals only join the wait), and it resolves itself when the block goes away, notifying everyone who was waiting. Use when creating or reviewing a refusal message, permission, approval, notification, or any flow where someone depends on another person to continue, in any app, website, or system, including requests such as "avisa quem resolve" or "pede liberação".
 ---
 
-# Pedido de desbloqueio: travou, avisa quem resolve, uma vez só
+# Unblock request: blocked, notify whoever solves it, only once
 
-Recusa que manda a pessoa procurar alguém deixa o trabalho parado e depende de ela lembrar, achar e convencer essa pessoa. Todo produto que fazemos resolve isso dentro dele: a tela diz quem resolve e avisa essa pessoa com um clique, sem que cinco pessoas travadas no mesmo ponto virem cinco avisos.
+A refusal that tells the person to go find someone leaves the work stalled and depends on them remembering, finding, and convincing that someone. Every product we build solves this inside itself: the screen says who solves it and notifies that person with one click, without five people blocked at the same point turning into five notices.
 
-## Quando vale
+## When it applies
 
-- **Vale:** a ação foi recusada por algo que a própria pessoa não pode resolver e outra pode. Exemplos: cadastro que falta e é de outro papel (custo, contrato, preço, tabela), permissão que ela não tem, aprovação pendente, limite atingido, configuração do sistema, registro arquivado ou travado por outra pessoa.
-- **Não vale:**
-  - erro que a própria pessoa corrige (campo inválido, dado que falta no formulário dela);
-  - falha de rede ou do servidor, que se resolve tentando de novo;
-  - o que ela pode resolver sozinha. Nesse caso a recusa leva direto ao lugar de resolver, com o contexto já preenchido, sem pedido.
-- **A mesma recusa muda conforme quem lê.** Quem tem permissão para resolver vê o caminho para resolver; quem não tem vê o pedido. As duas vêm da mesma checagem de permissão que a tela já usa.
+- **Applies:** the action was refused because of something the person cannot solve and someone else can. Examples: a missing record that belongs to another role (cost, contract, price, price table), a permission they do not have, a pending approval, a limit reached, a system configuration, a record archived or locked by someone else.
+- **Does not apply:**
+  - an error the person fixes on their own (invalid field, data missing from their form);
+  - a network or server failure, which is solved by trying again;
+  - anything they can solve themselves. In that case the refusal takes them straight to where it is solved, with the context already filled in, with no request.
+- **The same refusal changes depending on who reads it.** Someone with permission to solve it sees the way to solve it; someone without it sees the request. Both come from the same permission check the screen already uses.
 
-## A recusa
+## The refusal
 
-- **Diz o que falta, de quem e quem resolve,** com os nomes da tela.
-  - Quem resolve é o papel ou as pessoas que têm a permissão certa; nunca um "administrador" genérico quando o sistema sabe quem é.
-  - Permissão ou escopo de um serviço conectado vai pelo nome técnico exato (`th-missing-permission`).
-  - Nunca revela dado restrito: falta o salário, sem o valor; falta o contrato, sem os números.
-- **Traz o botão de avisar ao lado do texto,** no lugar onde a recusa aparece (campo, aviso, tela vazia), e não em outra tela. A pessoa pode acrescentar uma nota curta, opcional.
-- **O que ela estava fazendo não se perde:** o formulário fica preenchido e o rascunho fica guardado. Quando o bloqueio sumir, ela termina dali.
+- **Says what is missing, whose it is, and who solves it,** with the names used on screen.
+  - Whoever solves it is the role or the people who have the right permission; never a generic "administrador" when the system knows who it is.
+  - A permission or scope of a connected service goes by its exact technical name (`th-missing-permission`).
+  - It never reveals restricted data: the salary is missing, without the amount; the contract is missing, without the numbers.
+- **Carries the notify button next to the text,** where the refusal appears (field, notice, empty screen), not on another screen. The person may add a short, optional note.
+- **What they were doing is not lost:** the form stays filled in and the draft is saved. When the block is gone, they finish from there.
 
-## Um bloqueio, um pedido
+## One block, one request
 
-- **Chave do pedido:** o tipo de bloqueio mais o que está bloqueado, no nível em que se resolve. Por exemplo, o salário de uma pessoa num mês, o contrato de um projeto, uma permissão num registro.
-  - Duas pessoas travadas pela mesma chave estão no mesmo pedido.
-  - Uma pessoa travada por duas chaves faz dois pedidos.
-- **Quem chega depois não avisa de novo:**
-  - no lugar do botão, a tela diz que quem resolve já foi avisado, quando e por quantas pessoas;
-  - oferece entrar na espera, para ser avisado quando resolver;
-  - entrar na espera não gera notificação nova.
-- **A mesma pessoa não reenvia em seguida.** Lembrar de novo só fica disponível depois de um intervalo (um dia, por exemplo), uma vez por intervalo. O lembrete atualiza a notificação que já existe, em vez de criar outra.
-- **A garantia é no servidor:** uma linha por chave aberta, com unicidade no banco e envio idempotente. Dois cliques ao mesmo tempo, em duas abas ou em duas pessoas, dão um pedido só. Esconder o botão na tela não basta.
+- **Request key:** the type of block plus what is blocked, at the level where it is solved. For example, one person's salary in one month, a project's contract, a permission on a record.
+  - Two people blocked by the same key are in the same request.
+  - One person blocked by two keys makes two requests.
+- **Whoever arrives later does not notify again:**
+  - in place of the button, the screen says that whoever solves it has already been notified, when, and by how many people;
+  - it offers to join the wait, to be notified when it is solved;
+  - joining the wait does not generate a new notification.
+- **The same person does not resend right away.** Reminding again becomes available only after an interval (one day, for example), once per interval. The reminder updates the existing notification instead of creating another.
+- **The guarantee is on the server:** one row per open key, with uniqueness in the database and idempotent sending. Two clicks at the same time, in two tabs or by two people, yield a single request. Hiding the button on screen is not enough.
 
-## A notificação de quem resolve
+## The solver's notification
 
-- **Vai a todas as pessoas com a permissão que resolve,** dentro do escopo delas (o gestor daquele cliente, não todos os gestores). Nunca vai a quem não pode resolver. Nunca vai só ao dono da conta.
-- **É de um tipo próprio, diferente das outras:**
-  - mostra que alguém está parado esperando;
-  - fica no alto até ser resolvida;
-  - diz quantas pessoas esperam e desde quando;
-  - não some ao ser lida, porque ler não resolve.
-- **Leva direto ao lugar de resolver,** com o contexto preenchido (a pessoa, o mês, o projeto), para quem resolve não precisar procurar.
-- **Também chega fora da tela,** pelo canal que o produto já tem (e-mail, push, Slack), sem dado restrito e respeitando a preferência da pessoa.
+- **Goes to everyone with the permission that solves it,** within their scope (that client's manager, not every manager). It never goes to someone who cannot solve it. It never goes only to the account owner.
+- **Is its own type, different from the others:**
+  - shows that someone is stopped, waiting;
+  - stays on top until resolved;
+  - says how many people are waiting and since when;
+  - does not disappear when read, because reading does not solve anything.
+- **Leads straight to where it is solved,** with the context filled in (the person, the month, the project), so the solver does not have to search.
+- **Also arrives outside the screen,** through the channel the product already has (email, push, Slack), with no restricted data and respecting the person's preference.
 
-## Resolve sozinho
+## Resolves itself
 
-- **O pedido se fecha quando o bloqueio some,** pelo próprio evento da mudança, conferindo de novo a condição. Por exemplo, o salário cadastrado cobre o dia, o contrato foi criado, a permissão foi dada. Nunca depende de alguém clicar em "resolvido".
-- **Todos que esperavam são avisados** de que já podem continuar, com o link de volta ao que estavam fazendo.
-- **Quem resolve pode recusar o pedido,** com um motivo curto. Quem esperava recebe o motivo e a recusa não volta a pedir na mesma chave até mudar algo.
-- **Sem dono por muito tempo,** o pedido sobe para o próximo papel que resolve, se houver. A recusa nunca fica sem destino.
+- **The request closes when the block goes away,** through the change's own event, checking the condition again. For example, the salary on record covers the day, the contract was created, the permission was granted. It never depends on someone clicking "resolvido" (resolved).
+- **Everyone who was waiting is notified** that they can now continue, with the link back to what they were doing.
+- **The solver can refuse the request,** with a short reason. Those waiting receive the reason, and the refusal does not ask again on the same key until something changes.
+- **Without an owner for too long,** the request moves up to the next role that can solve it, if there is one. The refusal never ends up with no destination.
 
-## Tempo real e dados
+## Real time and data
 
-- O estado do pedido (aberto, quantos esperam, resolvido) é ao vivo para quem está com a recusa na tela e para quem resolve.
-- O pedido guarda: quem pediu, quem espera, a chave, quando, a nota e a resolução. Não guarda valor restrito.
-- Log e telemetria contam pedidos por tipo, sem nome nem nota. Um bloqueio que se repete é sinal de configuração faltando ou de permissão mal distribuída, e serve para corrigir na origem.
+- The request's state (open, how many are waiting, resolved) is live for whoever has the refusal on screen and for the solver.
+- The request stores: who asked, who is waiting, the key, when, the note, and the resolution. It does not store restricted values.
+- Logs and telemetry count requests by type, without names or notes. A block that keeps recurring is a sign of missing configuration or badly distributed permissions, and serves to fix it at the source.
 
-## Base, não tela por tela
+## A foundation, not screen by screen
 
-É capacidade que se repete. Ela nasce como base (`th-core-capabilities`): o tipo de bloqueio é uma declaração com a chave, a permissão que resolve, onde resolver, a condição que confere se ainda está bloqueado e o evento que dispara a conferência. A recusa nova ganha o pedido só por declarar isso. Assistente ou outro programa que encontra o mesmo bloqueio usa o mesmo pedido.
+It is a capability that repeats. It is born as a foundation (`th-core-capabilities`): the type of block is a declaration with the key, the permission that solves it, where to solve it, the condition that checks whether it is still blocked, and the event that triggers the check. A new refusal gets the request just by declaring this. An assistant or another program that hits the same block uses the same request.
 
-## Prova
+## Proof
 
-Teste de regra:
-- duas pessoas e dois cliques simultâneos na mesma chave geram um pedido e uma notificação;
-- o lembrete respeita o intervalo;
-- a notificação só chega a quem tem a permissão, dentro do escopo;
-- o pedido se fecha sozinho quando a condição some, e avisa quem esperava;
-- quem não pode ver o registro recebe a mesma resposta de um registro que não existe.
+Rule test:
+- two people and two simultaneous clicks on the same key generate one request and one notification;
+- the reminder respects the interval;
+- the notification only reaches those who have the permission, within scope;
+- the request closes itself when the condition goes away, and notifies those who were waiting;
+- someone who cannot see the record gets the same response as for a record that does not exist.
 
-## Revisão
+## Review
 
-- Recusa por algo que só outra pessoa resolve, sem dizer quem nem oferecer o aviso: **should-fix**.
-- Aviso que se repete por pessoa ou por clique: **must-fix**.
-- Notificação que vai a quem não pode resolver, ou que leva dado restrito: **must-fix**.
+- A refusal for something only another person can solve, without saying who or offering the notice: **should-fix**.
+- A notice that repeats per person or per click: **must-fix**.
+- A notification that goes to someone who cannot solve it, or that carries restricted data: **must-fix**.

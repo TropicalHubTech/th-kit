@@ -1,54 +1,54 @@
-# Antes de gravar na HubSpot: nenhuma automação pode notificar
+# Before writing to HubSpot: no automation may notify
 
-Uma automação dispara com o registro que entra pela API igual ao que uma pessoa cria na tela: um lote inteiro vira um e-mail por contato antes de alguém perceber, e e-mail enviado não volta.
+An automation fires on a record that comes in through the API just as it does on one a person creates on screen: a whole batch becomes one email per contact before anyone notices, and a sent email does not come back.
 
-Vale para toda gravação, de um registro ou de milhares: criar, atualizar, importar, associar, mover etapa, rodar script, carga ou migração. Vale também para subagente: o briefing repete a regra.
+This applies to every write, of one record or of thousands: creating, updating, importing, associating, moving a stage, running a script, load, or migration. It also applies to a subagent: the briefing repeats the rule.
 
-## 1. Rode a trava
+## 1. Run the lock
 
 ```bash
-python3 <pasta da skill>/scripts/automation-audit.py --portal <id do portal> --object <objectTypeId> \
-  --set hs_pipeline=<id> --set hs_pipeline_stage=<etapa> --set hs_pipeline_stage=<outra etapa> \
+python3 <skill folder>/scripts/automation-audit.py --portal <portal id> --object <objectTypeId> \
+  --set hs_pipeline=<id> --set hs_pipeline_stage=<stage> --set hs_pipeline_stage=<other stage> \
   --set hs_object_source=INTEGRATION
 ```
 
-- Uma execução por objeto gravado (ticket `0-5`, contato `0-1`, negócio `0-3`), inclusive o que é criado de carona, como o contato de um ticket.
-- `--set` recebe **todos** os valores que os registros podem ter. Valor esquecido esconde automação.
-- `--set propriedade=` (vazio) declara o que os registros não têm, como o canal de origem de um ticket criado pela API: corta a automação e o ramo que dependem disso. Só declare vazio o que foi conferido num registro já gravado, porque a HubSpot preenche propriedades sozinha.
-- `--update` quando altera registro existente.
-- Só a saída 0 libera. Saída 3 ou qualquer erro: não grave.
+- One run per object written (ticket `0-5`, contact `0-1`, deal `0-3`), including what is created along the way, such as a ticket's contact.
+- `--set` receives **all** the values the records may have. A forgotten value hides an automation.
+- `--set property=` (empty) declares what the records do not have, such as the source channel of a ticket created through the API: it cuts the automation and the branch that depend on it. Only declare as empty what was checked on an already written record, because HubSpot fills in properties on its own.
+- `--update` when changing an existing record.
+- Only exit code 0 clears you. Exit code 3 or any error: do not write.
 
-## 2. Leia cada automação apontada
+## 2. Read each automation it points at
 
-O que a trava aponta é suspeita, não veredito. Antes de dizer a alguém que ela envia, ou de pedir para desligar, siga o caminho até a ação que envia, ramo por ramo, e diga quem de fato receberia.
+What the lock points at is a suspicion, not a verdict. Before telling anyone that it sends, or asking for it to be turned off, follow the path to the action that sends, branch by branch, and say who would actually receive it.
 
-`hubspot workflows get <id>`: critério de entrada, ações e o código, quando houver. Ela só entra no arquivo de `--reviewed` (uma por linha, `flowId:revisionId` e o motivo) quando o critério **prova** que o registro não entra. Suposição não conta. Automação editada muda de revisão e volta a bloquear.
+`hubspot workflows get <id>`: enrollment criteria, actions, and the code, when there is any. It goes into the `--reviewed` file (one per line, `flowId:revisionId` and the reason) only when the criteria **prove** that the record does not enroll. A guess does not count. An edited automation changes revision and blocks again.
 
-As indiretas não bloqueiam, mas levam a outro disparo: criação de registro, lista e mudança de etapa. Rode a trava também para o destino.
+Indirect ones do not block, but they lead to another trigger: record creation, list, and stage change. Run the lock for the destination too.
 
-## 3. Alcança e notifica: pare
+## 3. Reaches and notifies: stop
 
-Não grave. Leve a quem conduz a sessão o nome da automação, o que ela manda, para quem, quantas pessoas seriam atingidas e as saídas possíveis, como desligar durante a carga, excluir pela origem do registro no critério ou gravar sem o dado que a dispara. Desligar ou editar automação do cliente é decisão dele e só se faz com ordem. Anote o que foi desligado e devolva como estava no fim.
+Do not write. Take to whoever is running the session the name of the automation, what it sends, to whom, how many people would be affected, and the possible ways out, such as turning it off during the load, excluding by record source in the criteria, or writing without the data that triggers it. Turning off or editing a client's automation is their decision and is done only on order. Note what was turned off and restore it as it was at the end.
 
-## 4. Prove com poucos antes do lote
+## 4. Prove with a few before the batch
 
-Grave poucos registros, espere pelo menos dois minutos e confira no que foi gravado:
+Write a few records, wait at least two minutes, and check on what was written:
 
-- contatos associados: `hs_email_last_send_date` e `hs_email_last_email_name` posteriores à gravação;
-- tarefas associadas;
-- histórico das propriedades com origem `AUTOMATION_PLATFORM`.
+- associated contacts: `hs_email_last_send_date` and `hs_email_last_email_name` later than the write;
+- associated tasks;
+- property history with source `AUTOMATION_PLATFORM`.
 
-Qualquer um: pare. Conte envio pela data do último e-mail, não pelo contador acumulado, que um contato recriado herda do anterior. Com o envio já feito, conte as pessoas atingidas antes de informar qualquer número.
+Any one of these: stop. Count a send by the date of the last email, not by the cumulative counter, which a recreated contact inherits from the previous one. If the send already happened, count the people affected before reporting any number.
 
-## 5. Carga longa
+## 5. Long load
 
-Rode a trava de novo antes de cada etapa, encadeada com a gravação, porque alguém pode ligar ou editar uma automação no meio.
+Run the lock again before each step, chained with the write, because someone may turn on or edit an automation in the middle.
 
-## O que a trava não vê
+## What the lock does not see
 
-Diga isto a quem conduz a sessão em vez de prometer cobertura total:
+Tell this to whoever is running the session instead of promising full coverage:
 
-- aviso nativo da HubSpot ao proprietário atribuído, que depende das preferências de cada usuário;
-- webhook e rotina de app ou integração instalada no portal;
-- envio configurado fora de automações (pesquisa de satisfação, caixa de entrada, chat);
-- automação clássica antiga que a CLI não lista.
+- HubSpot's native notification to the assigned owner, which depends on each user's preferences;
+- webhooks and routines of an app or integration installed in the portal;
+- sends configured outside automations (satisfaction survey, inbox, chat);
+- old classic automation that the CLI does not list.

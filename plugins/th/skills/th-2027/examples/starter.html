@@ -10,10 +10,10 @@
 <link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@300;400;500;600;700;800&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
 <style>
 :root{
-  --void:#080808;--verde:#10312B;--creme:#FDF5EB;--areia:#E6DCCF;--ash:#cfc8c0;
-  --mag:#E40694;--lar:#FF4800;
+  --void:#080808;--green:#10312B;--cream:#FDF5EB;--sand:#E6DCCF;--ash:#cfc8c0;
+  --mag:#E40694;--orange:#FF4800;
   --grad:linear-gradient(90deg,#FF4800 0%,#FD353F 25%,#F8235F 50%,#F0127A 75%,#E40694 100%);
-  --mestre:linear-gradient(45deg,#FF4800,#FD353F,#F8235F,#F0127A,#E40694);
+  --master:linear-gradient(45deg,#FF4800,#FD353F,#F8235F,#F0127A,#E40694);
   --rev:linear-gradient(45deg,#4A4FF0,#2C7BE5,#14A6E8);
   --sol:linear-gradient(45deg,#E83812,#FF5428,#FF7048);
   --stu:linear-gradient(45deg,#6A3CF0,#8A55EE,#B266EE);
@@ -22,8 +22,8 @@
   --sans:"Albert Sans","Helvetica Neue",Arial,sans-serif;
 }
 *{box-sizing:border-box}
-body{margin:0;background:var(--void);color:var(--creme);font-family:var(--sans);font-size:18px;line-height:1.6;-webkit-font-smoothing:antialiased}
-body.ct{background:var(--creme);color:var(--verde)}
+body{margin:0;background:var(--void);color:var(--cream);font-family:var(--sans);font-size:18px;line-height:1.6;-webkit-font-smoothing:antialiased}
+body.ct{background:var(--cream);color:var(--green)}
 .wrap{max-width:1180px;margin:0 auto;padding:0 clamp(20px,4vw,48px)}
 h1,h2,h3{font-family:var(--serif);font-weight:400;margin:0}
 h1{font-size:clamp(48px,7.5vw,108px);line-height:.98;letter-spacing:-.03em}
@@ -31,27 +31,27 @@ h2{font-size:clamp(32px,3.6vw,52px);line-height:1.15;letter-spacing:-.01em}
 .it{font-style:italic}
 .gr{background-image:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;display:inline-block;width:max-content;padding-bottom:.08em}
 .label{font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--ash)}
-body.ct .label{color:var(--verde);opacity:.75}
+body.ct .label{color:var(--green);opacity:.75}
 
-/* Botão */
+/* Button */
 .btn{font-family:var(--sans);font-weight:600;font-size:16px;height:52px;padding:0 26px;border-radius:12px;display:inline-flex;align-items:center;gap:10px;text-decoration:none;white-space:nowrap;color:#fff;background:var(--grad);border:0;cursor:pointer;transition:filter .2s}
 .btn:hover{filter:brightness(.92)}
 .btn:focus-visible{outline:2px solid var(--mag);outline-offset:3px}
 .btn.sm{height:40px;font-size:14px;padding:0 18px;border-radius:10px}
 .btn .arr{transition:transform .25s}.btn:hover .arr{transform:translateX(4px)}
 .btn.out{background:linear-gradient(var(--void),var(--void)) padding-box,var(--grad) border-box;border:2px solid transparent}
-body.ct .btn.out{background:linear-gradient(var(--creme),var(--creme)) padding-box,var(--grad) border-box;color:var(--verde)}
+body.ct .btn.out{background:linear-gradient(var(--cream),var(--cream)) padding-box,var(--grad) border-box;color:var(--green)}
 
-/* Folha oficial com veio */
+/* Official leaf with vein */
 .lf{position:relative;display:inline-block;aspect-ratio:543/600;height:1em;flex:none}
 .lf::before,.lf::after{content:"";position:absolute;inset:0;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center}
-.lf::before{background:var(--lg,var(--mestre));-webkit-mask-image:url(../assets/brand/leaf-body.png);mask-image:url(../assets/brand/leaf-body.png)}
-.lf::after{background:var(--veio,var(--creme));-webkit-mask-image:url(../assets/brand/leaf-vein.png);mask-image:url(../assets/brand/leaf-vein.png)}
-body.ct .lf{--veio:var(--verde)}
+.lf::before{background:var(--lg,var(--master));-webkit-mask-image:url(../assets/brand/leaf-body.png);mask-image:url(../assets/brand/leaf-body.png)}
+.lf::after{background:var(--vein,var(--cream));-webkit-mask-image:url(../assets/brand/leaf-vein.png);mask-image:url(../assets/brand/leaf-vein.png)}
+body.ct .lf{--vein:var(--green)}
 
-/* Logo de unidade: lettering oficial (máscara) + folha */
-.ulogo{--uh:26px;display:inline-flex;align-items:flex-start;gap:calc(var(--uh)*.2);height:var(--uh);color:var(--creme)}
-body.ct .ulogo{color:var(--verde)}
+/* Business unit logo: official lettering (mask) + leaf */
+.ulogo{--uh:26px;display:inline-flex;align-items:flex-start;gap:calc(var(--uh)*.2);height:var(--uh);color:var(--cream)}
+body.ct .ulogo{color:var(--green)}
 .ulogo .ulogo-t{display:block;height:100%;background:currentColor;-webkit-mask:var(--u) left top/contain no-repeat;mask:var(--u) left top/contain no-repeat}
 .ulogo .lf{font-size:calc(var(--uh)*.86);margin-top:calc(var(--uh)*-.04)}
 .label:has(>.ulogo){display:flex;align-items:center;gap:14px}
@@ -65,8 +65,8 @@ header img{height:26px;display:block}
 .units{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px;padding:40px 0 100px}
 .card{border:1px solid rgba(253,245,235,.14);border-radius:14px;padding:26px;display:flex;flex-direction:column;gap:14px}
 .card p{margin:0;color:var(--ash);font-size:16px}
-.light{background:var(--creme);color:var(--verde);border-radius:24px;padding:clamp(40px,6vw,80px);margin-bottom:80px}
-.light .lf{--veio:var(--verde)}
+.light{background:var(--cream);color:var(--green);border-radius:24px;padding:clamp(40px,6vw,80px);margin-bottom:80px}
+.light .lf{--vein:var(--green)}
 .light p{max-width:640px}
 </style>
 </head>
@@ -107,7 +107,7 @@ header img{height:26px;display:block}
   </section>
 
   <section class="light">
-    <p class="label" style="color:var(--verde)">Lado claro</p>
+    <p class="label" style="color:var(--green)">Lado claro</p>
     <h2>Future-driven, <span class="it">com borogodó</span> <span class="lf" aria-hidden="true"></span></h2>
     <p>No fundo creme, o texto é Verde Profundo e o veio da folha fica escuro. No fundo escuro, o veio fica creme.</p>
   </section>

@@ -1,69 +1,69 @@
-# Assistir animação quadro a quadro
+# Watch animation frame by frame
 
-Animação não se aprova por uma captura nem pela leitura do código. Grave os quadros, abra todas as folhas e olhe cada quadro.
+Do not approve an animation from a single capture or from reading the code. Record the frames, open every sheet, and look at every frame.
 
-## Rodar
+## Run
 
-A página precisa estar no ar (servidor de desenvolvimento ou publicado). O script usa Bun e o Chrome instalado, sem dependências, e encerra o próprio Chrome ao terminar.
+The page must be up (dev server or published). The script uses Bun and the installed Chrome, with no dependencies, and shuts down its own Chrome when it finishes.
 
-O script fica em `scripts/frames.ts`, ao lado do `SKILL.md` desta skill. Rode a partir dessa pasta. Exemplos:
+The script is `scripts/frames.ts`, next to this skill's `SKILL.md`. Run it from that folder. Examples:
 
 ```bash
-# a partir da pasta da skill
+# from the skill folder
 bun scripts/frames.ts <url> \
   --selector=<css> [--selector=<css>] [--name-from=<css>] \
   [--step=100] [--width=1440] [--height=900] [--duration=<ms>] \
-  [--reduced-motion] [--mode=auto|seek|virtual] --out=<pasta>
+  [--reduced-motion] [--mode=auto|seek|virtual] --out=<folder>
 ```
 
-- Cada elemento que casa com um seletor é gravado separado, só a sua caixa. Sem seletor, grava a janela inteira.
-- `--name-from` nomeia a pasta de cada objeto pelo texto que o identifica ao lado dele (legenda, título do card).
-- Use uma pasta de saída por rodada (normal, sem movimento, largura estreita), no scratchpad: o `report.json` é sobrescrito.
-- Modo `seek`: as animações CSS, WAAPI e SVG são paradas e posicionadas em cada instante, e o resultado se repete. Modo `virtual`: o movimento vem de timer ou `requestAnimationFrame` e o relógio do Chrome é controlado. O `auto` escolhe e o relatório diz qual foi.
-- Force `--mode=virtual` quando a animação de entrada toca uma vez só ou quando timers disparam com intervalo longo. No modo virtual sem repetição detectada são gravados 10 s; ajuste com `--duration` para um ciclo exato.
+- Each element that matches a selector is recorded separately, only its box. With no selector, it records the whole window.
+- `--name-from` names each object's folder after the text that identifies it next to it (caption, card title).
+- Use one output folder per run (normal, reduced motion, narrow width), in the scratchpad: `report.json` is overwritten.
+- `seek` mode: CSS, WAAPI, and SVG animations are stopped and positioned at each instant, and the result repeats. `virtual` mode: the motion comes from timers or `requestAnimationFrame`, and Chrome's clock is controlled. `auto` chooses, and the report says which one it was.
+- Force `--mode=virtual` when the entrance animation plays only once or when timers fire at long intervals. In virtual mode with no repetition detected, 10 s are recorded; adjust with `--duration` for an exact cycle.
 
-Saída: `<pasta>/<objeto>/frame-NNN.png`, `sheet-NN.png` (número e tempo em cada célula, cabeçalho vermelho nos quadros apontados) e `<pasta>/report.json`. Com `--reduced-motion` sai também `overview-NN.png`, com o estado parado de todos.
+Output: `<folder>/<object>/frame-NNN.png`, `sheet-NN.png` (number and time in each cell, red header on flagged frames), and `<folder>/report.json`. With `--reduced-motion` you also get `overview-NN.png`, with the still state of every object.
 
-## Rodadas obrigatórias
+## Required runs
 
-1. Ciclo completo na largura de desktop.
-2. `--reduced-motion`, para o estado parado.
-3. Largura estreita (`--width=360`) por amostragem, com passo maior.
-4. Se o mesmo objeto aparece em outro tamanho ou outra página, ao menos um passe lá.
+1. A full cycle at desktop width.
+2. `--reduced-motion`, for the still state.
+3. Narrow width (`--width=360`) by sampling, with a larger step.
+4. If the same object appears at another size or on another page, at least one pass there.
 
-## Olhar
+## Look
 
-Abra **cada** folha com a ferramenta de leitura de imagem, na ordem, e percorra cada quadro. Os apontamentos não substituem isso. Para cada objeto, responda:
+Open **every** sheet with the image reading tool, in order, and go through every frame. The flags do not replace this. For each object, answer:
 
-- O movimento encena a função do objeto, na ordem certa, sem precisar de legenda?
-- Algo se teletransporta, pisca, se sobrepõe a outro, é cortado, fica morto sem motivo ou reinicia de repente?
-- Peças que se ligam (linha e ponto, trilha e item, ponteiro e marca) andam juntas em todos os quadros?
-- O fim do ciclo volta ao começo sem corte?
-- O estado parado está completo: tudo o que a animação constrói aparece, nada ficou a meio caminho?
-- Alguma peça passa da moldura em que deveria ficar (porta além do batente, item além do contêiner)? Prove em vez de olhar: pause a animação, percorra o tempo em passos de 16 ms e compare a caixa da peça com a da moldura em cada passo.
-- Entre dois quadros vizinhos, a peça anda muito mais que nos outros (salto), ou para seca ainda em velocidade? O fim desacelera e assenta?
-- A duração está na faixa de `motion-and-transitions.md` para o tamanho do movimento? Gesto frequente acima de 300 ms ou curso grande abaixo de 200 ms é defeito.
+- Does the motion act out the object's function, in the right order, without needing a caption?
+- Does anything teleport, blink, overlap something else, get clipped, sit dead for no reason, or restart abruptly?
+- Do pieces that are connected (line and dot, track and item, pointer and mark) move together in every frame?
+- Does the end of the cycle return to the start without a cut?
+- Is the still state complete: does everything the animation builds appear, with nothing left halfway?
+- Does any piece go past the frame it should stay inside (door beyond the jamb, item beyond the container)? Prove it instead of eyeballing it: pause the animation, step through time in 16 ms increments, and compare the piece's box with the frame's box at each step.
+- Between two neighboring frames, does the piece move much more than in the others (jump), or stop dead while still at speed? The end decelerates and settles.
+- Is the duration within the range in `motion-and-transitions.md` for the size of the movement? A frequent gesture above 300 ms or a large travel below 200 ms is a defect.
 
-Defeito fraco não aparece na folha reduzida: compare o brilho do mesmo item entre quadros vizinhos (duas camadas trocando em meia transparência dão uma piscada) e o tom e a espessura ao longo de uma linha feita de pedaços, sobretudo na largura estreita. Em dúvida, amplie o `frame-NNN.png` original ou rode de novo com `--step=20` e `--duration`.
+A faint defect does not show on the scaled-down sheet: compare the brightness of the same item across neighboring frames (two layers crossing at half transparency produce a blink) and the tone and thickness along a line made of segments, especially at narrow width. When in doubt, zoom into the original `frame-NNN.png` or run again with `--step=20` and `--duration`.
 
-## Ler os apontamentos
+## Read the flags
 
-São pistas, não veredito. Confirme cada um nos quadros antes de relatar.
+They are clues, not a verdict. Confirm each one in the frames before reporting it.
 
-| Apontamento | Significa | Cuidado |
+| Flag | Means | Caveat |
 |---|---|---|
-| `jump` | um passo muda muito mais que os vizinhos | surgimento instantâneo proposital também aparece |
-| `seam` | corte entre o último e o primeiro quadro | |
-| `frozen` | quadros iguais por 2 s ou mais | pausa de leitura no estado final é normal |
-| `no-motion` | nada muda | confira o modo usado e o `--duration` |
-| `edge` | algo muda na borda da caixa | pode ser sombra ou brilho |
-| `outside-box` | elemento em movimento passa da caixa | |
-| `loop-mismatch` | um ciclo depois a imagem não repete | o comprimento calculado está errado; informe `--duration` |
-| `moves-under-reduced-motion` | ainda há movimento com movimento reduzido | SVG com SMIL não obedece a preferência sozinho |
-| `console-error` | erro no console da página | |
+| `jump` | one step changes far more than its neighbors | an intentional instant appearance also shows up |
+| `seam` | cut between the last and the first frame | |
+| `frozen` | identical frames for 2 s or more | a reading pause on the final state is normal |
+| `no-motion` | nothing changes | check the mode used and `--duration` |
+| `edge` | something changes on the border of the box | may be a shadow or glow |
+| `outside-box` | a moving element goes past the box | |
+| `loop-mismatch` | one cycle later the image does not repeat | the computed length is wrong; pass `--duration` |
+| `moves-under-reduced-motion` | there is still motion under reduced motion | SVG with SMIL does not obey the preference on its own |
+| `console-error` | error in the page console | |
 
-Salto e emenda só são julgados com passo de até 250 ms. Sobreposição, ordem errada, movimento pequeno demais e sentido da encenação não são detectados: só o olho pega.
+Jumps and seams are judged only with a step of up to 250 ms. Overlap, wrong order, movement that is too small, and the sense of the staging are not detected: only your eyes catch them.
 
-## Relatar
+## Report
 
-Para cada objeto: os caminhos das folhas, os apontamentos confirmados e descartados (com o motivo) e o que foi visto, citando número de quadro e tempo. Separe defeito visível de opinião de design. Defeito no escopo da entrega é corrigido e gravado de novo antes de entregar.
+For each object: the sheet paths, the flags confirmed and dismissed (with the reason), and what you saw, citing frame number and time. Separate visible defects from design opinion. A defect within the scope of the delivery is fixed and recorded again before delivering.

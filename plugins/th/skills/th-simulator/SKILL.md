@@ -1,46 +1,46 @@
 ---
 name: th-simulator
-description: Regra da Tropical Hub para testar o que é difícil de fazer acontecer (aviso de versão nova e a animação dela, conexão que cai, servidor fora do ar, acesso retirado, aviso que chega, primeiro uso, tela vazia, prazo que vence, erro raro) sem deploy, sem mexer no banco e sem esperar - um Simulador dentro do próprio app, que só existe em localhost, teste e homologação e dispara o componente de verdade com um clique. Use ao criar ou mudar qualquer coisa que só aparece em situação rara, ao entregar animação ou aviso para alguém testar, ao preparar um ambiente de teste ou homologação, e quando perguntarem "como eu testo isso?".
+description: Tropical Hub rule for testing what is hard to make happen (new-version notice and its animation, dropped connection, server down, access revoked, incoming notification, first use, empty screen, expiring deadline, rare error) without a deploy, without touching the database, and without waiting. It is a Simulator inside the app itself, which exists only on localhost, test, and staging and fires the real component with one click. Use when creating or changing anything that appears only in a rare situation, when handing an animation or notice to someone to test, when preparing a test or staging environment, and when asked "como eu testo isso?".
 ---
 
-# Simulador: provocar com um clique o que é difícil de acontecer
+# Simulator: trigger with one click what is hard to make happen
 
-Se para ver uma tela, um aviso ou uma animação a pessoa precisa de um deploy, de derrubar a rede, de mexer no banco ou de esperar um prazo, ela não testa, e o defeito chega a quem usa. Todo app nosso com interface tem um Simulador: uma tela que lista essas situações e provoca cada uma na hora.
+If seeing a screen, a notice, or an animation requires a deploy, taking down the network, touching the database, or waiting for a deadline, the person does not test it, and the defect reaches users. Every app of ours with an interface has a Simulator: a screen that lists these situations and triggers each one on the spot.
 
-## Quando uma simulação nasce
+## When a simulation is born
 
-- **No mesmo commit da funcionalidade,** sempre que a situação não aparece com poucos cliques no uso normal. A pergunta antes de entregar: a pessoa que vai conferir consegue ver isso agora, sozinha, quantas vezes quiser? Se não, falta a simulação.
-- **Casos comuns:** versão nova e a chegada dela; conexão perdida e de volta; servidor recusando ou lento; permissão retirada com a tela aberta; sessão vencida; aviso ou mensagem de outra pessoa chegando; boas-vindas, primeiros passos e o que só se anima na primeira vez; tela vazia, lista enorme e texto longo; prazo vencendo, virada de dia ou de mês; pagamento, integração ou envio que falha; páginas de erro.
-- **Não entra** o que se faz em poucos cliques com dado de teste: para isso, prepare o registro.
-- App existente sem Simulador: crie-o quando a primeira situação dessas aparecer, só com ela.
+- **In the same commit as the feature,** whenever the situation does not appear within a few clicks in normal use. The question before delivering: can the person who will check this see it now, on their own, as many times as they want? If not, the simulation is missing.
+- **Common cases:** a new version and its arrival; connection lost and restored; server refusing or slow; permission revoked with the screen open; expired session; a notice or message from another person arriving; welcome, first steps, and anything that animates only the first time; empty screen, huge list, and long text; a deadline expiring, day or month rollover; a failing payment, integration, or send; error pages.
+- **Does not go in** whatever can be done in a few clicks with test data: for that, prepare the record.
+- An existing app without a Simulator: create it when the first such situation appears, with only that one.
 
-## Como funciona
+## How it works
 
-- **O que aparece é o de verdade.** A simulação finge só a origem do acontecimento (a resposta que diz que há versão nova, a queda da conexão, o evento que chega) e deixa o resto seguir o caminho real: o mesmo componente, a mesma animação, o mesmo botão com o mesmo efeito. Cópia desenhada para o teste não prova nada.
-- **O gancho é pequeno:** um ponto de entrada no lugar em que o recurso já recebe o acontecimento. Se for preciso espalhar condições de teste pelo componente, o recurso está misturando origem e aparência: separe.
-- **Registro declarativo:** cada simulação é um item com identificador, grupo, nome, o que a pessoa vai ver, como termina e a função que dispara. Situação nova é um item novo, sem mexer na tela.
-- **Dá para repetir** quantas vezes quiser, sem limpar navegador nem banco. O que dura tem tempo máximo, mostra que está ativo e tem como parar.
-- **Dispara de onde a pessoa está:** além da tela, pela busca ou pelos atalhos do app, porque aviso e animação aparecem por cima de uma tela em uso.
-- **Relógio e dado de outra pessoa:** o que depende de data recebe o "agora" de um lugar só, que a simulação adianta; o que depende de registro usa dado inventado, criado pelo caminho normal do app.
+- **What appears is the real thing.** The simulation fakes only the origin of the event (the response saying there is a new version, the connection drop, the incoming event) and lets the rest follow the real path: the same component, the same animation, the same button with the same effect. A copy drawn for the test proves nothing.
+- **The hook is small:** one entry point where the feature already receives the event. If test conditions have to be spread through the component, the feature is mixing origin and appearance: separate them.
+- **Declarative registry:** each simulation is an item with an identifier, group, name, what the person will see, how it ends, and the function that fires it. A new situation is a new item, without touching the screen.
+- **Repeatable** as many times as wanted, without clearing the browser or the database. Anything that lasts has a maximum duration, shows that it is active, and can be stopped.
+- **Fires from where the person is:** besides the screen, through the app's search or shortcuts, because notices and animations appear on top of a screen in use.
+- **Clock and other people's data:** what depends on a date gets "now" from a single place, which the simulation moves forward; what depends on a record uses made-up data, created through the app's normal path.
 
-## Só fora da produção
+## Outside production only
 
-- **Quem decide é o servidor,** pelo lugar em que o app roda, com uma regra só. Lugar desconhecido conta como produção. Nunca por parâmetro no endereço, cargo da pessoa ou chave guardada no navegador.
-- Em produção a tela responde que não existe, não aparece em menu, busca nem ajuda, e a função de disparo não faz nada.
-- **Não grava nem atinge ninguém:** vale só na aba de quem clicou. Se a situação só existe gravando, ela cria registro de teste identificado, no ambiente de teste, e sabe apagá-lo.
-- Um teste automático protege esta regra: em produção e em lugar desconhecido, nunca.
+- **The server decides,** based on where the app is running, with a single rule. An unknown place counts as production. Never by URL parameter, person's role, or a key stored in the browser.
+- In production the screen responds that it does not exist, does not appear in menus, search, or help, and the trigger function does nothing.
+- **Writes nothing and affects no one:** it applies only to the tab of whoever clicked. If the situation only exists by writing data, it creates a marked test record, in the test environment, and knows how to delete it.
+- An automated test protects this rule: in production and in an unknown place, never.
 
-## O que a simulação não prova
+## What the simulation does not prove
 
-Ela mostra a aparência e o comportamento da tela. Não prova que o acontecimento verdadeiro chega: isso se confere uma vez no caminho real quando ele nasce ou muda (um deploy no ambiente de teste, uma queda de rede de verdade, duas contas). Diga a quem vai testar o que foi visto de cada jeito.
+It shows the screen's appearance and behavior. It does not prove that the real event arrives: check that once on the real path when it is created or changed (a deploy to the test environment, a real network drop, two accounts). Tell the tester what was verified each way.
 
-## Ao entregar para alguém testar
+## When handing off for testing
 
-Diga onde fica o Simulador, o nome da simulação e o que deve aparecer. Nunca peça à pessoa que rode comando, mude o banco ou espere um deploy para ver uma tela.
+Say where the Simulator is, the name of the simulation, and what should appear. Never ask the person to run a command, change the database, or wait for a deploy to see a screen.
 
-## Pronto quando
+## Done when
 
-- A pessoa provoca a situação sozinha, no localhost e no ambiente de teste, e consegue repetir.
-- Quem fez assistiu pelo Simulador ao resultado inteiro, em claro e escuro e com movimento reduzido.
-- Em produção nada disso existe, com o teste que protege a regra passando.
-- As instruções do projeto dizem onde fica o registro.
+- The person triggers the situation on their own, on localhost and in the test environment, and can repeat it.
+- Whoever built it watched the whole result through the Simulator, in light and dark and with reduced motion.
+- In production none of this exists, with the test that protects the rule passing.
+- The project instructions say where the registry is.

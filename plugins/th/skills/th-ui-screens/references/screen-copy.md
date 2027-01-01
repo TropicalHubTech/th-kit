@@ -1,107 +1,107 @@
-Leia ao escrever, revisar ou traduzir qualquer palavra que a pessoa lê na tela (botão, rótulo, erro, tela vazia, confirmação, aviso, e-mail do sistema) e ao decidir caixa alta e baixa, aspas, traços e espaços. Formato de número, dinheiro e data: `formatting-data.md`.
+Read this when writing, reviewing, or translating any word the person reads on screen (button, label, error, empty screen, confirmation, notice, system email) and when deciding capitalization, quotation marks, dashes, and spaces. The text itself is written in Brazilian Portuguese (pt-BR) with correct accents. Number, money, and date formats: `formatting-data.md`.
 
-# Textos de tela: palavras, caixa e tipografia em pt-BR
+# Screen copy: words, capitalization, and typography in pt-BR
 
-Texto de tela costuma ser escrito por último, por quem escreveu o código, com as palavras do código. A pessoa lê "Erro", "Inválido", "Enviar", "Sim" e não sabe o que acontece. Toda frase da tela diz o que acontece, na palavra de quem usa, antes de a pessoa precisar perguntar.
+Screen text is usually written last, by whoever wrote the code, with the code's words. The person reads `Erro`, `Inválido`, `Enviar`, `Sim` and does not know what is going to happen. Every sentence on screen says what happens, in the words of the people who use it, before they need to ask.
 
-## Onde mora o texto
+## Where the text lives
 
-- **Um módulo de mensagens por app** guarda todo texto de tela. Componente chama a mensagem pela chave; nunca escreve frase no JSX misturada com variável.
-- **O servidor devolve código, a tela escolhe o texto.** Erro de API traz código e campo (ver `forms-and-dialogs.md`); o texto que a pessoa lê nunca é `error.message`, nome de exceção, status HTTP nem texto cru do servidor.
-- **Cada mensagem é uma frase inteira com marcadores** (nome, número, data), nunca pedaços concatenados: a ordem das palavras e a concordância mudam com o dado. Contagem que muda a frase (um ou vários) usa o plural de `formatting-data.md`, e a concordância vale para todas as palavras da frase (substantivo, adjetivo, particípio), nunca "(s)" nem "(a)".
-- **Glossário do projeto** (o `docs/glossary.md`, quando existir): cada conceito tem um nome só, o mesmo em tela, e-mail, ajuda e documentação. Nome novo de termo do negócio entra lá antes de entrar na tela.
+- **One messages module per app** holds all screen text. A component calls the message by key; it never writes a sentence in JSX mixed with a variable.
+- **The server returns a code, the screen chooses the text.** An API error carries code and field (see `forms-and-dialogs.md`); the text the person reads is never `error.message`, an exception name, an HTTP status, or raw server text.
+- **Each message is a whole sentence with placeholders** (name, number, date), never concatenated pieces: word order and agreement change with the data. A count that changes the sentence (one or many) uses the plural from `formatting-data.md`, and agreement applies to every word in the sentence (noun, adjective, participle), never `(s)` or `(a)`.
+- **Project glossary** (`docs/glossary.md`, when it exists): each concept has a single name, the same on screen, in email, in help, and in documentation. A new name for a business term goes in there before it goes on screen.
 
-## O que cada texto contém
+## What each text contains
 
-| Momento | O texto contém | Tamanho de referência |
+| Moment | The text contains | Reference size |
 |---|---|---|
-| Botão, link, item de menu, aba | O verbo e o objeto. Link diz o destino. Cancelar, Fechar, Voltar e Avançar dispensam objeto | 1 a 4 palavras, até uns 28 caracteres |
-| Erro de campo | O que falta ou o formato esperado, com a saída; nunca a palavra "inválido" nem o nome do campo repetido | 1 frase |
-| Erro de ação | O que não aconteceu (e com o quê), o motivo quando ajuda, o que fazer agora. O código fica numa segunda linha discreta, para o suporte | até 2 frases, uns 160 caracteres |
-| Vazio de verdade | Do que é a tela, por que vale ter o primeiro item e a ação que o cria, dentro da própria tela vazia | título até 6 palavras, 1 a 2 frases |
-| Busca ou filtro sem resultado | O que não casou, entre aspas, e a saída (limpar o filtro) | título e 1 frase |
-| Confirmação destrutiva | Título que nomeia a ação e o objeto, corpo que diz o que vai junto e para quem, se dá ou não para desfazer; botão repete o verbo do título | título até 10 palavras |
-| Ação desfazível | Nada de diálogo: faz, e um aviso com Desfazer por 5 a 8 segundos | aviso até 10 palavras |
-| Aviso de conclusão | O objeto primeiro, depois o verbo no passado e, se couber, onde | 1 frase curta |
-| Espera | O que está acontecendo e quanto já foi, com número real; sem número, só o que está acontecendo | 1 linha |
-| Placeholder | Um exemplo realista do formato, nunca instrução nem repetição do rótulo | 1 linha |
+| Button, link, menu item, tab | The verb and the object. A link says the destination. `Cancelar`, `Fechar`, `Voltar`, and `Avançar` (cancel, close, back, next) need no object | 1 to 4 words, up to about 28 characters |
+| Field error | What is missing or the expected format, with the way out; never the word `inválido` ("invalid") or the field name repeated | 1 sentence |
+| Action error | What did not happen (and with what), the reason when it helps, what to do now. The code goes on a discreet second line, for support | up to 2 sentences, about 160 characters |
+| Truly empty | What the screen is for, why it is worth having the first item, and the action that creates it, inside the empty screen itself | title up to 6 words, 1 to 2 sentences |
+| Search or filter with no results | What did not match, in quotes, and the way out (clear the filter) | title and 1 sentence |
+| Destructive confirmation | A title that names the action and the object, a body that says what goes with it and for whom, and whether it can be undone; the button repeats the title's verb | title up to 10 words |
+| Undoable action | No dialog: do it, and a notice with `Desfazer` (undo) for 5 to 8 seconds | notice up to 10 words |
+| Completion notice | The object first, then the verb in the past tense and, if it fits, where | 1 short sentence |
+| Waiting | What is happening and how much is done, with a real number; without a number, only what is happening | 1 line |
+| Placeholder | A realistic example of the format, never an instruction or a repeat of the label | 1 line |
 
-Os tamanhos são referência: pt-BR ocupa 20 a 30% mais que o inglês, então o botão e a coluna têm de aguentar o texto maior sem cortar. Frase com mais de uns 20 palavras vira duas.
+The sizes are a reference: pt-BR takes 20 to 30% more room than English, so the button and the column must handle the longer text without clipping. A sentence over about 20 words becomes two.
 
-## Estilo
+## Style
 
-- **O botão é o que acontece ao clicar.** Verbo no infinitivo (Salvar, Criar tarefa, Convidar pessoas), nunca no imperativo, e o mesmo modo em todo o app. Proibidos como rótulo sozinho: OK, Sim, Não, Enviar, Confirmar, Prosseguir, Aceitar, Clique aqui, Saiba mais sem destino. Em diálogo, o botão que confirma repete o verbo do título: pergunta e resposta se leem como uma frase.
-- **Nunca "Tem certeza?".** Ela pede dúvida e não informa nada. Faça a pergunta real, diga o que se perde e se volta. Só confirma o que é destrutivo e definitivo; o resto desfaz. Confirmação para o que a pessoa faz vinte vezes por dia vira ruído que ela aprende a pular.
-- **Erro diz o que houve e a saída, sem culpar.** Proibidos: "Algo deu errado", "Erro", "Erro inesperado" sozinhos, "Inválido", "Ops", piada, ponto de exclamação, código ou `error.message` como mensagem, e verbos que põem a falta na pessoa (você esqueceu, você deve, ilegal, errado). Diga o que é preciso. Quando a falha não é do campo (rede, sessão, serviço fora do ar), diga o que a pessoa pode fazer agora.
-- **Vazio aponta para a frente.** Proibidos: "Nenhum dado", "Nada aqui", painel em branco. A ação e a peça desenhada estão em `visual-finish.md`.
-- **Aviso diz o que foi feito a quê.** Proibidos: "Sucesso!", "Pronto", "Operação concluída", "Salvo com sucesso": a pessoa fica conferindo se funcionou. Pode acrescentar Desfazer quando dá para desfazer. Texto de aviso que some sozinho nunca é a única fonte de uma informação necessária.
-- **Verbos com sentido próprio, em todo o app:** excluir é definitivo; remover tira de um contêiner que continua existindo; arquivar esconde e dá para voltar; cancelar desiste do que está em andamento; fechar sai de uma janela sem mexer em dado. Entrar e Sair para a conta, nunca "logar" nem "login" como verbo. "E-mail" com hífen, em todo lugar.
-- **Voz:** "você" para a pessoa, "a gente" e "nós" pouco e só para o produto. Chame quem usa de "pessoa" ou pelo papel, nunca de "usuário" em tela. Sem flexão de gênero que a tela não conhece: nada de "bem-vindo(a)", "o(a)"; reescreva a frase de modo neutro.
-- **Comece pelo que importa.** Os primeiros dois a três termos da linha carregam o sentido, porque quem varre lista ou menu lê o começo. Corte aberturas de enchimento (por favor, note que, infelizmente, é possível). "Por favor" não existe em controle; num fluxo, no máximo um, quando se pede um favor de verdade.
-- **Verbo que não depende do aparelho:** selecionar, escolher ou o nome do objeto; "clicar" e "tocar" só quando a instrução existe em um aparelho só.
-- **Números são algarismos** ("3 convites pendentes"). "Um" fica por extenso quando é artigo ou parte de expressão fixa. Sempre que a frase muda com a quantidade, é uma mensagem com plural (`formatting-data.md`). Ordinal usa o indicador que concorda com o gênero (1º, 2ª), nunca grau nem letra sobrescrita.
-- **Máximo de um ponto de exclamação por tela, só em sucesso.** Nunca em erro, aviso de risco ou destrutivo.
-- **Tom muda com o momento, a voz não.** Sucesso, breve e caloroso; rotina, neutro; espera, honesto sobre andamento e tempo; erro, calmo e específico, com "desculpe" só quando a falha é nossa; destrutivo, sério e exato, nomeando o objeto; primeiro uso, animador, uma ideia por tela.
-- **Palavra de fora do idioma** só quando é o nome que o time e o cliente já usam (Backup, PDF, link); o resto em português.
-- **Termo interno nunca aparece:** nome de tabela, de campo, de papel técnico, de serviço e identificador não são texto de tela.
-- **Literal, sem slogan.** Título e descrição dizem o que a coisa é ou faz. Proibidos na interface do produto: frase de efeito, título engraçadinho e a construção que nega uma coisa só para afirmar outra.
-- **Número de vitrine só com fonte.** Quantidade de clientes, ganho em porcentagem, nota e depoimento são dados reais que alguém do projeto confirmou; sem isso, mostre o próprio produto. Nunca invente um para preencher o layout.
-- **Dados vizinhos se separam pelo layout, não por caractere.** Nada de juntar informações com ponto no meio, barra vertical ou traço: use espaço, coluna ou linha própria. O separador das migalhas e os sinais que fazem parte de um formato (data, intervalo, caminho) continuam.
-- **Fonte monoespaçada só para texto de máquina** (código, comando, identificador), nunca em rótulo, data, opção de menu ou número de destaque.
-- **Texto legal, de marca e de contrato** tem redação própria: sinalize, não reescreva.
+- **The button is what happens on click.** Verb in the infinitive (`Salvar`, `Criar tarefa`, `Convidar pessoas`), never the imperative, and the same mood across the whole app. Forbidden as a standalone label: `OK`, `Sim`, `Não`, `Enviar`, `Confirmar`, `Prosseguir`, `Aceitar`, `Clique aqui`, `Saiba mais` with no destination. In a dialog, the confirming button repeats the title's verb: question and answer read as one sentence.
+- **Never `Tem certeza?` ("Are you sure?").** It asks for doubt and informs nothing. Ask the real question, say what is lost and whether it can be recovered. Confirm only what is destructive and permanent; the rest gets undo. A confirmation for something the person does twenty times a day becomes noise they learn to skip.
+- **An error says what happened and the way out, without blaming.** Forbidden: `Algo deu errado`, `Erro`, `Erro inesperado` on their own, `Inválido`, `Ops`, jokes, exclamation marks, a code or `error.message` as the message, and verbs that put the fault on the person (`você esqueceu`, `você deve`, `ilegal`, `errado`). Say what is needed. When the failure is not the field's (network, session, service down), say what the person can do now.
+- **Empty points forward.** Forbidden: `Nenhum dado`, `Nada aqui`, a blank panel. The action and the drawn piece are in `visual-finish.md`.
+- **A notice says what was done to what.** Forbidden: `Sucesso!`, `Pronto`, `Operação concluída`, `Salvo com sucesso`: the person goes on checking whether it worked. It may add `Desfazer` when undo is possible. The text of a notice that disappears on its own is never the only source of necessary information.
+- **Verbs with their own meaning, across the whole app:** `excluir` is permanent; `remover` takes something out of a container that still exists; `arquivar` hides it and it can come back; `cancelar` gives up on what is in progress; `fechar` leaves a window without touching data. `Entrar` and `Sair` for the account, never `logar` or `login` as a verb. `E-mail` with a hyphen, everywhere.
+- **Voice:** `você` for the person, `a gente` and `nós` sparingly and only for the product. Call whoever uses it `pessoa` or by their role, never `usuário` on screen. No gender inflection the screen cannot know: no `bem-vindo(a)`, `o(a)`; rewrite the sentence neutrally.
+- **Start with what matters.** The first two or three words of the line carry the meaning, because people scanning a list or menu read the start. Cut filler openings (`por favor`, `note que`, `infelizmente`, `é possível`). `Por favor` does not exist in a control; in a flow, at most one, when asking a real favor.
+- **A verb that does not depend on the device:** `selecionar`, `escolher`, or the object's name; `clicar` and `tocar` only when the instruction exists on a single device.
+- **Numbers are digits** (`3 convites pendentes`). `Um` is spelled out when it is an article or part of a fixed expression. Whenever the sentence changes with the quantity, it is a message with a plural (`formatting-data.md`). An ordinal uses the indicator that agrees with the gender (1º, 2ª), never the degree sign or a superscript letter.
+- **At most one exclamation mark per screen, only on success.** Never on an error, a risk warning, or anything destructive.
+- **Tone changes with the moment, voice does not.** Success, brief and warm; routine, neutral; waiting, honest about progress and time; error, calm and specific, with `desculpe` (sorry) only when the failure is ours; destructive, serious and exact, naming the object; first use, encouraging, one idea per screen.
+- **A foreign word** only when it is the name the team and the client already use (`Backup`, `PDF`, `link`); the rest in Portuguese.
+- **Internal terms never appear:** table names, field names, technical role names, service names, and identifiers are not screen text.
+- **Literal, no slogans.** Title and description say what the thing is or does. Forbidden in the product interface: catchphrases, cute titles, and the construction that denies one thing only to assert another.
+- **A showcase number only with a source.** Client counts, percentage gains, ratings, and testimonials are real data that someone on the project has confirmed; without that, show the product itself. Never invent one to fill the layout.
+- **Neighboring data is separated by layout, not by a character.** No joining information with a middle dot, vertical bar, or dash: use space, a column, or its own line. The breadcrumb separator and the signs that are part of a format (date, range, path) stay.
+- **Monospace font only for machine text** (code, command, identifier), never in a label, date, menu option, or highlighted number.
+- **Legal, brand, and contract text** has its own wording: flag it, do not rewrite it.
 
-## Caixa alta e baixa
+## Capitalization
 
-Uma convenção só, para todo texto de interface: **só a primeira palavra em maiúscula** (caixa de frase), em botão, título, cabeçalho, aba, menu, rótulo, coluna, placeholder, opção e dica.
+A single convention for all interface text: **only the first word capitalized** (sentence case), in buttons, titles, headers, tabs, menus, labels, columns, placeholders, options, and hints.
 
-- **Mantêm a própria caixa:** nome próprio de pessoa, empresa, produto e funcionalidade tratada como nome; siglas (PDF, CPF, CNPJ, CEP, ID, API); nome de marca com caixa própria. O projeto lista os nomes de produto no glossário para ninguém baixar a caixa por engano.
-- **Em pt-BR ficam em minúscula,** mesmo no meio de rótulo: dias da semana, meses, nomes de idioma e gentílicos. Só maiúscula no começo da frase ou do rótulo.
-- **Pontuação segue a caixa:** botão, aba, título, rótulo e coluna sem ponto final; frase inteira (aviso, erro, descrição, corpo de vazio) com ponto.
-- **Maiúscula em bloco só quando a marca do projeto a usa,** e só em meta pequena (etiqueta). Sobretítulo em cima de cada título é enfeite: sai. Quando existe, é feita por CSS (`text-transform: uppercase`, com espaçamento entre letras), com o texto escrito em caixa de frase e `lang="pt-BR"` na página para os acentos se manterem. Nunca `capitalize` (põe maiúscula em toda palavra, até "de" e "da"), nunca texto digitado em caixa alta.
-- **Acento é obrigatório** em toda tela, inclusive em placeholder, aria-label e e-mail. Texto sem acento é defeito.
-- **Frase inteira em lugar de rótulo** segue a mesma caixa de frase. Conteúdo que a pessoa digitou, texto legal, identificador e log não se alteram.
+- **These keep their own case:** proper names of people, companies, products, and features treated as names; acronyms (PDF, CPF, CNPJ, CEP, ID, API); brand names with their own casing. The project lists the product names in the glossary so nobody lowercases them by mistake.
+- **In pt-BR these stay lowercase,** even in the middle of a label: days of the week, months, language names, and nationality adjectives. Capitalized only at the start of the sentence or label.
+- **Punctuation follows the casing:** button, tab, title, label, and column without a final period; a full sentence (notice, error, description, empty-state body) with a period.
+- **All caps only when the project's brand uses it,** and only on small meta text (tag). An eyebrow above every title is decoration: remove it. When it exists, it is done in CSS (`text-transform: uppercase`, with letter spacing), with the text written in sentence case and `lang="pt-BR"` on the page so accents are preserved. Never `capitalize` (it capitalizes every word, even `de` and `da`), never text typed in all caps.
+- **Accents are mandatory** on every screen, including placeholder, aria-label, and email. Text without accents is a defect.
+- **A full sentence used as a label** follows the same sentence case. Content the person typed, legal text, identifiers, and logs are not altered.
 
-## Tipografia em pt-BR
+## Typography in pt-BR
 
-Digite o caractere certo direto no módulo de mensagens (UTF-8), uma vez. Não conte com normalizador em tempo de execução, e nunca reescreva o que a pessoa digita.
+Type the right character directly into the messages module (UTF-8), once. Do not rely on a runtime normalizer, and never rewrite what the person types.
 
-| Marca | Caractere | Regra |
+| Mark | Character | Rule |
 |---|---|---|
-| Aspas | “ ” | Par primário. Aspas dentro de aspas, ‘ ’. Nunca " reto nem « » |
-| Apóstrofo | ’ (U+2019) | Sempre o curvo, e o mesmo sinal que fecha a aspa simples. Raro em pt-BR (d’água) |
-| Intervalo de números, horas e dias | 10–20, 9:00–17:30, seg.–sex. | Meia-risca (U+2013), sem espaços. Com "de" e "a" por extenso, sem traço |
-| Sinal de menos | −12 | U+2212 só em número para ler (tile, frase, título), que tem a largura do sinal de mais. Em célula de tabela e em tudo o que alguém copia para planilha, fica o hífen que o `Intl` entrega |
-| Reticências | … | Um caractere. Em texto de andamento e em corte; nunca três pontos |
-| Multiplicação | × | Entre números e depois de fator (2×, 1920×1080), nunca a letra x |
-| Espaço sem quebra | U+00A0 | Entre o número e a unidade (10 kg, 8 h, 15 min), entre R$ e o valor, entre "nº" e o número, e entre mês abreviado e dia quando a linha poderia terminar entre eles. Uma linha nunca termina entre um número e o que ele mede |
-| Ordinais | º ª (U+00BA, U+00AA) | 1º, 2ª, nº 5. Nunca grau (°) nem sobrescrito |
-| Grau, minuto, segundo | °, ′, ″ | Para temperatura, ângulo e coordenada; ′ e ″ também para pés e polegadas |
-| Porcentagem | 12,3% | Sem espaço, como o `Intl` pt-BR entrega |
-| Dinheiro | R$ 10 | Com espaço sem quebra, como o `Intl` entrega |
-| Setas e símbolos | → ± | Os caracteres de verdade, nunca "->" nem "+/-" |
+| Quotation marks | “ ” | Primary pair. Quotes inside quotes, ‘ ’. Never straight " or « » |
+| Apostrophe | ’ (U+2019) | Always the curly one, the same sign that closes a single quote. Rare in pt-BR (d’água) |
+| Range of numbers, hours, and days | 10–20, 9:00–17:30, seg.–sex. | En dash (U+2013), no spaces. With `de` and `a` ("from" and "to") written out, no dash |
+| Minus sign | −12 | U+2212 only in a number meant for reading (tile, sentence, title), which has the width of the plus sign. In a table cell and in anything someone copies into a spreadsheet, keep the hyphen that `Intl` delivers |
+| Ellipsis | … | One character. In progress text and truncation; never three periods |
+| Multiplication | × | Between numbers and after a factor (2×, 1920×1080), never the letter x |
+| Non-breaking space | U+00A0 | Between the number and the unit (10 kg, 8 h, 15 min), between R$ and the amount, between "nº" and the number, and between an abbreviated month and the day when the line could break between them. A line never breaks between a number and what it measures |
+| Ordinals | º ª (U+00BA, U+00AA) | 1º, 2ª, nº 5. Never a degree sign (°) or superscript |
+| Degree, minute, second | °, ′, ″ | For temperature, angle, and coordinates; ′ and ″ also for feet and inches |
+| Percentage | 12,3% | No space, as pt-BR `Intl` delivers |
+| Money | R$ 10 | With a non-breaking space, as `Intl` delivers |
+| Arrows and symbols | → ± | The real characters, never "->" or "+/-" |
 
-**Qual regra vale onde.** Mensagem que uma pessoa copia e manda a cliente, parceiro ou colega (`th-client-message`) não leva travessão nem Markdown. O texto do próprio produto (tela, aviso, e-mail do sistema, ajuda) segue esta tabela, que usa a meia-risca de intervalo, o sinal de menos e a marca de célula vazia por serem caracteres próprios, e não traço de frase. O travessão de pausa dentro de frase também fica fora do texto de tela, por estilo: use vírgula, dois-pontos ou ponto.
+**Which rule applies where.** A message that a person copies and sends to a client, partner, or colleague (`th-client-message`) has no em dash and no Markdown. The product's own text (screen, notice, system email, help) follows this table, which uses the range en dash, the minus sign, and the empty cell mark because they are characters of their own, not sentence dashes. The em dash as a pause inside a sentence also stays out of screen text, for style: use a comma, colon, or period.
 
-**Cuidado com o `Intl` em pt-BR:** moeda e contagem compacta já saem com espaço sem quebra, mas unidade (4,4 MB) sai com espaço comum. O módulo de formatação troca por U+00A0 ou o elemento ganha `white-space: nowrap`.
+**Watch out for `Intl` in pt-BR:** currency and compact counts already come out with a non-breaking space, but units (4,4 MB) come out with a regular space. The formatting module replaces it with U+00A0, or the element gets `white-space: nowrap`.
 
-**CSS global, uma vez:**
-- título, legenda e diálogo com `text-wrap: balance`; parágrafo e item de lista com `text-wrap: pretty`; texto que está sendo digitado ou contado com `text-wrap: wrap`, porque o balanceamento refaz as linhas a cada mudança;
-- `hyphens: manual` em título, botão, rótulo, link, cabeçalho de tabela; `hyphens: auto` só em texto corrido numa coluna estreita, com `lang="pt-BR"` e limites (palavras de 6 letras ou mais). Texto justificado sem hifenização cria rios: deixe alinhado à esquerda;
-- URL, hash, e-mail e token em conteúdo de usuário com `overflow-wrap: anywhere`;
-- `font-variant-numeric: tabular-nums` em tabela, total, relógio, contador e progresso; proporcional num número isolado de destaque e em texto corrido, nunca no `body`;
-- `font-synthesis: none` e carregue todo peso e estilo usado, porque negrito e itálico inventados pelo navegador ficam feios;
-- sobrescrito e subscrito com `line-height: 0`.
+**Global CSS, once:**
+- title, caption, and dialog with `text-wrap: balance`; paragraph and list item with `text-wrap: pretty`; text being typed or counted with `text-wrap: wrap`, because balancing reflows the lines on every change;
+- `hyphens: manual` on title, button, label, link, table header; `hyphens: auto` only in running text in a narrow column, with `lang="pt-BR"` and limits (words of 6 letters or more). Justified text without hyphenation creates rivers: keep it left-aligned;
+- URL, hash, email, and token in user content with `overflow-wrap: anywhere`;
+- `font-variant-numeric: tabular-nums` on tables, totals, clocks, counters, and progress; proportional on an isolated highlighted number and in running text, never on `body`;
+- `font-synthesis: none` and load every weight and style used, because browser-invented bold and italic look ugly;
+- superscript and subscript with `line-height: 0`.
 
-**Código e dado ficam como estão:** código, comando, identificador, data ISO, telefone, CEP e valor em CSV não recebem aspas curvas nem menos tipográfico. Busca e colagem normalizam aspas, apóstrofos, meia-risca, menos e acento antes de comparar, para "d’água" e "d'água" acharem o mesmo.
+**Code and data stay as they are:** code, commands, identifiers, ISO dates, phone numbers, CEP, and values in CSV get no curly quotes or typographic minus. Search and paste normalize quotes, apostrophes, en dashes, minus signs, and accents before comparing, so that "d’água" and "d'água" find the same thing.
 
-## Como conferir
+## How to verify
 
-- **Procura mecânica no módulo de mensagens e nos e-mails:** aspas retas, `...`, ` - ` e `--` em texto, `(s)` e `(a)`, "R$" colado no número, "Erro", "Inválido", "Ops", "Sucesso", "OK", "Tem certeza". Cada achado é corrigido ou justificado em uma linha.
-- **Leia cada tela inteira em voz alta:** cada botão completa "eu quero…"; cada erro responde "o que houve?" e "o que faço?".
-- **Dispare cada erro que der** (campo errado, sem rede, sessão vencida, recusa do servidor): nenhum mostra código, `error.message` ou frase genérica quando o campo é conhecido.
-- **Esvazie os dados e filtre até não sobrar nada:** os dois estados têm texto e saída próprios.
-- **Teste de folga:** estique todo texto em 35% (ou rode com palavras longas): nenhum botão corta e nenhum rótulo quebra embaixo do campo.
-- **Termos:** busque o glossário em tela, e-mail e ajuda; o mesmo conceito com dois nomes é defeito.
-- **Capturas:** títulos sem última linha de uma palavra só, colunas numéricas com a vírgula alinhada, nenhuma linha terminada entre número e unidade, nenhuma barra de rolagem horizontal por texto longo.
-- **Diga o que não conferiu:** texto que vem do servidor, e-mail em cliente real, leitor de tela.
-- **Teste automático só de regra:** a função que escolhe o texto pelo código de erro e a que decide a concordância. Nunca teste que compara a frase pronta.
+- **Mechanical search of the messages module and emails:** straight quotes, `...`, ` - ` and `--` in text, `(s)` and `(a)`, "R$" glued to the number, `Erro`, `Inválido`, `Ops`, `Sucesso`, `OK`, `Tem certeza`. Each finding is fixed or justified in one line.
+- **Read every screen aloud in full:** each button completes `eu quero…` ("I want to…"); each error answers "what happened?" and "what do I do?".
+- **Trigger every error you can** (wrong field, no network, expired session, server rejection): none shows a code, `error.message`, or a generic sentence when the field is known.
+- **Empty the data and filter until nothing is left:** both states have their own text and way out.
+- **Slack test:** stretch every text by 35% (or run with long words): no button clips and no label wraps under the field.
+- **Terms:** search for the glossary terms on screen, in email, and in help; the same concept with two names is a defect.
+- **Screenshots:** titles without a one-word last line, numeric columns with the decimal comma aligned, no line broken between number and unit, no horizontal scrollbar from long text.
+- **State what you did not verify:** text that comes from the server, email in a real client, screen reader.
+- **Automated tests for rules only:** the function that chooses the text from the error code and the one that decides agreement. Never a test that compares the finished sentence.

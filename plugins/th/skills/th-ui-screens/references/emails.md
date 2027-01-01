@@ -1,21 +1,21 @@
-# E-mail: a mesma cara do app, desde o primeiro
+# Email: the same face as the app, from the very first one
 
-Todo e-mail que o sistema manda (código de acesso, convite, aviso, resumo, recibo) é uma tela do app que chega fora dele. A pessoa julga o produto por ele, muitas vezes antes de abrir o app, e um e-mail genérico parece golpe ou sistema abandonado. Por isso o e-mail nasce com o design system do app e muito bem-acabado, em qualquer fase do projeto. Ser MVP, teste ou homologação não é desculpa para mandar o modelo padrão.
+Every email the system sends (access code, invitation, notice, summary, receipt) is a screen of the app that arrives outside it. The person judges the product by it, often before opening the app, and a generic email looks like a scam or an abandoned system. So email is born with the app's design system and a very polished finish, at any stage of the project. Being an MVP, a test or staging is no excuse for sending the default template.
 
-## O que todo e-mail tem
+## What every email has
 
-- **A marca do app, em imagem:** o logo é um PNG em endereço público e absoluto (do próprio app), com texto alternativo e tamanho declarado. Nunca a marca escrita em texto cinza, nunca SVG (os clientes de e-mail bloqueiam).
-- **As cores, a tipografia e o tom do app:** o cabeçalho ou a moldura usa a cor da marca, o título usa a fonte de título do app com uma pilha de reserva segura, e o botão principal tem a mesma forma e a mesma cor do botão principal da tela. Degradê sempre com uma cor sólida de reserva por baixo, porque o Outlook não desenha degradê.
-- **O corpo legível:** o texto longo fica num fundo calmo, com contraste AA. A cor forte fica na moldura e no botão, não atrás do parágrafo.
-- **Uma ação clara:** no máximo um botão principal. O link também aparece escrito, para quem não consegue clicar.
-- **Texto do app:** curto e humano, com os nomes da tela, sem nome interno. Diz o que aconteceu, o que fazer e quanto tempo vale (código, convite), e o que fazer se a pessoa não pediu.
+- **The app's brand, as an image:** the logo is a PNG at a public, absolute address (from the app itself), with alt text and a declared size. Never the brand written in gray text, never SVG (email clients block it).
+- **The app's colors, typography and tone:** the header or frame uses the brand color, the heading uses the app's heading font with a safe fallback stack, and the primary button has the same shape and color as the primary button on screen. A gradient always has a solid fallback color underneath, because Outlook does not draw gradients.
+- **A legible body:** long text sits on a calm background, with AA contrast. The strong color stays on the frame and the button, not behind the paragraph.
+- **One clear action:** at most one primary button. The link is also written out, for those who cannot click.
+- **The app's copy:** short and human, with the names used on screen, no internal names. It says what happened, what to do and how long it is valid (code, invitation), and what to do if the person did not request it.
 
-## Como se faz
+## How it is done
 
-- **Uma base de e-mail compartilhada,** com o tema declarado uma vez por app (logo, cores, fontes, raio, botão, rodapé). Cada e-mail é só uma declaração de blocos sobre ela. Se a base não aceitar algo de que a marca precisa, a lacuna se corrige na base, nunca com um HTML à parte só daquele e-mail.
-- **As regras do meio:** estilo inline, layout em tabela, largura máxima de 600 px, imagens com `alt`, sem fonte web obrigatória (fonte web só como bônus), `color-scheme` declarado e conferido no modo escuro do Gmail e do Apple Mail, para nada ficar ilegível nem invertido de forma feia.
-- **Remetente e endereço das imagens por ambiente:** o remetente é de um domínio verificado no provedor de envio, e as imagens vêm do endereço público do ambiente que mandou. O endereço público das imagens fica fora de qualquer barreira de acesso do ambiente.
+- **A shared email base,** with the theme declared once per app (logo, colors, fonts, radius, button, footer). Each email is just a declaration of blocks on top of it. If the base does not support something the brand needs, fix the gap in the base, never with a separate HTML for that one email.
+- **The rules of the medium:** inline styles, table layout, maximum width of 600 px, images with `alt`, no required web font (web font only as a bonus), `color-scheme` declared and checked in the dark mode of Gmail and Apple Mail, so nothing ends up illegible or inverted in an ugly way.
+- **Sender and image address per environment:** the sender is from a domain verified with the sending provider, and images come from the public address of the environment that sent them. The public image address stays outside any access barrier of the environment.
 
-## Antes de entregar
+## Before delivering
 
-Renderize cada e-mail e capture em 600 px e em 375 px, no tema claro e no escuro. Revise as capturas como uma tela (alinhamento, ritmo, contraste, hierarquia) e itere até estar bonito. Depois mande um de verdade para uma caixa real e confira que chegou na caixa de entrada, e não no spam, com as imagens carregadas.
+Render each email and screenshot it at 600 px and at 375 px, in light and dark themes. Review the screenshots like a screen (alignment, rhythm, contrast, hierarchy) and iterate until it looks good. Then send a real one to a real mailbox and check that it arrived in the inbox, not in spam, with the images loaded.

@@ -1,47 +1,47 @@
-# Contexto: escolher de quem é o que se vê
+# Context: choose whose data you see
 
-Quando um sistema guarda trabalho de vários clientes, projetos, lojas, unidades ou espaços, quem o usa quase sempre está pensando em um deles de cada vez. Um seletor de contexto deixa a pessoa escolher um, vários ou todos, e o app inteiro passa a mostrar só o que é deles. Isso substitui a lista desses registros pendurada na barra lateral, que cresce sem fim e empurra o resto do menu para baixo.
+When a system keeps work for several clients, projects, stores, units or spaces, its user is almost always thinking about one of them at a time. A context selector lets the person pick one, several or all, and the whole app then shows only what belongs to them. This replaces the list of those records hanging in the sidebar, which grows endlessly and pushes the rest of the menu down.
 
-## Quando ter
+## When to have it
 
-Decida no começo do projeto, e registre a decisão no `AGENTS.md` dele.
+Decide at the start of the project, and record the decision in its `AGENTS.md`.
 
-- **Tem seletor** quando as três coisas valem: o dado pertence a um dono claro (cliente, projeto, loja); há ou haverá mais que um punhado de donos; e a pessoa trabalha num dono de cada vez por um bom tempo (o coordenador da conta, o gerente da loja).
-- **Não tem** quando há um dono só, quando a pessoa sempre precisa ver todos juntos (fila única de atendimento) ou quando o dono é só mais um filtro de uma tela (aí é filtro daquela tela).
-- **Espaço de trabalho isolado** (dados que nunca se misturam, permissão diferente em cada um, como organizações num produto vendido a várias empresas) é outra coisa: é troca de espaço, um de cada vez, com a sessão e as permissões daquele espaço. O seletor deste documento escolhe dentro do que a pessoa já pode ver.
+- **It has a selector** when all three hold: the data belongs to a clear owner (client, project, store); there are or will be more than a handful of owners; and the person works on one owner at a time for a good while (the account coordinator, the store manager).
+- **It does not** when there is a single owner, when the person always needs to see all of them together (a single support queue) or when the owner is just one more filter on one screen (then it is that screen's filter).
+- **An isolated workspace** (data that never mixes, different permissions in each, like organizations in a product sold to several companies) is something else: it is a space switch, one at a time, with that space's session and permissions. The selector in this document chooses within what the person can already see.
 
-## Onde fica e como se usa
+## Where it sits and how it is used
 
-- **No topo da barra lateral,** logo abaixo da marca, sempre à vista, com o nome do que está escolhido (o primeiro e um "+N" quando são vários). No celular, onde a barra lateral vira gaveta, fica no alto da página.
-- **Um, vários ou todos.** A opção de todos vem primeiro e é o padrão. Marcar um a partir de todos escolhe só aquele; desmarcar o último volta a todos. Com muitos donos, busca no topo da lista; com poucos, sem busca.
-- **O clique faz o que diz.** O resultado de marcar é sempre o que foi marcado, mesmo quando isso coincide com todos (há um dono só, ou a pessoa marcou um por um). Nunca troque a escolha da pessoa por "todos" sozinho: com um dono só, a escolha fica impossível e o clique parece não fazer nada. Só a opção de todos volta a todos.
-- **Lembrado por pessoa,** e de volta igual ao reabrir. Dono arquivado ou removido sai da escolha sozinho; se não sobrar nenhum, volta a todos.
-- **Mudar o contexto muda a página de trás na hora,** sem recarregar e sem perder a rolagem do que continua na tela.
+- **At the top of the sidebar,** right below the brand, always in view, with the name of what is selected (the first one and a "+N" when there are several). On a phone, where the sidebar becomes a drawer, it sits at the top of the page.
+- **One, several or all.** The "all" option comes first and is the default. Checking one while on "all" selects only that one; unchecking the last one goes back to all. With many owners, a search at the top of the list; with few, no search.
+- **The click does what it says.** The result of checking is always what was checked, even when that coincides with all (there is a single owner, or the person checked them one by one). Never swap the person's choice for "all" on your own: with a single owner, the choice becomes impossible and the click seems to do nothing. Only the "all" option goes back to all.
+- **Remembered per person,** and back the same on reopening. An archived or removed owner leaves the selection on its own; if none is left, it goes back to all.
+- **Changing the context changes the page behind immediately,** without reloading and without losing the scroll position of what stays on screen.
 
-## O que segue o contexto e o que não segue
+## What follows the context and what does not
 
-- **Segue:** listas, quadros, relatórios, totais e contadores do trabalho dos donos (projetos, tarefas, horas, contratos, histórico de valores ligado a eles). O que não pertence a dono nenhum (salário, meta da empresa) continua aparecendo no histórico.
-- **Não segue:** cadastro de pessoas, cargos, configurações, feriados, a lixeira, as chaves, os avisos da própria pessoa, o cronômetro e a busca global. A busca global acha tudo o que a pessoa pode ver, porque é por ela que se encontra o que está fora do contexto.
-- **Escreva a lista do que não segue** no documento do projeto. Quem fizer uma tela nova decide de que lado ela fica, e o padrão é seguir.
-- **Link que aponta para fora do contexto abre mesmo assim.** Aviso, link copiado e busca levam ao registro, que aparece normalmente. O contexto filtra listas e não esconde o que foi pedido pelo endereço.
-- **Criar já vem no contexto:** com um dono escolhido, o formulário de criar já vem com ele preenchido. Com vários, vem vazio.
-- **Tela vazia por causa do contexto diz isso** e oferece ver todos, com desenho próprio, diferente da tela vazia de quem nunca criou nada.
+- **Follows:** lists, boards, reports, totals and counters of the owners' work (projects, tasks, hours, contracts, value history tied to them). What belongs to no owner (salary, company goal) keeps showing in history.
+- **Does not follow:** the directory of people, positions, settings, holidays, the trash, keys, the person's own notifications, the timer and global search. Global search finds everything the person can see, because that is how one finds what is outside the context.
+- **Write the list of what does not follow** in the project's document. Whoever builds a new screen decides which side it falls on, and the default is to follow.
+- **A link that points outside the context opens anyway.** A notification, a copied link and search lead to the record, which shows normally. The context filters lists and does not hide what was requested by address.
+- **Creating comes already in context:** with one owner selected, the create form comes with it filled in. With several, it comes empty.
+- **A screen empty because of the context says so** and offers to see all, with its own drawing, different from the empty screen of someone who never created anything.
 
-## Regras de dado
+## Data rules
 
-- **O contexto não é permissão.** Ele filtra o que a pessoa já pode ver; quem pode ver o quê continua decidido no servidor. A escolha guardada não abre nada.
-- **O filtro do servidor recebe os donos escolhidos,** validados (ids, com limite de quantidade) e com o erro por campo, para relatório pesado e histórico não trafegarem tudo para filtrar na tela.
-- **Ao vivo:** o que outra pessoa cria dentro do contexto aparece; o que ela cria fora não aparece, e o contador não muda por isso.
+- **Context is not permission.** It filters what the person can already see; who can see what is still decided on the server. The saved selection opens nothing.
+- **The server filter receives the selected owners,** validated (ids, with a limit on quantity) and with per-field errors, so that heavy reports and history do not ship everything to be filtered on screen.
+- **Live:** what someone else creates inside the context appears; what they create outside does not, and the counter does not change because of it.
 
-## Conferência
+## Verification
 
-Antes de entregar, confira:
+Before delivering, check:
 
-- **Um dono só:** dá para escolher.
-- **Muitos donos:** a lista de 100 ou mais tem busca e não estoura a altura.
-- **Os gestos de escolha:** escolher todos, vários e um.
-- **Link para fora do contexto:** abre o registro.
-- **Contexto que esvaziou:** dono arquivado por outra pessoa sai da escolha, sem recarregar.
-- **Larguras e zoom:** 320 px, 390 px e zoom de 200%.
+- **A single owner:** it can be selected.
+- **Many owners:** a list of 100 or more has search and does not overflow the height.
+- **The selection gestures:** select all, several and one.
+- **Link outside the context:** opens the record.
+- **Context that emptied out:** an owner archived by someone else leaves the selection, without reloading.
+- **Widths and zoom:** 320 px, 390 px and 200% zoom.
 
-Seletor que troca a escolha da pessoa por outra é **must-fix**. Lista de registros que cresce dentro da barra lateral é **should-fix**.
+A selector that swaps the person's choice for another is **must-fix**. A list of records that grows inside the sidebar is **should-fix**.

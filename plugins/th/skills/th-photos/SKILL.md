@@ -1,56 +1,56 @@
 ---
 name: th-photos
-description: Regra da Tropical Hub para toda foto ou logo que entra num app ser tratada sozinha antes de ser usada - a pessoa manda a imagem como tem, em qualquer formato e proporção, e o app entrega pronta. Logo perde as sobras, fica centralizada e tem o fundo completado com a cor dela, sem ser cortada, distorcida nem redesenhada; foto de pessoa é endireitada e enquadrada no rosto. O tratamento pronto vem do pacote @tropicalhub/kit-upload (entradas /pictures, no servidor, e /pictures/client, no navegador); a skill diz como usar, guardar o original e refazer as fotos antigas. Use ao criar ou mudar qualquer envio, troca ou exibição de foto de perfil, avatar, logo de cliente ou empresa, capa ou imagem mandada por pessoa, ao importar imagem de outro sistema, e quando disserem que a foto ou a logo está feia, cortada, torta, esticada, borrada, pequena, descentralizada ou com tarja.
+description: "Tropical Hub rule that every photo or logo entering an app is treated automatically before use: the person sends the image as they have it, in any format and aspect ratio, and the app delivers it ready. A logo loses its excess margins, is centered, and has its background filled with its own color, without being cropped, distorted, or redrawn; a person's photo is straightened and framed on the face. The treatment comes from the @tropicalhub/kit-upload package (/pictures on the server, /pictures/client in the browser); the skill says how to use it, keep the original, and redo old photos. Use when creating or changing any upload, replacement, or display of a profile photo, avatar, client or company logo, cover, or user-submitted image, when importing images from another system, and when someone says the photo or logo is ugly (\"feia\"), cropped (\"cortada\"), crooked (\"torta\"), stretched (\"esticada\"), blurry (\"borrada\"), small (\"pequena\"), off-center (\"descentralizada\"), or has bars (\"com tarja\")."
 ---
 
-# Foto tratada antes de usar
+# Treat the photo before using it
 
-Quem usa o app não edita imagem. Manda o print, o arquivo do site ou a foto do celular, e o resultado tem de parecer feito por alguém. Então nenhuma foto é gravada nem mostrada crua: o app trata primeiro, sem perguntar nada.
+People using the app do not edit images. They send a screenshot, the file from a website, or a phone photo, and the result has to look like someone made it. So no photo is stored or shown raw: the app treats it first, without asking anything.
 
-## O que o resultado precisa ter
+## What the result must have
 
-**Logo de cliente ou empresa**
-- Inteira e com as proporções originais: nunca cortada, esticada, recolorida nem redesenhada por IA.
-- Sem sobra em volta, centralizada, num quadrado, com respiro parecido em todas, para que uma lista de logos pareça um conjunto.
-- Fundo completado com a cor que a logo já tem. Logo sem fundo recebe a cor em que se lê, e uma logo branca não some no branco.
-- Igual no tema claro e no escuro: o fundo faz parte da imagem.
+**Client or company logo**
+- Whole and with its original proportions: never cropped, stretched, recolored, or redrawn by AI.
+- No excess around it, centered, in a square, with similar breathing room on all of them, so that a list of logos looks like a set.
+- Background filled with the color the logo already has. A logo with no background gets the color it is readable on, and a white logo does not vanish into white.
+- The same in light and dark themes: the background is part of the image.
 
-**Foto de pessoa**
-- Em pé, com o rosto no meio, cabelo e ombros com espaço, sem as tarjas pretas de um print.
-- Nada no rosto é retocado. O rosto só é localizado para enquadrar, nunca reconhecido nem guardado como dado.
+**Photo of a person**
+- Upright, with the face in the middle, room for hair and shoulders, without the black bars of a screenshot.
+- Nothing on the face is retouched. The face is only located for framing, never recognized or stored as data.
 
-**As duas**
-- Nítida em tela de alta densidade (o dobro do maior lugar em que aparece) e leve.
-- Sem o que a câmera escreveu no arquivo: lugar, aparelho e hora.
+**Both**
+- Sharp on high-density screens (twice the largest place it appears) and lightweight.
+- Without what the camera wrote into the file: location, device, and time.
 
-Outra imagem mandada por pessoa (capa, produto, anexo com miniatura) segue o mesmo princípio: endireitar, tirar os dados da câmera, limitar o tamanho e enquadrar para o lugar em que aparece. Documento, print de defeito e anexo que alguém vai ler ficam como vieram.
+Other user-submitted images (cover, product, attachment with a thumbnail) follow the same principle: straighten, strip the camera data, limit the size, and frame for the place where it appears. Documents, bug screenshots, and attachments that someone is going to read stay as they came.
 
-## Como fazer
+## How to do it
 
-1. **Instale o tratamento, não copie nem reescreva.** `bun add @tropicalhub/kit-upload sharp@^0.35.6` (1.1.0 ou mais novo). Os casos difíceis (logo aparada rente, vazada, em degradê, print com margem) já estão resolvidos e testados lá. O exemplo completo está em "Photos and logos", no `AGENTS.md` do pacote. O `sharp` só é carregado por quem importa `/pictures`.
-2. **Trate no servidor, no caminho único que grava.** De `@tropicalhub/kit-upload/pictures`, `treatPicture(bytes, treatLogo)` ou `treatPicture(bytes, treatPortrait)` devolve o tratado e o original. Toda entrada passa por ali: tela, importação, integração e carga inicial. Arquivo que não abre vira `UnreadableImageError`, e a resposta diz isso no campo da foto. Funciona com o envio do próprio kit (em `onComplete`) e com qualquer outro: só precisa dos bytes.
-3. **No navegador, só leia.** `readPicture(file, { maxBytes })`, de `@tropicalhub/kit-upload/pictures/client`, aceita qualquer formato que o navegador abre, redesenha o que o servidor não abre (SVG, HEIC, AVIF) e reduz o que é grande demais. A API confere de novo pelos bytes: tipo, tamanho e quantidade de pixels.
-4. **Guarde o original** ao lado do tratado, com a revisão do tratamento e a hora. Sem ele, um tratamento melhor não tem de onde partir.
-5. **Refaça as que já existem.** `treatStored` trata as gravadas antes desta regra ou por uma revisão anterior, uma por vez, no worker, ao iniciar. A que falha fica como está e é avisada. Versão nova do pacote com tratamento melhor traz outra `TREATMENT_REVISION`, e elas são refeitas sozinhas.
-6. **Troque o endereço da imagem a cada mudança** (versão na URL), senão o navegador continua mostrando a antiga.
+1. **Install the treatment; do not copy or rewrite it.** `bun add @tropicalhub/kit-upload sharp@^0.35.6` (1.1.0 or newer). The hard cases (logo trimmed flush, knocked out, on a gradient, screenshot with margins) are already solved and tested there. The full example is under "Photos and logos" in the package's `AGENTS.md`. `sharp` is loaded only by whoever imports `/pictures`.
+2. **Treat on the server, on the single path that writes.** From `@tropicalhub/kit-upload/pictures`, `treatPicture(bytes, treatLogo)` or `treatPicture(bytes, treatPortrait)` returns the treated image and the original. Every entry goes through there: screen, import, integration, and initial load. A file that does not open becomes `UnreadableImageError`, and the response says so on the photo field. It works with the kit's own upload (in `onComplete`) and with any other: it only needs the bytes.
+3. **In the browser, only read.** `readPicture(file, { maxBytes })`, from `@tropicalhub/kit-upload/pictures/client`, accepts any format the browser opens, redraws what the server cannot open (SVG, HEIC, AVIF), and shrinks what is too large. The API checks again from the bytes: type, size, and pixel count.
+4. **Keep the original** next to the treated one, with the treatment revision and the time. Without it, a better treatment has nothing to start from.
+5. **Redo the existing ones.** `treatStored` treats those stored before this rule or by an earlier revision, one at a time, in the worker, at startup. One that fails stays as it is and is reported. A new package version with better treatment brings a new `TREATMENT_REVISION`, and they are redone automatically.
+6. **Change the image address on every change** (version in the URL), otherwise the browser keeps showing the old one.
 
-## Na tela
+## On the screen
 
-- Um botão de escolher o arquivo, e mais nada: sem recorte manual, sem pedir imagem quadrada, proporção, formato ou limite de tamanho. O texto de ajuda diz que pode mandar como estiver.
-- Enquanto trata, a imagem escolhida aparece com o sinal de espera; depois dá lugar à pronta, sem piscar.
-- A pessoa vê o resultado pronto e pode trocar ou remover. Se falhar, a anterior volta.
-- Imagem pequena demais é aceita, com aviso de que pode ficar sem nitidez.
-- O lugar que mostra a foto tem lado fixo e não recorta de novo a logo. Logo em quadrado de cantos arredondados; pessoa em círculo.
+- A button to choose the file, and nothing else: no manual cropping, no asking for a square image, aspect ratio, format, or size limit. The help text says they can send it as it is.
+- While it is being treated, the chosen image appears with a waiting indicator; then it gives way to the finished one, without flicker.
+- The person sees the finished result and can replace or remove it. If it fails, the previous one comes back.
+- An image that is too small is accepted, with a warning that it may not be sharp.
+- The place that shows the photo has a fixed side and does not crop the logo again. Logos in a rounded-corner square; people in a circle.
 
-## Conferência
+## Verification
 
-Olhe o resultado, não só o teste. Monte uma folha com antes e depois e confira, no claro e no escuro, no menor e no maior tamanho em que aparece:
+Look at the result, not just the test. Build a before-and-after sheet and check, in light and dark, at the smallest and largest size it appears:
 
-- **Logo:** print com margem; palavra larga; logo alta; branca sem fundo; escura sem fundo; aparada rente; ícone de cantos arredondados, com e sem fundo branco; letra vazada; degradê; arquivo minúsculo; JPG muito comprimido.
-- **Pessoa:** foto deitada do celular; rosto pequeno num canto; corpo inteiro; parede lisa atrás; print com tarjas; foto sem rosto nenhum.
-- **Arquivo:** corrompido, com extensão trocada, enorme, animado.
-- **Servidor:** muitas ao mesmo tempo. Abra uma por vez em cada processo: cada imagem ocupa centenas de megabytes no pior caso.
+- **Logo:** screenshot with margins; wide wordmark; tall logo; white with no background; dark with no background; trimmed flush; rounded-corner icon, with and without a white background; knocked-out lettering; gradient; tiny file; heavily compressed JPG.
+- **Person:** sideways phone photo; small face in a corner; full body; plain wall behind; screenshot with bars; photo with no face at all.
+- **File:** corrupted, with a wrong extension, huge, animated.
+- **Server:** many at once. Open one at a time in each process: each image takes hundreds of megabytes in the worst case.
 
-Achou um caso que sai ruim: corrija no TH Kit, em `packages/kit-upload/src/pictures`, com um teste do caso e `TREATMENT_REVISION` mais um, para todos os apps ganharem ao atualizar.
+Found a case that comes out badly: fix it in TH Kit, in `packages/kit-upload/src/pictures`, with a test for the case and `TREATMENT_REVISION` plus one, so that every app gets it on update.
 
-App que ainda tem a cópia antiga (`packages/images`): instale o pacote, troque os imports, apague a cópia e o `read-photo.ts`. `readPicture` devolve um arquivo, e não mais o texto em base64.
+An app that still has the old copy (`packages/images`): install the package, switch the imports, delete the copy and `read-photo.ts`. `readPicture` returns a file, no longer base64 text.

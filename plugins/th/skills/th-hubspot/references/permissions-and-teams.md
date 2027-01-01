@@ -1,32 +1,32 @@
-# Usuários, equipes e permissões: cuidado extra antes de mexer
+# Users, teams, and permissions: extra care before touching
 
-Mudar quem vê ou edita o quê no CRM parece pequeno e costuma criar o problema vizinho: corrige-se um acesso e quebra-se o de quem trabalha ao lado. É um erro recorrente, e quem sente é o cliente. Esta referência vale para qualquer mudança em usuário, equipe, permissão, proprietário de registro, visão compartilhada ou acesso de uma ferramenta ao CRM (inclusive uma tela customizada que passa a ser usada por mais gente).
+Changing who sees or edits what in the CRM looks small and often creates the problem next door: one access is fixed and the access of whoever works alongside breaks. It is a recurring mistake, and the client is the one who feels it. This reference applies to any change to a user, team, permission, record owner, shared view, or a tool's access to the CRM (including a custom screen that starts being used by more people).
 
-## Como o HubSpot decide quem vê (confirmado na documentação oficial)
+## How HubSpot decides who sees (confirmed in the official documentation)
 
-- Em contatos, empresas, negócios, tickets, tarefas e objetos personalizados, o acesso de visualização, edição e exclusão tem três níveis: todos os registros, os registros da equipe do usuário, ou só os dele. Existe a opção de incluir os registros sem proprietário.
-- Quem tem acesso "da equipe" enxerga os registros de **qualquer membro das equipes dele**, não só da equipe principal. Equipe extra dá acesso aos registros dela.
-- Equipe pai enxerga tudo que está abaixo; equipe filha não enxerga o da pai (só em contas com esse recurso).
-- A propriedade de equipe do registro acompanha a equipe principal do proprietário; trocar o proprietário muda a equipe do registro.
-- Apagar uma equipe com registros atribuídos a ela, sem outra equipe, deixa esses registros disponíveis para todos da conta.
-- Só Super Admin ou quem tem "adicionar e editar usuários" mexe em equipe e permissão.
-- A documentação não diz se a mudança vale na hora para registros que já existem, nem descreve compartilhamento de registro entre usuários de uma mesma carteira. Não afirme nenhum dos dois: confira no portal depois de mudar.
+- On contacts, companies, deals, tickets, tasks, and custom objects, view, edit, and delete access has three levels: all records, the records of the user's team, or only their own. There is an option to include unowned records.
+- Someone with "team" access sees the records of **any member of their teams**, not only of the primary team. An additional team gives access to its records.
+- A parent team sees everything below it; a child team does not see the parent's records (only on accounts with this feature).
+- The record's team property follows the owner's primary team; changing the owner changes the record's team.
+- Deleting a team that has records assigned to it, with no other team, leaves those records available to everyone in the account.
+- Only a Super Admin or someone with "adicionar e editar usuários" (add and edit users) touches teams and permissions.
+- The documentation does not say whether the change applies immediately to existing records, nor does it describe record sharing between users of the same portfolio. Do not assert either one: check in the portal after changing.
 
-## Antes de mudar qualquer coisa
+## Before changing anything
 
-1. **Descubra o desenho atual e por que ele existe.** Liste usuários, equipes e quem está em cada uma (CLI `hubspot` ou API de usuários) e pergunte o motivo quando não for óbvio. Um cliente pode ter, por exemplo, uma equipe por vendedor para cobrir substituições temporárias e para vendedores que trabalham em dupla. Tirar alguém de uma equipe ou apertar a permissão desfaz esse propósito.
-2. **Ao dar acesso a um usuário novo** (ferramenta nova, tela nova, vendedor novo): olhe **todas** as equipes dele, principal e extras, e quem mais está nelas. Ele passa a ver a carteira de todos esses membros. Acesso demais é o erro mais comum; confira se alguém passou a ver o que não devia.
-3. **Ao restringir acesso:** procure quem trabalha junto (duplas, substitutos, coordenadores). Apertar para "só os dele" corta o parceiro do mesmo negócio. Liste esses casos vizinhos antes de aplicar.
-4. **O desenho de quem enxerga o quê é regra de negócio do cliente.** Mapeie o efeito, apresente as opções com a consequência de cada uma, recomende e peça a decisão (ver "Regra de negócio é do cliente"). Não escolha por ele e não aplique "por enquanto".
-5. **Veja o que mais depende disso:** relatórios e visões salvas, automações que usam o proprietário ou a equipe, rotação de registros, notificações, integrações e telas customizadas que leem o CRM.
-6. **Registre o estado antes** (usuário, equipe principal e extras, permissões, proprietário dos registros afetados) para conseguir voltar.
+1. **Find out the current design and why it exists.** List users, teams, and who is in each one (`hubspot` CLI or users API) and ask for the reason when it is not obvious. A client may have, for example, one team per sales rep to handle temporary cover and for reps who work in pairs. Removing someone from a team or tightening a permission undoes that purpose.
+2. **When giving access to a new user** (new tool, new screen, new rep): look at **all** their teams, primary and additional, and who else is in them. They will see the portfolio of all those members. Too much access is the most common mistake; check whether anyone started seeing what they should not.
+3. **When restricting access:** look for who works together (pairs, substitutes, coordinators). Tightening to "only their own" cuts off the partner on the same deal. List these neighboring cases before applying.
+4. **The design of who sees what is the client's business rule.** Map the effect, present the options with the consequence of each, recommend, and ask for the decision (see "Business rules belong to the client"). Do not choose for them and do not apply anything "for now".
+5. **See what else depends on it:** saved reports and views, automations that use the owner or the team, record rotation, notifications, integrations, and custom screens that read the CRM.
+6. **Record the previous state** (user, primary and additional teams, permissions, owner of the affected records) so you can go back.
 
-## Ao aplicar
+## When applying
 
-- Um usuário ou uma equipe por vez, nunca em lote, e só com ordem explícita de quem conduz a sessão. Dizer antes o que vai mudar e quem será afetado.
-- Depois de cada mudança, confirme o efeito nos dois lados: o que o usuário passou a ver e o que **deixou** de ver, inclusive o parceiro de carteira. Peça ao cliente para conferir com um caso real quando não houver como ver pela visão do usuário.
-- Se um registro ou lista sumiu para alguém, desfaça a última mudança com o registro de antes; não corrija com uma segunda mudança por cima.
+- One user or one team at a time, never in bulk, and only on the explicit order of whoever is running the session. Say beforehand what will change and who will be affected.
+- After each change, confirm the effect on both sides: what the user can now see and what they can **no longer** see, including the portfolio partner. Ask the client to check with a real case when there is no way to see it from the user's view.
+- If a record or list disappeared for someone, undo the last change using the previous record; do not fix it with a second change on top.
 
-## O que dizer ao cliente
+## What to tell the client
 
-Mensagem sobre acesso descreve o efeito esperado antes de agir: quem passa a ver o quê, quem deixa de ver, quem trabalha em dupla e como fica. Registre a decisão dele na resposta.
+A message about access describes the expected effect before acting: who starts seeing what, who stops seeing it, who works in pairs and how that ends up. Record their decision in the reply.

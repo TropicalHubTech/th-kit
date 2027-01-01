@@ -1,33 +1,35 @@
-# Exemplos que quem assiste reconhece
+# Examples the viewer recognizes
 
-O exemplo mostrado no vídeo é o trabalho de quem vai assistir. Projeto de cafeteria num vídeo para uma consultoria de HubSpot distrai: a pessoa entende o recurso, mas não se vê usando. Antes de inventar cliente, tarefa, arquivo ou conversa, descubra como o público trabalha.
+The example shown in the video is the work of the people who will watch it. A coffee shop project in a video for a HubSpot consultancy distracts: the viewer understands the feature but does not see themselves using it. Before you invent a client, task, file, or conversation, find out how the audience works.
 
-## Como montar
+Everything you invent that shows up in the video is written in Brazilian Portuguese, with correct accents.
 
-1. **Leia o trabalho de verdade, só leitura:** umas 200 tarefas recentes de vários clientes, as listas, as etapas do fluxo e os serviços em que se lançam horas. Uma semana ou um cliente só dá uma imagem torta.
-2. **Tire o padrão, não a frase:** que tipo de entrega, em que ordem, quem faz, o que trava, que palavras a equipe usa.
-3. **Invente do zero** cliente, pessoa, tarefa, arquivo e conversa que caberiam nesse padrão. Nenhum título real, nem com o nome trocado.
-4. **Confira contra a base real:** procure cada nome e cada título inventado no sistema de origem. Achou igual ou quase igual, troque.
-5. **Troque tudo de uma vez:** título, checklist, descrição, comentário, arquivo anexado, busca digitada, pedido à IA, legenda da cena, nome no seletor de programas e o que o arquivo mostra quando aberto. Um resto do exemplo antigo denuncia a troca. Procure as palavras antigas no projeto inteiro antes de gerar.
-6. **O trabalho fora do app também é o do público:** se alguém sai do produto para trabalhar, vai para a ferramenta que o time usa. Desenhe essa tela com traço próprio e só o símbolo da marca; não copie a interface de outro produto.
+## How to build it
 
-## O que a Tropical Hub faz
+1. **Read the real work, read-only:** some 200 recent tasks from several clients, the lists, the workflow stages, and the services where hours are logged. A single week or a single client gives a skewed picture.
+2. **Take the pattern, not the wording:** what kind of deliverable, in what order, who does it, what blocks it, which words the team uses.
+3. **Invent from scratch** a client, person, task, file, and conversation that would fit that pattern. No real title, not even with the name changed.
+4. **Check against the real database:** search the source system for every invented name and title. If you find the same or nearly the same, change it.
+5. **Swap everything at once:** title, checklist, description, comment, attached file, typed search, request to the AI, scene caption, name in the program switcher, and what the file shows when opened. One leftover from the old example gives away the swap. Search the whole project for the old words before rendering.
+6. **Work outside the app is also the audience's:** if someone leaves the product to work, they go to the tool the team uses. Draw that screen in your own style and with only the brand's symbol; do not copy another product's interface.
 
-Consultoria e integração de HubSpot. O projeto típico implanta um ou mais Hubs num cliente de médio ou grande porte, liga o HubSpot ao sistema que ele já tem, treina as equipes, vira a chave e segue sustentando.
+## What Tropical Hub does
 
-| Frente | Tarefas típicas |
+HubSpot consulting and integration. The typical project implements one or more Hubs at a medium or large client, connects HubSpot to the system the client already has, trains the teams, cuts over, and keeps supporting.
+
+| Area | Typical tasks |
 |---|---|
-| Vendas (Sales Hub) | etapas do funil, distribuição de leads, metas, modelo de proposta e cotação, alçada de desconto, painéis |
-| Atendimento (Service Hub) | filas e assuntos, prazo de resposta, respostas prontas, pesquisa de satisfação, central de atendimento, portal do cliente |
-| Marketing (Marketing Hub) | páginas de captura, formulários, e-mails, automações de nutrição, pontuação de leads, preferências de contato |
-| Dados | limpeza da base, importação de contatos e negócios em aberto, duplicados, migração de outro CRM ou ferramenta de marketing |
-| Integração | ERP (pedido, produto, preço, cliente, faturamento), telefonia, WhatsApp, telas próprias dentro do HubSpot |
-| Virada | roteiro de homologação, usuários e permissões, treinamento por equipe, go-live, acompanhamento depois |
-| Rotina | pauta, alinhamento semanal, ata que vira tarefa, cronograma, chamado de sustentação |
+| Sales (Sales Hub) | pipeline stages, lead distribution, goals, proposal and quote templates, discount approval limits, dashboards |
+| Service (Service Hub) | queues and subjects, response SLA, canned replies, satisfaction surveys, help desk, customer portal |
+| Marketing (Marketing Hub) | landing pages, forms, emails, nurturing automations, lead scoring, contact preferences |
+| Data | database cleanup, import of contacts and open deals, duplicates, migration from another CRM or marketing tool |
+| Integration | ERP (order, product, price, customer, billing), telephony, WhatsApp, custom screens inside HubSpot |
+| Cutover | staging test script, users and permissions, training per team, go-live, follow-up afterward |
+| Routine | agenda, weekly alignment, meeting minutes that become tasks, timeline, support ticket |
 
-- **Como se organiza:** cliente, projeto, listas por marco numerado, tarefa com responsável e prazo. Datas de virada importam, e uma integração atrasada empurra o teste e o go-live.
-- **Etapas do fluxo:** backlog, em andamento, revisão interna, alteração, aprovação do cliente, aguardando retorno do cliente, completo. Boa parte da espera está com o cliente.
-- **Quem aparece:** quem coordena o projeto e fala com o cliente, quem configura, quem integra, quem cuida de dados e quem treina.
-- **Arquivos que o cliente manda:** processo comercial em PDF, planilha da base, áudio explicando uma regra, apresentação com apontamentos.
-- **Palavras do time:** go-live, virada, homologação, sustentação, marco, base, funil, lead, negócio, chamado, ata.
-- **Cliente inventado que combina:** distribuidora, indústria, seguradora, clínica, alimentos. Nome comum e curto, conferido antes para não ser empresa atendida.
+- **How it is organized:** client, project, lists by numbered milestone, task with assignee and deadline. Cutover dates matter, and a late integration pushes back testing and go-live.
+- **Workflow stages:** `backlog`, `em andamento` (in progress), `revisão interna` (internal review), `alteração` (changes), `aprovação do cliente` (client approval), `aguardando retorno do cliente` (waiting on the client), `completo` (complete). Much of the waiting is on the client's side.
+- **Who shows up:** who coordinates the project and talks to the client, who configures, who integrates, who takes care of data, and who trains.
+- **Files the client sends:** sales process in PDF, database spreadsheet, audio explaining a rule, presentation with review notes.
+- **The team's words:** `go-live`, `virada` (cutover), `homologação` (staging testing), `sustentação` (ongoing support), `marco` (milestone), `base` (database), `funil` (pipeline), `lead`, `negócio` (deal), `chamado` (ticket), `ata` (meeting minutes).
+- **Invented clients that fit:** distributor, manufacturer, insurer, clinic, food company. A common, short name, checked beforehand so it is not a company Tropical Hub serves.

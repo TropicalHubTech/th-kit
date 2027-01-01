@@ -1,143 +1,143 @@
-## Transições suaves em tudo
+## Smooth transitions everywhere
 
-Dá um ar de acabamento: nada na tela troca de estado "no seco". Vale para todo projeto com tela, **inclusive landing page e site institucional** (não só app), e o designer recebe esta seção no briefing.
+It gives a sense of finish: nothing on screen changes state abruptly. This applies to every project with a screen, **including landing pages and institutional sites** (not only apps), and the designer gets this section in the briefing.
 
-- **`transition` em SCSS, sempre que possível.** Todo elemento que muda de estado (`:hover`, `:focus-visible`, `:active`, `[data-*]`, aberto/fechado, selecionado, ativo) tem `transition` declarada no módulo do componente: botão, link, card, tag, item de menu, ícone, campo, linha de lista, acordeão, aba. Preferência por CSS puro; JS só quando CSS não alcança (ex.: revelar ao rolar).
-- **Tokens, não números soltos:** `--duration-fast` (~150 ms), `--duration-base` (~200 ms), `--duration-slow` (~350 a 500 ms, só para entrada de seção e arte), e curvas `--ease-out` (padrão) e `--ease-in-out` (movimento longo). Nunca `0.3s ease` solto em cada componente.
-- **Nunca `transition: all`.** Liste as propriedades (`color, background-color, border-color, box-shadow, opacity, transform`). Anime só o que é barato: `opacity` e `transform` primeiro; evite animar `width`, `height`, `top`, `left` e `margin` (use `transform` ou `grid-template-rows` quando for abrir/fechar).
-- **Feedback de interação:** hover com mudança sutil (cor, elevação de 1 a 2 px, sublinhado que desliza), `:active` com leve afundar (`scale(.98)`), foco com anel que aparece suave. Hover sempre dentro de `@media (hover: hover)`.
-- **Entrada:** conteúdo que aparece (seções ao rolar, resultado, modal, toast, erro de campo) entra com fade + deslocamento curto (8 a 16 px), em cascata curta (atraso de 40 a 80 ms entre irmãos, no máximo uns 6). Revelar ao rolar usa `IntersectionObserver` (uma vez só, sem biblioteca) e **começa visível se o JS falhar** (o estado oculto só vale com a classe de JS ativa, para não esconder conteúdo sem script).
-- **Sem salto de layout:** a animação não pode empurrar nem redimensionar o resto da página; reserve o espaço.
-- **`prefers-reduced-motion: reduce`:** transições caem para ~0 e deslocamentos somem (fica só o fade, ou nada); arte animada para. Um bloco único no CSS global cobre isso, e o componente não precisa repetir.
-- **Medida certa:** 150 a 250 ms nas microinterações. Nada de animação decorativa que dure mais que ~600 ms nem que loope sem parar sobre o texto; arte de fundo pode ser contínua e lenta, mas só nas bordas e com reduced-motion respeitado.
-- **Revisão (PR, designer):** elemento interativo sem `transition`, `transition: all` e duração solta sem token são **should-fix**; animação sem `prefers-reduced-motion` é **must-fix**. Conferir com captura de estado (antes/depois do hover) e vídeo curto ou GIF quando o movimento for o ponto.
+- **`transition` in SCSS whenever possible.** Every element that changes state (`:hover`, `:focus-visible`, `:active`, `[data-*]`, open/closed, selected, active) has a `transition` declared in the component's module: button, link, card, tag, menu item, icon, field, list row, accordion, tab. Prefer pure CSS; use JS only when CSS cannot do it (e.g., reveal on scroll).
+- **Tokens, not loose numbers:** `--duration-fast` (~150 ms), `--duration-base` (~200 ms), `--duration-slow` (~350 to 500 ms, only for section entrances and artwork), and the curves `--ease-out` (default) and `--ease-in-out` (long movement). Never a loose `0.3s ease` in each component.
+- **Never `transition: all`.** List the properties (`color, background-color, border-color, box-shadow, opacity, transform`). Animate only what is cheap: `opacity` and `transform` first; avoid animating `width`, `height`, `top`, `left`, and `margin` (use `transform`, or `grid-template-rows` for open/close).
+- **Interaction feedback:** hover with a subtle change (color, 1 to 2 px lift, sliding underline), `:active` with a slight press (`scale(.98)`), focus with a ring that appears smoothly. Hover always inside `@media (hover: hover)`.
+- **Entrance:** content that appears (sections on scroll, result, modal, toast, field error) enters with a fade plus a short offset (8 to 16 px), in a short cascade (40 to 80 ms delay between siblings, at most about 6). Reveal on scroll uses `IntersectionObserver` (only once, no library) and **starts visible if JS fails** (the hidden state applies only with the JS-active class, so content is not hidden without scripts).
+- **No layout shift:** the animation must not push or resize the rest of the page; reserve the space.
+- **`prefers-reduced-motion: reduce`:** transitions drop to ~0 and offsets disappear (only the fade remains, or nothing); animated artwork stops. A single block in the global CSS covers this, and components do not need to repeat it.
+- **Right measure:** 150 to 250 ms for micro-interactions. No decorative animation that lasts more than ~600 ms or loops endlessly over text; background art may be continuous and slow, but only at the edges and with reduced motion respected.
+- **Review (PR, designer):** an interactive element without `transition`, `transition: all`, and a loose duration without a token are **should-fix**; animation without `prefers-reduced-motion` is **must-fix**. Verify with state captures (before/after hover) and a short video or GIF when the motion is the point.
 
-## Movimento que convence: duração, curva, peso e interrupção
+## Motion that convinces: duration, easing, weight, and interruption
 
-Animação brusca ou lenta passa por defeito. Os números abaixo valem para tela de app e para site.
+Abrupt or slow animation reads as a defect. The numbers below apply to app screens and sites.
 
-- **Duração pelo tamanho e pela distância do movimento:**
-  - toque, interruptor e marcar: 100 a 150 ms;
-  - dica, menu e lista que abre: 150 a 250 ms;
-  - diálogo e painel: 200 a 350 ms;
-  - peça grande ou movimento longo: 400 a 500 ms.
+- **Duration by the size and distance of the movement:**
+  - tap, switch, and checkbox: 100 to 150 ms;
+  - tooltip, menu, and dropdown list: 150 to 250 ms;
+  - dialog and panel: 200 to 350 ms;
+  - large piece or long movement: 400 to 500 ms.
   
-  Acima de 500 ms vira espera. Gesto que a pessoa repete muito fica abaixo de 200 a 300 ms. Uma peça única que se vê uma vez (boas-vindas, conclusão de algo grande) pode chegar perto de 1 s, e só ela. Escolha o menor tempo que não pareça brusco.
-- **Sair é mais curto que entrar,** algo entre 65 e 85% da entrada.
-- **Curva por intenção, sempre por token:**
-  - o que entra desacelera (`cubic-bezier(0, 0, 0.2, 1)`, ou `(0.05, 0.7, 0.1, 1)` para entrada marcante);
-  - o que sai da tela acelera (`cubic-bezier(0.4, 0, 1, 1)`);
-  - o que se move dentro da tela usa `cubic-bezier(0.2, 0, 0, 1)`;
-  - painel que desliza pode usar `cubic-bezier(0.32, 0.72, 0, 1)`.
+  Above 500 ms it becomes waiting. A gesture the person repeats often stays below 200 to 300 ms. A unique piece seen once (welcome, completion of something big) may approach 1 s, and only that one. Choose the shortest time that does not feel abrupt.
+- **Exit is shorter than entrance,** somewhere between 65 and 85% of the entrance.
+- **Easing by intent, always through a token:**
+  - what enters decelerates (`cubic-bezier(0, 0, 0.2, 1)`, or `(0.05, 0.7, 0.1, 1)` for a striking entrance);
+  - what leaves the screen accelerates (`cubic-bezier(0.4, 0, 1, 1)`);
+  - what moves within the screen uses `cubic-bezier(0.2, 0, 0, 1)`;
+  - a sliding panel may use `cubic-bezier(0.32, 0.72, 0, 1)`.
   
-  `linear` só para o que segue o relógio (progresso, contagem).
-- **Brusco e lento, verificáveis.**
-  - Brusco: curso grande em menos de 200 ms, ou um fim que corta com a peça ainda em velocidade.
-  - Lento: a pessoa espera o movimento para continuar, ou um gesto frequente passa de 300 ms.
-  - O primeiro sinal de movimento aparece em até 100 ms depois do clique.
-- **Escala nunca parte de zero.** A peça entra de 0,9 a 0,97 com opacidade, e o botão apertado vai a 0,97. O que nasce de um gatilho cresce a partir dele (`transform-origin` no gatilho), não do centro.
-- **Encene uma coisa só:** o elemento principal se move e os secundários seguem com pequeno atraso. Se tudo se mexe junto, nada se destaca.
-- **Defasagem de 30 a 80 ms por peça, com o total abaixo de 500 a 700 ms.** Em lista longa, só as primeiras peças entram em cascata, e a interação nunca fica bloqueada durante ela.
-- **Objeto físico** (porta, gaveta, folha, cartão que vira) se move como o objeto real:
-  - gira no eixo dele (dobradiça, borda) e fica sempre dentro da moldura: em nenhum quadro passa por cima do batente nem sai do contorno;
-  - pode ter uma antecipação pequena antes de partir;
-  - assenta no fim em vez de parar seco, e passa do ponto em proporção ao peso (porta pesada, no máximo 5 a 10% do curso);
-  - o que depende dele espera ou entra em defasagem, nunca por cima.
-- **Perspectiva não funciona em filho de SVG** no Chromium nem no WebKit: `rotateY` ali vira só um achatamento. Giro em 3D se faz com a peça em HTML (contêiner com `perspective` e `transform-origin` no eixo, sem `opacity`, `filter` nem `overflow` que achatem o 3D no caminho) ou, dentro do SVG, com `scaleX` e `skew` sobre `transform-box: fill-box`, recortado por `clipPath`. O que gira para longe de quem olha encolhe e fica atrás da moldura; o que gira na direção de quem olha cresce e a cobre.
-- **Desenho que se traça** (SVG): `pathLength="1"` e `stroke-dashoffset` de 1 a 0. A estrutura vem primeiro e o detalhe depois, a duração acompanha o comprimento do traço (velocidade parecida entre traços) e a peça de cor entra por último.
-- **Interrompível:** clicar de novo, voltar ou fechar no meio continua ou reverte do ponto em que a peça está, nunca recomeça nem salta. Em CSS, `transition` (que redireciona) em vez de `@keyframes`. Em WAAPI, `reverse()` e `updatePlaybackRate()`. Para manter o estado final, `commitStyles()` e depois `cancel()` (ou o estado final no CSS), nunca `fill: forwards` preso.
-- **Não anime:** ação disparada pelo teclado, gesto de altíssima frequência (menu de comandos, menu de contexto) e troca de tema.
-- **Desempenho:** só `transform` e `opacity` (troque deslocamento de layout por `translate`, ou use FLIP). `will-change` só na peça que vai animar, ligado pouco antes e tirado depois. Animação contínua fora da tela fica pausada.
-- **Movimento reduzido também em JS:** a regra global de CSS não alcança WAAPI nem animação por script. Leia `matchMedia('(prefers-reduced-motion: reduce)')`, ouça a mudança e troque giro, deslocamento e escala por um esmaecer de 150 a 200 ms ou pelo estado final. O que a animação faria (navegar, revelar) continua acontecendo.
+  `linear` only for what follows the clock (progress, countdown).
+- **Abrupt and slow, verifiable.**
+  - Abrupt: a large travel in under 200 ms, or an ending that cuts off while the piece is still at speed.
+  - Slow: the person waits for the movement in order to continue, or a frequent gesture exceeds 300 ms.
+  - The first sign of movement appears within 100 ms of the click.
+- **Scale never starts from zero.** The piece enters from 0.9 to 0.97 with opacity, and a pressed button goes to 0.97. What is born from a trigger grows from it (`transform-origin` on the trigger), not from the center.
+- **Stage one thing only:** the main element moves and the secondary ones follow with a small delay. If everything moves together, nothing stands out.
+- **Stagger of 30 to 80 ms per piece, with the total under 500 to 700 ms.** In a long list, only the first pieces enter in cascade, and interaction is never blocked during it.
+- **A physical object** (door, drawer, sheet, card that flips) moves like the real object:
+  - it rotates on its axis (hinge, edge) and always stays inside the frame: in no frame does it pass over the jamb or leave the outline;
+  - it may have a small anticipation before starting;
+  - it settles at the end instead of stopping dead, and overshoots in proportion to its weight (heavy door, at most 5 to 10% of the travel);
+  - whatever depends on it waits or enters staggered, never on top of it.
+- **Perspective does not work on SVG children** in Chromium or WebKit: `rotateY` there only becomes a flattening. Do 3D rotation with the piece in HTML (a container with `perspective` and `transform-origin` on the axis, with no `opacity`, `filter`, or `overflow` along the way that would flatten the 3D) or, inside SVG, with `scaleX` and `skew` over `transform-box: fill-box`, clipped by `clipPath`. What rotates away from the viewer shrinks and stays behind the frame; what rotates toward the viewer grows and covers it.
+- **A drawing that traces itself** (SVG): `pathLength="1"` and `stroke-dashoffset` from 1 to 0. The structure comes first and the detail after, the duration follows the stroke length (similar speed across strokes), and the colored piece enters last.
+- **Interruptible:** clicking again, going back, or closing midway continues or reverses from where the piece is, never restarts or jumps. In CSS, `transition` (which redirects) instead of `@keyframes`. In WAAPI, `reverse()` and `updatePlaybackRate()`. To keep the final state, `commitStyles()` and then `cancel()` (or the final state in CSS), never a stuck `fill: forwards`.
+- **Do not animate:** actions triggered by keyboard, very high-frequency gestures (command menu, context menu), and theme switching.
+- **Performance:** only `transform` and `opacity` (replace layout offsets with `translate`, or use FLIP). `will-change` only on the piece that will animate, turned on shortly before and removed after. Continuous off-screen animation stays paused.
+- **Reduced motion in JS too:** the global CSS rule does not reach WAAPI or script animation. Read `matchMedia('(prefers-reduced-motion: reduce)')`, listen for changes, and swap rotation, offset, and scale for a 150 to 200 ms fade or for the final state. What the animation would do (navigate, reveal) still happens.
 
-## Superfície que abre do gatilho
+## Surfaces that open from their trigger
 
-- **Origem:** menu, popover, dica, seletor e diálogo nascem do gatilho e voltam a ele, movendo só `transform`, `opacity` e `clip-path`. `transform-origin` é o centro do gatilho preso à caixa da superfície, medido depois de posicionar (abriu para cima, a origem inverte); sem gatilho, o centro; folha entra pela borda em que está presa.
-- **Tempos:** menu, popover e seletor, 200 ms de .96 a 1 e saída em 140 ms; dica de .98, 140 e 100 ms. Card ou imagem que abre em detalhe: `clamp(240, 160 + 7·√d, 520)` ms, com `d` o deslocamento do centro mais metade da variação de largura e altura (px); fechar leva 70%.
-- **Opacidade na frente:** menu opaco aos 60% do movimento, diálogo aos 25%; o fundo só faz fade; desfoque só de 4 px, no crossfade do card que sai.
-- **Texto nunca estica:** escala uniforme mais `clip-path: inset()`; `scale(x, y)` não uniforme em contêiner com texto é defeito. O recorte come sombra de fora (borda por `box-shadow: inset`) e `overflow: hidden` no pai corta a peça: camada de topo (`dialog`, `[popover]`) ou portal.
-- **Fechar mede o gatilho de novo** (sumiu ou saiu da tela: encolhe a .96 e some no lugar). Abrir e fechar no meio partem de onde a peça está, e a volta dura em proporção ao que andou (mínimo 20%). Uma por vez: Escape e clique fora fecham só a de cima.
-- **Foco** entra no começo da entrada (`preventScroll`) e volta ao gatilho ao fechar (guarde o elemento: no Safari o botão clicado não recebe foco). Modal é `dialog` com `showModal()`; fechado é `hidden` ou `inert`; nunca monte com `&&`, que corta a saída.
+- **Origin:** menu, popover, tooltip, picker, and dialog are born from the trigger and return to it, moving only `transform`, `opacity`, and `clip-path`. `transform-origin` is the center of the trigger clamped to the surface's box, measured after positioning (if it opened upward, the origin flips); with no trigger, the center; a sheet enters from the edge it is attached to.
+- **Timing:** menu, popover, and picker, 200 ms from .96 to 1 and exit in 140 ms; tooltip from .98, 140 and 100 ms. A card or image that opens into a detail view: `clamp(240, 160 + 7·√d, 520)` ms, with `d` the center displacement plus half the change in width and height (px); closing takes 70%.
+- **Opacity leads:** a menu is opaque at 60% of the movement, a dialog at 25%; the backdrop only fades; blur only 4 px, on the crossfade of the card that leaves.
+- **Text never stretches:** uniform scale plus `clip-path: inset()`; non-uniform `scale(x, y)` on a container with text is a defect. The clip eats the outer shadow (border through `box-shadow: inset`), and `overflow: hidden` on the parent cuts the piece: use the top layer (`dialog`, `[popover]`) or a portal.
+- **Closing measures the trigger again** (gone or off screen: shrink to .96 and disappear in place). Opening and closing midway start from where the piece is, and the return lasts in proportion to how far it traveled (minimum 20%). One at a time: Escape and clicking outside close only the top one.
+- **Focus** moves in at the start of the entrance (`preventScroll`) and returns to the trigger on close (store the element: in Safari a clicked button does not receive focus). A modal is a `dialog` with `showModal()`; closed is `hidden` or `inert`; never mount with `&&`, which cuts the exit.
 
-## Sem corte seco: transições naturais entre blocos e artes
+## No hard cuts: natural transitions between blocks and artwork
 
-Arte que termina numa linha reta faz a seção seguinte "começar do nada". Nenhuma arte, imagem, gradiente, textura ou fundo pode terminar numa quina dura dentro da página.
-- **Borda de arte que fica solta no fundo** (hero, faixas, ilustração, grão, sombra) some com **fade**: `mask-image` com `linear-gradient` (ou `radial-gradient`) para transparente em todos os lados que não encostam na borda da tela, com 15 a 30% da altura/largura de transição. Vale no desktop e no celular, onde o corte costuma aparecer porque a arte é cortada para caber.
-- **Troca de seção com cor diferente** (claro para escuro e vice-versa): nunca com um degradê linear de dois tons (vira "faixa cinza turva" com começo e fim marcados). Prefira, nesta ordem: (1) **sobreposição com borda orgânica**: a seção escura sobe sobre a clara com topo curvo ou ondulado (raio grande, ou `clip-path`/SVG com curva suave), com a arte ou o grão atravessando a emenda; (2) **degradê suavizado** de várias paradas (curva ease/smoothstep, 6+ stops, sem cinza médio sujo, passando por um tom intermediário da própria paleta) e longo (160 a 280 px), de modo que nenhuma borda do degradê seja perceptível; (3) elemento de ligação (forma, linha, arte que atravessa as duas). Corte reto só se for escolha explícita de design (faixa de contraste) e nunca em arte, gradiente ou textura. Conferir em captura ampliada: se o olho enxerga onde o degradê começa ou termina, refaça.
-- **Nada cortado pelo próprio contêiner:** `overflow: hidden` não pode decepar arte no meio de uma forma (círculo, onda, texto); ou a forma sai inteira pela borda da tela, ou desaparece com fade antes.
-- **Conferência:** abra a captura de cada largura (1440, 375, 320) olhando só o limite inferior e laterais de toda arte; qualquer quina reta onde não há borda de tela é defeito (should-fix; must-fix se aparece no primeiro viewport).
+Artwork that ends in a straight line makes the next section "start out of nowhere". No artwork, image, gradient, texture, or background may end in a hard edge within the page.
+- **An artwork edge left loose on the background** (hero, bands, illustration, grain, shadow) disappears with a **fade**: `mask-image` with `linear-gradient` (or `radial-gradient`) to transparent on every side that does not touch the screen edge, with the transition taking 15 to 30% of the height/width. This applies on desktop and on phones, where the cut usually shows because the art is cropped to fit.
+- **A section change to a different color** (light to dark and vice versa): never with a two-tone linear gradient (it becomes a "murky gray band" with a visible start and end). Prefer, in this order: (1) **overlap with an organic edge**: the dark section rises over the light one with a curved or wavy top (large radius, or `clip-path`/SVG with a smooth curve), with the art or grain crossing the seam; (2) a **smoothed gradient** with several stops (ease/smoothstep curve, 6+ stops, no dirty mid gray, passing through an intermediate tone from the palette itself) and long (160 to 280 px), so that neither edge of the gradient is perceptible; (3) a connecting element (shape, line, artwork that crosses both). A straight cut only as an explicit design choice (contrast band), and never in artwork, gradient, or texture. Check on a zoomed capture: if the eye can see where the gradient starts or ends, redo it.
+- **Nothing clipped by its own container:** `overflow: hidden` must not chop artwork in the middle of a shape (circle, wave, text); the shape either leaves entirely past the screen edge or fades out before it.
+- **Check:** open the capture at each width (1440, 375, 320) looking only at the bottom and side limits of every artwork; any hard edge where there is no screen edge is a defect (should-fix; must-fix if it appears in the first viewport).
 
-## Campo ou bloco que aparece e some: o layout se ajusta sozinho, com animação suave
+## Fields or blocks that appear and disappear: the layout adjusts itself, with smooth animation
 
-Qualquer campo, bloco, aviso, linha de lista ou ação que apareça ou suma por condição (opcional, depende de outra resposta, só para um perfil, adicionar ou remover item) segue isto:
+Any field, block, notice, list row, or action that appears or disappears conditionally (optional, depends on another answer, only for one profile, add or remove item) follows this:
 
-- **Nunca aparece nem some "no seco" e nunca deixa vão.** O espaço que ele ocupa abre e fecha animado (altura, e largura quando estiver numa linha de grid com vizinhos), junto com fade e um deslocamento curto (4 a 8 px). Os vizinhos deslizam até a nova posição em vez de saltar. Sem buraco no meio nem depois da animação.
-- **Um primitivo só para isso** (ex.: `Reveal`/`Collapse` em `components/ui`), reaproveitado em todo o projeto: recebe `isOpen`, anima com `grid-template-rows: 0fr` para `1fr` (altura) e, em linha de grid, a coluna ou o `flex-basis` quando precisar, `opacity`, `transform`, tokens de duração (`--duration-base` a `--duration-slow`) e `--ease-out`. Nada de `display: none` ou `return null` direto para esconder campo condicional.
-- **Acessível:** fechado, o conteúdo sai da ordem de tabulação e da leitura (`inert` ou `aria-hidden` mais `visibility: hidden` depois da transição); o foco nunca fica preso num campo que fechou (se o foco estava nele, volta ao campo que causou a mudança). Valor e erro do campo fechado deixam de contar na validação, como já valia antes. Anúncio do que mudou só quando ajuda (ex.: `aria-live` polido para aviso que surge).
-- **`prefers-reduced-motion`:** a mudança fica instantânea, mas o layout continua sem vão.
-- **Conferência:** alternar a condição várias vezes (rápido também) nas larguras 1440, 375 e 320, em tema claro e escuro, com captura ou vídeo curto do meio da transição; sem salto, sem sobreposição, sem vão, sem scroll que pula. Campo condicional sem esse tratamento é **should-fix**; salto que desloca o que o usuário está lendo ou digitando é **must-fix**. O briefing ao `designer` repete esta regra.
+- **It never appears or disappears abruptly and never leaves a gap.** The space it occupies opens and closes with animation (height, and width when it sits in a grid row with neighbors), together with a fade and a short offset (4 to 8 px). Neighbors slide to the new position instead of jumping. No hole in the middle, not even after the animation.
+- **A single primitive for this** (e.g., `Reveal`/`Collapse` in `components/ui`), reused across the whole project: it receives `isOpen` and animates with `grid-template-rows: 0fr` to `1fr` (height) and, in a grid row, the column or `flex-basis` when needed, plus `opacity`, `transform`, duration tokens (`--duration-base` to `--duration-slow`), and `--ease-out`. No `display: none` or direct `return null` to hide a conditional field.
+- **Accessible:** when closed, the content leaves the tab order and the reading order (`inert`, or `aria-hidden` plus `visibility: hidden` after the transition); focus never stays trapped in a field that closed (if focus was in it, it returns to the field that caused the change). The closed field's value and error stop counting in validation, as before. Announce what changed only when it helps (e.g., polite `aria-live` for a notice that appears).
+- **`prefers-reduced-motion`:** the change becomes instantaneous, but the layout still has no gap.
+- **Check:** toggle the condition several times (fast too) at widths 1440, 375, and 320, in light and dark themes, with a capture or short video from the middle of the transition; no jump, no overlap, no gap, no jumping scroll. A conditional field without this treatment is **should-fix**; a jump that displaces what the user is reading or typing is **must-fix**. The briefing to the `designer` repeats this rule.
 
-## Lista que muda: entrar, sair e reordenar sem pular
+## Lists that change: enter, leave, and reorder without jumping
 
-- **Identidade:** chave é o id do registro, nunca índice (o nó reaproveitado troca o texto em vez de se mover), valor novo por render ou `id-índice`; o elemento da lista não leva chave de ordenação ou filtro.
-- **FLIP:** meça, mude, inverta com `translate`, toque. Linha só por `transform`; a lista anima a própria altura uma vez; nunca `height`, `top` ou `margin` por linha nem transição para `height: auto` (use o `Reveal`).
-- **Ordem:** quem sai faz fade (150 a 180 ms, escala .98) e aos 2/3 dele as de baixo fecham o vão; quem entra espera o vão abrir pela metade (200 a 250 ms, 8 px). Ordenar, filtrar e reordenar movem todas juntas, 250 a 350 ms, sem cascata nem quique; cascata só em quem entra (30 a 80 ms, até 240 ms no total).
-- **Interrompível:** mudança no meio parte de onde a linha está na tela, sem fila. A linha que mais viaja sobe de camada e tem fundo opaco; linha fora da tela antes e depois só aterrissa; em `<tr>` a cópia que sai perde a largura das colunas: faça o fade da própria linha e depois remova.
-- **A linha de quem usa não anda sozinha:** mudança de outra pessoa não move a linha com foco, sob o cursor ou em edição. Item novo no topo de feed entra animado se a pessoa está no topo; mais abaixo, a posição não muda (corrija o `scrollTop` à mão) e um botão com a contagem leva ao topo. Chat: mensagem antiga carregada acima preserva a posição; a nova só cola no fim se a pessoa já está lá.
-- **Leitura e teclado:** uma região `role="status"` por página diz o resultado uma vez (nunca uma fala por linha nem `assertive`); a cópia que sai é `aria-hidden` e `inert`; ao remover a linha com foco, passe o foco antes à próxima, à anterior ou ao título da lista, nunca a `<body>`. Movimento reduzido: um quadro, e quem entra faz fade de 150 ms.
+- **Identity:** the key is the record's id, never the index (the reused node swaps its text instead of moving), a new value per render, or `id-index`; the list element carries no sort or filter key.
+- **FLIP:** measure, change, invert with `translate`, play. Rows move only through `transform`; the list animates its own height once; never `height`, `top`, or `margin` per row, nor a transition to `height: auto` (use `Reveal`).
+- **Order:** what leaves fades out (150 to 180 ms, scale .98), and at 2/3 of that the rows below close the gap; what enters waits for the gap to open halfway (200 to 250 ms, 8 px). Sorting, filtering, and reordering move all rows together, 250 to 350 ms, with no cascade or bounce; cascade only on entering rows (30 to 80 ms, up to 240 ms total).
+- **Interruptible:** a change midway starts from where the row is on screen, with no queue. The row that travels farthest moves up a layer and has an opaque background; a row off screen before and after just lands; in a `<tr>`, the leaving copy loses its column widths: fade the row itself and then remove it.
+- **The user's row does not move on its own:** someone else's change does not move the row that has focus, is under the cursor, or is being edited. A new item at the top of a feed enters animated if the person is at the top; further down, the position does not change (correct `scrollTop` by hand) and a button with the count takes them to the top. Chat: an older message loaded above preserves the position; a new one sticks to the bottom only if the person is already there.
+- **Reading and keyboard:** one `role="status"` region per page states the result once (never one announcement per row, nor `assertive`); the leaving copy is `aria-hidden` and `inert`; when removing the focused row, first move focus to the next one, the previous one, or the list title, never to `<body>`. Reduced motion: a single frame, and what enters fades in over 150 ms.
 
-## Troca de página: nunca de uma vez
+## Page transitions: never all at once
 
-Mudar de link sem nenhum movimento parece falha. Toda navegação interna tem uma passagem curta, feita uma vez só, na casca do app, para todas as páginas.
+Changing links with no movement at all looks like a failure. Every internal navigation has a short transition, built only once, in the app shell, for all pages.
 
-- **Só a área de conteúdo se move;** menu, barra superior e o que é comum às duas páginas ficam parados, cada peça da casca com `view-transition-name` próprio e sem animação (aparece o elemento vivo, não um retrato), e a área da página é recortada na própria caixa. O item do menu muda de destaque no clique, antes de a página chegar.
-- **Fade com deslocamento de 4 a 8 px, de 150 a 220 ms,** por `@view-transition`, `ViewTransition` do React ou animação de entrada na casca. A animação nunca atrasa a navegação nem o primeiro clique na página nova.
-- **Página que demora** mostra o esqueleto dela com a mesma passagem; o conteúdo troca com o esqueleto sem piscar nem repetir a entrada.
-- **Não dispara** em filtro, busca, aba, dia escolhido, painel aberto por cima, evento de tempo real ou atualização do mesmo endereço: só quando a página muda.
-- **Orçamento de 100 ms:** a passagem só roda se o que ela precisa já chegou; passou disso, não há deslocamento e o que chega (esqueleto ou página) entra só em fade de 160 ms, com a página velha viva até lá. Nunca `await` de rede no callback da transição (o navegador para de pintar e desiste em 4 s); navegar de novo pula a que roda.
-- **Nome de transição é único na página:** nome fixo em `.map()` repete, o navegador lança `InvalidStateError` e nada anima. Para o item aberto viajar (avatar, título, capa; até três), nomeie só as peças dele antes da captura e limpe ao fim.
-- **Rolagem e foco:** restaure a rolagem dentro do callback, antes da captura nova (Voltar restaura, o resto vai ao topo; nunca depois nem suave); o foco vai ao `h1` (`tabindex="-1"`, `preventScroll`) e, na volta, ao item aberto.
-- **Bordas:** o gesto de voltar do iOS já anima (`hasUAVisualTransition`): sem passagem nossa. Sem `startViewTransition`, a página entra sozinha em fade. Site de várias páginas sem roteador: `@view-transition { navigation: auto; }` só em `prefers-reduced-motion: no-preference`.
-- Voltar e avançar usam a mesma passagem e devolvem a posição de rolagem. Com `prefers-reduced-motion`, a troca é imediata.
+- **Only the content area moves;** the menu, top bar, and whatever both pages share stay still, each shell piece with its own `view-transition-name` and no animation (the live element shows, not a snapshot), and the page area is clipped to its own box. The menu item changes its highlight on click, before the page arrives.
+- **Fade with a 4 to 8 px offset, 150 to 220 ms,** through `@view-transition`, React's `ViewTransition`, or an entrance animation in the shell. The animation never delays navigation or the first click on the new page.
+- **A slow page** shows its skeleton with the same transition; the content replaces the skeleton without blinking or repeating the entrance.
+- **It does not fire** on filter, search, tab, chosen day, panel opened on top, real-time event, or an update of the same URL: only when the page changes.
+- **100 ms budget:** the transition runs only if what it needs has already arrived; past that, there is no offset and whatever arrives (skeleton or page) only fades in over 160 ms, with the old page alive until then. Never `await` the network inside the transition callback (the browser stops painting and gives up after 4 s); navigating again skips the running one.
+- **A transition name is unique on the page:** a fixed name in a `.map()` repeats, the browser throws `InvalidStateError`, and nothing animates. For the opened item to travel (avatar, title, cover; up to three), name only its pieces before the snapshot and clear them at the end.
+- **Scroll and focus:** restore scroll inside the callback, before the new snapshot (Back restores, everything else goes to the top; never afterwards or smooth); focus goes to the `h1` (`tabindex="-1"`, `preventScroll`) and, on return, to the opened item.
+- **Edge cases:** the iOS back gesture already animates (`hasUAVisualTransition`): no transition of ours. Without `startViewTransition`, the page fades in on its own. Multi-page site without a router: `@view-transition { navigation: auto; }` only under `prefers-reduced-motion: no-preference`.
+- Back and forward use the same transition and restore the scroll position. With `prefers-reduced-motion`, the change is immediate.
 
-## Abas: o marcador anda até a aba clicada
+## Tabs: the indicator travels to the clicked tab
 
-- **Um marcador só por grupo,** que desliza e muda de largura da aba atual até a escolhida, passando pelas do meio, de 200 a 300 ms. Nunca some de uma e aparece em outra. Cliques rápidos continuam de onde o marcador está. Vale para abas, controle segmentado e navegação por seções, inclusive quando cada aba é um link.
-- **A aba escolhida fica no endereço,** como filtro, ordem e página: recarregar, voltar e mandar o link abrem a mesma vista.
-- **A posição inicial já nasce certa,** sem animar ao carregar a página, e acompanha a mudança de largura, de fonte e de contagem.
-- **O conteúdo troca com fade curto,** na direção do movimento quando ajudar, sem salto de altura.
-- **Ícone quando ajuda a reconhecer a aba.** Se entra, entra em todas do grupo, à esquerda do texto e com significado próprio. Se os nomes já bastam, fica sem. Registre a escolha no resumo.
-- Aba que não cabe: a faixa desliza e traz a aba escolhida para a área visível.
-- **Revisão:** link ou aba que troca sem passagem é **should-fix**; passagem que pisca, repete ou atrasa é **must-fix**.
+- **One indicator per group,** which slides and changes width from the current tab to the chosen one, passing through those in between, in 200 to 300 ms. It never disappears from one and reappears on another. Quick clicks continue from where the indicator is. This applies to tabs, segmented controls, and section navigation, including when each tab is a link.
+- **The chosen tab lives in the URL,** like filter, sort, and page: reloading, going back, and sharing the link open the same view.
+- **The initial position is right from the start,** with no animation on page load, and it follows changes in width, font, and count.
+- **Content swaps with a short fade,** in the direction of the movement when that helps, with no height jump.
+- **An icon when it helps recognize the tab.** If one goes in, all tabs in the group get one, to the left of the text and with its own meaning. If the names are enough, leave them without. Record the choice in the summary.
+- A tab that does not fit: the strip slides and brings the chosen tab into view.
+- **Review:** a link or tab that switches without a transition is **should-fix**; a transition that blinks, repeats, or delays is **must-fix**.
 
-## Texto e número que mudam
+## Text and numbers that change
 
-- **Número que atualiza usa `tabular-nums`** em fonte com `tnum` (meça "1" e "8"; prova: 1111, 8888, 4040 e 7171 sem animação têm larguras iguais). Alinhe por casa decimal, com sinal, moeda e sufixo em casas próprias, e fixe as casas decimais (`Intl.NumberFormat`).
-- **Só o que mudou se mexe:** o contador rola só os dígitos alterados, do valor antigo ao novo, uma vez (400 a 500 ms, `--ease-in-out`, 30 ms por dígito da direita para a esquerda), e a primeira renderização não anima. Nunca conte de 0 passando por todos os valores: números que ninguém lê, largura que treme, região viva inundada.
-- **Largura só muda se o conteúdo mudou;** rótulo de dois estados (salvar, salvando) empilha os dois na mesma célula de grid e o mais largo define o tamanho. Direção (subiu, desceu) nunca só por cor: sinal, seta em casa reservada ou texto acessível.
-- **Muitas atualizações por segundo:** tabela ao vivo não rola, só `tabular-nums` e fundo no valor alterado por 1 s; cronômetro rola segundos e minutos, mostra centésimos em texto simples e calcula de `Date.now()`, não de ticks.
-- **Texto em fluxo (resposta de assistente):** palavra inteira por vez, anexada sem renderizar de novo o que já está, markdown por bloco terminado, alinhado à esquerda e sem `text-wrap: balance` até o fim; o rolar-junto solta quando a pessoa sobe mais de 24 px.
-- **Leitor de tela:** cópia escondida só com o valor final e a visual em `aria-hidden`; `aria-live="polite"` só no que a pessoa espera (total depois de editar, contagem depois de filtrar); relógio, cronômetro e porcentagem de progresso não são região viva (`role="timer"` ou `aria-hidden`, só marcos anunciados); fluxo usa `aria-busy` e anuncia frases, não fragmentos. Movimento reduzido: muda no lugar.
+- **A number that updates uses `tabular-nums`** in a font with `tnum` (measure "1" and "8"; proof: 1111, 8888, 4040, and 7171 without animation have equal widths). Align by decimal place, with sign, currency, and suffix in their own slots, and fix the decimal places (`Intl.NumberFormat`).
+- **Only what changed moves:** a counter rolls only the changed digits, from the old value to the new one, once (400 to 500 ms, `--ease-in-out`, 30 ms per digit from right to left), and the first render does not animate. Never count up from 0 through every value: numbers nobody reads, trembling width, a flooded live region.
+- **Width changes only if the content changed;** a two-state label (save, saving) stacks both in the same grid cell and the wider one sets the size. Direction (up, down) never by color alone: sign, arrow in a reserved slot, or accessible text.
+- **Many updates per second:** a live table does not roll, only `tabular-nums` and a background on the changed value for 1 s; a stopwatch rolls seconds and minutes, shows hundredths as plain text, and computes from `Date.now()`, not from ticks.
+- **Streaming text (assistant reply):** one whole word at a time, appended without re-rendering what is already there, markdown by finished block, left-aligned and without `text-wrap: balance` until the end; follow-scroll releases when the person scrolls up more than 24 px.
+- **Screen reader:** a hidden copy with only the final value and the visual one `aria-hidden`; `aria-live="polite"` only on what the person is waiting for (total after editing, count after filtering); a clock, stopwatch, and progress percentage are not live regions (`role="timer"` or `aria-hidden`, only milestones announced); a stream uses `aria-busy` and announces sentences, not fragments. Reduced motion: change in place.
 
-## Aviso passageiro (toast): pilha, tempo e leitura
+## Toasts: stack, timing, and announcement
 
-O que é toast e quando usar está em `visual-finish.md`; aqui, como se move, quanto dura e como é lido.
+What a toast is and when to use one is in `visual-finish.md`; here, how it moves, how long it lasts, and how it is read.
 
-- **Página parada:** pilha `position: fixed`, fora do fluxo (o `layout-shift` medido soma zero). Entra do canto em 250 a 350 ms e sai em 200 ms. Até três à vista: o da frente inteiro, os de trás recuados 12 a 14 px a .95 e .90, sem texto; o quarto espera, `inert`. Hover ou foco abre a pilha em lista (10 px entre eles, dentro da área de toque).
-- **Duração:** 1,8 s mais 55 ms por caractere, de 4 a 10 s; erro e aviso ×1,5 (até 15 s); com ação, no mínimo 6 s, e erro com ação até alguém resolver; carregando até resolver, e resultado em menos de 600 ms espera, para o carregando não piscar. O relógio corre só no da frente, para em hover, foco na pilha, toque e aba oculta, e depois de uma pausa sobra ao menos 1 s.
-- **Muda no lugar:** promessa é um toast só (o conteúdo velho sai em 140 ms e só então entra o novo); mensagem repetida é o mesmo toast com contador e relógio reiniciado; evento recorrente leva `id`; laço conta e avisa uma vez.
-- **Desfazer em vez de perguntar:** ação reversível acontece na hora, com toast e Desfazer (6 s ou mais, anel que esvazia). O servidor recebe na hora, para os outros verem ao vivo, e Desfazer é a ação inversa; confirmar só o permanente. Decisão é diálogo; erro que bloqueia aparece junto da causa.
-- **Corpo:** título curto, no máximo uma linha de descrição e uma ação com verbo; gravidade com cor e glifo. A pilha sobe acima da barra inferior e de botão fixo; no celular, 16 px de margem e área segura. Deslizar para a borda dispensa (`drag-and-select.md`).
-- **Leitura:** duas regiões vivas criadas na partida, `role="status"` (sucesso, informação, carregando) e `role="alert"` (erro, aviso), com o texto escrito uns 120 ms depois. O foco nunca vai ao toast; um atalho (F8) leva à pilha e Escape devolve; ao fechar o focado, o foco vai ao próximo, nunca a `<body>`. Diálogo modal deixa a pilha `inert`: os avisos dele vão numa pilha dentro dele. Movimento reduzido: fade de 150 ms; anel e spinner seguem girando.
+- **Still page:** a `position: fixed` stack, out of flow (the measured `layout-shift` sums to zero). It enters from the corner in 250 to 350 ms and leaves in 200 ms. Up to three visible: the front one whole, the ones behind set back 12 to 14 px at .95 and .90, without text; the fourth waits, `inert`. Hover or focus opens the stack as a list (10 px between them, inside the touch area).
+- **Duration:** 1.8 s plus 55 ms per character, from 4 to 10 s; errors and warnings ×1.5 (up to 15 s); with an action, at least 6 s, and an error with an action stays until someone resolves it; loading stays until it resolves, and a result under 600 ms waits, so the loading state does not blink. The clock runs only on the front one, pauses on hover, focus on the stack, touch, and a hidden tab, and after a pause at least 1 s remains.
+- **Changes in place:** a promise is a single toast (the old content leaves in 140 ms and only then does the new one enter); a repeated message is the same toast with a counter and a restarted clock; a recurring event carries an `id`; a loop counts and notifies once.
+- **Undo instead of asking:** a reversible action happens immediately, with a toast and `Desfazer` (Undo) (6 s or more, with a ring that empties). The server receives it immediately, so others see it live, and `Desfazer` is the inverse action; confirm only what is permanent. A decision is a dialog; a blocking error appears next to its cause.
+- **Body:** short title, at most one line of description, and one action with a verb; severity with color and glyph. The stack rises above the bottom bar and any fixed button; on phones, 16 px of margin and the safe area. Swiping toward the edge dismisses (`drag-and-select.md`).
+- **Reading:** two live regions created at startup, `role="status"` (success, information, loading) and `role="alert"` (error, warning), with the text written about 120 ms later. Focus never goes to the toast; a shortcut (F8) goes to the stack and Escape returns; when the focused one closes, focus goes to the next, never to `<body>`. A modal dialog leaves the stack `inert`: its notices go in a stack inside it. Reduced motion: 150 ms fade; rings and spinners keep turning.
 
-## Hover com intenção: menu, submenu, dica e cartão
+## Hover with intent: menu, submenu, tooltip, and card
 
-Essas regras moram nos primitivos `Menu`, `Tooltip` e `Popover`, não em cada tela.
+These rules live in the `Menu`, `Tooltip`, and `Popover` primitives, not in each screen.
 
-- **Submenu abre por intenção, não por atraso:** ponteiro abaixo de 0,1 px/ms nos últimos 100 ms (uns 100 ms depois de parar); passar por cima não abre; clique, toque, Enter, Espaço e seta para a direita abrem na hora.
-- **Triângulo seguro:** do último ponto do ponteiro no item aberto à borda mais próxima do painel, 8 px de folga nas pontas. Dentro dele e indo ao painel (≥ 0,5 px nos últimos 40 ms), painel e destaque seguram, e cada movimento renova 300 ms; sair, voltar ou parar 300 ms entrega ao item sob o ponteiro.
-- **Destaque por `data-active`, não `:hover`** (que seguiria o ponteiro pelos itens que o triângulo ignora). Folga ao sair: 300 ms em menu e cartão, 100 ms em dica; vão de 4 a 8 px até o painel se cobre com `::before` transparente. Clicar no gatilho não fecha o que o hover abriu.
-- **Dica:** a primeira abre após 500 ms parado (fade e escala .98 em 140 ms, sai em 100); com uma aberta, ou até 300 ms depois de fechar, a próxima abre na hora e a dica desliza (200 ms) com o rótulo em crossfade. Escape, rolagem e apertar o gatilho a escondem até o ponteiro sair. **Cartão:** cerca de 500 ms depois de parar, e fica enquanto o ponteiro estiver no gatilho, no cartão ou entre os dois.
-- **Dica nunca é essencial:** nome e atalho em uma linha; botão de ícone leva o texto em `aria-label`, nunca `title`; texto truncado só ganha dica quando cortado (`scrollWidth > clientWidth`).
-- **Toque:** em JS ignore `pointerType === "touch"`, decidido a cada evento (notebook com toque tem os dois). Toque nunca abre dica nem cartão; menu abre no toque e fecha no segundo. O resto da regra de hover está em `states-and-keyboard.md`.
-- **O que o hover abre, o teclado abre:** setas, Enter e Espaço no submenu, seta para a esquerda ou Escape volta ao item pai; dica em `:focus-visible`; cartão com 500 ms de foco; ação revelada também em `:focus-within`. Movimento reduzido mantém os tempos e tira só escala e deslize.
+- **A submenu opens by intent, not by delay:** pointer below 0.1 px/ms over the last 100 ms (about 100 ms after stopping); passing over does not open it; click, tap, Enter, Space, and right arrow open it immediately.
+- **Safe triangle:** from the pointer's last point on the open item to the nearest edge of the panel, with 8 px of slack at the ends. Inside it and heading toward the panel (≥ 0.5 px over the last 40 ms), the panel and highlight hold, and each movement renews 300 ms; leaving, turning back, or stopping for 300 ms hands over to the item under the pointer.
+- **Highlight through `data-active`, not `:hover`** (which would follow the pointer across the items the triangle ignores). Grace period on leaving: 300 ms for menu and card, 100 ms for tooltip; a 4 to 8 px gap to the panel is covered with a transparent `::before`. Clicking the trigger does not close what hover opened.
+- **Tooltip:** the first opens after 500 ms at rest (fade and scale .98 in 140 ms, leaves in 100); with one open, or up to 300 ms after it closes, the next opens immediately and the tooltip slides (200 ms) with the label crossfading. Escape, scrolling, and pressing the trigger hide it until the pointer leaves. **Card:** about 500 ms after stopping, and it stays while the pointer is on the trigger, on the card, or between the two.
+- **A tooltip is never essential:** name and shortcut on one line; an icon button carries the text in `aria-label`, never `title`; truncated text gets a tooltip only when it is cut off (`scrollWidth > clientWidth`).
+- **Touch:** in JS ignore `pointerType === "touch"`, decided on each event (a touch laptop has both). A tap never opens a tooltip or card; a menu opens on tap and closes on the second. The rest of the hover rule is in `states-and-keyboard.md`.
+- **What hover opens, the keyboard opens:** arrows, Enter, and Space for a submenu, left arrow or Escape returns to the parent item; tooltip on `:focus-visible`; card after 500 ms of focus; a revealed action also on `:focus-within`. Reduced motion keeps the timings and removes only scale and slide.

@@ -1,58 +1,58 @@
-## Situações, filas de trabalho e telas por papel
+## Statuses, work queues and role-based screens
 
-Vale para toda tela em que pessoas trabalham itens que passam por etapas e por mais de um papel (cadastro, chamado, pedido, aprovação, análise). Quem usa costuma ser uma equipe operacional com pouco treino: se a tela não diz explicitamente onde está o item e quem precisa agir, a pessoa não acha e volta para a planilha ou para a ferramenta antiga. A tela tem de responder sozinha a três perguntas: **o que está comigo agora, o que voltou para mim e o que já terminou**.
+This applies to every screen where people work on items that move through stages and through more than one role (registration, ticket, order, approval, review). The users are usually an operations team with little training: if the screen does not say explicitly where the item is and who needs to act, the person does not find it and goes back to the spreadsheet or the old tool. The screen has to answer three questions on its own: **what is with me now, what came back to me and what is already finished**.
 
-### Situação: uma por item, dizendo de quem é a vez
+### Status: one per item, saying whose turn it is
 
-- **Cada item está em exatamente uma situação de cada vez**, calculada no servidor a partir do estado real (etapa, última decisão, pendências), nunca montada na tela juntando filtros. Situações se excluem: o mesmo item nunca aparece em duas abas ao mesmo tempo para a mesma pessoa. Garanta isso com teste de regra (para cada papel, a soma das abas sem "Todos" não repete item).
-- **O nome da situação diz de quem é a vez**, do ponto de vista de quem está olhando, e não o estado técnico. Nome que não diz quem precisa agir (estado genérico de "em análise", "decididos", "processados") confunde, porque não responde "é comigo?". Prefira mais situações bem nomeadas a poucas ambíguas.
-- **Sempre existe a situação final**, concluído de ponta a ponta, separada de "decidido por mim". Quem decidiu uma etapa e quem só acompanha precisam ver o item terminar.
-- **Volta e resposta são situações próprias**: item devolvido por uma etapa seguinte e item em que a outra parte respondeu uma pendência não se misturam entre si nem com o item novo, porque a prioridade de cada um é diferente.
-- **Situação e etapa não são a mesma coisa.** Quando a tela mostra as duas, elas precisam se distinguir à primeira vista (posição, forma ou ícone, não só cor). Duas etiquetas parecidas lado a lado são lidas como repetição.
-- **Os rótulos ficam num lugar só** (o pacote de contrato ou um módulo de rótulos), porque o cliente costuma renomear as situações para bater com o painel ou o processo que ele já usa. Nome de situação é regra de negócio: o cliente decide; a tela não inventa.
+- **Each item is in exactly one status at a time**, computed on the server from the real state (stage, last decision, pending requests), never assembled in the screen by combining filters. Statuses are mutually exclusive: the same item never appears in two tabs at once for the same person. Guarantee this with a rule test (for each role, the sum of the tabs excluding "Todos" (All) does not repeat an item).
+- **The status name says whose turn it is**, from the point of view of the person looking, not the technical state. A name that does not say who needs to act (a generic state like "under review", "decided", "processed") confuses, because it does not answer "is this on me?". Prefer more well-named statuses to a few ambiguous ones.
+- **There is always a final status**, completed end to end, separate from "decided by me". Whoever decided a stage and whoever only follows along need to see the item finish.
+- **Returns and replies are statuses of their own**: an item sent back by a later stage and an item where the other party answered a pending request do not get mixed with each other or with new items, because each one has a different priority.
+- **Status and stage are not the same thing.** When the screen shows both, they need to be distinct at first sight (position, shape or icon, not just color). Two similar tags side by side read as repetition.
+- **The labels live in a single place** (the contract package or a labels module), because the client usually renames statuses to match the dashboard or process they already use. A status name is a business rule: the client decides; the screen does not invent.
 
-### Categorias que a pessoa cria: cada uma com ícone e cor próprios
+### Categories the person creates: each with its own icon and color
 
-Vale para toda lista de categorias que quem administra cria e nomeia: status, etapa, campo personalizado, opção de um campo, etiqueta, prioridade, tipo, fila. Na tela, essas categorias são reconhecidas pelo marcador antes do nome, não pela leitura. Se várias saem com o mesmo marcador (a mesma bolinha, o mesmo ícone genérico), a pessoa precisa ler cada uma, e o quadro, a lista e o filtro perdem o que os separava.
+This applies to every list of categories that an administrator creates and names: status, stage, custom field, field option, tag, priority, type, queue. On screen, these categories are recognized by the marker before the name, not by reading. If several come out with the same marker (the same dot, the same generic icon), the person has to read each one, and the board, the list and the filter lose what set them apart.
 
-- **Cada categoria tem ícone e cor editáveis**, no mesmo formulário em que se dá o nome. O padrão do sistema (por grupo, como não iniciada, iniciada e fechada) é só o ponto de partida.
-- **Categoria nova nasce diferente das irmãs:** o padrão escolhe o próximo ícone e a próxima cor que ninguém da mesma lista usa. Duas categorias da mesma lista com ícone e cor iguais é defeito, inclusive nas que já existiam antes da regra: a migração que cria as colunas distribui padrões distintos.
-- **A cor vem de uma paleta fechada de tokens**, de oito a doze tons nomeados, cada um conferido em contraste no tema claro e no escuro e diferente dos vizinhos também em luminosidade. Não use cor livre (hexadecimal), que quebra o contraste e a identidade.
-- **O ícone vem da biblioteca de ícones do projeto, escolhido por busca.** Guarde o nome estável do ícone, validado no servidor contra a biblioteca, e nunca o SVG enviado pela tela. O catálogo inteiro só carrega quando o seletor abre (em um pedaço separado do código), nunca no carregamento da página. Onde a categoria aparece, o ícone chega pronto para desenhar sem baixar o catálogo.
-- **O seletor mostra o resultado na hora**: a linha da lista e a pré-visualização já usam o ícone e a cor escolhidos antes de salvar, e a mudança chega ao vivo a quem está com o quadro aberto.
-- **O sentido do grupo não se perde:** o ícone e a cor são da categoria, e a forma que diz o grupo (não iniciada, em andamento, fechada) continua legível onde importa, como no filtro "abertas" e no contador. A cor nunca é o único sinal.
+- **Each category has an editable icon and color**, in the same form where it is named. The system default (by group, such as not started, started and closed) is only the starting point.
+- **A new category is born different from its siblings:** the default picks the next icon and the next color that no one in the same list uses. Two categories in the same list with the same icon and color is a defect, including ones that existed before this rule: the migration that creates the columns assigns distinct defaults.
+- **Color comes from a closed token palette**, of eight to twelve named tones, each checked for contrast in light and dark themes and different from its neighbors in lightness too. Do not use free color (hex), which breaks contrast and identity.
+- **The icon comes from the project's icon library, chosen by search.** Store the icon's stable name, validated on the server against the library, and never the SVG sent by the screen. The full catalog loads only when the picker opens (in a separate code chunk), never on page load. Where the category appears, the icon arrives ready to draw without downloading the catalog.
+- **The picker shows the result immediately**: the list row and the preview already use the chosen icon and color before saving, and the change reaches live whoever has the board open.
+- **The group's meaning is not lost:** icon and color belong to the category, and the shape that tells the group (not started, in progress, closed) stays legible where it matters, such as in the "open" filter and the counter. Color is never the only signal.
 
-### Filas por papel
+### Queues by role
 
-- **Cada papel vê as abas que fazem sentido para ele**, e o servidor recusa (403) a aba que o papel não tem, não só o menu escondido. Papel que só acompanha (direção, coordenação) não pode abrir a fila e ver nada: ele vê o que está na etapa dele e o que terminou.
-- **Contagem por aba** quando a API pode entregar barato; aba sem número esconde o trabalho.
-- **Abas visíveis, não escondidas.** Com mais abas do que cabem, prefira um controle que continue mostrando todas as opções e as contagens (abas que rolam, lista lateral) a um seletor fechado, onde a pessoa só vê a opção atual. Se usar seletor, a opção atual e a contagem dela ficam sempre à vista.
-- **Ordem padrão de trabalho**: o que é urgente e o que voltou primeiro, depois o mais antigo. Ordenação escolhida pela pessoa sobrepõe a padrão só enquanto ela quiser, e a preferência é guardada **por usuário** (a chave inclui o id da pessoa), nunca compartilhada entre contas que usam o mesmo navegador.
+- **Each role sees the tabs that make sense for it**, and the server refuses (403) a tab the role does not have, not just a hidden menu. A role that only follows along (management, coordinators) must not open the queue and see nothing: it sees what is at its stage and what has finished.
+- **A count per tab** when the API can deliver it cheaply; a tab without a number hides the work.
+- **Visible tabs, not hidden ones.** With more tabs than fit, prefer a control that keeps showing all the options and counts (scrolling tabs, side list) over a closed selector, where the person only sees the current option. If you use a selector, the current option and its count are always in view.
+- **Default work order**: urgent and returned items first, then the oldest. A sort chosen by the person overrides the default only while they want it, and the preference is stored **per user** (the key includes the person's id), never shared between accounts that use the same browser.
 
-### Colunas e dados por papel
+### Columns and data by role
 
-- **Métrica que só faz sentido para um papel fica só para ele.** Um contador de progresso que é ferramenta de trabalho para quem confere item a item parece erro ou cobrança para quem aprova em bloco. Decida coluna por coluna quem precisa daquilo para agir.
-- **Dado sensível ou de trabalho de um papel** (documento fiscal, motivo livre, observação interna) só vai na resposta da API para quem tem a permissão; esconder na tela não basta.
-- **Área de administração** (catálogos, parâmetros, termos, papéis) só aparece para quem administra, com a mesma permissão exigida em todas as rotas dela, inclusive as de leitura.
+- **A metric that only makes sense for one role stays only with it.** A progress counter that is a work tool for someone checking item by item looks like an error or nagging to someone who approves in bulk. Decide column by column who needs it in order to act.
+- **Sensitive data or one role's working data** (tax document, free-text reason, internal note) only goes in the API response for those who have the permission; hiding it on screen is not enough.
+- **The administration area** (catalogs, parameters, terms, roles) only appears for administrators, with the same permission required on all its routes, including read routes.
 
-### Destaque do que exige ação
+### Highlighting what requires action
 
-- **Item devolvido ou bloqueado ganha destaque proporcional ao que pede**: ao abrir o item, um bloco grande, antes de tudo, com quem devolveu, quando e o motivo completo. Uma etiqueta pequena na lista não basta para quem precisa agir.
-- **Urgência é um campo do item**, marcado por quem pode, com motivo opcional curto e registro de quem marcou e quando. Na lista, a marca de urgente fica junto da identidade do item; ela só conta enquanto o item está em andamento (item concluído não sobe para o topo por urgência antiga).
-- **Marcas e etiquetas não podem mudar o layout da lista**: entram numa linha própria sob o nome ou num espaço reservado, nunca alargando a coluna a ponto de a tabela trocar de apresentação.
+- **A returned or blocked item gets emphasis proportional to what it asks**: on opening the item, a large block, before everything else, with who returned it, when and the full reason. A small tag in the list is not enough for someone who needs to act.
+- **Urgency is a field of the item**, set by those allowed to, with an optional short reason and a record of who set it and when. In the list, the urgent mark sits with the item's identity; it only counts while the item is in progress (a completed item does not rise to the top because of old urgency).
+- **Marks and tags must not change the list layout**: they go on their own line under the name or in a reserved space, never widening the column to the point where the table switches presentation.
 
-### Ações que dependem de outra pessoa
+### Actions that depend on someone else
 
-- **Pedido a outra parte vira ação explícita** (botão na linha e no detalhe) que registra quem pediu e quando, avisa a outra parte e mostra no item que está aguardando. Campo que só existe depois do pedido aparece para a outra parte só quando o pedido existe.
-- **Ativação em massa escondida falha.** Se o funcionamento depende de alguém ligar itens em lote (aprovar todos, ativar todos), a pessoa não percebe e conclui que o sistema não funciona. Prefira um padrão que já funcione sem a ativação; se a ativação for necessária, ela é um passo visível com o efeito explicado.
+- **A request to another party becomes an explicit action** (button in the row and in the detail view) that records who asked and when, notifies the other party and shows on the item that it is waiting. A field that only exists after the request appears to the other party only when the request exists.
+- **Hidden bulk activation fails.** If things only work once someone turns items on in bulk (approve all, activate all), the person does not notice and concludes that the system does not work. Prefer a default that already works without activation; if activation is necessary, it is a visible step with its effect explained.
 
-### Aceites, declarações e identificação
+### Acceptances, declarations and identification
 
-- **Aceite é uma ação só.** Marcar uma caixa e depois clicar em confirmar para o mesmo aceite é um passo a mais sem ganho; o botão de aceite registra o aceite (com data, hora e versão do texto).
-- **Declaração obrigatória não fica escondida** atrás de "mostrar mais" ou numa caixa pequena perto do botão: ela abre em diálogo com o texto e a ação de ciência, e o envio que depende dela leva a esse diálogo em vez de falhar calado.
-- **Texto que o cliente muda com frequência** (termos, declarações, avisos) é editável pelo administrador, com público, versão e novo aceite quando a versão muda; não fica no código.
-- **Referência a outra pessoa ou entidade se faz por identificador estruturado** (número de registro com a sua sigla de estado, documento), não só por nome em texto livre, porque nome digitado sai errado e não se confere.
+- **Acceptance is a single action.** Checking a box and then clicking confirm for the same acceptance is an extra step with no gain; the accept button records the acceptance (with date, time and version of the text).
+- **A mandatory declaration is not hidden** behind "show more" or in a small box near the button: it opens in a dialog with the text and the acknowledgment action, and a submission that depends on it leads to that dialog instead of failing silently.
+- **Text the client changes often** (terms, declarations, notices) is editable by the administrator, with audience, version and re-acceptance when the version changes; it does not live in the code.
+- **A reference to another person or entity is made by a structured identifier** (registration number with its state abbreviation, ID document), not just by a free-text name, because a typed name comes out wrong and cannot be verified.
 
-### Revisão
+### Review
 
-Na revisão de PR ou do designer, é **should-fix**: item que aparece em duas abas, nome de situação que não diz de quem é a vez, falta da situação final, devolução indicada só por etiqueta pequena, métrica de um papel mostrada a todos, preferência de ordenação compartilhada entre usuários e aceite em dois passos. É **must-fix**: área de administração ou dado restrito protegido só na tela, sem a permissão no servidor. O briefing do designer e de quem implementa filas repete esta referência.
+In PR or designer review, these are **should-fix**: an item that appears in two tabs, a status name that does not say whose turn it is, a missing final status, a return signaled only by a small tag, one role's metric shown to everyone, a sort preference shared between users and two-step acceptance. These are **must-fix**: an administration area or restricted data protected only on screen, without the permission on the server. The briefing to the designer and to whoever implements queues repeats this reference.

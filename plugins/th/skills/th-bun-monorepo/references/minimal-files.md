@@ -1,6 +1,6 @@
-# Arquivos mínimos do monorepo (provados com Bun 1.5.0)
+# Minimal monorepo files (proven with Bun 1.5.0)
 
-Escopo de exemplo: `@acme`. Troque pelo nome do projeto, em inglês.
+Example scope: `@acme`. Replace it with the project name, in English.
 
 ## Layout
 
@@ -15,15 +15,15 @@ Escopo de exemplo: `@acme`. Troque pelo nome do projeto, em inglês.
 ├── ROADMAP.md
 ├── apps/
 │   ├── api/        (Bun.serve)
-│   ├── web/        (Next.js sob Bun, só se houver tela)
-│   └── worker/     (opcional)
+│   ├── web/        (Next.js on Bun, only if there is a screen)
+│   └── worker/     (optional)
 └── packages/
-    ├── config/     (tsconfig base)
-    ├── contract/   (validadores, tipos e códigos de erro)
-    └── db/         (opcional)
+    ├── config/     (base tsconfig)
+    ├── contract/   (validators, types, and error codes)
+    └── db/         (optional)
 ```
 
-## `package.json` da raiz
+## Root `package.json`
 
 ```json
 {
@@ -41,9 +41,9 @@ Escopo de exemplo: `@acme`. Troque pelo nome do projeto, em inglês.
 }
 ```
 
-Sem `dependencies` na raiz. O script `check:names` só existe quando o projeto tiver o verificador de nomes em português; sem ele, remova a linha.
+No `dependencies` at the root. The `check:names` script exists only when the project has the checker for Portuguese names; without it, remove the line.
 
-## `tsconfig.json` da raiz (só referências)
+## Root `tsconfig.json` (references only)
 
 ```json
 {
@@ -55,7 +55,7 @@ Sem `dependencies` na raiz. O script `check:names` só existe quando o projeto t
 }
 ```
 
-Uma entrada por pacote que tem `tsconfig.json`. `bun check` na raiz verifica todos.
+One entry per package that has a `tsconfig.json`. `bun check` at the root verifies all of them.
 
 ## `packages/config`
 
@@ -90,14 +90,15 @@ Uma entrada por pacote que tem `tsconfig.json`. `bun check` na raiz verifica tod
 
 ## `packages/contract`
 
-`package.json` (TypeScript puro, sem build, sem dependência):
+`package.json` (plain TypeScript, no build; `zod` is the only dependency):
 
 ```json
 {
   "name": "@acme/contract",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts" }
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": { "zod": "^4.0.0" }
 }
 ```
 
@@ -107,9 +108,11 @@ Uma entrada por pacote que tem `tsconfig.json`. `bun check` na raiz verifica tod
 { "extends": "../config/tsconfig.base.json", "include": ["src"] }
 ```
 
-`src/index.ts` (forma do contrato: códigos estáveis, resultado com campo, validador escrito à mão):
+`src/index.ts` (shape of the contract: stable codes, `zod` schema whose messages are the codes, one converter to the result with fields):
 
 ```ts
+import { z } from "zod";
+
 export const ErrorCode = {
   InvalidEmail: "invalid_email",
   PasswordTooShort: "password_too_short",
@@ -122,21 +125,25 @@ export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 export type ValidationResult<T> =
   { ok: true; value: T } | { ok: false; fields: Record<string, ErrorCode> };
 
-export type RegisterInput = { email: string; password: string };
+const required = () => z.string({ error: ErrorCode.Required }).min(1, { error: ErrorCode.Required, abort: true });
 
-export function validateRegister(input: unknown): ValidationResult<RegisterInput> {
+export const registerSchema = z.object({
+  email: required().regex(/^[^@\s]+@[^@\s]+\.[^@\s]+$/, { error: ErrorCode.InvalidEmail }),
+  password: required().min(8, { error: ErrorCode.PasswordTooShort }),
+});
+export type RegisterInput = z.infer<typeof registerSchema>;
+
+/** The only place that turns a `zod` error into the field codes of the API. The typed value never goes along. */
+export function validate<T>(schema: z.ZodType<T>, input: unknown): ValidationResult<T> {
+  const result = schema.safeParse(input ?? {});
+  if (result.success) return { ok: true, value: result.data };
   const fields: Record<string, ErrorCode> = {};
-  const data = (input ?? {}) as Record<string, unknown>;
-  if (typeof data.email !== "string" || data.email === "") fields.email = ErrorCode.Required;
-  else if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email)) fields.email = ErrorCode.InvalidEmail;
-  if (typeof data.password !== "string" || data.password === "") fields.password = ErrorCode.Required;
-  else if (data.password.length < 8) fields.password = ErrorCode.PasswordTooShort;
-  if (Object.keys(fields).length > 0) return { ok: false, fields };
-  return { ok: true, value: { email: data.email as string, password: data.password as string } };
+  for (const issue of result.error.issues) fields[issue.path.join(".")] ??= issue.message as ErrorCode;
+  return { ok: false, fields };
 }
-```
 
-Com muitos validadores, extraia helpers pequenos (`required`, `email`, `minLength`) no próprio pacote; não traga biblioteca de schema.
+export const validateRegister = (input: unknown) => validate(registerSchema, input);
+```
 
 ## `apps/api`
 
@@ -162,7 +169,7 @@ Com muitos validadores, extraia helpers pequenos (`required`, `email`, `minLengt
 }
 ```
 
-`tsconfig.json` (o `types` é obrigatório para o `bun check`):
+`tsconfig.json` (`types` is required for `bun check`):
 
 ```json
 {
@@ -172,13 +179,13 @@ Com muitos validadores, extraia helpers pequenos (`required`, `email`, `minLengt
 }
 ```
 
-## `apps/web` (Next.js sob Bun)
+## `apps/web` (Next.js on Bun)
 
-`package.json`: scripts `"dev": "bun --bun next dev"` e `"build": "bun --bun next build"`; dependências `next`, `react`, `react-dom` e `"@acme/contract": "workspace:*"`; devDependencies `@types/react`, `@types/node`, `typescript: catalog:`, `@types/bun: catalog:`. `next.config.ts` com `transpilePackages: ["@acme/contract"]` (um item por pacote TypeScript puro do workspace que o front importa). `tsconfig.json` estende a base, com `jsx: "preserve"`, `lib: ["dom", "dom.iterable", "esnext"]`, plugin `next`, `types: ["bun"]` e `include` de `next-env.d.ts`, `app` e `.next/types/**/*.ts`.
+`package.json`: scripts `"dev": "bun --bun next dev"` and `"build": "bun --bun next build"`; dependencies `next`, `react`, `react-dom`, and `"@acme/contract": "workspace:*"`; devDependencies `@types/react`, `@types/node`, `typescript: catalog:`, `@types/bun: catalog:`. `next.config.ts` with `transpilePackages: ["@acme/contract"]` (one item per plain TypeScript workspace package that the front end imports). `tsconfig.json` extends the base, with `jsx: "preserve"`, `lib: ["dom", "dom.iterable", "esnext"]`, the `next` plugin, `types: ["bun"]`, and an `include` of `next-env.d.ts`, `app`, and `.next/types/**/*.ts`.
 
 ## `bunfig.toml`
 
-Criado por `bun fmt --init` (seção `[fmt]`, comentada); descomente só o que o projeto realmente decidir. Mantenha o linker padrão (isolado).
+Created by `bun fmt --init` (`[fmt]` section, commented out); uncomment only what the project actually decides. Keep the default (isolated) linker.
 
 ## `.gitignore`
 

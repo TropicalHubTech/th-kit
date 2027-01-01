@@ -1,69 +1,69 @@
-# Marca
+# Brand
 
-Resumo do guia oficial da marca. Substitui os sistemas anteriores: Proxima Nova, Montserrat com Open Sans, rosa sozinho como cor da marca e folha em contorno.
+Summary of the official brand guide. It replaces the previous systems: Proxima Nova, Montserrat with Open Sans, pink alone as the brand color, and the outlined leaf.
 
-## Como aplicar
-Não seguir o guia à risca. O rebrand troca a PELE (fontes, cores, gradiente da folha, logo, folha, botões), não a estrutura de peças e layouts já aprovados. O preto #080808 é usado como fundo escuro, além do verde #10312B. Exceção no site: o sprocket do HubSpot aparece no circuito da home e na página "O que é HubSpot".
+## How to apply
+Do not follow the guide to the letter. The rebrand changes the SKIN (fonts, colors, leaf gradient, logo, leaf, buttons), not the structure of pieces and layouts already approved. Black #080808 is used as a dark background, besides the green #10312B. Exception on the website: the HubSpot sprocket appears in the home circuit and on the "O que é HubSpot" (What is HubSpot) page.
 
-## Conceito
-- Assinatura: **Conectar. Evoluir. Impactar.** Palavra-chave: Conexão (pessoas, processos, dados, IA).
-- Cultura: "Future-Driven com borogodó". Tagline de apoio: "Proudly made in Brasil, com S".
-- Credenciais: HubSpot Elite Solutions Partner. 7 vezes premiada no Impact Awards, 6 delas em excelência técnica.
-- Tom: brasileiro, humano, "tecnologia feita por gente", "RevOps e IA como direção, não como produto". Menos hype, mais operação.
+## Concept
+- Signature: **Conectar. Evoluir. Impactar.** (Connect. Evolve. Impact.) Keyword: Conexão (connection: people, processes, data, AI).
+- Culture: "Future-Driven com borogodó" (future-driven with charm). Supporting tagline: "Proudly made in Brasil, com S".
+- Credentials: HubSpot Elite Solutions Partner. Awarded 7 times at the Impact Awards, 6 of them for technical excellence.
+- Tone: Brazilian, human, "tecnologia feita por gente" (technology made by people), "RevOps e IA como direção, não como produto" (RevOps and AI as direction, not as product). Less hype, more operation.
 
-## Cores (4 oficiais)
-| Nome | Hex | Uso |
+## Colors (4 official)
+| Name | Hex | Use |
 |---|---|---|
-| Verde Profundo | #10312B | âncora: wordmark, títulos, blocos escuros, corpo de texto |
-| Creme Editorial | #FDF5EB | respiro e fundo principal (apoio: Areia #E6DCCF; branco #FFFFFF) |
-| Magenta Tropical | #E40694 | destaque primário, microtexto, bullets, acentos pequenos |
-| Laranja Energia | #FF4800 | calor, gradiente, convergência HubSpot |
+| Verde Profundo (deep green) | #10312B | anchor: wordmark, titles, dark blocks, body text |
+| Creme Editorial (editorial cream) | #FDF5EB | breathing room and main background (support: Areia (sand) #E6DCCF; white #FFFFFF) |
+| Magenta Tropical | #E40694 | primary accent, microcopy, bullets, small accents |
+| Laranja Energia (energy orange) | #FF4800 | warmth, gradient, HubSpot convergence |
 
-Gradiente da folha (mestre), 5 paradas:
+Leaf gradient (master), 5 stops:
 `linear-gradient(90deg, #FF4800 0%, #FD353F 25%, #F8235F 50%, #F0127A 75%, #E40694 100%)`
-- Na folha, o gradiente corre na diagonal da nervura, da base (laranja, embaixo à esquerda) para a ponta (magenta, em cima à direita).
-- Texto em gradiente: só em títulos grandes ou palavras de destaque (até 6–8 palavras). Use `background-clip:text; display:inline-block; width:max-content`. Nunca abaixo de 16px (aí vira verde ou magenta sólido). Nunca no wordmark nem no "th". Corpo e legendas nunca em gradiente.
+- On the leaf, the gradient runs along the diagonal of the midrib, from the base (orange, bottom left) to the tip (magenta, top right).
+- Gradient text: only on large titles or highlight words (up to 6–8 words). Use `background-clip:text; display:inline-block; width:max-content`. Never below 16px (there it becomes solid green or magenta). Never on the wordmark or on the "th". Body and captions never in gradient.
 
-Contraste: verde↔creme 12,99:1 (AA). Magenta e laranja no creme ou no verde só servem para texto grande.
+Contrast: green↔cream 12.99:1 (AA). Magenta and orange on cream or green only work for large text.
 
-## Tipografia (Google Fonts)
-- **Libre Baskerville 400**: títulos, display, manifestos. Itálico só para ênfase ou linha de apoio. Nunca em botão, label ou wordmark.
-  Escala web (1440px): H1/Display 108px, altura de linha 0,98, tracking −0,03em · H2 52px/1,15/−0,01em · H3 32px/1,20 · H4 22px/1,25.
-- **Albert Sans**: corpo (18px/1,60), lead (19px/1,55), navegação e UI (15px, peso 500), CTAs (16px, peso 600), legendas 13px e labels (11px, peso 600, tracking 0,12em, caixa alta). A tagline do lockup usa peso 650 com gradiente.
-- Proxima Nova é do sistema antigo. Não usar mais.
+## Typography (Google Fonts)
+- **Libre Baskerville 400**: titles, display, manifestos. Italic only for emphasis or a supporting line. Never on a button, label, or wordmark.
+  Web scale (1440px): H1/Display 108px, line height 0.98, tracking −0.03em · H2 52px/1.15/−0.01em · H3 32px/1.20 · H4 22px/1.25.
+- **Albert Sans**: body (18px/1.60), lead (19px/1.55), navigation and UI (15px, weight 500), CTAs (16px, weight 600), captions 13px and labels (11px, weight 600, tracking 0.12em, uppercase). The lockup tagline uses weight 650 with gradient.
+- Proxima Nova belongs to the old system. Do not use it anymore.
 
 ## Logo
-- Lockup 2027: o wordmark "tropical hub" original (verde #10312B no claro, creme #FDF5EB no escuro) mais a nova folha "Eixo de crescimento". A folha é uma massa sólida em gradiente laranja→magenta, cortada por um veio central reto que sai como haste embaixo à esquerda.
-- Arquivos em `assets/brand/`: `logo-2027-green.png` (fundo claro), `logo-2027-cream.png` (fundo escuro), `leaf-2027.png` (folha com veio verde), e as máscaras `leaf-body.png` e `leaf-vein.png`, que servem para recolorir a folha por unidade ou mudar a cor do veio.
-- Respiro em volta = altura da folha. Largura mínima: 120px sozinho, 240px com tagline.
-- Proibido: distorcer, recolorir fora da paleta, gradiente no wordmark, sombra ou efeito, girar ou inclinar, fundo de baixo contraste, rearranjar o lockup, recriar com fonte digitável.
+- 2027 lockup: the original "tropical hub" wordmark (green #10312B on light, cream #FDF5EB on dark) plus the new "Eixo de crescimento" (growth axis) leaf. The leaf is a solid mass in an orange→magenta gradient, cut by a straight central vein that exits as a stem at the bottom left.
+- Files in `assets/brand/`: `logo-2027-green.png` (light background), `logo-2027-cream.png` (dark background), `leaf-2027.png` (leaf with green vein), and the masks `leaf-body.png` and `leaf-vein.png`, which serve to recolor the leaf per business unit or change the vein color.
+- Clear space around = height of the leaf. Minimum width: 120px alone, 240px with tagline.
+- Forbidden: distorting, recoloring outside the palette, gradient on the wordmark, shadow or effect, rotating or tilting, low-contrast background, rearranging the lockup, recreating with a typed font.
 
-## Unidades (só o gradiente da folha muda; wordmark e "th" ficam em verde ou creme)
-| Unidade | Nome do tom | Gradiente (0 / 50 / 100%) |
+## Business units (only the leaf gradient changes; wordmark and "th" stay green or cream)
+| Unit | Tone name | Gradient (0 / 50 / 100%) |
 |---|---|---|
-| th revops | Azul Receita | #4A4FF0 / #2C7BE5 / #14A6E8 |
-| th solutions | Laranja Solutions | #E83812 / #FF5428 / #FF7048 |
-| th studio | Violeta Estúdio | #6A3CF0 / #8A55EE / #B266EE |
-| th training | Turquesa Saber | #0A7F99 / #11A0AE / #1DB9AE |
+| th revops | Azul Receita (revenue blue) | #4A4FF0 / #2C7BE5 / #14A6E8 |
+| th solutions | Laranja Solutions (Solutions orange) | #E83812 / #FF5428 / #FF7048 |
+| th studio | Violeta Estúdio (studio violet) | #6A3CF0 / #8A55EE / #B266EE |
+| th training | Turquesa Saber (knowledge turquoise) | #0A7F99 / #11A0AE / #1DB9AE |
 
-## CTA (botão)
-- Retângulo com cantos arredondados, NUNCA pílula. Raio 12px (10px no pequeno).
-- Tamanhos: pequeno 40px de altura, 14px, padding 0 18px (navegação) · médio 52px, 16px, padding 0 28px (padrão) · grande 60px, 18px, padding 0 32px (hero).
-- Preenchido: gradiente da folha da esquerda para a direita, texto #FFFFFF (nunca creme ou magenta), Albert Sans 600, caixa de frase ("Falar com a gente"). Hover 8% mais escuro, foco com anel de 2px, desabilitado com 40% de opacidade.
-- Vazado (secundário): borda de 2px no gradiente e miolo transparente ("Conhecer o método"). Só um botão preenchido por vista.
-- Nunca colocar o CTA sobre a estampa ou sobre o logo.
+## CTA (button)
+- Rectangle with rounded corners, NEVER a pill. Radius 12px (10px on the small one).
+- Sizes: small 40px tall, 14px, padding 0 18px (navigation) · medium 52px, 16px, padding 0 28px (default) · large 60px, 18px, padding 0 32px (hero).
+- Filled: leaf gradient from left to right, text #FFFFFF (never cream or magenta), Albert Sans 600, sentence case ("Falar com a gente"). Hover 8% darker, focus with a 2px ring, disabled at 40% opacity.
+- Outlined (secondary): 2px border in the gradient and transparent center ("Conhecer o método"). Only one filled button per view.
+- Never place the CTA over the pattern or over the logo.
 
-## Estamparia "Floresta digital"
-- Estampa do MIV 2023, nas cores originais, sem recolorir. Arquivos em `assets/brand/forest-*.png` e `forest-strip.jpg`.
-- Só como detalhe (10–20% da peça): faixa, testeira ou painel com cantos arredondados. Nunca atrás do logo nem como fundo de texto.
-- Grafismo de apoio: a folha de sinapses (`assets/brand/leaf-synapses.png`), uma rede de nós sobre a folha.
+## "Floresta digital" (digital forest) pattern
+- Pattern from the 2023 visual identity manual (MIV), in the original colors, without recoloring. Files in `assets/brand/forest-*.png` and `forest-strip.jpg`.
+- Only as a detail (10–20% of the piece): band, header strip, or panel with rounded corners. Never behind the logo or as a text background.
+- Supporting graphic: the synapse leaf (`assets/brand/leaf-synapses.png`), a network of nodes over the leaf.
 
 ## HubSpot
-- Use o selo oficial do tier sem alterar ("Certified HubSpot Solutions Partner", com S maiúsculo). O selo fica menor que a marca Tropical Hub.
-- NÃO usar o sprocket do HubSpot na identidade Tropical Hub e não combinar as marcas.
-- Não usar "Hub" ou "HubSpot" no nome de serviços ou produtos, nem "for HubSpot" como nome de serviço.
-- Anúncios pagos só com aprovação prévia da HubSpot.
+- Use the official tier badge unaltered ("Certified HubSpot Solutions Partner", with a capital S). The badge is smaller than the Tropical Hub brand.
+- Do NOT use the HubSpot sprocket in the Tropical Hub identity and do not combine the brands.
+- Do not use "Hub" or "HubSpot" in the name of services or products, nor "for HubSpot" as a service name.
+- Paid ads only with HubSpot's prior approval.
 
-## Layout digital
-- Alternar respiro creme e branco, contraste em verde profundo, folha em gradiente e grafismo de sinapses. A floresta só como detalhe discreto.
-- Site (página 24 do guia): header no creme (logo à esquerda; menu Método, Sobre, Conteúdo; CTA pequeno). Hero num painel verde com cantos arredondados: "Conectar. Evoluir. Impactar." em Baskerville com gradiente, os 3 verbos com H4 e texto, e embaixo uma linha de apoio em itálico com os CTAs "Falar com a gente" (preenchido) e "Conhecer o método" (vazado).
+## Digital layout
+- Alternate cream and white breathing room, contrast in deep green, leaf in gradient, and synapse graphics. The forest only as a discreet detail.
+- Website (page 24 of the guide): header on cream (logo on the left; menu Método, Sobre, Conteúdo; small CTA). Hero in a green panel with rounded corners: "Conectar. Evoluir. Impactar." in Baskerville with gradient, the 3 verbs with H4 and text, and below, a supporting line in italic with the CTAs "Falar com a gente" (filled) and "Conhecer o método" (outlined).

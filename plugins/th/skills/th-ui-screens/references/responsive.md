@@ -1,12 +1,12 @@
-# Responsivo: o conteúdo decide o ponto de quebra
+# Responsive: content decides the breakpoint
 
-Leia ao criar ou revisar layout que muda com a largura, ao escolher breakpoint ou container query, ao definir altura de tela cheia, barra fixa no celular, teclado virtual e área segura, e ao tratar o que depende de hover ou de toque. O que já existe fica lá: tabela que vira cards pela largura do contêiner e as larguras de conferência em `pickers-and-tables.md`; rolagem horizontal, coluna de conteúdo centrada e toast fora da área segura em `visual-finish.md`; primitivos de layout com props responsivas, `Split`, `Show`/`Hide` por container query em `screens-and-primitives.md`; diálogo que vira folha no celular e largura mínima de campos lado a lado em `forms-and-dialogs.md`; barra lateral, trilho e gaveta na skill `th-sidebar`; hover e alvo de toque em `states-and-keyboard.md`.
+Read this when you create or review a layout that changes with width, choose a breakpoint or container query, define full-screen height, a fixed bar on a phone, the virtual keyboard and the safe area, and handle anything that depends on hover or touch. What already exists stays where it is: tables that turn into cards by container width and the widths to check are in `pickers-and-tables.md`; horizontal scrolling, the centered content column and toasts outside the safe area are in `visual-finish.md`; layout primitives with responsive props, `Split`, and `Show`/`Hide` by container query are in `screens-and-primitives.md`; dialogs that turn into sheets on a phone and the minimum width of side-by-side fields are in `forms-and-dialogs.md`; the sidebar, rail and drawer are in the `th-sidebar` skill; hover and touch targets are in `states-and-keyboard.md`.
 
-Tamanho é um sistema: cada componente muda de forma quando as próprias partes deixam de caber, texto e respiro da página se movem de forma contínua entre dois tamanhos, e toda tela responde à janela real (barra do navegador, teclado, entalhe) e ao dispositivo de entrada em uso, não à largura da tela.
+Size is a system: each component changes shape when its own parts no longer fit, page text and spacing move continuously between two sizes, and every screen responds to the real window (browser bar, keyboard, notch) and to the input device in use, not to the screen width.
 
-## Onde fica o ponto de quebra
+## Where the breakpoint goes
 
-- **Meça, não escolha.** O ponto é a soma das larguras mínimas úteis das partes mais os gaps e o padding, arredondada para cima ao próximo 0,25 rem. Exemplo de conta: quatro colunas de 176, 120, 96 e 96 px, três gaps de 12 px e 2 × 8 px de padding somam 540 px, ou 33,75 rem. Na prática, estreite o contêiner até a primeira coisa quebrar (rótulo que quebra, valor que trunca, coluna esmagada, rolagem lateral) e ponha a mudança ali, com o dado mais longo real e o texto mais longo do produto, nunca texto de enchimento. No console, com o contêiner medido:
+- **Measure, don't pick.** The breakpoint is the sum of the parts' minimum useful widths plus gaps and padding, rounded up to the next 0.25 rem. Sample calculation: four columns of 176, 120, 96 and 96 px, three 12 px gaps and 2 × 8 px of padding add up to 540 px, or 33.75 rem. In practice, narrow the container until the first thing breaks (a label that wraps, a value that truncates, a crushed column, sideways scrolling) and put the change there, using the longest real data and the longest text in the product, never filler text. In the console, with the container measured:
 
 ```js
 const cut = (node) => [node, ...node.querySelectorAll("*")].some((el) => el.scrollWidth > el.clientWidth + 1);
@@ -17,56 +17,56 @@ for (let width = 1200; width >= 280; width -= 4) {
 container.style.width = "";
 ```
 
-- **O componente pergunta ao próprio contêiner (`@container`); só a casca pergunta à janela (`@media`).** Um card, uma tabela ou um formulário aparece na coluna principal, num painel lateral, num diálogo e numa célula de grade, e só o contêiner sabe o espaço que tem. `@media` fica para a casca (barra lateral, cabeçalho, grade geral) e para o que é de fato da janela (área segura, teclado, orientação).
-- **Três armadilhas do contêiner.** O elemento não consulta a si mesmo: o contêiner é o invólucro (`container: nome / inline-size`) e as regras vão nos filhos. Com `inline-size` a largura não pode vir do conteúdo: dentro de um pai que encolhe ao conteúdo (item flex automático, `inline-block`, trilha de grade automática, caixa absoluta) o contêiner colapsa a zero, então dê a ele largura (`flex: 1; min-width: 0` ou `width: 100%`). `container-type: size` também contém a altura e a colapsa se ela não for fixa: só para painel de altura fixa.
-- **Consultas em `rem` (contêiner) e `em` (media), em sintaxe de faixa:** `@media (width >= 48em)` e `@container card (width < 22.5rem)`. Elas acompanham o tamanho de texto da pessoa (quem usa texto maior cai na forma estreita mais cedo, que é o certo), e a faixa elimina o `767.98px` e a sobreposição de `max-width: 768px` com `min-width: 768px` em 768 exatos. Confira que o Sass do projeto compila a faixa.
-- **Uma direção por componente.** Mobile-first por padrão (a base é a forma mais estreita e cada consulta acrescenta espaço, em `>=`). Desktop-first (`<`) só em ferramenta densa de desktop cuja visão pequena é desenhada de propósito. Os dois no mesmo componente criam regras que se desfazem.
-- **A consulta de fora deixa folga para a de dentro.** Quando a casca recolhe a barra lateral para dar espaço à coluna principal, o ponto da casca fica 8 a 16 px acima da largura em que o conteúdo da coluna quebraria. Sem a folga, nesses poucos pixels (ou durante a animação da barra), a tabela vira cards e volta. Ex.: a tabela precisa de 540 px, a casca mede 800 px, a consulta fica em 51 rem.
+- **The component asks its own container (`@container`); only the shell asks the window (`@media`).** A card, a table or a form shows up in the main column, in a side panel, in a dialog and in a grid cell, and only the container knows how much space it has. `@media` is for the shell (sidebar, header, overall grid) and for what really belongs to the window (safe area, keyboard, orientation).
+- **Three container traps.** An element does not query itself: the container is the wrapper (`container: name / inline-size`) and the rules go on the children. With `inline-size` the width cannot come from the content: inside a parent that shrinks to its content (automatic flex item, `inline-block`, automatic grid track, absolute box) the container collapses to zero, so give it a width (`flex: 1; min-width: 0` or `width: 100%`). `container-type: size` also contains the height and collapses it if the height is not fixed: only for a fixed-height panel.
+- **Queries in `rem` (container) and `em` (media), in range syntax:** `@media (width >= 48em)` and `@container card (width < 22.5rem)`. They follow the person's text size (someone with larger text drops into the narrow shape sooner, which is right), and range syntax removes the `767.98px` hack and the overlap of `max-width: 768px` with `min-width: 768px` at exactly 768. Check that the project's Sass compiles range syntax.
+- **One direction per component.** Mobile-first by default (the base is the narrowest shape and each query adds space, with `>=`). Desktop-first (`<`) only in a dense desktop tool whose small view is designed on purpose. Both in the same component create rules that undo each other.
+- **The outer query leaves slack for the inner one.** When the shell collapses the sidebar to give the main column room, the shell's breakpoint sits 8 to 16 px above the width at which the column content would break. Without the slack, in those few pixels (or during the sidebar animation), the table turns into cards and back. For example: the table needs 540 px, the shell measures 800 px, the query sits at 51 rem.
 
-## Formas do layout, não dispositivos
+## Layout shapes, not devices
 
-Cada mudança de forma é decidida por conteúdo e mantém as mesmas coisas na mesma ordem. Reorganizar não esconde o que as pessoas vieram buscar; coluna que sai no celular só sai se o detalhe a mostra.
+Each shape change is decided by content and keeps the same things in the same order. Reorganizing does not hide what people came for; a column that drops on a phone only drops if the detail view shows it.
 
-| De, para | Quando (a regra do conteúdo) |
+| From, to | When (the content rule) |
 |---|---|
-| Lista com detalhe ao lado, para um painel só | O detalhe ficaria mais estreito que ~26 rem: a lista é a página, o detalhe entra por cima com um Voltar que devolve a mesma rolagem. |
-| Barra de ações, para ações mais menu "mais" | As ações não cabem (medido, não por breakpoint): as de menor prioridade vão primeiro para o menu, a principal nunca. |
-| Formulário de duas colunas, para uma | Um campo ficaria mais estreito que o maior valor esperado nele: uma coluna, rótulo acima, botão principal em largura total embaixo. |
-| Dicas e cartões de hover, para toque | Pelo dispositivo de entrada, nunca pela largura: toque ou pressão longa abrem. |
+| List with detail beside it, to a single pane | The detail would be narrower than ~26 rem: the list is the page, the detail slides in on top with a Back control that returns to the same scroll position. |
+| Action bar, to actions plus a "more" menu | The actions do not fit (measured, not by breakpoint): the lowest-priority ones move to the menu first, the primary one never. |
+| Two-column form, to one | A field would be narrower than the largest value expected in it: one column, label above, primary button full width at the bottom. |
+| Hints and hover cards, to touch | By input device, never by width: tap or long press opens them. |
 
-Layouts que não precisam de ponto de quebra (pilha, grupo que quebra linha, grade `repeat(auto-fit, minmax(min(16rem, 100%), 1fr))`, barra que quebra embaixo do conteúdo) vêm primeiro; consulta só onde um componente muda de forma.
+Layouts that need no breakpoint (stack, wrapping group, `repeat(auto-fit, minmax(min(16rem, 100%), 1fr))` grid, a bar that wraps below the content) come first; add a query only where a component changes shape.
 
-Mudança de forma causada pela pessoa (recolher a barra, abrir um painel, girar o aparelho) anima com os tokens de movimento, só com `transform` e `opacity`, e o item que vai de um lugar a outro desliza de onde estava. Arrastar a borda da janela muda a forma de uma vez, uma só vez por travessia do ponto.
+A shape change caused by the person (collapsing the sidebar, opening a panel, rotating the device) animates with the motion tokens, using only `transform` and `opacity`, and an item that moves from one place to another slides from where it was. Dragging the window edge changes the shape at once, only once per crossing of the breakpoint.
 
-## Texto e respiro fluidos
+## Fluid text and spacing
 
-- **Fluido é só:** gutter da página (16 a 40 px), espaço entre seções (32 a 80 px), título de página (22 a 28 px em app) e texto de display. **Fixo:** texto de controle, ícone, borda, raio, altura de linha de tabela, padding de botão, campo e item de menu. App cujos botões crescem com a janela parece página, não ferramenta.
-- **Faixa de 360 a 1280 px** (320 se há suporte ao menor celular ou a 400% de zoom sobre 1280). Fora dela o valor é fixo; a coluna de conteúdo para de crescer onde `max-inline-size` a limita (texto de leitura entre 45 e 75 caracteres por linha, `~65ch`, em toda largura: tela larga ganha colunas ou margem, nunca linha mais longa).
-- **Fórmula, sempre com `rem` no meio para o zoom funcionar:** `clamp(mín, intercepto_rem + inclinação·vw, máx)` com inclinação = (máx − mín) / (largura final − largura inicial) e intercepto = mín − inclinação × largura inicial. De 16 a 20 px entre 360 e 1280: `clamp(1rem, 0.9022rem + 0.4348vw, 1.25rem)`. O máximo é no máximo 2,5 × o mínimo, ou o texto não chega a 200% de zoom (WCAG 1.4.4); display que precisa crescer mais que isso começa em pelo menos 26 px ou ganha um segundo degrau em um ponto de quebra. Nunca `font-size: 4vw` nem `clamp` cujo meio é só `vw`. Dentro de componente, use `cqi` no lugar de `vw`. Os valores ficam como tokens no CSS global, nunca soltos nos módulos.
+- **Only these are fluid:** page gutter (16 to 40 px), space between sections (32 to 80 px), page title (22 to 28 px in an app) and display text. **Fixed:** control text, icon, border, radius, table row height, button padding, field and menu item. An app whose buttons grow with the window looks like a web page, not a tool.
+- **Range from 360 to 1280 px** (320 if the smallest phone is supported, or 400% zoom over 1280). Outside it the value is fixed; the content column stops growing where `max-inline-size` limits it (reading text between 45 and 75 characters per line, `~65ch`, at every width: a wide screen gets columns or margin, never a longer line).
+- **Formula, always with `rem` in the middle so zoom works:** `clamp(min, intercept_rem + slope·vw, max)` with slope = (max − min) / (end width − start width) and intercept = min − slope × start width. From 16 to 20 px between 360 and 1280: `clamp(1rem, 0.9022rem + 0.4348vw, 1.25rem)`. The maximum is at most 2.5 × the minimum, or the text does not reach 200% on zoom (WCAG 1.4.4); display text that needs to grow more than that starts at 26 px or more, or gets a second step at a breakpoint. Never `font-size: 4vw`, and never a `clamp` whose middle is only `vw`. Inside a component, use `cqi` instead of `vw`. The values live as tokens in the global CSS, never loose in modules.
 
-## Altura de tela, teclado e área segura
+## Screen height, keyboard and safe area
 
-- **Altura:** em cascas de app, chat e checkout, `min-height: 100vh; min-height: 100dvh`, para a barra de baixo ficar acima da barra do navegador; `100svh` em hero (não cresce nem reflui quando a barra some); `100lvh` só em fundo que precisa passar por baixo das barras. `100vh` sozinho no celular é a altura maior, e os 80 a 150 px de baixo ficam sob a barra do navegador. Nunca fixe altura com `window.innerHeight` lido uma vez.
-- **Teclado é parte da janela.** Ele cobre cerca de 40% da tela (≈ 290 a 340 px). A barra de ação fixa e o campo de mensagem ficam acima dele: com `interactive-widget=resizes-content` no meta de viewport o Chrome do Android encolhe a janela de layout e o `dvh`; o iOS Safari ignora isso e só encolhe a janela visual, então leia `window.visualViewport` (altura e `offsetTop`), escreva a altura coberta numa variável CSS num ouvinte de `resize` e suba a barra por ela. A barra de abas inferior some enquanto se digita, e o campo focado rola para ficar acima da barra.
-- **Área segura:** o meta de viewport leva `viewport-fit=cover` (no Next, `viewport.viewportFit`), e toda barra fixa e tela de borda a borda usa `padding: max(<respiro do desenho>, env(safe-area-inset-bottom))` (e as outras bordas). Fundo vai até a borda, conteúdo fica dentro. Referências em retrato: embaixo 34 px (21 em paisagem), em cima 47 a 59 px, nas laterais em paisagem 47 a 59 px. Sem `viewport-fit=cover` o recuo é zero e o navegador deixa faixas; com ele e sem `env()`, o conteúdo fica sob o entalhe.
+- **Height:** in app shells, chat and checkout, `min-height: 100vh; min-height: 100dvh`, so the bottom bar sits above the browser bar; `100svh` for a hero (it does not grow or reflow when the bar hides); `100lvh` only for a background that has to run under the bars. `100vh` alone on a phone is the larger height, and the bottom 80 to 150 px end up under the browser bar. Never set a height from a `window.innerHeight` read once.
+- **The keyboard is part of the window.** It covers about 40% of the screen (≈ 290 to 340 px). The fixed action bar and the message field stay above it: with `interactive-widget=resizes-content` in the viewport meta, Chrome on Android shrinks the layout viewport and `dvh`; iOS Safari ignores it and only shrinks the visual viewport, so read `window.visualViewport` (height and `offsetTop`), write the covered height to a CSS variable in a `resize` listener and raise the bar by it. The bottom tab bar hides while the person types, and the focused field scrolls to sit above the bar.
+- **Safe area:** the viewport meta takes `viewport-fit=cover` (in Next, `viewport.viewportFit`), and every fixed bar and edge-to-edge screen uses `padding: max(<design spacing>, env(safe-area-inset-bottom))` (and the other edges). The background goes to the edge, the content stays inside. Portrait references: bottom 34 px (21 in landscape), top 47 to 59 px, sides in landscape 47 to 59 px. Without `viewport-fit=cover` the inset is zero and the browser leaves bands; with it and without `env()`, the content sits under the notch.
 
-## Toque e ponteiro
+## Touch and pointer
 
-- **Largura é para layout; `pointer` e `hover` são para a entrada,** e os dois mudam durante a sessão (tela de toque conectada, dobrável). Um iPad Pro tem 1024 a 1366 px e um dedo; uma janela estreita de desktop tem mouse. Se o JavaScript precisa saber, leia `matchMedia("(pointer: coarse)")` e ouça `change`.
-- **Hover só como extra, com o caminho do teclado e do toque:** regras em `states-and-keyboard.md`. Menu abre por clique e toque; o hover pode abrir mais cedo com mouse.
-- **Alvo de 44 px sob `(any-pointer: coarse)`,** que pega também o notebook com tela de toque (como crescer o alvo: `states-and-keyboard.md`).
-- **Campo com texto de pelo menos 16 px no toque** (`font-size: max(16px, 1em)` sob `(pointer: coarse)`), ou o iOS dá zoom na página ao focar. Nunca resolva isso bloqueando o zoom: `maximum-scale=1` e `user-scalable=no` são proibidos.
+- **Width is for layout; `pointer` and `hover` are for input,** and both change during a session (a touch monitor gets connected, a foldable). An iPad Pro has 1024 to 1366 px and a finger; a narrow desktop window has a mouse. If JavaScript needs to know, read `matchMedia("(pointer: coarse)")` and listen for `change`.
+- **Hover only as an extra, with a keyboard and touch path:** rules in `states-and-keyboard.md`. A menu opens on click and tap; hover may open it sooner with a mouse.
+- **44 px target under `(any-pointer: coarse)`,** which also catches touchscreen laptops (how to grow the target: `states-and-keyboard.md`).
+- **Fields with text of at least 16 px on touch** (`font-size: max(16px, 1em)` under `(pointer: coarse)`), or iOS zooms the page on focus. Never solve this by blocking zoom: `maximum-scale=1` and `user-scalable=no` are forbidden.
 
-## Nada de largura fixa
+## No fixed widths
 
-- Bloco de layout usa `inline-size: min(100% - 2rem, 75rem)` ou `max-inline-size`, nunca `width: 1200px`; `min-width` acima de 320 px num bloco rola de lado no celular.
-- Filho de flex ou de grade que guarda texto leva `min-width: 0` (e trilhas `minmax(0, 1fr)`), ou uma palavra longa alarga tudo. Mídia leva `max-inline-size: 100%; block-size: auto`, com `width` e `height` no elemento e `sizes` coerente com o layout. Dado de usuário sem espaço (URL, hash, e-mail) leva `overflow-wrap: anywhere`.
-- Tudo reflui em 320 px CSS (ou 1280 px a 400% de zoom) sem rolagem horizontal (WCAG 1.4.10). Só mapa e bloco de código rolam dentro do próprio quadro; tabela não rola de lado: vira cards (`pickers-and-tables.md`).
+- A layout block uses `inline-size: min(100% - 2rem, 75rem)` or `max-inline-size`, never `width: 1200px`; a `min-width` above 320 px on a block scrolls sideways on a phone.
+- A flex or grid child that holds text takes `min-width: 0` (and `minmax(0, 1fr)` tracks), or one long word widens everything. Media takes `max-inline-size: 100%; block-size: auto`, with `width` and `height` on the element and `sizes` consistent with the layout. User data without spaces (URL, hash, email) takes `overflow-wrap: anywhere`.
+- Everything reflows at 320 CSS px (or 1280 px at 400% zoom) without horizontal scrolling (WCAG 1.4.10). Only maps and code blocks scroll inside their own frame; a table does not scroll sideways: it turns into cards (`pickers-and-tables.md`).
 
-## Conferência
+## Verification
 
-- **Larguras:** 1440, 1024, 768, 390 e 320 px. Arraste a janela devagar de 1920 a 320 px e anote a primeira quebra de cada componente; em cada largura, `document.documentElement.scrollWidth` não passa de `innerWidth`.
-- **Dispositivo de entrada:** no modo de toque do DevTools, toque num botão e confirme que nenhum hover fica preso, que toda ação revelada por hover está visível e que os alvos têm 44 px. Com zoom do navegador em 200%, nada se sobrepõe nem some.
-- **Altura e teclado:** em celular de verdade (ou diga que não foi possível), abra o campo de mensagem e veja a barra de ação acima do teclado e o botão de baixo fora da barra do navegador.
-- **Movimento reduzido e tema claro e escuro** nas larguras acima, olhando a troca de forma.
-- **Revisão:** rolagem horizontal em 320 px, ação só por hover e viewport que bloqueia zoom são **must-fix**; `100vh` sem `dvh` em tela com barra inferior, consulta em `px` dentro de componente que devia perguntar ao contêiner, largura fixa em bloco de layout e fonte fluida sem `rem` são **should-fix**.
+- **Widths:** 1440, 1024, 768, 390 and 320 px. Drag the window slowly from 1920 to 320 px and note the first break of each component; at every width, `document.documentElement.scrollWidth` does not exceed `innerWidth`.
+- **Input device:** in DevTools touch mode, tap a button and confirm that no hover gets stuck, that every hover-revealed action is visible and that targets are 44 px. With browser zoom at 200%, nothing overlaps or disappears.
+- **Height and keyboard:** on a real phone (or say that it was not possible), open the message field and check that the action bar is above the keyboard and the bottom button is clear of the browser bar.
+- **Reduced motion and light and dark themes** at the widths above, watching the shape change.
+- **Review:** horizontal scrolling at 320 px, a hover-only action and a viewport that blocks zoom are **must-fix**; `100vh` without `dvh` on a screen with a bottom bar, a `px` query inside a component that should ask its container, a fixed width on a layout block and fluid type without `rem` are **should-fix**.

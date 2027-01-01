@@ -1,39 +1,39 @@
-# Site e peças: o que é aprovado e o que é reprovado
+# Website and pieces: what is approved and what is rejected
 
-Leia antes de propor mudança grande numa página de site ou peça. Não se aplica a app.
+Read before proposing a major change to a website page or piece. It does not apply to apps.
 
 ## Home
-- Referência visual: svz.io (fundo preto, título gigante no centro, contenção, muito respiro).
-- **Reprovados:** cipó, folhinhas, contadores e brilho demais; "bentô" e guia seguido à risca; circuito refeito; coisas para arrastar/clicar no hero; bolinha presa por fio ao HubSpot.
-- **Aprovado:** hero sem interação, bolinhas que percorrem trilhos reais nas estações sem atravessar as peças, rolagem que desfoca o hero e revela o SOMOS (hoje o logo 2027 creme), manifesto acendendo.
-- Não mexer no gradiente de fundo, nas folhas caindo nem nas estações por conta própria.
+- Visual reference: svz.io (black background, giant title in the center, restraint, lots of breathing room).
+- **Rejected:** vines, little leaves, counters, and too much glow; "bento" and the guide followed to the letter; redone circuit; things to drag/click in the hero; little ball tied by a wire to HubSpot.
+- **Approved:** hero without interaction, little balls traveling along real tracks through the stations without crossing the pieces, scroll that blurs the hero and reveals the SOMOS (WE ARE) section (today the cream 2027 logo), manifesto lighting up.
+- Do not change the background gradient, the falling leaves, or the stations on your own.
 
-## Páginas de serviço
-- Modelo = th studio (aprovado): hero 3D de vidro na cor da unidade sobre UM disco, folha 2027, fundo preto com brilho; motion automático, contínuo, sem depender do mouse.
-- Cada unidade precisa de hero e scroll de assinatura **próprios**. Recolorir outra página foi reprovado várias vezes (torre + cabos, puzzle, livro, colmeia, escada com pessoa…).
-- Training não pode ter elementos de marketing (dashboard, métricas). Solutions = mais dev/tech. "Para de sair do padrão da marca": manter a estética do hero do studio e trocar só o objeto central.
-- Não copiar referências (huble.com) — o design é nosso.
+## Service pages
+- Model = th studio (approved): 3D glass hero in the unit's color over ONE disc, 2027 leaf, black background with glow; automatic, continuous motion, independent of the mouse.
+- Each business unit needs its **own** hero and signature scroll. Recoloring another page was rejected several times (tower + cables, puzzle, book, beehive, stairs with a person…).
+- Training cannot have marketing elements (dashboard, metrics). Solutions = more dev/tech. "Para de sair do padrão da marca" (stop departing from the brand standard): keep the aesthetic of the studio hero and change only the central object.
+- Do not copy references (huble.com): the design is ours.
 
-## Páginas de conteúdo e institucionais
-- Contato: não pode parecer LP; lado claro (creme + verde). Título "Welcome to the jungle!".
-- Sobre: DNA = folha oficial como lente com a palavra-chave de cada traço atravessando (reprovados: hélice de DNA "cara de saúde", desenho gráfico da folha, história da criação do logo).
-- FAQ: estrutura svz.io/faqs na pele creme; cantos com folhinhas na cor da categoria.
-- O que é HubSpot: página preta com logo HubSpot e laranja HubSpot nos detalhes (exceção combinada); marca-d'água do painel = sprocket oficial; pictogramas dos hubs no mapa da seção [01].
+## Content and institutional pages
+- Contact: must not look like a landing page; light side (cream + green). Title "Welcome to the jungle!".
+- About: DNA = official leaf as a lens with each trait's keyword crossing it (rejected: DNA helix that "looks like healthcare", graphic drawing of the leaf, history of the logo's creation).
+- FAQ: svz.io/faqs structure in the cream skin; corners with little leaves in the category color.
+- What is HubSpot: black page with the HubSpot logo and HubSpot orange in the details (agreed exception); panel watermark = official sprocket; hub pictograms on the map in section [01].
 
-## Regras miúdas que já foram cobradas
-- Folha: veio preto no claro, claro no escuro (inclusive menus e cantinhos).
-- Logo de unidade nunca digitado; sempre lettering + folha, com traço de 40px antes (exceto cards de CTA).
-- "Treinamentos HubSpot" é o subtítulo do th training em todo lugar.
-- CTA "Bora conectar →".
-- Selos lado a lado com a mesma largura e alinhados no topo; HUG São Paulo só a faixa horizontal, sem grama e sem fundo.
-- Cores do menu Conteúdo: FAQ magenta, Falando roxo escuro, Blog verde (laranja vetado).
-- Nunca o sprocket atrás de número; sprocket só nas exceções combinadas.
+## Small rules that have already been called out
+- Leaf: black vein on light, light on dark (including menus and corners).
+- Business unit logo never typed; always lettering + leaf, with a 40px dash before it (except CTA cards).
+- "Treinamentos HubSpot" (HubSpot Training) is the subtitle of th training everywhere.
+- CTA "Bora conectar →" (Let's connect).
+- Badges side by side with the same width and aligned at the top; HUG São Paulo only the horizontal strip, with no grass and no background.
+- Colors of the Conteúdo (Content) menu: FAQ magenta, Falando dark purple, Blog green (orange vetoed).
+- Never the sprocket behind a number; sprocket only in the agreed exceptions.
 
-## Padrões de seção que funcionaram
+## Section patterns that worked
 
-- **Título gigante editorial** em Baskerville com uma palavra em itálico/gradiente (`O que podemos <span class="it">fazer</span> por você`).
-- **Categorias numeradas `[01]`** com cartões de canto marcado (FAQ, cases) — estrutura do svz.io/faqs na pele creme.
-- **Manifesto com palavras acendendo no scroll.**
-- **Hero 3D (Three.js r128) das páginas de serviço:** objeto de vidro na cor da unidade sobre UM disco/pedestal, folha 2027, ícones em órbita, fundo preto com brilho da unidade embaixo; motion automático e contínuo, nada dependente do mouse, nunca parado.
-- **Selos:** mesma largura (200px) e alinhados no topo (subgrid) quando lado a lado; selos oficiais sem alteração.
-- **Player do YouTube** só carrega no clique (youtube-nocookie); thumbs via i.ytimg.com.
+- **Giant editorial title** in Baskerville with one word in italic/gradient (`O que podemos <span class="it">fazer</span> por você`).
+- **Numbered categories `[01]`** with corner-marked cards (FAQ, cases): the svz.io/faqs structure in the cream skin.
+- **Manifesto with words lighting up on scroll.**
+- **3D hero (Three.js r128) of the service pages:** glass object in the unit's color over ONE disc/pedestal, 2027 leaf, icons in orbit, black background with the unit's glow below; automatic, continuous motion, nothing dependent on the mouse, never still.
+- **Badges:** same width (200px) and aligned at the top (subgrid) when side by side; official badges unaltered.
+- **YouTube player** loads only on click (youtube-nocookie); thumbs via i.ytimg.com.

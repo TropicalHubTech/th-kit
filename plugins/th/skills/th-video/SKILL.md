@@ -1,36 +1,36 @@
 ---
 name: th-video
-description: Regra da Tropical Hub para vídeo, nos dois sentidos. CRIAR vídeo de apresentação, lançamento, demonstração ou tutorial de software (roteiro, gravação da tela de verdade com cursor e zoom, motion, música, revisão quadro a quadro, entrega). VER e OUVIR vídeo que chega (mp4, gravação de tela, WhatsApp, anexo de ticket), com quadros e transcrição. Use sempre que pedirem para fazer, gerar, editar ou melhorar um vídeo, animação em vídeo ou GIF de produto, e sempre que pedirem para ver, assistir, ouvir ou analisar um.
+description: Tropical Hub rule for video, in both directions. CREATE presentation, launch, demo, or tutorial videos of software (script, real screen recording with cursor and zoom, motion, music, frame-by-frame review, delivery). WATCH and LISTEN to incoming video (mp4, screen recording, WhatsApp, ticket attachment), with frames and transcription. Use whenever someone asks to make, generate, edit, or improve a video, video animation, or product GIF ("faz um vídeo", "melhora esse vídeo"), and whenever someone asks to see, watch, listen to, or analyze one ("assiste esse vídeo", "ouve esse áudio").
 ---
 
-# Vídeo (índice)
+# Video (index)
 
-Leia a referência antes de agir; não decida de memória.
+Read the reference before you act; do not decide from memory.
 
-| Vai fazer... | Leia antes |
+| You are going to... | Read first |
 |---|---|
-| Ver, assistir, escutar ou analisar um vídeo recebido | `references/watching-and-listening.md` |
-| Criar vídeo: roteiro, especificação, ritmo, texto na tela, música, paradas para o veredito, revisão | `references/creating.md` |
-| Vídeo da Tropical Hub: como ele se parece, o que conta e como fala | `references/tropical-look.md` |
-| Escolher o estilo: vídeos de lançamento de Notion, Linear, Cursor, Stripe e outros, com o que cada um ensina | `references/reference-launches.md` |
-| Inventar cliente, projeto, tarefas, arquivos e conversas do vídeo; o que a Tropical Hub faz | `references/everyday-examples.md` |
-| Gravar a tela do produto e montar o arquivo final (ferramentas, comandos, pegadinhas) | `references/recording-and-editing.md` |
-| Montar sem placa de vídeo, como em uma sessão na nuvem | `references/recording-and-editing.md`, "Montar em canvas", e `scripts/canvas-film/` |
-| Música tropical sob medida; conferir trancos e buracos no som | `scripts/tropical-track.py`, `scripts/smooth.py` |
-| Cópia leve e página para ver no celular | `scripts/light-copy.sh`, `scripts/player/index.html` |
-| Cores, fontes, logo e folha | skill `th-2027` |
+| See, watch, listen to, or analyze a video you received | `references/watching-and-listening.md` |
+| Create a video: script, specification, pace, on-screen text, music, verdict stops, review | `references/creating.md` |
+| Make a Tropical Hub video: how it looks, what it tells, and how it talks | `references/tropical-look.md` |
+| Choose the style: launch videos from Notion, Linear, Cursor, Stripe, and others, with what each one teaches | `references/reference-launches.md` |
+| Invent the video's client, project, tasks, files, and conversations; what Tropical Hub does | `references/everyday-examples.md` |
+| Record the product screen and build the final file (tools, commands, pitfalls) | `references/recording-and-editing.md` |
+| Edit without a graphics card, as in a cloud session | `references/recording-and-editing.md`, "Editing on canvas", and `scripts/canvas-film/` |
+| Make custom tropical music; check for jolts in the picture and holes in the sound | `scripts/tropical-track.py`, `scripts/smooth.py` |
+| Make a light copy and a page to watch it on a phone | `scripts/light-copy.sh`, `scripts/player/index.html` |
+| Pick colors, fonts, logo, and leaf | skill `th-2027` |
 
-Serve a qualquer produto. O que é de um só (endereços, seletores, roteiro, dados) fica na pasta do vídeo, nunca aqui.
+This works for any product. Whatever belongs to a single one (addresses, selectors, script, data) stays in the video's folder, never here.
 
-## Inegociáveis ao criar
+## Non-negotiables when creating
 
-1. **Tela de verdade.** O que se apresenta como o produto é o produto rodando. Botão, número ou resultado inventado não entra; recorte e zoom entram. Janela de outro programa pode ser desenhada, e quem recebe o vídeo é avisado.
-2. **Dado inventado.** Cliente, pessoa, e-mail, chave, valor e endereço reais nunca aparecem, nem de passagem. Pessoa real só aparece sabendo disso. E o exemplo inventado é do trabalho de quem assiste (`references/everyday-examples.md`).
-3. **Velocidade honesta.** O que o vídeo promete como rápido ou ao vivo aparece na velocidade real. Espera longa se corta com um corte visível. Número de desempenho só se medido na versão gravada.
-4. **Lançamento de SaaS premium, moderno e minimalista**, salvo pedido diferente: o app de verdade na tela em quase todo o vídeo, reconhecível e legível, tema claro com luz e sombra discretas, letra grande sem serifa, uma ideia por cena, e tudo se movendo leve, sem corte seco nem tranco. Nunca cor chapada com pessoas desenhadas. Vídeo da Tropical Hub segue `references/tropical-look.md`; a base está em `references/creating.md`, seção 3.
-5. **Uma coisa para lembrar.** Antes de qualquer cena, escreva a frase que a pessoa deve levar. Cena que não serve a ela sai. E **nenhum recurso aparece sem o porquê**: a cena mostra o problema, o gesto e o que mudou, para alguém que nunca viu o produto (as perguntas em `references/creating.md`, seção 2). O que quem assiste já tinha na ferramenta antiga, regra interna, cargo e permissão ficam fora.
-6. **`VIDEO.md` no projeto** guarda o que foi pedido, o roteiro, o que não pode aparecer e o que falta decidir. Pedido novo entra nele antes de entrar no vídeo.
-7. **Duas paradas antes de terminar.** Mostre primeiro o estilo (abertura, encerramento e música) e depois o vídeo inteiro em rascunho, cada parada em um MP4 único que se assiste do começo ao fim, e espere o veredito em cada uma. Acabamento e render final só depois. Vale também com carta branca, salvo quando a pessoa autoriza ir direto ao final. Como fazer: `references/creating.md`, seção 9.
-8. **Quem fez não é quem aprova.** Um revisor com contexto limpo julga pelos quadros, e a pessoa ouve a música: medir volume não é ouvir.
-9. **Direito de uso.** Música, fonte, imagem e ferramenta com licença que cubra uma empresa, lida na página de origem e guardada junto do projeto.
-10. **O movimento passa pelo `designer`**, com esta skill e a `th-ui-screens` no briefing, que diz em quais paradas ele entrega e para.
+1. **Real screen.** What is presented as the product is the product running. No invented button, number, or result goes in; cropping and zoom do. Another program's window may be drawn, and whoever receives the video is told so.
+2. **Invented data.** Real clients, people, emails, keys, amounts, and addresses never appear, not even in passing. A real person appears only if they know about it. And the invented example comes from the viewer's own work (`references/everyday-examples.md`).
+3. **Honest speed.** Whatever the video promises as fast or live appears at real speed. A long wait is removed with a visible cut. A performance number only if measured on the recorded version.
+4. **Premium, modern, minimalist SaaS launch**, unless asked otherwise: the real app on screen for almost the whole video, recognizable and legible, light theme with subtle light and shadow, large sans-serif type, one idea per scene, and everything moving gently, with no hard cut and no jolt. Never flat color with drawn people. A Tropical Hub video follows `references/tropical-look.md`; the foundation is in `references/creating.md`, section 3.
+5. **One thing to remember.** Before any scene, write the sentence the viewer should take away. A scene that does not serve it goes. And **no feature appears without its why**: the scene shows the problem, the gesture, and what changed, to someone who has never seen the product (the questions are in `references/creating.md`, section 2). What the viewer already had in the old tool, internal rules, job roles, and permissions stay out.
+6. **`VIDEO.md` in the project** holds what was asked for, the script, what must not appear, and what is still undecided. A new request goes into it before it goes into the video.
+7. **Two stops before you finish.** First show the style (opening, ending, and music) and then the whole video as a draft, each stop as a single MP4 that plays from start to end, and wait for the verdict at each one. Finishing and the final render come only after that. This holds even with carte blanche, unless the person authorizes going straight to the final. How to do it: `references/creating.md`, section 9.
+8. **Whoever made it does not approve it.** A reviewer with a clean context judges from the frames, and the person listens to the music: measuring volume is not listening.
+9. **Usage rights.** Music, fonts, images, and tools carry a license that covers a company, read on the source page and stored with the project.
+10. **The motion goes through the `designer`**, with this skill and `th-ui-screens` in the briefing, which says at which stops it delivers and stops.

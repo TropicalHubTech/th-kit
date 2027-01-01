@@ -1,35 +1,35 @@
 ---
 name: th-zero-downtime-deploy
-description: Regra da Tropical Hub para subir versão nova de qualquer app sem derrubar ninguém e avisar quem está com o app aberto - versão preparada ao lado da que atende, troca no proxy só depois que a nova responde, parada da antiga terminando o que fazia, volta automática se a nova falhar, migração que convive com a versão anterior, dado de pessoa fora da pasta da versão, e o aviso ao vivo de versão nova com botão de atualizar. Use ao escrever, mudar ou rodar um deploy, script de deploy, unidade systemd, proxy (Caddy, nginx), migração que vai para um ambiente em uso, e ao criar ou revisar o aviso de "o app foi atualizado".
+description: Tropical Hub rule for shipping a new version of any app without taking anyone down, and notifying whoever has the app open. The version is prepared next to the one serving, the proxy switches only after the new one responds, the old one stops after finishing what it was doing, automatic fallback if the new one fails, migrations that coexist with the previous version, people's data outside the version folder, and a live new-version notice with an update button. Use when writing, changing, or running a deploy, deploy script, systemd unit, proxy (Caddy, nginx), or a migration headed for an environment in use, and when creating or reviewing the "o app foi atualizado" (the app was updated) notice.
 ---
 
-# Deploy sem queda, com aviso de versão nova
+# Zero-downtime deploy, with a new-version notice
 
-Gente usando o app não fica fora do ar por causa de deploy, nem por um minuto, e não perde o que está fazendo. Vale para todo ambiente em uso: produção, e também homologação ou teste quando o time trabalha nele. Em plataforma que já faz isso sozinha (Vercel, serviços gerenciados com troca gradual), confira que ela faz e siga só a parte do aviso e da migração.
+People using the app do not go offline because of a deploy, not even for a minute, and do not lose what they are doing. This applies to every environment in use: production, and also staging or test when the team works in it. On a platform that already does this on its own (Vercel, managed services with rolling replacement), check that it does and follow only the notice and migration parts.
 
-## O deploy
+## The deploy
 
-- **Um script versionado no repositório do app,** que todo agente usa; nunca só no servidor, nunca reinício do serviço à mão. Mudou o script, instale no servidor no mesmo trabalho. O `AGENTS.md` do projeto diz como chamá-lo.
-- **Prepara ao lado:** baixa, instala e compila a versão nova numa pasta própria enquanto a antiga atende. Nada de compilar na hora de subir o serviço: é aí que o app fica fora.
-- **Duas cópias, duas portas:** a nova sobe na porta livre (uma unidade por porta, por exemplo um modelo `app@<porta>` do systemd). O proxy só passa para ela depois que ela responde na rota de saúde e na página. Depois, a antiga recebe o sinal de desligar e termina as requisições em andamento.
-- **Se a nova não responde,** ela é parada e a antiga continua atendendo; o deploy falha sem ninguém perceber, e o agente diz o motivo com o log.
-- **Porta lida ao subir, nunca gravada na compilação:** duas cópias do mesmo build rodam em portas diferentes. Confira que nenhuma configuração do framework fixa a porta no pacote do servidor.
-- **Migração que convive:** ela roda com a versão antiga ainda no ar, então só acrescenta (tabela, coluna que aceita vazio ou tem padrão, índice sem travar a tabela). Renomear ou apagar coluna, tabela ou valor leva duas versões: a primeira para de usar, a seguinte apaga. Cópia do banco antes de mudar tabela, onde o app faz cópias.
-- **Dado de pessoa fora da versão:** arquivo enviado, fila de e-mail e envio em andamento ficam numa pasta compartilhada para a qual cada versão aponta. A pasta da versão é descartável e as antigas são apagadas.
-- **Tempo real e filas:** as duas cópias convivem por alguns segundos. O canal ao vivo cai e volta sozinho para a cópia nova; tarefa de fila e rotina agendada não podem rodar em dobro por isso (trava ou idempotência).
-- **Confere no ar:** depois da troca, a rota de saúde e uma página respondem pelo endereço público, e a versão anunciada é a nova.
+- **A script versioned in the app repository,** used by every agent; never only on the server, never a manual service restart. If you change the script, install it on the server in the same piece of work. The project's `AGENTS.md` says how to call it.
+- **Prepare alongside:** download, install, and build the new version in its own folder while the old one serves. No building at service startup: that is when the app goes down.
+- **Two copies, two ports:** the new one starts on the free port (one unit per port, for example a systemd `app@<port>` template). The proxy switches to it only after it responds on the health route and on the page. Then the old one receives the shutdown signal and finishes the requests in progress.
+- **If the new one does not respond,** it is stopped and the old one keeps serving; the deploy fails without anyone noticing, and the agent states the reason with the log.
+- **The port is read at startup, never baked in at build time:** two copies of the same build run on different ports. Check that no framework configuration pins the port in the server bundle.
+- **Coexisting migrations:** the migration runs with the old version still live, so it only adds (a table, a column that allows null or has a default, an index without locking the table). Renaming or dropping a column, table, or value takes two versions: the first stops using it, the next deletes it. Copy the database before changing tables, where the app makes copies.
+- **People's data outside the version:** uploaded files, the email queue, and sends in progress live in a shared folder that each version points to. The version folder is disposable and old ones are deleted.
+- **Realtime and queues:** the two copies coexist for a few seconds. The live channel drops and comes back on its own to the new copy; queue tasks and scheduled routines must not run twice because of this (lock or idempotency).
+- **Check it live:** after the switch, the health route and a page respond at the public address, and the announced version is the new one.
 
-## O aviso de versão nova
+## The new-version notice
 
-- **Toda compilação tem um identificador de versão,** o mesmo no pacote do navegador e numa rota da API que diz qual versão o servidor está servindo.
-- **A tela compara as duas** sempre que a conexão ao vivo abre (a primeira vez inclusive, e a cada volta depois de cair). Diferentes: aparece o aviso. Em desenvolvimento, nunca.
-- **O aviso diz que há uma versão nova e tem o botão de atualizar,** que recarrega a página. Ele não cobre o trabalho, não empurra o layout, não pisca, é anunciado com educação ao leitor de tela, convive com o aviso de conexão e pode ser deixado para depois. Deixado para depois, só volta quando chegar uma versão mais nova que aquela.
-- **Nunca recarrega sozinho** por cima do que a pessoa está fazendo. O rascunho guardado (`th-ui-screens`) cuida do que estava sendo escrito.
-- Telas pelo designer, seguindo `th-ui-screens`.
-- O aviso e a troca de página se testam pelo Simulador do app (`th-simulator`), sem subir versão.
+- **Every build has a version identifier,** the same in the browser bundle and in an API route that says which version the server is serving.
+- **The screen compares the two** whenever the live connection opens (including the first time, and every time it comes back after dropping). Different: the notice appears. In development, never.
+- **The notice says there is a new version and has an update button,** which reloads the page. It does not cover the work, does not shift the layout, does not blink, is announced politely to screen readers, coexists with the connection notice, and can be put off. Once put off, it returns only when a version newer than that one arrives.
+- **Never reload by itself** on top of what the person is doing. The saved draft (`th-ui-screens`) takes care of what was being written.
+- Screens by the designer, following `th-ui-screens`.
+- The notice and the page swap are tested through the app's Simulator (`th-simulator`), without shipping a version.
 
-## Pronto quando
+## Done when
 
-- Durante um deploy, uma requisição por segundo ao endereço público não recebe nenhum erro nem fica sem resposta.
-- Uma janela aberta antes do deploy mostra o aviso logo depois da troca, sem recarregar, e o botão leva à versão nova.
-- Um deploy de uma versão que não sobe deixa a anterior atendendo, sem queda.
+- During a deploy, one request per second to the public address gets no error and none goes unanswered.
+- A window opened before the deploy shows the notice right after the switch, without reloading, and the button leads to the new version.
+- A deploy of a version that does not start leaves the previous one serving, with no downtime.

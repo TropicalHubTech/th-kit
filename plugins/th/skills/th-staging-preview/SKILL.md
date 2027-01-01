@@ -1,24 +1,24 @@
 ---
 name: th-staging-preview
-description: Preview que nasce com o pull request para a branch homolog. Use ao abrir, atualizar ou mergear um PR para homolog, ao testar uma mudança antes do merge, ou ao notar que o repositório não publica preview nesse PR.
+description: Preview created along with the pull request to the homolog (staging) branch. Use when opening, updating or merging a PR to homolog, when testing a change before the merge, or when you notice that the repository does not publish a preview on that PR.
 ---
 
-# Preview do PR de homologação
+# Staging PR preview
 
-Pull request cuja base é `homolog` publica um preview daquele commit. O preview usa serviço e dado de homologação, nunca de produção. O endereço fica no próprio PR (comentário do workflow ou check), troca a cada push e some quando o PR é fechado ou mergeado.
+A pull request whose base is `homolog` publishes a preview of that commit. The preview uses staging services and data, never production. The address is on the PR itself (workflow comment or check), changes on every push and disappears when the PR is closed or merged.
 
-## Testar nesse endereço
+## Test at that address
 
-Antes do merge, percorra no preview o fluxo que a mudança altera, como quem vai validar, e mais um caminho que não é o feliz (vazio, erro, repetir, valor no limite). O commit publicado tem de ser o commit sob teste. Preview de commit anterior não vale.
+Before merging, walk through the flow the change alters on the preview, as the person who will validate it would, plus one path that is not the happy one (empty, error, repeat, boundary value). The published commit has to be the commit under test. A preview of an earlier commit does not count.
 
-Localhost e o host compartilhado da homologação não provam o PR. O host compartilhado ainda roda o último merge.
+Localhost and the shared staging host do not prove the PR. The shared host still runs the last merge.
 
-Se a tela do preview chama a API compartilhada, mudança que só existe no PR da API não aparece nessa tela. Prove o lado que o preview cobre e diga qual lado ficou de fora. Quando o fluxo só faz sentido com os dois lados, o preview da tela aponta para o preview da API, ou a API já está na homologação.
+If the preview screen calls the shared API, a change that exists only in the API's PR does not show up on that screen. Prove the side the preview covers and say which side was left out. When the flow only makes sense with both sides, the screen preview points to the API preview, or the API is already in staging.
 
-## Repositório sem preview
+## Repository without a preview
 
-Se não há workflow que publique preview em pull request para `homolog`, crie na mesma entrega: build daquele commit, comentário no PR com o endereço, atualização a cada push, remoção ao fechar ou mergear, serviços de homologação e nunca de produção. Sem isso, não declare o fluxo testado no ambiente de integração.
+If no workflow publishes a preview on pull requests to `homolog`, create one in the same delivery: build of that commit, comment on the PR with the address, update on every push, removal on close or merge, staging services and never production. Without it, do not declare the flow tested in the integration environment.
 
 ## Merge
 
-Checks obrigatórios verdes e o preview do commit atual exercitado: merge em `homolog` pelas regras de Git já vigentes (merge commit ou rebase, nunca squash, nunca `--admin`, nunca produção).
+Required checks green and the preview of the current commit exercised: merge into `homolog` by the Git rules already in force (merge commit or rebase, never squash, never `--admin`, never production).

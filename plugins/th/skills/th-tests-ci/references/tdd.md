@@ -1,104 +1,104 @@
-# Desenvolvimento guiado por teste
+# Test-driven development
 
-Trabalhe em ciclos curtos vermelho → verde → refatorar: escreva um comportamento como teste, veja falhar, implemente e só então arrume o código mexido. Leia o glossário e os ADRs do projeto, se existirem, qualquer que seja o nome do arquivo, para o teste usar os termos do domínio.
+Work in short red → green → refactor cycles: write one behavior as a test, watch it fail, implement, and only then tidy the code you touched. Read the project's glossary and ADRs, if they exist, whatever the file names, so the test uses the domain terms.
 
-## Decida se o teste se justifica
+## Decide whether the test is justified
 
-Escreva teste só quando a mudança cria ou altera uma regra em que usuários ou chamadores vão confiar daqui para frente. Teste existe para pegar regressão realista dessa regra; cobertura sozinha não é motivo. Se a mudança não cria essa regra, diga em uma linha e implemente sem o ciclo.
+Write a test only when the change creates or alters a rule that users or callers will rely on from now on. A test exists to catch a realistic regression of that rule; coverage alone is not a reason. If the change creates no such rule, say so in one line and implement without the cycle.
 
-O teste descreve o que o sistema faz. Não escreva teste que afirma ausência de feature, rota, opção ou padrão. Rejeição ou padrão prometidos são comportamento: teste o resultado (o endpoint devolve 401 sem credencial, ou a ação destrutiva começa desligada). Ao remover comportamento, apague os testes que o cobriam, ache quem ainda chama e rode o que sobrou; a suíte restante só cobre o que já testava, então confira os chamadores que ficaram.
+The test describes what the system does. Do not write a test that asserts the absence of a feature, route, option, or default. A promised rejection or default is behavior: test the result (the endpoint returns 401 without a credential, or the destructive action starts disabled). When removing behavior, delete the tests that covered it, find who still calls it, and run what is left; the remaining suite only covers what it already tested, so check the callers that stayed.
 
-Não escreva teste enquanto esboça design, tela ou ideia. Escreva quando o comportamento estiver combinado e você for construí-lo.
+Do not write tests while sketching a design, screen, or idea. Write them when the behavior is agreed and you are going to build it.
 
-## Escolha o teste
+## Choose the test
 
-Antes de escrever, nomeie o requisito que define o resultado esperado, as condições iniciais e a falha realista que o teste deve pegar.
+Before writing, name the requirement that defines the expected result, the initial conditions, and the realistic failure the test must catch.
 
-- Teste pela interface dona do comportamento (API pública ou módulo interno). Prefira interfaces que já existem e a convenção de teste ao lado do código.
-- Use colaboradores reais quando o comportamento deles faz parte do que o teste afirma. Substitua dependência só para controlar tempo, aleatoriedade ou falha, ou quando ela está fora da afirmação. A seção "Evidência" diz o que conta como prova e quando um dublê serve.
-- Cubra caminho crítico e lógica complexa. Não cubra todo caso de borda.
-- Não exponha estado privado nem crie método, wrapper ou configuração públicos só para facilitar o teste. Se a própria interface está em questão, trate o desenho dela como tarefa própria.
+- Test through the interface that owns the behavior (public API or internal module). Prefer interfaces that already exist and the test convention next to the code.
+- Use real collaborators when their behavior is part of what the test asserts. Replace a dependency only to control time, randomness, or failure, or when it is outside the assertion. The "Evidence" section says what counts as proof and when a double will do.
+- Cover the critical path and complex logic. Do not cover every edge case.
+- Do not expose private state or create a public method, wrapper, or configuration just to make the test easier. If the interface itself is in question, treat its design as a task of its own.
 
-## Ciclo
+## Cycle
 
-Feature e correção seguem o mesmo ciclo. No bug, o primeiro teste reproduz a falha relatada pela interface mais estreita que é dona do comportamento, na convenção de teste ao lado desse código.
+Features and fixes follow the same cycle. For a bug, the first test reproduces the reported failure through the narrowest interface that owns the behavior, following the test convention next to that code.
 
-1. Escolha o menor comportamento observável.
-2. Escreva um teste focado nele.
-3. Rode antes de mudar código de produção e confirme que falha porque o comportamento falta. Se falhar por erro de setup ou do teste, conserte o teste primeiro. Se passar, veja se o comportamento já existe; se existir, reporte em vez de mudar produção; se o teste não enxergou o comportamento, conserte o teste.
-4. Faça a mudança mais simples, com qualidade de produção, que o faça passar. Não antecipe o próximo teste.
-5. Rode e confirme que passa.
-6. Refatore o código mexido se a posse ou a coesão piorou, e rode de novo.
-7. Escolha o próximo comportamento com o que aprendeu. Não escreva todos os testes antes.
+1. Pick the smallest observable behavior.
+2. Write a focused test for it.
+3. Run it before changing production code and confirm that it fails because the behavior is missing. If it fails because of a setup or test error, fix the test first. If it passes, check whether the behavior already exists; if it does, report that instead of changing production; if the test did not see the behavior, fix the test.
+4. Make the simplest change, at production quality, that makes it pass. Do not anticipate the next test.
+5. Run it and confirm that it passes.
+6. Refactor the touched code if ownership or cohesion got worse, and run again.
+7. Choose the next behavior with what you learned. Do not write all the tests up front.
 
-Bug intermitente: o teste de regressão é determinístico e você diz o que ele trava. Se o bug for de uma classe maior, corrija o caso relatado primeiro e só então olhe os irmãos.
+Intermittent bug: the regression test is deterministic and you say what it locks down. If the bug belongs to a larger class, fix the reported case first and only then look at its siblings.
 
-## Mantenha a expectativa honesta
+## Keep the expectation honest
 
-Mude o resultado esperado só quando o requisito mudou, o teste estava errado contra o requisito, ou uma mudança de interface mantém o mesmo comportamento protegido. Diga por quê. A saída nova da implementação nunca é motivo para mudar a expectativa.
+Change the expected result only when the requirement changed, the test was wrong against the requirement, or an interface change keeps the same protected behavior. Say why. The implementation's new output is never a reason to change the expectation.
 
-Estes movimentos deixam o vermelho verde sem corrigir o comportamento. Não use:
+These moves turn red into green without fixing the behavior. Do not use them:
 
-- atualizar asserção, snapshot ou fixture para casar com a saída nova
-- semear no setup um estado que o fluxo real não garante (flag, backfill, dado inicializado)
-- zombar da lógica ou da integração que o teste diz conferir
-- aceitar erro como sucesso, ou testar só a rejeição educada quando o requisito é o caminho que funciona
-- pular o teste, marcar como falha esperada ou tirá-lo da execução
-- calcular o valor esperado com a mesma lógica do código de produção
+- updating an assertion, snapshot, or fixture to match the new output
+- seeding in setup a state that the real flow does not guarantee (flag, backfill, initialized data)
+- mocking the logic or integration that the test claims to check
+- accepting an error as success, or testing only the polite rejection when the requirement is the path that works
+- skipping the test, marking it as an expected failure, or removing it from the run
+- computing the expected value with the same logic as the production code
 
-Se um teste vermelho válido precisa de decisão de domínio, de pré-requisito que falta ou de trabalho fora do escopo, deixe o teste vermelho, mantenha o que já foi feito e reporte o bloqueio e que o trabalho não terminou. Pedido só de reproduzir o bug termina com o teste vermelho e não autoriza corrigir produção.
+If a valid red test needs a domain decision, a missing prerequisite, or work outside the scope, leave the test red, keep what has been done, and report the blocker and that the work is not finished. A request only to reproduce the bug ends with the red test and does not authorize fixing production.
 
-## Quando um teste que falha é impraticável
+## When a failing test is impractical
 
-Não monte infra grande de teste, E2E lento ou mock elaborado só para cumprir o ciclo. Antes de implementar, explique o limite e escolha outra conferência que mostre o comportamento faltando e depois presente (script, comando, fluxo no navegador, log). Se nada puder rodar, reporte a lacuna.
+Do not build large test infrastructure, a slow E2E test, or an elaborate mock just to satisfy the cycle. Before implementing, explain the limit and choose another check that shows the behavior missing and then present (script, command, browser flow, log). If nothing can be run, report the gap.
 
-Teste escrito depois da implementação ainda protege regressão, mas não é evidência de teste primeiro. Se você rodou contra o código antigo para mostrar que falharia, diga que foi isso.
+A test written after the implementation still protects against regression, but it is not evidence of test-first work. If you ran it against the old code to show that it would fail, say that is what you did.
 
-## Validação
+## Validation
 
-Em cada ciclo, rode o teste focado e os vizinhos da mudança. Rode conferência mais larga quando um contrato compartilhado ou uma regra do repositório pedir, e as conferências obrigatórias do repositório uma vez no fim. Confirme que os testes em que você se apoia de fato rodaram. Comando que passou porque os pulou não prova nada.
+In each cycle, run the focused test and the neighbors of the change. Run a wider check when a shared contract or a repository rule calls for it, and the repository's mandatory checks once at the end. Confirm that the tests you rely on actually ran. A command that passed because it skipped them proves nothing.
 
-## Resposta final
+## Final answer
 
-- o teste ou a conferência que falhou antes da mudança, e como falhou, ou a frase do motivo de não haver teste
-- a execução que passou depois, ou o teste que continua falhando e o bloqueio
-- as outras conferências, com resultado
-- se não deu para provar a falha anterior, por quê, e qual conferência entrou no lugar
+- the test or check that failed before the change, and how it failed, or the sentence explaining why there is no test
+- the run that passed afterward, or the test that still fails and the blocker
+- the other checks, with their results
+- if the earlier failure could not be proven, why, and which check took its place
 
-## Evidência
+## Evidence
 
-Um teste prova só o que observa. Escolha a observação e os dublês pelo contrato em teste.
+A test proves only what it observes. Choose the observation and the doubles according to the contract under test.
 
-### Evidência dos contratos comuns
+### Evidence for common contracts
 
-| Contrato | Evidência útil | Substituto insuficiente |
+| Contract | Useful evidence | Insufficient substitute |
 | --- | --- | --- |
-| Usuário criado pode ser lido de volta | Criar e ler pela interface suportada | Uma linha no banco, sem exercer a leitura |
-| Uma escrita persiste o registro exigido | Inspecionar o banco de teste real pela identidade do registro novo | Um método de banco simulado foi chamado |
-| Trabalho que falha desfaz de forma atômica | Observar o estado do banco depois do rollback | Um helper de rollback foi invocado |
-| Envio duplicado dispara um só pedido de pagamento | Observar os pedidos na fronteira de pagamento | Um helper privado de deduplicação rodou N vezes |
-| Política interna garante invariante de domínio | Exercer a interface dessa política com um caso que viola a invariante | Afirmar campos privados ou a sequência de helpers |
-| Registros existentes seguem válidos depois de uma atualização | Rodar a operação em dado existente representativo e observar o resultado | Inicializar o estado novo no setup quando a atualização não garante isso |
-| Uma capacidade implantada está disponível | Exercer a configuração escolhida e o resultado exigido | Só verificar que configuração ausente gera erro educado |
+| A created user can be read back | Create and read through the supported interface | A row in the database, without exercising the read |
+| A write persists the required record | Inspect the real test database by the new record's identity | A mocked database method was called |
+| Failing work rolls back atomically | Observe the database state after the rollback | A rollback helper was invoked |
+| A duplicate submission triggers a single payment request | Observe the requests at the payment boundary | A private deduplication helper ran N times |
+| An internal policy guarantees a domain invariant | Exercise that policy's interface with a case that violates the invariant | Asserting private fields or the helper sequence |
+| Existing records stay valid after an upgrade | Run the operation on representative existing data and observe the result | Initializing the new state in setup when the upgrade does not guarantee it |
+| A deployed capability is available | Exercise the chosen configuration and the required result | Only checking that missing configuration produces a polite error |
 
-### Bancos
+### Databases
 
-Use banco de teste real quando a afirmação é persistência, consulta, restrição de esquema ou transação. Se a promessa é estado commitado que outro consumidor vê, observe depois do commit por uma conexão independente ou pelo caminho real do consumidor. Um dublê de banco ainda testa o chamador (recuperar de uma falha de armazenamento relatada), mas não prova o caminho real de armazenamento.
+Use a real test database when the assertion is about persistence, a query, a schema constraint, or a transaction. If the promise is committed state that another consumer sees, observe it after the commit through an independent connection or the consumer's real path. A database double still tests the caller (recovering from a reported storage failure), but does not prove the real storage path.
 
-### Dublês
+### Doubles
 
-Stub, fake ou mock serve quando:
+A stub, fake, or mock works when it:
 
-- controla tempo, aleatoriedade, latência ou uma falha difícil de reproduzir
-- substitui dependência fora da afirmação, para exercer a lógica do chamador
-- registra uma interação que é o comportamento prometido (o payload enviado, ou a ausência de efeito duplicado)
+- controls time, randomness, latency, or a failure that is hard to reproduce
+- replaces a dependency outside the assertion, to exercise the caller's logic
+- records an interaction that is the promised behavior (the payload sent, or the absence of a duplicate effect)
 
-O dublê tem de se comportar como a dependência real onde isso importa, inclusive falha e assincronia. Resposta que a dependência real não produz engana.
+The double has to behave like the real dependency where that matters, including failure and asynchrony. A response the real dependency does not produce is misleading.
 
-Afirme chamada, contagem ou ordem só quando o contrato promete essa interação. Afirmar que um helper privado rodou N vezes congela a estrutura sem provar o resultado.
+Assert a call, count, or order only when the contract promises that interaction. Asserting that a private helper ran N times freezes the structure without proving the result.
 
-Use as interfaces e os pontos de injeção que já existem. Uma costura interna serve quando expõe um contrato de verdade aos testes sem expor detalhe de implementação a quem chama a aplicação.
+Use the interfaces and injection points that already exist. An internal seam is fine when it exposes a real contract to tests without exposing implementation detail to the application's callers.
 
-### O que um dublê não prova
+### What a double does not prove
 
-Teste com dublê prova o comportamento sob aquele modelo da dependência. Não prova integração real, serialização, semântica de banco nem serviço remoto. Se o requisito depende disso, acrescente um teste focado de integração ou de contrato. Não acrescente uma suíte larga por padrão.
+A test with a double proves behavior under that model of the dependency. It does not prove real integration, serialization, database semantics, or a remote service. If the requirement depends on those, add a focused integration or contract test. Do not add a broad suite by default.
