@@ -1,8 +1,9 @@
 // Product layer of the Tropical Hub 2027 identity, for apps. Copy it into the app: screens use roles (text, line, surface), never a
 // brand hex. The fonts come as `--font-albert-sans` and `--font-libre-baskerville`, set by whoever loads them.
-// `light-dark()` follows `color-scheme`, so the theme is one property on <html> and nothing has to run before the first paint.
+// `light-dark()` follows `color-scheme`, so the theme is one property on <html> and nothing has to run before the first paint. Light is
+// the default, whatever the device says: `data-theme="dark"`, sent by the server, is the choice of the person.
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 
   // Brand
   --brand-green: #10312b;
@@ -175,10 +176,6 @@
   --ease-glide: cubic-bezier(0.4, 0, 0.2, 1);
   // A wait shorter than this is never announced: it would only flash.
   --delay-busy: 450ms;
-}
-
-:root[data-theme="light"] {
-  color-scheme: light;
 }
 
 :root[data-theme="dark"] {

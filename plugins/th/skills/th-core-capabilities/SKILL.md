@@ -1,7 +1,7 @@
 ---
 name: th-core-capabilities
 description: >-
-  Tropical Hub rule for capabilities that repeat (AI and assistants, realtime, queues and jobs, email, login, drafts, uploads, payments, search). First, look for a published `@tropicalhub/*` kit that already does the job, instead of writing by hand what a kit gives. Without one, the capability is born as a declarative base package in the monorepo, and the first use is a declaration on top of it. Covers the second-appearance test, the shape of the base (provider interface, tool registry, declared channel, mandatory fake), what the base gives for free, and the client SDK for web and mobile. Use when implementing AI, an assistant, a model tool, realtime, live notifications or an external integration; before writing login, drafts, an offline send queue, uploads, permissions, audit, approval or other plumbing another project would also need; and before considering a new package in the shared kit.
+  Tropical Hub rule for capabilities that repeat (AI and assistants, realtime, queues and jobs, email, login, roles and permissions, drafts, uploads, payments, search). First, look for a published `@tropicalhub/*` kit that already does the job, instead of writing by hand what a kit gives. Without one, the capability is born as a declarative base package in the monorepo, and the first use is a declaration on top of it. Covers the second-appearance test, the shape of the base (provider interface, tool registry, declared channel, mandatory fake), what the base gives for free, and the client SDK for web and mobile. Use when implementing AI, an assistant, a model tool, realtime, live notifications or an external integration; before writing login, drafts, an offline send queue, uploads, permissions, audit, approval or other plumbing another project would also need; and before considering a new package in the shared kit.
 ---
 
 # A capability that repeats becomes a base package
@@ -74,5 +74,6 @@ When proposing a new package in the kit, present the three answers to the user b
 
 ## References
 
+- `references/roles-and-permissions.md`: required in every app; the two roles it starts with, several roles per person, permissions in code, the screens, and the checks.
 - `references/ai-and-assistants.md`: provider, tool registry, usage loop, declarative assistant, defenses, and cost.
 - `references/realtime.md`: declared channel, authorization by type, replay, browser client, and limits.

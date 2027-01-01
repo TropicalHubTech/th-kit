@@ -6,6 +6,13 @@ Copy `assets/tokens.scss` and `assets/_forest.scss`. A screen uses a role (`--co
 
 Both themes come from `light-dark()` over `color-scheme`: one property on `<html>` switches the theme, with no script before the first paint and no duplicated block.
 
+**Every app has both themes, and light is the default:**
+
+- Light for everybody until the person chooses otherwise, even on a device set to dark. Do not follow `prefers-color-scheme` and do not use `color-scheme: light dark` on the page.
+- The person switches in their own account, between light and dark, and sees the change at once.
+- The choice is in a cookie, so the server already sends `data-theme` on `<html>`: reloading never flashes the other theme.
+- Entry, error and empty screens respect the choice too. Each screen is proven in both themes before delivery.
+
 If you changed or added a color, run `scripts/contrast.py` on the app's token file. Minimum of 4.5:1 for text and 3:1 for control outlines, icons, and fills, in both themes and on every surface where the color appears.
 
 ## What changes from the brand, and why
