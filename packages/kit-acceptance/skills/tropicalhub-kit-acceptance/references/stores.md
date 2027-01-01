@@ -8,7 +8,7 @@
 
 `AcceptanceHistoryStore` adds `history(target)`: every answer of the package on the record, oldest first, replaced versions included (memory, Postgres, HubSpot). `AcceptanceVersionedStore` adds `publish(target, { version, commit? })` and `review(target)` (memory, Postgres), where `review` is `{ status: "pending" | "approved" | "changes_requested", published, answer, answers }`.
 
-`createPostgresAcceptanceStore(sql, { now? })` from `/postgres` takes a Bun `SQL` and uses the tables of `sql/acceptance.sql` (idempotent; run it in your migrations). It locks the row of the delivery for each write, so several processes agree, and takes `recordedAt` from the database unless `now` is given. It never updates or deletes an answer.
+`createPostgresAcceptanceStore(sql, { now? })` from `/postgres` takes a Bun `SQL` and uses the tables of `sql/acceptance.sql` (idempotent; run it in your migrations). It locks the row of the delivery for each write, so several processes agree, and takes `recordedAt` from the database unless `now` is given. It never updates or deletes an answer. Built on a transaction of the application (`sql.begin`, READ COMMITTED) it writes inside it, so an answer and the records the application moves with it are kept or lost together.
 
 Rules of a published delivery, the same on memory and Postgres:
 

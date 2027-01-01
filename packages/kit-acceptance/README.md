@@ -198,6 +198,15 @@ const history = await store.history(target); // oldest first
 
 Silence is never an approval: only an answer given to the published version makes `review` say `approved`.
 
+To move your own records together with an answer, build the store on your transaction; it is kept or lost with it:
+
+```ts
+await sql.begin(async (tx) => {
+  await createPostgresAcceptanceStore(tx).record(answer);
+  await tx`UPDATE orders SET status = 'accepted' WHERE id = ${orderId}`;
+});
+```
+
 A delivery is `slug`, `objectType` and `recordId`, with no tenant column: use record ids that are unique across your organizations and check, before calling the store, that the person may read or answer that record.
 
 ## 🚪 Opening a preview for a signed-in reviewer

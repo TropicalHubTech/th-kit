@@ -93,6 +93,29 @@ describe.skipIf(!url)("postgres acceptance store", () => {
     expect(await store.latest(target)).toEqual(recorded);
   });
 
+  test("inside the transaction of the application, an answer is kept or lost with it", async () => {
+    const db = sql as Bun.SQL;
+    const store = createPostgresAcceptanceStore(db);
+    const target = fresh();
+    const attempt = db.begin(async (tx) => {
+      await createPostgresAcceptanceStore(tx).record({ ...target, ...approval });
+      throw new Error("the application failed after the answer");
+    });
+    await expect(attempt).rejects.toThrow("after the answer");
+    expect(await store.history(target)).toEqual([]);
+
+    await store.publish(target, { version: "2" });
+    await db.begin(async (tx) => {
+      const held = createPostgresAcceptanceStore(tx);
+      // A refusal records nothing and leaves the transaction usable.
+      await expect(held.record({ ...target, ...approval, version: "1" })).rejects.toMatchObject({
+        code: AcceptanceConflictCode.VersionChanged,
+      });
+      await held.record({ ...target, ...approval, version: "2" });
+    });
+    expect((await store.history(target)).map((answer) => answer.version)).toEqual(["2"]);
+  });
+
   test("a record type keeps its own answers", async () => {
     const store = createPostgresAcceptanceStore(sql as Bun.SQL);
     const target = fresh();

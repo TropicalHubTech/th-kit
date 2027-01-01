@@ -65,7 +65,9 @@ async function read(db: SQL, target: AcceptanceStoreTarget) {
 
 /**
  * The decision store on Postgres, with history and versions. Answers and publications of one delivery are written one at
- * a time, whatever the number of processes, because each locks the row of the delivery first.
+ * a time, whatever the number of processes, because each locks the row of the delivery first. Built on a transaction of
+ * the application (`sql.begin`, READ COMMITTED), the store writes inside it, so an answer and what the application does
+ * about it are kept or lost together.
  */
 export function createPostgresAcceptanceStore(
   sql: SQL,
@@ -82,13 +84,16 @@ export function createPostgresAcceptanceStore(
     write: (tx: SQL, objectType: string) => Promise<Result>,
   ): Promise<Result> => {
     const objectType = target.objectType ?? "";
-    // Under READ COMMITTED the statements after the lock see what the previous holder committed.
-    return sql.begin("ISOLATION LEVEL READ COMMITTED", async (tx) => {
+    const run = async (tx: SQL) => {
       await tx`INSERT INTO kit_acceptance_deliveries (slug, object_type, record_id)
         VALUES (${target.slug}, ${objectType}, ${target.recordId})
         ON CONFLICT (slug, object_type, record_id) DO UPDATE SET slug = EXCLUDED.slug`;
       return write(tx, objectType);
-    }) as Promise<Result>;
+    };
+    // Only a transaction has savepoints: one keeps a refusal from recording anything and leaves the transaction usable.
+    if ("savepoint" in sql) return (sql as Bun.TransactionSQL).savepoint(run) as Promise<Result>;
+    // Under READ COMMITTED the statements after the lock see what the previous holder committed.
+    return sql.begin("ISOLATION LEVEL READ COMMITTED", run) as Promise<Result>;
   };
   return {
     async latest(target) {
