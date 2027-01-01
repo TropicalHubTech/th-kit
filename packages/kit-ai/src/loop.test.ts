@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { defineTool } from "@tropicalhub/kit-tools";
+import { defineTool, ToolRefusal } from "@tropicalhub/kit-tools";
 import { askForTools, createFakeProvider } from "./fake.ts";
 import {
   MAX_TOOL_CALLS_PER_STEP,
@@ -8,6 +8,7 @@ import {
   type LoopCall,
   runToolLoop,
 } from "./loop.ts";
+import { createPricing, FALLBACK_PRICE } from "./pricing.ts";
 import { AiProviderError, type AiProvider, type CompletionRequest } from "./types.ts";
 
 const lookup = defineTool<{ id: number }, { name: string }>({
@@ -32,7 +33,10 @@ const request: CompletionRequest = {
   maxOutputTokens: 100,
   temperature: 0,
 };
+// The model of these tests is made up: it is charged the conservative price.
+const pricing = createPricing({ fallback: FALLBACK_PRICE });
 const base = {
+  pricing,
   request,
   tools: [lookup],
   toolContext: { principal: null },
@@ -72,6 +76,27 @@ describe("tool loop", () => {
     expect(result).toMatchObject({ ok: true });
     if (result.ok)
       expect(result.toolRuns.map((run) => run.outcome)).toEqual(["bad_input", "unknown"]);
+  });
+
+  test("a tool that refuses on purpose tells the model why", async () => {
+    const provider = createFakeProvider();
+    provider.script(askForTools({ name: "lookup_item", input: { id: 7 } }), { reply: "done" });
+    const result = await runToolLoop({
+      ...base,
+      provider,
+      tools: [
+        {
+          ...lookup,
+          execute: async () => {
+            throw new ToolRefusal("This item does not exist.");
+          },
+        },
+      ],
+    });
+    expect(result).toMatchObject({ toolRuns: [{ name: "lookup_item", outcome: "refused" }] });
+    expect(provider.calls[1]?.messages.at(-1)?.content).toContain(
+      '{"error":"refused","message":"This item does not exist."}',
+    );
   });
 
   test("honours at most the per-step cap of tool asks", async () => {
@@ -178,8 +203,8 @@ describe("tool loop", () => {
   });
 
   test("the reservation grows with the steps so tool results fit", () => {
-    expect(estimateLoopCostMicros("vendor/priced", 1_000, 100, 3)).toBeGreaterThan(
-      estimateLoopCostMicros("vendor/priced", 1_000, 100, 1) * 3,
+    expect(estimateLoopCostMicros("vendor/priced", 1_000, 100, 3, pricing)).toBeGreaterThan(
+      estimateLoopCostMicros("vendor/priced", 1_000, 100, 1, pricing) * 3,
     );
   });
 });

@@ -1,5 +1,5 @@
 import type { FallbackEvent } from "./fallback.ts";
-import { defaultPricing, type Pricing } from "./pricing.ts";
+import type { Pricing } from "./pricing.ts";
 import { createModelRouter, type ModelRouter, type ModelTarget } from "./router.ts";
 import {
   AiProviderError,
@@ -21,6 +21,8 @@ export type AuthMethod = (typeof AUTH_METHODS)[number];
 export function coveredProvider(provider: AiProvider): AiProvider {
   return {
     defaultModel: provider.defaultModel,
+    isCovered: true,
+    ...(provider.pricing ? { pricing: provider.pricing } : {}),
     async complete(request: CompletionRequest, call?: CallOptions): Promise<CompletionResult> {
       return { ...(await provider.complete(request, call)), costMicros: 0 };
     },
@@ -82,7 +84,7 @@ export function createAuthRouter<Route extends string>(
     providers: providers as Record<AuthMethod, AiProvider>,
     routes,
     defaultRoute: options.defaultRoute,
-    pricing: options.pricing ?? defaultPricing,
+    ...(options.pricing ? { pricing: options.pricing } : {}),
     ...(options.cooldownMs === undefined ? {} : { cooldownMs: options.cooldownMs }),
     ...(options.onFallback ? { onFallback: options.onFallback } : {}),
   });
@@ -333,6 +335,7 @@ export function createSubscriptionProvider(options: SubscriptionConnectionOption
   };
 
   const base: AiProvider = {
+    isCovered: true,
     get defaultModel() {
       return inner.defaultModel;
     },

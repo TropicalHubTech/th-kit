@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { defineAssistant, type AssistantDeclaration } from "./assistant.ts";
 import { createFakeProvider } from "./fake.ts";
 import { buildPrompt, scrubPersonalData, type HistoryTurn } from "./guard.ts";
-import { createPricing } from "./pricing.ts";
+import { createPricing, FALLBACK_PRICE, UnknownPriceError } from "./pricing.ts";
 import { runAbuseSuite } from "./testing.ts";
 
 const request = {
@@ -74,9 +74,11 @@ describe("historyLimit bounds how many past turns are sent", () => {
 });
 
 test("a model named like something every object inherits costs the fallback, never NaN", () => {
-  const pricing = createPricing();
-  for (const model of ["constructor", "toString", "__proto__"])
+  const pricing = createPricing({ fallback: FALLBACK_PRICE });
+  for (const model of ["constructor", "toString", "__proto__"]) {
     expect(pricing.costMicros(model, 1_000_000, 0)).toBe(1_000_000);
+    expect(() => createPricing().costMicros(model, 1, 1)).toThrow(UnknownPriceError);
+  }
 });
 
 test("e-mails go whatever surrounds them, and a very long word does not hold the process", () => {

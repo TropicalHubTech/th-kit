@@ -1,5 +1,5 @@
 import { createFallback, type FallbackOptions } from "./fallback.ts";
-import type { Pricing } from "./pricing.ts";
+import { UnknownPriceError, type Pricing } from "./pricing.ts";
 import { AiProviderError, type AiProvider } from "./types.ts";
 
 export type { FallbackEvent, FallbackOptions } from "./fallback.ts";
@@ -165,12 +165,25 @@ export function createSystemOneProvider(options: SystemOneOptions): DecisionProv
         answers,
         model: served,
         inputTokens,
-        ...(options.pricing && inputTokens !== null
-          ? { costMicros: options.pricing.costMicros(served, inputTokens, 0) }
-          : {}),
+        // The call has been made: without a price it just says no cost.
+        ...costOfDecision(options.pricing, served, inputTokens),
       };
     },
   };
+}
+
+function costOfDecision(
+  pricing: Pricing | undefined,
+  model: string,
+  inputTokens: number | null,
+): { costMicros?: number } {
+  if (!pricing || inputTokens === null) return {};
+  try {
+    return { costMicros: pricing.costMicros(model, inputTokens, 0) };
+  } catch (error) {
+    if (error instanceof UnknownPriceError) return {};
+    throw error;
+  }
 }
 
 function toWire(question: DecisionQuestion): Record<string, unknown> {

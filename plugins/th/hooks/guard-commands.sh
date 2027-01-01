@@ -8,7 +8,7 @@ cmd="$(jq -r '.tool_input.command // empty' 2>/dev/null)"
 [ -n "$cmd" ] || exit 0
 
 block() {
-  printf 'Bloqueado: %s\n' "$1" >&2
+  printf 'Blocked: %s\n' "$1" >&2
   exit 2
 }
 
@@ -20,21 +20,21 @@ while IFS= read -r part; do
   part="$(printf '%s' "$part" | sed -E 's/^git[[:space:]]+-C[[:space:]]+[^[:space:]]+/git/')"
   case "$part" in
     "git push"*" --force"* | "git push"*" -f" | "git push"*" -f "* | "git push"*" +"*)
-      block "push forçado reescreve histórico remoto. Faça merge ou um commit novo." ;;
+      block "a forced push rewrites remote history. Merge, or make a new commit." ;;
     "gh pr merge"*"--admin"*)
-      block "merge com --admin passa por cima das proteções da branch." ;;
+      block "a merge with --admin overrides the protections of the branch." ;;
     "gh pr merge"*"--squash"* | "gh pr merge"*" -s"*)
-      block "merge nunca é squash: use --merge ou --rebase." ;;
+      block "a merge is never a squash: use --merge or --rebase." ;;
     "pkill -f"* | "pkill "*" -f"*)
-      block "pkill -f casa processos de outras sessões. Encerre pelo PID." ;;
+      block "pkill -f matches processes of other sessions. End it by PID." ;;
     "docker volume rm"* | "docker volume prune"* | "docker system prune"*)
-      block "apagar volume do Docker perde o banco de alguém. Remova só o contêiner seu, pelo nome." ;;
+      block "deleting a Docker volume loses someone's database. Remove only your own container, by name." ;;
   esac
   # rm whose target carries a glob or an unguarded variable.
   if [[ "$part" =~ ^(sudo[[:space:]]+)?rm[[:space:]] ]]; then
     targets="$(printf '%s' "$part" | sed -E 's/^(sudo[[:space:]]+)?rm[[:space:]]+//; s/(^|[[:space:]])-[[:alpha:]-]+//g; s/\$\{[A-Za-z_][A-Za-z0-9_]*:\?\}/GUARDED/g')"
     if [[ "$targets" == *'*'* || "$targets" == *'?'* || "$targets" =~ \$\{?[A-Za-z_][A-Za-z0-9_]*\}?(/|$|[[:space:]|\"]) ]]; then
-      block "rm com glob ou variável no alvo. Apague nomes literais ou use \"\${DIR:?}\"/arquivo."
+      block "rm with a glob or variable in the target. Delete literal names or use \"\${DIR:?}\"/file."
     fi
   fi
 done < <(printf '%s\n' "$cmd" | sed -E 's/(&&|\|\||;|\|)/\n/g')

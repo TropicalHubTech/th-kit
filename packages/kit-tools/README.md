@@ -32,7 +32,7 @@ Access check, input validation, execution and output validation add <!-- bench:t
 | Overhead of `runTool` over calling the function | <!-- bench:tools.runToolOverheadMicros -->0.32 µs                         |
 | Registry lookup plus `runTool`, one thread      | <!-- bench:tools.callsPerSecond /1000000 -->2.29 million calls per second |
 | Validate a typical input                        | <!-- bench:tools.validateInputMicros -->0.078 µs                          |
-| Size (gzip)                                     | <!-- bench:size.sizes.kit-tools.gzipBytes /1000 -->1.8 KB                 |
+| Size (gzip)                                     | <!-- bench:size.sizes.kit-tools.gzipBytes /1000 -->1.9 KB                 |
 
 The tool body does nothing and the schema is small (two properties); a large schema costs more.
 
@@ -119,10 +119,25 @@ if (!result.ok) {
 | `bad_input`  | The input does not fit `inputSchema`                      |
 | `failed`     | `execute` threw (the cause never leaks)                   |
 | `bad_output` | The returned value does not fit `outputSchema`            |
+| `refused`    | `execute` threw a `ToolRefusal`; `message` says why       |
 
 > 🩺 Pass `onError: (error) => ...` to learn why a call ended in `failed` or `bad_output` (error tracking). The caller never sees it.
 
 > ⚠️ `explain: true` adds the list of schema problems. Use it for developers and remote agents, never for end users.
+
+A refusal you expect, and want the caller to understand, is said on purpose:
+
+```ts
+import { ToolRefusal } from "@tropicalhub/kit-tools";
+
+execute: async ({ sku }, context) => {
+  const item = await catalog.find(sku, context.principal);
+  if (!item) throw new ToolRefusal("This item does not exist.");
+  return { inStock: item.count > 0 };
+};
+```
+
+The result is `{ ok: false, reason: "refused", message }`, the model of `kit-ai` and the MCP client are told the message, and `onError` is not: nothing broke. Only a `ToolRefusal` speaks; any other error still answers `failed` and nothing else. Write the message for whoever called, with nothing they may not see (the same words for "does not exist" and "is not yours").
 
 ### ✋ Tools that wait for approval
 

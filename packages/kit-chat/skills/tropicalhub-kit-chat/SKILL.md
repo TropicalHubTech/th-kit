@@ -5,7 +5,7 @@ description: Builds durable conversations for AI assistants with @tropicalhub/ki
 
 # @tropicalhub/kit-chat
 
-Conversations for a Kit AI assistant: owner-scoped turns, pending tool approvals, a web SSE/AG-UI endpoint, a framework-free client/controller and thin React hooks. How the chat looks is the `th-chat`/`th-ui-telas` skill and the project's design system; this package is the plumbing.
+Conversations for a Kit AI assistant: owner-scoped turns, pending tool approvals, a web SSE/AG-UI endpoint, a framework-free client/controller and thin React hooks. How the chat looks is the `th-chat`/`th-ui-screens` skill and the project's design system; this package is the plumbing.
 
 ## Mental model
 

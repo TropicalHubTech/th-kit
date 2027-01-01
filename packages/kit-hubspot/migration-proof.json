@@ -1,6 +1,6 @@
 {
   "catalog": "https://api.hubspot.com/public/api/spec/v1/specs",
-  "derivedOn": "2026-12-12",
+  "derivedOn": "2027-01-01",
   "method": "Each legacy operation is compared with the newest generally available date version: parameters, request body and success responses, following every $ref; documentation keys ignored.",
   "rows": [
     {
@@ -2532,6 +2532,7 @@
       },
       "differs": [
         "operation.responses.200.json.properties.results.items.required",
+        "operation.responses.200.json.properties.results.items.properties.effectiveRequiredProperties",
         "operation.body.application/json.required",
         "operation.responses.201.json.required"
       ],
@@ -2546,7 +2547,10 @@
       "methods": {
         "POST": "changed"
       },
-      "differs": ["operation.responses.200.json.properties.results.items.required"],
+      "differs": [
+        "operation.responses.200.json.properties.results.items.required",
+        "operation.responses.200.json.properties.results.items.properties.effectiveRequiredProperties"
+      ],
       "specs": [
         "https://api.hubspot.com/public/api/spec/v2/specs/release/211261/version/2026-09",
         "https://api.hubspot.com/public/api/spec/v2/specs/release/22185/version/3"
@@ -2635,7 +2639,11 @@
       "methods": {
         "POST": "changed"
       },
-      "differs": ["operation.responses.204", "operation.responses.207", "operation.responses.200"],
+      "differs": [
+        "operation.responses.207.json.properties.results.items.unresolved",
+        "operation.responses.207.json.properties.results.items.type",
+        "operation.responses.207.json.properties.results.items.properties"
+      ],
       "specs": [
         "https://api.hubspot.com/public/api/spec/v2/specs/release/211251/version/2026-09",
         "https://api.hubspot.com/public/api/spec/v2/specs/release/22142/version/4"
@@ -3011,8 +3019,7 @@
         "operation.body.application/json.properties.inputs.items.properties.to.properties",
         "operation.body.application/json.properties.inputs.items.properties.to.items",
         "operation.body.application/json.properties.inputs.items.properties.type",
-        "operation.responses.204",
-        "operation.responses.200"
+        "operation.responses.207"
       ],
       "specs": [
         "https://api.hubspot.com/public/api/spec/v2/specs/release/165139/version/2026-09",
@@ -5867,18 +5874,6 @@
       ]
     },
     {
-      "path": "/crm/v3/objects/partner_clients/batch/update",
-      "current": "/crm/objects/2026-09/partner_clients/batch/update",
-      "methods": {
-        "POST": "identical"
-      },
-      "differs": [],
-      "specs": [
-        "https://api.hubspot.com/public/api/spec/v2/specs/release/165163/version/2026-09",
-        "https://api.hubspot.com/public/api/spec/v2/specs/release/22175/version/3"
-      ]
-    },
-    {
       "path": "/crm/v3/objects/partner_clients/search",
       "current": "/crm/objects/2026-09/partner_clients/search",
       "methods": {
@@ -5894,43 +5889,13 @@
       "path": "/crm/v3/objects/partner_clients/{}",
       "current": "/crm/objects/2026-09/partner_clients/{}",
       "methods": {
-        "GET": "identical",
-        "PATCH": "identical"
+        "GET": "identical"
       },
       "differs": [],
       "specs": [
         "https://api.hubspot.com/public/api/spec/v2/specs/release/165163/version/2026-09",
         "https://api.hubspot.com/public/api/spec/v2/specs/release/22175/version/3"
       ]
-    },
-    {
-      "path": "/crm/v3/objects/partner_clients/{}/associations/{}",
-      "current": "/crm/objects/2026-09/partner_clients/{}/associations/{}",
-      "methods": {
-        "GET": "changed"
-      },
-      "differs": [
-        "operation.params.query:includeFA",
-        "operation.responses.200.json.properties.results.items.required",
-        "operation.responses.200.json.properties.results.items.properties.id",
-        "operation.responses.200.json.properties.results.items.properties.type",
-        "operation.responses.200.json.properties.results.items.properties.associationTypes",
-        "operation.responses.200.json.properties.results.items.properties.toObjectId"
-      ],
-      "specs": [
-        "https://api.hubspot.com/public/api/spec/v2/specs/release/165163/version/2026-09",
-        "https://api.hubspot.com/public/api/spec/v2/specs/release/22175/version/3"
-      ]
-    },
-    {
-      "path": "/crm/v3/objects/partner_clients/{}/associations/{}/{}/{}",
-      "current": null,
-      "methods": {
-        "DELETE": "missing",
-        "PUT": "missing"
-      },
-      "differs": [],
-      "specs": ["https://api.hubspot.com/public/api/spec/v2/specs/release/22175/version/3"]
     },
     {
       "path": "/crm/v3/objects/partner_services",
@@ -7248,7 +7213,11 @@
       "methods": {
         "POST": "changed"
       },
-      "differs": ["operation.responses.204", "operation.responses.207", "operation.responses.200"],
+      "differs": [
+        "operation.responses.207.json.properties.results.items.unresolved",
+        "operation.responses.207.json.properties.results.items.type",
+        "operation.responses.207.json.properties.results.items.properties"
+      ],
       "specs": [
         "https://api.hubspot.com/public/api/spec/v2/specs/release/165139/version/2026-09",
         "https://api.hubspot.com/public/api/spec/v2/specs/release/25199/version/4"
@@ -7284,7 +7253,11 @@
       "methods": {
         "POST": "changed"
       },
-      "differs": ["operation.responses.204", "operation.responses.207", "operation.responses.200"],
+      "differs": [
+        "operation.responses.207.json.properties.results.items.unresolved",
+        "operation.responses.207.json.properties.results.items.type",
+        "operation.responses.207.json.properties.results.items.properties"
+      ],
       "specs": [
         "https://api.hubspot.com/public/api/spec/v2/specs/release/165139/version/2026-09",
         "https://api.hubspot.com/public/api/spec/v2/specs/release/25199/version/4"
@@ -7666,12 +7639,15 @@
     },
     {
       "path": "/files/v3/folders/update/async/tasks/{}/status",
-      "current": null,
+      "current": "/files/2026-09/folders/update/async/tasks/{}/status",
       "methods": {
-        "GET": "missing"
+        "GET": "identical"
       },
       "differs": [],
-      "specs": ["https://api.hubspot.com/public/api/spec/v2/specs/release/22202/version/3"]
+      "specs": [
+        "https://api.hubspot.com/public/api/spec/v2/specs/release/143236/version/2026-09",
+        "https://api.hubspot.com/public/api/spec/v2/specs/release/22202/version/3"
+      ]
     },
     {
       "path": "/files/v3/folders/{}",

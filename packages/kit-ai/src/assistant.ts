@@ -31,7 +31,7 @@ import {
   type ToolRun,
 } from "./loop.ts";
 import type { AiMiddleware } from "./middleware.ts";
-import { defaultPricing, type Pricing } from "./pricing.ts";
+import { pricingFor, UnknownPriceError, type Pricing } from "./pricing.ts";
 import { defaultScreen, type Screen } from "./screen.ts";
 import type { AiProvider, CompletionRequest } from "./types.ts";
 
@@ -234,7 +234,9 @@ export type AnswerFailure =
   | "rate_limited"
   | "provider"
   | "invalid_output"
-  | "duplicate";
+  | "duplicate"
+  /** No source gives a price for the model, so no ceiling could hold the call. Nothing was sent; `detail` is the model. */
+  | "price_unknown";
 
 /** A text field of the answer shown while the model writes it (`streamedField` from "@tropicalhub/kit-ai/streaming"). */
 export interface StreamedOutput {
@@ -334,6 +336,24 @@ const REFUSAL_CODE: Record<Exclude<ReserveRefusal, "duplicate">, AnswerFailure> 
   rate_limited: "rate_limited",
 };
 
+/** The reservation of an answer, or null when the model has no price: nothing may be sent then. */
+async function reservationFor(
+  assistant: { key: string },
+  deps: AnswerDeps,
+  pricing: Pricing,
+  model: string,
+  estimate: () => number,
+): Promise<number | null> {
+  try {
+    if (pricing.load) await pricing.load(model);
+    return estimate();
+  } catch (error) {
+    if (!(error instanceof UnknownPriceError)) throw error;
+    deps.log?.("assistant_price_unknown", { assistant: assistant.key, model: error.model });
+    return null;
+  }
+}
+
 /**
  * One answer, in the one order that is safe: screen (free) -> switch -> preload tools -> reserve cost -> tool loop -> settle ->
  * leak check -> schema -> your validate -> your finalize. A failure is a code, never the model's text or a technical message.
@@ -344,7 +364,7 @@ export async function answer<Output, Context extends ToolContext, History = unkn
   input: AnswerInput<Context, History>,
 ): Promise<AnswerResult<Output>> {
   const { provider, ledger, log } = deps;
-  const pricing = deps.pricing ?? defaultPricing;
+  const pricing = pricingFor(provider, deps.pricing);
   const screen = assistant.screen ?? defaultScreen;
   const verdict = screen(input.question);
   if (!verdict.ok) return { ok: false, code: "refused", detail: verdict.reason };
@@ -413,13 +433,16 @@ export async function answer<Output, Context extends ToolContext, History = unkn
   // Everything that is sent is paid for: the texts, the answer's schema and the tools.
   let promptCharacters = prompt.system.length + attachedCharactersOf(request);
   for (const message of prompt.messages) promptCharacters += message.content.length;
-  const reservedMicros = estimateLoopCostMicros(
-    model,
-    promptCharacters,
-    assistant.limits.maxOutputTokens,
-    assistant.limits.maxSteps,
-    pricing,
+  const reservedMicros = await reservationFor(assistant, deps, pricing, model, () =>
+    estimateLoopCostMicros(
+      model,
+      promptCharacters,
+      assistant.limits.maxOutputTokens,
+      assistant.limits.maxSteps,
+      pricing,
+    ),
   );
+  if (reservedMicros === null) return { ok: false, code: "price_unknown", detail: model };
 
   const reservation = await ledger.reserve({
     featureKey: assistant.key,
@@ -479,7 +502,7 @@ export async function resumeAnswer<Output, Context extends ToolContext = ToolCon
   input: AnswerResumeInput<Context>,
 ): Promise<AnswerResult<Output>> {
   const { provider, ledger } = deps;
-  const pricing = deps.pricing ?? defaultPricing;
+  const pricing = pricingFor(provider, deps.pricing);
   const state = input.resume;
   if (state.version !== 1 || state.assistantKey !== assistant.key)
     return {
@@ -508,13 +531,16 @@ export async function resumeAnswer<Output, Context extends ToolContext = ToolCon
   let promptCharacters = requestBase.system.length + attachedCharactersOf(current);
   for (const message of state.loop.messages) promptCharacters += message.content.length;
   const remaining = assistant.limits.maxSteps - state.loop.step;
-  const reservedMicros = estimateResumedLoopCostMicros(
-    model,
-    promptCharacters,
-    requestBase.maxOutputTokens,
-    remaining,
-    pricing,
+  const reservedMicros = await reservationFor(assistant, deps, pricing, model, () =>
+    estimateResumedLoopCostMicros(
+      model,
+      promptCharacters,
+      requestBase.maxOutputTokens,
+      remaining,
+      pricing,
+    ),
   );
+  if (reservedMicros === null) return { ok: false, code: "price_unknown", detail: model };
   const reservation = await ledger.reserve({
     featureKey: assistant.key,
     reference: `${state.reference}#${state.loop.step + 1}`,
@@ -661,7 +687,9 @@ async function finishAnswer<Output, Context extends ToolContext, History>(
           ? "budget"
           : loop.reason === "step_limit"
             ? "invalid_output"
-            : "provider",
+            : loop.providerCode === "price_unknown"
+              ? "price_unknown"
+              : "provider",
     };
   }
 

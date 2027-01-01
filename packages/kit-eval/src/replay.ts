@@ -1,5 +1,5 @@
 import {
-  defaultPricing,
+  pricingFor,
   runToolLoop,
   type AiProvider,
   type CompletionRequest,
@@ -120,7 +120,7 @@ export interface ReplayStepOptions {
  * answered. A model that fails is a throw, which the runner counts as noise of the plumbing and not as a wrong answer.
  */
 export function replayStep(options: ReplayStepOptions): EvalStep<ReplayInput, string> {
-  const pricing = options.pricing ?? defaultPricing;
+  const pricing = pricingFor(options.provider, options.pricing);
   return async (input, candidate, context) => {
     const request = applyCandidate(input.request, context.surfaces, candidate);
     const notes = { unrecordedCalls: 0 };

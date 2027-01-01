@@ -1,13 +1,14 @@
 {
   "name": "@tropicalhub/kit-ai",
-  "version": "0.7.0",
-  "description": "Declarative AI assistants: provider, gateway, fake, cost ledger, tool-use loop, defineAssistant, abuse suite.",
+  "version": "0.8.0",
+  "description": "Declarative AI assistants: providers, live model catalog, gateway, fake, cost ledger, tool-use loop, defineAssistant, abuse suite.",
   "keywords": [
     "ai",
     "assistant",
     "bun",
     "cost-ledger",
     "llm",
+    "model-catalog",
     "tool-use",
     "tropicalhub"
   ],
@@ -27,6 +28,7 @@
     "llms-full.txt",
     "skills",
     "sql",
+    "THIRD_PARTY_NOTICES.md",
     "README.md",
     "LICENSE"
   ],
@@ -73,6 +75,31 @@
       "bun": "./src/streaming.ts",
       "import": "./dist/streaming.js"
     },
+    "./catalog": {
+      "types": "./dist/catalog.d.ts",
+      "bun": "./src/catalog.ts",
+      "import": "./dist/catalog.js"
+    },
+    "./models": {
+      "types": "./dist/models.d.ts",
+      "bun": "./src/models.ts",
+      "import": "./dist/models.js"
+    },
+    "./prices": {
+      "types": "./dist/prices.d.ts",
+      "bun": "./src/prices.ts",
+      "import": "./dist/prices.js"
+    },
+    "./icons": {
+      "types": "./dist/icons.d.ts",
+      "bun": "./src/icons.ts",
+      "import": "./dist/icons.js"
+    },
+    "./icons/react": {
+      "types": "./dist/icons-react.d.ts",
+      "bun": "./src/icons-react.ts",
+      "import": "./dist/icons-react.js"
+    },
     "./postgres": {
       "types": "./dist/postgres.d.ts",
       "bun": "./src/postgres.ts",
@@ -91,5 +118,13 @@
   },
   "dependencies": {
     "@tropicalhub/kit-tools": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "^19"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
   }
 }

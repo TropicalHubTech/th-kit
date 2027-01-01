@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Trava só de leitura: lista as automações ativas da HubSpot que alcançam o que vai ser gravado.
+"""Read-only lock: lists the active HubSpot automations that reach what is about to be written.
 
-Saída 0: nada notifica, fora o que já foi lido e anotado em --reviewed.
-Saída 3: alguma automação pode notificar ou precisa ser lida.
-Outra saída: a verificação não rodou, e isso vale como bloqueio.
+Exit 0: nothing notifies, apart from what was already read and noted in --reviewed.
+Exit 3: some automation may notify or needs to be read.
+Any other exit: the check did not run, and that counts as blocked.
 """
 import argparse, concurrent.futures as cf, json, os, re, subprocess, sys, time, datetime as dt
 
@@ -11,16 +11,16 @@ CLI = os.path.expanduser('~/.hubspot/bin/hubspot')
 CREATE_EVENT = '4-1463224'
 
 NOTIFIES = {  # actionTypeId -> (level, what it does)
-    '0-4': ('EXTERNAL', 'envia e-mail ao contato'),
-    '0-23': ('EXTERNAL', 'envia e-mail a destinatários fixos'),
-    '0-8': ('INTERNAL', 'avisa usuários por e-mail'),
-    '0-9': ('INTERNAL', 'avisa usuários dentro da HubSpot'),
-    '0-3': ('INTERNAL', 'cria tarefa (o responsável é avisado)'),
-    '0-11': ('INTERNAL', 'troca o proprietário (ele é avisado)'),
+    '0-4': ('EXTERNAL', 'sends email to the contact'),
+    '0-23': ('EXTERNAL', 'sends email to fixed recipients'),
+    '0-8': ('INTERNAL', 'notifies users by email'),
+    '0-9': ('INTERNAL', 'notifies users inside HubSpot'),
+    '0-3': ('INTERNAL', 'creates a task (the assignee is notified)'),
+    '0-11': ('INTERNAL', 'changes the owner (who is notified)'),
 }
-INDIRECT = {'0-14': 'cria registro (verifique o que dispara nele)', '0-15': 'inscreve em outra automação',
-            '0-63809083': 'põe em lista (pode disparar outra automação)',
-            '0-31': 'muda o status de contato de marketing (cobrança)', '0-43347357': 'muda a inscrição de e-mail'}
+INDIRECT = {'0-14': 'creates a record (check what triggers on it)', '0-15': 'enrolls in another automation',
+            '0-63809083': 'adds to a list (may trigger another automation)',
+            '0-31': 'changes the marketing contact status (billing)', '0-43347357': 'changes the email subscription'}
 SILENT = {'0-1', '0-5', '0-29', '0-33', '0-35', '0-63189541', '0-63863438', '0-73444249', '0-44475148'}
 SEND_HINT = re.compile(r'single-send|transactional|/emails\b|/conversations/|sendmail|nodemailer|smtp|twilio|whatsapp|hooks\.slack', re.I)
 HUBSPOT_HOSTS = ('hubapi.com', 'hubspot.com')
@@ -156,27 +156,27 @@ def findings(flow, record):
             continue
         if kind == 'WEBHOOK':
             url = a.get('webUrl') or ''
-            out.append(('EXTERNAL', 'webhook para ' + (url.split('/')[2] if '//' in url else url or 'endereço desconhecido')))
+            out.append(('EXTERNAL', 'webhook to ' + (url.split('/')[2] if '//' in url else url or 'unknown address')))
         elif kind == 'CUSTOM_CODE' or code:
             hosts = sorted({h for h in re.findall(r'https?://([\w.-]+)', code) if not h.endswith(HUBSPOT_HOSTS)})
             hints = sorted({m.lower() for m in SEND_HINT.findall(code)})
             if hosts or hints:
-                out.append(('READ', 'código próprio: ' + ', '.join(hosts + hints)))
+                out.append(('READ', 'custom code: ' + ', '.join(hosts + hints)))
         elif type_id in NOTIFIES:
             out.append(NOTIFIES[type_id])
         elif type_id in INDIRECT:
             out.append(('INDIRECT', INDIRECT[type_id]))
         elif type_id.startswith('1-'):
-            out.append(('READ', 'ação de app ' + type_id + ' (pode mandar mensagem para fora)'))
+            out.append(('READ', 'app action ' + type_id + ' (may send a message outside)'))
         elif type_id == '0-5':
             fields = a.get('fields') or {}
             prop, value = fields.get('property_name'), (fields.get('value') or {}).get('staticValue')
             if prop == 'hubspot_owner_id':
-                out.append(('INTERNAL', 'define o proprietário (ele é avisado)'))
+                out.append(('INTERNAL', 'sets the owner (who is notified)'))
             elif prop in ('hs_pipeline', 'hs_pipeline_stage') and prop in record and str(value) not in record[prop]:
-                out.append(('INDIRECT', f'move o registro ({prop}={value}; verifique esse destino)'))
+                out.append(('INDIRECT', f'moves the record ({prop}={value}; check that destination)'))
         elif type_id not in SILENT:
-            out.append(('READ', 'ação desconhecida ' + type_id))
+            out.append(('READ', 'unknown action ' + type_id))
     return sorted(set(out))
 
 
@@ -190,20 +190,20 @@ def with_enrolled(portal, flow, record, by_id, depth=0):
         if target in by_id:
             out += with_enrolled(portal, by_id[target], record, by_id, depth + 1)
         else:
-            out.append(('READ', f'inscreve na automação {target}, que não foi lida'))
+            out.append(('READ', f'enrolls in automation {target}, which was not read'))
     return sorted(set(out))
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--portal', required=True, help='id do portal')
-    p.add_argument('--object', default='0-5', help='objectTypeId gravado (0-1 contato, 0-3 negócio, 0-5 ticket)')
-    p.add_argument('--set', action='append', default=[], metavar='propriedade=valor',
-                   help='valor que os registros gravados podem ter; repita para vários; vazio (propriedade=) para o que eles não têm')
-    p.add_argument('--update', action='store_true', help='atualização de registro existente, não criação')
-    p.add_argument('--cache', help='onde guardar as definições (padrão ~/.cache/th-hubspot-automations/<portal>)')
-    p.add_argument('--reviewed', help='arquivo com "flowId:revisionId  por que não alcança estes registros" por linha; '
-                                      'automação editada muda de revisão e volta a bloquear')
+    p.add_argument('--portal', required=True, help='portal id')
+    p.add_argument('--object', default='0-5', help='objectTypeId being written (0-1 contact, 0-3 deal, 0-5 ticket)')
+    p.add_argument('--set', action='append', default=[], metavar='property=value',
+                   help='value the written records may have; repeat for several; empty (property=) for what they do not have')
+    p.add_argument('--update', action='store_true', help='update of an existing record, not creation')
+    p.add_argument('--cache', help='where to store the definitions (default ~/.cache/th-hubspot-automations/<portal>)')
+    p.add_argument('--reviewed', help='file with one "flowId:revisionId  why it does not reach these records" per line; '
+                                      'an edited automation changes revision and blocks again')
     args = p.parse_args()
     reviewed = set()
     if args.reviewed:
@@ -225,7 +225,7 @@ def main():
                 return kept
         flow = get_flow(args.portal, item['id'])
         if 'revisionId' not in flow:
-            raise RuntimeError('automação não lida: ' + item['id'])
+            raise RuntimeError('automation not read: ' + item['id'])
         with open(path, 'w') as fh:
             json.dump(flow, fh)
         return flow
@@ -235,7 +235,7 @@ def main():
         for n, flow in enumerate(pool.map(read, listed), 1):
             flows.append(flow)
             if n % 50 == 0 or n == len(listed):
-                print(f'lendo automações {n}/{len(listed)} ({time.time() - started:.0f}s)', file=sys.stderr, flush=True)
+                print(f'reading automations {n}/{len(listed)} ({time.time() - started:.0f}s)', file=sys.stderr, flush=True)
     by_id = {f['id']: f for f in flows}
     hits = []
     for f in flows:
@@ -245,23 +245,23 @@ def main():
             continue
         found = with_enrolled(args.portal, f, record, by_id)
         if found:
-            hits.append((f, found, 'por associação' if associated else 'direta'))
+            hits.append((f, found, 'by association' if associated else 'direct'))
     now = dt.datetime.now(dt.timezone(dt.timedelta(hours=-3))).strftime('%d/%m/%Y %H:%M')
-    print(f'portal {args.portal} | {now} (Brasília) | {len(flows)} automações ativas lidas | objeto {args.object} { {k: sorted(v) for k, v in record.items()} }')
+    print(f'portal {args.portal} | {now} (Brasília) | {len(flows)} active automations read | object {args.object} { {k: sorted(v) for k, v in record.items()} }')
     order = {'EXTERNAL': 0, 'READ': 1, 'INTERNAL': 2, 'INDIRECT': 3}
     for level in order:
         rows = [h for h in hits if min(h[1], key=lambda x: order[x[0]])[0] == level]
         if rows:
-            label = {'EXTERNAL': 'SAI DA EMPRESA', 'READ': 'PRECISA LER', 'INTERNAL': 'AVISA USUÁRIOS', 'INDIRECT': 'INDIRETO'}[level]
+            label = {'EXTERNAL': 'LEAVES THE COMPANY', 'READ': 'NEEDS READING', 'INTERNAL': 'NOTIFIES USERS', 'INDIRECT': 'INDIRECT'}[level]
             print(f'\n== {label}: {len(rows)}')
         for f, found, how in sorted(rows, key=lambda h: h[0]['name']):
-            seen = 'revisada | ' if f"{f['id']}:{f.get('revisionId')}" in reviewed else ''
+            seen = 'reviewed | ' if f"{f['id']}:{f.get('revisionId')}" in reviewed else ''
             print(f"{seen}{f['id']}:{f.get('revisionId')} | {f['name'].strip()} | {'; '.join(sorted({w for _, w in found}))} | {how}")
     loud = [h for h in hits if any(l in ('EXTERNAL', 'READ', 'INTERNAL') for l, _ in h[1])]
     blocking = [h for h in loud if f"{h[0]['id']}:{h[0].get('revisionId')}" not in reviewed]
-    print(f'\nRESULTADO: {"BLOQUEADO" if blocking else "LIBERADO"} ({len(blocking)} podem notificar ou precisam ser lidas, '
-          f'{len(loud) - len(blocking)} já revisadas, {len(hits) - len(loud)} só indiretas)')
-    print('Fora do alcance desta checagem: aviso nativo da HubSpot (atribuição de proprietário) e webhooks de apps instalados.')
+    print(f'\nRESULT: {"BLOCKED" if blocking else "CLEARED"} ({len(blocking)} may notify or need reading, '
+          f'{len(loud) - len(blocking)} already reviewed, {len(hits) - len(loud)} indirect only)')
+    print('Out of reach of this check: native HubSpot notification (owner assignment) and webhooks of installed apps.')
     sys.exit(3 if blocking else 0)
 
 

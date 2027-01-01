@@ -1,6 +1,6 @@
-# @tropicalhub/kit-ai 0.7.0
+# @tropicalhub/kit-ai 0.8.0
 
-> Declarative AI assistants: provider, gateway, fake, cost ledger, tool-use loop, defineAssistant, abuse suite.
+> Declarative AI assistants: providers, live model catalog, gateway, fake, cost ledger, tool-use loop, defineAssistant, abuse suite.
 
 # @tropicalhub/kit-ai
 
@@ -55,7 +55,8 @@ Fixed order: free screening (`screen`) -> switch on -> preloaded tools -> cost r
 - `createFakeProvider()`: scriptable (`script`, `askForTools`), records `calls`. Mandatory in tests.
 - Ledger: `createMemoryLedger()` (test and dev) or `createPostgresLedger(fromBunSql(sql))` from `@tropicalhub/kit-ai/postgres`. Schema in `sql/ai-ledger.sql` (idempotent). The reservation runs under an advisory lock per key: two workers do not fight over the last cent. Month time zone: `monthTimeZone`.
 - `extractJsonObject(text)`: the first JSON object in a model reply, tolerating a code fence and prose around it (throws if there is none). `runToolLoop({ onCall })` reports each model call with its own tokens and cost, for whoever keeps a call-by-call log (`kit-workflow` does this). `answer`/`resumeAnswer` accept `onToolRun(run)` in `AnswerDeps` to report each tool call as it finishes (`callId`, `name`, `input`, `outcome`, `output`).
-- Pricing: `createPricing({ prices })`; an unknown model pays the conservative price; `fake/...` is free.
+- Pricing: `createPricing({ prices })` looks in yours, then in the kit's table (`/prices`); `fake/...` is free; **a model with no price is refused** (`UnknownPriceError`, `price_unknown`) unless `fallback: FALLBACK_PRICE` is passed. Covered providers (`isCovered`) are never refused. A provider with its own `pricing` is used when none is passed.
+- Model catalog (`/catalog`): `createModelCatalog({ providers: { name: { driver, apiKey, url? } }, prices?, store? })` with drivers `anthropic`, `claude-subscription`, `openai`, `openrouter`, `gemini`, `groq`, `mistral`, `deepseek`, `xai`, `ollama`, `openai-compatible`. `list(name, { refresh?, kind? })` (live, remembered, `isStale` when the provider is down), `resolve(name, { family })`, `newerThan(name, id)`, `provider(name, { model })`, `pricing(name)`, `forget(name)`. Store the exact id; the kit never changes it. Never type a list of models in an app: use this. Pickers: `modelOptions`/`modelFamilies` (`/models`, browser-safe). Icons: `/icons` (data) and `/icons/react` (`ModelIcon`). Persist lists with `createPostgresModelListStore` (`sql/ai-models.sql`).
 
 ## Testing
 
@@ -128,7 +129,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `function createFakeProvider(options: FakeProviderOptions`
 - `function createGatewayProvider(options: GatewayOptions): AiProvider`: An OpenAI-dialect gateway with a JSON-schema response format.
 - `function createMemoryLedger(options:`: In-memory ledger with the same rules as the Postgres one (months are UTC calendar months).
-- `function createPricing(options: PricingOptions`: Models named `fake/...` are free; unknown ones cost the fallback, so ceilings trip early instead of late.
+- `function createPricing(options: PricingOptions`: Your prices, then the kit's table of known ones (`prices.ts`).
 - `function createRecitationCheck(rulesText: string): (text: string)`: Precomputes the seven-word windows of the rules once per assistant, so the check per answer is a set lookup.
 - `function createScreen(rules: readonly ScreenRule[]`: A screen that looks for the given rules only (each assistant keeps the reasons its scope needs).
 - `function createSubagentTool<Output, Context extends ToolContext`: A `kit-tools` tool that delegates a self-contained question to an assistant (a subagent) and returns its answer.
@@ -150,7 +151,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `type FakeResponse`
 - `class FakeStreamFailure`: A scripted turn that streams `partial` and then fails (`failMidStream('{"reply":"Hal')`).
 - `class FakeToolCalls`: A scripted turn in which the model asks for tools instead of answering (`askForTools({ name, input })`).
-- `const FALLBACK_PRICE: ModelPrice`: A model the table does not know is charged at this conservative price (US$ 1 in, US$ 4 out per million tokens).
+- `const FALLBACK_PRICE: ModelPrice`: A conservative price (US$ 1 in, US$ 4 out per million tokens), for who chooses to charge unknown models instead of refusing them.
 - `interface FeatureDefaults`
 - `type FeaturePatch`
 - `interface FeatureSwitch extends FeatureDefaults`
@@ -159,6 +160,9 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `interface GatewayOptions`
 - `type GatewayStreamReader`: A streamed answer put back into the shape of a plain body; undefined when the response is not a stream.
 - `interface HistoryTurn<Data`: One past turn.
+- `const KNOWN_PRICES: Readonly<`
+- `function knownPrice(model: string, provider?: string): ModelPrice | undefined`: The table's price for an id, by the provider that serves it; without one, only the ids of first-party providers.
+- `interface KnownPriceTable`
 - `function loadAiProvider(`: Provider from the environment.
 - `interface LoopCall`: One finished model call of the loop.
 - `interface LoopExchange`: What one model call was asked and what it answered.
@@ -176,6 +180,8 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `interface PendingToolCall`
 - `interface PreloadInput`
 - `interface Pricing`
+- `function pricingFor(`: The pricing of a call: the one given, else the provider's own, else the default; a covered provider is never refused.
+- `function pricingFrom(`: A `Pricing` from the one function that says what each model costs.
 - `interface PricingOptions`
 - `interface PromptInput<Data`
 - `async function provisionAssistants(`: Writes the assistant's first admin switch values; call once per assistant at boot.
@@ -218,6 +224,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `type ToolRunOutcome`
 - `interface ToolUse`: A tool the assistant may use.
 - `interface TypedSchema<T>`
+- `class UnknownPriceError extends AiProviderError`: A metered call was not made: nobody gave a price for its model, so no ceiling could hold it.
 - `interface UpdateOptions`
 - `type UpdateResult`
 - `const USER_TAG`
@@ -320,9 +327,123 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `interface TextFeed`
 - `interface TextFeedOptions`
 
+### `@tropicalhub/kit-ai/catalog`
+
+- `interface CatalogModel`: One model of one declared provider.
+- `interface CatalogPrice extends ModelPrice`
+- `function createMemoryModelListStore(): ModelListStore`: The store of tests and of a single process.
+- `function createModelCatalog<Name extends string>(`
+- `interface DeclaredProvider<Name extends string`
+- `const DRIVERS: Readonly<Record<ProviderDriver, DriverSpec>>`
+- `interface DriverSpec`
+- `type ListedModel`: A model as read from the provider: `price` only when the API says it.
+- `interface ListOptions`
+- `function makerName(slug: string): string`: The name of a company for people.
+- `function makerSlug(value: string): string`: One slug per company: `meta-llama` and `Meta` are `meta`.
+- `interface ModelCapabilities`: Only what the provider's API says: an absent field is unknown, not false.
+- `interface ModelCatalog<Name extends string`
+- `class ModelCatalogError extends AiProviderError`: A question the catalog cannot answer: a name that is not declared, a driver with no list, a family with no model.
+- `interface ModelCatalogOptions<Name extends string>`
+- `const modelDate`: The date written in an id, as it sorts (`20250807`, `2411`).
+- `function modelFamilies(models: readonly CatalogModel[]): ModelFamily[]`: The chat models grouped by maker and family, for a "choose a family" picker.
+- `function modelFamily(id: string): string | undefined`: The family of an id: its words without versions, dates, sizes and release tags (`gemini-2.5-flash` is `gemini-flash`).
+- `interface ModelFamily`
+- `type ModelKind`
+- `interface ModelList`
+- `interface ModelListStore`: Where the last good list of each provider is kept between processes (`createPostgresModelListStore` for one).
+- `interface ModelOption`
+- `function modelOptions(`: A list as the options of a select or combobox: grouped by maker (or family, or provider), newest first in each group.
+- `interface ModelSelector`: What to pick when you want a family and not a model: "the newest Opus".
+- `function modelVersion(id: string): number[]`: The version in an id as numbers (`claude-opus-4-8` is `[4, 8]`); empty when it has none.
+- `function newerModel(`: A newer model of the same family and maker as `id`, to OFFER to the person: nothing here changes what is in use.
+- `function newestModel(`: The newest chat model of a family, or undefined.
+- `function prettyModelName(id: string): string`: A readable name made from an id, for a provider that gives none: no path, no date, versions with dots and the usual casing (`claude-opus-4-8` is "Claude Opus 4.8", `gpt-5-mini-2025-08-07` is "GPT-5 Mini").
+- `type PriceSource`: Where a price came from: you, the provider's model API, or the kit's table of known prices.
+- `interface ProviderDeclaration`: One provider, plugged: which one it is, its key and, when it is not the usual one, its address.
+- `type ProviderDriver`
+- `interface ProviderOptions`
+- `interface StoredModelList`: What is kept of a list.
+
+### `@tropicalhub/kit-ai/models`
+
+- `interface CatalogModel`: One model of one declared provider.
+- `interface CatalogPrice extends ModelPrice`
+- `function makerName(slug: string): string`: The name of a company for people.
+- `function makerSlug(value: string): string`: One slug per company: `meta-llama` and `Meta` are `meta`.
+- `interface ModelCapabilities`: Only what the provider's API says: an absent field is unknown, not false.
+- `const modelDate`: The date written in an id, as it sorts (`20250807`, `2411`).
+- `function modelFamilies(models: readonly CatalogModel[]): ModelFamily[]`: The chat models grouped by maker and family, for a "choose a family" picker.
+- `function modelFamily(id: string): string | undefined`: The family of an id: its words without versions, dates, sizes and release tags (`gemini-2.5-flash` is `gemini-flash`).
+- `interface ModelFamily`
+- `type ModelKind`
+- `interface ModelOption`
+- `function modelOptions(`: A list as the options of a select or combobox: grouped by maker (or family, or provider), newest first in each group.
+- `interface ModelSelector`: What to pick when you want a family and not a model: "the newest Opus".
+- `function modelVersion(id: string): number[]`: The version in an id as numbers (`claude-opus-4-8` is `[4, 8]`); empty when it has none.
+- `function newerModel(`: A newer model of the same family and maker as `id`, to OFFER to the person: nothing here changes what is in use.
+- `function newestModel(`: The newest chat model of a family, or undefined.
+- `function prettyModelName(id: string): string`: A readable name made from an id, for a provider that gives none: no path, no date, versions with dots and the usual casing (`claude-opus-4-8` is "Claude Opus 4.8", `gpt-5-mini-2025-08-07` is "GPT-5 Mini").
+- `type PriceSource`: Where a price came from: you, the provider's model API, or the kit's table of known prices.
+
+### `@tropicalhub/kit-ai/prices`
+
+- `const KNOWN_PRICES: Readonly<`
+- `function knownPrice(model: string, provider?: string): ModelPrice | undefined`: The table's price for an id, by the provider that serves it; without one, only the ids of first-party providers.
+- `interface KnownPriceTable`
+
+### `@tropicalhub/kit-ai/icons`
+
+- `const ai21Icon: ModelIconData`
+- `const alibabaIcon: ModelIconData`
+- `const allenaiIcon: ModelIconData`
+- `const anthropicIcon: ModelIconData`
+- `const arceeIcon: ModelIconData`
+- `const awsIcon: ModelIconData`
+- `const baiduIcon: ModelIconData`
+- `const bytedanceIcon: ModelIconData`
+- `const claudeIcon: ModelIconData`
+- `const cohereIcon: ModelIconData`
+- `const deepseekIcon: ModelIconData`
+- `const geminiIcon: ModelIconData`
+- `const gemmaIcon: ModelIconData`
+- `const googleIcon: ModelIconData`
+- `const grokIcon: ModelIconData`
+- `const groqIcon: ModelIconData`
+- `const ibmIcon: ModelIconData`
+- `const inceptionIcon: ModelIconData`
+- `const kimiIcon: ModelIconData`
+- `const liquidIcon: ModelIconData`
+- `const makerIcon`: The icon of a maker, or the neutral one.
+- `const metaIcon: ModelIconData`
+- `const microsoftIcon: ModelIconData`
+- `const minimaxIcon: ModelIconData`
+- `const mistralIcon: ModelIconData`
+- `function modelIcon(model:`: The icon of a model: its line's, else its maker's, else the neutral one.
+- `interface ModelIconData`: An icon as data.
+- `const moonshotIcon: ModelIconData`
+- `const nousResearchIcon: ModelIconData`
+- `const nvidiaIcon: ModelIconData`
+- `const ollamaIcon: ModelIconData`
+- `const openaiIcon: ModelIconData`
+- `const openrouterIcon: ModelIconData`
+- `const perplexityIcon: ModelIconData`
+- `const providerIcon`: The icon of a provider, by its driver.
+- `const qwenIcon: ModelIconData`
+- `const stepfunIcon: ModelIconData`
+- `const tencentIcon: ModelIconData`
+- `const unknownIcon: ModelIconData`: For a maker with no icon here: a plain shape of the kit's own.
+- `const xaiIcon: ModelIconData`
+- `const zaiIcon: ModelIconData`
+
+### `@tropicalhub/kit-ai/icons/react`
+
+- `function ModelIcon(`
+- `interface ModelIconProps extends Omit<SVGProps<SVGSVGElement>, "children" | "viewBox">`
+
 ### `@tropicalhub/kit-ai/postgres`
 
 - `function createPostgresLedger(`
+- `function createPostgresModelListStore(db: SqlRunner): ModelListStore`: The last good model list of each provider, shared between processes.
 - `const fromBunSql`: Adapts a Bun `SQL` pool.
 - `interface PostgresLedgerOptions`
 - `interface SqlRunner`

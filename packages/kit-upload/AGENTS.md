@@ -99,6 +99,7 @@ Create it once, outside of any screen: what is being sent goes on when the scree
 
 - `add` answers the ids at once, so a text can already point to a file that is still going. The id is the `uploadId` of the server.
 - `getSnapshot()` gives `status` (`queued`, `sending`, `waiting`, `paused`, `finishing`, `done`, `failed`), `progress`, `bytesPerSecond`, `secondsLeft`, `error.code` and `result`. Only the entry that changed is a new object.
+- `fileOf(id)` gives the chosen file while this tab has it: see Showing a chosen file.
 - `pause`, `resume`, `retry`, `cancel`, `dismiss`. Finished ones stay in the list until `dismiss`, or leave after `keepDoneMs`.
 - It tries again by itself when the connection fails, faster when the browser says the network is back, and stops at a refusal.
 - On another site, `withCredentials: true` sends the cookies, and the server names this site in `origins`.
@@ -106,7 +107,28 @@ Create it once, outside of any screen: what is being sent goes on when the scree
 - After a reload the browser no longer has the file: choosing the same file again continues from where it was.
 - Files are read in slices, never whole.
 
-In React, `<UploadProvider client={uploadClient}>`, then `useUploads(filter)` with the filter kept by `useCallback`, `useFileDrop({ onFiles })` (spread `handlers`, style by `isOver`) and `useFilePaste({ onFiles })`. The hooks draw nothing.
+In React, `<UploadProvider client={uploadClient}>`, then `useUploads(filter)` with the filter kept by `useCallback`, `useFileDrop({ onFiles })` (spread `handlers`, style by `isOver`), `useFilePaste({ onFiles })` and `useFilePreview(uploadIdOrFile)`. The hooks draw nothing.
+
+## Showing a chosen file
+
+Before and after it is sent, the screen shows the file it still has: a thumbnail, and the file opened large. Do not keep your own map of object URLs.
+
+```tsx
+const preview = useFilePreview(uploadId); // /react: an upload id, or the File itself
+if (preview.kind === "absent") return <ServerPreview />; // not in this tab, as after a reload
+if (preview.url === null) return <FileIcon />; // "reading" or "file": nothing to open, so not clickable
+if (preview.kind === "image") return <img src={preview.url} alt={name} />;
+// "video" and "audio": <video> and <audio> with controls. "pdf": <iframe src={preview.url}>.
+```
+
+Without React: `watchFilePreview(client.fileOf(id), show)` from `/client`, or with the `File`; it calls `show` at once and again when the file has been opened, and answers the function that lets go.
+
+- The kind is what this browser really opens, tried by the bytes and never by the name: a HEIC or a `.mov` it cannot draw or play comes back as `file`. So does a PDF where the browser has no viewer.
+- The address is the same for everyone who shows the file. It lasts while the upload is in the client or a screen shows it, and is revoked after: never call `URL.revokeObjectURL` on it, and never keep it.
+- What was sent stays here while its upload is in the list, so who sent it does not download it back: leave a `done` upload there while it may be shown. `dismiss` and `keepDoneMs` let it go, except for what a screen shows, or starts to show within a second. When the new place takes longer, as after a slow action, dismiss only once it is there.
+- A `File` that never went through the client works too: keep the same object between renders.
+- An object URL acts as your application, so none is made for HTML, XML or anything else that could run as a page. An SVG comes as a `data:` address, which has no origin: use it only in an `img`. A PDF has exactly `application/pdf`; a sandboxed frame does not open it.
+- With a content security policy: `img-src blob: data:`, `media-src blob:`, `frame-src blob:`.
 
 ## Opening files
 
@@ -250,6 +272,7 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 - `const encodeMetadata`: The `Upload-Metadata` header: keys in the open, values in base64.
 - `const fileKind`: How a browser shows the file by itself, safely.
 - `type FileKind`
+- `type FilePreview`
 - `async function filesFrom(`: Call it in the event itself, before anything else is awaited: the browser empties the transfer right after.
 - `const hasFiles`: Whether what is being dragged has files: a piece of text or a link of the page does not light up the area.
 - `const isTypeAccepted`
@@ -274,6 +297,7 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 - `interface UploadPolicy`: The rule of one kind of file, declared once and checked on both sides.
 - `type UploadStatus`
 - `interface UploadView`
+- `function watchFilePreview(`: Says what a chosen file can be shown as, and its address: `show` is called at once and again when the file has been opened.
 - `const xhrTransport: Transport`: With XMLHttpRequest, in browsers and React Native: `fetch` does not say how much of a body has gone.
 
 ### `@tropicalhub/kit-upload/folder`
@@ -333,9 +357,11 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 ### `@tropicalhub/kit-upload/react`
 
 - `interface FileDropHandlers`
+- `type FilePreview`
 - `const UploadProvider`: Keep the client outside of any screen: what is being sent goes on when the screen closes.
 - `function useFileDrop(options:`: Spread `handlers` on the area.
 - `function useFilePaste(options:`: For `onPaste`: takes a picture or files from the clipboard, and leaves text alone.
+- `function useFilePreview(source: string | Blob | null | undefined): FilePreview`: What to show of a chosen file: give the id of an upload, or the file itself (kept in state, the same object between renders).
 - `function useUploadClient(): UploadClient`
 - `function useUploads(filter?: (upload: ClientUpload)`: The uploads, live.
 

@@ -241,6 +241,19 @@ function parseLines(output: string): ClaudeOutputLine[] {
 /** A model as the program names it: it may add the size of the context window (`claude-opus-5[1m]`). */
 export const withoutWindow = (model: string): string => model.replace(/\[[^\]]*\]$/, "");
 
+/** An alias of the program (`opus`, `sonnet`) instead of a model id: the program says which model it means. */
+const isAlias = (model: string): boolean => /^[a-z]+$/.test(withoutWindow(model));
+
+/** Whether the model that served is the one asked for: the same id, or one of the family an alias names. */
+function isAnswerOf(served: string, asked: string): boolean {
+  const name = withoutWindow(asked);
+  // The two aliases that name no family.
+  if (name === "default" || name === "best") return true;
+  return isAlias(asked)
+    ? withoutWindow(served).split("-").includes(name)
+    : withoutWindow(served) === name;
+}
+
 interface WrittenBlock {
   isAnswer: boolean;
   isTool: boolean;
@@ -377,7 +390,11 @@ function settleRun(run: ClaudeRun, request: CompletionRequest): CompletionResult
       result.structured_output === undefined || result.structured_output === null
         ? (result.result ?? "")
         : JSON.stringify(result.structured_output),
-    model: request.model,
+    // An alias is answered by the model it meant then: that one is said.
+    model: isAlias(request.model)
+      ? (run.answers.findLast((answer) => isAnswerOf(answer.model, request.model))?.model ??
+        request.model)
+      : request.model,
     inputTokens: billed?.inputTokens ?? null,
     outputTokens: billed?.outputTokens ?? null,
   };
@@ -389,10 +406,10 @@ function settleRun(run: ClaudeRun, request: CompletionRequest): CompletionResult
  */
 export function createClaudeSubscriptionProvider(options: ClaudeSubscriptionOptions): AiProvider {
   const settle = options.settle ?? settleRun;
-  const isSameModel =
-    options.isSameModel ?? ((served, asked) => withoutWindow(served) === withoutWindow(asked));
+  const isSameModel = options.isSameModel ?? isAnswerOf;
   return {
     defaultModel: options.defaultModel,
+    isCovered: true,
     async complete(request, call: CallOptions = {}) {
       if (request.tools?.length)
         throw new ClaudeSubscriptionError("not_ready", "The binary is given no tools.");

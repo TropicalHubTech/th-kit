@@ -1,6 +1,8 @@
 {
   "name": "th",
-  "description": "Como a Tropical Hub constrói e entrega: telas, testes, HubSpot, tickets, mensagens, infra. Ligue em cada projeto",
-  "author": { "name": "Tropical Hub" },
+  "description": "How Tropical Hub builds and delivers: screens, tests, HubSpot, tickets, messages, infrastructure. Turn it on in each project",
+  "author": {
+    "name": "Tropical Hub"
+  },
   "repository": "https://github.com/TropicalHubTech/th-kit"
 }

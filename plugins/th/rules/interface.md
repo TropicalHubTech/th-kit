@@ -6,15 +6,15 @@ paths:
   - "**/*.css"
 ---
 
-# Interface: lembrete automático (regras completas na skill `th-ui-telas`)
+# Interface: automatic reminder (full rules in the `th-ui-screens` skill)
 
-Ao criar ou editar tela, componente ou estilo, invoque a skill `th-ui-telas` e leia a referência do assunto antes de agir. Em resumo:
+When creating or editing a screen, component or style, invoke the `th-ui-screens` skill and read the reference on the subject before acting. In short:
 
-- `components/ui/**` só guarda primitivo genérico (reutilizável em qualquer produto, sem importar feature nem marca); estrutura de página vai em `components/layout/**` e o que é de uma funcionalidade em `features/<x>/components/**`; na dúvida, não vai para `ui`.
-- Nenhuma tag HTML crua fora de `components/ui/**`: compor primitivos (`Box`, `Stack`, `Text`, `Heading`, `Button`...). Conferência: `grep -rnE "<(div|span|p|h[1-6]|ul|ol|li|a|section|article|header|footer|nav|main|aside|label|img|button|input|select|textarea|table|form)[ >/]" src --include=*.tsx | grep -v "components/ui/"` deve voltar vazio.
-- SCSS com tokens, nunca Tailwind; `page.tsx` e `layout.tsx` sempre Server Components; ícones só Huge Icons, com o nome resolvido pelo MCP `hugeicons` (nunca de memória).
-- Visual novo passa pelo `designer`; estados completos; `transition` por token e `prefers-reduced-motion`.
-- Antes de entregar, fotos no computador, no tablet e no celular, claro e escuro, conferidas pelas 25 regras de `references/refino-visual.md` (cantos por tamanho, espaços 4, 8, 12, 16, 24, 32 e 48, uma linha de partida, um foco por área, ícone sem fundo).
-- Formulário: erro por campo em tempo real, sem salto de layout; obrigatório indicado; placeholder útil.
-- Sem cara de IA: um botão cheio por tela, cada fato uma vez, selo só na exceção; nada de filete colorido na borda esquerda, faísca para dizer IA, dados unidos por ponto no meio, sobretítulo em cada título, slogan ou número inventado (`references/poluicao-visual.md` e `references/textos-de-tela.md`).
-- Foto e logo que a pessoa manda passam pelo tratamento da skill `th-fotos` antes de gravar; a tela não pede recorte, proporção nem formato.
+- `components/ui/**` holds only generic primitives (reusable in any product, importing neither feature nor brand); page structure goes in `components/layout/**` and what belongs to a feature in `features/<x>/components/**`; in doubt, it does not go in `ui`.
+- No raw HTML tag outside `components/ui/**`: compose primitives (`Box`, `Stack`, `Text`, `Heading`, `Button`...). Check: `grep -rnE "<(div|span|p|h[1-6]|ul|ol|li|a|section|article|header|footer|nav|main|aside|label|img|button|input|select|textarea|table|form)[ >/]" src --include=*.tsx | grep -v "components/ui/"` must come back empty.
+- SCSS with tokens, never Tailwind; `page.tsx` and `layout.tsx` always Server Components; icons only from Huge Icons, with the name resolved by the `hugeicons` MCP (never from memory).
+- New visuals go through the `designer`; complete states; `transition` by token and `prefers-reduced-motion`.
+- Before delivering, screenshots on desktop, tablet and phone, light and dark, checked against the 25 rules of `references/visual-refinement.md` (corners by size, spacing 4, 8, 12, 16, 24, 32 and 48, one starting line, one focus per area, icon without a background).
+- Form: error per field in real time, without layout jump; required fields marked; useful placeholder.
+- No AI look: one filled button per screen, each fact once, badge only for the exception; no colored strip on the left edge, no sparkle to say AI, no data joined by a middle dot, no eyebrow above every title, no slogan or invented number (`references/visual-clutter.md` and `references/screen-copy.md`).
+- A photo or logo a person uploads goes through the treatment of the `th-photos` skill before it is saved; the screen asks for no crop, ratio or format.

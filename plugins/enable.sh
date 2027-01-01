@@ -9,9 +9,9 @@ set -euo pipefail
 main() {
   local tool root
   for tool in git jq; do
-    command -v "$tool" >/dev/null || { echo "Falta instalar: $tool" >&2; exit 1; }
+    command -v "$tool" >/dev/null || { echo "Install this first: $tool" >&2; exit 1; }
   done
-  root="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "Rode dentro do repositório do projeto." >&2; exit 1; }
+  root="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "Run this inside the repository of the project." >&2; exit 1; }
   work="$(mktemp -d)"
   trap 'rm -rf "${work:?}"' EXIT
   git clone --quiet --depth 1 ${TH_KIT_REF:+--branch "$TH_KIT_REF"} \
