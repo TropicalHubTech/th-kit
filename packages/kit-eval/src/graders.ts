@@ -1,9 +1,4 @@
-import {
-  extractJsonObject,
-  type AiProvider,
-  type Pricing,
-  defaultPricing,
-} from "@tropicalhub/kit-ai";
+import { extractJsonObject, type AiProvider, type Pricing, pricingFor } from "@tropicalhub/kit-ai";
 import { JudgeIsTestedModelError, UnstableJudgeError } from "./errors.ts";
 import { sameModel } from "./model-id.ts";
 import {
@@ -153,7 +148,7 @@ function parseJudgement(content: string): { id: string; verdict: string; reasoni
 export function checklistGrader<Input, Expected, Output>(
   options: ChecklistGraderOptions<Input, Expected, Output>,
 ): Grader<Input, Expected, Output> {
-  const pricing = options.pricing ?? defaultPricing;
+  const pricing = pricingFor(options.judge.provider, options.pricing);
   const ids = options.criteria.map((criterion) => criterion.id);
   if (new Set(ids).size !== ids.length || ids.length === 0 || ids.some((id) => id.trim() === ""))
     throw new Error("A checklist needs at least one statement, each with its own id.");
@@ -179,6 +174,9 @@ export function checklistGrader<Input, Expected, Output>(
             ? criterion.statement(entry, output)
             : criterion.statement,
       }));
+      // A model nobody priced is refused before it is paid for.
+      await pricing.load?.(options.judge.model);
+      pricing.priceOf(options.judge.model);
       const result = await options.judge.provider.complete({
         model: options.judge.model,
         system: JUDGE_SYSTEM,

@@ -1,19 +1,42 @@
 // Cost accounting. Money is millionths of a US dollar (integers); prices are per million tokens.
 
+import { knownPrice } from "./prices.ts";
+import { AiProviderError, type AiProvider } from "./types.ts";
+
 export interface ModelPrice {
   inputUsdMicrosPerMillionTokens: number;
   outputUsdMicrosPerMillionTokens: number;
+  /** What the whole call costs once its prompt is longer than `overInputTokens`, for a model priced by prompt length. */
+  longContext?: {
+    overInputTokens: number;
+    inputUsdMicrosPerMillionTokens: number;
+    outputUsdMicrosPerMillionTokens: number;
+  };
 }
 
 export interface Pricing {
+  /** Throws `UnknownPriceError` for a model no source gives a price for. */
   priceOf(model: string): ModelPrice;
   /** What a call cost, rounded up to a whole micro-dollar. */
   costMicros(model: string, inputTokens: number, outputTokens: number): number;
   /** The most a call can cost: the whole prompt in, the whole output allowance out. Reserved before the call. */
   estimateCostMicros(model: string, promptCharacters: number, maxOutputTokens: number): number;
+  /** Gets what is needed to price a model (a catalog reads the provider's list). Awaited before a call is reserved. */
+  load?(model: string): Promise<void>;
 }
 
-/** A model the table does not know is charged at this conservative price (US$ 1 in, US$ 4 out per million tokens). */
+/** A metered call was not made: nobody gave a price for its model, so no ceiling could hold it. Nothing was sent. */
+export class UnknownPriceError extends AiProviderError {
+  constructor(readonly model: string) {
+    super(
+      "price_unknown",
+      `no price is known for model "${model}": give it in createPricing({ prices }) or in the catalog's prices`,
+    );
+    this.name = "UnknownPriceError";
+  }
+}
+
+/** A conservative price (US$ 1 in, US$ 4 out per million tokens), for who chooses to charge unknown models instead of refusing them. */
 export const FALLBACK_PRICE: ModelPrice = {
   inputUsdMicrosPerMillionTokens: 1_000_000,
   outputUsdMicrosPerMillionTokens: 4_000_000,
@@ -26,23 +49,26 @@ export const estimateTokens = (characters: number): number =>
   Math.ceil(characters / CHARACTERS_PER_TOKEN);
 
 export interface PricingOptions {
+  /** Your prices, by the exact id. They win over every other source. */
   prices?: Record<string, ModelPrice>;
+  /** Charges a model without a price this much. Absent: such a model is refused (`UnknownPriceError`). */
   fallback?: ModelPrice;
 }
 
-/** Models named `fake/...` are free; unknown ones cost the fallback, so ceilings trip early instead of late. */
-export function createPricing(options: PricingOptions = {}): Pricing {
-  const prices = options.prices ?? {};
-  const fallback = options.fallback ?? FALLBACK_PRICE;
-  const priceOf = (model: string): ModelPrice =>
-    model.startsWith("fake/")
-      ? FREE
-      : ((Object.hasOwn(prices, model) ? prices[model] : undefined) ?? fallback);
+/** A `Pricing` from the one function that says what each model costs. */
+export function pricingFrom(
+  priceOf: (model: string) => ModelPrice,
+  load?: (model: string) => Promise<void>,
+): Pricing {
   const costMicros = (model: string, inputTokens: number, outputTokens: number): number => {
     const price = priceOf(model);
+    const tier =
+      price.longContext && inputTokens > price.longContext.overInputTokens
+        ? price.longContext
+        : price;
     return Math.ceil(
-      (inputTokens * price.inputUsdMicrosPerMillionTokens +
-        outputTokens * price.outputUsdMicrosPerMillionTokens) /
+      (inputTokens * tier.inputUsdMicrosPerMillionTokens +
+        outputTokens * tier.outputUsdMicrosPerMillionTokens) /
         1_000_000,
     );
   };
@@ -51,7 +77,51 @@ export function createPricing(options: PricingOptions = {}): Pricing {
     costMicros,
     estimateCostMicros: (model, promptCharacters, maxOutputTokens) =>
       costMicros(model, estimateTokens(promptCharacters), maxOutputTokens),
+    ...(load ? { load } : {}),
   };
 }
 
+/** Your prices, then the kit's table of known ones (`prices.ts`). Models named `fake/...` are free. */
+export function createPricing(options: PricingOptions = {}): Pricing {
+  const prices = options.prices ?? {};
+  return pricingFrom((model) => {
+    if (model.startsWith("fake/")) return FREE;
+    const price =
+      (Object.hasOwn(prices, model) ? prices[model] : undefined) ??
+      knownPrice(model) ??
+      options.fallback;
+    if (!price) throw new UnknownPriceError(model);
+    return price;
+  });
+}
+
 export const defaultPricing: Pricing = createPricing();
+
+/** For calls nobody pays one by one: a model without a price counts as zero instead of being refused. */
+function withoutRefusal(pricing: Pricing): Pricing {
+  const zeroWhenUnknown = <Value>(read: () => Value, zero: Value): Value => {
+    try {
+      return read();
+    } catch (error) {
+      if (error instanceof UnknownPriceError) return zero;
+      throw error;
+    }
+  };
+  return {
+    priceOf: (model) => zeroWhenUnknown(() => pricing.priceOf(model), FREE),
+    costMicros: (model, input, output) =>
+      zeroWhenUnknown(() => pricing.costMicros(model, input, output), 0),
+    estimateCostMicros: (model, characters, output) =>
+      zeroWhenUnknown(() => pricing.estimateCostMicros(model, characters, output), 0),
+    ...(pricing.load ? { load: (model: string) => pricing.load!(model) } : {}),
+  };
+}
+
+/** The pricing of a call: the one given, else the provider's own, else the default; a covered provider is never refused. */
+export function pricingFor(
+  provider: Pick<AiProvider, "pricing" | "isCovered">,
+  given?: Pricing,
+): Pricing {
+  const pricing = given ?? provider.pricing ?? defaultPricing;
+  return provider.isCovered ? withoutRefusal(pricing) : pricing;
+}

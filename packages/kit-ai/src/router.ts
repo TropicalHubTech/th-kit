@@ -1,5 +1,5 @@
 import { createFallback, type FallbackOptions } from "./fallback.ts";
-import { defaultPricing, type Pricing } from "./pricing.ts";
+import { defaultPricing, pricingFor, UnknownPriceError, type Pricing } from "./pricing.ts";
 import { AiProviderError, type AiProvider } from "./types.ts";
 
 export type { FallbackEvent, FallbackOptions } from "./fallback.ts";
@@ -23,7 +23,7 @@ export interface ModelRouterOptions<
   routes: Record<Route, readonly ModelTarget<NoInfer<Name>>[]>;
   /** Used by an assistant that names no model. */
   defaultRoute: NoInfer<Route>;
-  /** Prices of the models of the targets. */
+  /** Prices of the models of the targets. Absent: each provider's own, then the default. */
   pricing?: Pricing;
 }
 
@@ -43,10 +43,24 @@ interface OwnedReplay {
 
 const nameOf = ({ provider, model }: ModelTarget) => `${provider}/${model}`;
 
+/** What an answered call cost. A call made straight to the router for a model without a price has already been paid for: no cost is said. */
+function costOf(
+  pricing: Pricing,
+  model: string,
+  input: number,
+  output: number,
+): number | undefined {
+  try {
+    return pricing.costMicros(model, input, output);
+  } catch (error) {
+    if (error instanceof UnknownPriceError) return undefined;
+    throw error;
+  }
+}
+
 export function createModelRouter<Name extends string, Route extends string>(
   options: ModelRouterOptions<Name, Route>,
 ): ModelRouter {
-  const pricing = options.pricing ?? defaultPricing;
   const routes = new Map<string, readonly (ModelTarget<Name> & { name: string })[]>();
   for (const [route, targets] of Object.entries<readonly ModelTarget<Name>[]>(options.routes)) {
     if (targets.length === 0) throw new Error(`route "${route}": name at least one target`);
@@ -61,8 +75,14 @@ export function createModelRouter<Name extends string, Route extends string>(
   if (!routes.has(options.defaultRoute))
     throw new Error(`defaultRoute "${options.defaultRoute}" is not one of the routes`);
   const inOrder = createFallback(options);
-  const dearest = (model: string, cost: (model: string) => number): number =>
-    Math.max(...(routes.get(model)?.map((target) => cost(target.model)) ?? [cost(model)]));
+  const pricingOf = (provider: Name): Pricing =>
+    pricingFor(options.providers[provider], options.pricing);
+  /** The dearest of what the targets of a route cost; a name that is not a route is a model of its own. */
+  const dearest = (model: string, cost: (pricing: Pricing, model: string) => number): number => {
+    const targets = routes.get(model);
+    if (!targets) return cost(options.pricing ?? defaultPricing, model);
+    return Math.max(...targets.map((target) => cost(pricingOf(target.provider), target.model)));
+  };
 
   return {
     defaultModel: options.defaultRoute,
@@ -70,17 +90,21 @@ export function createModelRouter<Name extends string, Route extends string>(
       priceOf: (model) => ({
         inputUsdMicrosPerMillionTokens: dearest(
           model,
-          (served) => pricing.priceOf(served).inputUsdMicrosPerMillionTokens,
+          (pricing, served) => pricing.priceOf(served).inputUsdMicrosPerMillionTokens,
         ),
         outputUsdMicrosPerMillionTokens: dearest(
           model,
-          (served) => pricing.priceOf(served).outputUsdMicrosPerMillionTokens,
+          (pricing, served) => pricing.priceOf(served).outputUsdMicrosPerMillionTokens,
         ),
       }),
       costMicros: (model, input, output) =>
-        dearest(model, (served) => pricing.costMicros(served, input, output)),
+        dearest(model, (pricing, served) => pricing.costMicros(served, input, output)),
       estimateCostMicros: (model, characters, output) =>
-        dearest(model, (served) => pricing.estimateCostMicros(served, characters, output)),
+        dearest(model, (pricing, served) => pricing.estimateCostMicros(served, characters, output)),
+      async load(model) {
+        const targets = routes.get(model) ?? [];
+        await Promise.all(targets.map((target) => pricingOf(target.provider).load?.(target.model)));
+      },
     },
     async complete(request, call = {}) {
       const targets = routes.get(request.model);
@@ -108,11 +132,13 @@ export function createModelRouter<Name extends string, Route extends string>(
               { ...call, onText },
             );
             const { inputTokens, outputTokens } = result;
+            const costMicros =
+              result.costMicros === undefined && inputTokens !== null && outputTokens !== null
+                ? costOf(pricingOf(provider), model, inputTokens, outputTokens)
+                : undefined;
             return {
               ...result,
-              ...(result.costMicros === undefined && inputTokens !== null && outputTokens !== null
-                ? { costMicros: pricing.costMicros(model, inputTokens, outputTokens) }
-                : {}),
+              ...(costMicros === undefined ? {} : { costMicros }),
               ...(result.replay === undefined
                 ? {}
                 : { replay: { owner: provider, replay: result.replay } satisfies OwnedReplay }),

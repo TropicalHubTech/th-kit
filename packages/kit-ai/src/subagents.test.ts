@@ -1,3 +1,4 @@
+import { createPricing, FALLBACK_PRICE } from "./pricing.ts";
 import { describe, expect, test } from "bun:test";
 import { runTool } from "@tropicalhub/kit-tools";
 import {
@@ -58,6 +59,8 @@ const base = (key: string): AssistantDeclaration<Reply> => ({
 const researcher = defineAssistant<Reply>(base("researcher"));
 const analyst = defineAssistant<Reply>(base("analyst"));
 const context: ToolContext = { principal: "ana" };
+// The models of these tests are made up: they are charged the conservative price.
+const pricing = createPricing({ fallback: FALLBACK_PRICE });
 
 describe("runSubagents", () => {
   test("runs tasks side by side and returns results in the declared order", async () => {
@@ -90,7 +93,7 @@ describe("runSubagents", () => {
         { key: "good", assistant: researcher, question: "ok", context },
         { key: "bad", assistant: analyst, question: "boom", context },
       ],
-      { provider, ledger },
+      { provider, ledger, pricing },
     );
     expect(partial.results.map((entry) => entry.status)).toEqual(["ok", "failed"]);
     expect(partial.results[0]?.text).toBe("kept");
@@ -99,7 +102,7 @@ describe("runSubagents", () => {
     await ledger.update("researcher", { model: "vendor/priced" });
     const refused = await runSubagents(
       [{ key: "a", assistant: researcher, question: "x", context }],
-      { provider, ledger },
+      { provider, ledger, pricing },
       { budgetUsdMicros: 0 },
     );
     expect(refused.results[0]).toMatchObject({ status: "budget", errorCode: "budget" });
@@ -134,7 +137,7 @@ describe("runSubagents", () => {
         { key: "quick", assistant: researcher, question: "fast", context },
         { key: "slow", assistant: analyst, question: "slow", context },
       ],
-      { provider: mixed, ledger },
+      { provider: mixed, ledger, pricing },
       { timeoutMs: 20 },
     );
     expect(result.isTimedOut).toBe(true);

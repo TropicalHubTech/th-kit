@@ -17,7 +17,12 @@ import {
   VersionChangeNotAllowedError,
   WorkflowDeclarationError,
 } from "./index.ts";
-import { createFakeProvider, createMemoryLedger, createPricing } from "@tropicalhub/kit-ai";
+import {
+  createFakeProvider,
+  createMemoryLedger,
+  createPricing,
+  FALLBACK_PRICE,
+} from "@tropicalhub/kit-ai";
 import {
   createMemoryEventStore,
   runEventStoreConformance,
@@ -1289,7 +1294,7 @@ describe("an agent stage can skip forward, by a jump declared in advance and wri
       workflow: withTriage({ model: "paid", skip: { to: "reply", when: () => true } }),
       store,
       provider: createFakeProvider({ respond: () => ({}) }),
-      pricing: createPricing(),
+      pricing: createPricing({ fallback: FALLBACK_PRICE }),
       policy: () => ({ maxStageAttempts: 3, budgets: { runUsdMicros: 1 } }),
     });
     const paused = await engine.start({ runId: "r1", input: {} });
