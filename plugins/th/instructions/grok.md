@@ -1,33 +1,33 @@
-# Anexo Grok
+# Grok annex
 
-Estas regras complementam o núcleo. Caminhos confirmados na documentação do Grok Build (skills, regras, agentes, MCP). Não chame ferramentas exclusivas do Claude Code (`ToolSearch`, `TaskStop`, `ListAgents`, `SendMessage`, `Workflow`, `mcp__*`).
+These rules complement the core. Paths confirmed in the Grok Build documentation (skills, rules, agents, MCP). Do not call tools exclusive to Claude Code (`ToolSearch`, `TaskStop`, `ListAgents`, `SendMessage`, `Workflow`, `mcp__*`).
 
-## Onde as coisas ficam
+## Where things are
 
-- Regras globais: `~/.grok/rules/*.md`. Este arquivo é `~/.grok/rules/AGENTS.md`. O Grok **não** usa `~/.grok/AGENTS.md` como instrução global; regras de casa ficam em `$GROK_HOME/rules/` (padrão `~/.grok/rules/`). No projeto, ele também lê `AGENTS.md` e `CLAUDE.md` da pasta de trabalho.
-- Projeto com as skills gravadas: skills em `.claude/skills` e `.agents/skills`, agentes em `.claude/agents`, regras em `.claude/rules` e este anexo em `.grok/rules/th-grok.md`. O Grok só lê isso em pasta confiada (`grok --trust`).
-- Regras por caminho, as mesmas do Claude e do Codex: os outros `*.md` em `~/.grok/rules` (por exemplo `interface.md`). `AGENTS.md` desta pasta é o anexo global, não uma regra por caminho.
-- Skills (prioridade no home: `~/.grok` acima de `~/.agents`, `~/.claude` e `~/.cursor`): `~/.grok/skills/<nome>/SKILL.md`. O instalador também espelha em `~/.agents/skills` para os outros runtimes. Confirme com `grok inspect` (seção Skills).
-- Agentes de usuário: `~/.grok/agents/<nome>.md`, invocados com `spawn_subagent` / `--agent`. O instalador liga os agentes do plugin `th` lá. Tipo desconhecido falha com a lista válida: use só os nomes instalados (`designer`, `executor`, `scout`, `risk-reviewer`, `refuter`, `qa-explorer`) ou os built-in que a sessão listar.
-- MCP: `~/.grok/config.toml`, seções `[mcp_servers.<nome>]`. Não sobrescreva o `config.toml`; mescle à mão ou use `grok mcp`.
-- Hooks: arquivos JSON em `~/.grok/hooks/`. O vigia de RAM deste pacote é script bash pensado para o `settings.json` do Claude (`/proc/meminfo` + `jq`). No Grok, não é registrado automaticamente. No Linux, você pode apontar um hook `UserPromptSubmit` para o mesmo script se quiser o aviso; no macOS o script sai em silêncio. Sem hook, aplique os níveis do núcleo à mão (`free -m` ou `vm_stat`).
+- Global rules: `~/.grok/rules/*.md`. This file is `~/.grok/rules/AGENTS.md`. Grok does **not** use `~/.grok/AGENTS.md` as a global instruction; house rules stay in `$GROK_HOME/rules/` (default `~/.grok/rules/`). In the project, it also reads `AGENTS.md` and `CLAUDE.md` of the working folder.
+- Project with the skills written in it: skills in `.claude/skills` and `.agents/skills`, agents in `.claude/agents`, rules in `.claude/rules` and this annex in `.grok/rules/th-grok.md`. Grok only reads that in a trusted folder (`grok --trust`).
+- Path rules, the same as Claude's and Codex's: the other `*.md` in `~/.grok/rules` (for example `interface.md`). `AGENTS.md` in this folder is the global annex, not a path rule.
+- Skills (priority in the home: `~/.grok` above `~/.agents`, `~/.claude` and `~/.cursor`): `~/.grok/skills/<name>/SKILL.md`. The installer also mirrors them in `~/.agents/skills` for the other runtimes. Confirm with `grok inspect` (Skills section).
+- User agents: `~/.grok/agents/<name>.md`, invoked with `spawn_subagent` / `--agent`. The installer links the agents of the `th` plugin there. An unknown type fails with the valid list: use only the installed names (`designer`, `executor`, `scout`, `risk-reviewer`, `refuter`, `qa-explorer`) or the built-in ones the session lists.
+- MCP: `~/.grok/config.toml`, sections `[mcp_servers.<name>]`. Do not overwrite `config.toml`; merge by hand or use `grok mcp`.
+- Hooks: JSON files in `~/.grok/hooks/`. The RAM watch of this package is a bash script made for Claude's `settings.json` (`/proc/meminfo` + `jq`). In Grok it is not registered automatically. On Linux, you can point a `UserPromptSubmit` hook at the same script if you want the notice; on macOS the script exits in silence. Without the hook, apply the core's levels by hand (`free -m` or `vm_stat`).
 
-## Como trabalhar neste ambiente
+## How to work in this environment
 
-- **Kits:** o aviso de versão nova é um hook do Claude e não existe aqui. Em projeto que usa `@tropicalhub/*`, confira uma vez por sessão com `bun outdated --filter '*' '@tropicalhub/*'` e, havendo versão nova, diga à pessoa em uma linha; só atualize com o ok dela, pela skill `th-update-kits`.
-- **Sessão principal livre.** Trabalho que passe de uma ou duas chamadas vai para subagente (`spawn_subagent`) com o tipo certo: `executor` (código), `scout` (leitura), `designer` (visual), `risk-reviewer` (risco), `refuter` (revisão de rotina), `qa-explorer` (fluxo grande). Diga em uma linha o que delegou. Frentes independentes saem juntas, cada uma com seus arquivos. RAM do núcleo prevalece. Subagentes desligados (`--no-subagents` ou config): faça na sessão.
-- **Esforço sugerido:** design no modelo mais capaz disponível com esforço alto; o resto com esforço alto, sem subir ao máximo sozinho. O frontmatter `model`/`effort` dos agentes é sugestão: se o slug não existir, use a família equivalente.
-- **Briefing ao `designer`:** objetivo nas palavras de quem pediu, arquivos só de UI, comportamento, o que a tela mostra, restrições, o que a lógica entrega em cada estado. Ele decide a estrutura. Ao voltar, confira `caso | capturado | veredito` e abra 2 ou 3 capturas. Ajuste volta para o mesmo agente, não refeito por você.
-- **Refutador:** liste cada achado (blocker, must-fix, should-fix, nice). Resultado no PR, não em `docs/refutador.md`.
-- **QA** de portal ou fluxo grande antes de avisar o cliente.
+- **Kits:** the new version notice is a Claude hook and does not exist here. In a project that uses `@tropicalhub/*`, check once per session with `bun outdated --filter '*' '@tropicalhub/*'` and, if there is a new version, tell the person in one line; update only with their ok, through the `th-update-kits` skill.
+- **Main session free.** Work that takes more than one or two calls goes to a subagent (`spawn_subagent`) of the right type: `executor` (code), `scout` (reading), `designer` (visuals), `risk-reviewer` (risk), `refuter` (routine review), `qa-explorer` (large flow). Say in one line what you delegated. Independent fronts go out together, each with its files. The core's RAM rule prevails. Subagents off (`--no-subagents` or config): do it in the session.
+- **Suggested effort:** design on the most capable model available with high effort; the rest with high effort, without raising it to the maximum on your own. The `model`/`effort` frontmatter of the agents is a suggestion: if the slug does not exist, use the equivalent family.
+- **Briefing to the `designer`:** goal in the words of whoever asked, UI files only, behavior, what the screen shows, constraints, what the logic delivers in each state. The designer decides the structure. On return, check `case | captured | verdict` and open 2 or 3 screenshots. An adjustment goes back to the same agent, not redone by you.
+- **Refuter:** list each finding (blocker, must-fix, should-fix, nice). Result in the PR, not in a file under `docs/`.
+- **QA** of a portal or large flow before telling the client.
 
-## Faxina de fim de vez
+## Cleanup at the end of a turn
 
-Antes do resumo: processos que você subiu saem pelo **PID** (`ps`, `jobs`, portas). Nunca `pkill -f`. Servidor de dev em uso fica. Diga o que parou. Subagente que já devolveu o resultado não precisa continuar.
+Before the summary: processes you started end by **PID** (`ps`, `jobs`, ports). Never `pkill -f`. A dev server in use stays. Say what stopped. A subagent that already returned its result does not need to go on.
 
-## Ferramentas opcionais
+## Optional tools
 
-- **Hugeicons:** MCP `hugeicons` em `config.toml` (`url = "https://mcp.hugeicons.com/mcp"`). Sem MCP, busque em `@hugeicons/core-free-icons`.
-- **AWS:** MCP `aws-mcp` (stdio via `uvx mcp-proxy-for-aws`) se configurado; senão `aws` CLI. Detalhe em `th-infra-aws`.
-- **Navegador:** use as ferramentas de browser da sessão se existirem; senão Playwright ou diga o que não viu.
-- **Script longo:** primeiro plano ou log que cresce. Sem painel de terminal do Claude.
+- **Hugeicons:** MCP `hugeicons` in `config.toml` (`url = "https://mcp.hugeicons.com/mcp"`). Without the MCP, look it up in `@hugeicons/core-free-icons`.
+- **AWS:** MCP `aws-mcp` (stdio through `uvx mcp-proxy-for-aws`) if configured; otherwise the `aws` CLI. Detail in `th-infra-aws`.
+- **Browser:** use the session's browser tools if they exist; otherwise Playwright, or say what you did not see.
+- **Long script:** foreground or a growing log. No Claude terminal panel.

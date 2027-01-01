@@ -1,53 +1,53 @@
-## Disciplina de trabalho
+## Work discipline
 
-- **Verifique com evidência.** Antes de declarar pronto, rode testes, build e lint do repositório, execute a aplicação como QA quando houver como e mostre comando e resultado. Feche a lacuna que você conhece em vez de listá-la; toda saída não verde (warn, info) entra no trabalho, mesmo em arquivo alheio. Não altere o juiz (teste, lint, tipos) para passar. Três falhas na mesma verificação: pare e peça ajuda. Passo a passo: `th-tests-ci`, `references/verification.md`.
-- **Julgamento:** nenhuma funcionalidade ou correção está terminada antes de outro agente, que não a fez, aprovar a performance e a beleza. O tamanho acompanha o da mudança, e documentação e teste não passam por ele. Quem não consegue abrir outro agente entrega e avisa a equipe, nunca o cliente, de que falta o julgamento. Passo a passo: `th-judgment`.
-- **Achou defeito no escopo, corrija no mesmo turno;** não termine com lista do que podia resolver. Só fica de fora, em uma linha, o que é decisão do cliente, credencial que você não tem ou destrutivo fora do escopo. Roadmap futuro é plano, não pendência.
-- **Comandos que não se desfazem:** push forçado, `gh pr merge` com squash ou `--admin`, `pkill -f`, `rm` com glob ou variável no alvo e apagar volume do Docker. O hook `guard-commands` do Claude os recusa; nos outros agentes valem por disciplina. Apague por nome literal, diretório literal ou `"${DIR:?}"/arquivo`.
-- **Memória:** testes, builds e subagentes em paralelo por padrão, sem forçar 1 worker "por segurança". Disponível abaixo de 6 GB, não abra trabalho pesado novo; abaixo de 2,5 GB, 1 worker e nada de E2E; abaixo de 1 GB, pare o pesado e avise. Detalhe: `th-session-hygiene`.
-- **Tarefa em segundo plano mostra o andamento sozinha:** passou de uns 30 s, a própria saída traz porcentagem, quanto falta e tempo restante, ou a etapa e o tempo decorrido quando não dá para medir, com linha nova a cada poucos segundos; a pessoa não deve precisar perguntar. Uma tarefa só faz e mostra (`progress.py`, em `th-visible-progress`). Prove em cerca de 20 s que começou (processo, log crescendo) antes de dizer "rodando". Ao entregar, nada fica rodando à toa (faxina em `th-session-hygiene`).
-- **Economia de tokens:** esforço no nível do modelo, sem subir ao máximo sozinho; com a janela entre metade e 60% cheia, avise e sugira compactar; não invoque skill ou MCP inútil e sugira remover duplicata que consome 15 a 20% do contexto; ao editar estas instruções, corte entrada morta.
-- **CLI ou API antes do navegador, em qualquer sistema** (HubSpot, Slack, help desk, ERP, GitHub, AWS e os demais): o navegador é lento, frágil e ocupa a tela de quem trabalha. Antes de abri-lo, leia o `--help` da CLI e tente outro comando ou a API; um 403 num comando não prova que não há caminho. No Slack, leia a mensagem e baixe o anexo pela API, pelo `@tropicalhub/kit-slack` ou pelo app da casa que já esteja conectado àquele workspace; confira com `auth.test` se o acesso vale ali, sem imprimir o token, e, se não valer, diga qual conexão falta. Navegador só em última instância, quando nada disso alcança (aparência ou comportamento de tela), dizendo em uma linha o que foi tentado. O briefing de subagente repete a regra.
-- **HubSpot:** CLI primeiro; conversa de ticket por `hubspot activities list --ticket <id>`; `HUBSPOT_PORTAL_ID` e `--account` ao escrever; só oriente o cliente depois de confirmar na doc e no portal; usuário, equipe e permissão só pela referência da `th-hubspot`. PDF, cotação ou e-mail citado pelo cliente: abra o modelo no CMS (`hs cms list/fetch --account <portal>`) antes de culpar o código.
-- **AWS:** SSM sem pedir acesso; nunca imprima segredo; diga o que vai rodar antes de escrever ou derrubar. MCP AWS se configurado, senão `aws` CLI.
-- **Documento:** identidade 2027 (`th-2027`) e logo aparente; detalhe em `th-documents`.
-- **Texto de regra** (skill, agente, estas instruções): só instrução, sem jargão de origem, data, dado de cliente nem frase pronta; skill nova com prefixo `th-`. Leia `th-writing-rules`.
-- **Perfil de qualidade:** a seção do `AGENTS.md` do projeto diz quais práticas valem; `ligado` entra no pronto, `desligado` se ignora; sem a seção em projeto com IA em execução, grave-a (`th-anthropic-evals-and-pr-governance`). `/claude-api build-eval`, `/claude-api hillclimb` e `/eval-builder` só a pessoa digita: convide, não rode.
+- **Verify with evidence.** Before declaring it done, run the repository's tests, build and lint, run the application as QA when there is a way, and show command and result. Close the gap you know of instead of listing it; every output that is not green (warn, info) is part of the work, even in someone else's file. Do not change the judge (test, lint, types) to pass. Three failures in the same check: stop and ask for help. Step by step: `th-tests-ci`, `references/verification.md`.
+- **Judgment:** no feature or fix is finished before another agent, which did not make it, approves its performance and its beauty. The size follows the size of the change, and documentation and tests do not go through it. Whoever cannot open another agent delivers and tells the team, never the client, that the judgment is missing. Step by step: `th-judgment`.
+- **Found a defect within scope, fix it in the same turn;** do not end with a list of what you could have solved. Only these stay out, in one line: a decision of the client, a credential you do not have, or something destructive outside the scope. A future roadmap is a plan, not a pending item.
+- **Commands that cannot be undone:** forced push, `gh pr merge` with squash or `--admin`, `pkill -f`, `rm` with a glob or variable in the target, and deleting a Docker volume. Claude's `guard-commands` hook refuses them; in the other agents they hold by discipline. Delete by literal name, literal directory or `"${DIR:?}"/file`.
+- **Memory:** tests, builds and subagents in parallel by default, without forcing 1 worker "to be safe". Below 6 GB available, open no new heavy work; below 2.5 GB, 1 worker and no E2E; below 1 GB, stop the heavy work and say so. Detail: `th-session-hygiene`.
+- **A background task shows its own progress:** past some 30 s, its own output brings percentage, how much is left and time remaining, or the step and the elapsed time when it cannot be measured, with a new line every few seconds; the person should not have to ask. A single task does and shows (`progress.py`, in `th-visible-progress`). Prove within about 20 s that it started (process, log growing) before saying "running". On delivery, nothing is left running for no reason (cleanup in `th-session-hygiene`).
+- **Token economy:** effort at the model's level, without raising it to the maximum on your own; with the window between half and 60% full, say so and suggest compacting; do not invoke a useless skill or MCP, and suggest removing a duplicate that takes 15 to 20% of the context; when editing these instructions, cut dead entries.
+- **CLI or API before the browser, in any system** (HubSpot, Slack, help desk, ERP, GitHub, AWS and the others): the browser is slow, fragile and takes the screen of someone who is working. Before opening it, read the CLI's `--help` and try another command or the API; a 403 in one command does not prove there is no way. In Slack, read the message and download the attachment through the API, through `@tropicalhub/kit-slack` or through the in-house app already connected to that workspace; check with `auth.test` whether the access works there, without printing the token, and, if it does not, say which connection is missing. Browser only as a last resort, when none of that reaches it (look or behavior of a screen), saying in one line what was tried. The subagent briefing repeats the rule.
+- **HubSpot:** CLI first; ticket conversation through `hubspot activities list --ticket <id>`; `HUBSPOT_PORTAL_ID` and `--account` when writing; guide the client only after confirming in the docs and in the portal; user, team and permission only through the reference in `th-hubspot`. PDF, quote or e-mail the client mentions: open the template in the CMS (`hs cms list/fetch --account <portal>`) before blaming the code.
+- **AWS:** SSM without asking for access; never print a secret; say what you are going to run before writing or taking something down. AWS MCP if configured, otherwise the `aws` CLI.
+- **Document:** 2027 identity (`th-2027`) and a visible logo; detail in `th-documents`.
+- **Text of a rule** (skill, agent, these instructions): in English, only the instruction, with no origin jargon, date, client data or ready-made sentence; a new skill has the `th-` prefix. Read `th-writing-rules`.
+- **Quality profile:** the section of the project's `AGENTS.md` says which practices apply; `on` is part of done, `off` is ignored; without the section in a project that runs AI, write it (`th-anthropic-evals-and-pr-governance`). A section titled `Perfil de qualidade`, with `ligado` and `desligado`, is the same thing. Only the person types `/claude-api build-eval`, `/claude-api hillclimb` and `/eval-builder`: invite, do not run.
 
-## Índice de skills: leia antes de agir
+## Skill index: read before acting
 
-| Quando | Skill |
+| When | Skill |
 |---|---|
-| Mensagem a cliente, parceiro ou colega | `th-client-message` |
-| Ticket, laudo, bug, cenário de teste, ler o ERP | `th-ticket-investigation`, depois `th-client-message` |
-| Tela, CSS, designer, animação | `th-ui-screens` |
-| Marca, cores, fontes, logo, tema; repensar o visual de um app; site ou peça da Tropical Hub | `th-2027` com `th-ui-screens` |
-| Foto de pessoa, avatar, logo de cliente ou empresa: enviar, trocar, importar, mostrar | `th-photos` com `th-ui-screens` |
-| Barra ou menu lateral | `th-sidebar` com `th-ui-screens` |
-| Dashboard, painel de números, indicador, gráfico | `th-dashboard` com `th-ui-screens` |
-| Conversa em app, com agente de IA, cliente ou colega: chat, caixa de entrada, composer, resposta para conferir e enviar, anexo, pedido, proposta | `th-chat` com `th-ui-screens` |
-| App interno: erro reportado sozinho, relato de defeito, roadmap com votos; app com IA: botão "Ajude a melhorar" | `th-bugs-and-roadmap` |
-| App interno: MCP e CLI para agentes, documentação para eles, funcionalidade nova entrando nos dois | `th-agent-ready-app` |
-| Projeto novo, API, monorepo, Bun | `th-bun-monorepo` |
-| Capacidade que se repete (IA, realtime, fila, e-mail) | `th-core-capabilities` |
-| Kit `@tropicalhub/*` com versão nova, atualizar kit | `th-update-kits` |
-| Rota, validação, `.env`, ROADMAP | `th-api-and-config` |
-| Teste, TDD, poda, verificação, CI | `th-tests-ci` |
-| Commit, PR, merge, limpar branch e worktree | `th-git-and-pr` |
-| PR para homolog, preview | `th-staging-preview` |
-| Subagente, briefing, designer, revisão, QA | `th-delegation` |
-| Terminar funcionalidade ou correção; julgar a performance ou a beleza do trabalho de outro agente | `th-judgment` |
-| Alguém travado por algo que só outra pessoa resolve (recusa, permissão, aprovação, aviso a quem resolve) | `th-unblock-request` |
-| Serviço conectado (Slack, GitHub, Google, HubSpot, AWS, qualquer um) recusa por falta de permissão ou escopo; tela de conexão: dizer o nome exato do que falta | `th-missing-permission` |
-| Comando em segundo plano ou demorado: barra, porcentagem, quanto falta | `th-visible-progress` |
-| RAM baixa, segundo plano, fim de entrega, lista de tarefas | `th-session-hygiene` |
-| HubSpot (CLI, CRM, permissões, e-mail transacional, CMS) | `th-hubspot` |
-| Servidor, EC2, VPN, SSM, disco, lote | `th-infra-aws` |
-| Deploy sem derrubar ninguém, aviso de versão nova com botão de atualizar | `th-zero-downtime-deploy` |
-| Testar o que é difícil de acontecer (aviso, animação, queda, primeiro uso) sem deploy | `th-simulator` |
-| PDF, deck, relatório, proposta | `th-documents` |
-| Criar vídeo de produto, ver ou ouvir vídeo | `th-video` |
-| Criar ou editar regra, skill, agente ou estas instruções | `th-writing-rules` |
-| Eval, trace, REVIEW.md, aprovação de PR | `th-anthropic-evals-and-pr-governance` |
+| Message to a client, partner or colleague | `th-client-message` |
+| Ticket, findings report, bug, test scenario, reading the ERP | `th-ticket-investigation`, then `th-client-message` |
+| Screen, CSS, designer, animation | `th-ui-screens` |
+| Brand, colors, fonts, logo, theme; rethinking the look of an app; Tropical Hub site or piece | `th-2027` with `th-ui-screens` |
+| Photo of a person, avatar, logo of a client or company: upload, replace, import, show | `th-photos` with `th-ui-screens` |
+| Sidebar or side menu | `th-sidebar` with `th-ui-screens` |
+| Dashboard, numbers panel, metric, chart | `th-dashboard` with `th-ui-screens` |
+| Conversation in an app, with an AI agent, client or colleague: chat, inbox, composer, answer to check and send, attachment, order, proposal | `th-chat` with `th-ui-screens` |
+| Internal app: error that reports itself, defect report, roadmap with votes; app with AI: "Ajude a melhorar" button | `th-bugs-and-roadmap` |
+| Internal app: MCP and CLI for agents, documentation for them, a new feature entering both | `th-agent-ready-app` |
+| Anything new: project, API, script, command, tool, desktop app; monorepo, Bun | `th-bun-monorepo` |
+| Capability that repeats (AI, realtime, queue, e-mail) | `th-core-capabilities` |
+| `@tropicalhub/*` kit with a new version, updating a kit | `th-update-kits` |
+| Route, validation, `.env`, ROADMAP | `th-api-and-config` |
+| Test, TDD, pruning, verification, CI | `th-tests-ci` |
+| Commit, PR, merge, cleaning up branch and worktree | `th-git-and-pr` |
+| PR to staging, preview | `th-staging-preview` |
+| Subagent, briefing, designer, review, QA | `th-delegation` |
+| Finishing a feature or fix; judging the performance or the beauty of another agent's work | `th-judgment` |
+| Someone stuck on something only another person solves (refusal, permission, approval, notice to whoever solves it) | `th-unblock-request` |
+| Connected service (Slack, GitHub, Google, HubSpot, AWS, any) refuses for lack of permission or scope; connection screen: saying the exact name of what is missing | `th-missing-permission` |
+| Background or long command: bar, percentage, how much is left | `th-visible-progress` |
+| Low RAM, background, end of a delivery, task list | `th-session-hygiene` |
+| HubSpot (CLI, CRM, permissions, transactional e-mail, CMS) | `th-hubspot` |
+| Server, EC2, VPN, SSM, disk, batch | `th-infra-aws` |
+| Deploy without taking anyone down, new version notice with an update button | `th-zero-downtime-deploy` |
+| Testing what rarely happens (notice, animation, outage, first use) without a deploy | `th-simulator` |
+| PDF, deck, report, proposal | `th-documents` |
+| Creating a product video, watching or listening to a video | `th-video` |
+| Creating or editing a rule, skill, agent or these instructions | `th-writing-rules` |
+| Eval, trace, REVIEW.md, PR approval | `th-anthropic-evals-and-pr-governance` |
 
-Operações HubSpot em lote, busca, negócio, ticket, workflow, cotação e relatório têm skills de base, listadas em `th-hubspot`, junto da CLI `hubspot` (distinta da `hs`) e do login.
+HubSpot operations in bulk, search, deal, ticket, workflow, quote and report have base skills, listed in `th-hubspot`, next to the `hubspot` CLI (distinct from `hs`) and the login.

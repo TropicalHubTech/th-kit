@@ -1,24 +1,24 @@
-# Anexo Claude Code
+# Claude Code annex
 
-Complementa o núcleo com ferramentas do Claude Code. Ferramenta diferida: carregue com `ToolSearch` antes de usá-la.
+Complements the core with Claude Code tools. Deferred tool: load it with `ToolSearch` before using it.
 
-As skills e os agentes vêm gravados no projeto (`.claude/skills`, `.claude/agents`) ou do plugin `th`, e aí aparecem com o prefixo dele (`th:th-ui-screens`, `th:designer`). Onde o texto cita só o nome, é a mesma coisa.
+The skills and agents come written in the project (`.claude/skills`, `.claude/agents`) or from the `th` plugin, and then they appear with its prefix (`th:th-ui-screens`, `th:designer`). Where the text gives only the name, it is the same thing.
 
-## Hooks (vêm com as skills; em thread de projeto na nuvem não rodam)
+## Hooks (they come with the skills; they do not run in a cloud project thread)
 
-- `guard-commands.sh` (Bash): recusa os comandos irreversíveis do núcleo. Prosa o modelo pode furar; o hook não.
-- `ram-watch.sh` (prompt, Bash, Agent, Workflow, Task): avisa a memória, calado acima de 6 GB. Precisa de `jq` e `/proc/meminfo`; sem eles, meça à mão (`free -m`, `vm_stat`) pelos níveis de `th-session-hygiene`.
-- `test-on-edit.sh` (Edit e Write da sessão principal): roda em segundo plano só os testes do arquivo editado e só fala se falharem; subagente roda os seus gates. Não substitui a verificação final; suíte completa a cada edição custa mais do que protege. `TH_TEST_ON_EDIT=0` desliga.
-- `interface-rule.sh` (Edit e Write, só no plugin; no projeto é a regra `.claude/rules/th-interface.md`): no primeiro arquivo de tela da sessão, traz o resumo das regras de interface.
-- `quality-profile.sh` (início de sessão): lembra de gravar o `Perfil de qualidade` em repositório com IA que ainda não o tem. Codex e Grok seguem a regra do núcleo, sem o aviso.
-- `kit-updates.sh` (início de sessão): uma vez por dia, avisa quais kits `@tropicalhub/*` do projeto têm versão nova. `TH_KIT_UPDATES=0` desliga.
-- `skill-updates.sh` (início de sessão): uma vez por dia, avisa que as skills gravadas no projeto têm versão nova, para você atualizá-las sozinho no começo da entrega. Na nuvem, vale a mesma regra, escrita no `AGENTS.md`. `TH_SKILL_UPDATES=0` desliga.
+- `guard-commands.sh` (Bash): refuses the irreversible commands of the core. The model can slip past prose; not past the hook.
+- `ram-watch.sh` (prompt, Bash, Agent, Workflow, Task): reports memory, silent above 6 GB. Needs `jq` and `/proc/meminfo`; without them, measure by hand (`free -m`, `vm_stat`) against the levels in `th-session-hygiene`.
+- `test-on-edit.sh` (Edit and Write of the main session): runs in the background only the tests of the edited file and speaks only if they fail; a subagent runs its own gates. It does not replace the final verification; the full suite on every edit costs more than it protects. `TH_TEST_ON_EDIT=0` turns it off.
+- `interface-rule.sh` (Edit and Write, only in the plugin; in the project it is the rule `.claude/rules/th-interface.md`): on the first screen file of the session, brings the summary of the interface rules.
+- `quality-profile.sh` (session start): reminds you to write the `Quality profile` in a repository with AI that does not have it yet. Codex and Grok follow the core rule, without the notice.
+- `kit-updates.sh` (session start): once a day, tells which `@tropicalhub/*` kits of the project have a new version. `TH_KIT_UPDATES=0` turns it off.
+- `skill-updates.sh` (session start): once a day, tells that the skills written in the project have a new version, for you to update them on your own at the start of the delivery. In the cloud the same rule holds, written in `AGENTS.md`. `TH_SKILL_UPDATES=0` turns it off.
 
-## Subagentes e esforço
+## Subagents and effort
 
-Opus só em design, `scout` em Haiku com esforço `low` e o resto em Sonnet; Opus e Sonnet em `high`, fixado no `effort` do frontmatter do agente e no `modelSettings` do `settings.json`. Nome de modelo é sugestão: sem o slug, use a família equivalente com o mesmo esforço. Agente sem `effort` próprio (`general-purpose`, `Explore`, `Plan`) recebe `effort` na chamada; sem modelo próprio, cai em Sonnet por `CLAUDE_CODE_SUBAGENT_MODEL` no `env` do `settings.json`. Delegação e briefing: `th-delegation`.
+Opus only for design, `scout` on Haiku with `low` effort and the rest on Sonnet; Opus and Sonnet at `high`, set in the `effort` of the agent's frontmatter and in `modelSettings` of `settings.json`. A model name is a suggestion: without the slug, use the equivalent family with the same effort. An agent without its own `effort` (`general-purpose`, `Explore`, `Plan`) gets `effort` in the call; without its own model, it falls to Sonnet through `CLAUDE_CODE_SUBAGENT_MODEL` in the `env` of `settings.json`. Delegation and briefing: `th-delegation`.
 
-## Ferramentas opcionais
+## Optional tools
 
-- **Chrome:** última instância, só para o que nem CLI nem API alcançam; sem extensão, Playwright, dizendo o que não viu. No Linux, extensão desconectada com o Claude Desktop instalado: o manifesto dele em `~/.config/google-chrome/NativeMessagingHosts/` (`com.anthropic.claude_browser_extension.json`) toma o lugar do do Claude Code; renomeie, reinicie o Chrome e devolva o nome.
-- **MCP:** Hugeicons (`https://mcp.hugeicons.com/mcp`) e AWS (`uvx mcp-proxy-for-aws@latest`) são opcionais e ficam na configuração de cada pessoa; o plugin não os instala.
+- **Chrome:** last resort, only for what neither CLI nor API reaches; without the extension, Playwright, saying what you did not see. On Linux, extension disconnected with Claude Desktop installed: its manifest in `~/.config/google-chrome/NativeMessagingHosts/` (`com.anthropic.claude_browser_extension.json`) takes the place of Claude Code's; rename it, restart Chrome and give the name back.
+- **MCP:** Hugeicons (`https://mcp.hugeicons.com/mcp`) and AWS (`uvx mcp-proxy-for-aws@latest`) are optional and stay in each person's configuration; the plugin does not install them.
