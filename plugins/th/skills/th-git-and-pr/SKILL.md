@@ -8,8 +8,8 @@ description: >-
 
 - **Um PR por repositório e por rodada**, mesmo com assuntos diferentes; o corpo traz as seções `## O que muda` e `## Como testar`. Separe só se o deploy exigir repositórios diferentes, por urgência, por risco de revert isolado ou por conflito grande.
 - Subagente não abre PR da sua fatia: a sessão principal integra.
-- Gates locais antes e um push só (verificação em `th-testes-ci`).
-- PR para `homolog` publica um preview daquele commit; teste o fluxo nele antes do merge e crie o preview na mesma entrega se o repositório ainda não publica (`th-preview-homolog`).
+- Gates locais antes e um push só (verificação em `th-tests-ci`).
+- PR para `homolog` publica um preview daquele commit; teste o fluxo nele antes do merge e crie o preview na mesma entrega se o repositório ainda não publica (`th-staging-preview`).
 - **Merge nunca é squash:** `gh pr merge <n> --merge` ou `--rebase`. O remoto bloqueia merge commit: avise o usuário.
 - Checks verdes na branch de integração: mescle sem pedir. Nunca `--admin`, nunca para produção sem ordem.
 - **Depois do merge:** atualize a branch de integração, remova o worktree (sem `--force`), apague a branch remota e a local (`-D` só com o PR `MERGED`).

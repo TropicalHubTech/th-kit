@@ -51,4 +51,4 @@ done <<<"$used"
 [ "$answered" = 1 ] && mkdir -p "$cache" && printf '%s\n' "$today" >"$stamp"
 [ -n "$news" ] || exit 0
 printf 'Kits da Tropical Hub com versão nova neste projeto:\n%s' "$news"
-echo "Conte à pessoa em uma linha, junto da primeira resposta, e siga com o que ela pediu. Só atualize com o ok dela, pela skill th-atualizar-kits."
+echo "Conte à pessoa em uma linha, junto da primeira resposta, e siga com o que ela pediu. Só atualize com o ok dela, pela skill th-update-kits."

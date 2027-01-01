@@ -2,7 +2,7 @@
 
 Complementa o núcleo com ferramentas do Claude Code. Ferramenta diferida: carregue com `ToolSearch` antes de usá-la.
 
-As skills e os agentes vêm gravados no projeto (`.claude/skills`, `.claude/agents`) ou do plugin `th`, e aí aparecem com o prefixo dele (`th:th-ui-telas`, `th:designer`). Onde o texto cita só o nome, é a mesma coisa.
+As skills e os agentes vêm gravados no projeto (`.claude/skills`, `.claude/agents`) ou do plugin `th`, e aí aparecem com o prefixo dele (`th:th-ui-screens`, `th:designer`). Onde o texto cita só o nome, é a mesma coisa.
 
 ## Hooks (vêm com as skills; em thread de projeto na nuvem não rodam)
 

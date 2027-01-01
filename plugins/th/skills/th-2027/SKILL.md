@@ -10,18 +10,18 @@ A marca foi desenhada para site. Um app é outra coisa: a pessoa passa o dia nel
 | Vai fazer | Leia |
 |---|---|
 | App: tela, componente, tema, e-mail do sistema | `references/app.md` |
-| Trocar o visual de um app que já existe | `references/repensar-um-app.md`, depois `references/app.md` |
-| Site, landing page, post, deck | `references/marca.md`, `references/site-componentes.md`, `references/site-padroes.md` |
-| Logo, folha, unidade, estampa, uso da marca HubSpot | `references/marca.md` |
+| Trocar o visual de um app que já existe | `references/rethinking-an-app.md`, depois `references/app.md` |
+| Site, landing page, post, deck | `references/brand.md`, `references/site-components.md`, `references/site-patterns.md` |
+| Logo, folha, unidade, estampa, uso da marca HubSpot | `references/brand.md` |
 
-Como a tela se comporta (estados, formulário, lista, movimento, texto, responsivo) é da `th-ui-telas`; barra lateral, `th-sidebar`; painel e gráfico, `th-dashboard`; conversa, `th-chat`. Esta skill diz só com que cara isso aparece. Se as duas discordarem num valor visual, vale esta.
+Como a tela se comporta (estados, formulário, lista, movimento, texto, responsivo) é da `th-ui-screens`; barra lateral, `th-sidebar`; painel e gráfico, `th-dashboard`; conversa, `th-chat`. Esta skill diz só com que cara isso aparece. Se as duas discordarem num valor visual, vale esta.
 
 ## Arquivos
 
 - `assets/tokens.scss`: tokens de app, claro e escuro. Copie para o projeto; não reescreva de memória.
 - `assets/_forest.scss`: a superfície verde (barra lateral, entrada), que redefine os mesmos papéis de cor.
 - `assets/brand/`: logos verde e creme, folha em SVG e PNG, máscaras do corpo e do veio, folha de sinapses, estampa.
-- `assets/unidades/`: lettering oficial das quatro unidades, para usar como máscara.
+- `assets/units/`: lettering oficial das quatro unidades, para usar como máscara.
 - `scripts/contrast.py <tokens.scss>`: confere o contraste dos pares nos dois temas.
 - `examples/starter.html`: página de site com tudo junto. Não é modelo de app.
 

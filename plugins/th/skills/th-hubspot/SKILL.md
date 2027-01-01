@@ -16,7 +16,7 @@ Toda orientação ao cliente sobre como a HubSpot funciona (configuração, perm
 
 ## Antes de gravar: nenhuma automação pode notificar
 
-Toda gravação no CRM, mesmo de um registro, só acontece depois que `scripts/automation-audit.py` sai com 0 (nenhuma automação ativa notifica alguém sobre o que vai ser gravado), e todo lote começa por poucos registros conferidos. Passo a passo em `references/automacoes.md`: leia antes de criar, atualizar, importar, associar, mover etapa ou rodar carga.
+Toda gravação no CRM, mesmo de um registro, só acontece depois que `scripts/automation-audit.py` sai com 0 (nenhuma automação ativa notifica alguém sobre o que vai ser gravado), e todo lote começa por poucos registros conferidos. Passo a passo em `references/automations.md`: leia antes de criar, atualizar, importar, associar, mover etapa ou rodar carga.
 
 ## HubSpot: CLI primeiro, API só no que a CLI não faz
 
@@ -44,12 +44,12 @@ Quando o cliente falar de PDF, orçamento, cotação impressa, proposta, e-mail 
 - Ler: `hs cms list --account <portal>` (pastas do tema de cotação), `hs cms fetch <caminho> <destino> --account <portal> -m publish` (um arquivo por vez; o tema inteiro demora). O rótulo do campo aparece no `.html` do modelo com `DEAL.<propriedade>`.
 - Escrever é mexer no modelo do cliente em produção: só com ordem de quem conduz a sessão, cópia do arquivo antes, `hs cms upload ... --account <portal>`, releitura do publicado (`-m publish`) e registro de antes e depois na issue.
 - Cotação pública e PDF já gerados têm cache e não mudam com o modelo. Prove a correção numa cotação gerada ou atualizada depois da troca.
-- Passo a passo completo na `th-ticket-investigacao` (item 0).
+- Passo a passo completo na `th-ticket-investigation` (item 0).
 
 ## Usuários, equipes e permissões: leia antes de mexer
 
-Antes de criar, mudar ou remover usuário, equipe, permissão ou proprietário de registro, ou de dar a uma ferramenta (tela customizada, integração, usuário novo) acesso ao CRM, leia `references/permissoes-e-equipes.md`. Em resumo: mapeie o desenho atual e por que ele existe, olhe todas as equipes do usuário (principal e extras) e quem trabalha em dupla ou substitui, apresente ao cliente o efeito de cada opção (a decisão é dele), mude um de cada vez com o estado de antes registrado e confirme depois o que cada pessoa passou a ver e a deixar de ver.
+Antes de criar, mudar ou remover usuário, equipe, permissão ou proprietário de registro, ou de dar a uma ferramenta (tela customizada, integração, usuário novo) acesso ao CRM, leia `references/permissions-and-teams.md`. Em resumo: mapeie o desenho atual e por que ele existe, olhe todas as equipes do usuário (principal e extras) e quem trabalha em dupla ou substitui, apresente ao cliente o efeito de cada opção (a decisão é dele), mude um de cada vez com o estado de antes registrado e confirme depois o que cada pessoa passou a ver e a deixar de ver.
 
 ## E-mail de sistema pelo HubSpot (transacional)
 
-Código de login, redefinição de senha, confirmação e aviso são **e-mail transacional**; nunca use e-mail de marketing (depende de inscrição/descadastro, transforma o contato em contato de marketing e pode ser barrado). A API de envio único de marketing tem a mesma consequência. O passo a passo completo está em `references/email-transacional.md`: pré-requisitos do portal (complemento, escopo `transactional-email`, domínio autenticado, modelo publicado), teste de escopo sem enviar nada, envio por API (`sendId` novo a cada tentativa, `customProperties` sem `contactProperties`, timeout curto, erro só com status HTTP), modelo HTML no Design Manager (`references/email-modelo-html.md`), passos pela CLI `hs`, criação do tipo transacional só na tela, alternativas sem o complemento, teste e entrega. Diagnóstico de sintomas (403/404, logo em 404, envio que não chega) em `references/email-diagnostico.md`.
+Código de login, redefinição de senha, confirmação e aviso são **e-mail transacional**; nunca use e-mail de marketing (depende de inscrição/descadastro, transforma o contato em contato de marketing e pode ser barrado). A API de envio único de marketing tem a mesma consequência. O passo a passo completo está em `references/transactional-email.md`: pré-requisitos do portal (complemento, escopo `transactional-email`, domínio autenticado, modelo publicado), teste de escopo sem enviar nada, envio por API (`sendId` novo a cada tentativa, `customProperties` sem `contactProperties`, timeout curto, erro só com status HTTP), modelo HTML no Design Manager (`references/email-html-template.md`), passos pela CLI `hs`, criação do tipo transacional só na tela, alternativas sem o complemento, teste e entrega. Diagnóstico de sintomas (403/404, logo em 404, envio que não chega) em `references/email-diagnosis.md`.

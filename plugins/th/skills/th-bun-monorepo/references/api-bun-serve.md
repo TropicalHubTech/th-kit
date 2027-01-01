@@ -64,7 +64,7 @@ export function createApp(options: { port?: number } = {}) {
 }
 ```
 
-O formato de erro acima é o mínimo do exemplo. O formato real do projeto é o da skill `th-api-e-config` (`error.code`, `error.message`, `error.fields`), e ele também mora no pacote de contrato, para a rota e o front usarem o mesmo tipo. A rota `/register` de exemplo não trata e-mail repetido: em código real, a violação de unicidade é tratada ao inserir e vira erro de campo, senão o handler `error` a devolve como 500.
+O formato de erro acima é o mínimo do exemplo. O formato real do projeto é o da skill `th-api-and-config` (`error.code`, `error.message`, `error.fields`), e ele também mora no pacote de contrato, para a rota e o front usarem o mesmo tipo. A rota `/register` de exemplo não trata e-mail repetido: em código real, a violação de unicidade é tratada ao inserir e vira erro de campo, senão o handler `error` a devolve como 500.
 
 ## Comportamentos observados
 

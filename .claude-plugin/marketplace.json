@@ -9,8 +9,8 @@
       "description": "Como a Tropical Hub constrói e entrega: telas, testes, HubSpot, tickets, mensagens, infra. Ligue em cada projeto"
     },
     {
-      "name": "th-rotina",
-      "source": "./plugins/th-rotina",
+      "name": "th-routine",
+      "source": "./plugins/th-routine",
       "description": "Rotina de quem conduz projetos: Productive, radar de prazos, ata e Canva semanal. Ligue só para você"
     }
   ]

@@ -1,10 +1,10 @@
 # Composer: a caixa onde se escreve
 
-Leia ao criar ou mudar a caixa de mensagem. Vale junto com `th-ui-telas`: `estados-e-teclado.md` (botão ocupado, foco, IME), `editor-de-texto.md` (menus que nascem do texto, colagem, menção) e `rascunhos.md`. Tudo aqui serve ao chat entre pessoas, menos parar, fila, ferramentas e modelo.
+Leia ao criar ou mudar a caixa de mensagem. Vale junto com `th-ui-screens`: `states-and-keyboard.md` (botão ocupado, foco, IME), `text-editor.md` (menus que nascem do texto, colagem, menção) e `drafts.md`. Tudo aqui serve ao chat entre pessoas, menos parar, fila, ferramentas e modelo.
 
 ## 1. Forma
 
-Uma caixa só, com borda fina e o maior raio de superfície do app, na largura da coluna, fixa no pé (na conversa nova da página ela começa no centro: `estados.md`). De cima para baixo, e cada faixa só quando tem conteúdo:
+Uma caixa só, com borda fina e o maior raio de superfície do app, na largura da coluna, fixa no pé (na conversa nova da página ela começa no centro: `states.md`). De cima para baixo, e cada faixa só quando tem conteúdo:
 
 1. fichas de contexto e anexos;
 2. o texto;
@@ -22,7 +22,7 @@ Uma caixa só, com borda fina e o maior raio de superfície do app, na largura d
 
 - Começa com uma linha (caixa de uns 96 px na página, contando a barra; 44 px na forma de uma linha só, com o texto entre os dois botões, no chat entre pessoas e no celular).
 - **Cresce com o texto até 200 px ou 30% da altura visível,** o que for menor, e depois rola por dentro. Acima disso a pessoa deixa de ver a conversa que está respondendo.
-- O crescimento empurra o pé da transcrição sem tirar de vista a última linha de quem está no fim, e não move quem está lendo acima (`resposta-e-ferramentas.md`, rolagem).
+- O crescimento empurra o pé da transcrição sem tirar de vista a última linha de quem está no fim, e não move quem está lendo acima (`answers-and-tools.md`, rolagem).
 - Ao enviar, volta a uma linha no mesmo quadro.
 - **O campo nunca é desabilitado** por o agente estar trabalhando, por falta de conexão ou por envio em andamento: escrever é sempre permitido. Desabilitado só quando a pessoa não pode mandar naquela conversa, e aí a caixa dá lugar a uma frase com o motivo.
 
@@ -56,7 +56,7 @@ Há três formas conhecidas de tratar quem escreve enquanto o agente trabalha: t
 - **Fila parada (depois de parar, de falhar, ou por não ter chegado a sair) só sai por enviar agora, uma mensagem de cada vez.** Mensagem nova, pedir de novo e refazer são respondidos sozinhos e não soltam nenhuma. As paradas ficam num grupo à parte das que vão sair sozinhas, com ícone de pausa, a palavra que diz que estão paradas e um botão de enviar com rótulo em cada linha; sem nada rodando, o título do grupo oferece enviar. O título diz por que estão ali: a pessoa parou, ou a mensagem não foi enviada, com o dia e a hora em que foi escrita; com as duas origens juntas, quem diz é cada linha. Desfazer a remoção de uma parada a devolve parada, nunca a envia.
 - **Desfazer mora no lugar da ação.** A linha removida diz que saiu e oferece desfazer ali mesmo por alguns segundos, com a mesma altura, sem nada mudar de lugar; o tempo para enquanto o foco ou o ponteiro está no botão. O que o servidor recusa também é dito na linha. O que sairia sozinho é retirado na hora; se já não há resposta em andamento quando a pessoa desfaz, o texto volta para a caixa, sem ser enviado.
 - **Nenhum aviso passageiro cobre a caixa de escrever:** ele fica acima dela, na altura que ela tiver com a fila, os anexos e o que mais crescer ali.
-- **Clique repetido não duplica:** o id da mensagem nasce no navegador (`base-e-tempo-real.md`).
+- **Clique repetido não duplica:** o id da mensagem nasce no navegador (`foundation-and-realtime.md`).
 - **A mensagem aparece na transcrição no mesmo quadro,** com um sinal discreto de enviando. Recusada ou sem rede, fica ali com o motivo e a ação de tentar de novo ou editar; nunca some.
 
 ## 5. Anexos e colagem
@@ -66,11 +66,11 @@ Há três formas conhecidas de tratar quem escreve enquanto o agente trabalha: t
 - **Tipo, tamanho e quantidade** são recusados na hora da escolha, dizendo o limite, não depois do envio.
 - **Enviar com upload em andamento é aceito:** a mensagem sai quando os arquivos terminam, diz que está esperando e oferece segurar; mudar o texto também segura. Arquivo cortado pela rede sobe de novo sozinho e a mensagem continua esperando por ele. Anexo recusado por outro motivo segura o envio e aponta qual.
 - **Texto colado muito grande** (acima de uns 5.000 caracteres ou 60 linhas) vira um anexo de texto com as primeiras linhas, com a ação de abrir e a de colar como texto. No meio da caixa ele esconde o pedido; como anexo, pedido e material ficam separados também para o agente, que o trata como dado.
-- **Segredo colado** (chave, token, senha, cartão) é avisado antes de sair, com o trecho selecionado no campo, para que digitar já o tire, e um botão de enviar mesmo assim. O mesmo Enter de novo não envia (`estados.md`).
+- **Segredo colado** (chave, token, senha, cartão) é avisado antes de sair, com o trecho selecionado no campo, para que digitar já o tire, e um botão de enviar mesmo assim. O mesmo Enter de novo não envia (`states.md`).
 
 ## 6. Menção, comando e ditado
 
-- Menus ancorados no caractere que os abriu, sem roubar o foco, com a busca sem acento, como em `editor-de-texto.md`.
+- Menus ancorados no caractere que os abriu, sem roubar o foco, com a busca sem acento, como em `text-editor.md`.
 - **`@` traz registros e pessoas** que quem escreve pode ver; a escolha vira um átomo no texto, guardado pelo id, e entra no contexto da mensagem.
 - **`/` traz tarefas prontas** nas palavras de quem usa, cada uma com o que ela faz. Comando que a pessoa não pode usar não aparece. Todo comando tem um caminho à vista, no menu do botão de anexar.
 - **Ditado** só onde o navegador ou o app dá conta: escreve na caixa, nunca envia sozinho, e mostra que está ouvindo.
@@ -86,7 +86,7 @@ Só quando a pessoa tem uma escolha que muda o que ela recebe. Comparadas: selet
 
 ## 8. Rascunho e sem conexão
 
-- **O texto, os anexos já enviados ao servidor e as fichas são rascunho por conversa** (`rascunhos.md`): trocar de conversa, fechar o painel, recarregar e mudar de aparelho não perdem nada. Conversa nova tem o seu rascunho.
+- **O texto, os anexos já enviados ao servidor e as fichas são rascunho por conversa** (`drafts.md`): trocar de conversa, fechar o painel, recarregar e mudar de aparelho não perdem nada. Conversa nova tem o seu rascunho.
 - **O que se digita antes de a conta responder já fica no aparelho,** e vai para a conta quando ela responde.
 - **Rascunho que parece ter senha ou chave fica só na aba,** com o texto exatamente como foi digitado e uma linha discreta dizendo isso. Nunca vai para o disco (`localStorage`, IndexedDB): vive no `sessionStorage`, resiste a recarregar, nenhuma outra aba ou pessoa o vê, e some ao fechar a aba ou sair da conta. O rascunho já guardado que passa a parecer segredo tem o registro antigo apagado do aparelho e do servidor nessa hora. O servidor não guarda o texto nem uma versão mascarada dele: devolver outro texto é perder o que a pessoa escreveu. O aviso e o rascunho usam o mesmo reconhecedor.
 - **Sem conexão,** a caixa continua escrevendo e a mensagem enviada espera à vista, acima da caixa, dizendo o que espera. **Ela espera só na aba em que foi escrita** e sai sozinha, uma vez só e na ordem, por no máximo 30 minutos. Passado isso, ou com a aba fechada ou recarregada, nada sai sozinho: ao abrir aquela conversa, ela aparece no grupo das paradas como não enviada, com a data, para enviar, mudar ou tirar. Uma mensagem velha que sai sem a pessoa ver chega fora de hora, e uma fila repartida entre abas abre caminho para enviar duas vezes. O que o navegador diz sobre estar com rede só escolhe as palavras; quem diz se a mensagem saiu é a resposta do servidor. O aviso de que o app está sem conexão é um só, o do app; o chat diz apenas o que acontece com a mensagem. A decisão de uma proposta nunca entra nessa fila: sem conexão, os botões ficam indisponíveis com o motivo ao lado.

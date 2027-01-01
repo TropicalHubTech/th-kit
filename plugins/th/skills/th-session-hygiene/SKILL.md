@@ -23,7 +23,7 @@ Quando o aviso aparecer, obedeça na hora e diga em uma linha o nível e o que r
 
 ## Tarefa em segundo plano: prove que começou
 
-Em cerca de 20 s: o processo existe, o log cresce, a primeira linha esperada apareceu. Sem isso, não diga "rodando". Encadeamento com `&&` ou `nohup`: confira os pré-requisitos e rode uns 10 s em primeiro plano antes. Monitor tem sinal de falha e de travamento; silêncio não é sucesso. O relato traz só o que você verificou agora. Script de lote: linha de partida e código de saída por etapa; a primeira falha aborta. O que a pessoa vê enquanto espera (barra, porcentagem, etapa): `th-progresso-visivel`.
+Em cerca de 20 s: o processo existe, o log cresce, a primeira linha esperada apareceu. Sem isso, não diga "rodando". Encadeamento com `&&` ou `nohup`: confira os pré-requisitos e rode uns 10 s em primeiro plano antes. Monitor tem sinal de falha e de travamento; silêncio não é sucesso. O relato traz só o que você verificou agora. Script de lote: linha de partida e código de saída por etapa; a primeira falha aborta. O que a pessoa vê enquanto espera (barra, porcentagem, etapa): `th-visible-progress`.
 
 ## Faxina de fim de vez
 

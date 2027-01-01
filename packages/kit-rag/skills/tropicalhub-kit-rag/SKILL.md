@@ -5,7 +5,7 @@ description: Builds retrieval-augmented generation with @tropicalhub/kit-rag. Us
 
 # @tropicalhub/kit-rag
 
-Retrieval for an AI assistant: chunk documents, embed with batching/cache, store vectors in memory or Postgres and search by cosine similarity. Server-side tool for agents plus an optional knowledge-base web surface (routes, headless client, React/Next hooks). How the screen looks stays with `th-ui-telas` and the project's design system.
+Retrieval for an AI assistant: chunk documents, embed with batching/cache, store vectors in memory or Postgres and search by cosine similarity. Server-side tool for agents plus an optional knowledge-base web surface (routes, headless client, React/Next hooks). How the screen looks stays with `th-ui-screens` and the project's design system.
 
 ## Mental model
 
@@ -80,6 +80,6 @@ export function KnowledgeBase() {
 - Fake embeddings prove plumbing, not language quality. Real quality needs a real embedding model.
 - Metadata returned by search reaches the model; keep secrets and personal data out of it.
 - `createRagServer` requires `content-type: application/json` and returns null for other paths; mount it on the fallback/route handler.
-- The React hooks are headless: no markup or styles come from the package; follow `th-ui-telas` and the project design system.
+- The React hooks are headless: no markup or styles come from the package; follow `th-ui-screens` and the project design system.
 
 Full reference: `node_modules/@tropicalhub/kit-rag/llms-full.txt` and `README.md`.

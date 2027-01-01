@@ -28,7 +28,7 @@ while IFS= read -r path; do
 done <"$work/old"
 if [ -n "$edited" ] && [ "$force" != --force ]; then
   printf 'Estas cópias foram editadas dentro do projeto e a atualização as apagaria:\n%s' "$edited" >&2
-  echo "Leve a mudança por pull request ao TropicalHubTech/th-kit (skill th-escrever-regras) e rode de novo com --force." >&2
+  echo "Leve a mudança por pull request ao TropicalHubTech/th-kit (skill th-writing-rules) e rode de novo com --force." >&2
   exit 1
 fi
 
@@ -56,7 +56,7 @@ for agent in "$plugin"/agents/*.md; do
   if is_theirs "$target"; then echo "Mantido o agente do projeto: $target"; else put "$agent" "$target"; fi
 done
 # Grok reads .claude too: skills, agents, rules and hooks. Codex reads only AGENTS.md, which points at its file.
-put "$plugin/instructions/core.md" .claude/rules/th-nucleo.md
+put "$plugin/instructions/core.md" .claude/rules/th-core.md
 put "$plugin/instructions/claude.md" .claude/rules/th-claude.md
 put "$plugin/rules/interface.md" .claude/rules/th-interface.md
 put "$plugin/instructions/grok.md" .grok/rules/th-grok.md
@@ -116,7 +116,7 @@ $start
 ## Skills e regras da Tropical Hub
 
 - **Codex:** antes de qualquer tarefa, leia \`.agents/th/codex.md\` inteiro e siga. Claude e Grok já recebem o mesmo conteúdo por \`.claude/rules/\` e \`.grok/rules/\`.
-- As skills estão em \`.agents/skills/\` (Codex) e \`.claude/skills/\` (Claude e Grok). São cópias do repositório \`TropicalHubTech/th-kit\`: não as edite aqui. Melhorou uma? Pull request no \`th-kit\`, pela skill \`th-escrever-regras\`.
+- As skills estão em \`.agents/skills/\` (Codex) e \`.claude/skills/\` (Claude e Grok). São cópias do repositório \`TropicalHubTech/th-kit\`: não as edite aqui. Melhorou uma? Pull request no \`th-kit\`, pela skill \`th-writing-rules\`.
 - **As cópias se atualizam sozinhas.** Quem conduz a sessão roda \`bash .agents/th/update.sh\` ao começar cada entrega, com a branch dela criada, se houver, e antes de editar, sem pedir ok. Mudou algo: comite só isso, à parte, na mesma branch, e siga. Subagente e sessão que só lê não atualizam. O script recusou ou falhou: siga com a entrega e diga o motivo em uma linha, sem usar \`--force\`.
 - Conflito nessas cópias num merge: resolva \`AGENTS.md\` e \`.claude/settings.json\`, se estiverem nele, e rode \`bash .agents/th/update.sh --force\`, que regrava o resto.
 - O que este arquivo disser fora deste bloco vence as skills.

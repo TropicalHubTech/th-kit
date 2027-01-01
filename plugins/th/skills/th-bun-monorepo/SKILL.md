@@ -20,18 +20,18 @@ Versão de referência: Bun 1.5.0. Antes de usar um comando, confira `bun --vers
 - Raiz: `private: true`, `workspaces: ["apps/*", "packages/*"]`, `catalog` com as versões compartilhadas, scripts que delegam com `bun run --filter`, `bunfig.toml`, `tsconfig.json` só de referências, `bun.lock`, `.gitignore` (com `node_modules`, `dist` e `.env*`), `ROADMAP.md` e `AGENTS.md`. A raiz não tem código de negócio e não declara dependência de runtime.
 - Nome de pacote com escopo do projeto (`@<projeto>/<pacote>`), em inglês. Dependência interna sempre `workspace:*`. Versão compartilhada entre pacotes (TypeScript, tipos do Bun) vai no `catalog` da raiz e entra como `catalog:`.
 - Pacotes que quase todo projeto tem:
-  - `packages/contract`: contrato entre API e front. Schemas de requisição e resposta (`zod`), tipos inferidos deles, códigos de erro estáveis, constantes de regra de negócio. Única dependência do pacote: `zod`. É a "uma regra, uma fonte" da skill `th-api-e-config`: API e front importam daqui, nada é copiado.
+  - `packages/contract`: contrato entre API e front. Schemas de requisição e resposta (`zod`), tipos inferidos deles, códigos de erro estáveis, constantes de regra de negócio. Única dependência do pacote: `zod`. É a "uma regra, uma fonte" da skill `th-api-and-config`: API e front importam daqui, nada é copiado.
   - `packages/config`: `tsconfig.base.json` e qualquer configuração compartilhada.
   - `packages/db`: só se houver banco; conexão, migrações em arquivos `.sql` e consultas. Sem ORM por padrão.
 - Pacote só de TypeScript (sem build) aponta `exports` direto para o `.ts` (`"exports": { ".": "./src/index.ts" }`). Sem `exports` ou `main`, o pacote não resolve nem em execução nem no tipo.
 - Dividir em pacote só quando há segundo consumidor ou fronteira real de responsabilidade. O contrato é a exceção: nasce no primeiro dia.
 
-Arquivos mínimos provados (adapte nomes) estão em `references/arquivos-minimos.md`.
+Arquivos mínimos provados (adapte nomes) estão em `references/minimal-files.md`.
 
 ## Exceções permitidas (as únicas)
 
-1. **Front com Server Components: Next.js**, como `apps/web`. O Bun não tem SSR nem Server Components, e a skill `th-ui-telas` exige páginas Server Components. O Next roda sob o Bun (`bun --bun next dev|build`), instalado e versionado pelo Bun, e declara `transpilePackages` para os pacotes do monorepo que são TypeScript puro. Front sem necessidade de SSR (painel interno, ferramenta) pode ser um app do próprio Bun com importação de HTML no `Bun.serve`; escolha isso só se o projeto não precisa de Server Components.
-2. **E2E de navegador: Playwright**, executado por `bunx playwright`, só para fluxo crítico (regras da `th-testes-ci`).
+1. **Front com Server Components: Next.js**, como `apps/web`. O Bun não tem SSR nem Server Components, e a skill `th-ui-screens` exige páginas Server Components. O Next roda sob o Bun (`bun --bun next dev|build`), instalado e versionado pelo Bun, e declara `transpilePackages` para os pacotes do monorepo que são TypeScript puro. Front sem necessidade de SSR (painel interno, ferramenta) pode ser um app do próprio Bun com importação de HTML no `Bun.serve`; escolha isso só se o projeto não precisa de Server Components.
+2. **E2E de navegador: Playwright**, executado por `bunx playwright`, só para fluxo crítico (regras da `th-tests-ci`).
 
 Lint é `bun lint`, nativo desde o Bun 1.5: sem oxlint nem ESLint. Regras no `bunfig.toml` (`bun lint --init`) ou por `--rule`; no `package.json`, o script da raiz é `"lint": "bun lint --no-script"` (sem `--no-script`, o script chamado `lint` ganha do comando do Bun).
 
@@ -41,12 +41,12 @@ Qualquer outra dependência de runtime precisa de uma razão que o Bun não cobr
 
 ## Bibliotecas adotadas: usar, não recriar
 
-Além do `zod` no contrato, o que é padrão de mercado e não é diferencial nosso se adota pronto. O que é a nossa cara (motor de workflow, IA, fila, tempo real, e-mail, cofre, orquestra) continua sendo base própria no kit (`th-capacidades-base`).
+Além do `zod` no contrato, o que é padrão de mercado e não é diferencial nosso se adota pronto. O que é a nossa cara (motor de workflow, IA, fila, tempo real, e-mail, cofre, orquestra) continua sendo base própria no kit (`th-core-capabilities`).
 
 - **OpenTelemetry (API e SDK)** para rastro e métricas em API, worker e motor: um span por requisição, por etapa de workflow, por chamada de modelo e por chamada de ferramenta, com atributos de latência, tokens e custo. Atributo nunca leva dado pessoal, texto de mensagem de cliente nem segredo. O destino (endpoint OTLP) é a única variável de ambiente da telemetria; sem ela, a instrumentação fica desligada e não quebra nada. A instrumentação vive em um pacote próprio (`packages/observability`) e os apps só o chamam.
 - **Sentry** para erro em produção (API, worker e front), com redação de dado pessoal e de segredo antes de enviar. A chave do projeto é segredo e opcional: sem ela, desligado.
-- **TanStack Query** no front (`apps/web`) para o estado vindo do servidor: cache por chave, revalidação e invalidação pelos eventos de tempo real, sem recriar o que já está na tela (regra de estabilidade da `th-ui-telas`). Estado só de interface continua local.
-- **Playwright** para E2E de fluxo crítico (regras da `th-testes-ci`); lint pelo `bun lint` nativo.
+- **TanStack Query** no front (`apps/web`) para o estado vindo do servidor: cache por chave, revalidação e invalidação pelos eventos de tempo real, sem recriar o que já está na tela (regra de estabilidade da `th-ui-screens`). Estado só de interface continua local.
+- **Playwright** para E2E de fluxo crítico (regras da `th-tests-ci`); lint pelo `bun lint` nativo.
 
 Antes de adicionar qualquer outra biblioteca, confirme que ela não é uma capacidade nossa e que não substitui uma das acima.
 
@@ -83,7 +83,7 @@ Pipeline de CI de projeto novo: `bun ci`, `bun fmt --check`, `bun lint --no-scri
 - **`bun run --parallel --filter` ignora a ordem de dependência;** `--filter` sem `--parallel` respeita (o pacote de contrato termina antes de quem depende dele). Para build, não use `--parallel`.
 - **`bun test --changed` não acompanha import entre workspaces:** mudar `packages/contract` não roda os testes dos apps. Em CI e antes de entregar, rode a suíte inteira; `--changed` só serve de atalho local para mudança dentro de um app.
 - **`.env` é lido a partir do diretório de onde o comando roda, não da pasta do script.** Rode o app de dentro da pasta dele (os scripts do app fazem isso via `--filter`) ou passe `--cwd`. Precedência: variável do shell, `.env.local`, `.env.production|development|test` (por `NODE_ENV`), `.env`. Em `bun test` o `NODE_ENV` é `test` e o `.env.local` não é lido.
-- **Variável obrigatória:** o app confere no boot e aborta com mensagem clara se faltar (fail-fast), em um único arquivo de configuração (`.env` enxuto, ver `th-api-e-config`).
+- **Variável obrigatória:** o app confere no boot e aborta com mensagem clara se faltar (fail-fast), em um único arquivo de configuração (`.env` enxuto, ver `th-api-and-config`).
 - **`bun fmt --staged` escreve nos arquivos e reindexa;** para verificar, use `--check`. O `bun fmt` também reformata o `package.json`. Sem `.gitignore`, o git indexa `node_modules`.
 - **`bun fmt --init`** cria o `bunfig.toml` com a seção `[fmt]`; o `bun fmt` lê também `.editorconfig`, configuração do Prettier e do oxfmt.
 - **`bun add` dentro de um app grava só no `package.json` dele** e no lock; só a raiz tem o `catalog`.
@@ -96,7 +96,7 @@ O padrão de código, com roteamento, erro único, corpo inválido, validação 
 - **Uma fábrica `createApp(options)`** que devolve o servidor, em arquivo próprio; o `index.ts` só lê a configuração, chama a fábrica e registra o endereço. O teste chama a fábrica com porta 0 e derruba o servidor no fim.
 - **Tabela `routes`, sem roteador próprio:** cada rota é função ou objeto por método. Rota com função aceita qualquer método, então rota que muda dado usa sempre o objeto `{ POST: ... }`. Método não listado cai no `fetch` (ou 404 vazio, nunca 405): o `fetch` de fallback devolve o 404 padrão no formato de erro da API, e o 405 é responsabilidade nossa se o contrato pedir.
 - **Precedência provada:** rota literal ganha de `:param`, que ganha de `*`. Barra final não casa (`/a/b/` não é `/a/b`); `/users` sem barra não casa com `/users/*`.
-- **Handler `error` único** devolve o formato de erro da API (`th-api-e-config`) com código `internal_error` e 500, e registra a exceção sem dado pessoal. Violação de unicidade do banco chega ali como 500 genérico se ninguém tratar: trate no ponto da escrita e devolva o código de campo (`already_exists`), sem ecoar o valor.
+- **Handler `error` único** devolve o formato de erro da API (`th-api-and-config`) com código `internal_error` e 500, e registra a exceção sem dado pessoal. Violação de unicidade do banco chega ali como 500 genérico se ninguém tratar: trate no ponto da escrita e devolva o código de campo (`already_exists`), sem ecoar o valor.
 - **Corpo da requisição:** `request.json()` dentro de `try/catch`, JSON inválido é 400 com código próprio; JSON válido passa pelo validador do contrato, falha é 422 com `fields`.
 - **`request.params`** vem tipado pela rota; não faça `as`.
 - **Camadas dentro do app:** `routes` (HTTP, fino) chama `services` (regra) que chama `db`/`integrations` (I/O). Validador e tipo vêm do contrato, nunca declarados na rota.
@@ -108,7 +108,7 @@ O padrão de código, com roteamento, erro único, corpo inválido, validação 
 
 ## Ao criar um projeto novo
 
-1. Invoque também `th-api-e-config` (contrato, `.env`, `ROADMAP.md`) e, se houver tela, `th-ui-telas`; `th-testes-ci` para os testes.
+1. Invoque também `th-api-and-config` (contrato, `.env`, `ROADMAP.md`) e, se houver tela, `th-ui-screens`; `th-tests-ci` para os testes.
 2. Crie a raiz, `packages/config`, `packages/contract` e o primeiro app; rode `bun install`, `bun fmt` (uma vez, porque os arquivos recém-criados ainda não estão no formato do formatador), depois `bun check`, `bun fmt --check`, `bun test` e mostre a saída antes de seguir.
 3. Escreva o `AGENTS.md` com os comandos reais (instalar, verificar, testar, subir cada app) e a versão do Bun, e o `ROADMAP.md`.
 4. Nomes em inglês em tudo (pacote, pasta, arquivo, rota, coluna); só texto de tela e mensagem em português.

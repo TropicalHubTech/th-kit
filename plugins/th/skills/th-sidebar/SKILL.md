@@ -8,25 +8,25 @@ description: >-
 
 Uma barra lateral bonita é quieta e exata: fundo neutro, ícones finos no mesmo eixo, texto na mesma borda, um único item ativo e cor só onde ela quer dizer algo. O alinhamento não se ajusta no olho: sai de poucas medidas, e tudo o mais é conta.
 
-Vale junto com `th-ui-telas` (primitivos, SCSS, Huge Icons, animação) e com o orçamento de ruído dela (a referência de poluição visual). Onde uma regra de ruído aparecer aqui, é só a aplicação à barra.
+Vale junto com `th-ui-screens` (primitivos, SCSS, Huge Icons, animação) e com o orçamento de ruído dela (a referência de poluição visual). Onde uma regra de ruído aparecer aqui, é só a aplicação à barra.
 
 - Exemplo pronto e medido: `examples/sidebar.html`, aberto direto no navegador. É referência de geometria e de visual, em HTML puro; no projeto, recrie com os primitivos da casa e SCSS.
-- Dividir os itens em grupos, abrir e fechar, o que muda por papel e no celular: leia `references/grupos.md` antes de criar uma barra ou de acrescentar item a uma que já existe.
-- Recolher para trilho ou abrir como gaveta: leia `references/recolher.md` antes de escrever.
-- Escolher o modelo (fixa, abraço, flutuante, trilho, trilho duplo, gaveta, topo com barra contextual) e mostrar as opções num artefato antes de desenhar: `references/modelos.md`.
+- Dividir os itens em grupos, abrir e fechar, o que muda por papel e no celular: leia `references/groups.md` antes de criar uma barra ou de acrescentar item a uma que já existe.
+- Recolher para trilho ou abrir como gaveta: leia `references/collapsing.md` antes de escrever.
+- Escolher o modelo (fixa, abraço, flutuante, trilho, trilho duplo, gaveta, topo com barra contextual) e mostrar as opções num artefato antes de desenhar: `references/models.md`.
 
 ## 1. Caminho
 
 **Barra nova**
-0. Mostre de 4 a 6 modelos num artefato e espere a escolha (`references/modelos.md`), salvo se a pessoa já disse qual quer.
-1. Liste o que entra, corte (seção 2) e **agrupe** (`references/grupos.md`), já pensando no papel que vê mais itens. Só depois desenhe. A barra nasce com grupos, mesmo que hoje tenha poucos itens: agrupar depois muda o lugar de tudo o que a pessoa já decorou.
+0. Mostre de 4 a 6 modelos num artefato e espere a escolha (`references/models.md`), salvo se a pessoa já disse qual quer.
+1. Liste o que entra, corte (seção 2) e **agrupe** (`references/groups.md`), já pensando no papel que vê mais itens. Só depois desenhe. A barra nasce com grupos, mesmo que hoje tenha poucos itens: agrupar depois muda o lugar de tudo o que a pessoa já decorou.
 2. Ponha os tokens (seção 3) no contêiner que envolve a barra **e** a barra superior da página, porque as duas dividem a mesma altura.
 3. Monte cada região pelas receitas (seção 5). Nenhum número solto que um token expresse.
-4. Estados e movimento (seção 6), recolhimento (`references/recolher.md`).
+4. Estados e movimento (seção 6), recolhimento (`references/collapsing.md`).
 5. Meça no navegador (seção 8).
 
 **Barra existente**
-0. Conte os itens que o papel com mais acesso vê. Mais de 7 sem título, ou itens de assuntos diferentes em sequência, é o primeiro defeito a corrigir: agrupe (`references/grupos.md`) antes de tratar alinhamento.
+0. Conte os itens que o papel com mais acesso vê. Mais de 7 sem título, ou itens de assuntos diferentes em sequência, é o primeiro defeito a corrigir: agrupe (`references/groups.md`) antes de tratar alinhamento.
 1. Meça antes de mexer: centro X de cada ícone, marca e avatar; borda esquerda de cada rótulo; centro X do que fica à direita; vão entre linhas; altura do cabeçalho e da barra superior.
 2. Encaixe os números medidos nos tokens e troque cada valor solto pelo token.
 3. Corrija região por região até as cinco regras da seção 4 valerem, e meça de novo.
@@ -104,14 +104,14 @@ Sete medidas à mão; o resto é conta. Mudar `--sb-row` redimensiona a barra in
 - **Ação principal:** botão de largura cheia com contorno fino e fundo claro. Contorno de botão e de cartão é sombra interna (`box-shadow: inset 0 0 0 1px`), porque borda de verdade come o recuo e tira o ícone do eixo. Preenchido com a cor da marca só se a tela não tiver outro botão preenchido.
 - **Título de seção:** 12px, peso 500, cor apagada, caixa normal. Se a seção fecha, o título inteiro é o botão e a seta fica logo depois do texto, para o eixo da direita ficar livre para a soma das contagens do grupo fechado. Igual em todas.
 - **Árvore:** linha-guia de 1px na cor de borda, no eixo do pai, descendo reta e só fazendo a curva no último filho, até a linha dele. O pai é um botão que abre e fecha, com a seta no eixo da direita. O fundo do filho ativo começa depois da guia.
-- **Migalhas junto:** a barra mostra as áreas e nunca é o único caminho de volta. Página do segundo nível em diante leva migalhas no conteúdo, com o mesmo nome e a mesma lista de telas da barra; o item marcado aqui é o primeiro nível de lá. Regras em `th-ui-telas/references/migalhas.md`.
+- **Migalhas junto:** a barra mostra as áreas e nunca é o único caminho de volta. Página do segundo nível em diante leva migalhas no conteúdo, com o mesmo nome e a mesma lista de telas da barra; o item marcado aqui é o primeiro nível de lá. Regras em `th-ui-screens/references/breadcrumbs.md`.
 - **Contagem:** algarismos tabulares, 12px, cor apagada, centrada no eixo da direita. Reserve o espaço dela para o rótulo cortar antes. Acima de 99, `99+`, também centrado no eixo.
 - **Ladrilho colorido:** quadrado de `--sb-column` com raio de 6px, cor cheia e desenho branco. Só para coisas que a pessoa reconhece pela cor (ambientes, contas, projetos), nunca para itens de menu. Uma seção com ladrilho não mistura ícone de traço, salvo em linha de caminho ou de estado (ver todos, falha).
 - **Cartão de situação:** título curto, um medidor (anel ou barra) e o número. Sem parágrafo. Borda fina, fundo claro, sem sombra forte. Fica solto no rodapé, nunca dentro de outra caixa.
 - **Cartão do usuário:** com contorno, avatar de 28px, nome e uma segunda linha apagada (papel ou e-mail). Sem contorno, avatar de 24px e só o nome, com o avatar no eixo. Menu à direita nos dois, e a peça inteira abre o menu.
 - **Menu do usuário enxuto:** é um atalho, não a casa das preferências. Leva no máximo seis ações em até dois grupos: quem está conectado (nome ou e-mail, sem clique), um item **Configurações** que abre uma página própria, ajuda e as rotas de apoio que se usam toda semana, e **Sair** por último. Tudo o que é preferência ou conta (nome, foto, tema, sons, chaves de acesso, atalhos, idioma, notificações, rever boas-vindas) mora na página de Configurações, em seções com título, e não no menu. Um seletor com três ou mais opções (tema, idioma) nunca se abre como lista dentro do menu. Ao criar uma preferência nova, ela nasce na página de Configurações; se o menu passar de seis ações, o que sobrar vai para lá no mesmo trabalho. Não repita no menu o que já está nos links de apoio do rodapé.
 - **Trilho duplo:** só quando o produto tem áreas com navegação própria. O trilho estreito (`--sb-rail`) troca de área e tem só ícones com dica; o painel ao lado mostra a navegação da área escolhida. O trilho fica um tom mais escuro que o painel. As medidas do painel contam da borda esquerda dele, e o título do painel começa em `--sb-heading-edge`.
-- **Rolagem:** só a navegação rola; cabeçalho e rodapé ficam parados. Um esmaecer curto aparece na borda onde há mais conteúdo, e some quando não há rolagem: faça com `container-type: scroll-state` e `@container scroll-state(scrollable: top)`, não com animação de rolagem sobre `mask-image`, que guarda o último valor quando um grupo fecha e a barra deixa de rolar. `overflow-x: clip` na área que rola e nunca `overflow: hidden` na raiz, que corta anel de foco e dica. Dicas e menus saem por portal. Na navegação, esconda a barra de rolagem (`scrollbar-width: none`): ela ocuparia espaço e tiraria a direita do eixo, e o esmaecer já avisa que há mais. É a exceção à barra fina da `th-ui-telas`.
+- **Rolagem:** só a navegação rola; cabeçalho e rodapé ficam parados. Um esmaecer curto aparece na borda onde há mais conteúdo, e some quando não há rolagem: faça com `container-type: scroll-state` e `@container scroll-state(scrollable: top)`, não com animação de rolagem sobre `mask-image`, que guarda o último valor quando um grupo fecha e a barra deixa de rolar. `overflow-x: clip` na área que rola e nunca `overflow: hidden` na raiz, que corta anel de foco e dica. Dicas e menus saem por portal. Na navegação, esconda a barra de rolagem (`scrollbar-width: none`): ela ocuparia espaço e tiraria a direita do eixo, e o esmaecer já avisa que há mais. É a exceção à barra fina da `th-ui-screens`.
 
 ### Cor, traço e letra
 
@@ -156,5 +156,5 @@ Meça com `getBoundingClientRect`, não no olho. Tolerância de 0,5px, nas linha
 - [ ] Um item ativo, no máximo um sinal por linha, nenhuma seção vazia, nada repetido.
 - [ ] Tema claro e escuro, lista cheia, nome enorme, carregando, falha e celular capturados e olhados.
 - [ ] Só a navegação rola; anel de foco, dica e menu não são cortados.
-- [ ] Passa na lista de `references/recolher.md`, se recolhe.
-- [ ] Passa na auditoria de poluição visual da `th-ui-telas`.
+- [ ] Passa na lista de `references/collapsing.md`, se recolhe.
+- [ ] Passa na auditoria de poluição visual da `th-ui-screens`.

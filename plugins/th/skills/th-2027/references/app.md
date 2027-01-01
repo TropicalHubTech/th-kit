@@ -24,7 +24,7 @@ Mudou ou acrescentou cor, rode `scripts/contrast.py` no arquivo de tokens do app
 
 - **Três planos no claro:** página creme, área de apoio um tom acima, cartão branco. No escuro, os mesmos três em verdes que clareiam. Separe por plano e linha fina; sombra só no que flutua (menu, diálogo, cartão arrastado).
 - **A superfície verde** (`forest`) é da barra lateral, da barra de baixo no celular e das telas de entrada. É igual nos dois temas e redefine os papéis de cor, então qualquer componente funciona nela sem variante própria. A página fica dentro dela, como um cartão de cantos arredondados.
-- **Medidas:** respiro de cartão em `--card-inset` (24 px, 16 no celular); cantos de 6 px na etiqueta, 8 no controle pequeno, 12 no controle e no bloco dentro de cartão, 16 no cartão. O porquê, com as outras regras de acabamento: `th-ui-telas/references/refino-visual.md`.
+- **Medidas:** respiro de cartão em `--card-inset` (24 px, 16 no celular); cantos de 6 px na etiqueta, 8 no controle pequeno, 12 no controle e no bloco dentro de cartão, 16 no cartão. O porquê, com as outras regras de acabamento: `th-ui-screens/references/visual-refinement.md`.
 - **Nada de fundo colorido em bloco de conteúdo** para "dar vida". Cor aparece onde significa alguma coisa.
 
 ## Botão
@@ -46,13 +46,13 @@ Mudou ou acrescentou cor, rode `scripts/contrast.py` no arquivo de tokens do app
 
 - Logo no alto da barra lateral e nas telas de entrada; no trilho recolhido e no ícone do navegador, só a folha.
 - A folha pode ter um papel de estado, um só, escolhido para o app: carregando a versão nova, conquista, agente trabalhando. Folha como enfeite em cartão, título ou lista, não.
-- Folha que aparece na primeira pintura vai em SVG dentro da página (`assets/brand/folha.svg`); por máscara, ela carrega depois e pisca. Com mais de uma na página, dê um id próprio ao gradiente de cada uma.
+- Folha que aparece na primeira pintura vai em SVG dentro da página (`assets/brand/leaf.svg`); por máscara, ela carrega depois e pisca. Com mais de uma na página, dê um id próprio ao gradiente de cada uma.
 - Folha montada só com a máscara do corpo fica sem veio: use corpo e veio.
 - Se o app tem nome próprio, o nome vai em Albert Sans ao lado do logo ou abaixo, sem imitar o lettering das unidades.
 
 ## Tela vazia, entrada e e-mail
 
-- **Tela vazia:** desenho em linha fina na cor do texto, com uma única peça em cor da marca, uma frase e a ação. Mostre as direções à pessoa antes, como manda a `th-ui-telas`.
+- **Tela vazia:** desenho em linha fina na cor do texto, com uma única peça em cor da marca, uma frase e a ação. Mostre as direções à pessoa antes, como manda a `th-ui-screens`.
 - **Entrada (login, convite, código):** superfície verde, logo creme, título em Baskerville, uma coluna estreita.
 - **E-mail do sistema:** faixa verde com o logo creme em imagem e o título em Baskerville; corpo branco sobre creme; botão no gradiente de ação com `#e02056` de cor sólida para quem não desenha gradiente; link `#c90482` no claro e `#ff6fc4` no escuro. Toda família termina numa fonte que o leitor de e-mail tem.
 
@@ -65,6 +65,6 @@ Carregue Albert Sans (variável) e Libre Baskerville 400 pelo carregador de font
 1. `scripts/contrast.py` sem falha no arquivo de tokens do app.
 2. Nenhum hexadecimal fora do arquivo de tokens, dos desenhos e do tema de e-mail.
 3. Um botão em gradiente por vista, contado tela a tela.
-4. Capturas em claro e escuro, no computador, no tablet e no celular, abertas e olhadas pelas 25 regras de `refino-visual.md`: tela cheia de dado, vazia, com erro, diálogo e menu abertos.
+4. Capturas em claro e escuro, no computador, no tablet e no celular, abertas e olhadas pelas 25 regras de `visual-refinement.md`: tela cheia de dado, vazia, com erro, diálogo e menu abertos.
 5. Em tons de cinza, situação e gráfico ainda se entendem.
 6. Lado a lado com outro app da Tropical Hub no mesmo padrão, parecem da mesma casa.

@@ -42,10 +42,10 @@ echo "Trechos: $(wc -l <<<"$stretches"), a gerar: $(grep -c . <<<"$missing" || t
 # How long each stretch is, in frames, and what is ready of the ones being drawn: the bar goes by frames, never by stretches.
 length() { awk -v r="$1" -v f="$fps" 'BEGIN { split(r, a, "-"); printf "%d", (a[2] - a[1]) * f + 0.5 }'; }
 progress=
-for one in "$here/../../th-progresso-visivel"; do
+for one in "$here/../../th-visible-progress"; do
   [ -n "$progress" ] || [ ! -f "$one/scripts/progress.py" ] || progress=$one/scripts/progress.py
 done
-[ -n "$progress" ] || echo "Sem a barra: não achei o progress.py da th-progresso-visivel"
+[ -n "$progress" ] || echo "Sem a barra: não achei o progress.py da th-visible-progress"
 if [ -z "${SHOWN:-}" ] && [ -n "$progress" ] && [ -n "$missing" ]; then
   total=0; while read -r range; do total=$((total + $(length "$range"))); done <<<"$missing"
   echo 0 >"$store/done"

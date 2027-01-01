@@ -13,7 +13,7 @@ Nunca diga "não tenho acesso ao servidor", "me passe o ssh" ou "rode `pm2 logs`
 - **O que fazer lá:** ler logs, `pm2 status`/`jlist`, `free -m`, `df -h`, `ss -ltnp`, conferir arquivos de deploy e de nginx, consultar processos, reproduzir um problema, e também alterar o que a tarefa exige (corrigir arquivo, reiniciar processo, limpar disco) quando o usuário mandou resolver ou a correção é o pedido. Diagnóstico é livre e sem pedir licença; para o que **escreve ou derruba** em servidor de cliente ou de produção, diga em uma linha o que vai rodar e por quê antes, e depois relate o antes e o depois.
 - **Limites (valem sempre):** nunca imprimir segredo (`.env`, tokens, chaves; ao ler config, filtre a linha e corte o valor com `sed`); nada de `rm -rf` fora de pasta de log/temporário que você criou, nada de `kill -9` em processo que você não identificou, nada de apagar banco ou volume; antes de reiniciar qualquer coisa de cliente, olhe quem usa. Resposta do comando enorme: filtre no servidor (`grep`, `tail`, `sort | uniq -c`) em vez de trazer tudo.
 - **Mostre o que fez:** ao relatar, diga qual máquina, quais comandos e o que cada um devolveu, e o horário em Brasília (o servidor está em UTC: converta, regra UTC-3 das instruções globais). Logs sem horário: diga que não dá para ligar a linha a um instante e proponha gravar horário.
-- **Falha de acesso:** se a AWS recusar (credencial expirada, `AccessDenied`, instância sem agente SSM), diga o erro exato e qual passo falhou, e deixe o comando pronto para o usuário rodar com `! `; só então a dúvida volta ao usuário. Presumir falta de acesso sem tentar é erro (ver "Verificar sozinho antes de perguntar" em `th-ticket-investigacao`).
+- **Falha de acesso:** se a AWS recusar (credencial expirada, `AccessDenied`, instância sem agente SSM), diga o erro exato e qual passo falhou, e deixe o comando pronto para o usuário rodar com `! `; só então a dúvida volta ao usuário. Presumir falta de acesso sem tentar é erro (ver "Verificar sozinho antes de perguntar" em `th-ticket-investigation`).
 
 ## Infra e DevOps: servidores EC2
 
@@ -41,11 +41,11 @@ Nunca diga "não tenho acesso ao servidor", "me passe o ssh" ou "rode `pm2 logs`
 
 ## Deploy
 
-Toda subida de versão segue `th-deploy-sem-queda`: ninguém fica fora do ar e quem está com a tela aberta é avisado da versão nova.
+Toda subida de versão segue `th-zero-downtime-deploy`: ninguém fica fora do ar e quem está com a tela aberta é avisado da versão nova.
 
 ## Scripts longos (backfill, migração, sincronização, lote)
 
 - Cores e emojis com moderação (✅ ❌ ⚠️ 🔄; `chalk` em Node, `rich` em Python).
 - Progresso que funcione **sem terminal interativo** (barra animada não imprime em arquivo ou painel): no mínimo uma linha de log por etapa (`[12 de 30] 🔄 dia AAAA-MM-DD, 729 atividades`), com horário, contagem, porcentagem e estimativa; barra só se `process.stdout.isTTY`.
 - Termine com resumo colorido (lidos, gravados, pulados, erros); simulação por padrão e `--apply` para gravar.
-- Ao rodar, o usuário precisa **ver** o andamento no painel da tarefa, sem perguntar: siga `th-progresso-visivel`. Nunca `nohup ... > arquivo &`, nunca mudo.
+- Ao rodar, o usuário precisa **ver** o andamento no painel da tarefa, sem perguntar: siga `th-visible-progress`. Nunca `nohup ... > arquivo &`, nunca mudo.

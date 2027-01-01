@@ -228,7 +228,7 @@ Besides the guide of each package, this repository is a Claude Code plugin marke
 | Plugin      | For whom                                                        | Where to turn it on   |
 | ----------- | --------------------------------------------------------------- | --------------------- |
 | `th`        | everybody who works on a project: skills, agents, rules, hooks  | in each project       |
-| `th-rotina` | who runs projects: Productive, deadlines, minutes, weekly Canva | only on your computer |
+| `th-routine` | who runs projects: Productive, deadlines, minutes, weekly Canva | only on your computer |
 
 **Turn it on in a project**, once (needs `git` and `jq`):
 

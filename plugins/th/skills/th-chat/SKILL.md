@@ -6,25 +6,25 @@ description: >-
 
 # Conversa e chat (índice)
 
-**Toda tela de conversa nasce com cara própria:** aqui estão comportamento e critérios, nunca um layout a copiar. Comece por `references/cara-propria.md`.
+**Toda tela de conversa nasce com cara própria:** aqui estão comportamento e critérios, nunca um layout a copiar. Comece por `references/own-identity.md`.
 
 Um bom chat se lê como um documento e se escreve como um editor. A conversa é o centro; o que o agente faz aparece em palavras da pessoa; o que muda dado passa por uma decisão visível.
 
-Vale junto com `th-ui-telas` (primitivos, SCSS, estados, estabilidade, movimento, texto de tela), `th-sidebar` (lista de conversas), `th-capacidades-base` (a base de IA, tempo real e fila) e `th-app-para-agentes` (o que o agente faz sai da mesma declaração de operações do app). Tela nova passa pelo `designer`, com esta skill no briefing.
+Vale junto com `th-ui-screens` (primitivos, SCSS, estados, estabilidade, movimento, texto de tela), `th-sidebar` (lista de conversas), `th-core-capabilities` (a base de IA, tempo real e fila) e `th-agent-ready-app` (o que o agente faz sai da mesma declaração de operações do app). Tela nova passa pelo `designer`, com esta skill no briefing.
 
 | Vai fazer... | Leia antes |
 |---|---|
-| Qualquer tela de conversa, envio ou pedido, antes de desenhar | `references/cara-propria.md` |
-| Conversa com cliente ou colega, caixa de entrada, resposta para conferir e enviar, anexos, caixa de pedido | `references/conversa-com-cliente.md` |
-| Decidir se é chat; página ou painel; contexto; lista, cabeçalho, transcrição, bolha, turnos | `references/anatomia.md` |
-| Desenhar ou redesenhar o visual; "está feio" | `references/direcao-visual-do-chat.md` |
+| Qualquer tela de conversa, envio ou pedido, antes de desenhar | `references/own-identity.md` |
+| Conversa com cliente ou colega, caixa de entrada, resposta para conferir e enviar, anexos, caixa de pedido | `references/client-conversation.md` |
+| Decidir se é chat; página ou painel; contexto; lista, cabeçalho, transcrição, bolha, turnos | `references/anatomy.md` |
+| Desenhar ou redesenhar o visual; "está feio" | `references/chat-visual-direction.md` |
 | Caixa de mensagem, teclado, parar e fila, anexos, comandos, modelo, rascunho | `references/composer.md` |
-| Rolagem, streaming, Markdown, resposta longa, fontes, ferramentas, trabalho longo, proposta | `references/resposta-e-ferramentas.md` |
-| Mais de um agente e passagem entre eles; a pessoa corrige ou ensina; o chat dispara tarefa ou execução | `references/agentes-ensino-e-trabalho.md` |
-| Primeira conversa, falhas e limites, voz do agente, privacidade, segredo colado | `references/estados.md` |
-| Modelo de dados, API, eventos, retomada, desempenho | `references/base-e-tempo-real.md` |
-| Leitor de tela, foco, atalhos, celular | `references/acesso-e-celular.md` |
-| O que entra na primeira entrega; capturar, medir e classificar defeitos | `references/conferencia.md` |
+| Rolagem, streaming, Markdown, resposta longa, fontes, ferramentas, trabalho longo, proposta | `references/answers-and-tools.md` |
+| Mais de um agente e passagem entre eles; a pessoa corrige ou ensina; o chat dispara tarefa ou execução | `references/teaching-and-work-agents.md` |
+| Primeira conversa, falhas e limites, voz do agente, privacidade, segredo colado | `references/states.md` |
+| Modelo de dados, API, eventos, retomada, desempenho | `references/foundation-and-realtime.md` |
+| Leitor de tela, foco, atalhos, celular | `references/access-and-mobile.md` |
+| O que entra na primeira entrega; capturar, medir e classificar defeitos | `references/checklist.md` |
 
 ## Inegociáveis
 
@@ -48,8 +48,8 @@ Vale junto com `th-ui-telas` (primitivos, SCSS, estados, estabilidade, movimento
 
 ## Caminho
 
-1. Ache a ideia e os eixos do projeto (`cara-propria.md`).
-2. Decida interface e lugar (`anatomia.md`) e o que o agente lê, muda e nunca faz sozinho (decisão de negócio).
-3. Confira o que a base já dá (`base-e-tempo-real.md`); sem id do cliente, parar e retomada, comece por ela.
+1. Ache a ideia e os eixos do projeto (`own-identity.md`).
+2. Decida interface e lugar (`anatomy.md`) e o que o agente lê, muda e nunca faz sozinho (decisão de negócio).
+3. Confira o que a base já dá (`foundation-and-realtime.md`); sem id do cliente, parar e retomada, comece por ela.
 4. Desenhe todos os estados, não só a conversa cheia.
-5. Corte pela primeira entrega de `conferencia.md`, e entregue com a lista dela e as capturas.
+5. Corte pela primeira entrega de `checklist.md`, e entregue com a lista dela e as capturas.

@@ -1,6 +1,6 @@
 ---
 name: refuter
-description: Revisa mudança de rotina (não é o revisor de risco). Lista cada achado com gravidade, o que era e como corrigir. Sonnet em esforço high. Não use em mudança de segurança, concorrência, migração, máquina de estados, API pública ou dinheiro; isso é o revisor-risco.
+description: Revisa mudança de rotina (não é o revisor de risco). Lista cada achado com gravidade, o que era e como corrigir. Sonnet em esforço high. Não use em mudança de segurança, concorrência, migração, máquina de estados, API pública ou dinheiro; isso é o risk-reviewer.
 model: sonnet
 effort: high
 tools: Read, Grep, Glob, Bash

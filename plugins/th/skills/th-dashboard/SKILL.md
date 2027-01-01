@@ -7,17 +7,17 @@ description: Como desenhar e construir dashboard, painel de números e gráfico 
 
 Um dashboard responde a uma pergunta de alguém que vai agir. Ele abre com a resposta, mostra o número que a sustenta, a evolução que a explica e a lista de onde agir, nessa ordem, como uma peça só.
 
-Vale junto com `th-ui-telas` (primitivos, SCSS, estados, estabilidade, tabela, texto e formato de número). Tela nova ou redesenho passa pelo `designer`, com esta skill no briefing. Documento e deck: também `th-documentos`.
+Vale junto com `th-ui-screens` (primitivos, SCSS, estados, estabilidade, tabela, texto e formato de número). Tela nova ou redesenho passa pelo `designer`, com esta skill no briefing. Documento e deck: também `th-documents`.
 
 | Vai fazer... | Leia antes |
 |---|---|
-| Decidir o que entra; ordem, grade, alturas, superfície; painel lateral; "espalhado", "desalinhado" | `references/anatomia.md` |
-| Número em destaque, cartão de indicador, comparação, meta, sparkline; "sem destaque" | `references/indicadores.md` |
-| Qualquer gráfico: qual usar, eixo, cor, legenda, dica, movimento; "gráfico feio" | `references/graficos.md` |
-| Um mês só, período em curso, buraco, zero, nada a mostrar, carregando, recusado, velho | `references/pouco-dado-e-estados.md` |
-| Filtro, período, busca, clique que aprofunda, exportar, endereço, celular, teclado; "a tela pula" | `references/filtros-e-interacao.md` |
-| Ver o painel em qualquer condição, em dev, teste ou homologação; preparar demonstração ou revisão | `references/simular.md` com `th-simulador` |
-| Entregar ou revisar | `references/conferencia.md` |
+| Decidir o que entra; ordem, grade, alturas, superfície; painel lateral; "espalhado", "desalinhado" | `references/anatomy.md` |
+| Número em destaque, cartão de indicador, comparação, meta, sparkline; "sem destaque" | `references/metrics.md` |
+| Qualquer gráfico: qual usar, eixo, cor, legenda, dica, movimento; "gráfico feio" | `references/charts.md` |
+| Um mês só, período em curso, buraco, zero, nada a mostrar, carregando, recusado, velho | `references/sparse-data-and-states.md` |
+| Filtro, período, busca, clique que aprofunda, exportar, endereço, celular, teclado; "a tela pula" | `references/filters-and-interaction.md` |
+| Ver o painel em qualquer condição, em dev, teste ou homologação; preparar demonstração ou revisão | `references/simulating.md` com `th-simulator` |
+| Entregar ou revisar | `references/checklist.md` |
 
 ## Inegociáveis
 
@@ -40,9 +40,9 @@ Vale junto com `th-ui-telas` (primitivos, SCSS, estados, estabilidade, tabela, t
 
 ## Caminho
 
-1. Escreva quem lê, a pergunta e a ação de cada bloco (`anatomia.md`). O que o cálculo significa é regra de negócio: não invente meta, comparação nem limite.
+1. Escreva quem lê, a pergunta e a ação de cada bloco (`anatomy.md`). O que o cálculo significa é regra de negócio: não invente meta, comparação nem limite.
 2. Liste as quantidades reais: um registro, poucos, muitos; um mês, três, doze; negativo; nome longo.
-3. Escolha a forma de cada bloco (`graficos.md`) e o que ela vira com pouco dado (`pouco-dado-e-estados.md`).
+3. Escolha a forma de cada bloco (`charts.md`) e o que ela vira com pouco dado (`sparse-data-and-states.md`).
 4. Defina a paleta de séries e rode `scripts/check-palette.ts` no claro e no escuro.
-5. Faça a simulação das combinações (`simular.md`) antes do acabamento: é com ela que se desenha, se captura e se aprova.
-6. Desenhe, capture os casos de `conferencia.md` e corrija até todos passarem.
+5. Faça a simulação das combinações (`simulating.md`) antes do acabamento: é com ela que se desenha, se captura e se aprova.
+6. Desenhe, capture os casos de `checklist.md` e corrija até todos passarem.
