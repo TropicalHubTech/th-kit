@@ -75,6 +75,12 @@
       "dependencies": {
         "@tropicalhub/kit-tools": "workspace:*",
       },
+      "peerDependencies": {
+        "react": "^19",
+      },
+      "optionalPeers": [
+        "react",
+      ],
     },
     "packages/kit-audit": {
       "name": "@tropicalhub/kit-audit",

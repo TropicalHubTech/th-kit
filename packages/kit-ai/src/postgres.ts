@@ -1,4 +1,5 @@
 import type { SQL } from "bun";
+import type { ListedModel, ModelListStore } from "./catalog.ts";
 import type { CostLedger, FeatureSwitch, ReserveResult, UpdateResult } from "./ledger.ts";
 
 // The Postgres ledger. Reservation runs in a transaction holding an advisory lock per feature key and one per scope (which several
@@ -200,6 +201,36 @@ export function createPostgresLedger(
         [input.scope ?? null, input.subject ?? null],
       );
       return rows.length;
+    },
+  };
+}
+
+/** The last good model list of each provider, shared between processes. Schema: `sql/ai-models.sql`. */
+export function createPostgresModelListStore(db: SqlRunner): ModelListStore {
+  return {
+    async load(key) {
+      const [row] = await db.query<{ models: ListedModel[] | string; fetched: string | number }>(
+        `SELECT models, (extract(epoch FROM fetched_at) * 1000)::bigint AS fetched
+         FROM ai_model_lists WHERE key = $1`,
+        [key],
+      );
+      if (!row) return null;
+      const models =
+        typeof row.models === "string" ? (JSON.parse(row.models) as ListedModel[]) : row.models;
+      return { models, fetchedAt: Number(row.fetched) };
+    },
+    async save(key, list) {
+      // An older read that arrives late does not replace a newer one.
+      await db.query(
+        `INSERT INTO ai_model_lists (key, models, fetched_at)
+         VALUES ($1, $2::text::jsonb, to_timestamp($3::bigint / 1000.0))
+         ON CONFLICT (key) DO UPDATE SET models = excluded.models, fetched_at = excluded.fetched_at
+         WHERE ai_model_lists.fetched_at <= excluded.fetched_at`,
+        [key, JSON.stringify(list.models), list.fetchedAt],
+      );
+    },
+    async delete(key) {
+      await db.query("DELETE FROM ai_model_lists WHERE key = $1", [key]);
     },
   };
 }

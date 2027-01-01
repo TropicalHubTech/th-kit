@@ -32,6 +32,10 @@ export interface GatewayOptions {
   headers?: () => Record<string, string>;
   /** Extra fields of the request body, for a dialect that asks for them. */
   body?: Record<string, unknown>;
+  /** The name of the output limit: `max_tokens` (default), or `max_completion_tokens` where the first is deprecated. */
+  maxTokensField?: "max_tokens" | "max_completion_tokens";
+  /** Leaves `temperature` out, for models that only take their own default. */
+  omitTemperature?: boolean;
   fetch?: typeof fetch;
   /**
    * Makes the provider stream: `readGatewayStream` from "@tropicalhub/kit-ai/streaming". Without it `onText` is never called.
@@ -81,8 +85,8 @@ export function createGatewayProvider(options: GatewayOptions): AiProvider {
         : `${request.system}\n\n${JSON_RULE(request.schema)}`;
     const body: Record<string, unknown> = {
       model: request.model,
-      max_tokens: request.maxOutputTokens,
-      temperature: request.temperature,
+      [options.maxTokensField ?? "max_tokens"]: request.maxOutputTokens,
+      ...(options.omitTemperature ? {} : { temperature: request.temperature }),
       messages: [{ role: "system", content: system }, ...request.messages.map(toWireMessage)],
       response_format:
         format === "json_schema"

@@ -125,19 +125,47 @@ export const budgets: Budget[] = [
     name: "kit-ai",
     entry: "packages/kit-ai/dist/index.js",
     target: "bun",
-    maxGzipBytes: 14_150, // +150 B: the words of a refusal, and ToolRefusal from kit-tools
+    maxGzipBytes: 15_600, // +1.35 KB: the table of known prices and the refusal of a model without one (14.0 to 15.5 KB)
   },
   {
     name: "kit-ai/router",
     entry: "packages/kit-ai/dist/router.js",
     target: "bun",
-    maxGzipBytes: 1_700,
+    maxGzipBytes: 2_700, // +1 KB: brings the pricing and its table of known prices
   },
   {
     name: "kit-ai/decisions",
     entry: "packages/kit-ai/dist/decisions.js",
     target: "bun",
-    maxGzipBytes: 3_000,
+    maxGzipBytes: 4_200, // +1.2 KB: brings the pricing and its table of known prices
+  },
+  // Every driver, with the providers of the kit it builds.
+  {
+    name: "kit-ai/catalog",
+    entry: "packages/kit-ai/dist/catalog.js",
+    target: "bun",
+    maxGzipBytes: 16_400,
+  },
+  {
+    name: "kit-ai/models (browser)",
+    entry: "packages/kit-ai/dist/models.js",
+    target: "browser",
+    maxGzipBytes: 2_850,
+    forbidden: ["api.anthropic.com", "x-api-key"],
+  },
+  {
+    // All of them, as a lookup by maker takes them; one icon imported alone is a few hundred bytes.
+    name: "kit-ai/icons (all, browser)",
+    entry: "packages/kit-ai/dist/icons.js",
+    target: "browser",
+    maxGzipBytes: 23_500,
+  },
+  {
+    name: "kit-ai/icons/react (browser)",
+    entry: "packages/kit-ai/dist/icons-react.js",
+    target: "browser",
+    maxGzipBytes: 350,
+    external: ["react"],
   },
   // Presentation per revision and the 401 that points to the authorization server.
   {

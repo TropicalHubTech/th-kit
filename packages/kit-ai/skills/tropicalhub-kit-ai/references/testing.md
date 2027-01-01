@@ -18,6 +18,8 @@ import {
   AiProviderError,
   createFakeProvider,
   createMemoryLedger,
+  createPricing,
+  FALLBACK_PRICE,
   provisionAssistants,
 } from "@tropicalhub/kit-ai";
 import { stockHelper } from "./stock-helper";
@@ -58,13 +60,17 @@ test("a reply the model should not give is stopped", async () => {
   });
 });
 
-// `pricing` is optional here: a model not named `fake/...` costs the fallback price (US$ 1 in, US$ 4 out per
-// million tokens) when `pricing` is absent, so a low ceiling trips. The default fake model (`fake/default`) costs
-// zero, so there even a ceiling of 0 never trips: switch the model name, do not add `pricing`.
+// An invented model name has no price and is refused (`price_unknown`): give it one. The default fake model (`fake/default`)
+// costs zero, so there even a ceiling of 0 never trips.
 test("a ceiling is enforced (a non-fake model name makes the estimate non-zero)", async () => {
   const deps = await setup();
   await deps.ledger.update("stock-helper", { model: "vendor/priced", monthlyCeilingUsdMicros: 0 });
-  expect(await ask(deps, "t:4")).toMatchObject({ ok: false, code: "budget" });
+  const result = await answer(
+    stockHelper,
+    { ...deps, pricing: createPricing({ fallback: FALLBACK_PRICE }) },
+    { reference: "t:4", question: "Hammer?", context: { principal: null } },
+  );
+  expect(result).toMatchObject({ ok: false, code: "budget" });
   expect(deps.provider.calls).toHaveLength(0);
 });
 
