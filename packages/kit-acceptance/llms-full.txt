@@ -1,4 +1,4 @@
-# @tropicalhub/kit-acceptance 0.3.0
+# @tropicalhub/kit-acceptance 0.4.0
 
 > Declarative acceptance packages for client review: one package per delivery or demand from any origin, with prepared checks and links, dynamic sections (rules, metrics, code, diff, media, custom), before-and-after comparison, evidence and a recorded accepted-or-changes decision with history and approval tied to a version. Per-preview access codes, signed sessions and passes, core with no framework, a mandatory fake store, Postgres and HubSpot stores and conformance suites.
 
