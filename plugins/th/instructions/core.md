@@ -50,7 +50,7 @@ Read the skill by name (the skills folder of the environment) before acting; a s
 | Internal app: error that reports itself, defect report, roadmap with votes; app with AI: "Ajude a melhorar" button | `th-bugs-and-roadmap` |
 | Internal app: MCP and CLI for agents, documentation for them, a new feature entering both | `th-agent-ready-app` |
 | Anything new: project, API, script, command, tool, desktop app; monorepo, Bun | `th-bun-monorepo` |
-| Capability that repeats (AI, realtime, queue, e-mail) | `th-core-capabilities` |
+| Anything another project would also need (login, drafts, upload, queue, realtime, e-mail, AI, approval): look for a `@tropicalhub/*` kit before writing it | `th-core-capabilities` |
 | `@tropicalhub/*` kit with a new version, updating a kit | `th-update-kits` |
 | Route, validation, `.env`, ROADMAP | `th-api-and-config` |
 | Test, TDD, pruning, verification, CI | `th-tests-ci` |

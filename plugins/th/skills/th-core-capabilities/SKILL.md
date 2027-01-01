@@ -1,12 +1,24 @@
 ---
 name: th-core-capabilities
 description: >-
-  Tropical Hub rule for capabilities that repeat within a project (AI and assistants, realtime over WebSocket, queues and jobs, email, payments, shipping, search): each one is born as a declarative base package in the monorepo, and the first use is just a declaration on top of it. Covers the second-appearance test, the shape of the base (provider interface, tool registry, declared channel, mandatory fake), and the list of what the base must give for free. Includes the client SDK (framework-free core plus thin adapters for web and mobile) that consumes the same base. Use when implementing AI, an assistant, a model tool, realtime, a channel, live notifications, or a new external integration, or on noticing that a capability would be rewritten somewhere else. Also use before considering a new package in the shared kit: it gives the criteria for what should not become a package.
+  Tropical Hub rule for capabilities that repeat (AI and assistants, realtime, queues and jobs, email, login, drafts, uploads, payments, search). First, look for a published `@tropicalhub/*` kit that already does the job, instead of writing by hand what a kit gives. Without one, the capability is born as a declarative base package in the monorepo, and the first use is a declaration on top of it. Covers the second-appearance test, the shape of the base (provider interface, tool registry, declared channel, mandatory fake), what the base gives for free, and the client SDK for web and mobile. Use when implementing AI, an assistant, a model tool, realtime, live notifications or an external integration; before writing login, drafts, an offline send queue, uploads, permissions, audit, approval or other plumbing another project would also need; and before considering a new package in the shared kit.
 ---
 
 # A capability that repeats becomes a base package
 
 A capability is something the system will do in more than one place: talk to an AI model, push events to the browser, run work in a queue, send email, charge, quote shipping, save a draft of what the person types, request an unblock from whoever can grant it. The first delivery does not write "the feature"; it writes the **base** in `packages/<capability>` and then the feature as a declaration on top of it. Whoever implements the second AI, the second live channel, or the second provider must not need to copy or rewrite the first.
+
+## First, look for a kit
+
+Before writing anything that another project of ours would also need, look for a published kit that does it. Login, permissions, drafts, a send that waits for the connection, uploads, queue, realtime, email, AI, tools, MCP, chat, approval, audit: most of it already exists, tested and measured.
+
+1. **Look:** the list, one line per package, is in `https://raw.githubusercontent.com/TropicalHubTech/th-kit/main/llms.txt`. Read the `AGENTS.md` of the package before deciding; its name rarely tells everything it does. Look also inside the kits the project already uses: what is missing may be a subpath nobody imported.
+2. **It exists and fits:** use it. Writing by hand what a kit gives is a defect, even when it is short and it works.
+3. **It exists and falls short:** improve the kit ("Base improvement loop", below), and use the new version. Never a workaround in the project.
+4. **It exists and is the wrong tool:** say why to the person, in one sentence, before writing your own.
+5. **It does not exist:** go on with the rules below, and with "When not to create a package".
+
+Already wrote it by hand and found the kit later: replace it now, while there is a single use. The same check is part of reviewing someone else's work.
 
 ## The second-appearance test
 
