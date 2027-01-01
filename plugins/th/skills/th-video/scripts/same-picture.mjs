@@ -12,7 +12,7 @@ const { chromium } = createRequire(import.meta.url)("playwright-core");
 const [kept, now, ...numbers] = process.argv.slice(2);
 const [from, to, many = 16] = numbers.map(Number);
 const end = (isSame, says) => {
-  console.log(`${from}-${to} ${isSame ? "igual" : "DIFERENTE"}: ${says}`);
+  console.log(`${from}-${to} ${isSame ? "same" : "DIFFERENT"}: ${says}`);
   process.exit(isSame ? 0 : 1);
 };
 const types = { html: "text/html", js: "text/javascript", css: "text/css", png: "image/png", jpg: "image/jpeg", svg: "image/svg+xml", woff2: "font/woff2" };
@@ -33,12 +33,12 @@ const open = async (server) => {
   const clips = await tab.$$eval("video", (all) => all.map((one) => ({ id: one.id, src: one.getAttribute("src"), start: +one.dataset.start, lasts: +one.dataset.duration, media: +one.dataset.mediaStart })));
   return { tab, clips: clips.filter(({ start, lasts }) => start < to && start + lasts > from) };
 };
-let [isSame, says] = [true, `${many} instantes, byte a byte`];
+let [isSame, says] = [true, `${many} instants, byte for byte`];
 try {
   const pages = await Promise.all(servers.map(open));
-  if (JSON.stringify(pages[0].clips.map(({ start, ...one }) => one)) !== JSON.stringify(pages[1].clips.map(({ start, ...one }) => one))) [isSame, says] = [false, "outras gravações"];
+  if (JSON.stringify(pages[0].clips.map(({ start, ...one }) => one)) !== JSON.stringify(pages[1].clips.map(({ start, ...one }) => one))) [isSame, says] = [false, "other takes"];
   for (const src of new Set(pages[1].clips.map(({ src }) => src)))
-    if (sums[src] !== createHash("sha1").update(readFileSync(`${now}/${src}`)).digest("hex")) [isSame, says] = [false, `a gravação ${src} mudou`];
+    if (sums[src] !== createHash("sha1").update(readFileSync(`${now}/${src}`)).digest("hex")) [isSame, says] = [false, `the take ${src} changed`];
   for (let index = 0; isSame && index < many; index++) {
     const at = Math.round((from + ((index + 0.5) * (to - from)) / many) * 60) / 60;
     const pictures = await Promise.all(pages.map(async ({ tab, clips }) => {
@@ -63,7 +63,7 @@ try {
       }, { at, frames });
       return tab.screenshot();
     }));
-    if (!pictures[0].equals(pictures[1])) [isSame, says] = [false, `outra imagem em ${at.toFixed(2)} s`];
+    if (!pictures[0].equals(pictures[1])) [isSame, says] = [false, `another picture at ${at.toFixed(2)} s`];
   }
 } finally {
   await browser.close();

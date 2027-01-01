@@ -1,54 +1,55 @@
 ---
 name: th-chat
-description: Como desenhar e construir conversa num app: com um agente de IA, com cliente (Slack, WhatsApp, e-mail, ticket), entre pessoas, envio de mensagem e pedido. Cada projeto com a sua cara, sem layout pronto. Use ao criar, redesenhar, polir, auditar ou revisar chat, chat com IA, chat com agente, assistente, copiloto, tela de conversa, painel lateral de conversa, composer, caixa de mensagem, anexos no chat, streaming de resposta, rolagem do chat, chamadas de ferramenta, "pensando", proposta para aprovar, histórico de conversas, vários agentes, ensinar o agente, memória ou regra aprendida, tarefa disparada pelo chat, caixa de entrada, resposta preparada para uma pessoa enviar, anexo na resposta, caixa de pedido, ou quando disserem que a conversa ou o chat está feio, solto, genérico, repetido, igual ao de outro projeto, poluído, confuso, pulando, travando ou piscando.
+description: >-
+  How to design and build conversations in an app: with an AI agent, with a client (Slack, WhatsApp, email, ticket), between people, message sending, and requests. Each project gets its own look, no ready-made layout. Use to create, redesign, polish, audit, or review chat, AI chat, agent chat, assistant, copilot, conversation screen, conversation side panel, composer, message box, chat attachments, response streaming, chat scrolling, tool calls, "thinking", proposal to approve, conversation history, multiple agents, teaching the agent, memory or learned rule, task started from chat, inbox, prepared reply for a person to send, attachment on a reply, request box, or when someone says the conversation or chat is ugly, loose, generic, repetitive, the same as another project's, cluttered, confusing, jumping, freezing, or flickering ("o chat está feio", "tela de conversa", "caixa de mensagem", "está pulando", "piscando").
 ---
 
-# Conversa e chat (índice)
+# Conversations and chat (index)
 
-**Toda tela de conversa nasce com cara própria:** aqui estão comportamento e critérios, nunca um layout a copiar. Comece por `references/cara-propria.md`.
+**Every conversation screen is born with its own look:** this skill gives behavior and criteria, never a layout to copy. Start with `references/own-identity.md`.
 
-Um bom chat se lê como um documento e se escreve como um editor. A conversa é o centro; o que o agente faz aparece em palavras da pessoa; o que muda dado passa por uma decisão visível.
+A good chat reads like a document and writes like an editor. The conversation is the center; what the agent does appears in the person's words; anything that changes data goes through a visible decision.
 
-Vale junto com `th-ui-telas` (primitivos, SCSS, estados, estabilidade, movimento, texto de tela), `th-sidebar` (lista de conversas), `th-capacidades-base` (a base de IA, tempo real e fila) e `th-app-para-agentes` (o que o agente faz sai da mesma declaração de operações do app). Tela nova passa pelo `designer`, com esta skill no briefing.
+Applies together with `th-ui-screens` (primitives, SCSS, states, stability, motion, screen copy), `th-sidebar` (conversation list), `th-core-capabilities` (the foundation for AI, real time, and queue), and `th-agent-ready-app` (what the agent does comes from the same declaration of app operations). A new screen goes through the `designer`, with this skill in the briefing.
 
-| Vai fazer... | Leia antes |
+| You are about to... | Read first |
 |---|---|
-| Qualquer tela de conversa, envio ou pedido, antes de desenhar | `references/cara-propria.md` |
-| Conversa com cliente ou colega, caixa de entrada, resposta para conferir e enviar, anexos, caixa de pedido | `references/conversa-com-cliente.md` |
-| Decidir se é chat; página ou painel; contexto; lista, cabeçalho, transcrição, bolha, turnos | `references/anatomia.md` |
-| Desenhar ou redesenhar o visual; "está feio" | `references/direcao-visual-do-chat.md` |
-| Caixa de mensagem, teclado, parar e fila, anexos, comandos, modelo, rascunho | `references/composer.md` |
-| Rolagem, streaming, Markdown, resposta longa, fontes, ferramentas, trabalho longo, proposta | `references/resposta-e-ferramentas.md` |
-| Mais de um agente e passagem entre eles; a pessoa corrige ou ensina; o chat dispara tarefa ou execução | `references/agentes-ensino-e-trabalho.md` |
-| Primeira conversa, falhas e limites, voz do agente, privacidade, segredo colado | `references/estados.md` |
-| Modelo de dados, API, eventos, retomada, desempenho | `references/base-e-tempo-real.md` |
-| Leitor de tela, foco, atalhos, celular | `references/acesso-e-celular.md` |
-| O que entra na primeira entrega; capturar, medir e classificar defeitos | `references/conferencia.md` |
+| Design any conversation, sending, or request screen | `references/own-identity.md` |
+| Conversation with a client or coworker, inbox, reply to check and send, attachments, request box | `references/client-conversation.md` |
+| Decide whether it is a chat; page or panel; context; list, header, transcript, bubble, turns | `references/anatomy.md` |
+| Design or redesign the visuals; "está feio" (it looks ugly) | `references/chat-visual-direction.md` |
+| Message box, keyboard, stop and queue, attachments, commands, model, draft | `references/composer.md` |
+| Scrolling, streaming, Markdown, long answer, sources, tools, long work, proposal | `references/answers-and-tools.md` |
+| More than one agent and handoffs between them; the person corrects or teaches; the chat starts a task or run | `references/teaching-and-work-agents.md` |
+| First conversation, failures and limits, agent voice, privacy, pasted secret | `references/states.md` |
+| Data model, API, events, resuming, performance | `references/foundation-and-realtime.md` |
+| Screen reader, focus, shortcuts, mobile | `references/access-and-mobile.md` |
+| What goes into the first delivery; capturing, measuring, and classifying defects | `references/checklist.md` |
 
-## Inegociáveis
+## Non-negotiables
 
-1. **Chat só para o que não tem caminho conhecido;** ação conhecida é botão, campo conhecido é formulário, e nada existe só no chat.
-2. **Painel e página são a mesma conversa,** com rascunho, leitura e resposta preservados.
-3. **O contexto enviado está à vista e se remove.**
-4. **Com agente, pedido em bolha discreta, resposta em texto solto,** numa coluna de até 46rem, sem avatar e hora repetidos.
-5. **O composer nunca trava,** e com fila o que se escreve durante o trabalho entra nela; parar está sempre à vista, guarda o parcial, e um Esc só nunca para.
-6. **Enviar ancora o pedido no topo;** a tela só acompanha quem está no fim, e nada move o que a pessoa está lendo.
-7. **Nada digitado se perde e nada envia ou aplica duas vezes.**
-8. **O trabalho do agente diz o que faz e há quanto tempo,** recolhido, sem nome interno nem JSON; resultado é componente do app.
-9. **O que sai do app, apaga, mexe com dinheiro ou acesso só acontece pelo clique num cartão** com antes e depois.
-10. **Toda falha aparece onde aconteceu,** com o que foi preservado e a saída.
-11. **O turno roda no servidor:** recarregar, trocar de aba e voltar retoma.
-12. **Leitor de tela ouve frases prontas,** nunca o texto aos pedaços.
-13. **O estado de um trabalho mora num lugar só;** a conversa o mostra ao vivo e traz o resultado de volta.
-14. **O agente só guarda o que a pessoa mandou guardar,** dizendo onde vale, e tudo se vê e se remove.
-15. **Nada de botão do que o produto ainda não faz.**
-16. **Quem vai ler aparece antes do texto,** e o que é só da equipe nunca se confunde com o que sai.
-17. **Nenhuma tela de conversa repete a de outro projeto:** a ideia dela cabe numa frase e só serve a ela.
+1. **Chat only for what has no known path;** a known action is a button, a known field is a form, and nothing exists only in chat.
+2. **Panel and page are the same conversation,** with draft, read position, and response preserved.
+3. **The context being sent is visible and removable.**
+4. **With an agent, the request goes in a discreet bubble and the answer in unboxed text,** in a column up to 46rem, without repeated avatars and times.
+5. **The composer never locks,** and with a queue, what is written during the work goes into it; stop is always visible, keeps the partial output, and a single Esc never stops.
+6. **Sending anchors the request at the top;** the screen only follows whoever is at the end, and nothing moves what the person is reading.
+7. **Nothing typed is lost and nothing is sent or applied twice.**
+8. **The agent's work says what it is doing and for how long,** collapsed, with no internal names or JSON; a result is an app component.
+9. **Anything that leaves the app, deletes, or touches money or access happens only through a click on a card** with before and after.
+10. **Every failure appears where it happened,** with what was preserved and the way out.
+11. **The turn runs on the server:** reloading, or switching tabs and coming back, resumes it.
+12. **A screen reader hears finished sentences,** never text in fragments.
+13. **The state of a piece of work lives in one place only;** the conversation shows it live and brings the result back.
+14. **The agent keeps only what the person told it to keep,** saying where it applies, and everything can be seen and removed.
+15. **No button for what the product does not do yet.**
+16. **Who will read appears before the text,** and what is for the team only is never confused with what goes out.
+17. **No conversation screen repeats another project's:** its idea fits in one sentence and serves only it.
 
-## Caminho
+## Path
 
-1. Ache a ideia e os eixos do projeto (`cara-propria.md`).
-2. Decida interface e lugar (`anatomia.md`) e o que o agente lê, muda e nunca faz sozinho (decisão de negócio).
-3. Confira o que a base já dá (`base-e-tempo-real.md`); sem id do cliente, parar e retomada, comece por ela.
-4. Desenhe todos os estados, não só a conversa cheia.
-5. Corte pela primeira entrega de `conferencia.md`, e entregue com a lista dela e as capturas.
+1. Find the project's idea and axes (`own-identity.md`).
+2. Decide the interface and where it lives (`anatomy.md`), and what the agent reads, changes, and never does on its own (a business decision).
+3. Check what the foundation already provides (`foundation-and-realtime.md`); without a client-generated id, stop, and resume, start there.
+4. Design every state, not just the full conversation.
+5. Cut by the first delivery in `checklist.md`, and deliver with its list and the captures.

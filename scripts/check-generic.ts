@@ -9,8 +9,9 @@ import ts from "typescript";
 
 const root = new URL("..", import.meta.url).pathname;
 const SKIP = new Set(["node_modules", "dist", "coverage"]);
-// This file and the agent-docs generator (which emits pt-BR prose by design) are not scanned.
-const EXEMPT = new Set(["scripts/check-generic.ts", "scripts/agent-docs.ts"]);
+// Not scanned: this file, the agent-docs generator (which emits pt-BR prose by design) and the check that looks for Portuguese in
+// the skills, which lists its words.
+const EXEMPT = new Set(["scripts/check-generic.ts", "scripts/agent-docs.ts", "scripts/plugins.ts"]);
 
 const PORTUGUESE_TEXT = "packages/kit-audit/";
 

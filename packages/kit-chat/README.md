@@ -159,7 +159,7 @@ A store of your own can be checked with `runChatStoreConformance(name, setup)` f
 6. **The server trusts `authenticate`, not the body.** `ownerId` and the tool `context` come from the session; a body cannot choose another owner's conversation.
 7. **History is complete turns only.** Failed and pending turns are not fed back to the model; a `working` turn left by a crash should be treated as failed by the application.
 8. **Channel references are unique per owner.** Reuse the same `channel`/`channelRef` to continue the same thread; a different owner's thread stays separate.
-9. **No visual components.** The React layer is hooks only; text, layout and states are the project's design system (`th-2027` / `th-ui-telas`).
+9. **No visual components.** The React layer is hooks only; text, layout and states are the project's design system (`th-2027` / `th-ui-screens`).
 10. **AG-UI text is delta-based.** A snapshot that replaces an earlier attempt cannot retract content already sent as a delta; the mapper only appends when the snapshot grows.
 
 ## 🤝 Pairs well with

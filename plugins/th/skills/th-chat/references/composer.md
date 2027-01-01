@@ -1,93 +1,93 @@
-# Composer: a caixa onde se escreve
+# Composer: the box where you write
 
-Leia ao criar ou mudar a caixa de mensagem. Vale junto com `th-ui-telas`: `estados-e-teclado.md` (botão ocupado, foco, IME), `editor-de-texto.md` (menus que nascem do texto, colagem, menção) e `rascunhos.md`. Tudo aqui serve ao chat entre pessoas, menos parar, fila, ferramentas e modelo.
+Read when creating or changing the message box. Applies together with `th-ui-screens`: `states-and-keyboard.md` (busy button, focus, IME), `text-editor.md` (menus born from the text, pasting, mentions), and `drafts.md`. Everything here serves chat between people, except stop, queue, tools, and model.
 
-## 1. Forma
+## 1. Shape
 
-Uma caixa só, com borda fina e o maior raio de superfície do app, na largura da coluna, fixa no pé (na conversa nova da página ela começa no centro: `estados.md`). De cima para baixo, e cada faixa só quando tem conteúdo:
+A single box, with a thin border and the app's largest surface radius, as wide as the column, fixed at the bottom (in a new conversation on the page it starts in the center: `states.md`). From top to bottom, each strip only when it has content:
 
-1. fichas de contexto e anexos;
-2. o texto;
-3. barra: à esquerda, anexar (e o menu de comandos); à direita, a escolha de modelo, ditado e o botão de enviar.
+1. context chips and attachments;
+2. the text;
+3. bar: on the left, attach (and the commands menu); on the right, model choice, dictation, and the send button.
 
-- **No máximo quatro controles à vista.** O resto entra no menu do botão de anexar. Compositor cheio de botões faz a pessoa parar para escolher antes de escrever.
-- **O foco é da caixa inteira:** a borda escurece e o anel aparece na caixa, não num retângulo dentro dela. Clicar em qualquer área livre da caixa leva o cursor ao texto.
-- **O placeholder é curto** e diz o que se pode pedir naquele contexto. Ele não carrega instrução de teclado nem aviso.
-- **Sem rótulo de IA, brilho ou degradê na borda.**
-- **O texto da caixa começa na mesma linha vertical** do texto da resposta.
-- **Fila, plano e avisos acima da caixa** têm a largura e a margem dela e surgem com movimento, sem empurrá-la.
-- No celular o placeholder cabe em uma linha, e ícone de aviso vem com palavra.
+- **At most four controls in view.** The rest goes into the attach button's menu. A composer full of buttons makes the person stop to choose before writing.
+- **Focus belongs to the whole box:** the border darkens and the ring appears on the box, not on a rectangle inside it. Clicking any free area of the box puts the cursor in the text.
+- **The placeholder is short** and says what can be asked in that context. It carries no keyboard instructions and no warnings.
+- **No AI label, glow, or gradient on the border.**
+- **The box text starts on the same vertical line** as the answer text.
+- **Queue, plan, and notices above the box** have its width and margin and appear with motion, without pushing it.
+- On mobile the placeholder fits on one line, and a warning icon comes with a word.
 
-## 2. Altura
+## 2. Height
 
-- Começa com uma linha (caixa de uns 96 px na página, contando a barra; 44 px na forma de uma linha só, com o texto entre os dois botões, no chat entre pessoas e no celular).
-- **Cresce com o texto até 200 px ou 30% da altura visível,** o que for menor, e depois rola por dentro. Acima disso a pessoa deixa de ver a conversa que está respondendo.
-- O crescimento empurra o pé da transcrição sem tirar de vista a última linha de quem está no fim, e não move quem está lendo acima (`resposta-e-ferramentas.md`, rolagem).
-- Ao enviar, volta a uma linha no mesmo quadro.
-- **O campo nunca é desabilitado** por o agente estar trabalhando, por falta de conexão ou por envio em andamento: escrever é sempre permitido. Desabilitado só quando a pessoa não pode mandar naquela conversa, e aí a caixa dá lugar a uma frase com o motivo.
+- Starts with one line (a box of about 96 px on the page, counting the bar; 44 px in the single-line form, with the text between the two buttons, in chat between people and on mobile).
+- **Grows with the text up to 200 px or 30% of the visible height,** whichever is smaller, and then scrolls inside. Above that the person stops seeing the conversation they are replying to.
+- The growth pushes the bottom of the transcript without taking the last line out of view for someone at the end, and does not move someone reading above (`answers-and-tools.md`, scrolling).
+- On send, it returns to one line in the same frame.
+- **The field is never disabled** because the agent is working, the connection is missing, or a send is in progress: writing is always allowed. Disabled only when the person cannot send in that conversation, and then the box gives way to a sentence with the reason.
 
-## 3. Teclado
+## 3. Keyboard
 
-| Tecla | Faz |
+| Key | Does |
 |---|---|
-| Enter | Envia; com o agente trabalhando, põe na fila |
-| Shift+Enter | Quebra de linha |
-| Ctrl ou Cmd+Enter | Envia já, mesmo com o agente trabalhando |
-| Seta para cima, caixa vazia | Edita a última mensagem enviada |
-| Esc | Fecha o menu; senão cancela a edição; senão, com o agente trabalhando, pede um segundo Esc para parar; senão fecha o painel |
-| `/` no começo, `@` depois de espaço | Menu de comandos, menu de menção |
+| Enter | Sends; with the agent working, adds to the queue |
+| Shift+Enter | Line break |
+| Ctrl or Cmd+Enter | Sends now, even with the agent working |
+| Up arrow, empty box | Edits the last sent message |
+| Esc | Closes the menu; otherwise cancels the edit; otherwise, with the agent working, asks for a second Esc to stop; otherwise closes the panel |
+| `/` at the start, `@` after a space | Commands menu, mention menu |
 
-- **Um Esc nunca para o agente.** Ele é a tecla de fechar menu, dica e diálogo, e parar não se desfaz: perde-se o trabalho de minutos. Comparadas quatro soluções: um Esc, um Esc só com o foco no composer, parar e oferecer desfazer, e dois Esc. Um só erra mesmo com o foco certo; desfazer não existe, porque o que foi cancelado só se refaz. **Dois Esc, com o foco no composer:** o primeiro arma (o botão de parar ganha destaque e uma linha no lugar reservado diz para apertar de novo) e desarma em 2 s; tecla segurada não conta. Fora do composer, Esc não toca no agente. O botão de parar age no primeiro clique.
-- **No celular e em qualquer teclado na tela (`pointer: coarse`), Enter quebra linha e só o botão envia.** Não existe Shift+Enter ali, e um envio no meio da frase não se desfaz. `enterkeyhint` acompanha o que a tecla faz.
-- **Composição de IME nunca envia:** ignore Enter com `isComposing` ou `keyCode` 229 (acentos mortos e teclados asiáticos confirmam a sílaba com Enter; no Safari o evento de fim chega antes da tecla, então confira os dois).
-- Com um menu aberto, Enter e Tab escolhem o item, não enviam.
-- Dentro de um bloco de código aberto por três crases, Enter quebra linha.
-- O foco vai para o composer ao abrir o chat, ao começar conversa nova e depois de enviar; no celular, abrir o chat não levanta o teclado sozinho.
+- **A single Esc never stops the agent.** It is the key that closes menus, tooltips, and dialogs, and stopping cannot be undone: minutes of work are lost. Four solutions were compared: one Esc, one Esc only with focus in the composer, stop and offer undo, and two Esc. A single one goes wrong even with the right focus; undo does not exist, because what was canceled can only be redone. **Two Esc, with focus in the composer:** the first arms (the stop button gets emphasis and a line in the reserved space says to press again) and disarms after 2 s; a held key does not count. Outside the composer, Esc does not touch the agent. The stop button acts on the first click.
+- **On mobile and with any on-screen keyboard (`pointer: coarse`), Enter breaks the line and only the button sends.** There is no Shift+Enter there, and a send mid-sentence cannot be undone. `enterkeyhint` matches what the key does.
+- **IME composition never sends:** ignore Enter with `isComposing` or `keyCode` 229 (dead keys and Asian keyboards confirm the syllable with Enter; in Safari the end event arrives before the key, so check both).
+- With a menu open, Enter and Tab pick the item, they do not send.
+- Inside a code block opened with three backticks, Enter breaks the line.
+- Focus goes to the composer when the chat opens, when a new conversation starts, and after sending; on mobile, opening the chat does not raise the keyboard on its own.
 
-## 4. Enviar, parar e a fila
+## 4. Send, stop, and the queue
 
-Há três formas conhecidas de tratar quem escreve enquanto o agente trabalha: travar o envio até terminar, injetar a mensagem na hora no trabalho em curso, e enfileirar. Travar desperdiça o tempo da pessoa; injetar sem pedir muda o rumo de um trabalho por causa de uma frase que era o próximo assunto. **O padrão é a fila, com o envio imediato a um gesto.**
+There are three known ways to handle someone who writes while the agent works: block sending until it finishes, inject the message right away into the work in progress, and queue it. Blocking wastes the person's time; injecting without being asked changes the course of a job because of a sentence that was the next subject. **The default is the queue, with immediate sending one gesture away.**
 
-- **O botão tem um lugar só.** Parado: enviar, apagado enquanto a caixa está vazia. Trabalhando e caixa vazia: **parar**. Trabalhando e com texto: enviar (para a fila), e parar passa a um botão menor ao lado, sempre à vista.
-- **A fila aparece logo acima da caixa,** uma linha por mensagem, na ordem de saída, com editar, remover e **enviar agora**. Enviar agora entra no ponto seguro seguinte (depois da ferramenta em curso), sem jogar fora o que já foi feito.
-- **Editar é na própria linha:** ela vira campo no lugar, com salvar e cancelar, e o que está na caixa não se mexe. Devolver o texto à caixa apagaria ou misturaria o que a pessoa já escreve ali. Se a mensagem sair enquanto é editada, o campo fica, diz que ela saiu como estava e oferece mandar a versão nova ou descartar.
-- **A fila é guardada no servidor,** aparece em todas as abas e sobrevive a recarregar.
-- **Parar age na hora** (pelo botão, ou pelo segundo Esc): o botão responde no mesmo quadro, o texto já escrito fica, o turno é marcado como interrompido pela pessoa e **a fila fica parada**. Enquanto o servidor ainda encerra o passo em curso, a linha viva diz que está parando, pelo estado do servidor, sem o tempo da resposta. Parar não desfaz o que já teve efeito, e o turno diz o que chegou a acontecer.
-- **Fila parada (depois de parar, de falhar, ou por não ter chegado a sair) só sai por enviar agora, uma mensagem de cada vez.** Mensagem nova, pedir de novo e refazer são respondidos sozinhos e não soltam nenhuma. As paradas ficam num grupo à parte das que vão sair sozinhas, com ícone de pausa, a palavra que diz que estão paradas e um botão de enviar com rótulo em cada linha; sem nada rodando, o título do grupo oferece enviar. O título diz por que estão ali: a pessoa parou, ou a mensagem não foi enviada, com o dia e a hora em que foi escrita; com as duas origens juntas, quem diz é cada linha. Desfazer a remoção de uma parada a devolve parada, nunca a envia.
-- **Desfazer mora no lugar da ação.** A linha removida diz que saiu e oferece desfazer ali mesmo por alguns segundos, com a mesma altura, sem nada mudar de lugar; o tempo para enquanto o foco ou o ponteiro está no botão. O que o servidor recusa também é dito na linha. O que sairia sozinho é retirado na hora; se já não há resposta em andamento quando a pessoa desfaz, o texto volta para a caixa, sem ser enviado.
-- **Nenhum aviso passageiro cobre a caixa de escrever:** ele fica acima dela, na altura que ela tiver com a fila, os anexos e o que mais crescer ali.
-- **Clique repetido não duplica:** o id da mensagem nasce no navegador (`base-e-tempo-real.md`).
-- **A mensagem aparece na transcrição no mesmo quadro,** com um sinal discreto de enviando. Recusada ou sem rede, fica ali com o motivo e a ação de tentar de novo ou editar; nunca some.
+- **The button has one place only.** Idle: send, dimmed while the box is empty. Working and box empty: **stop**. Working with text: send (to the queue), and stop moves to a smaller button beside it, always visible.
+- **The queue appears right above the box,** one line per message, in the order they will go out, with edit, remove, and **"enviar agora"** (send now). "enviar agora" goes in at the next safe point (after the current tool), without throwing away what has already been done.
+- **Editing happens on the line itself:** it becomes a field in place, with save and cancel, and what is in the box is not touched. Returning the text to the box would erase or mix with what the person is already writing there. If the message goes out while it is being edited, the field stays, says it went out as it was, and offers to send the new version or discard it.
+- **The queue is stored on the server,** appears in all tabs, and survives reload.
+- **Stop acts immediately** (through the button, or the second Esc): the button responds in the same frame, the text already written stays, the turn is marked as interrupted by the person, and **the queue is held**. While the server is still closing the current step, the live line says it is stopping, based on server state, without the response time. Stopping does not undo what already took effect, and the turn says what did happen.
+- **A held queue (after stopping, after failing, or because it never got to go out) only goes out through "enviar agora", one message at a time.** A new message, ask again, and regenerate are answered on their own and release none of them. Held messages stay in a group apart from those that will go out on their own, with a pause icon, the word that says they are held, and a labeled send button on each line; with nothing running, the group title offers to send. The title says why they are there: the person stopped, or the message was not sent, with the day and time it was written; with both origins together, each line says which. Undoing the removal of a held message brings it back held, never sends it.
+- **Undo lives where the action was.** The removed line says it was removed and offers undo right there for a few seconds, at the same height, without anything changing place; the timer pauses while focus or the pointer is on the button. What the server refuses is also said on the line. What would go out on its own is pulled immediately; if there is no longer a response in progress when the person undoes, the text returns to the box, without being sent.
+- **No transient notice covers the writing box:** it sits above it, at whatever height the box has with the queue, attachments, and anything else that grows there.
+- **A repeated click does not duplicate:** the message id is created in the browser (`foundation-and-realtime.md`).
+- **The message appears in the transcript in the same frame,** with a discreet sending indicator. Refused or offline, it stays there with the reason and the action to retry or edit; it never disappears.
 
-## 5. Anexos e colagem
+## 5. Attachments and pasting
 
-- **Entram por três caminhos:** botão, arrastar (a área inteira do chat é o alvo, e ela se anuncia durante o arrasto) e colar. Imagem colada vira anexo, com miniatura.
-- **Cada anexo mostra o próprio estado:** miniatura ou tipo, nome, tamanho, progresso, e no erro o motivo com tentar de novo e remover. A caixa da ficha já nasce no tamanho final.
-- **Tipo, tamanho e quantidade** são recusados na hora da escolha, dizendo o limite, não depois do envio.
-- **Enviar com upload em andamento é aceito:** a mensagem sai quando os arquivos terminam, diz que está esperando e oferece segurar; mudar o texto também segura. Arquivo cortado pela rede sobe de novo sozinho e a mensagem continua esperando por ele. Anexo recusado por outro motivo segura o envio e aponta qual.
-- **Texto colado muito grande** (acima de uns 5.000 caracteres ou 60 linhas) vira um anexo de texto com as primeiras linhas, com a ação de abrir e a de colar como texto. No meio da caixa ele esconde o pedido; como anexo, pedido e material ficam separados também para o agente, que o trata como dado.
-- **Segredo colado** (chave, token, senha, cartão) é avisado antes de sair, com o trecho selecionado no campo, para que digitar já o tire, e um botão de enviar mesmo assim. O mesmo Enter de novo não envia (`estados.md`).
+- **They come in three ways:** button, drag (the whole chat area is the target, and it announces itself during the drag), and paste. A pasted image becomes an attachment, with a thumbnail.
+- **Each attachment shows its own state:** thumbnail or type, name, size, progress, and on error the reason with retry and remove. The chip's box is born at its final size.
+- **Type, size, and count** are refused at selection time, stating the limit, not after sending.
+- **Sending with an upload in progress is accepted:** the message goes out when the files finish, says it is waiting, and offers to hold; changing the text also holds it. A file cut off by the network uploads again on its own and the message keeps waiting for it. An attachment refused for another reason holds the send and points out which one.
+- **Very large pasted text** (above about 5,000 characters or 60 lines) becomes a text attachment with the first lines, with the action to open it and the one to paste as text. In the middle of the box it hides the request; as an attachment, request and material stay separate for the agent too, which treats it as data.
+- **A pasted secret** (key, token, password, card) is flagged before it leaves, with the excerpt selected in the field so that typing already removes it, and a "send anyway" button (`"enviar mesmo assim"`). The same Enter again does not send (`states.md`).
 
-## 6. Menção, comando e ditado
+## 6. Mentions, commands, and dictation
 
-- Menus ancorados no caractere que os abriu, sem roubar o foco, com a busca sem acento, como em `editor-de-texto.md`.
-- **`@` traz registros e pessoas** que quem escreve pode ver; a escolha vira um átomo no texto, guardado pelo id, e entra no contexto da mensagem.
-- **`/` traz tarefas prontas** nas palavras de quem usa, cada uma com o que ela faz. Comando que a pessoa não pode usar não aparece. Todo comando tem um caminho à vista, no menu do botão de anexar.
-- **Ditado** só onde o navegador ou o app dá conta: escreve na caixa, nunca envia sozinho, e mostra que está ouvindo.
+- Menus anchored at the character that opened them, without stealing focus, with accent-insensitive search, as in `text-editor.md`.
+- **`@` brings up records and people** the writer can see; the choice becomes an atom in the text, stored by id, and enters the message context.
+- **`/` brings up ready-made tasks** in the users' words, each with what it does. A command the person cannot use does not appear. Every command has a visible path, in the attach button's menu.
+- **Dictation** only where the browser or app can handle it: it writes into the box, never sends on its own, and shows that it is listening.
 
-## 7. Modelo e esforço
+## 7. Model and effort
 
-Só quando a pessoa tem uma escolha que muda o que ela recebe. Comparadas: seletor no cabeçalho, seletor dentro do composer e nenhum seletor. **Dentro da barra do composer,** porque a escolha vale para a mensagem que se está escrevendo.
+Only when the person has a choice that changes what they get. Compared: a selector in the header, a selector inside the composer, and no selector. **Inside the composer bar,** because the choice applies to the message being written.
 
-- Um botão de texto, apagado, com o nome da escolha atual; o padrão é o automático.
-- No menu, no máximo três ou quatro opções descritas pelo efeito (mais rápido, mais cuidadoso), e o esforço no mesmo menu, nunca um segundo botão.
-- A escolha fica guardada por conversa. Opção sem permissão ou sem saldo diz o motivo.
-- App que escolhe sozinho não mostra nada.
+- A muted text button with the name of the current choice; the default is automatic.
+- In the menu, at most three or four options described by their effect (faster, more careful), and effort in the same menu, never a second button.
+- The choice is saved per conversation. An option without permission or without balance states the reason.
+- An app that chooses on its own shows nothing.
 
-## 8. Rascunho e sem conexão
+## 8. Drafts and offline
 
-- **O texto, os anexos já enviados ao servidor e as fichas são rascunho por conversa** (`rascunhos.md`): trocar de conversa, fechar o painel, recarregar e mudar de aparelho não perdem nada. Conversa nova tem o seu rascunho.
-- **O que se digita antes de a conta responder já fica no aparelho,** e vai para a conta quando ela responde.
-- **Rascunho que parece ter senha ou chave fica só na aba,** com o texto exatamente como foi digitado e uma linha discreta dizendo isso. Nunca vai para o disco (`localStorage`, IndexedDB): vive no `sessionStorage`, resiste a recarregar, nenhuma outra aba ou pessoa o vê, e some ao fechar a aba ou sair da conta. O rascunho já guardado que passa a parecer segredo tem o registro antigo apagado do aparelho e do servidor nessa hora. O servidor não guarda o texto nem uma versão mascarada dele: devolver outro texto é perder o que a pessoa escreveu. O aviso e o rascunho usam o mesmo reconhecedor.
-- **Sem conexão,** a caixa continua escrevendo e a mensagem enviada espera à vista, acima da caixa, dizendo o que espera. **Ela espera só na aba em que foi escrita** e sai sozinha, uma vez só e na ordem, por no máximo 30 minutos. Passado isso, ou com a aba fechada ou recarregada, nada sai sozinho: ao abrir aquela conversa, ela aparece no grupo das paradas como não enviada, com a data, para enviar, mudar ou tirar. Uma mensagem velha que sai sem a pessoa ver chega fora de hora, e uma fila repartida entre abas abre caminho para enviar duas vezes. O que o navegador diz sobre estar com rede só escolhe as palavras; quem diz se a mensagem saiu é a resposta do servidor. O aviso de que o app está sem conexão é um só, o do app; o chat diz apenas o que acontece com a mensagem. A decisão de uma proposta nunca entra nessa fila: sem conexão, os botões ficam indisponíveis com o motivo ao lado.
-- Ação rápida tocada na tela (sugestão, botão de um cartão) não apaga o que está digitado.
+- **Text, attachments already uploaded to the server, and chips are a per-conversation draft** (`drafts.md`): switching conversations, closing the panel, reloading, and changing devices lose nothing. A new conversation has its own draft.
+- **What is typed before the account responds already stays on the device,** and goes to the account when it responds.
+- **A draft that looks like it has a password or key stays only in the tab,** with the text exactly as typed and a discreet line saying so. It never goes to disk (`localStorage`, IndexedDB): it lives in `sessionStorage`, survives reload, no other tab or person sees it, and it disappears when the tab is closed or the account signed out. An already saved draft that starts to look like a secret has its old record deleted from the device and the server at that moment. The server stores neither the text nor a masked version of it: giving back different text is losing what the person wrote. The warning and the draft use the same detector.
+- **Offline,** the box keeps accepting writing and the sent message waits in view, above the box, saying what it is waiting for. **It waits only in the tab where it was written** and goes out on its own, exactly once and in order, for at most 30 minutes. After that, or with the tab closed or reloaded, nothing goes out on its own: when that conversation is opened, it appears in the held group as not sent, with the date, to send, change, or remove. An old message that goes out without the person seeing it arrives at the wrong time, and a queue split across tabs opens the way to sending twice. What the browser says about being online only picks the words; what says whether the message went out is the server's response. There is a single notice that the app is offline, the app's; the chat only says what happens to the message. A proposal decision never enters this queue: offline, the buttons are unavailable with the reason beside them.
+- A quick action tapped on screen (suggestion, a card button) does not erase what has been typed.

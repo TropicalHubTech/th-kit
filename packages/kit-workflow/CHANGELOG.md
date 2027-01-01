@@ -1,5 +1,27 @@
 # @tropicalhub/kit-workflow
 
+## 0.4.1
+
+### Patch Changes
+
+- Updated dependencies
+  - @tropicalhub/kit-ai@0.7.0
+
+## 0.4.0
+
+### Minor Changes
+
+- 3aa4567: Added `@tropicalhub/kit-workflow/schedule`: declarative cron/interval scheduled runs on kit-queue (`defineScheduledRun`, `scheduledWorkflow`, `scheduledAssistant`) with stable tick/run ids, workflow start idempotency, assistant result/failure hooks and job timeout signal.
+
+### Patch Changes
+
+- Updated dependencies [3e170eb]
+- Updated dependencies [9af3321]
+- Updated dependencies [ec31dad]
+- Updated dependencies [4c3de2e]
+  - @tropicalhub/kit-ai@0.6.0
+  - @tropicalhub/kit-tools@0.4.0
+
 ## 0.3.5
 
 ### Patch Changes

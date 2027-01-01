@@ -1,27 +1,27 @@
 {
   "sizes": {
     "kit-audit/core": {
-      "gzipBytes": 20152,
+      "gzipBytes": 19900,
       "budgetBytes": 20350
     },
     "kit-audit/core/recorder": {
-      "gzipBytes": 4268,
+      "gzipBytes": 4279,
       "budgetBytes": 4300
     },
     "kit-audit/browser": {
-      "gzipBytes": 10775,
+      "gzipBytes": 10790,
       "budgetBytes": 10850
     },
     "kit-audit/browser/device/collector": {
-      "gzipBytes": 24121,
+      "gzipBytes": 23934,
       "budgetBytes": 24450
     },
     "kit-audit/react": {
-      "gzipBytes": 9933,
+      "gzipBytes": 9955,
       "budgetBytes": 10000
     },
     "kit-audit/solid": {
-      "gzipBytes": 12068,
+      "gzipBytes": 12045,
       "budgetBytes": 12150
     },
     "kit-audit/node": {
@@ -29,87 +29,87 @@
       "budgetBytes": 6600
     },
     "kit-audit/next": {
-      "gzipBytes": 901,
+      "gzipBytes": 902,
       "budgetBytes": 950
     },
     "kit-audit/hubspot": {
-      "gzipBytes": 13132,
+      "gzipBytes": 13045,
       "budgetBytes": 13700
     },
     "kit-audit/file": {
-      "gzipBytes": 657,
+      "gzipBytes": 656,
       "budgetBytes": 700
     },
     "kit-audit/otel": {
-      "gzipBytes": 3562,
+      "gzipBytes": 3541,
       "budgetBytes": 3750
     },
     "kit-audit/cli": {
-      "gzipBytes": 34358,
+      "gzipBytes": 34035,
       "budgetBytes": 35800
     },
     "kit-realtime/protocol": {
-      "gzipBytes": 1335,
+      "gzipBytes": 1333,
       "budgetBytes": 1450
     },
     "kit-realtime-client": {
-      "gzipBytes": 2392,
+      "gzipBytes": 2387,
       "budgetBytes": 2450
     },
     "kit-react": {
-      "gzipBytes": 496,
+      "gzipBytes": 498,
       "budgetBytes": 700
     },
     "kit-tools": {
-      "gzipBytes": 1787,
+      "gzipBytes": 1786,
       "budgetBytes": 1850
     },
     "kit-ai": {
-      "gzipBytes": 13671,
+      "gzipBytes": 13988,
       "budgetBytes": 14000
     },
     "kit-ai/router": {
-      "gzipBytes": 1290,
+      "gzipBytes": 1279,
       "budgetBytes": 1700
     },
     "kit-ai/decisions": {
-      "gzipBytes": 2794,
+      "gzipBytes": 2788,
       "budgetBytes": 3000
     },
     "kit-mcp": {
-      "gzipBytes": 6037,
+      "gzipBytes": 6057,
       "budgetBytes": 6150
     },
     "kit-mcp/client": {
-      "gzipBytes": 4785,
+      "gzipBytes": 4786,
       "budgetBytes": 4950
     },
     "kit-chat/protocol": {
-      "gzipBytes": 219,
+      "gzipBytes": 218,
       "budgetBytes": 300
     },
     "kit-chat/ag-ui": {
-      "gzipBytes": 786,
+      "gzipBytes": 785,
       "budgetBytes": 900
     },
     "kit-chat/client": {
-      "gzipBytes": 1574,
+      "gzipBytes": 1564,
       "budgetBytes": 1700
     },
     "kit-chat/controller": {
-      "gzipBytes": 1165,
+      "gzipBytes": 1164,
       "budgetBytes": 1300
     },
     "kit-chat/react": {
-      "gzipBytes": 385,
+      "gzipBytes": 391,
       "budgetBytes": 500
     },
     "kit-chat": {
-      "gzipBytes": 3673,
+      "gzipBytes": 3659,
       "budgetBytes": 3900
     },
     "kit-chat/server": {
-      "gzipBytes": 2946,
+      "gzipBytes": 2944,
       "budgetBytes": 3200
     },
     "kit-chat/postgres": {
@@ -117,11 +117,11 @@
       "budgetBytes": 1900
     },
     "kit-media": {
-      "gzipBytes": 2387,
+      "gzipBytes": 2390,
       "budgetBytes": 2600
     },
     "kit-media/server": {
-      "gzipBytes": 1691,
+      "gzipBytes": 1692,
       "budgetBytes": 1800
     },
     "kit-media/client": {
@@ -129,43 +129,43 @@
       "budgetBytes": 1300
     },
     "kit-media/react": {
-      "gzipBytes": 736,
+      "gzipBytes": 746,
       "budgetBytes": 850
     },
     "kit-rag": {
-      "gzipBytes": 4545,
+      "gzipBytes": 4539,
       "budgetBytes": 4800
     },
     "kit-rag/server": {
-      "gzipBytes": 1264,
+      "gzipBytes": 1267,
       "budgetBytes": 1400
     },
     "kit-rag/postgres": {
-      "gzipBytes": 1382,
+      "gzipBytes": 1388,
       "budgetBytes": 1550
     },
     "kit-rag/client": {
-      "gzipBytes": 841,
+      "gzipBytes": 838,
       "budgetBytes": 1000
     },
     "kit-rag/react": {
-      "gzipBytes": 821,
+      "gzipBytes": 831,
       "budgetBytes": 950
     },
     "kit-realtime": {
-      "gzipBytes": 6109,
+      "gzipBytes": 6101,
       "budgetBytes": 6250
     },
     "kit-queue": {
-      "gzipBytes": 8395,
+      "gzipBytes": 8396,
       "budgetBytes": 8450
     },
     "kit-queue/postgres": {
-      "gzipBytes": 2978,
+      "gzipBytes": 2980,
       "budgetBytes": 3000
     },
     "kit-mail": {
-      "gzipBytes": 9457,
+      "gzipBytes": 9436,
       "budgetBytes": 9600
     },
     "kit-mail/queue": {
@@ -173,31 +173,31 @@
       "budgetBytes": 2200
     },
     "kit-auth": {
-      "gzipBytes": 8732,
+      "gzipBytes": 8689,
       "budgetBytes": 8750
     },
     "kit-auth/postgres": {
-      "gzipBytes": 1760,
+      "gzipBytes": 1768,
       "budgetBytes": 1850
     },
     "kit-auth/invitations": {
-      "gzipBytes": 956,
+      "gzipBytes": 955,
       "budgetBytes": 1000
     },
     "kit-auth/invitations-postgres": {
-      "gzipBytes": 660,
+      "gzipBytes": 662,
       "budgetBytes": 680
     },
     "kit-auth/saml": {
-      "gzipBytes": 4534,
+      "gzipBytes": 4521,
       "budgetBytes": 4800
     },
     "kit-auth/saml-postgres": {
-      "gzipBytes": 440,
+      "gzipBytes": 441,
       "budgetBytes": 600
     },
     "kit-auth/oauth": {
-      "gzipBytes": 11453,
+      "gzipBytes": 11416,
       "budgetBytes": 11500
     },
     "kit-auth/oauth-postgres": {
@@ -205,11 +205,11 @@
       "budgetBytes": 2200
     },
     "kit-auth/http": {
-      "gzipBytes": 3041,
+      "gzipBytes": 3040,
       "budgetBytes": 3100
     },
     "kit-auth/quick-sign-in": {
-      "gzipBytes": 2101,
+      "gzipBytes": 2090,
       "budgetBytes": 2200
     },
     "kit-auth/quick-sign-in-client": {
@@ -217,23 +217,23 @@
       "budgetBytes": 1600
     },
     "kit-auth/quick-sign-in-react": {
-      "gzipBytes": 208,
+      "gzipBytes": 216,
       "budgetBytes": 250
     },
     "kit-auth/client": {
-      "gzipBytes": 2491,
+      "gzipBytes": 2488,
       "budgetBytes": 2500
     },
     "kit-auth/react": {
-      "gzipBytes": 328,
+      "gzipBytes": 334,
       "budgetBytes": 450
     },
     "kit-access": {
-      "gzipBytes": 3698,
+      "gzipBytes": 3674,
       "budgetBytes": 3700
     },
     "kit-access/postgres": {
-      "gzipBytes": 1875,
+      "gzipBytes": 1882,
       "budgetBytes": 1950
     },
     "kit-access/policy": {
@@ -241,11 +241,11 @@
       "budgetBytes": 900
     },
     "kit-upload": {
-      "gzipBytes": 9365,
+      "gzipBytes": 9316,
       "budgetBytes": 9500
     },
     "kit-upload/postgres": {
-      "gzipBytes": 913,
+      "gzipBytes": 916,
       "budgetBytes": 1000
     },
     "kit-upload/folder": {
@@ -253,23 +253,23 @@
       "budgetBytes": 1050
     },
     "kit-upload/s3": {
-      "gzipBytes": 3264,
+      "gzipBytes": 3261,
       "budgetBytes": 3450
     },
     "kit-upload/protocol": {
-      "gzipBytes": 1269,
+      "gzipBytes": 1270,
       "budgetBytes": 1350
     },
     "kit-upload/client": {
-      "gzipBytes": 5835,
+      "gzipBytes": 5827,
       "budgetBytes": 6000
     },
     "kit-upload/react": {
-      "gzipBytes": 996,
+      "gzipBytes": 1000,
       "budgetBytes": 1050
     },
     "kit-upload/pictures": {
-      "gzipBytes": 6001,
+      "gzipBytes": 5976,
       "budgetBytes": 6100
     },
     "kit-upload/pictures/client": {
@@ -277,87 +277,87 @@
       "budgetBytes": 900
     },
     "kit-drafts": {
-      "gzipBytes": 3785,
+      "gzipBytes": 3773,
       "budgetBytes": 3800
     },
     "kit-drafts/protocol": {
-      "gzipBytes": 709,
+      "gzipBytes": 712,
       "budgetBytes": 800
     },
     "kit-drafts/browser": {
-      "gzipBytes": 5580,
+      "gzipBytes": 5559,
       "budgetBytes": 5650
     },
     "kit-drafts/react": {
-      "gzipBytes": 2480,
+      "gzipBytes": 2476,
       "budgetBytes": 2500
     },
     "kit-drafts/server": {
-      "gzipBytes": 2077,
+      "gzipBytes": 2078,
       "budgetBytes": 2150
     },
     "kit-drafts/postgres": {
-      "gzipBytes": 991,
+      "gzipBytes": 993,
       "budgetBytes": 1000
     },
     "kit-workflow": {
-      "gzipBytes": 17823,
+      "gzipBytes": 17695,
       "budgetBytes": 17850
     },
     "kit-workflow/postgres": {
-      "gzipBytes": 1452,
+      "gzipBytes": 1450,
       "budgetBytes": 1500
     },
     "kit-workflow/queue": {
-      "gzipBytes": 1222,
+      "gzipBytes": 1223,
       "budgetBytes": 1250
     },
     "kit-workflow/schedule": {
-      "gzipBytes": 1211,
+      "gzipBytes": 1206,
       "budgetBytes": 1350
     },
     "kit-eval": {
-      "gzipBytes": 9422,
+      "gzipBytes": 9404,
       "budgetBytes": 9550
     },
     "kit-hubspot": {
-      "gzipBytes": 18718,
+      "gzipBytes": 18599,
       "budgetBytes": 19000
     },
     "kit-acceptance": {
-      "gzipBytes": 4915,
+      "gzipBytes": 4897,
       "budgetBytes": 4950
     },
     "kit-acceptance/node": {
-      "gzipBytes": 3579,
+      "gzipBytes": 3572,
       "budgetBytes": 3600
     },
     "kit-acceptance/access": {
-      "gzipBytes": 928,
+      "gzipBytes": 929,
       "budgetBytes": 1000
     },
     "kit-acceptance/hubspot": {
-      "gzipBytes": 1813,
+      "gzipBytes": 1803,
       "budgetBytes": 1900
     },
     "kit-hubspot/migration": {
-      "gzipBytes": 9555,
+      "gzipBytes": 9336,
       "budgetBytes": 12000
     },
     "kit-hubspot/cli": {
-      "gzipBytes": 13499,
+      "gzipBytes": 13045,
       "budgetBytes": 13500
     },
     "kit-slack": {
-      "gzipBytes": 32440,
+      "gzipBytes": 32271,
       "budgetBytes": 32500
     },
     "kit-slack/tools": {
-      "gzipBytes": 3510,
+      "gzipBytes": 3498,
       "budgetBytes": 3550
     },
     "skills/cli": {
-      "gzipBytes": 8942,
+      "gzipBytes": 8960,
       "budgetBytes": 9100
     }
   }

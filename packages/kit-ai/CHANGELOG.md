@@ -1,5 +1,25 @@
 # @tropicalhub/kit-ai
 
+## 0.7.0
+
+### Minor Changes
+
+- Connections between one provider and the two ways of paying for it. `@tropicalhub/kit-ai/connections` exports `createDeviceAuth` (OAuth device sign-in and token refresh), `createSubscriptionProvider` (a credential kept fresh before its expiry and after a refusal, with answers covered at zero cost), `coveredProvider` and `createAuthRouter` (each route chooses API or subscription; the other answers only when the chosen one is not configured, or on a failure that charged nothing when `fallbackToOther` is on). The gateway provider accepts `format` (`json_schema`, `json_object` or `auto`, falling back to a JSON object with the schema in the prompt on 400/422), `fallbackUrl` on 401/403, `headers` for one call and extra `body` fields.
+
+## 0.6.0
+
+### Minor Changes
+
+- 3e170eb: Added middleware hooks around model and tool calls (`AnswerDeps.middleware` / `runToolLoop`), the typed `schema` builder (`string/integer/number/boolean/enum/array/nullable/object` with `parse`/`parseJson`) and `createClassifier` in `/decisions` for yes/no, choice and score over a decision provider or any model provider/router.
+- 9af3321: Added subagents and fan-out: `runSubagents` runs specialist assistants side by side with a shared timeout, optional shared budget ledger (`createBudgetLedger`) and partial results; `createSubagentTool` exposes an assistant as a validated tool; failures throw `SubagentError`.
+- 4c3de2e: Tools can declare `approve` (`true`, `false` or a predicate over the validated input and context). `kit-ai` pauses before any tool of that step runs and returns `approval_required` with pending approvals and a JSON-serializable `resume`; `resumeAnswer` continues with approve, edit or deny decisions without repeating a paid call or charging twice, and settles only what each attempt spent. `kit-tools` exports `needsApproval` and validates `approve` at boot. `kit-mcp` refuses at boot a registry with an approval-gated tool because MCP has no approval step. `kit-eval` replay reports the loop reason when it stops for approval.
+
+### Patch Changes
+
+- ec31dad: Added `@tropicalhub/kit-chat`: conversations around a Kit AI assistant with an owner-scoped store (memory and Postgres), idempotent turns by reference, persisted pending tool approvals with `decide`, adapter channel bindings (`channel`/`channelRef`), web SSE and AG-UI transport with disconnect cancellation, a framework-free client/controller, thin React hooks, a scriptable fake client and a store conformance suite. `kit-ai` now forwards `onToolRun` through `AnswerDeps` on `answer` and `resumeAnswer`.
+- Updated dependencies [4c3de2e]
+  - @tropicalhub/kit-tools@0.4.0
+
 ## 0.5.1
 
 ### Patch Changes

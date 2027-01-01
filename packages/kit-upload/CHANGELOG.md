@@ -1,5 +1,11 @@
 # @tropicalhub/kit-upload
 
+## 1.1.1
+
+### Patch Changes
+
+- 989343d: The React entry points start with the `"use client"` directive so Next.js App Router components can import the hooks directly from the package subpath.
+
 ## 1.1.0
 
 ### Minor Changes

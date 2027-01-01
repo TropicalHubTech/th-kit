@@ -9,9 +9,9 @@ Tropical Hub kit in plain Bun: declarative building blocks (queue, realtime, AI 
 - Improvement loop: a bug, gap or improvement found by a consumer of the kit is fixed here, with a test that fails first, green gates and one grouped PR with a version entry. Merge without squash.
 - A pending issue found is fixed in the same turn, without asking.
 - Numbers in READMEs and `docs/performance.md` carry a `<!-- bench:path -->` marker naming their source in `docs/bench-latest.json` or `docs/size-latest.json`; `bun run check:bench` fails on drift. After changing a hot path, rerun the matching benchmark (`bench`, `bench:queue`, `bench:workflow`) on a quiet machine.
-- All published text (README, AGENTS.md, docs, skills of the packages, changesets, error messages) is written in English. The skills in `plugins/` are the exception: they teach the Tropical Hub team, in Portuguese.
+- All published text (README, AGENTS.md, docs, skills of the packages, changesets, error messages) is written in English. That includes the skills in `plugins/`: Portuguese appears there only as a quoted specimen of what a person types, reads on a screen or receives in a message. `bun run plugins:check` refuses Portuguese prose and names.
 - Every kit with a web surface (`./server`) ships both ends: a framework-free client (`./client`, or `./browser` for browser-only storage) and thin React/Next.js hooks (`./react`, `"use client"`, no visual components) plus `./testing` fakes; the workspace test fails a `./server` kit without them. The package skill teaches both server and client/Next usage.
-- `plugins/` is the Claude Code marketplace of the team (`th` for every project, `th-rotina` for who runs projects). This repository is public: no client, person, id, domain or address goes in there. After editing `plugins/th/instructions/`, run `bun run plugins:build`; `bun run plugins:check` guards the rest. Plugins carry no `version`, so every commit on `main` reaches the projects.
+- `plugins/` is the Claude Code marketplace of the team (`th` for every project, `th-routine` for who runs projects). This repository is public: no client, person, id, domain or address goes in there. After editing `plugins/th/instructions/`, run `bun run plugins:build`; `bun run plugins:check` guards the rest. Plugins carry no `version`, so every commit on `main` reaches the projects.
 - `plugins/support/<name>/SKILL.md` is not a plugin: it is what the agents of the support app follow in a ticket, for every client. The app reads the folder from `main` by itself every few hours, so a merge changes how they work. One file per skill, with `name`, `description` and `agent` (who follows it) in the header. These agents only read what they are given: no command, tool, path or skill of the team in the text. When a rule of `plugins/th/skills` with the same name changes, look at whether this one has to change too.
 
 ---
@@ -314,7 +314,7 @@ Use `createMemoryAccessStore()` in tests. A store of your own runs `runAccessCon
 
 ---
 
-# @tropicalhub/kit-ai 0.5.1
+# @tropicalhub/kit-ai 0.7.0
 
 # @tropicalhub/kit-ai
 
@@ -469,6 +469,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `type FeaturePatch`
 - `interface FeatureSwitch extends FeatureDefaults`
 - `function fillSchema(schema: Record<string, unknown>): unknown`: A value that fits the schema, the plainest one: what a well-behaved model says when nothing is scripted.
+- `type GatewayFormat`: How the endpoint takes the JSON Schema of the answer: a strict schema, a JSON object with the schema in the prompt, or `auto` (the strict schema first, the object when the endpoint answers 400 or 422).
 - `interface GatewayOptions`
 - `type GatewayStreamReader`: A streamed answer put back into the shape of a plain body; undefined when the response is not a stream.
 - `interface HistoryTurn<Data`: One past turn.
@@ -571,6 +572,23 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `const openingLine`
 - `function successLine(output: unknown, usage: Record<string, number>`: The last line of a run that answered, as the binary writes it.
 
+### `@tropicalhub/kit-ai/connections`
+
+- `const AUTH_METHODS`
+- `type AuthMethod`
+- `interface AuthRoute`
+- `interface AuthRouterOptions<Route extends string>`
+- `function coveredProvider(provider: AiProvider): AiProvider`: Answers of a subscription do not add to the cost of the month: the ledger sees zero, and the tokens still count.
+- `function createAuthRouter<Route extends string>(`: One provider behind its two possible connections, answering each route by the connection chosen for it.
+- `function createDeviceAuth(options: DeviceAuthOptions): DeviceAuth`: The device sign-in of an OAuth provider (RFC 8628) and the refresh of what it gives.
+- `function createSubscriptionProvider(options: SubscriptionConnectionOptions): AiProvider`: An OAuth subscription kept fresh: refreshes near expiry or after a refusal, once per call, and only when nothing was charged.
+- `interface DeviceAuth`
+- `interface DeviceAuthOptions`
+- `interface DeviceAuthorization`
+- `type DeviceAuthorizationPoll`
+- `interface OAuthCredential`
+- `interface SubscriptionConnectionOptions`
+
 ### `@tropicalhub/kit-ai/router`
 
 - `function createModelRouter<Name extends string, Route extends string>(`
@@ -634,7 +652,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 
 ---
 
-# @tropicalhub/kit-audit 1.1.1
+# @tropicalhub/kit-audit 1.1.2
 
 # @tropicalhub/kit-audit
 
@@ -1191,7 +1209,7 @@ const { status, json } = await handle(objectId, body);
 
 ---
 
-# @tropicalhub/kit-auth 0.4.2
+# @tropicalhub/kit-auth 0.4.3
 
 # @tropicalhub/kit-auth
 
@@ -1694,7 +1712,7 @@ The fakes never go to a deployed environment: `defineAuth` takes the fake hasher
 
 ---
 
-# @tropicalhub/kit-chat 0.1.0
+# @tropicalhub/kit-chat 0.2.1
 
 # @tropicalhub/kit-chat
 
@@ -1841,7 +1859,7 @@ Conversations around a Kit AI assistant: owner-scoped conversation store (memory
 
 ---
 
-# @tropicalhub/kit-drafts 0.2.2
+# @tropicalhub/kit-drafts 0.2.3
 
 # @tropicalhub/kit-drafts
 
@@ -2027,7 +2045,7 @@ Nothing a person types is lost: drafts in the browser and in the account, the ne
 
 ---
 
-# @tropicalhub/kit-eval 0.1.5
+# @tropicalhub/kit-eval 0.1.7
 
 # @tropicalhub/kit-eval
 
@@ -2525,7 +2543,7 @@ Another email is another `defineMailTemplate` in the `templates` list; another v
 
 ---
 
-# @tropicalhub/kit-mcp 0.3.1
+# @tropicalhub/kit-mcp 0.4.1
 
 # @tropicalhub/kit-mcp
 
@@ -2558,6 +2576,7 @@ Or `createMcpServer(options).fetch` inside your own `Bun.serve`.
 - Origin: any `Origin` outside `allowedOrigins` gets a 403. GET and DELETE get a 405. A notification gets a 202. The `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` headers are checked against the body (`-32020`); an unknown version returns `-32022` with the supported ones.
 - Limits (`limits`): maximum body size counted while reading (413), calls per minute per caller (429), concurrent calls, time per call. No GET stream and no session.
 - `outputSchema` and `structuredContent` only for tools with an object output, and only to revisions that define them (not `2025-03-26`).
+- A cacheable result of the `2026-07-28` revision (`server/discover`, `tools/list`) carries `ttlMs: 0` and `cacheScope: "private"`: nothing is worth caching, and the answer depends on who asks. Legacy revisions get neither field.
 - `presentation` (title, description, website, icons) and each tool's `title`, `icons` and `annotations` are checked at creation and sent only in the fields the negotiated revision defines. A tool without a title or an explicit `readOnlyHint` (and, if it writes, `destructiveHint` and `idempotentHint`) is a warning, or an error with `conformance: "error"`. Where each assistant takes the icon from: README, section "Presentation".
 
 ## Consuming a remote server
@@ -2632,7 +2651,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-mcp/` (`SKILL.md` w
 
 ---
 
-# @tropicalhub/kit-media 0.1.0
+# @tropicalhub/kit-media 0.2.0
 
 # @tropicalhub/kit-media
 
@@ -2906,7 +2925,7 @@ Another job is another `defineJob`; another queue is just a new name in `queues`
 
 ---
 
-# @tropicalhub/kit-rag 0.1.0
+# @tropicalhub/kit-rag 0.2.0
 
 # @tropicalhub/kit-rag
 
@@ -3326,7 +3345,7 @@ The package ships the `tropicalhub-kit-realtime-client` agent skill in `skills/`
 
 ---
 
-# @tropicalhub/kit-slack 0.1.1
+# @tropicalhub/kit-slack 0.1.2
 
 # @tropicalhub/kit-slack
 
@@ -3521,7 +3540,7 @@ The package ships its own skill in `skills/tropicalhub-kit-slack/SKILL.md`, plus
 
 ---
 
-# @tropicalhub/kit-tools 0.3.1
+# @tropicalhub/kit-tools 0.4.0
 
 # @tropicalhub/kit-tools
 
@@ -3597,7 +3616,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-tools/` (`SKILL.md`
 
 ---
 
-# @tropicalhub/kit-upload 1.1.0
+# @tropicalhub/kit-upload 1.1.1
 
 # @tropicalhub/kit-upload
 
@@ -3958,7 +3977,7 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 
 ---
 
-# @tropicalhub/kit-workflow 0.3.5
+# @tropicalhub/kit-workflow 0.4.1
 
 # @tropicalhub/kit-workflow
 
@@ -4511,7 +4530,7 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 | `kit-realtime-client`                    | <!-- bench:size.sizes.kit-realtime-client.gzipBytes -->2,392 B                 | <!-- bench:size.sizes.kit-realtime-client.budgetBytes -->2,450 B                 | no server code (checked)                                                                                                    |
 | `kit-react`                              | <!-- bench:size.sizes.kit-react.gzipBytes -->496 B                             | <!-- bench:size.sizes.kit-react.budgetBytes -->700 B                             | with `react` external                                                                                                       |
 | `kit-tools`                              | <!-- bench:size.sizes.kit-tools.gzipBytes -->1,787 B                           | <!-- bench:size.sizes.kit-tools.budgetBytes -->1,850 B                           | tool declaration, validation, approval check                                                                                |
-| `kit-ai`                                 | <!-- bench:size.sizes.kit-ai.gzipBytes -->13,671 B                             | <!-- bench:size.sizes.kit-ai.budgetBytes -->14,000 B                             | gateway and fake, cost ledger, loop, defenses, tool approval, subagents                                                     |
+| `kit-ai`                                 | <!-- bench:size.sizes.kit-ai.gzipBytes -->13,988 B                             | <!-- bench:size.sizes.kit-ai.budgetBytes -->14,000 B                             | gateway and fake, cost ledger, loop, defenses, tool approval, subagents                                                     |
 | `kit-mcp`                                | <!-- bench:size.sizes.kit-mcp.gzipBytes -->6,037 B                             | <!-- bench:size.sizes.kit-mcp.budgetBytes -->6,150 B                             | tools, auth, limits, approval gate refusal                                                                                  |
 | `kit-mcp/client`                         | <!-- bench:size.sizes.kit-mcp/client.gzipBytes -->4,785 B                      | <!-- bench:size.sizes.kit-mcp/client.budgetBytes -->4,950 B                      | remote tools, modern/legacy negotiation, SSE reader, mapping and typed errors                                               |
 | `kit-chat` (server)                      | <!-- bench:size.sizes.kit-chat.gzipBytes -->3,673 B                            | <!-- bench:size.sizes.kit-chat.budgetBytes -->3,900 B                            | conversations, store and memory (kit-ai is external)                                                                        |
@@ -4521,16 +4540,16 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 | `kit-chat/ag-ui`                         | <!-- bench:size.sizes.kit-chat/ag-ui.gzipBytes -->786 B                        | <!-- bench:size.sizes.kit-chat/ag-ui.budgetBytes -->900 B                        | chat events to AG-UI events                                                                                                 |
 | `kit-chat/client`                        | <!-- bench:size.sizes.kit-chat/client.gzipBytes -->1,574 B                     | <!-- bench:size.sizes.kit-chat/client.budgetBytes -->1,700 B                     | framework-free SSE client                                                                                                   |
 | `kit-chat/controller`                    | <!-- bench:size.sizes.kit-chat/controller.gzipBytes -->1,165 B                 | <!-- bench:size.sizes.kit-chat/controller.budgetBytes -->1,300 B                 | headless conversation state and cancellation                                                                                |
-| `kit-chat/react` (react external)        | <!-- bench:size.sizes.kit-chat/react.gzipBytes -->385 B                        | <!-- bench:size.sizes.kit-chat/react.budgetBytes -->500 B                        | provider and hooks, no visual component                                                                                     |
+| `kit-chat/react` (react external)        | <!-- bench:size.sizes.kit-chat/react.gzipBytes -->391 B                        | <!-- bench:size.sizes.kit-chat/react.budgetBytes -->500 B                        | provider and hooks, no visual component                                                                                     |
 | `kit-media` (server)                     | <!-- bench:size.sizes.kit-media.gzipBytes -->2,387 B                           | <!-- bench:size.sizes.kit-media.budgetBytes -->2,600 B                           | image, speech and transcription providers, fake and storage helpers                                                         |
 | `kit-media/server` (server)              | <!-- bench:size.sizes.kit-media/server.gzipBytes -->1,691 B                    | <!-- bench:size.sizes.kit-media/server.budgetBytes -->1,800 B                    | JSON actions with auth hook and typed errors                                                                                |
 | `kit-media/client`                       | <!-- bench:size.sizes.kit-media/client.gzipBytes -->1,131 B                    | <!-- bench:size.sizes.kit-media/client.budgetBytes -->1,300 B                    | framework-free media client                                                                                                 |
-| `kit-media/react` (react external)       | <!-- bench:size.sizes.kit-media/react.gzipBytes -->735 B                       | <!-- bench:size.sizes.kit-media/react.budgetBytes -->850 B                       | provider, image, speech and transcription hooks                                                                             |
+| `kit-media/react` (react external)       | <!-- bench:size.sizes.kit-media/react.gzipBytes -->746 B                       | <!-- bench:size.sizes.kit-media/react.budgetBytes -->850 B                       | provider, image, speech and transcription hooks                                                                             |
 | `kit-rag` (server)                       | <!-- bench:size.sizes.kit-rag.gzipBytes -->4,541 B                             | <!-- bench:size.sizes.kit-rag.budgetBytes -->4,800 B                             | chunking, provider/fake, cache, memory store and tool (kit-tools external)                                                  |
 | `kit-rag/server` (server)                | <!-- bench:size.sizes.kit-rag/server.gzipBytes -->1,264 B                      | <!-- bench:size.sizes.kit-rag/server.budgetBytes -->1,400 B                      | JSON routes with scope from authenticate                                                                                    |
 | `kit-rag/postgres` (server)              | <!-- bench:size.sizes.kit-rag/postgres.gzipBytes -->1,382 B                    | <!-- bench:size.sizes.kit-rag/postgres.budgetBytes -->1,550 B                    | Postgres vector store and SQL cosine search                                                                                 |
 | `kit-rag/client`                         | <!-- bench:size.sizes.kit-rag/client.gzipBytes -->845 B                        | <!-- bench:size.sizes.kit-rag/client.budgetBytes -->1,000 B                      | framework-free RAG client                                                                                                   |
-| `kit-rag/react` (react external)         | <!-- bench:size.sizes.kit-rag/react.gzipBytes -->821 B                         | <!-- bench:size.sizes.kit-rag/react.budgetBytes -->950 B                         | provider, search and index hooks                                                                                            |
+| `kit-rag/react` (react external)         | <!-- bench:size.sizes.kit-rag/react.gzipBytes -->831 B                         | <!-- bench:size.sizes.kit-rag/react.budgetBytes -->950 B                         | provider, search and index hooks                                                                                            |
 | `kit-realtime` (server)                  | <!-- bench:size.sizes.kit-realtime.gzipBytes -->6,109 B                        | <!-- bench:size.sizes.kit-realtime.budgetBytes -->6,250 B                        | hub, channels, outbox                                                                                                       |
 | `kit-queue` (server)                     | <!-- bench:size.sizes.kit-queue.gzipBytes -->8,395 B                           | <!-- bench:size.sizes.kit-queue.budgetBytes -->8,450 B                           | definition, worker, recurring jobs, memory                                                                                  |
 | `kit-queue/postgres` (server)            | <!-- bench:size.sizes.kit-queue/postgres.gzipBytes -->2,978 B                  | <!-- bench:size.sizes.kit-queue/postgres.budgetBytes -->3,000 B                  | Postgres repository and driver                                                                                              |
@@ -4546,7 +4565,7 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 | `kit-auth/http` (server)                 | <!-- bench:size.sizes.kit-auth/http.gzipBytes -->3,036 B                       | <!-- bench:size.sizes.kit-auth/http.budgetBytes -->3,100 B                       | `Bun.serve` routes and cookies                                                                                              |
 | `kit-auth/saml` (server)                 | <!-- bench:size.sizes.kit-auth/saml.gzipBytes -->4,534 B                       | <!-- bench:size.sizes.kit-auth/saml.budgetBytes -->4,800 B                       | SAML single sign-on, routes included (its two optional peers are external)                                                  |
 | `kit-auth/client` (client)               | <!-- bench:size.sizes.kit-auth/client.gzipBytes -->2,491 B                     | <!-- bench:size.sizes.kit-auth/client.budgetBytes -->2,500 B                     | no server code (checked), with the fake client                                                                              |
-| `kit-auth/react`                         | <!-- bench:size.sizes.kit-auth/react.gzipBytes -->328 B                        | <!-- bench:size.sizes.kit-auth/react.budgetBytes -->450 B                        | with `react` external                                                                                                       |
+| `kit-auth/react`                         | <!-- bench:size.sizes.kit-auth/react.gzipBytes -->334 B                        | <!-- bench:size.sizes.kit-auth/react.budgetBytes -->450 B                        | with `react` external                                                                                                       |
 | `kit-slack` (server)                     | <!-- bench:size.sizes.kit-slack.gzipBytes -->32,440 B                          | <!-- bench:size.sizes.kit-slack.budgetBytes -->32,500 B                          | connection, listening with an audience, journal, reads, sends, fake not included (kit-tools is external)                    |
 | `kit-slack/tools` (server)               | <!-- bench:size.sizes.kit-slack/tools.gzipBytes -->3,478 B                     | <!-- bench:size.sizes.kit-slack/tools.budgetBytes -->3,550 B                     | AI tools, reads apart from writes                                                                                           |
 | `kit-access` (server)                    | <!-- bench:size.sizes.kit-access.gzipBytes -->3,698 B                          | <!-- bench:size.sizes.kit-access.budgetBytes -->3,700 B                          | declaration, decision, roles and holders, memory store                                                                      |

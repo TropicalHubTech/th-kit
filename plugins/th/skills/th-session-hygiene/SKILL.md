@@ -1,41 +1,42 @@
 ---
 name: th-session-hygiene
-description: Higiene de sessão da Tropical Hub: níveis de memória e o que cada um libera ou proíbe, prova de que uma tarefa em segundo plano realmente começou, faxina de fim de vez (agentes, processos, monitores, abas) e lista de tarefas. Use ao rodar build, teste, E2E, vários subagentes ou script longo, quando o aviso de RAM aparecer, ao subir servidor ou monitor, antes do resumo final de uma entrega e ao manter a lista de tarefas.
+description: >-
+  Tropical Hub session hygiene: memory levels and what each one allows or forbids, proof that a background task really started, end-of-turn cleanup (agents, processes, monitors, tabs) and the task list. Use when running a build, tests, E2E, several subagents or a long script, when the RAM warning appears, when starting a server or monitor, before the final summary of a delivery and while maintaining the task list.
 ---
 
-# Higiene de sessão
+# Session hygiene
 
-## Memória: paralelismo por padrão
+## Memory: parallel by default
 
-Testes com o número padrão de workers (Vitest, Jest, Playwright 4 a 6), builds e lint em paralelo, vários subagentes quando o trabalho é independente. Não force `--workers=1`, `--runInBand` nem `NODE_OPTIONS` baixo por segurança: 1 worker só com estado compartilhado (banco, porta, arquivo) ou quando o repositório manda.
+Tests with the default number of workers (Vitest, Jest, Playwright 4 to 6), builds and lint in parallel, several subagents when the work is independent. Do not force `--workers=1`, `--runInBand` or a low `NODE_OPTIONS` to be safe: 1 worker only with shared state (database, port, file) or when the repository requires it.
 
-Meça a memória disponível (`MemAvailable` em `/proc/meminfo`, ou `free -m`; no macOS, livre mais inativa via `vm_stat`). No Claude o hook `ram-watch` mede e avisa; nos outros agentes meça uma vez antes de suíte E2E ou de vários builds.
+Measure available memory (`MemAvailable` in `/proc/meminfo`, or `free -m`; on macOS, free plus inactive via `vm_stat`). In Claude the `ram-watch` hook measures and warns; in the other agents measure once before an E2E suite or several builds.
 
-| Disponível | Nível | O que fazer |
+| Available | Level | What to do |
 |---|---|---|
-| acima de 6 GB | normal | paralelismo por padrão |
-| abaixo de 6 GB | aviso | não abra trabalho pesado novo; termine o que está rodando |
-| abaixo de 2,5 GB | crítico | testes com 1 worker, nenhum subagente novo, nenhum build paralelo, nenhum E2E nem navegador; leitura, edição e `git` continuam |
-| abaixo de 1 GB | emergência | pare o pesado agora (build, teste, E2E, subagente, servidor que você subiu) e avise o usuário |
+| above 6 GB | normal | parallel by default |
+| below 6 GB | warning | do not start new heavy work; finish what is running |
+| below 2.5 GB | critical | tests with 1 worker, no new subagent, no parallel build, no E2E or browser; reading, editing and `git` continue |
+| below 1 GB | emergency | stop the heavy work now (build, tests, E2E, subagent, server you started) and tell the user |
 
-Quando o aviso aparecer, obedeça na hora e diga em uma linha o nível e o que reduziu. Voltou acima de 6 GB, volte ao paralelismo. Memória sumindo: ache o processo (`ps -eo rss,comm --sort=-rss | head`) e pare o que for seu.
+When the warning appears, obey immediately and say in one line the level and what you reduced. Back above 6 GB, go back to parallel. Memory disappearing: find the process (`ps -eo rss,comm --sort=-rss | head`) and stop what is yours.
 
-## Tarefa em segundo plano: prove que começou
+## Background task: prove it started
 
-Em cerca de 20 s: o processo existe, o log cresce, a primeira linha esperada apareceu. Sem isso, não diga "rodando". Encadeamento com `&&` ou `nohup`: confira os pré-requisitos e rode uns 10 s em primeiro plano antes. Monitor tem sinal de falha e de travamento; silêncio não é sucesso. O relato traz só o que você verificou agora. Script de lote: linha de partida e código de saída por etapa; a primeira falha aborta. O que a pessoa vê enquanto espera (barra, porcentagem, etapa): `th-progresso-visivel`.
+Within about 20 s: the process exists, the log grows, the first expected line appeared. Without that, do not say "running". Chaining with `&&` or `nohup`: check the prerequisites and run about 10 s in the foreground first. A monitor has a signal for failure and for hanging; silence is not success. The report contains only what you verified just now. Batch script: a start line and an exit code per step; the first failure aborts. What the person sees while waiting (bar, percentage, step): `th-visible-progress`.
 
-## Faxina de fim de vez
+## End-of-turn cleanup
 
-Antes do resumo da entrega, nada fica rodando à toa.
+Before the delivery summary, nothing is left running for no reason.
 
-1. **Agentes:** liste os subagentes (`ListAgents` ou as notificações) e pare quem já entregou ou está esperando shell ou trabalho de fundo próprio (`TaskStop`). Resultado útil recebido: pare, mesmo com processo filho. Só no Claude Code: se as duas ferramentas estiverem diferidas, carregue-as com `ToolSearch`; nos outros agentes, use o que a sessão tiver.
-2. **Processos que você subiu:** `ss -ltnp` nas portas usadas, `ps -eo pid,etime,args` e `jobs`; encerre pelo PID. Servidor de dev que o usuário está testando fica; preview, headless e watcher que você subiu saem.
-3. **Monitores e abas** que você abriu: pare os que cumpriram o papel e feche as abas.
-4. Confira de novo e diga em uma linha o que parou e o que ficou de propósito.
-5. Todo briefing de subagente manda encerrar o que ele subiu antes de devolver.
+1. **Agents:** list the subagents (`ListAgents` or the notifications) and stop those that have already delivered or are waiting on a shell or background work of their own (`TaskStop`). Useful result received: stop it, even with a child process. Claude Code only: if the two tools are deferred, load them with `ToolSearch`; in the other agents, use whatever the session has.
+2. **Processes you started:** `ss -ltnp` on the ports used, `ps -eo pid,etime,args` and `jobs`; end them by PID. A dev server the user is testing stays; preview, headless and watcher processes you started go.
+3. **Monitors and tabs** you opened: stop the ones that have served their purpose and close the tabs.
+4. Check again and say in one line what you stopped and what stayed on purpose.
+5. Every subagent briefing says to shut down what it started before returning.
 
-O usuário disse que travou: pare na hora e explique em uma linha. Trabalho real ainda em andamento: não pare, e diga qual.
+The user said it froze ("travou"): stop immediately and explain in one line. Real work still in progress: do not stop, and say which.
 
-## Lista de tarefas
+## Task list
 
-A lista visível acompanha o trabalho real. Ao terminar um passo, atualize junto da próxima ferramenta. Plano mudou: reescreva a lista. Antes de PR, merge ou mensagem, confira; no fim, tudo concluído.
+The visible list follows the real work. When you finish a step, update it along with the next tool call. Plan changed: rewrite the list. Before a PR, merge or message, check it; at the end, everything completed.

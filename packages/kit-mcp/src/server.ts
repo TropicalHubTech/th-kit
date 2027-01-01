@@ -456,6 +456,9 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
         );
     }
     const resultType = isLegacy ? {} : { resultType: "complete" as const };
+    // A cacheable modern result carries both hints: nothing is worth keeping (`ttlMs` 0), and the answer
+    // belongs to the caller (`private`), because `tools/list` depends on who asks.
+    const cacheHints = isLegacy ? {} : { ttlMs: 0, cacheScope: "private" as const };
 
     switch (method) {
       case "initialize": {
@@ -475,6 +478,7 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
       case "server/discover":
         return success(id, {
           ...resultType,
+          ...cacheHints,
           supportedVersions: SUPPORTED_VERSIONS,
           capabilities,
           _meta: { [META_SERVER_INFO]: serverInfoOf(MODERN_VERSION) },
@@ -483,6 +487,7 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
       case "tools/list":
         return success(id, {
           ...resultType,
+          ...cacheHints,
           tools: listingFor(isLegacy ? eraOf(header) : MODERN_VERSION, caller.principal === null),
           // A client that never calls `server/discover` still learns who it is talking to.
           ...(!isLegacy && options.presentation

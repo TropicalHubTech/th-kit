@@ -12,15 +12,26 @@ import {
 /** The whole call, including the wait for the answer. */
 export const DEFAULT_TIMEOUT_MS = 15_000;
 
+/** How the endpoint takes the JSON Schema of the answer: a strict schema, a JSON object with the schema in the prompt, or `auto` (the strict schema first, the object when the endpoint answers 400 or 422). */
+export type GatewayFormat = "json_schema" | "json_object" | "auto";
+
 export interface GatewayOptions {
   apiKey: string;
   /** Full URL of an OpenAI-dialect `/chat/completions` endpoint. */
   url: string;
+  /** Tried when the first address refuses the key (401, 403), as a subscription address beside another. */
+  fallbackUrl?: string;
   /** Used when the admin chose no model. There is no built-in default: the choice is yours. */
   defaultModel: string;
   timeoutMs?: number;
   /** Reasoning models spend the token budget thinking and return cut JSON: off unless asked. */
   reasoning?: boolean;
+  /** How the endpoint takes the JSON Schema: `json_schema` (default), `json_object` across every model, or `auto`. */
+  format?: GatewayFormat;
+  /** Headers of one call, such as a session of the conversation. Asked once for each call and shared by its attempts. */
+  headers?: () => Record<string, string>;
+  /** Extra fields of the request body, for a dialect that asks for them. */
+  body?: Record<string, unknown>;
   fetch?: typeof fetch;
   /**
    * Makes the provider stream: `readGatewayStream` from "@tropicalhub/kit-ai/streaming". Without it `onText` is never called.
@@ -34,82 +45,153 @@ export type GatewayStreamReader = (
   onText: ((text: string) => void) | undefined,
 ) => Promise<unknown> | undefined;
 
+const JSON_RULE = (schema: unknown): string =>
+  `Reply with a single JSON object and nothing else, matching exactly this JSON Schema (it describes the answer and is never the answer):\n${JSON.stringify(schema)}`;
+
+class HttpStatus extends Error {
+  constructor(readonly status: number) {
+    super(`gateway ${status}`);
+  }
+}
+
+const failureOf = (status: number): AiProviderError => {
+  if (status === 400 || status === 404 || status === 422)
+    return new AiProviderError("model_unknown", `gateway ${status}`);
+  if (status === 401 || status === 403) return new AiProviderError("refused", `gateway ${status}`);
+  return new AiProviderError("unavailable", `gateway ${status}`);
+};
+
 /** An OpenAI-dialect gateway with a JSON-schema response format. No SDK: it is one POST. */
 export function createGatewayProvider(options: GatewayOptions): AiProvider {
   const send = options.fetch ?? fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  /** After the fallback address answers, it is the one used for the rest of the process. */
+  let activeUrl = options.url;
+  /** Models that refused the strict schema once: they go straight to the JSON object with the schema in the prompt. */
+  const withoutSchema = new Set<string>();
+
+  const bodyOf = (
+    request: CompletionRequest,
+    format: "json_schema" | "json_object",
+    call: CallOptions,
+  ): Record<string, unknown> => {
+    const system =
+      format === "json_schema"
+        ? request.system
+        : `${request.system}\n\n${JSON_RULE(request.schema)}`;
+    const body: Record<string, unknown> = {
+      model: request.model,
+      max_tokens: request.maxOutputTokens,
+      temperature: request.temperature,
+      messages: [{ role: "system", content: system }, ...request.messages.map(toWireMessage)],
+      response_format:
+        format === "json_schema"
+          ? {
+              type: "json_schema",
+              json_schema: { name: request.schemaName, strict: true, schema: request.schema },
+            }
+          : { type: "json_object" },
+    };
+    if (request.tools && request.tools.length > 0)
+      body.tools = request.tools.map((tool) => ({
+        type: "function",
+        function: {
+          name: tool.name,
+          description: tool.description,
+          parameters: tool.inputSchema,
+        },
+      }));
+    Object.assign(body, options.body);
+    if (options.reasoning !== true) body.reasoning = { enabled: false };
+    if (call.onText && options.readStream) {
+      body.stream = true;
+      body.stream_options = { include_usage: true };
+    }
+    return body;
+  };
+
+  const attempt = async (
+    request: CompletionRequest,
+    format: "json_schema" | "json_object",
+    url: string,
+    headers: Record<string, string>,
+    call: CallOptions,
+  ): Promise<CompletionResult> => {
+    const timeout = AbortSignal.timeout(timeoutMs);
+    const signal = call.signal ? AbortSignal.any([call.signal, timeout]) : timeout;
+    let response: Response;
+    try {
+      response = await send(url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(bodyOf(request, format, call)),
+        signal,
+      });
+    } catch (error) {
+      const aborted =
+        error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+      throw new AiProviderError(
+        aborted ? "timeout" : "unavailable",
+        aborted ? "gateway timeout" : "gateway unreachable",
+        { cause: error },
+      );
+    }
+    // Only the status goes into the error: a body can echo the prompt, which holds what the user typed.
+    if (!response.ok) throw new HttpStatus(response.status);
+    // A gateway that ignores `stream` answers with a plain body, which is read as before.
+    const streamed = options.readStream?.(response, call.onText);
+    if (streamed) return parseCompletion(await streamed, request.model);
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch (error) {
+      throw new AiProviderError("invalid_response", "gateway body", { cause: error });
+    }
+    return parseCompletion(payload, request.model);
+  };
+
   return {
     defaultModel: options.defaultModel,
     async complete(request: CompletionRequest, call: CallOptions = {}): Promise<CompletionResult> {
-      const body: Record<string, unknown> = {
-        model: request.model,
-        max_tokens: request.maxOutputTokens,
-        temperature: request.temperature,
-        messages: [
-          { role: "system", content: request.system },
-          ...request.messages.map(toWireMessage),
-        ],
-        response_format: {
-          type: "json_schema",
-          json_schema: { name: request.schemaName, strict: true, schema: request.schema },
-        },
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${options.apiKey}`,
+        "Content-Type": "application/json",
+        ...options.headers?.(),
       };
-      if (request.tools && request.tools.length > 0)
-        body.tools = request.tools.map((tool) => ({
-          type: "function",
-          function: {
-            name: tool.name,
-            description: tool.description,
-            parameters: tool.inputSchema,
-          },
-        }));
-      if (options.reasoning !== true) body.reasoning = { enabled: false };
-      if (call.onText && options.readStream) {
-        body.stream = true;
-        body.stream_options = { include_usage: true };
+      const format = options.format ?? "json_schema";
+      const formats: ("json_schema" | "json_object")[] =
+        format === "auto"
+          ? withoutSchema.has(request.model)
+            ? ["json_object"]
+            : ["json_schema", "json_object"]
+          : [format];
+      const urls =
+        options.fallbackUrl && activeUrl === options.url
+          ? [activeUrl, options.fallbackUrl]
+          : [activeUrl];
+      let lastStatus = 0;
+      for (const [urlIndex, url] of urls.entries()) {
+        for (const [formatIndex, wireFormat] of formats.entries()) {
+          try {
+            const result = await attempt(request, wireFormat, url, headers, call);
+            activeUrl = url;
+            return result;
+          } catch (error) {
+            if (!(error instanceof HttpStatus)) throw error;
+            lastStatus = error.status;
+            const canFallbackSchema =
+              wireFormat === "json_schema" && formatIndex + 1 < formats.length;
+            if (canFallbackSchema && (error.status === 400 || error.status === 422)) {
+              withoutSchema.add(request.model);
+              continue;
+            }
+            const canFallbackUrl = urlIndex + 1 < urls.length;
+            if (canFallbackUrl && (error.status === 401 || error.status === 403)) break;
+            throw failureOf(error.status);
+          }
+        }
       }
-      const timeout = AbortSignal.timeout(timeoutMs);
-      const signal = call.signal ? AbortSignal.any([call.signal, timeout]) : timeout;
-
-      let response: Response;
-      try {
-        response = await send(options.url, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${options.apiKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(body),
-          signal,
-        });
-      } catch (error) {
-        const aborted =
-          error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
-        throw new AiProviderError(
-          aborted ? "timeout" : "unavailable",
-          aborted ? "gateway timeout" : "gateway unreachable",
-          {
-            cause: error,
-          },
-        );
-      }
-      // Only the status goes into the error: a body can echo the prompt, which holds what the user typed.
-      if (response.status === 400 || response.status === 404)
-        throw new AiProviderError("model_unknown", `gateway ${response.status}`);
-      if (response.status === 401 || response.status === 403)
-        throw new AiProviderError("refused", `gateway ${response.status}`);
-      if (!response.ok) throw new AiProviderError("unavailable", `gateway ${response.status}`);
-
-      // A gateway that ignores `stream` answers with a plain body, which is read as before.
-      const streamed = options.readStream?.(response, call.onText);
-      if (streamed) return parseCompletion(await streamed, request.model);
-      let payload: unknown;
-      try {
-        payload = await response.json();
-      } catch (error) {
-        throw new AiProviderError("invalid_response", "gateway body", { cause: error });
-      }
-      return parseCompletion(payload, request.model);
+      throw failureOf(lastStatus);
     },
   };
 }

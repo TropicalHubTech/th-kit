@@ -1,6 +1,6 @@
 {
   "name": "@tropicalhub/kit-media",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Generative media for Bun: image generation and editing, text-to-speech and transcription behind one provider contract, with an OpenAI-dialect provider, a deterministic fake and storage helpers compatible with kit-upload FileStore.",
   "keywords": [
     "ai",
