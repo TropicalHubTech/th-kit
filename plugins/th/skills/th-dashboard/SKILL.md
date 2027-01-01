@@ -1,48 +1,48 @@
 ---
 name: th-dashboard
-description: Como desenhar e construir dashboard, painel de números e gráfico na Tropical Hub, do cartão de indicador à página inteira. Traz a anatomia da página, a peça de abertura que junta números e gráfico, a escolha do gráfico pela pergunta e pela quantidade de dado, o que fazer com um mês só, período incompleto ou nenhum dado, filtro que não desloca a tela, simulação de combinações em dev e homologação, cores conferidas por script e a lista de conferência. Use ao criar, redesenhar, polir, auditar ou revisar dashboard, painel, visão geral, mesa de controle, relatório com gráfico, KPI, indicador, cartão de número, sparkline, gráfico de linha, barra, coluna, área, rosca, matriz de calor ou medidor, em app, artefato ou documento, e quando disserem que o painel está feio, espalhado, desalinhado, vazio, sem destaque, genérico, que o gráfico está feio ou que a tela pula ao filtrar.
+description: How to design and build dashboards, number panels, and charts at Tropical Hub, from the metric card to the whole page. Covers page anatomy, the opening piece that joins numbers and chart, choosing the chart by question and amount of data, handling a single month, a partial period, or no data, filters that do not shift the screen, simulating combinations in dev and staging, script-checked colors, and a checklist. Use to create, redesign, polish, audit, or review a dashboard, panel, overview, control desk, report with charts, KPI, metric, number card, sparkline, line, bar, column, area, donut, heat map, or meter, in an app, artifact, or document, and when someone says the panel is ugly ("feio"), scattered ("espalhado"), misaligned ("desalinhado"), empty ("vazio"), has nothing standing out ("sem destaque"), or is generic, that the chart is ugly ("o gráfico está feio"), or that the screen jumps when filtering ("a tela pula").
 ---
 
-# Dashboard (índice)
+# Dashboard (index)
 
-Um dashboard responde a uma pergunta de alguém que vai agir. Ele abre com a resposta, mostra o número que a sustenta, a evolução que a explica e a lista de onde agir, nessa ordem, como uma peça só.
+A dashboard answers one question from someone who is going to act. It opens with the answer, shows the number that supports it, the evolution that explains it, and the list of where to act, in that order, as a single piece.
 
-Vale junto com `th-ui-telas` (primitivos, SCSS, estados, estabilidade, tabela, texto e formato de número). Tela nova ou redesenho passa pelo `designer`, com esta skill no briefing. Documento e deck: também `th-documentos`.
+It applies together with `th-ui-screens` (primitives, SCSS, states, stability, table, text, and number format). A new screen or redesign goes through the `designer`, with this skill in the briefing. Document and deck: also `th-documents`.
 
-| Vai fazer... | Leia antes |
+| About to... | Read first |
 |---|---|
-| Decidir o que entra; ordem, grade, alturas, superfície; painel lateral; "espalhado", "desalinhado" | `references/anatomia.md` |
-| Número em destaque, cartão de indicador, comparação, meta, sparkline; "sem destaque" | `references/indicadores.md` |
-| Qualquer gráfico: qual usar, eixo, cor, legenda, dica, movimento; "gráfico feio" | `references/graficos.md` |
-| Um mês só, período em curso, buraco, zero, nada a mostrar, carregando, recusado, velho | `references/pouco-dado-e-estados.md` |
-| Filtro, período, busca, clique que aprofunda, exportar, endereço, celular, teclado; "a tela pula" | `references/filtros-e-interacao.md` |
-| Ver o painel em qualquer condição, em dev, teste ou homologação; preparar demonstração ou revisão | `references/simular.md` com `th-simulador` |
-| Entregar ou revisar | `references/conferencia.md` |
+| Decide what goes in; order, grid, heights, surface; side panel; "espalhado" (scattered), "desalinhado" (misaligned) | `references/anatomy.md` |
+| Headline number, metric card, comparison, target, sparkline; "sem destaque" (nothing stands out) | `references/metrics.md` |
+| Any chart: which to use, axis, color, legend, tooltip, motion; "gráfico feio" (ugly chart) | `references/charts.md` |
+| A single month, period in progress, gap, zero, nothing to show, loading, denied, stale | `references/sparse-data-and-states.md` |
+| Filter, period, search, drill-down click, export, address, phone, keyboard; "a tela pula" (the screen jumps) | `references/filters-and-interaction.md` |
+| See the panel under any condition, in dev, test, or staging; prepare a demo or review | `references/simulating.md` with `th-simulator` |
+| Deliver or review | `references/checklist.md` |
 
-## Inegociáveis
+## Non-negotiables
 
-1. **Uma página, um público, uma pergunta.** Indicador que não muda nenhuma decisão sai.
-2. **A resposta vem em palavras, antes dos números,** e muda com o dado.
-3. **Um indicador domina.** Tamanhos iguais para tudo é a ausência de decisão.
-4. **Números e gráfico da mesma história moram na mesma superfície.** Bloco solto no fundo, separado só por linha fina, lê como espalhado.
-5. **Blocos lado a lado têm o mesmo topo e a mesma base,** com qualquer quantidade de dado. Se um não tem conteúdo para a altura, a grade muda; o buraco não fica.
-6. **A forma do gráfico depende de quantos pontos têm dado.** Linha com um ponto é defeito.
-7. **Desenhe primeiro com pouco dado,** depois com o ano cheio. O primeiro dia de uso é o que a pessoa vê.
-8. **Nada muda de lugar ao filtrar:** título, busca, filtros, cabeçalho e exportar ficam onde estavam; o vazio ocupa só o corpo da lista.
-9. **Coluna começa no zero,** nunca dois eixos de valor, nunca 3D, nunca suavização que inventa valor.
-10. **Período em curso é marcado como tal** e nunca se compara com um período inteiro sem dizer.
-11. **Cor segue a coisa, não a posição;** risco e estouro têm cor própria e um segundo sinal.
-12. **Todo número tem unidade, período e base de comparação, ou diz por que não tem.** Comparação inventada é pior que nenhuma.
-13. **Todo número leva a algum lugar:** ao que o compõe, com o mesmo período e filtro.
-14. **O gráfico tem versão em tabela** e se lê pelo teclado.
-15. **Dado restrito não chega ao navegador de quem não pode ver;** a página dessa pessoa é desenhada, não é a outra com buracos.
-16. **Em dev, teste e homologação o painel se simula:** a pessoa combina meses, quantidade, situação, papel e estado e vê a tela de verdade naquela condição. Em produção, nunca.
+1. **One page, one audience, one question.** A metric that changes no decision goes.
+2. **The answer comes in words, before the numbers,** and changes with the data.
+3. **One metric dominates.** Equal sizes for everything is the absence of a decision.
+4. **Numbers and chart of the same story live on the same surface.** A loose block on the background, separated only by a thin line, reads as scattered.
+5. **Side-by-side blocks have the same top and the same bottom,** with any amount of data. If one lacks content for the height, the grid changes; the hole does not stay.
+6. **The chart's shape depends on how many points have data.** A line with one point is a defect.
+7. **Design with little data first,** then with the full year. The first day of use is what the person sees.
+8. **Nothing moves when filtering:** title, search, filters, header, and export stay where they were; the empty state takes only the body of the list.
+9. **Columns start at zero,** never two value axes, never 3D, never smoothing that invents values.
+10. **A period in progress is marked as such** and is never compared with a full period without saying so.
+11. **Color follows the thing, not the position;** risk and overrun have their own color and a second signal.
+12. **Every number has a unit, period, and comparison base, or says why it does not.** An invented comparison is worse than none.
+13. **Every number leads somewhere:** to what makes it up, with the same period and filter.
+14. **The chart has a table version** and can be read with the keyboard.
+15. **Restricted data never reaches the browser of someone who cannot see it;** that person's page is designed, it is not the other one with holes.
+16. **In dev, test, and staging the panel is simulated:** the person combines months, quantity, situation, role, and state and sees the real screen under that condition. In production, never.
 
-## Caminho
+## Path
 
-1. Escreva quem lê, a pergunta e a ação de cada bloco (`anatomia.md`). O que o cálculo significa é regra de negócio: não invente meta, comparação nem limite.
-2. Liste as quantidades reais: um registro, poucos, muitos; um mês, três, doze; negativo; nome longo.
-3. Escolha a forma de cada bloco (`graficos.md`) e o que ela vira com pouco dado (`pouco-dado-e-estados.md`).
-4. Defina a paleta de séries e rode `scripts/check-palette.ts` no claro e no escuro.
-5. Faça a simulação das combinações (`simular.md`) antes do acabamento: é com ela que se desenha, se captura e se aprova.
-6. Desenhe, capture os casos de `conferencia.md` e corrija até todos passarem.
+1. Write down who reads, the question, and the action of each block (`anatomy.md`). What the calculation means is a business rule: do not invent a target, comparison, or limit.
+2. List the real quantities: one record, few, many; one month, three, twelve; negative; long name.
+3. Choose the shape of each block (`charts.md`) and what it turns into with little data (`sparse-data-and-states.md`).
+4. Define the series palette and run `scripts/check-palette.ts` in light and in dark.
+5. Build the simulation of the combinations (`simulating.md`) before polishing: it is what you design, capture, and approve with.
+6. Design, capture the cases in `checklist.md`, and fix until they all pass.

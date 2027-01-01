@@ -3,7 +3,7 @@
 # Silent when memory is fine (no context noise). Wired to PreToolUse and UserPromptSubmit.
 # Levels (MemAvailable): <6 GB warning, <2.5 GB critical, <1 GB emergency.
 
-# Linux: /proc/meminfo. macOS: vm_stat (aproximação). Sem jq, sai em silêncio.
+# Linux: /proc/meminfo. macOS: vm_stat (an approximation). Without jq, exits in silence.
 command -v jq >/dev/null 2>&1 || exit 0
 
 event="PreToolUse"

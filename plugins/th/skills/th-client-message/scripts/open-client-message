@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+# Creates a temporary message, copies the body, and opens the graphical editor (Linux or macOS).
+set -Eeuo pipefail
+
+# --name <text>: becomes the file name (and the editor window title), so the conversation can be found
+# in the help desk. E.g.: --name "coluna em estoque issue 412 ticket 12345678".
+file_label=""
+# --subject <text> and --to <client emails>: shown in a header at the top of the file, only so the
+# user knows the subject and the recipients. The clipboard gets only the body (without the header).
+subject=""
+recipients=""
+# --nome, --assunto and --para are silent aliases, still called by older copies of the instructions.
+while [[ "${1:-}" == --name || "${1:-}" == --subject || "${1:-}" == --to ||
+  "${1:-}" == --nome || "${1:-}" == --assunto || "${1:-}" == --para ]]; do
+  case "$1" in
+    --name | --nome) file_label="${2:-}" ;;
+    --subject | --assunto) subject="${2:-}" ;;
+    --to | --para) recipients="${2:-}" ;;
+  esac
+  shift $(( $# >= 2 ? 2 : $# ))
+done
+
+if (($#)); then
+  message="$*"
+elif [[ -t 0 ]]; then
+  printf 'Usage: printf "%%s\n" "message" | %s [--name <label>] [--subject <text>] [--to <emails>]\n' "$(basename "$0")" >&2
+  exit 2
+else
+  message="$(cat)"
+fi
+
+if [[ -z "${message//[[:space:]]/}" ]]; then
+  printf "❌ The message is empty.\n" >&2
+  exit 2
+fi
+
+# Expected pattern: "<ticket title> issue <number> ticket <id>" (issue is optional). Otherwise a warning is printed
+# and the file still opens, so the window title never delays the message.
+if [[ -n "$file_label" ]] && ! [[ "$file_label" =~ ticket[[:space:]]+[0-9]{8,}$ ]]; then
+  printf '⚠️ --name does not match the pattern (expected: "<title> issue <n> ticket <id>", ending with the ticket id): %s\n' "$file_label" >&2
+fi
+if [[ -z "$file_label" ]]; then
+  printf '⚠️ No --name: the file got a generic name and the window does not say which ticket it is.\n' >&2
+fi
+
+temp_root="${TMPDIR:-/tmp}"
+[[ -d "$temp_root" && -w "$temp_root" ]] || temp_root="/tmp"
+slug="$(printf '%s' "$file_label" | iconv -f utf-8 -t ascii//TRANSLIT 2>/dev/null | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g' | cut -c1-100 | sed -E 's/-+$//')"
+if [[ -n "$slug" ]]; then
+  # Clean name (it is the editor window title): <slug>.txt, with -2, -3... if it already exists.
+  message_file="$temp_root/$slug.txt"
+  n=2
+  while [[ -e "$message_file" ]]; do message_file="$temp_root/$slug-$n.txt"; n=$((n + 1)); done
+  : > "$message_file"
+else
+  message_file="$(mktemp "$temp_root/tropical-hub-message-XXXXXX.txt")"
+fi
+chmod 600 "$message_file"
+# The file holds only the message (Ctrl+A copies everything). The help desk ticket link is built from the id at the
+# end of --name and opened in the browser, in the ticket tab. Set HELPDESK_PORTAL_ID and HELPDESK_VIEW_ID in your
+# environment with your portal's help desk ids (without them, the help desk link is not opened).
+copy_message_body() {
+  [[ "${MESSAGE_CLIPBOARD:-on}" == "off" ]] && return 0
+  local copied=0
+  if command -v wl-copy >/dev/null 2>&1; then
+    printf '%s' "$message" | wl-copy 2>/dev/null && copied=1
+  elif command -v pbcopy >/dev/null 2>&1; then
+    printf '%s' "$message" | pbcopy && copied=1
+  elif command -v xclip >/dev/null 2>&1; then
+    printf '%s' "$message" | xclip -selection clipboard 2>/dev/null && copied=1
+  elif command -v xsel >/dev/null 2>&1; then
+    printf '%s' "$message" | xsel --clipboard --input 2>/dev/null && copied=1
+  fi
+  if [[ "$copied" == "1" ]]; then
+    printf '📋 Message body copied (without the header).\n'
+  fi
+}
+
+ticket_url=""
+if [[ "$file_label" =~ ticket[[:space:]]+([0-9]{8,})$ && -n "${HELPDESK_PORTAL_ID:-}" && -n "${HELPDESK_VIEW_ID:-}" ]]; then
+  ticket_url="https://app.hubspot.com/help-desk/${HELPDESK_PORTAL_ID}/view/${HELPDESK_VIEW_ID}/ticket/${BASH_REMATCH[1]}/thread"
+fi
+if [[ -n "$subject" || -n "$recipients" ]]; then
+  {
+    [[ -n "$subject" ]] && printf 'Subject: %s\n' "$subject"
+    [[ -n "$recipients" ]] && printf 'To: %s\n' "$recipients"
+    printf '%s\n\n' '──────────── (the message text starts below this line; the clipboard already holds only that text)'
+    printf '%s\n' "$message"
+  } > "$message_file"
+  copy_message_body
+else
+  printf "%s\n" "$message" > "$message_file"
+fi
+
+editor="${MESSAGE_EDITOR:-}"
+if [[ -z "$editor" ]]; then
+  candidates=(gnome-text-editor gedit xed mousepad kate)
+  if [[ "$(uname -s)" == "Darwin" ]]; then
+    candidates+=(open)
+  else
+    candidates+=(xdg-open)
+  fi
+  for candidate in "${candidates[@]}"; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+      editor="$candidate"
+      break
+    fi
+  done
+fi
+
+launch_editor() {
+  local command_name="$1"
+  if command -v setsid >/dev/null 2>&1; then
+    nohup setsid "$command_name" "$message_file" >/dev/null 2>&1 </dev/null &
+  else
+    nohup "$command_name" "$message_file" >/dev/null 2>&1 </dev/null &
+  fi
+}
+
+if [[ -n "$editor" ]] && command -v "$editor" >/dev/null 2>&1; then
+  launch_editor "$editor"
+  printf "✅ Message opened in the editor: %s\n" "$message_file"
+else
+  printf "⚠️ No graphical editor was found. File saved at: %s\n" "$message_file"
+  if [[ "$(uname -s)" == "Darwin" ]]; then
+    printf "   Set MESSAGE_EDITOR or use the TextEdit app (open).\n" >&2
+  else
+    printf "   Install an editor, for example: sudo apt install gnome-text-editor\n" >&2
+  fi
+fi
+
+# Opens the ticket in the browser (HELPDESK_OPEN_CMD=off disables it; or replace the command).
+if [[ -n "${HELPDESK_OPEN_CMD:-}" ]]; then
+  open_cmd="$HELPDESK_OPEN_CMD"
+elif [[ "$(uname -s)" == "Darwin" ]]; then
+  open_cmd="open"
+else
+  open_cmd="xdg-open"
+fi
+if [[ -n "$ticket_url" && "$open_cmd" != "off" ]] && command -v "$open_cmd" >/dev/null 2>&1; then
+  if command -v setsid >/dev/null 2>&1; then
+    nohup setsid "$open_cmd" "$ticket_url" >/dev/null 2>&1 </dev/null &
+  else
+    nohup "$open_cmd" "$ticket_url" >/dev/null 2>&1 </dev/null &
+  fi
+  printf "🎫 Ticket opened in the browser: %s\n" "$ticket_url"
+elif [[ -n "$ticket_url" ]]; then
+  printf "🎫 Ticket: %s\n" "$ticket_url"
+fi
