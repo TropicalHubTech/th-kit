@@ -407,7 +407,9 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
         }
         content = toolResultText(
           tool.name,
-          outcome.ok ? { result: outcome.output } : { error: outcome.reason },
+          outcome.ok
+            ? { result: outcome.output }
+            : { error: outcome.reason, ...(outcome.message ? { message: outcome.message } : {}) },
         );
         if (content.length > TOOL_RESULT_MAX_CHARS)
           content = toolResultText(tool.name, { error: "bad_output" });

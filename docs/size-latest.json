@@ -61,12 +61,12 @@
       "budgetBytes": 700
     },
     "kit-tools": {
-      "gzipBytes": 1786,
-      "budgetBytes": 1850
+      "gzipBytes": 1947,
+      "budgetBytes": 2000
     },
     "kit-ai": {
-      "gzipBytes": 13988,
-      "budgetBytes": 14000
+      "gzipBytes": 14075,
+      "budgetBytes": 14150
     },
     "kit-ai/router": {
       "gzipBytes": 1279,
@@ -77,11 +77,11 @@
       "budgetBytes": 3000
     },
     "kit-mcp": {
-      "gzipBytes": 6057,
-      "budgetBytes": 6150
+      "gzipBytes": 6578,
+      "budgetBytes": 6700
     },
     "kit-mcp/client": {
-      "gzipBytes": 4786,
+      "gzipBytes": 4819,
       "budgetBytes": 4950
     },
     "kit-chat/protocol": {
@@ -197,8 +197,8 @@
       "budgetBytes": 600
     },
     "kit-auth/oauth": {
-      "gzipBytes": 11416,
-      "budgetBytes": 11500
+      "gzipBytes": 12329,
+      "budgetBytes": 12550
     },
     "kit-auth/oauth-postgres": {
       "gzipBytes": 2150,

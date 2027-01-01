@@ -153,7 +153,28 @@ export function createToolRegistry(tools: readonly ToolDefinition[]): ToolRegist
   };
 }
 
-export type ToolFailure = "forbidden" | "bad_input" | "failed" | "bad_output";
+export type ToolFailure = "forbidden" | "bad_input" | "failed" | "bad_output" | "refused";
+
+/** Shared by every copy of this package that ends up installed, which `instanceof` is not. */
+const REFUSAL = Symbol.for("@tropicalhub/kit-tools/refusal");
+
+/**
+ * Thrown by `execute` to refuse a call on purpose and say why: `throw new ToolRefusal("This project does not exist.")`.
+ * The message reaches whoever called (the model, the remote agent and, through them, maybe a person), so write it for them and put
+ * nothing in it they may not see. It is the only thing thrown by a tool that does: any other error answers `failed` and says nothing.
+ */
+export class ToolRefusal extends Error {
+  readonly [REFUSAL] = true;
+  constructor(message: string) {
+    super(message);
+    if (message.trim() === "")
+      throw new Error("ToolRefusal: write the message the caller will read, it cannot be empty.");
+    this.name = "ToolRefusal";
+  }
+}
+
+const isRefusal = (error: unknown): error is ToolRefusal =>
+  typeof error === "object" && error !== null && (error as ToolRefusal)[REFUSAL] === true;
 
 /**
  * Whether this call waits for a person's decision in the assistant loop. The input is expected to be valid (the loop
@@ -176,14 +197,21 @@ export async function needsApproval<Input, Context extends ToolContext>(
 
 export type ToolRunResult =
   | { ok: true; output: unknown }
-  | { ok: false; reason: ToolFailure; /** Only with `explain: true`. */ problems?: string[] };
+  | {
+      ok: false;
+      reason: ToolFailure;
+      /** Only with `explain: true`. */
+      problems?: string[];
+      /** Only with `refused`: what the tool chose to say. */
+      message?: string;
+    };
 
 export interface RunToolOptions {
   /** Add the list of schema problems to a `bad_input` result (for developers and remote agents; never for end users). */
   explain?: boolean;
   /**
    * Told why a call answered `failed` (what `execute` threw) or `bad_output` (the schema problems, never the values): the caller
-   * never learns it, so without this nobody does.
+   * never learns it, so without this nobody does. A `ToolRefusal` is an answer, not a failure: it is not told here.
    */
   onError?: (error: unknown) => void;
 }
@@ -212,6 +240,7 @@ export async function runTool(
   try {
     output = await tool.execute(input, context);
   } catch (error) {
+    if (isRefusal(error)) return { ok: false, reason: "refused", message: error.message };
     report(error);
     return { ok: false, reason: "failed" };
   }

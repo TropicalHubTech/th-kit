@@ -29,7 +29,7 @@ const checkStock = defineTool<{ sku: string }, { inStock: boolean }>({
 - `inputSchema` is an object with `additionalProperties: false`; an incomplete declaration throws at startup with the fix in the message.
 - `outputSchema` checks what goes out, but it is not a filter: without `additionalProperties: false` an extra field passes straight through to the model and to the MCP client; with it, the extra field fails the call with `bad_output` (it is not stripped). Put `additionalProperties: false` at every level and build the return value field by field; never return the database row.
 - `context.principal` comes from the session (cookie, token), never from an argument or from user text. `execute` only returns what that principal may see.
-- `runTool` returns `forbidden`, `bad_input`, `failed` or `bad_output`; a tool exception never leaks its cause. `explain: true` adds the list of schema problems (only for developers and remote agents, never for end users).
+- `runTool` returns `forbidden`, `bad_input`, `failed`, `bad_output` or `refused`; a tool exception never leaks its cause. The one exception is `throw new ToolRefusal("...")`: the tool chose those words for the caller, and both doors pass them on (`refused`, `message`). `explain: true` adds the list of schema problems (only for developers and remote agents, never for end users).
 - `approve` (`true`, `false` or a predicate over the validated input and context) asks a person before `kit-ai` runs the call; `kit-ai` pauses with `approval_required` and `resumeAnswer` continues with approve, edit or deny. `needsApproval(tool, input, context)` exposes the same check (a throwing predicate fails closed). `runTool` does not pause, and `createMcpServer` refuses a registry with a tool whose `approve` is `true` or a function because MCP has no approval step.
 - Extend the context with an interface (`interface MyContext extends ToolContext { db: Db }`) and pass it as the third type of `defineTool`.
 - `isValid` does not allocate (hot path); `checkSchema` explains. The two agree (there is a test).
@@ -64,6 +64,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-tools/` (`SKILL.md`
 - `type ToolFailure`
 - `interface ToolIcon`: An icon an interface can show next to a tool or a server (the shape the MCP spec calls `Icon`).
 - `type ToolIconSize`: `"48x48"` for a size a raster file really has, `"any"` for a scalable format.
+- `class ToolRefusal extends Error`: Thrown by `execute` to refuse a call on purpose and say why: `throw new ToolRefusal("This project does not exist.")`.
 - `interface ToolRegistry`
 - `type ToolRunResult`
 - `interface ToolSpec`: What the model (or the remote client) sees of a tool.

@@ -38,10 +38,15 @@ Use `defineOAuthServer` from `@tropicalhub/kit-auth/oauth` when people should co
 
 1. Apply `sql/auth.sql`; `createPostgresOAuthStore(sql)` from `/oauth/postgres`.
 2. `defineOAuthServer({ issuer, resources: [mcpUrl], scopes, secret, store, currentSubject, redirectToSignIn, renderConsent, subjectStillActive, onGrant, onRevoke, trustedProxyHops })`; mount `oauth.routes` beside yours.
-3. Write the consent page: it receives `ticket` and shows `oauth.describe(...)` (name, `client.host`, `redirectHost`, scopes) with Allow and Cancel; the route behind them checks the session and the Origin and calls `oauth.decide(...)`, then redirects to `redirectTo`.
+3. Write the consent page: it receives `ticket` and shows `oauth.describe(...)` (name, `client.host`, `redirectHost`, scopes, and when `redirectAppScheme` is set, that the answer opens an application on this device) with Allow and Cancel; the route behind them checks the session and the Origin and calls `oauth.decide(...)`, then redirects to `redirectTo`.
 4. In the MCP door, `authenticate` calls `oauth.verifyAccessToken(request, { resource })`; pass `resourceMetadataUrl: oauth.resourceMetadataUrl()` and `challengeScope: oauth.challengeScope` to `createMcpServer` so the 401 points to the discovery documents.
 5. If the application has a gate in front (an access code), the documents and the token, registration and revocation endpoints must pass it without a session: the assistant's servers call them.
 6. Show `listGrants(subject)` to the person and let them `revokeGrant`. Call `revokeAllOf(subject)` when they leave: it also voids a code an app was given and has not exchanged yet.
+
+7. A native app that comes back to its own scheme needs `clientRegistration: { dynamic: { appSchemes: ["cursor"] } }`; name only the ones you expect.
+8. In `onError: (error, { fault }) => ...`, alert on `fault === "server"`; `client` is anybody sending a bad document or a broken request.
+
+An error in an authorization request is not redirected to an address nobody vouched for: the person gets a page with a link (`renderRedirectError` to write your own). Localhost, and documents named by `allowClientIds` or `allowHosts`, are redirected as usual.
 
 Pitfalls: a scope's meaning is checked by you at every call, from `token.scopes`, never assumed; the app's name is self-asserted, so show the host beside it; `issuer` and `resources` must be the public origin and URL exactly as people enter them; Claude reaches only the default HTTPS port.
 

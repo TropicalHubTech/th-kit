@@ -21,7 +21,7 @@
 - 🙈 **Hidden means hidden.** A tool the caller may not see answers like one that does not exist.
 - 🚧 **Limits built in.** Body size counted while streaming, calls per minute, concurrent calls, per-call timeout and an `Origin` allow-list.
 - 🕰️ **Modern and legacy clients.** Speaks the `2026-07-28` revision (per-request metadata, no session) and the `initialize` handshake of earlier revisions on the same endpoint.
-- 🪶 **Stateless and dependency free.** No session ids, no GET stream, just a `Request` to `Response` handler.
+- 🪶 **Stateless and dependency free.** Nothing kept between requests, no GET stream, just a `Request` to `Response` handler.
 - 🔌 **Remote servers as local tools.** `@tropicalhub/kit-mcp/client` negotiates modern or legacy MCP, caches `tools/list` as `ToolDefinition`s with prefix/rename/allowlist, keeps auth in a headers hook and returns typed errors; a deterministic fake is in `/testing`.
 
 ## ⚡ Performance
@@ -34,7 +34,7 @@
 | `tools/list` of public / all tools (20 declared)        | <!-- bench:mcp.listPublic.requestsPerSecond -->37,469 / <!-- bench:mcp.listAuthenticated.requestsPerSecond -->33,672 requests per second |
 | Server CPU per call: kit / hand-written minimal handler | <!-- bench:mcp.callPublic.serverCpuMicrosPerRequest -->29.5 µs / <!-- bench:mcp.floor.serverCpuMicrosPerRequest -->20.9 µs               |
 | p99 at 64 connections                                   | <!-- bench:mcp.callPublic.p99Ms -->3.1 ms                                                                                                |
-| Size (gzip)                                             | <!-- bench:size.sizes.kit-mcp.gzipBytes /1000 -->6.0 KB                                                                                  |
+| Size (gzip)                                             | <!-- bench:size.sizes.kit-mcp.gzipBytes /1000 -->6.6 KB                                                                                  |
 
 Loopback, no TLS, a tool that echoes its input and an authentication hook that compares a string.
 
@@ -107,6 +107,21 @@ const mcp = serveMcp({
 ```
 
 An `authenticated` tool is hidden from `tools/list` and answers `-32602 Unknown tool` to an anonymous caller, so its existence is not revealed.
+
+The hook runs after the whole body has arrived (never more than `maxBodyBytes` of it), so access taken back while a body was still being sent does not get one more call. The body of `request` is already read by then; a check that needs it takes it from the second argument, `authenticate: (request, { body }) => ...`.
+
+### 🏷️ Which application is calling
+
+`createContext` is told what the client says it is (`name`, and `version` and `title` when given):
+
+```ts
+createContext: ({ principal }, _request, { client }) => ({
+  principal,
+  app: client?.name ?? "unknown",
+}),
+```
+
+Revision `2026-07-28` sends it with every request. Earlier ones send it only in `initialize`, so the server writes it into the `Mcp-Session-Id` it answers there and reads it back from that header: nothing is stored, and any process behind a balancer reads it. It is absent when the client declares nothing or does not return the header. **It is the client's own word:** show it and record it, never grant anything by it.
 
 ### 🧩 Context for your tools
 
@@ -185,7 +200,7 @@ A signed-in caller is counted by its principal. An anonymous one is counted by t
 <details>
 <summary>📜 Protocol behavior</summary>
 
-- A failed tool call (bad input, exception, bad output, timeout) becomes a result with `isError: true` and text the agent can act on, including the schema problems. An unknown tool and a malformed request are JSON-RPC errors.
+- A failed tool call (bad input, exception, bad output, timeout) becomes a result with `isError: true` and text the agent can act on, including the schema problems. A tool that throws `ToolRefusal` is answered `refused: <its message>`. An unknown tool and a malformed request are JSON-RPC errors.
 - `GET` and `DELETE` answer `405`. Notifications answer `202`. Batches are not accepted.
 - `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` headers are checked against the body (`-32020` on mismatch). An unknown version answers `-32022` with the supported ones.
 - `outputSchema` and `structuredContent` are provided only for tools whose output is an object, and only to clients on `2025-06-18` or later (`2025-03-26` does not define them: it gets the answer as text).
@@ -340,6 +355,8 @@ const tools = (await client.call("tools/list")).body.result.tools;
 const result = await client.tool("check_stock", { sku: "hammer" });
 console.log(result.structuredContent); // { inStock: true }
 ```
+
+Pass `clientInfo: { name, version }` to it to test what your tools do with the calling application.
 
 `client.call(method, params?, headers?)` returns `{ status, body }`; `client.tool(name, args?)` returns the `result` and throws on a protocol error.
 

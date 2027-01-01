@@ -11,6 +11,8 @@ import {
 import {
   ErrorCode,
   LEGACY_VERSIONS,
+  META_CLIENT_CAPABILITIES,
+  META_CLIENT_INFO,
   META_VERSION,
   MODERN_VERSION,
   type McpTool,
@@ -52,6 +54,8 @@ export interface McpClient {
   callTool(name: string, input?: unknown, options?: { signal?: AbortSignal }): Promise<unknown>;
 }
 
+/** What this client says it is: in `initialize`, and in the `_meta` of every request of revision 2026-07-28. */
+const CLIENT_INFO = { name: "tropicalhub-kit-mcp-client", version: "1.0.0" };
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const MAX_LIST_PAGES = 100;
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -143,6 +147,8 @@ export function createMcpClient(options: McpClientOptions): McpClient {
             _meta: {
               ...(isRecord(params._meta) ? params._meta : {}),
               [META_VERSION]: MODERN_VERSION,
+              [META_CLIENT_INFO]: CLIENT_INFO,
+              [META_CLIENT_CAPABILITIES]: {},
             },
           }
         : params;
@@ -276,7 +282,7 @@ export function createMcpClient(options: McpClientOptions): McpClient {
       {
         protocolVersion: LEGACY_VERSIONS[1] ?? LEGACY_VERSIONS[0],
         capabilities: {},
-        clientInfo: { name: "tropicalhub-kit-mcp-client", version: "1.0.0" },
+        clientInfo: CLIENT_INFO,
       },
       {},
     );

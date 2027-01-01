@@ -72,7 +72,7 @@ export const TOOL_RESULT_MAX_CHARS = 4_000;
 /** The text of a tool result for the model: JSON in which `<` and `>` cannot close or open one of our tags. */
 export function toolResultText(
   name: string,
-  body: { result: unknown } | { error: string },
+  body: { result: unknown } | { error: string; message?: string },
 ): string {
   return `<${TOOL_TAG} name="${name}">\n${JSON.stringify(body).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e")}\n</${TOOL_TAG}>`;
 }
