@@ -150,7 +150,7 @@ import { checkStock } from "./check-stock";
 
 const result = await runTool(checkStock, { sku: 5 }, { principal: null }, { explain: true });
 if (!result.ok) {
-  result.reason; // "forbidden" | "bad_input" | "failed" | "bad_output"
+  result.reason; // "forbidden" | "bad_input" | "failed" | "bad_output" | "refused"
   result.problems; // ["$.sku: expected string, got integer"] (only with explain: true)
 }
 ```
@@ -161,6 +161,7 @@ if (!result.ok) {
 | `bad_input`  | input does not fit `inputSchema`                        |
 | `failed`     | `execute` threw (the cause is swallowed)                |
 | `bad_output` | the returned value does not fit `outputSchema`          |
+| `refused`    | `execute` threw a `ToolRefusal`; `message` says why     |
 
 `onError: (error) => ...` tells the host why a call ended in `failed` or `bad_output`; the caller never sees it. `explain: true` adds the schema problems. Use it for developers and remote agents; never show it to end users.
 
@@ -189,7 +190,7 @@ There is no "optional with default"; a field is optional when it is absent from 
 2. **The checker supports a small subset only:** `type` (one or a list), `enum`, `properties`, `required`, `additionalProperties`, `items`, `minItems`, `maxItems`, `minLength`, `maxLength`, `minimum`, `maximum`, `description`. Any other keyword (`oneOf`, `anyOf`, `$ref`, `pattern`, `format`, `default`, `const`) is silently ignored, so it validates nothing. Validate formats inside `execute` and throw. See `references/schema-subset.md`.
 3. **`required` checks key presence, not value.** `{ a: undefined }` satisfies `required: ["a"]`. Under `isValid`, `1.0` is an integer; `1.5` is not.
 4. **Nested input objects are open by default.** Only the top level is forced to `additionalProperties: false`. Set it on nested object schemas too, or unexpected keys arrive in `execute`.
-5. **`failed` hides the cause.** An exception in `execute` surfaces only as `reason: "failed"`. Log inside `execute` (without personal data) if you need to debug.
+5. **`failed` hides the cause.** An exception in `execute` surfaces only as `reason: "failed"`. Log inside `execute` (without personal data) if you need to debug. For a refusal the caller should understand ("This project does not exist."), `throw new ToolRefusal(message)`: it answers `refused` with that message on both doors and is not reported to `onError`. Never wrap a caught error's message in it, and answer "does not exist" and "is not yours" with the same words.
 6. **Tool names are a shared namespace.** Names are unique per registry, and `kit-ai` additionally rejects two different tool objects with one name across assistants. Reuse the same object, do not redeclare.
 7. **An `authenticated` tool cannot be listed on a `public` assistant** (`kit-ai` throws at boot). Declare the access honestly instead of working around it.
 8. **Descriptions are prompts.** The model chooses tools from `description` and the field `description`s in the schema; "what it does and when to ask for it" beats a label. Keep names stable: renaming a tool breaks saved prompts and MCP clients.

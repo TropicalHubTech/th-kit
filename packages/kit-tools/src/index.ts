@@ -4,6 +4,7 @@ export {
   defineTool,
   needsApproval,
   runTool,
+  ToolRefusal,
   type RunToolOptions,
   type ToolAccess,
   type ToolAnnotations,

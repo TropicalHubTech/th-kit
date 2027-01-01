@@ -6,6 +6,7 @@ import {
   isValid,
   needsApproval,
   runTool,
+  ToolRefusal,
   type ToolContext,
 } from "./index.ts";
 
@@ -137,6 +138,56 @@ describe("onError", () => {
       ok: false,
       reason: "failed",
     });
+  });
+});
+
+describe("refusing on purpose", () => {
+  const find = (failure: () => Error) => ({
+    ...echo,
+    execute: async (): Promise<{ text: string }> => {
+      throw failure();
+    },
+  });
+
+  test("a ToolRefusal answers what the tool chose to say, and is not reported as a failure", async () => {
+    const errors: unknown[] = [];
+    const tool = find(() => new ToolRefusal("This project does not exist."));
+    expect(
+      await runTool(tool, { text: "x" }, anonymous, { onError: (error) => errors.push(error) }),
+    ).toEqual({ ok: false, reason: "refused", message: "This project does not exist." });
+    expect(errors).toEqual([]);
+  });
+  test("one made by another installed copy of the package counts too", async () => {
+    const other = Object.assign(new Error("Not yours."), {
+      [Symbol.for("@tropicalhub/kit-tools/refusal")]: true,
+    });
+    expect(
+      await runTool(
+        find(() => other),
+        { text: "x" },
+        anonymous,
+      ),
+    ).toEqual({
+      ok: false,
+      reason: "refused",
+      message: "Not yours.",
+    });
+  });
+  test("any other error still says nothing, whatever it is called", async () => {
+    const lookalike = Object.assign(new Error("password=hunter2"), { name: "ToolRefusal" });
+    expect(
+      await runTool(
+        find(() => lookalike),
+        { text: "x" },
+        anonymous,
+      ),
+    ).toEqual({
+      ok: false,
+      reason: "failed",
+    });
+  });
+  test("an empty message is a mistake of the tool", () => {
+    expect(() => new ToolRefusal("  ")).toThrow("cannot be empty");
   });
 });
 
