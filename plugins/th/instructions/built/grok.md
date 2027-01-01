@@ -68,7 +68,8 @@ Read the skill by name (the skills folder of the environment) before acting; a s
 | Background or long command: bar, percentage, how much is left | `th-visible-progress` |
 | Low RAM, background, end of a delivery, task list | `th-session-hygiene` |
 | HubSpot (CLI, CRM, permissions, transactional e-mail, CMS) | `th-hubspot` |
-| Server, EC2, VPN, SSM, disk, batch | `th-infra-aws` |
+| Server, EC2, SSM, disk, batch | `th-infra-aws` |
+| Anything that reaches a client's network through a VPN: always TH Tunnel | `th-infra-aws` |
 | Deploy without taking anyone down, new version notice with an update button | `th-zero-downtime-deploy` |
 | Testing what rarely happens (notice, animation, outage, first use) without a deploy | `th-simulator` |
 | PDF, deck, report, proposal | `th-documents` |
