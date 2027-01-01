@@ -223,7 +223,7 @@ bunx @tropicalhub/skills install
 
 ## Skills of the Tropical Hub team
 
-Besides the guide of each package, this repository is a Claude Code plugin marketplace with the way the team works: screens, tests, HubSpot, tickets, messages, infrastructure. The skills are in Portuguese and live in [`plugins/`](./plugins).
+Besides the guide of each package, this repository is a Claude Code plugin marketplace with the way the team works: screens, tests, HubSpot, tickets, messages, infrastructure. The skills are in English, for the agents to read, and live in [`plugins/`](./plugins).
 
 | Plugin      | For whom                                                        | Where to turn it on   |
 | ----------- | --------------------------------------------------------------- | --------------------- |
