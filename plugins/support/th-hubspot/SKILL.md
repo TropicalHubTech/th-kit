@@ -1,15 +1,17 @@
 ---
 name: th-hubspot
-description: Cuidados da Tropical Hub com a HubSpot do cliente. Confirmar antes de orientar, modelos de documento, propriedades que vêm do ERP, usuários e permissões.
+description: Tropical Hub precautions for the client's HubSpot. Confirm before giving guidance, document templates, properties that come from the ERP, users and permissions.
 agent: resolution
 ---
 
 # HubSpot
 
-- **Não oriente sem confirmar.** Um recurso aparecer numa lista não prova que funciona naquele caso: confira a configuração no portal do cliente.
-- **PDF, cotação, proposta ou e-mail: comece pelo modelo na HubSpot, antes do código.** Ache no modelo o rótulo que a pessoa citou, veja a propriedade que ele lê e compare com o valor do registro e com o que o código grava nela. Documento já gerado não muda: a prova é um gerado depois.
-- **Mudar um modelo é mexer em produção** e afeta todos os próximos documentos do cliente: prepare, diga isso à equipe e espere a autorização.
-- **Propriedade que é cópia do ERP não se escreve pela HubSpot:** situação do documento, alçada, etapa que segue o ERP e vínculo com documento. A correção é na origem ou na rotina que copia.
-- **Não proponha mover negócio para perdido** nem mudar a definição de uma propriedade existente sem pedido da equipe: rotinas podem fechar o documento no ERP por causa disso.
-- **Valor a gravar** vem do ERP ou do histórico, nunca de um número digitado no chamado.
-- **Usuário, equipe e permissão:** antes de propor, levante todas as equipes da pessoa, quem trabalha em dupla ou substitui e por que o desenho atual existe. Diga o que cada um passa a ver e a deixar de ver. A decisão é do cliente.
+Everything you write for people, client or team, is in Brazilian Portuguese with correct accents.
+
+- **Do not give guidance without confirming it.** A feature appearing on a list does not prove that it works in this case: check the configuration in the client's portal.
+- **PDF, quote, proposal, or email: start with the template in HubSpot, before the code.** In the template, find the label the person mentioned, see which property it reads, and compare it with the value on the record and with what the code writes to it. A document that was already generated does not change: the proof is one generated afterward.
+- **Changing a template is touching production** and affects all of the client's future documents: prepare the change, tell the team that, and wait for authorization.
+- **Do not write through HubSpot to a property that is a copy from the ERP:** document status, approval authority level, a stage that follows the ERP, and the link to a document. Fix it at the source or in the routine that copies it.
+- **Do not propose moving a deal to lost** or changing the definition of an existing property unless the team asks: routines may close the document in the ERP because of it.
+- **A value to be written** comes from the ERP or from the history, never from a number typed in the ticket.
+- **User, team, and permission:** before proposing anything, list all of the person's teams, who works in a pair with them or substitutes for them, and why the current design exists. State what each one will start and stop seeing. The decision is the client's.
