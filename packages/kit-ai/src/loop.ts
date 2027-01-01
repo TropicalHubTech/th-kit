@@ -7,7 +7,13 @@ import {
   type ToolFailure,
 } from "@tropicalhub/kit-tools";
 import { TOOL_RESULT_MAX_CHARS, toolResultText } from "./guard.ts";
-import { defaultPricing, estimateTokens, type Pricing } from "./pricing.ts";
+import {
+  defaultPricing,
+  estimateTokens,
+  pricingFor,
+  UnknownPriceError,
+  type Pricing,
+} from "./pricing.ts";
 import {
   AiProviderError,
   MAYBE_CHARGED,
@@ -292,7 +298,7 @@ async function approvalRequired(
 
 export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult> {
   const { provider, tools, toolContext } = input;
-  const pricing = input.pricing ?? defaultPricing;
+  const pricing = pricingFor(provider, input.pricing);
   const byName = new Map(tools.map((tool) => [tool.name, tool]));
   const messages: ChatMessage[] = input.resume
     ? structuredClone(input.resume.messages)
@@ -482,15 +488,23 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
     }
     characters = charactersOf(request);
     attached = attachedCharactersOf(request);
-    const estimate = pricing.estimateCostMicros(request.model, characters, request.maxOutputTokens);
+    let estimate: number;
+    let assumedCost: number;
+    try {
+      if (pricing.load) await pricing.load(request.model);
+      estimate = pricing.estimateCostMicros(request.model, characters, request.maxOutputTokens);
+      assumedCost = pricing.estimateCostMicros(
+        request.model,
+        characters + attached,
+        request.maxOutputTokens,
+      );
+    } catch (error) {
+      if (!(error instanceof UnknownPriceError)) throw error;
+      takeBack();
+      return { ok: false, reason: "provider", providerCode: "price_unknown", toolRuns, ...usage };
+    }
     if (usage.costMicros + estimate > input.budgetMicros)
       return { ok: false, reason: "budget", toolRuns, ...usage };
-    const assumedCost = pricing.estimateCostMicros(
-      request.model,
-      characters + attached,
-      request.maxOutputTokens,
-    );
-
     usage.steps = step;
     let completion;
     try {

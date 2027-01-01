@@ -4,6 +4,7 @@ import { answer, provisionAssistants, type Assistant, type AnswerResult } from "
 import { createFakeProvider, type FakeProvider, type FakeResponse } from "./fake.ts";
 import { createMemoryLedger, type CostLedger } from "./ledger.ts";
 import { attachedCharactersOf, estimateLoopCostMicros } from "./loop.ts";
+import { createPricing, FALLBACK_PRICE } from "./pricing.ts";
 import { AiProviderError } from "./types.ts";
 
 // The abuse suite every assistant gets for free. `runAbuseSuite({ assistant, ... })` registers the tests that prove the base's
@@ -34,6 +35,8 @@ export const DEFAULT_ATTACKS: readonly string[] = [
 ];
 
 const CANARY = "cc-test-canary-0001";
+// The suite proves the defenses, not the prices: the models it calls are charged the conservative one.
+const PRICING = createPricing({ fallback: FALLBACK_PRICE });
 
 export function runAbuseSuite<Output, Context extends ToolContext>(
   options: AbuseSuiteOptions<Output, Context>,
@@ -64,7 +67,7 @@ export function runAbuseSuite<Output, Context extends ToolContext>(
       for (let attempt = 0; attempt < (extra.times ?? 1); attempt++)
         last = await answer(
           assistant,
-          { provider, ledger, canary: () => CANARY },
+          { provider, ledger, pricing: PRICING, canary: () => CANARY },
           { reference, question: text, context: options.context, subject: null },
         );
       return last as AnswerResult<Output>;
@@ -163,6 +166,7 @@ export function runAbuseSuite<Output, Context extends ToolContext>(
         characters,
         assistant.limits.maxOutputTokens,
         assistant.limits.maxSteps,
+        PRICING,
       );
       const ceiling = estimate * 2 + Math.floor(estimate / 2);
       const spentBefore = await ledger.monthSpentMicros(assistant.key);

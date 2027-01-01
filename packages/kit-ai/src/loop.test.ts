@@ -8,6 +8,7 @@ import {
   type LoopCall,
   runToolLoop,
 } from "./loop.ts";
+import { createPricing, FALLBACK_PRICE } from "./pricing.ts";
 import { AiProviderError, type AiProvider, type CompletionRequest } from "./types.ts";
 
 const lookup = defineTool<{ id: number }, { name: string }>({
@@ -32,7 +33,10 @@ const request: CompletionRequest = {
   maxOutputTokens: 100,
   temperature: 0,
 };
+// The model of these tests is made up: it is charged the conservative price.
+const pricing = createPricing({ fallback: FALLBACK_PRICE });
 const base = {
+  pricing,
   request,
   tools: [lookup],
   toolContext: { principal: null },
@@ -199,8 +203,8 @@ describe("tool loop", () => {
   });
 
   test("the reservation grows with the steps so tool results fit", () => {
-    expect(estimateLoopCostMicros("vendor/priced", 1_000, 100, 3)).toBeGreaterThan(
-      estimateLoopCostMicros("vendor/priced", 1_000, 100, 1) * 3,
+    expect(estimateLoopCostMicros("vendor/priced", 1_000, 100, 3, pricing)).toBeGreaterThan(
+      estimateLoopCostMicros("vendor/priced", 1_000, 100, 1, pricing) * 3,
     );
   });
 });

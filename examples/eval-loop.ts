@@ -46,7 +46,7 @@ export async function recordCases(account: string, topics: string[]) {
     workflow,
     store: events,
     provider,
-    models: "vendor/writer",
+    models: "fake/writer",
     // The scope isolates the runs of one account: a case of another account can never enter this eval.
     transcript: { store: transcripts, scope: (input) => input.account },
   });

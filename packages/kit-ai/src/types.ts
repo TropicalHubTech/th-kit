@@ -1,4 +1,5 @@
 import type { ToolSpec } from "@tropicalhub/kit-tools";
+import type { Pricing } from "./pricing.ts";
 
 // What a model provider is, as far as assistants are concerned: one call that returns text. The real one speaks to an
 // HTTP gateway, the fake one answers from a script; the rest of the package never knows which.
@@ -70,6 +71,10 @@ export interface CallOptions {
 export interface AiProvider {
   /** Model used when the admin chose none. */
   readonly defaultModel: string;
+  /** What this provider's models cost, when it knows (a catalog's, a router's). Used when the caller gives no pricing. */
+  readonly pricing?: Pricing | undefined;
+  /** Set when nothing is paid per call (a subscription, a local server): a model without a price is then not refused. */
+  readonly isCovered?: boolean | undefined;
   /** One paid call. Never retried by the caller: a repeat would be charged twice. `options.onText` streams it. */
   complete(request: CompletionRequest, options?: CallOptions): Promise<CompletionResult>;
 }
@@ -86,7 +91,9 @@ export type AiErrorCode =
   /** No answer in time: the model may have run, so the reserved cost stays. */
   | "timeout"
   /** An answer came but it is not a chat completion: the model may have run, so the reserved cost stays. */
-  | "invalid_response";
+  | "invalid_response"
+  /** A metered call for a model no source gives a price for: refused before anything was sent. */
+  | "price_unknown";
 
 /** After these the provider may have run the model: the reserved cost is kept instead of released. */
 export const MAYBE_CHARGED: readonly AiErrorCode[] = ["timeout", "invalid_response"];

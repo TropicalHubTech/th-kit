@@ -2,6 +2,8 @@ import type { ToolContext } from "@tropicalhub/kit-tools";
 import {
   AiProviderError,
   defaultPricing,
+  pricingFor,
+  UnknownPriceError,
   estimateLoopCostMicros,
   extractJsonObject,
   runToolLoop,
@@ -316,7 +318,10 @@ export function createWorkflowEngine<Input = unknown>(
 ): WorkflowEngine<Input> {
   const { workflow, store } = deps;
   const now = deps.now ?? (() => new Date());
-  const pricing = deps.pricing ?? defaultPricing;
+  // The provider's own prices when it has them (a catalog's, a router's); a covered one is never refused for a price.
+  const pricing = deps.provider
+    ? pricingFor(deps.provider, deps.pricing)
+    : (deps.pricing ?? defaultPricing);
   const autoAdvance = deps.autoAdvance ?? true;
   const transcripts = deps.transcript ? createTranscriptRecorder(deps.transcript) : undefined;
   const hasAgent = workflow.stages.some((stage) => stage.kind === "agent");
@@ -617,7 +622,24 @@ export function createWorkflowEngine<Input = unknown>(
         userText.length +
         JSON.stringify(request.schema).length +
         (request.tools ? JSON.stringify(request.tools).length : 0);
-      budgetMicros = estimateLoopCostMicros(model, characters, maxOutputTokens, maxSteps, pricing);
+      try {
+        await pricing.load?.(model);
+        budgetMicros = estimateLoopCostMicros(
+          model,
+          characters,
+          maxOutputTokens,
+          maxSteps,
+          pricing,
+        );
+      } catch (error) {
+        if (!(error instanceof UnknownPriceError)) throw error;
+        // Nothing was reserved or sent: a ceiling cannot hold what has no price.
+        return failStage(driver, current, running, {
+          kind: "model_error",
+          reason: error.message,
+          forceIntervention: true,
+        });
+      }
       const reserved = await deps.ledger.reserve({
         featureKey: workflow.key,
         reference: `${state.runId}:${current.lastSeq}`,

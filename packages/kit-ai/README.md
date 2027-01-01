@@ -22,6 +22,7 @@
 - ✋ **Sensitive tools wait for a person.** A tool declares `approve`; `answer` pauses before any tool of that step runs and returns `approval_required` with the pending calls and a serializable `resume`. `resumeAnswer` continues with approve, edit or deny, without repeating a paid call or charging twice.
 - 🧪 **Test without a model.** A scriptable fake provider and a ready-made abuse suite prove the defenses for your own declaration.
 - 🌊 **The answer can be watched being written.** Every provider streams, the tool loop takes back what a failed or superseded call showed, and one string field of the structured answer can be shown before the JSON is complete.
+- 📚 **Models come from the provider.** Plug a driver and a key and list what its API offers, with readable names, prices with their source and icons.
 - 🔌 **Provider is swappable.** The Claude Messages API or an OpenAI-dialect gateway over plain `fetch`, no SDK and no built-in model: you choose.
 
 ## ⚡ Performance
@@ -33,7 +34,7 @@ The tool loop adds <!-- bench:ai.loop.overheadPerStepMicros -->0.84 µs per tool
 | Overhead on a plain answer         | <!-- bench:ai.loop.plainAnswerOverheadMicros -->0.48 µs |
 | Overhead per tool step             | <!-- bench:ai.loop.overheadPerStepMicros -->0.84 µs     |
 | Full `answer` call (memory ledger) | <!-- bench:ai.loop.fullAnswerMicros -->6.5 µs           |
-| Size (gzip)                        | <!-- bench:size.sizes.kit-ai.gzipBytes /1000 -->14.0 KB |
+| Size (gzip)                        | <!-- bench:size.sizes.kit-ai.gzipBytes /1000 -->15.5 KB |
 
 The provider and the ledger are stubs: a model call takes hundreds of milliseconds and a real ledger adds its database round trips.
 
@@ -153,6 +154,7 @@ The result is `{ ok: true, value, usage, toolRuns }` or `{ ok: false, code }`:
 | `duplicate`         | The same `reference` was already answered                               |
 | `approval_required` | A tool asks for a person's decision; carries `approvals` and `resume`   |
 | `invalid_approval`  | The resume or the decisions do not match the pending calls              |
+| `price_unknown`     | No price for the model: refused before anything was reserved or sent    |
 
 A failure is always a code. The model's text and technical messages never reach the person: map each code to a friendly sentence in your app. `approval_required` is a pause, not an error: persist `resume` and call `resumeAnswer` when the person decides.
 
@@ -202,6 +204,87 @@ const provider = loadAiProvider(process.env, process.env.NODE_ENV === "productio
 The gateway takes the dialect of the endpoint: `format: "json_schema"` (default), `"json_object"` for an endpoint that only accepts a JSON object (the schema goes in the prompt) or `"auto"` (the strict schema first, the object when the endpoint answers 400 or 422, remembered per model). `fallbackUrl` is tried when the first address refuses the key (401 or 403), `headers` adds headers asked once per call (a session id, for one), and `body` adds fields of the dialect (`thinking`, `reasoning_effort`).
 
 The Anthropic provider sends no sampling parameters (current models reject them, so `temperature` has no effect there) and drops the schema keywords structured output rejects (`maxLength`, `minimum` and the like); `answer` still checks them. Current models reason before answering and that counts against `maxOutputTokens`: leave room for it.
+
+### 📚 The model catalog
+
+Plug a provider with one declaration (driver, key and, when it is not the usual one, address) and the kit brings the models its API lists, with readable names, the provider to talk to them and their prices. There is no typed list of models anywhere.
+
+```ts
+import { createModelCatalog, modelOptions } from "@tropicalhub/kit-ai/catalog";
+
+const catalog = createModelCatalog({
+  providers: {
+    claude: { driver: "anthropic", apiKey: process.env.ANTHROPIC_API_KEY },
+    router: { driver: "openrouter", apiKey: process.env.OPENROUTER_API_KEY },
+    local: { driver: "ollama", isCovered: true }, // nothing is paid per call
+    own: { driver: "openai-compatible", url: "https://models.example.com/v1" },
+  },
+});
+
+const { models, isStale } = await catalog.list("claude"); // chat models; kind: "all" for the rest
+const options = modelOptions(models); // [{ value, label, group, keywords, model }] for a combobox
+
+const opus = await catalog.resolve("claude", { family: "opus" }); // the newest of the family
+const provider = catalog.provider("claude", { model: opus.id }); // a kit provider, priced
+```
+
+Drivers: `anthropic`, `claude-subscription`, `openai`, `openrouter`, `gemini`, `groq`, `mistral`, `deepseek`, `xai`, `ollama` and `openai-compatible` (any address that speaks the OpenAI dialect). Each one is listed through its own model route and talked to in the dialect the kit already speaks; `provider()` takes `gateway`, `claude`, `effort` and `timeoutMs` for what a case needs beyond that. OpenAI models that only answer on the Responses API are listed but cannot be called.
+
+A model is JSON, safe to send to a browser: `id` (what to call), `provider`, `driver`, `kind`, `name`, `maker` and `makerName` (on an aggregator the maker is not the provider), `family`, `releasedAt`, `contextWindow`, `maxOutput`, `capabilities`, `price`, `isDeprecated`, `isAlias`. **What the API does not say is absent**, never guessed. The one exception is `kind`: where an API does not say what a model does, it is read from marks in the id (`embed`, `tts`, `whisper`, `image`), so a new line of non-chat models may show up as `chat`.
+
+`name` is the provider's own, or one made from the id (`prettyModelName("gpt-5-mini-2025-08-07")` is `GPT-5 Mini`). The pure helpers (`modelOptions`, `modelFamilies`, `newestModel`, `newerModel`, `prettyModelName`) are also at `@tropicalhub/kit-ai/models`, which is safe to import in the browser. The kit ships no combobox: feed `modelOptions` to yours.
+
+#### Choosing without typing a model name
+
+Let the person pick a model, or a family and take its newest (`resolve`, or `modelFamilies(models)` for the picker). **Store the exact `id` you got and call that one**: nothing in the kit ever moves a project to another model. A new model shows up in the list by itself; `catalog.newerThan("claude", storedId)` returns it so you can offer the change. Calling `resolve({ family })` on every request is the opposite choice, "always the newest", and makes behaviour and cost change without a deploy.
+
+#### The list is remembered
+
+A list is read once and used for `ttlMs` (6 hours); `list(name, { refresh: true })` reads it now. When the provider is down you get the last good list with `isStale: true` and `error`, and the next try waits `retryMs`. Concurrent callers share one read. Failures with nothing to give are `AiProviderError` with the kit's codes; `ModelCatalogError.reason` says `unknown_provider`, `listing_unsupported` or `no_match`. To share lists between processes:
+
+```ts
+import { createPostgresModelListStore, fromBunSql } from "@tropicalhub/kit-ai/postgres";
+
+// Schema in sql/ai-models.sql. Tests use createMemoryModelListStore(). No key is ever stored.
+const store = createPostgresModelListStore(fromBunSql(sql));
+```
+
+After changing a key or an address call `catalog.forget(name)`.
+
+#### A Claude subscription
+
+The `claude` program has no command that lists models, so `list` refuses (`listing_unsupported`) and `resolve(name, { family: "opus" })` returns the program's own alias (`opus`, `sonnet`, `haiku`, `fable`), which it resolves to the newest model by itself. To pin a version, store the full model name (`claude-...`) and pass that as `model`. A project that also has an API key can list with an `anthropic` provider and call with the subscription.
+
+#### 💲 Prices
+
+A price is taken, in this order, from **you** (the declaration's `prices`, then the catalog's), from **the provider's API** (OpenRouter and xAI say it) and from **the kit's table** of known prices (`@tropicalhub/kit-ai/prices`), and `model.price.source` says which. With none, the model is listed without a price and **a call paid per use is refused before it is sent** (`UnknownPriceError`, code `price_unknown`). Subscriptions and `isCovered` providers cost zero and are never refused. The API's prices are read with the list; the first call reads it if nothing did.
+
+```ts
+createModelCatalog({
+  providers: { claude: { driver: "anthropic", apiKey } },
+  prices: {
+    "a-new-model-id": {
+      inputUsdMicrosPerMillionTokens: 3_000_000,
+      outputUsdMicrosPerMillionTokens: 15_000_000,
+    },
+  },
+});
+```
+
+The table is one file, [`src/prices.ts`](src/prices.ts), keyed by exact id, each provider with the official page it was read from and the date. **When a model comes out**: open that page, add the id with its price (and its long-context tier, if it has one), move `checkedOn` to today and release a patch. Never copy a price from memory or from another model. Your own `prices` cover the time in between. It holds list prices for plain calls: discounts, batch and cache rates are not in it.
+
+#### 🖼️ Icons
+
+Provider and maker icons in `currentColor`, each one its own export, so a bundle carries only what it imports:
+
+```tsx
+import { claudeIcon } from "@tropicalhub/kit-ai/icons";
+import { ModelIcon } from "@tropicalhub/kit-ai/icons/react";
+
+<ModelIcon icon={claudeIcon} size={16} />; // decorative; give `title` when it stands alone
+```
+
+`modelIcon(model)`, `makerIcon(maker)` and `providerIcon(driver)` choose for a list (an unknown maker gets a neutral shape); they reach every icon, about 23 KB gzip (one icon alone is under 1 KB). The data needs no React (`viewBox` and `paths`), and React is an optional peer. The brand icons come from [lobe-icons](https://github.com/lobehub/lobe-icons) (MIT, see `THIRD_PARTY_NOTICES.md`); **names and logos are trademarks of their owners**.
 
 ### 🔀 Several providers, with fallback
 
@@ -392,7 +475,7 @@ const pricing = createPricing({
 // pass it as `{ provider, ledger, pricing }` to `answer`
 ```
 
-Unknown models are charged a conservative fallback price, and models named `fake/...` are free, so ceilings trip early instead of late.
+`createPricing` looks in your `prices`, then in the kit's table of known first-party prices; models named `fake/...` are free. **A model with no price is refused before it is sent** (`price_unknown`), because a ceiling cannot hold a cost nobody knows: give its price, or opt into a made-up one with `createPricing({ fallback: FALLBACK_PRICE })`. A provider that carries its own prices (the catalog's, a router's, a covered one) is used when you pass no `pricing`.
 
 For production, use the Postgres ledger (schema in `sql/ai-ledger.sql`, idempotent, shipped in the package). Reservation runs under an advisory lock per feature key and one per scope, so two workers never fight for the last cent:
 
@@ -444,12 +527,17 @@ await answer(
 | Import                                    | Contents                                                                                                                                                                 |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `@tropicalhub/kit-ai`                     | `defineAssistant`, `answer`, `resumeAnswer`, `provisionAssistants`, gateway, fake, pricing, memory ledger, `runToolLoop`, screen and prompt guards, re-exported tool API |
+| `@tropicalhub/kit-ai/catalog`             | `createModelCatalog`, `createMemoryModelListStore`, `ModelCatalogError`, everything in `models`                                                                          |
+| `@tropicalhub/kit-ai/models`              | `modelOptions`, `modelFamilies`, `newestModel`, `newerModel`, `prettyModelName`: pure, safe in a browser                                                                 |
+| `@tropicalhub/kit-ai/prices`              | `KNOWN_PRICES`, `knownPrice`                                                                                                                                             |
+| `@tropicalhub/kit-ai/icons`               | Provider and maker icons as data, `modelIcon`, `makerIcon`, `providerIcon`                                                                                               |
+| `@tropicalhub/kit-ai/icons/react`         | `ModelIcon`                                                                                                                                                              |
 | `@tropicalhub/kit-ai/anthropic`           | `createAnthropicProvider` (Claude Messages API), `readAnthropicMessage`, `AnthropicStreamError`                                                                          |
 | `@tropicalhub/kit-ai/claude-subscription` | `createClaudeSubscriptionProvider` (the `claude` binary, in isolation), `ClaudeSubscriptionError`                                                                        |
 | `@tropicalhub/kit-ai/connections`         | `createAuthRouter`, `createDeviceAuth`, `createSubscriptionProvider`, `coveredProvider`                                                                                  |
 | `@tropicalhub/kit-ai/claude-fake`         | `createFakeClaude`, `openingLine`, `successLine`, `failureLines`                                                                                                         |
 | `@tropicalhub/kit-ai/streaming`           | `streamedField`, `createTextFeed`, `readPartialAnswer`, `readGatewayStream`, `readServerSentEvents`                                                                      |
-| `@tropicalhub/kit-ai/postgres`            | `createPostgresLedger`, `fromBunSql`                                                                                                                                     |
+| `@tropicalhub/kit-ai/postgres`            | `createPostgresLedger`, `createPostgresModelListStore`, `fromBunSql`                                                                                                     |
 | `@tropicalhub/kit-ai/testing`             | `runAbuseSuite`, `DEFAULT_ATTACKS`                                                                                                                                       |
 
 </details>

@@ -65,16 +65,32 @@
       "budgetBytes": 2000
     },
     "kit-ai": {
-      "gzipBytes": 14075,
-      "budgetBytes": 14150
+      "gzipBytes": 15473,
+      "budgetBytes": 15600
     },
     "kit-ai/router": {
-      "gzipBytes": 1279,
-      "budgetBytes": 1700
+      "gzipBytes": 2620,
+      "budgetBytes": 2700
     },
     "kit-ai/decisions": {
-      "gzipBytes": 2788,
-      "budgetBytes": 3000
+      "gzipBytes": 4144,
+      "budgetBytes": 4200
+    },
+    "kit-ai/catalog": {
+      "gzipBytes": 16168,
+      "budgetBytes": 16400
+    },
+    "kit-ai/models": {
+      "gzipBytes": 2725,
+      "budgetBytes": 2850
+    },
+    "kit-ai/icons": {
+      "gzipBytes": 23114,
+      "budgetBytes": 23500
+    },
+    "kit-ai/icons-react": {
+      "gzipBytes": 281,
+      "budgetBytes": 350
     },
     "kit-mcp": {
       "gzipBytes": 6578,
@@ -301,7 +317,7 @@
       "budgetBytes": 1000
     },
     "kit-workflow": {
-      "gzipBytes": 17695,
+      "gzipBytes": 17759,
       "budgetBytes": 17850
     },
     "kit-workflow/postgres": {
@@ -317,7 +333,7 @@
       "budgetBytes": 1350
     },
     "kit-eval": {
-      "gzipBytes": 9404,
+      "gzipBytes": 9459,
       "budgetBytes": 9550
     },
     "kit-hubspot": {

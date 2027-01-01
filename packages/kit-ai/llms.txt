@@ -1,5 +1,5 @@
 # @tropicalhub/kit-ai
 
-> Declarative AI assistants: provider, gateway, fake, cost ledger, tool-use loop, defineAssistant, abuse suite.
+> Declarative AI assistants: providers, live model catalog, gateway, fake, cost ledger, tool-use loop, defineAssistant, abuse suite.
 
 Version 0.7.1. Full guide: AGENTS.md (in this package). Everything concatenated: llms-full.txt.

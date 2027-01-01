@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { askForTools, createFakeProvider } from "@tropicalhub/kit-ai";
+import {
+  askForTools,
+  createFakeProvider,
+  createPricing,
+  FALLBACK_PRICE,
+} from "@tropicalhub/kit-ai";
 import { defineTool } from "@tropicalhub/kit-tools";
 import {
   agentStage,
@@ -72,6 +77,7 @@ function setup(overrides: Partial<TranscriptConfig<Input>> = {}) {
     store: events,
     provider,
     models: "vendor/model",
+    pricing: createPricing({ fallback: FALLBACK_PRICE }),
     transcript: {
       store: transcripts,
       scope: (input) => input.account,
@@ -181,6 +187,7 @@ describe("the transcript of a run", () => {
       store: events,
       provider,
       models: "vendor/model",
+      pricing: createPricing({ fallback: FALLBACK_PRICE }),
       transcript: { store: transcripts, scope: (input) => input.account },
     });
     await engine.start({ runId: "r4", input: { account: "acme", topic: "x" } });
