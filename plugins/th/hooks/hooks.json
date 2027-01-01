@@ -1,5 +1,5 @@
 {
-  "description": "Regras da Tropical Hub no início da sessão e proteções durante o trabalho",
+  "description": "Tropical Hub rules at the start of the session and protections during the work",
   "hooks": {
     "SessionStart": [
       {

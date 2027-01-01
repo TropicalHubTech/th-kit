@@ -50,5 +50,5 @@ done <<<"$used"
 # Offline: no stamp, so the next session tries again.
 [ "$answered" = 1 ] && mkdir -p "$cache" && printf '%s\n' "$today" >"$stamp"
 [ -n "$news" ] || exit 0
-printf 'Kits da Tropical Hub com versão nova neste projeto:\n%s' "$news"
-echo "Conte à pessoa em uma linha, junto da primeira resposta, e siga com o que ela pediu. Só atualize com o ok dela, pela skill th-update-kits."
+printf 'Tropical Hub kits with a new version in this project:\n%s' "$news"
+echo "Tell the person in one line, in their language, together with the first answer, and go on with what they asked. Update only with their ok, through the th-update-kits skill."

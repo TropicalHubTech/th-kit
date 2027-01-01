@@ -27,8 +27,8 @@ while IFS= read -r path; do
 "
 done <"$work/old"
 if [ -n "$edited" ] && [ "$force" != --force ]; then
-  printf 'Estas cópias foram editadas dentro do projeto e a atualização as apagaria:\n%s' "$edited" >&2
-  echo "Leve a mudança por pull request ao TropicalHubTech/th-kit (skill th-writing-rules) e rode de novo com --force." >&2
+  printf 'These copies were edited inside the project and the update would erase them:\n%s' "$edited" >&2
+  echo "Take the change to TropicalHubTech/th-kit by pull request (skill th-writing-rules) and run again with --force." >&2
   exit 1
 fi
 
@@ -45,7 +45,7 @@ for skill in "$plugin"/skills/*/; do
   name="$(basename "$skill")"
   for home in .agents/skills .claude/skills; do
     if is_theirs "$home/$name"; then
-      echo "Mantida a skill do projeto: $home/$name"
+      echo "Kept the skill of the project: $home/$name"
       continue
     fi
     while IFS= read -r file; do put "$skill$file" "$home/$name/$file"; done < <(cd "$skill" && find . -type f | sed 's|^\./||' | sort)
@@ -53,7 +53,7 @@ for skill in "$plugin"/skills/*/; do
 done
 for agent in "$plugin"/agents/*.md; do
   target=".claude/agents/$(basename "$agent")"
-  if is_theirs "$target"; then echo "Mantido o agente do projeto: $target"; else put "$agent" "$target"; fi
+  if is_theirs "$target"; then echo "Kept the agent of the project: $target"; else put "$agent" "$target"; fi
 done
 # Grok reads .claude too: skills, agents, rules and hooks. Codex reads only AGENTS.md, which points at its file.
 put "$plugin/instructions/core.md" .claude/rules/th-core.md
@@ -75,7 +75,7 @@ while IFS= read -r path; do
 done <"$work/old"
 
 {
-  echo "# Escrito por .agents/th/update.sh. Não edite."
+  echo "# Written by .agents/th/update.sh. Do not edit."
   echo "version $version"
   paste -d ' ' <(git hash-object --stdin-paths <"$work/new") "$work/new"
 } >"$lock"
@@ -113,13 +113,13 @@ start='<!-- th-kit:start -->' end='<!-- th-kit:end -->'
 cat >"$work/block" <<EOF
 $start
 
-## Skills e regras da Tropical Hub
+## Tropical Hub skills and rules
 
-- **Codex:** antes de qualquer tarefa, leia \`.agents/th/codex.md\` inteiro e siga. Claude e Grok já recebem o mesmo conteúdo por \`.claude/rules/\` e \`.grok/rules/\`.
-- As skills estão em \`.agents/skills/\` (Codex) e \`.claude/skills/\` (Claude e Grok). São cópias do repositório \`TropicalHubTech/th-kit\`: não as edite aqui. Melhorou uma? Pull request no \`th-kit\`, pela skill \`th-writing-rules\`.
-- **As cópias se atualizam sozinhas.** Quem conduz a sessão roda \`bash .agents/th/update.sh\` ao começar cada entrega, com a branch dela criada, se houver, e antes de editar, sem pedir ok. Mudou algo: comite só isso, à parte, na mesma branch, e siga. Subagente e sessão que só lê não atualizam. O script recusou ou falhou: siga com a entrega e diga o motivo em uma linha, sem usar \`--force\`.
-- Conflito nessas cópias num merge: resolva \`AGENTS.md\` e \`.claude/settings.json\`, se estiverem nele, e rode \`bash .agents/th/update.sh --force\`, que regrava o resto.
-- O que este arquivo disser fora deste bloco vence as skills.
+- **Codex:** before any task, read all of \`.agents/th/codex.md\` and follow it. Claude and Grok already get the same content through \`.claude/rules/\` and \`.grok/rules/\`.
+- The skills are in \`.agents/skills/\` (Codex) and \`.claude/skills/\` (Claude and Grok). They are copies of the \`TropicalHubTech/th-kit\` repository: do not edit them here. Improved one? Pull request to \`th-kit\`, through the \`th-writing-rules\` skill.
+- **The copies update themselves.** Whoever runs the session runs \`bash .agents/th/update.sh\` at the start of each delivery, with its branch created, if there is one, and before editing, without asking. Something changed: commit only that, separately, on the same branch, and go on. A subagent and a session that only reads do not update. The script refused or failed: go on with the delivery and give the reason in one line, without using \`--force\`.
+- Conflict in these copies during a merge: resolve \`AGENTS.md\` and \`.claude/settings.json\`, if they are in it, and run \`bash .agents/th/update.sh --force\`, which rewrites the rest.
+- Whatever this file says outside this block wins over the skills.
 
 $end
 EOF
@@ -131,14 +131,20 @@ if grep -qF "$start" AGENTS.md && grep -qF "$end" AGENTS.md; then
 else
   { cat AGENTS.md; echo; cat "$work/block"; } >"$work/agents"
 fi
-cp "$work/agents" AGENTS.md
+# The skills used to have Portuguese names: what the project itself wrote about one follows its new name.
+renames=()
+while read -r old new; do
+  [ -n "$old" ] && renames+=(-e "s/(^|[^A-Za-z0-9_\/-]|skills\/)$old([^A-Za-z0-9_-]|\$)/\\1$new\\2/g")
+done <"$plugin/renamed-skills.txt"
+sed -E "${renames[@]}" "$work/agents" >"$work/agents-renamed"
+cp "$work/agents-renamed" AGENTS.md
 
 ignored="$({ cat "$work/new"; printf '%s\n' "$lock" "$settings" "$codex" AGENTS.md; } | git check-ignore --stdin | head -5 || true)"
 if [ -n "$ignored" ]; then
-  printf 'Atenção: o .gitignore esconde arquivos que precisam ir no commit, senão os outros devs não recebem:\n%s\n' "$ignored"
+  printf 'Warning: .gitignore hides files that must be committed, or the other developers will not get them:\n%s\n' "$ignored"
 fi
 if [ -n "$(git status --porcelain -- .agents .claude .codex .grok AGENTS.md)" ]; then
-  echo "Skills da Tropical Hub gravadas. Comite .agents, .claude, .codex, .grok e AGENTS.md."
+  echo "Tropical Hub skills written. Commit .agents, .claude, .codex, .grok and AGENTS.md."
 else
-  echo "Skills da Tropical Hub já estavam em dia."
+  echo "Tropical Hub skills were already up to date."
 fi

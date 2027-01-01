@@ -19,4 +19,4 @@ latest="$(curl -fsS --max-time 5 "${TH_KIT_API:-https://api.github.com/repos/Tro
 [ -n "$latest" ] || exit 0
 mkdir -p "$cache" && printf '%s\n' "$today" >"$stamp"
 [ "$latest" = "$current" ] && exit 0
-echo "As skills da Tropical Hub gravadas neste projeto têm versão nova no th-kit. Se esta sessão for mudar arquivos, atualize sozinho, sem pedir ok: com a branch da entrega criada, se houver, e antes de editar, rode \`bash .agents/th/update.sh\` e comite só isso, à parte. Sessão que só lê não atualiza."
+echo "The Tropical Hub skills written in this project have a new version in th-kit. If this session is going to change files, update on your own, without asking: with the branch of the delivery created, if there is one, and before editing, run \`bash .agents/th/update.sh\` and commit only that, separately. A session that only reads does not update."

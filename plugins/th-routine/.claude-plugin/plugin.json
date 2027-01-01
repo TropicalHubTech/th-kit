@@ -1,6 +1,8 @@
 {
   "name": "th-routine",
-  "description": "Rotina de quem conduz projetos: Productive, radar de prazos, ata e Canva semanal. Ligue só para você",
-  "author": { "name": "Tropical Hub" },
+  "description": "Routine of whoever runs projects: Productive, deadline radar, meeting minutes and weekly Canva. Turn it on only for you",
+  "author": {
+    "name": "Tropical Hub"
+  },
   "repository": "https://github.com/TropicalHubTech/th-kit"
 }
