@@ -30,10 +30,27 @@ export class OAuthClientError extends Error {
 export const isLoopbackHost = (host: string): boolean => LOOPBACK_HOSTS.has(host);
 
 /**
- * A redirect address that may be registered: absolute, `https`, or `http` on the machine itself (a native app), without fragment or
- * credentials. Anything else is where an authorization code could be sent to somebody else.
+ * Schemes no declaration may name as an app's own: the web ones, and those a browser or a system runs, opens as content or hands
+ * to something other than the app that asked.
  */
-export function checkRedirectUri(value: unknown): string {
+export const RESERVED_SCHEMES: ReadonlySet<string> = new Set(
+  "about blob chrome content data file filesystem ftp http https intent jar javascript mailto sms tel vbscript view-source ws wss".split(
+    " ",
+  ),
+);
+
+/** The scheme of an address that an app on the person's device takes (`cursor`), or null for `http` and `https`. */
+export function appSchemeOf(uri: string): string | null {
+  const scheme = new URL(uri).protocol.slice(0, -1);
+  return scheme === "http" || scheme === "https" ? null : scheme;
+}
+
+/**
+ * A redirect address that may be registered: absolute, `https`, `http` on the machine itself (a native app) or, when the caller
+ * names them, the own scheme of an app (RFC 8252 section 7.1), without fragment or credentials. Anything else is where an
+ * authorization code could be sent to somebody else.
+ */
+export function checkRedirectUri(value: unknown, appSchemes: readonly string[] = []): string {
   if (typeof value !== "string" || value.length > MAX_URL_LENGTH || !URL.canParse(value))
     throw new OAuthClientError("a redirect URI must be an absolute URL of at most 2048 characters");
   const url = new URL(value);
@@ -42,15 +59,23 @@ export function checkRedirectUri(value: unknown): string {
   if (url.username || url.password)
     throw new OAuthClientError("a redirect URI must not carry credentials");
   const isLoopback = url.protocol === "http:" && isLoopbackHost(url.hostname);
-  if (url.protocol !== "https:" && !isLoopback)
-    throw new OAuthClientError("a redirect URI must be https, or http on localhost");
-  return value;
+  if (url.protocol === "https:" || isLoopback) return value;
+  const scheme = url.protocol.slice(0, -1);
+  // No space or hidden character: they only serve to disguise where an app address goes.
+  const isPlain = [...value].every(
+    (char) => char !== " " && !isHiddenCharacter(char.codePointAt(0) as number),
+  );
+  if (appSchemes.includes(scheme) && isPlain) return value;
+  const apps = appSchemes.map((name) => `${name}:`).join(", ");
+  throw new OAuthClientError(
+    `a redirect URI must be https, or http on localhost${apps ? `, or start with one of: ${apps}` : ""}`,
+  );
 }
 
-export function checkRedirectUris(value: unknown): string[] {
+export function checkRedirectUris(value: unknown, appSchemes: readonly string[] = []): string[] {
   if (!Array.isArray(value) || value.length === 0 || value.length > MAX_REDIRECT_URIS)
     throw new OAuthClientError(`redirect_uris must list from 1 to ${MAX_REDIRECT_URIS} addresses`);
-  return [...new Set(value.map(checkRedirectUri))];
+  return [...new Set(value.map((entry) => checkRedirectUri(entry, appSchemes)))];
 }
 
 /**
@@ -117,9 +142,9 @@ export interface ClientMetadataInput {
 /** What a registration document may say, checked once for both ways of registering. Public clients only. */
 export function readClientMetadata(
   input: ClientMetadataInput,
-  options: { requireNoAuth: boolean },
+  options: { requireNoAuth: boolean; appSchemes?: readonly string[] },
 ): Pick<OAuthClientRecord, "name" | "uri" | "logoUri" | "redirectUris"> {
-  const redirectUris = checkRedirectUris(input.redirect_uris);
+  const redirectUris = checkRedirectUris(input.redirect_uris, options.appSchemes);
   // A client may list grants this server never gives (Claude lists the JWT bearer one): they are ignored, because the token
   // endpoint answers only authorization_code and refresh_token. What it cannot do without is the code it is given here.
   if (input.grant_types !== undefined) {

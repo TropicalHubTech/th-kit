@@ -24,6 +24,14 @@ const MINUTE = 60_000;
 
 type Params = Record<string, string>;
 
+/** Where an error goes when nobody vouches for the address: nowhere by itself, and into the link of a page. */
+async function offered(response: Response): Promise<URL> {
+  expect(response.status).toBe(400);
+  expect(response.headers.get("location")).toBeNull();
+  const href = /<a href="([^"]*)"/.exec(await response.text())?.[1] ?? "";
+  return new URL(href.replace(/&#(\d+);/g, (_, code: string) => String.fromCharCode(Number(code))));
+}
+
 function setup(overrides: Partial<OAuthDeclaration> = {}) {
   let clock = Date.UTC(2030, 0, 1);
   const active = new Map([
@@ -418,7 +426,7 @@ describe("what the app is held to", () => {
         t.base(body.client_id as string, createPkcePair().challenge, bad),
         "ana",
       ))!;
-      const location = new URL(response.headers.get("location") as string);
+      const location = await offered(response);
       expect(location.searchParams.get("error")).toBe("invalid_request");
       expect(location.searchParams.get("code")).toBeNull();
       expect(location.searchParams.get("state")).toBe("state-1");
@@ -544,16 +552,12 @@ describe("what the app is held to", () => {
       { ...t.base(clientId, challenge), resource: "" },
       "ana",
     ))!;
-    expect(new URL(unclear.headers.get("location") as string).searchParams.get("error")).toBe(
-      "invalid_target",
-    );
+    expect((await offered(unclear)).searchParams.get("error")).toBe("invalid_target");
     const stranger = (await t.authorizeRequest(
       t.base(clientId, challenge, { resource: "https://elsewhere.example/mcp" }),
       "ana",
     ))!;
-    expect(new URL(stranger.headers.get("location") as string).searchParams.get("error")).toBe(
-      "invalid_target",
-    );
+    expect((await offered(stranger)).searchParams.get("error")).toBe("invalid_target");
 
     const pkce = createPkcePair();
     const { code } = await t.getCode(clientId, pkce.challenge);
@@ -1235,10 +1239,7 @@ describe("a request that cannot be carried", () => {
       { ...t.base(clientId, challenge, { state: "s".repeat(1000) }), redirect_uri: long },
       "ana",
     ))!;
-    expect(tooBig.status).toBe(302);
-    expect(new URL(tooBig.headers.get("location") as string).searchParams.get("error")).toBe(
-      "invalid_request",
-    );
+    expect((await offered(tooBig)).searchParams.get("error")).toBe("invalid_request");
     const fits = (await t.authorizeRequest(
       { ...t.base(clientId, challenge), redirect_uri: medium },
       "ana",
@@ -1247,10 +1248,7 @@ describe("a request that cannot be carried", () => {
     const noPerson = (await t.authorizeRequest(
       t.base(clientId, challenge, { redirect_uri: medium, filler: "x".repeat(4000) }),
     ))!;
-    expect(noPerson.status).toBe(302);
-    expect(new URL(noPerson.headers.get("location") as string).searchParams.get("error")).toBe(
-      "invalid_request",
-    );
+    expect((await offered(noPerson)).searchParams.get("error")).toBe("invalid_request");
   });
 
   test("a ticket without the mark that makes it single use is not read, even when it is signed", async () => {
@@ -1369,5 +1367,328 @@ describe("limiters and audit that fail", () => {
     expect(answer.body.error).toBe("invalid_client");
     expect(answer.body.access_token).toBeUndefined();
     expect(await t.server.listGrants("ana")).toEqual([]);
+  });
+});
+
+describe("an error does not send anybody to an address nobody vouched for", () => {
+  const wrong = { response_type: "token" };
+
+  test("an app that registered itself gets no redirect, signed in or not: the person is told and chooses", async () => {
+    const t = setup();
+    const { body } = await t.register();
+    const clientId = body.client_id as string;
+    const { challenge } = createPkcePair();
+    for (const person of [undefined, "ana"]) {
+      for (const bad of [wrong, { scope: "everything" }, { code_challenge: "" }]) {
+        const response = (await t.authorizeRequest(t.base(clientId, challenge, bad), person))!;
+        expect(response.headers.get("content-type")).toContain("text/html");
+        expect(response.headers.get("x-frame-options")).toBe("DENY");
+        expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+        const target = await offered(response);
+        expect(target.origin).toBe("https://assistant.example");
+        expect(target.searchParams.get("state")).toBe("state-1");
+        expect(target.searchParams.get("iss")).toBe(ISSUER);
+        expect(target.searchParams.get("error")).toBeTruthy();
+      }
+    }
+    // A person who no longer counts is not sent there either.
+    t.active.set("ana", false);
+    const response = (await t.authorizeRequest(t.base(clientId, challenge), "ana"))!;
+    expect((await offered(response)).searchParams.get("error")).toBe("access_denied");
+  });
+  test("what the request wrote is text on that page, never markup", async () => {
+    const t = setup();
+    const { body } = await t.register();
+    const response = (await t.authorizeRequest(
+      t.base(body.client_id as string, createPkcePair().challenge, {
+        scope: '<img/src=x>"',
+        state: '"><script>alert(1)</script>',
+      }),
+    ))!;
+    const page = await response.text();
+    expect(page).not.toContain("<img");
+    expect(page).not.toContain("<script");
+    expect(page).toContain("&#60;img");
+  });
+  test("a document anybody can host is not vouched for; one the declaration names is, and so is this machine", async () => {
+    const { challenge } = createPkcePair();
+    const anywhere = setup();
+    const unnamed = (await anywhere.authorizeRequest(
+      anywhere.base(DOCUMENT_URL, challenge, wrong),
+    ))!;
+    expect((await offered(unnamed)).searchParams.get("error")).toBe("unsupported_response_type");
+    const local = (await anywhere.authorizeRequest(
+      anywhere.base(DOCUMENT_URL, challenge, {
+        ...wrong,
+        redirect_uri: "http://localhost:3118/callback",
+      }),
+    ))!;
+    expect(local.status).toBe(302);
+    expect(local.headers.get("location")).toStartWith("http://localhost:3118/callback?error=");
+
+    for (const named of [
+      { allowClientIds: [DOCUMENT_URL] },
+      { allowHosts: ["assistant.example"] },
+    ]) {
+      const t = setup({
+        clientRegistration: {
+          metadata: {
+            ...named,
+            fetch: (async () =>
+              Response.json(anywhere.documents.get(DOCUMENT_URL))) as unknown as typeof fetch,
+            resolveHost: async () => ["93.184.216.34"],
+          },
+        },
+      });
+      const response = (await t.authorizeRequest(t.base(DOCUMENT_URL, challenge, wrong)))!;
+      expect(response.status).toBe(302);
+      expect(response.headers.get("location")).toStartWith(`${CALLBACK}?error=`);
+    }
+  });
+  test("the application may write that page itself", async () => {
+    const t = setup({
+      renderRedirectError: ({ request, client, ...details }) =>
+        Response.json({ path: new URL(request.url).pathname, name: client.name, ...details }),
+    });
+    const { body } = await t.register();
+    const response = (await t.authorizeRequest(
+      t.base(body.client_id as string, createPkcePair().challenge, wrong),
+    ))!;
+    expect(response.headers.get("content-security-policy")).toBe("frame-ancestors 'none'");
+    expect(await response.json()).toMatchObject({
+      path: "/oauth/authorize",
+      name: "Assistant",
+      error: "unsupported_response_type",
+      redirectHost: "assistant.example",
+      redirectAppScheme: null,
+    });
+  });
+});
+
+describe("who made what onError is told", () => {
+  const told = (overrides: Partial<OAuthDeclaration> = {}) => {
+    const faults: string[] = [];
+    const t = setup({
+      onError: (_error, context) => void faults.push(context.fault),
+      ...overrides,
+    });
+    return { t, faults };
+  };
+  const failing = (fetching: () => Promise<Response>): Partial<OAuthDeclaration> => ({
+    clientRegistration: {
+      metadata: {
+        fetch: fetching as unknown as typeof fetch,
+        resolveHost: async () => ["93.184.216.34"],
+      },
+    },
+  });
+
+  test("a document that is wrong, missing or unreachable is the request's", async () => {
+    const { challenge } = createPkcePair();
+    for (const fetching of [
+      async () => new Response("no", { status: 404 }),
+      async () => Response.json({ client_id: "https://other.example/c.json" }),
+      async () => {
+        throw Object.assign(new Error("certificate has expired"), { code: "CERT_HAS_EXPIRED" });
+      },
+    ]) {
+      const { t, faults } = told(failing(fetching));
+      await t.authorizeRequest(t.base(DOCUMENT_URL, challenge));
+      expect(faults).toEqual(["client"]);
+    }
+    const { t, faults } = told({
+      clientRegistration: {
+        metadata: {
+          resolveHost: async () => {
+            throw Object.assign(new Error("getaddrinfo ENOTFOUND"), { code: "ENOTFOUND" });
+          },
+        },
+      },
+    });
+    await t.authorizeRequest(t.base(DOCUMENT_URL, challenge));
+    expect(faults).toEqual(["client"]);
+  });
+  test("a store or a hook that fails is the server's, also after the document was read", async () => {
+    const { challenge } = createPkcePair();
+    const store = createMemoryOAuthStore();
+    const saving = told({
+      store: {
+        ...store,
+        saveClient: async () => {
+          throw new Error("the database is down");
+        },
+      },
+    });
+    const response = (await saving.t.authorizeRequest(saving.t.base(DOCUMENT_URL, challenge)))!;
+    expect(response.status).toBe(503);
+    expect(saving.faults).toEqual(["server"]);
+    const signing = told({
+      currentSubject: () => {
+        throw new Error("the sessions are down");
+      },
+    });
+    await signing.t.authorizeRequest(signing.t.base(DOCUMENT_URL, challenge));
+    expect(signing.faults).toEqual(["server"]);
+  });
+  test("a body that stops arriving is the request's", async () => {
+    const { t, faults } = told();
+    for (const path of ["/oauth/token", "/oauth/register"]) {
+      const route = t.server.routes[path] as unknown as {
+        POST: (request: Request, server: { requestIP(): null }) => Promise<Response>;
+      };
+      const body = new ReadableStream({
+        pull(controller) {
+          controller.error(new Error("connection reset"));
+        },
+      });
+      const response = await route.POST(
+        new Request(`${ISSUER}${path}`, {
+          method: "POST",
+          body,
+          headers: {
+            "content-type":
+              path === "/oauth/token" ? "application/x-www-form-urlencoded" : "application/json",
+          },
+        }),
+        { requestIP: () => null },
+      );
+      expect(response.status).toBe(400);
+    }
+    expect(faults).toEqual(["client", "client"]);
+  });
+});
+
+describe("the own scheme of a native app", () => {
+  const APP_CALLBACK = "cursor://anysphere.cursor-mcp/oauth/callback";
+  const allowing = (appSchemes: string[] = ["cursor", "com.example.app"]) => ({
+    clientRegistration: { dynamic: { appSchemes } },
+  });
+
+  test("is refused unless the declaration names it", async () => {
+    for (const overrides of [{}, allowing(["vscode"])]) {
+      const { response, body } = await setup(overrides).register([APP_CALLBACK]);
+      expect(response.status).toBe(400);
+      expect(body.error).toBe("invalid_redirect_uri");
+    }
+  });
+  test("when named, a registered app goes the whole way with it, and the person is told it is an app", async () => {
+    for (const callback of [APP_CALLBACK, "com.example.app:/oauth2redirect"]) {
+      const t = setup(allowing());
+      const { response, body } = await t.register([callback]);
+      expect(response.status).toBe(201);
+      const clientId = body.client_id as string;
+      const pkce = createPkcePair();
+      const asked = (await t.authorizeRequest(
+        t.base(clientId, pkce.challenge, { redirect_uri: callback }),
+        "ana",
+      ))!;
+      const page = (await asked.json()) as { ticket: string; details: Record<string, unknown> };
+      const scheme = callback.split(":")[0] as string;
+      // Whatever the address has where a host goes is the app's word: only the scheme is shown.
+      expect(page.details).toMatchObject({
+        redirectHost: `${scheme}://`,
+        redirectAppScheme: scheme,
+        redirectIsLoopback: false,
+      });
+      const { redirectTo } = await t.server.decide({
+        ticket: page.ticket,
+        subject: "ana",
+        approve: true,
+      });
+      expect(redirectTo).toStartWith(`${callback}?code=`);
+      const code = new URL(redirectTo).searchParams.get("code") as string;
+      const issued = await t.exchange(clientId, code, pkce.verifier, { redirect_uri: callback });
+      expect(issued.response.status).toBe(200);
+    }
+  });
+  test("the address is matched exactly, PKCE is required and an error waits for a click", async () => {
+    const t = setup(allowing());
+    const { body } = await t.register([APP_CALLBACK]);
+    const clientId = body.client_id as string;
+    const { challenge } = createPkcePair();
+    for (const other of [
+      `${APP_CALLBACK}/x`,
+      `${APP_CALLBACK}?a=1`,
+      "cursor://localhost/oauth/callback",
+    ]) {
+      const refused = (await t.authorizeRequest(
+        t.base(clientId, challenge, { redirect_uri: other }),
+        "ana",
+      ))!;
+      expect(refused.status).toBe(400);
+      expect(refused.headers.get("content-type")).toContain("application/json");
+    }
+    const noPkce = (await t.authorizeRequest(
+      t.base(clientId, challenge, { redirect_uri: APP_CALLBACK, code_challenge: "" }),
+      "ana",
+    ))!;
+    const target = await offered(noPkce);
+    expect(target.protocol).toBe("cursor:");
+    expect(target.searchParams.get("code")).toBeNull();
+  });
+  test("a scheme taken out of the declaration stops counting for the apps already registered", async () => {
+    const store = createMemoryOAuthStore();
+    const before = setup({ store, ...allowing() });
+    const { body } = await before.register([APP_CALLBACK]);
+    const after = setup({ store });
+    const response = (await after.authorizeRequest(
+      after.base(body.client_id as string, createPkcePair().challenge, {
+        redirect_uri: APP_CALLBACK,
+      }),
+      "ana",
+    ))!;
+    expect(response.status).toBe(400);
+    expect(response.headers.get("location")).toBeNull();
+  });
+  test("a document never brings one", async () => {
+    const document = { client_id: DOCUMENT_URL, redirect_uris: [APP_CALLBACK] };
+    const t = setup({
+      clientRegistration: {
+        ...allowing().clientRegistration,
+        metadata: {
+          fetch: (async () => Response.json(document)) as unknown as typeof fetch,
+          resolveHost: async () => ["93.184.216.34"],
+        },
+      },
+    });
+    const response = (await t.authorizeRequest(
+      t.base(DOCUMENT_URL, createPkcePair().challenge, { redirect_uri: APP_CALLBACK }),
+      "ana",
+    ))!;
+    expect(response.status).toBe(400);
+    expect(((await response.json()) as { error: string }).error).toBe("invalid_client");
+  });
+  test("dangerous addresses stay refused, and cannot be named", async () => {
+    const t = setup(allowing());
+    for (const address of [
+      "javascript:alert(1)",
+      "data:text/html,x",
+      "file:///etc/passwd",
+      "http://assistant.example/callback",
+      "intent://x#Intent;end",
+      "vbscript:x",
+      "blob:https://assistant.example/x",
+      "cursor://user:secret@x/cb",
+      "cursor://x/cb#fragment",
+      "cursor://x/c b",
+      "cursor://x/cb\n",
+      "vscode://x/cb",
+    ]) {
+      const { response } = await t.register([address]);
+      expect([address, response.status]).toEqual([address, 400]);
+    }
+    for (const scheme of [
+      "javascript",
+      "data",
+      "file",
+      "http",
+      "https",
+      "intent",
+      "Cursor",
+      "cursor://",
+      "c",
+      "",
+    ])
+      expect(() => setup(allowing([scheme]))).toThrow(AuthDeclarationError);
   });
 });
