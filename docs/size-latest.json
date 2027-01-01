@@ -325,19 +325,23 @@
       "budgetBytes": 19000
     },
     "kit-acceptance": {
-      "gzipBytes": 4897,
-      "budgetBytes": 4950
+      "gzipBytes": 5561,
+      "budgetBytes": 5700
     },
     "kit-acceptance/node": {
       "gzipBytes": 3572,
       "budgetBytes": 3600
     },
     "kit-acceptance/access": {
-      "gzipBytes": 929,
-      "budgetBytes": 1000
+      "gzipBytes": 1579,
+      "budgetBytes": 1650
+    },
+    "kit-acceptance/postgres": {
+      "gzipBytes": 1800,
+      "budgetBytes": 2200
     },
     "kit-acceptance/hubspot": {
-      "gzipBytes": 1803,
+      "gzipBytes": 1839,
       "budgetBytes": 1900
     },
     "kit-hubspot/migration": {

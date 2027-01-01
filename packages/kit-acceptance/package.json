@@ -1,12 +1,13 @@
 {
   "name": "@tropicalhub/kit-acceptance",
   "version": "0.3.0",
-  "description": "Declarative acceptance packages for client review: one package per delivery or demand from any origin, with prepared checks and links, dynamic sections (rules, metrics, code, diff, media, custom), before-and-after comparison, evidence and a recorded accepted-or-changes decision. Per-preview access codes and signed sessions, core with no framework, a mandatory fake store, HubSpot record adapter and a conformance suite.",
+  "description": "Declarative acceptance packages for client review: one package per delivery or demand from any origin, with prepared checks and links, dynamic sections (rules, metrics, code, diff, media, custom), before-and-after comparison, evidence and a recorded accepted-or-changes decision with history and approval tied to a version. Per-preview access codes, signed sessions and passes, core with no framework, a mandatory fake store, Postgres and HubSpot stores and conformance suites.",
   "keywords": [
     "acceptance",
     "bun",
     "delivery",
     "hubspot",
+    "postgres",
     "preview",
     "tropicalhub"
   ],
@@ -24,6 +25,7 @@
     "AGENTS.md",
     "llms.txt",
     "llms-full.txt",
+    "sql",
     "README.md",
     "LICENSE"
   ],
@@ -44,6 +46,11 @@
       "types": "./dist/hubspot.d.ts",
       "bun": "./src/hubspot.ts",
       "import": "./dist/hubspot.js"
+    },
+    "./postgres": {
+      "types": "./dist/postgres.d.ts",
+      "bun": "./src/postgres.ts",
+      "import": "./dist/postgres.js"
     },
     "./testing": {
       "types": "./dist/testing.d.ts",

@@ -3,9 +3,9 @@ import { describe, expect, test } from "bun:test";
 import { createFakeHubspot } from "@tropicalhub/kit-hubspot";
 
 import { createHubspotAcceptanceStore, DEFAULT_NOTE_ASSOCIATION_TYPE_IDS } from "./hubspot.ts";
-import { runAcceptanceStoreConformance } from "./testing.ts";
+import { runAcceptanceHistoryConformance } from "./testing.ts";
 
-runAcceptanceStoreConformance("hubspot tickets", ({ now }) => {
+runAcceptanceHistoryConformance("hubspot tickets", ({ now }) => {
   const hubspot = createFakeHubspot();
   return {
     store: createHubspotAcceptanceStore(hubspot, { now }),
@@ -13,7 +13,7 @@ runAcceptanceStoreConformance("hubspot tickets", ({ now }) => {
   };
 });
 
-runAcceptanceStoreConformance("hubspot deals", ({ now }) => {
+runAcceptanceHistoryConformance("hubspot deals", ({ now }) => {
   const hubspot = createFakeHubspot();
   return {
     store: createHubspotAcceptanceStore(hubspot, { now, objectType: "deals" }),

@@ -10,7 +10,7 @@ import {
   type AcceptanceDecision,
   type AcceptanceNoteLabels,
 } from "./decision.ts";
-import type { AcceptanceDecisionStore } from "./store.ts";
+import type { AcceptanceHistoryStore, AcceptanceStoreTarget } from "./store.ts";
 
 /** HubSpot's default note associations, by object type. Custom objects need their own type id. */
 export const DEFAULT_NOTE_ASSOCIATION_TYPE_IDS = {
@@ -42,13 +42,14 @@ function noteInstant(value: string | null | undefined, fallback: string): string
 }
 
 /**
- * An `AcceptanceDecisionStore` on records of a HubSpot account. Reads the record's notes, keeps the latest one written
- * by this package format, and records a new answer as a note associated with the record.
+ * An `AcceptanceHistoryStore` on records of a HubSpot account. Reads the record's notes, keeps the ones written by this
+ * package format, and records a new answer as a note associated with the record. It publishes no version: compare
+ * `latest().version` with the version on screen.
  */
 export function createHubspotAcceptanceStore(
   hubspot: Hubspot,
   options: HubspotAcceptanceStoreOptions = {},
-): AcceptanceDecisionStore {
+): AcceptanceHistoryStore {
   const labels = options.labels;
   const defaultObjectType = options.objectType ?? "tickets";
   const associationTypes: Record<string, number> = {
@@ -57,32 +58,41 @@ export function createHubspotAcceptanceStore(
   };
   const now = options.now ?? (() => new Date());
   const objectTypeOf = (target: { objectType?: string }) => target.objectType ?? defaultObjectType;
+  /** The answers of the package on the record, in the order HubSpot lists their notes. */
+  const answersOf = async (target: AcceptanceStoreTarget): Promise<AcceptanceDecision[]> => {
+    const linked = await hubspot.associations.list(
+      { type: objectTypeOf(target), id: target.recordId },
+      "notes",
+    );
+    if (linked.length === 0) return [];
+    const { records } = await hubspot.batchGet(
+      "notes",
+      linked.map((association) => association.id),
+      { properties: [BODY_PROPERTY, TIMESTAMP_PROPERTY] },
+    );
+    const answers: AcceptanceDecision[] = [];
+    for (const record of records) {
+      const fallback = record.createdAt || record.updatedAt || new Date(0).toISOString();
+      const recordedAt = noteInstant(record.properties[TIMESTAMP_PROPERTY], fallback);
+      const parsed = parseAcceptanceDecisionNote(
+        target.slug,
+        record.properties[BODY_PROPERTY],
+        recordedAt,
+        labels ? { labels } : {},
+      );
+      if (parsed) answers.push(parsed);
+    }
+    return answers;
+  };
   return {
     async latest(target) {
-      const linked = await hubspot.associations.list(
-        { type: objectTypeOf(target), id: target.recordId },
-        "notes",
-      );
-      if (linked.length === 0) return null;
-      const { records } = await hubspot.batchGet(
-        "notes",
-        linked.map((association) => association.id),
-        { properties: [BODY_PROPERTY, TIMESTAMP_PROPERTY] },
-      );
-      const answers: AcceptanceDecision[] = [];
-      for (const record of records) {
-        const fallback = record.createdAt || record.updatedAt || new Date(0).toISOString();
-        const recordedAt = noteInstant(record.properties[TIMESTAMP_PROPERTY], fallback);
-        const parsed = parseAcceptanceDecisionNote(
-          target.slug,
-          record.properties[BODY_PROPERTY],
-          recordedAt,
-          labels ? { labels } : {},
-        );
-        if (parsed) answers.push(parsed);
-      }
+      const answers = await answersOf(target);
       answers.sort((a, b) => Date.parse(b.recordedAt) - Date.parse(a.recordedAt));
       return answers[0] ?? null;
+    },
+    async history(target) {
+      const answers = await answersOf(target);
+      return answers.sort((a, b) => Date.parse(a.recordedAt) - Date.parse(b.recordedAt));
     },
     async record(input) {
       const instant = now();
