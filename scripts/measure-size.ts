@@ -119,13 +119,13 @@ export const budgets: Budget[] = [
     name: "kit-tools",
     entry: "packages/kit-tools/dist/index.js",
     target: "bun",
-    maxGzipBytes: 1_850, // +150 B: approve declaration and needsApproval
+    maxGzipBytes: 2_000, // +150 B: ToolRefusal
   },
   {
     name: "kit-ai",
     entry: "packages/kit-ai/dist/index.js",
     target: "bun",
-    maxGzipBytes: 14_000, // +600 B: middleware hooks, typed schema and classify
+    maxGzipBytes: 14_150, // +150 B: the words of a refusal, and ToolRefusal from kit-tools
   },
   {
     name: "kit-ai/router",
@@ -144,7 +144,7 @@ export const budgets: Budget[] = [
     name: "kit-mcp",
     entry: "packages/kit-mcp/dist/index.js",
     target: "bun",
-    maxGzipBytes: 6_150, // +200 B: refuse a registry with an approval-gated tool
+    maxGzipBytes: 6_700, // +550 B: the calling client (with its session id) and the body read before authentication
   },
   {
     name: "kit-mcp/client",
@@ -344,7 +344,7 @@ export const budgets: Budget[] = [
     name: "kit-auth/oauth (server)",
     entry: "packages/kit-auth/dist/oauth.js",
     target: "bun",
-    maxGzipBytes: 11_500,
+    maxGzipBytes: 12_550, // +1050 B: the page for errors not redirected, app schemes, who is at fault
   },
   {
     name: "kit-auth/oauth/postgres (server)",
