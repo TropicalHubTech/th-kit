@@ -1,6 +1,6 @@
 ---
 name: tropicalhub-kit-upload
-description: Guides correct use of @tropicalhub/kit-upload, uploads from end to end for Bun (defineUpload, createUploads, createUploadRoutes, createFolderFileStore from /folder, createS3FileStore from /s3, createPostgresUploadStore from /postgres, createUploadClient from /client, useUploads, useFileDrop and useFilePaste from /react, fileResponse, drawImage, treatLogo and treatPortrait from /pictures, readPicture from /pictures/client). Use when the user asks for file upload, attachments, avatars, profile photos, company logos, a photo or logo that shows cropped, crooked, off center or with a white border, drag and drop, pasting images, progress bars, pause and resume, large files, streaming a body to disk or S3, multipart or presigned uploads, tus, serving or previewing files, range requests for video, or when code imports @tropicalhub/kit-upload. Also use to replace a hand-written upload route or a FormData parser.
+description: Guides correct use of @tropicalhub/kit-upload, uploads from end to end for Bun (defineUpload, createUploads, createUploadRoutes, createFolderFileStore from /folder, createS3FileStore from /s3, createPostgresUploadStore from /postgres, createUploadClient from /client, useUploads, useFileDrop, useFilePaste and useFilePreview from /react, watchFilePreview from /client, fileResponse, drawImage, treatLogo and treatPortrait from /pictures, readPicture from /pictures/client). Use when the user asks for file upload, attachments, avatars, profile photos, company logos, a photo or logo that shows cropped, crooked, off center or with a white border, drag and drop, pasting images, previewing or opening an attachment before it is sent, progress bars, pause and resume, large files, streaming a body to disk or S3, multipart or presigned uploads, tus, serving or previewing files, range requests for video, or when code imports @tropicalhub/kit-upload. Also use to replace a hand-written upload route or a FormData parser.
 ---
 
 # @tropicalhub/kit-upload
@@ -23,6 +23,7 @@ One declaration per kind of file: who may send it, how large, of which types, an
 - Keep `fileId`, `name`, `size` and `contentType` in your row. Never keep a path or an address.
 - Remove the bytes after the transaction that removed the row, in a job that can be tried again.
 - Show an attachment as soon as `add` answers: the id is already the final one.
+- Look at a file before sending it: `useFilePreview(idOrFile)`. A click on the thumbnail opens it large; `url === null` means not clickable, and `absent` means use the preview of the server. Never your own map of object URLs.
 - Turn `error.code` into screen text in one place.
 - A photo of a person or a logo: `readPicture` from `/pictures/client` in the browser, then `treatPicture(bytes, treatPortrait)` or `treatLogo` from `/pictures` in `onComplete` (`bun add sharp@^0.35.6`). Never ask for a crop, a square or a format. The recipe is in the full reference, under Photos and logos.
 - Previews: `drawImage`, then `files.put(`${fileId}.preview`, bytes)`. A failed preview never refuses the file.
@@ -32,6 +33,7 @@ One declaration per kind of file: who may send it, how large, of which types, an
 - `onComplete` can run twice. An insert without the key of the upload makes two rows.
 - The browser chooses `uploadId`. Answering a row without comparing its owner gives one person the row of another.
 - Throwing `UploadError` in `onComplete` removes the file. For a failure of your own database, let the error through: the file stays and the browser tries again.
+- `URL.createObjectURL` on a chosen HTML or SVG file gives a page that acts as your application, and leaks until revoked.
 - The type the browser says is only a hint. Decide by `file.contentType`.
 - Do not write your own `Content-Disposition` or serve the folder as static files: an SVG or HTML opened from your address runs as your site.
 - Without `sweep`, what people give up on stays on the disk.

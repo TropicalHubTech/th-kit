@@ -476,14 +476,14 @@ export const budgets: Budget[] = [
     name: "kit-upload/client",
     entry: "packages/kit-upload/dist/client.js",
     target: "browser",
-    maxGzipBytes: 6_000,
+    maxGzipBytes: 7_700, // +1.7 KB: the preview of a chosen file, which reads its type from its bytes
     forbidden: ["createUploads", "kit_uploads", "AWS4-HMAC-SHA256", "detectContentType"],
   },
   {
     name: "kit-upload/react (react external)",
     entry: "packages/kit-upload/dist/react.js",
     target: "browser",
-    maxGzipBytes: 1_050,
+    maxGzipBytes: 3_050, // +1.9 KB: useFilePreview brings the preview, and with it the type by the bytes
     external: ["react"],
     forbidden: ["createUploads", "kit_uploads", "AWS4-HMAC-SHA256", "detectContentType"],
   },
