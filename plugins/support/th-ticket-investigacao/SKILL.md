@@ -1,29 +1,45 @@
 ---
 name: th-ticket-investigacao
-description: O que conferir antes de concluir a investigação de um chamado. Ambiente certo, modelo de documento, correção que já existe, linha do tempo, decisões anteriores e causa com evidência.
-agent: investigation, client_leader
+description: Como investigar um chamado, responder dúvida, corrigir e entregar para validação. Ambiente certo, correção que já existe, causa com evidência, reprodução, mudança mínima e o que o cliente recebe para conferir.
+agent: resolution
 ---
 
-# Investigação de chamado
+# Investigar e corrigir
 
-Causa inventada, regra sem dizer quem a decidiu e correção pronta que ninguém mencionou são o que mais prejudica o cliente. Passe por todos os itens antes de concluir.
+## Antes de concluir
 
-1. **Ambiente ou base trocada é a primeira hipótese** quando algo não aparece, não puxa, dá erro ou mostra valor diferente. Teste e produção, funil de teste e funil normal, tela nova e antiga, empresa ou filial. Confirme com o dado. Se for isso, diga onde a tela olha, onde o dado está e um exemplo que exista no ambiente certo.
-2. **PDF, orçamento, cotação, proposta ou e-mail: comece pelo modelo na HubSpot, antes do código.** O modelo decide qual propriedade aparece em cada campo. Ache no modelo o rótulo que o cliente citou, veja a propriedade que ele lê e compare com o valor do registro e com o que o código grava nela. Documento já gerado fica guardado e não mostra a mudança do modelo: a prova é um documento gerado depois dela.
-3. **A correção já existe?** Procure no código, nos commits e nos pull requests, em todas as branches, e em chamados parecidos. Compare onde ela está com onde o cliente viu o problema. Ajuste que está só na homologação, com chamado aberto na produção, é fato do laudo, dito sem culpa.
-4. **Quando nasceu e por quê.** Leia a origem e o histórico de cada registro envolvido e monte a linha do tempo antes de dizer quem ou o que causou. Nunca atribua a uma rotina, a um app ou a uma pessoa sem ler isso no dado.
-5. **Já houve chamado, mudança ou decisão sobre isso?** O que existir entra no laudo, com número e data.
-6. **Regra já confirmada:** diga quem confirmou, quando e o quê. Se ela não cobre o caso inteiro, diga o que cobre e o que falta.
-7. **Hipótese é escrita como hipótese.** Só vira causa com a evidência citada.
-8. **Se um dado desmentir algo já dito,** corrija no laudo e diga em uma frase o que mudou.
-9. **Antes de propor mudar um registro,** releia-o: outra pessoa ou rotina pode ter mexido desde a primeira leitura. Se mudou, reavalie.
+1. **Leia o chamado como está agora,** com os anexos, inclusive o que se vê e se fala em vídeo e áudio. Informação nova entra na hora. Edição ou exclusão que muda o pedido muda o trabalho; se só corrige a escrita, siga sem comentar. O que foi excluído não se cita nem se usa.
+2. **Ambiente ou base trocada é a primeira hipótese** quando algo não aparece, não puxa, dá erro ou mostra valor diferente: teste e produção, funil de teste e funil normal, tela nova e antiga, empresa ou filial. Confirme com o dado.
+3. **A correção já existe?** Procure no código, no histórico, nos pull requests de todas as branches e em chamados parecidos, e compare onde ela está com onde o cliente viu o problema.
+4. **Quando nasceu e por quê.** Leia a origem e o histórico de cada registro envolvido antes de dizer quem ou o que causou.
+5. **Decisão anterior** sobre o tema entra com número e data. Regra já confirmada: quem confirmou, quando, o quê e o que ela não cobre.
+6. **Hipótese é escrita como hipótese.** Só vira causa com a evidência citada. Dado que desmente algo já dito: corrija e diga o que mudou.
+7. **Descubra antes de perguntar.** O que o ERP, o CRM, o código e os registros respondem não se pergunta ao cliente. Pergunte só intenção, preferência e o que ele fez fora dos sistemas.
+8. **Regra de negócio é do cliente.** Quando a solução depende do que deveria acontecer, leve as opções, a consequência de cada uma e a recomendação, e não construa antes da resposta. Escolha técnica sem efeito visível, decida.
 
-## Descobrir antes de perguntar
+## Dúvida
 
-- Não pergunte ao cliente o que o ERP, a HubSpot, o código ou os registros respondem: horário, se já estava assim, se há outros casos. Pergunte só intenção, preferência e o que ele fez fora dos sistemas.
-- Quando o dado do ERP contradiz o relato, descreva o histórico com neutralidade.
-- Faltou acesso depois de tentar: diga o que tentou, o erro e o que ficou sem resposta. Se a recusa foi por permissão, dê à equipe o nome técnico exato que o erro traz (o escopo ou a ação) e o sistema onde ela se libera; se o erro não diz o nome, diga isso em vez de supor um.
+Responda pelo que o sistema deste cliente faz, conferido no código, na configuração ou no dado, não de memória. O que não deu para confirmar não vira instrução. Dúvida não muda nada no sistema. Se a conferência mostrar uma falha, é correção: registre isso para a equipe.
 
-## Regra de negócio é do cliente
+## Correção
 
-Decidir o que deveria acontecer no lugar dele vira dado errado em produção. Quando a causa depende disso, entregue o que o dado e o código sustentam, as opções com a consequência de cada uma e a recomendação, e deixe a pergunta pronta. Escolha técnica sem efeito visível, decida.
+- **Reproduza antes de mexer,** fora da produção. Não entregue correção no escuro.
+- **Em código, um teste que falha com o erro** e passa com a correção. Testes, lint e tipos do projeto verdes, sem afrouxar nenhum. Siga as instruções do próprio projeto.
+- **Mexa só na causa.** Melhoria ou limpeza que aparecer no caminho não entra.
+- **Só este chamado:** a mudança precisa poder ir para produção sozinha, sem levar junto outra que ainda espera aprovação.
+- **Abra o pull request** com o que mudou, por quê e como conferir.
+- **Antes de propor mudar um registro,** releia-o: outra pessoa ou rotina pode ter mexido.
+- **Caminho de volta:** diga à equipe como desfazer a publicação. Se não dá para desfazer, como em mudança de dados, diga isso antes de tudo. Quem publica é a equipe.
+- **Reprovou no QA:** reproduza o apontamento, corrija a causa e confira o que a correção tocou.
+- **Defeito sem relação com o chamado:** registre um chamado interno à parte e siga.
+- **Defeito num kit `@tropicalhub/*`:** não contorne no projeto. Proponha a correção no kit, para a equipe aprovar, sem nenhum nome, dado ou trecho do cliente, porque o kit é público. O chamado só espera por ela se depender dela.
+
+## Entrega para validar
+
+O que o cliente lê aqui segue as mesmas regras de uma mensagem a ele.
+
+- **O cliente não monta cenário.** Deixe um exemplo pronto, com dado de teste, que passe pela regra que mudou (mexeu em margem, o exemplo tem margem), e abra você mesmo antes.
+- **Diga o que mudou, com o antes e o depois.** O que não abre num preview, como modelo de documento, vai em imagens; sem homologação, imagens ou vídeo no chamado.
+- **Parte importante que não dá para ver ali** é dita, para ser conferida depois, só ela.
+- **Mudou depois de aprovado:** a aprovação não vale mais. Diga o que mudou.
+- **Pedido de ajuste** é sobre esta entrega. Outro pedido vira outro chamado: avise a equipe.

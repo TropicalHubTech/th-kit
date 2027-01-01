@@ -8,14 +8,7 @@ const plugins = join(root, "plugins");
 const instructions = join(plugins, "th/instructions");
 /** What the agents of the support app follow. The app reads this folder from `main` by itself, so a mistake here reaches it. */
 const support = join(plugins, "support");
-const SUPPORT_AGENTS = new Set([
-  "triage",
-  "investigation",
-  "fix",
-  "ui_validation",
-  "reply_drafting",
-  "client_leader",
-]);
+const SUPPORT_AGENTS = new Set(["triage", "resolution", "qa"]);
 /** The app leaves out a skill longer than this. */
 const SUPPORT_TEXT_LIMIT = 40_000;
 /** Claude Code cuts the output of a hook here and never asks the model to read the rest. */
