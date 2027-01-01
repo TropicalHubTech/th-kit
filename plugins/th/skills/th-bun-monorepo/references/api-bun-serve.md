@@ -1,8 +1,8 @@
-# API com `Bun.serve` puro (padrão provado com Bun 1.5.0)
+# API with plain `Bun.serve` (pattern proven with Bun 1.5.0)
 
-Sem Hono, Express ou roteador próprio. O Bun traz roteamento (`routes`), erro (`error`), fallback (`fetch`), WebSocket, SQL e hash de senha.
+No Hono, Express, or custom router. Bun provides routing (`routes`), errors (`error`), fallback (`fetch`), WebSocket, SQL, and password hashing.
 
-## `src/index.ts`: só configuração e partida
+## `src/index.ts`: configuration and startup only
 
 ```ts
 import { createApp } from "./app";
@@ -14,9 +14,9 @@ const server = createApp({ port: Number(portValue) });
 console.log(`listening on ${server.port}`);
 ```
 
-Variável obrigatória ausente aborta o boot com exit 1 e a mensagem acima, sem subir meio configurado.
+A missing required variable aborts the boot with exit 1 and the message above, without starting half-configured.
 
-## `src/app.ts`: a fábrica
+## `src/app.ts`: the factory
 
 ```ts
 import { Database } from "bun:sqlite";
@@ -64,25 +64,25 @@ export function createApp(options: { port?: number } = {}) {
 }
 ```
 
-O formato de erro acima é o mínimo do exemplo. O formato real do projeto é o da skill `th-api-e-config` (`error.code`, `error.message`, `error.fields`), e ele também mora no pacote de contrato, para a rota e o front usarem o mesmo tipo. A rota `/register` de exemplo não trata e-mail repetido: em código real, a violação de unicidade é tratada ao inserir e vira erro de campo, senão o handler `error` a devolve como 500.
+The error format above is the minimum for the example. The project's real format is the one in the `th-api-and-config` skill (`error.code`, `error.message`, `error.fields`), and it also lives in the contract package, so that the route and the front end use the same type. The example `/register` route does not handle a repeated email: in real code, the uniqueness violation is handled at insert time and becomes a field error, otherwise the `error` handler returns it as a 500.
 
-## Comportamentos observados
+## Observed behaviors
 
-| Situação | Resultado |
+| Situation | Result |
 |---|---|
-| `/users/me` com rotas `/users/me`, `/users/:id`, `/users/*` | a literal ganha |
-| `/users/42` | `:id` ganha do `*` |
-| `/users/a/b` | cai no `*` |
-| `/users` (sem barra) com só `/users/*` | não casa; cai no `fetch` |
-| Rota como função com método diferente (PUT) | atende (qualquer método) |
-| Rota objeto por método, método não listado | cai no `fetch`; sem `fetch`, 404 vazio |
-| `HEAD` em rota objeto com `GET` | 200 sem corpo |
-| Barra final (`/u/x/`) | não casa com `/u/:id` |
-| Exceção lançada em rota | vai para `error`; a pilha vai para o log do servidor |
-| `request.params` | tipado pelo padrão da rota (`{ id: string }`) |
-| `server.url` | termina em `/`; monte caminhos com `new URL(path, server.url)` |
+| `/users/me` with routes `/users/me`, `/users/:id`, `/users/*` | the literal wins |
+| `/users/42` | `:id` beats `*` |
+| `/users/a/b` | falls to `*` |
+| `/users` (no slash) with only `/users/*` | no match; falls to `fetch` |
+| Function route with a different method (PUT) | handles it (any method) |
+| Method-keyed object route, method not listed | falls to `fetch`; without `fetch`, empty 404 |
+| `HEAD` on an object route with `GET` | 200 with no body |
+| Trailing slash (`/u/x/`) | does not match `/u/:id` |
+| Exception thrown in a route | goes to `error`; the stack goes to the server log |
+| `request.params` | typed by the route pattern (`{ id: string }`) |
+| `server.url` | ends in `/`; build paths with `new URL(path, server.url)` |
 
-## Teste de API (`bun:test`)
+## API test (`bun:test`)
 
 ```ts
 import { afterAll, beforeAll, expect, test } from "bun:test";
@@ -106,4 +106,4 @@ test("register rejects invalid email with field error", async () => {
 });
 ```
 
-Porta 0 deixa o sistema escolher uma porta livre, então testes em paralelo não colidem. O teste protege a regra de contrato (campo e código), não o texto.
+Port 0 lets the system pick a free port, so parallel tests do not collide. The test protects the contract rule (field and code), not the text.

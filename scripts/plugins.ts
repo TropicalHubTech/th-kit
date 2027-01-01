@@ -14,7 +14,7 @@ const SUPPORT_TEXT_LIMIT = 40_000;
 /** Claude Code cuts the output of a hook here and never asks the model to read the rest. */
 const HOOK_LIMIT = 10_000;
 /** The heading of the core where the second part for Claude Code starts, to keep each part under the limit. */
-const SPLIT = "\n## Disciplina de trabalho";
+const SPLIT = "\n## Work discipline";
 
 const read = (path: string) => readFileSync(path, "utf8");
 
@@ -67,6 +67,24 @@ const LEAKS: { name: string; pattern: RegExp; isExample?: (match: string) => boo
     isExample: (match) => EXAMPLE_NUMBERS.has(match) || /^0+$/.test(match),
   },
 ];
+
+/** Function words that English prose never uses: three in a line, outside quotes and code, are a sentence in Portuguese. */
+const PORTUGUESE =
+  /(?<![\p{L}\p{N}_-])(não|para|uma|quando|você|são|está|que|de|da|das|dos|em|na|nas|nos|ou|se|pelo|pela|mais|só|sem|como|também|já|cada|ele|ela)(?![\p{L}\p{N}_-])/giu;
+/** Words that used to be in names of skills, files and scripts. */
+const PORTUGUESE_NAME =
+  /(^|[-_./])(e|para|sem|que|de|da|do|com|regras?|telas?|testes?|mensagem|cliente|documentos?|fotos?|julgamento|prazos|rotina|estados?|abrir|componentes|graficos|limites|triagem)([-_.]|$)/;
+
+/** Lines of Portuguese prose. What a person types, reads or receives is quoted or in bold, so that does not count. */
+function portugueseLines(path: string, text: string): number[] {
+  let isFenced = false;
+  return text.split("\n").flatMap((line, index) => {
+    if (/^\s*(```|~~~)/.test(line)) isFenced = !isFenced;
+    if (path.endsWith(".md") && isFenced) return [];
+    const prose = line.replace(/`[^`]*`|\*\*.*?\*\*|"[^"]*"|“[^”]*”|'[^']*'/g, " ");
+    return (prose.match(PORTUGUESE)?.length ?? 0) >= 3 ? [index + 1] : [];
+  });
+}
 
 /** The app reads one `SKILL.md` per folder and gives it to the agents its header names: anything else is left out there. */
 function supportProblems(name: string): string[] {
@@ -152,12 +170,20 @@ function check(): string[] {
       }
 
   for (const path of files(plugins)) {
+    const inside = relative(plugins, path);
+    // The rules of the support app move to English together with the branch that rewrites them.
+    const isSupport = inside.startsWith("support/");
+    if (!isSupport && PORTUGUESE_NAME.test(inside))
+      problems.push(`plugins/${inside}: the name is in Portuguese`);
     if (
       !/\.(md|sh|json|toml|ts|mjs|js|py|html|scss|txt)$/.test(path) &&
       basename(path).includes(".")
     )
       continue;
     const text = read(path);
+    if (!isSupport && /\.(md|sh|json|ts|mjs|js|py|scss)$/.test(path))
+      for (const line of portugueseLines(path, text))
+        problems.push(`${relative(root, path)}:${line}: Portuguese outside quotes`);
     // Third-party texts and test vectors carry long numbers of their own.
     const isProse = path.endsWith(".md");
     for (const { name, pattern, isExample } of LEAKS) {

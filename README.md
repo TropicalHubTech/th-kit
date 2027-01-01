@@ -223,12 +223,12 @@ bunx @tropicalhub/skills install
 
 ## Skills of the Tropical Hub team
 
-Besides the guide of each package, this repository is a Claude Code plugin marketplace with the way the team works: screens, tests, HubSpot, tickets, messages, infrastructure. The skills are in Portuguese and live in [`plugins/`](./plugins).
+Besides the guide of each package, this repository is a Claude Code plugin marketplace with the way the team works: screens, tests, HubSpot, tickets, messages, infrastructure. The skills are in English, for the agents to read, and live in [`plugins/`](./plugins).
 
 | Plugin      | For whom                                                        | Where to turn it on   |
 | ----------- | --------------------------------------------------------------- | --------------------- |
 | `th`        | everybody who works on a project: skills, agents, rules, hooks  | in each project       |
-| `th-rotina` | who runs projects: Productive, deadlines, minutes, weekly Canva | only on your computer |
+| `th-routine` | who runs projects: Productive, deadlines, minutes, weekly Canva | only on your computer |
 
 **Turn it on in a project**, once (needs `git` and `jq`):
 

@@ -13,7 +13,7 @@ triggers:
   - "undo"
 ---
 
-HubSQL (`hubspot query`), portal (`HUBSPOT_PORTAL_ID`) e escrita segura no CRM da Tropical Hub estão em `th-hubspot`. Esta skill é só o lote: JSONL, paginação, simulação e `hubspot history`.
+HubSQL (`hubspot query`), the portal (`HUBSPOT_PORTAL_ID`), and safe writes to the Tropical Hub CRM are covered in `th-hubspot`. This skill covers only bulk work: JSONL, pagination, dry-run, and `hubspot history`.
 
 ## Resources
 
