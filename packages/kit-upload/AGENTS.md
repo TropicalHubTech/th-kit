@@ -125,7 +125,7 @@ Without React: `watchFilePreview(client.fileOf(id), show)` from `/client`, or wi
 
 - The kind is what this browser really opens, tried by the bytes and never by the name: a HEIC or a `.mov` it cannot draw or play comes back as `file`. So does a PDF where the browser has no viewer.
 - The address is the same for everyone who shows the file. It lasts while the upload is in the client or a screen shows it, and is revoked after: never call `URL.revokeObjectURL` on it, and never keep it.
-- What was sent stays here while its upload is in the list, so who sent it does not download it back: leave a `done` upload there while it may be shown. `dismiss` and `keepDoneMs` let it go, except for what a screen shows at that moment.
+- What was sent stays here while its upload is in the list, so who sent it does not download it back: leave a `done` upload there while it may be shown. `dismiss` and `keepDoneMs` let it go, except for what a screen shows, or starts to show within a second. When the new place takes longer, as after a slow action, dismiss only once it is there.
 - A `File` that never went through the client works too: keep the same object between renders.
 - An object URL acts as your application, so none is made for HTML, XML or anything else that could run as a page. An SVG comes as a `data:` address, which has no origin: use it only in an `img`. A PDF has exactly `application/pdf`; a sandboxed frame does not open it.
 - With a content security policy: `img-src blob: data:`, `media-src blob:`, `frame-src blob:`.

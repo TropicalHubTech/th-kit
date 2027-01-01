@@ -180,19 +180,21 @@ test("the screen that takes a file over keeps its address, and the server render
   expect(renderToString(screen("server"))).toContain("server absent");
   const host = document.createElement("div");
   const root = createRoot(host);
-  // `act` runs the effects when it ends, so the timers are waited for in another one.
+  // `act` runs the effects when it ends, so the timers are waited for in another one: longer than the grace of an address.
   const show = async (change: () => void) => {
     await act(async () => change());
-    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1_100)));
   };
   await show(() => root.render(screen("chip")));
   const url = host.textContent?.split(" ")[2] ?? "";
   expect(host.textContent).toStartWith("chip image blob:");
-  // As a message is sent: it leaves the client in the same turn in which another place shows it.
-  await show(() => {
+  // As a message is sent: it leaves the client, and the place that takes it over only shows up in a later render.
+  await act(async () => {
     client.cancel(id);
-    root.render(screen("message"));
+    root.render(screen(null));
   });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  await show(() => root.render(screen("message")));
   expect(host.textContent).toBe(`message image ${url}`);
   expect(revoked).toEqual([]);
   await show(() => root.render(screen(null)));

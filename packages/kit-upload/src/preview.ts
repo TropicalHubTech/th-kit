@@ -41,6 +41,15 @@ const opensAsMedia = (url: string, tag: "video" | "audio", declared: string) =>
     media.load();
   });
 
+/**
+ * A WebM names the codec of each of its tracks near the start (`A_` sound, `V_` picture). A browser that knows it by its name alone
+ * calls a recording of sound only a video.
+ */
+function isSoundOnly(head: Uint8Array): boolean {
+  const text = new TextDecoder().decode(head);
+  return text.includes("A_") && !text.includes("V_");
+}
+
 /** A drawing can carry scripts: a `data:` address has no origin, so even opened by itself it cannot act as the application. */
 async function readDrawing(file: Blob): Promise<FilePreview> {
   if (file.size > MAX_SVG_BYTES) return NOTHING;
@@ -69,7 +78,11 @@ async function read(file: Blob, entry: HeldFile): Promise<FilePreview> {
       ? (await opensAsPicture(url))
         ? "image"
         : null
-      : await opensAsMedia(url, family as "video" | "audio", file.type);
+      : await opensAsMedia(
+          url,
+          family as "video" | "audio",
+          type === "video/webm" && isSoundOnly(head) ? "audio/webm" : file.type,
+        );
   return kind ? { kind, url } : NOTHING;
 }
 

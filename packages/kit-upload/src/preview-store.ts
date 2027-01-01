@@ -9,6 +9,12 @@ export type FilePreview =
 export const ABSENT: FilePreview = { kind: "absent", url: null };
 const READING: FilePreview = { kind: "reading", url: null };
 
+/**
+ * How long an address nobody holds still lasts: an effect that runs again, or a screen that takes over from another, even in a later
+ * render as in a transition, holds it again in that time.
+ */
+const GRACE_MS = 1_000;
+
 export interface HeldFile {
   preview: FilePreview;
   /** The object URL, which has to be revoked. */
@@ -54,8 +60,7 @@ export function holdFile(file: Blob) {
       isHeld = false;
       if (whenGone) entry.whenGone.add(whenGone);
       entry.holders -= 1;
-      // Later, not now: an effect that runs again, or one screen taking over from another, holds it again right away.
-      if (entry.holders === 0) setTimeout(() => letGo(file, entry), 0);
+      if (entry.holders === 0) setTimeout(() => letGo(file, entry), GRACE_MS);
     },
   };
 }

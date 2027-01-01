@@ -60,7 +60,8 @@ const HEIC = [0, 0, 0, 24, ..."ftypheic"].map((one) =>
 const fileOf = (content: string | number[], name: string, type = "") =>
   new File([typeof content === "string" ? content : new Uint8Array(content)], name, { type });
 
-const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
+/** Longer than an address nobody holds still lasts. */
+const afterGrace = () => new Promise((resolve) => setTimeout(resolve, 1_100));
 
 /** What is shown of a file, once it has been opened. `close` stops showing it. */
 async function show(file: Blob) {
@@ -115,8 +116,16 @@ test("what the browser cannot open is said, whatever its name, and keeps no addr
   URL.createObjectURL = create;
   expect(await shown(fileOf(MP4, "clip.mov"))).toEqual(["video", "video/mp4"]);
   expect(await shown(fileOf(WEBM, "voice.webm", "audio/webm"))).toEqual(["audio", "video/webm"]);
-  // The same bytes as a video: its picture cannot be drawn, so it is not offered as a sound.
-  expect(await shown(fileOf(WEBM, "screen.webm", "video/webm"))).toEqual(["file", null]);
+  // A picture track that cannot be drawn is not offered as a sound. With a sound track only, it is one, whatever its name says.
+  const tracks = (codecs: string) => [...WEBM, ...new TextEncoder().encode(codecs)];
+  expect(await shown(fileOf(tracks("V_VP9 A_OPUS"), "a.webm", "video/webm"))).toEqual([
+    "file",
+    null,
+  ]);
+  expect(await shown(fileOf(tracks("A_OPUS"), "b.webm", "video/webm"))).toEqual([
+    "audio",
+    "video/webm",
+  ]);
 });
 
 test("one address for all who show a file, kept while any of them or the upload client holds it", async () => {
@@ -126,16 +135,16 @@ test("one address for all who show a file, kept while any of them or the upload 
   const first = await show(client.fileOf(id) as Blob);
   const url = first.preview.url as string;
   first.close();
-  await tick();
+  await afterGrace();
   // No screen shows it, and the upload is still there.
   const chip = await show(file);
   expect([chip.preview.url, typeOf(url)]).toEqual([url, "image/png"]);
   client.cancel(id);
-  await tick();
+  await afterGrace();
   // Gone from the list, and still on a screen.
   expect([client.fileOf(id), typeOf(url)]).toEqual([file, "image/png"]);
   chip.close();
-  await tick();
+  await afterGrace();
   expect([client.fileOf(id), typeOf(url)]).toEqual([null, "revoked"]);
   client.close();
 });
