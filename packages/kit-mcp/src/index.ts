@@ -8,6 +8,7 @@ export {
   type McpServer,
   type McpServerOptions,
 } from "./server.ts";
+export type { McpClientInfo } from "./client-info.ts";
 export {
   conformanceProblems,
   iconProblems,

@@ -1,5 +1,11 @@
 import { runTool, type ToolContext, type ToolRegistry } from "@tropicalhub/kit-tools";
 import {
+  clientInfoOfSession,
+  readClientInfo,
+  sessionIdFor,
+  type McpClientInfo,
+} from "./client-info.ts";
+import {
   conformanceProblems,
   describeToolFor,
   eraOf,
@@ -13,6 +19,7 @@ import {
 import {
   ErrorCode,
   LEGACY_VERSIONS,
+  META_CLIENT_INFO,
   META_SERVER_INFO,
   META_VERSION,
   MODERN_VERSION,
@@ -26,8 +33,8 @@ import {
 
 // An MCP server over HTTP from the same tool registry the assistants use. `fetch` is a plain Request -> Response handler for
 // `Bun.serve`. A tool declared once (kit-tools) serves the assistant loop and this door, and `runTool` refuses identically on
-// both. The server is stateless: no session ids, no GET stream. Modern clients (2026-07-28, per-request metadata) and legacy
-// ones (the `initialize` handshake) are both served on the one endpoint.
+// both. The server is stateless: it keeps no session and opens no GET stream. Modern clients (2026-07-28, per-request metadata)
+// and legacy ones (the `initialize` handshake) are both served on the one endpoint.
 
 /** Who is calling, as the auth hook resolved it. `principal` feeds the tool context; it never comes from the body. */
 export interface McpPrincipal {
@@ -78,16 +85,25 @@ export interface McpServerOptions<Context extends ToolContext = ToolContext> {
   /**
    * Resolves the caller from the request (a bearer token, a session). Return null to refuse with 401. Absent: every caller is
    * anonymous and only `public` tools are listed and callable.
+   *
+   * It runs after the whole body has arrived, so what it answers holds for the call that follows, however slowly the body was
+   * sent. The body of `request` is therefore already read: a check that needs it (a signature over it) takes `received.body`.
    */
-  authenticate?: (request: Request) => Promise<McpPrincipal | null> | McpPrincipal | null;
+  authenticate?: (
+    request: Request,
+    received: { body: string },
+  ) => Promise<McpPrincipal | null> | McpPrincipal | null;
   /**
    * The tool context for a call (add your database handle, tenant). Default: `{ principal }`. Put `call.signal` in it and hand it to
    * what the tool waits for (`fetch(url, { signal })`): it is aborted when the call takes longer than `callTimeoutMs`.
+   *
+   * `call.client` is the application that is talking, as it says itself: show it and record it, never grant anything by it.
+   * Absent when the client declared none, or speaks a revision before 2026-07-28 and did not send the session id back.
    */
   createContext?: (
     caller: McpPrincipal,
     request: Request,
-    call: { signal: AbortSignal },
+    call: { signal: AbortSignal; client?: McpClientInfo },
   ) => Context;
   /** Origins allowed when the request carries an `Origin` header (browsers). Default none: any Origin is refused (403). */
   allowedOrigins?: readonly string[];
@@ -139,13 +155,16 @@ const reply = (status: number, body: unknown, headers: Record<string, string> = 
 const failure = (id: JsonRpcId | null, error: JsonRpcError, status = 200): Response =>
   reply(status, { jsonrpc: "2.0", id, error });
 
-const success = (id: JsonRpcId, result: unknown): Response =>
-  reply(200, { jsonrpc: "2.0", id, result });
+const success = (id: JsonRpcId, result: unknown, headers?: Record<string, string>): Response =>
+  reply(200, { jsonrpc: "2.0", id, result }, headers);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** Reads the body up to `max` bytes, counting as it streams. Null when it is bigger. */
+/**
+ * Reads the body up to `max` bytes, counting as it streams. Null when it is bigger. This runs before anybody is authenticated,
+ * so what arrives is copied into one buffer: a body sent a byte at a time costs no more memory than one sent at once.
+ */
 async function readBody(request: Request, max: number): Promise<string | null> {
   const declared = Number(request.headers.get("content-length") ?? 0);
   if (declared > max) return null;
@@ -157,19 +176,25 @@ async function readBody(request: Request, max: number): Promise<string | null> {
   }
   if (!request.body) return "";
   const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
+  let buffer = Buffer.allocUnsafe(Math.min(4_096, max));
   let total = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    total += value.byteLength;
-    if (total > max) {
+    const size = total + value.byteLength;
+    if (size > max) {
       await reader.cancel();
       return null;
     }
-    chunks.push(value);
+    if (size > buffer.length) {
+      const bigger = Buffer.allocUnsafe(Math.min(max, Math.max(size, buffer.length * 2)));
+      buffer.copy(bigger, 0, 0, total);
+      buffer = bigger;
+    }
+    buffer.set(value, total);
+    total = size;
   }
-  return Buffer.concat(chunks).toString("utf8");
+  return buffer.toString("utf8", 0, total);
 }
 
 export function createMcpServer<Context extends ToolContext = ToolContext>(
@@ -293,6 +318,7 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
     args: unknown,
     caller: McpPrincipal,
     request: Request,
+    client: McpClientInfo | undefined,
     withStructured: boolean,
   ): Promise<McpToolResult | null> {
     const tool = options.registry.get(name);
@@ -300,7 +326,10 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
     if (!tool || (tool.access === "authenticated" && caller.principal === null)) return null;
     const controller = new AbortController();
     const context = options.createContext
-      ? options.createContext(caller, request, { signal: controller.signal })
+      ? options.createContext(caller, request, {
+          signal: controller.signal,
+          ...(client ? { client } : {}),
+        })
       : ({ principal: caller.principal } as ToolContext);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<"timeout">((resolve) => {
@@ -336,6 +365,11 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
           : {}),
       };
     }
+    if (outcome.reason === "refused")
+      return {
+        content: [{ type: "text", text: `refused: ${outcome.message}` }],
+        isError: true,
+      };
     const problems = outcome.problems ?? [];
     const more =
       problems.length > MAX_PROBLEMS ? `; and ${problems.length - MAX_PROBLEMS} more` : "";
@@ -368,14 +402,7 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
     if (request.method !== "POST")
       return new Response(null, { status: 405, headers: { allow: "POST" } });
 
-    let caller: McpPrincipal = { principal: null };
-    if (options.authenticate) {
-      const resolved = await options.authenticate(request);
-      if (resolved === null)
-        return reply(401, { error: "unauthorized" }, { "www-authenticate": challengeFor(request) });
-      caller = resolved;
-    }
-
+    // The body first: a caller authenticated before it arrived could still be sending it long after losing the access.
     const text = await readBody(request, limits.maxBodyBytes);
     if (text === null)
       return failure(
@@ -383,6 +410,15 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
         { code: ErrorCode.InvalidRequest, message: "Request body too large" },
         413,
       );
+
+    let caller: McpPrincipal = { principal: null };
+    if (options.authenticate) {
+      const resolved = await options.authenticate(request, { body: text });
+      if (resolved === null)
+        return reply(401, { error: "unauthorized" }, { "www-authenticate": challengeFor(request) });
+      caller = resolved;
+    }
+
     let message: unknown;
     try {
       message = JSON.parse(text);
@@ -412,8 +448,8 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
       method === "initialize" ||
       header === null ||
       (LEGACY_VERSIONS as readonly string[]).includes(header);
+    const meta = isRecord(params._meta) ? params._meta : {};
     if (!isLegacy) {
-      const meta = isRecord(params._meta) ? params._meta : {};
       if (header !== MODERN_VERSION)
         return failure(
           id,
@@ -466,12 +502,18 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
         const negotiated = (LEGACY_VERSIONS as readonly string[]).includes(requested)
           ? requested
           : LEGACY_VERSIONS[0];
-        return success(id, {
-          protocolVersion: negotiated,
-          capabilities,
-          serverInfo: serverInfoOf(negotiated),
-          ...(options.instructions ? { instructions: options.instructions } : {}),
-        });
+        const client = readClientInfo(params.clientInfo);
+        return success(
+          id,
+          {
+            protocolVersion: negotiated,
+            capabilities,
+            serverInfo: serverInfoOf(negotiated),
+            ...(options.instructions ? { instructions: options.instructions } : {}),
+          },
+          // Not a session to keep: the id only brings the name of the client back with each later request.
+          client ? { "mcp-session-id": sessionIdFor(client) } : undefined,
+        );
       }
       case "ping":
         return success(id, {});
@@ -515,6 +557,9 @@ export function createMcpServer<Context extends ToolContext = ToolContext>(
           params.arguments,
           caller,
           request,
+          isLegacy
+            ? clientInfoOfSession(request.headers.get("mcp-session-id"))
+            : readClientInfo(meta[META_CLIENT_INFO]),
           hasStructuredOutput(isLegacy ? eraOf(header) : MODERN_VERSION),
         );
         if (result === null)

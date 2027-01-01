@@ -7,7 +7,8 @@ import {
   toolDefinitionOf,
   type ToolMappingOptions,
 } from "./client-core.ts";
-import { META_VERSION, MODERN_VERSION, type McpTool } from "./protocol.ts";
+import type { McpClientInfo } from "./client-info.ts";
+import { META_CLIENT_INFO, META_VERSION, MODERN_VERSION, type McpTool } from "./protocol.ts";
 
 /** A small modern-era MCP client over `fetch` for tests and examples: builds the headers and `_meta` the spec requires. */
 export interface McpTestClient {
@@ -134,7 +135,7 @@ export function createFakeMcpClient(options: FakeMcpClientOptions = {}): FakeMcp
 
 export function createMcpTestClient(
   send: (request: Request) => Promise<Response>,
-  options: { url: string; token?: string },
+  options: { url: string; token?: string; clientInfo?: McpClientInfo },
 ): McpTestClient {
   let nextId = 1;
   const call: McpTestClient["call"] = async (method, params = {}, headers = {}) => {
@@ -142,7 +143,13 @@ export function createMcpTestClient(
       jsonrpc: "2.0",
       id: nextId++,
       method,
-      params: { ...params, _meta: { [META_VERSION]: MODERN_VERSION } },
+      params: {
+        ...params,
+        _meta: {
+          [META_VERSION]: MODERN_VERSION,
+          ...(options.clientInfo ? { [META_CLIENT_INFO]: options.clientInfo } : {}),
+        },
+      },
     };
     const response = await send(
       new Request(options.url, {

@@ -28,10 +28,13 @@ Or `createMcpServer(options).fetch` inside your own `Bun.serve`.
 
 - A tool whose `approve` is `true` or a function waits for a person in `kit-ai`; MCP has no approval step, so `createMcpServer` throws at boot naming those tools. Serve a registry without approval-gated tools here.
 - `authenticate` returns `{ principal }`, or `null` for a 401 with `WWW-Authenticate` (with `resourceMetadataUrl` it carries `resource_metadata="..."`, which is how an OAuth client such as Claude finds the authorization server, plus `error="invalid_token"` when a token was sent; `challengeScope` adds `scope`). `resourceMetadataUrl(resource)` and `protectedResourceMetadata({ resource, authorizationServers })` build the address and the RFC 9728 document; `@tropicalhub/kit-auth/oauth` serves both for you; without the hook every caller is anonymous and only sees `public` tools. The principal feeds `context.principal` (and `createContext` adds what the tool needs); it never comes from the body.
+- `authenticate(request, { body })` runs after the body has arrived, read up to `maxBodyBytes` into one buffer before anybody is authenticated, so a body sent slowly cannot outlive the access of its sender. `request` is already consumed.
+- `createContext` receives `call.client` (`McpClientInfo`: name, version, title), cleaned and cut to 100 characters each: from `_meta` on `2026-07-28`; before it, from the `Mcp-Session-Id` that `initialize` answers with, which carries it (nothing is stored). Self-reported: never an input to authorisation.
+- A tool that throws `ToolRefusal` answers `isError: true` with `refused: <message>`.
 - A tool the caller cannot see responds as nonexistent (`-32602 Unknown tool`), without revealing that it exists.
 - A tool failure (invalid input, exception, output outside the schema) becomes a result with `isError: true` and text the agent can act on (including the schema problems); an unknown tool and a malformed request are JSON-RPC errors.
 - Origin: any `Origin` outside `allowedOrigins` gets a 403. GET and DELETE get a 405. A notification gets a 202. The `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` headers are checked against the body (`-32020`); an unknown version returns `-32022` with the supported ones.
-- Limits (`limits`): maximum body size counted while reading (413), calls per minute per caller (429), concurrent calls, time per call. No GET stream and no session.
+- Limits (`limits`): maximum body size counted while reading (413), calls per minute per caller (429), concurrent calls, time per call. No GET stream and no stored session (`Mcp-Session-Id` only carries the client's name; the server never requires it and never answers 404 for it).
 - `outputSchema` and `structuredContent` only for tools with an object output, and only to revisions that define them (not `2025-03-26`).
 - A cacheable result of the `2026-07-28` revision (`server/discover`, `tools/list`) carries `ttlMs: 0` and `cacheScope: "private"`: nothing is worth caching, and the answer depends on who asks. Legacy revisions get neither field.
 - `presentation` (title, description, website, icons) and each tool's `title`, `icons` and `annotations` are checked at creation and sent only in the fields the negotiated revision defines. A tool without a title or an explicit `readOnlyHint` (and, if it writes, `destructiveHint` and `idempotentHint`) is a warning, or an error with `conformance: "error"`. Where each assistant takes the icon from: README, section "Presentation".
@@ -66,6 +69,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-mcp/` (`SKILL.md` w
 - `function iconProblems(icons: readonly ToolIcon[], where: string): string[]`: The problems of a list of icons, each saying what to change.
 - `interface JsonRpcError`
 - `const LEGACY_VERSIONS`
+- `interface McpClientInfo`: The `Implementation` a client declares.
 - `type McpConformance`: What to do when a tool lacks a title or a hint the assistants ask for: `warn` keeps the server up, `error` refuses to boot.
 - `interface McpConnection`: What tells the address a request came from: the server `Bun.serve` hands to its `fetch`.
 - `interface McpIcon extends ToolIcon`: An icon of the server.
