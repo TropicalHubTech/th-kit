@@ -34,7 +34,7 @@ The tool loop adds <!-- bench:ai.loop.overheadPerStepMicros -->0.84 µs per tool
 | Overhead on a plain answer         | <!-- bench:ai.loop.plainAnswerOverheadMicros -->0.48 µs |
 | Overhead per tool step             | <!-- bench:ai.loop.overheadPerStepMicros -->0.84 µs     |
 | Full `answer` call (memory ledger) | <!-- bench:ai.loop.fullAnswerMicros -->6.5 µs           |
-| Size (gzip)                        | <!-- bench:size.sizes.kit-ai.gzipBytes /1000 -->16.1 KB |
+| Size (gzip)                        | <!-- bench:size.sizes.kit-ai.gzipBytes /1000 -->16.3 KB |
 
 The provider and the ledger are stubs: a model call takes hundreds of milliseconds and a real ledger adds its database round trips.
 
@@ -205,6 +205,10 @@ The gateway takes the dialect of the endpoint: `format: "json_schema"` (default)
 
 The Anthropic provider sends no sampling parameters (current models reject them, so `temperature` has no effect there) and drops the schema keywords structured output rejects (`maxLength`, `minimum` and the like); `answer` still checks them. Current models reason before answering and that counts against `maxOutputTokens`: leave room for it.
 
+**Prompt caching.** A request with tools, or with their results, asks for the 5-minute cache: one marker on the system prompt (which holds the tools too) and the automatic one, which follows the conversation as it grows. Each step of a loop then reads what the step before wrote. A single call without tools is sent unmarked. There is nothing to turn on, but keep the prefix still: a `beforeModel` that changes the system prompt, the tools or an earlier message makes every step write again, and pay for it. A loop that answers at once, without using its tools, pays the write (1.25 times the input) for nothing; a prompt under the model's minimum is not cached and costs as before.
+
+The result says what the cache served and took (`cacheReadTokens`, `cacheWriteTokens`, both already inside `inputTokens`). `runToolLoop`, `answer` and the router charge them at their own rates. With a ledger of your own, use the `costMicros` of the loop, or hand the result of a call to the pricing: `pricing.costMicros(model, result.inputTokens, result.outputTokens, result)`. Without that last argument the whole prompt is charged as input.
+
 ### 📚 The model catalog
 
 Plug a provider with one declaration (driver, key and, when it is not the usual one, address) and the kit brings the models its API lists, with readable names, the provider to talk to them and their prices. There is no typed list of models anywhere.
@@ -271,7 +275,7 @@ createModelCatalog({
 });
 ```
 
-The table is one file, [`src/prices.ts`](src/prices.ts), keyed by exact id, each provider with the official page it was read from and the date. **When a model comes out**: open that page, add the id with its price (and its long-context tier, if it has one), move `checkedOn` to today and release a patch. Never copy a price from memory or from another model. Your own `prices` cover the time in between. It holds list prices for plain calls: discounts, batch and cache rates are not in it.
+The table is one file, [`src/prices.ts`](src/prices.ts), keyed by exact id, each provider with the official page it was read from and the date. **When a model comes out**: open that page, add the id with its price (and its long-context tier, if it has one), move `checkedOn` to today and release a patch. Never copy a price from memory or from another model. Your own `prices` cover the time in between. It holds list prices: discounts and batch rates are not in it. Cache rates are given for Anthropic, whose cached tokens the kit counts (`cacheReadUsdMicrosPerMillionTokens` and `cacheWriteUsdMicrosPerMillionTokens`, both optional, also inside `longContext`). A price without them, yours included, charges a cache read as plain input and a cache write as 1.25 times the input, so give them with your own price of a Claude model.
 
 #### 🖼️ Icons
 
@@ -507,7 +511,7 @@ const fromEnvironment = loadAiProvider(process.env, true, { readStream: readGate
 
 ### 💰 The cost ledger
 
-Money is **millionths of a US dollar** (integers). A call is reserved before it is made and settled with what it really cost, so a call in flight already counts against the ceilings.
+Money is **millionths of a US dollar** (integers). A call is reserved before it is made and settled with what it really cost, so a call in flight already counts against the ceilings. The reservation takes the whole prompt at the input price, or at the cache write price where that is dearer.
 
 ```ts
 import { createMemoryLedger, createPricing } from "@tropicalhub/kit-ai";

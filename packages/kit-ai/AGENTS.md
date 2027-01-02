@@ -116,12 +116,13 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `interface AssistantRegistry`
 - `interface BudgetLedger extends CostLedger`: A ledger wrapper that enforces one shared ceiling across every assistant (feature key) of a group of tasks.
 - `function buildPrompt<Data`: System prompt and messages for one answer.
+- `interface CachedTokens`: The parts of a prompt that a provider prices apart.
 - `interface CallOptions`
 - `const CHARACTERS_PER_TOKEN`: About three characters per token over-counts a little for most text, which is the safe side for a ceiling.
 - `type ChatMessage`
 - `function checkApprovalDecisions(`: Decisions checked against the pending calls: every approval-gated call has one, and no decision names another call.
 - `interface CompletionRequest`
-- `interface CompletionResult`
+- `interface CompletionResult extends CachedTokens`
 - `const containsCodeOrLink`
 - `interface CostLedger`
 - `function createAssistantRegistry(`: What must be unique across assistants: the key; a tool name means one tool.

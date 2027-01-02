@@ -28,6 +28,7 @@ export {
   UnknownPriceError,
   CHARACTERS_PER_TOKEN,
   FALLBACK_PRICE,
+  type CachedTokens,
   type ModelPrice,
   type Pricing,
   type PricingOptions,

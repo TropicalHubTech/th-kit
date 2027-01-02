@@ -1,5 +1,11 @@
 import { createFallback, type FallbackOptions } from "./fallback.ts";
-import { defaultPricing, pricingFor, UnknownPriceError, type Pricing } from "./pricing.ts";
+import {
+  defaultPricing,
+  pricingFor,
+  UnknownPriceError,
+  type CachedTokens,
+  type Pricing,
+} from "./pricing.ts";
 import { AiProviderError, type AiProvider } from "./types.ts";
 
 export type { FallbackEvent, FallbackOptions } from "./fallback.ts";
@@ -49,9 +55,10 @@ function costOf(
   model: string,
   input: number,
   output: number,
+  cached: CachedTokens,
 ): number | undefined {
   try {
-    return pricing.costMicros(model, input, output);
+    return pricing.costMicros(model, input, output, cached);
   } catch (error) {
     if (error instanceof UnknownPriceError) return undefined;
     throw error;
@@ -97,8 +104,8 @@ export function createModelRouter<Name extends string, Route extends string>(
           (pricing, served) => pricing.priceOf(served).outputUsdMicrosPerMillionTokens,
         ),
       }),
-      costMicros: (model, input, output) =>
-        dearest(model, (pricing, served) => pricing.costMicros(served, input, output)),
+      costMicros: (model, input, output, cached) =>
+        dearest(model, (pricing, served) => pricing.costMicros(served, input, output, cached)),
       estimateCostMicros: (model, characters, output) =>
         dearest(model, (pricing, served) => pricing.estimateCostMicros(served, characters, output)),
       async load(model) {
@@ -134,7 +141,7 @@ export function createModelRouter<Name extends string, Route extends string>(
             const { inputTokens, outputTokens } = result;
             const costMicros =
               result.costMicros === undefined && inputTokens !== null && outputTokens !== null
-                ? costOf(pricingOf(provider), model, inputTokens, outputTokens)
+                ? costOf(pricingOf(provider), model, inputTokens, outputTokens, result)
                 : undefined;
             return {
               ...result,

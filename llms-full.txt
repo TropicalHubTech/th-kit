@@ -344,7 +344,7 @@ Use `createMemoryAccessStore()` in tests. A store of your own runs `runAccessCon
 
 ---
 
-# @tropicalhub/kit-ai 0.9.0
+# @tropicalhub/kit-ai 0.10.0
 
 # @tropicalhub/kit-ai
 
@@ -464,12 +464,13 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `interface AssistantRegistry`
 - `interface BudgetLedger extends CostLedger`: A ledger wrapper that enforces one shared ceiling across every assistant (feature key) of a group of tasks.
 - `function buildPrompt<Data`: System prompt and messages for one answer.
+- `interface CachedTokens`: The parts of a prompt that a provider prices apart.
 - `interface CallOptions`
 - `const CHARACTERS_PER_TOKEN`: About three characters per token over-counts a little for most text, which is the safe side for a ceiling.
 - `type ChatMessage`
 - `function checkApprovalDecisions(`: Decisions checked against the pending calls: every approval-gated call has one, and no decision names another call.
 - `interface CompletionRequest`
-- `interface CompletionResult`
+- `interface CompletionResult extends CachedTokens`
 - `const containsCodeOrLink`
 - `interface CostLedger`
 - `function createAssistantRegistry(`: What must be unique across assistants: the key; a tool name means one tool.
@@ -1877,7 +1878,7 @@ The fakes never go to a deployed environment: `defineAuth` takes the fake hasher
 
 ---
 
-# @tropicalhub/kit-chat 0.2.4
+# @tropicalhub/kit-chat 0.2.5
 
 # @tropicalhub/kit-chat
 
@@ -2215,7 +2216,7 @@ Nothing a person types is lost: drafts in the browser and in the account, the ne
 
 ---
 
-# @tropicalhub/kit-eval 0.1.10
+# @tropicalhub/kit-eval 0.1.11
 
 # @tropicalhub/kit-eval
 
@@ -4179,7 +4180,7 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 
 ---
 
-# @tropicalhub/kit-workflow 0.4.4
+# @tropicalhub/kit-workflow 0.4.5
 
 # @tropicalhub/kit-workflow
 
@@ -4732,7 +4733,7 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 | `kit-realtime-client`                    | <!-- bench:size.sizes.kit-realtime-client.gzipBytes -->2,392 B                 | <!-- bench:size.sizes.kit-realtime-client.budgetBytes -->2,450 B                 | no server code (checked)                                                                                                    |
 | `kit-react`                              | <!-- bench:size.sizes.kit-react.gzipBytes -->496 B                             | <!-- bench:size.sizes.kit-react.budgetBytes -->700 B                             | with `react` external                                                                                                       |
 | `kit-tools`                              | <!-- bench:size.sizes.kit-tools.gzipBytes -->1,947 B                           | <!-- bench:size.sizes.kit-tools.budgetBytes -->2,000 B                           | tool declaration, validation, approval check                                                                                |
-| `kit-ai`                                 | <!-- bench:size.sizes.kit-ai.gzipBytes -->16,096 B                             | <!-- bench:size.sizes.kit-ai.budgetBytes -->16,200 B                             | gateway and fake, cost ledger, prices, loop, defenses, tool approval, subagents                                             |
+| `kit-ai`                                 | <!-- bench:size.sizes.kit-ai.gzipBytes -->16,299 B                             | <!-- bench:size.sizes.kit-ai.budgetBytes -->16,450 B                             | gateway and fake, cost ledger, prices, loop, defenses, tool approval, subagents                                             |
 | `kit-mcp`                                | <!-- bench:size.sizes.kit-mcp.gzipBytes -->6,578 B                             | <!-- bench:size.sizes.kit-mcp.budgetBytes -->6,700 B                             | tools, auth, limits, approval gate refusal                                                                                  |
 | `kit-mcp/client`                         | <!-- bench:size.sizes.kit-mcp/client.gzipBytes -->4,819 B                      | <!-- bench:size.sizes.kit-mcp/client.budgetBytes -->4,950 B                      | remote tools, modern/legacy negotiation, SSE reader, mapping and typed errors                                               |
 | `kit-chat` (server)                      | <!-- bench:size.sizes.kit-chat.gzipBytes -->3,673 B                            | <!-- bench:size.sizes.kit-chat.budgetBytes -->3,900 B                            | conversations, store and memory (kit-ai is external)                                                                        |
