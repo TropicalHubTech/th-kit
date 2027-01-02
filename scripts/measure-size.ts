@@ -125,26 +125,26 @@ export const budgets: Budget[] = [
     name: "kit-ai",
     entry: "packages/kit-ai/dist/index.js",
     target: "bun",
-    maxGzipBytes: 16_200, // +600 B: tools on a provider that holds its own loop, and the caps on tool calls, tokens and result size
+    maxGzipBytes: 16_450, // +250 B: prompt caching, and the cache rates in the table of known prices
   },
   {
     name: "kit-ai/router",
     entry: "packages/kit-ai/dist/router.js",
     target: "bun",
-    maxGzipBytes: 2_700, // +1 KB: brings the pricing and its table of known prices
+    maxGzipBytes: 2_950, // +250 B: cache rates in the pricing and its table
   },
   {
     name: "kit-ai/decisions",
     entry: "packages/kit-ai/dist/decisions.js",
     target: "bun",
-    maxGzipBytes: 4_200, // +1.2 KB: brings the pricing and its table of known prices
+    maxGzipBytes: 4_450, // +250 B: cache rates in the pricing and its table
   },
   // Every driver, with the providers of the kit it builds.
   {
     name: "kit-ai/catalog",
     entry: "packages/kit-ai/dist/catalog.js",
     target: "bun",
-    maxGzipBytes: 18_700, // +2.3 KB: its subscription provider runs the host's tools
+    maxGzipBytes: 18_950, // +250 B: prompt caching and the cache rates
   },
   {
     name: "kit-ai/models (browser)",

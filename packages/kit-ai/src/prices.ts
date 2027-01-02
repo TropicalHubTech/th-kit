@@ -3,8 +3,9 @@
 // write a price from memory. A price given by the project or by the provider's API wins over this table, and a model that is
 // not here and has no other price is refused by a metered call (`UnknownPriceError`) instead of being guessed.
 //
-// Standard, synchronous, pay-per-use prices in US dollars per million tokens: no batch, priority, cache or regional discounts
-// or surcharges. Where a provider charges by the time of day, the higher price is here.
+// Standard, synchronous, pay-per-use prices in US dollars per million tokens: no batch, priority or regional discounts or
+// surcharges. Where a provider charges by the time of day, the higher price is here. Cache rates are given only for a provider
+// whose cached tokens the kit counts (Anthropic).
 
 import type { ModelPrice } from "./pricing.ts";
 
@@ -20,6 +21,13 @@ export interface KnownPriceTable {
 const usd = (input: number, output: number): ModelPrice => ({
   inputUsdMicrosPerMillionTokens: Math.round(input * 1_000_000),
   outputUsdMicrosPerMillionTokens: Math.round(output * 1_000_000),
+});
+
+/** A Claude model: `cacheWrite` is the 5-minute write, the only one the kit asks for. */
+const claude = (input: number, output: number, cacheWrite: number, cacheRead: number) => ({
+  ...usd(input, output),
+  cacheReadUsdMicrosPerMillionTokens: Math.round(cacheRead * 1_000_000),
+  cacheWriteUsdMicrosPerMillionTokens: Math.round(cacheWrite * 1_000_000),
 });
 
 /** A price with a dearer tier for a prompt of more than `overInputTokens`. */
@@ -41,26 +49,29 @@ export const KNOWN_PRICES: Readonly<
 > = {
   anthropic: {
     source: "https://platform.claude.com/docs/en/about-claude/pricing",
-    checkedOn: "2027-01-01",
+    checkedOn: "2027-01-02",
     prices: {
-      "claude-fable-5-2": usd(8, 40),
-      "claude-fable-5-1": usd(10, 50),
-      "claude-fable-5": usd(10, 50),
-      "claude-opus-5-6": usd(4, 20),
-      "claude-opus-5-5": usd(4, 20),
-      "claude-opus-5": usd(5, 25),
-      "claude-opus-4-8": usd(5, 25),
-      "claude-opus-4-7": usd(5, 25),
-      "claude-opus-4-6": usd(5, 25),
-      "claude-opus-4-5": usd(5, 25),
-      "claude-opus-4-5-20251101": usd(5, 25),
-      "claude-sonnet-5-6": usd(2, 10),
-      "claude-sonnet-5-5": usd(2, 10),
-      "claude-sonnet-5": usd(2, 10),
-      "claude-sonnet-4-6": usd(3, 15),
-      "claude-haiku-5-5": tiered(0.1, 0.5, 100_000, 0.5, 2.5),
-      "claude-haiku-4-5": usd(1, 5),
-      "claude-haiku-4-5-20251001": usd(1, 5),
+      "claude-fable-5-2": claude(8, 40, 10, 0.2),
+      "claude-fable-5-1": claude(10, 50, 12.5, 0.25),
+      "claude-fable-5": claude(10, 50, 12.5, 1),
+      "claude-opus-5-6": claude(4, 20, 5, 0.2),
+      "claude-opus-5-5": claude(4, 20, 5, 0.2),
+      "claude-opus-5": claude(5, 25, 6.25, 0.5),
+      "claude-opus-4-8": claude(5, 25, 6.25, 0.5),
+      "claude-opus-4-7": claude(5, 25, 6.25, 0.5),
+      "claude-opus-4-6": claude(5, 25, 6.25, 0.5),
+      "claude-opus-4-5": claude(5, 25, 6.25, 0.5),
+      "claude-opus-4-5-20251101": claude(5, 25, 6.25, 0.5),
+      "claude-sonnet-5-6": claude(2, 10, 2.5, 0.1),
+      "claude-sonnet-5-5": claude(2, 10, 2.5, 0.1),
+      "claude-sonnet-5": claude(2, 10, 2.5, 0.2),
+      "claude-sonnet-4-6": claude(3, 15, 3.75, 0.3),
+      "claude-haiku-5-5": {
+        ...claude(0.1, 0.5, 0.125, 0.01),
+        longContext: { overInputTokens: 100_000, ...claude(0.5, 2.5, 0.625, 0.05) },
+      },
+      "claude-haiku-4-5": claude(1, 5, 1.25, 0.1),
+      "claude-haiku-4-5-20251001": claude(1, 5, 1.25, 0.1),
     },
   },
   openai: {

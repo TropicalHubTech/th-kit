@@ -1,5 +1,5 @@
 import type { ToolSpec } from "@tropicalhub/kit-tools";
-import type { Pricing } from "./pricing.ts";
+import type { CachedTokens, Pricing } from "./pricing.ts";
 
 // What a model provider is, as far as assistants are concerned: one call that returns text. The real one speaks to an
 // HTTP gateway, the fake one answers from a script; the rest of the package never knows which.
@@ -36,11 +36,14 @@ export interface CompletionRequest {
   tools?: ToolSpec[];
 }
 
-export interface CompletionResult {
+export interface CompletionResult extends CachedTokens {
   /** The model's text (JSON). */
   content: string;
   model: string;
-  /** Null when the gateway did not report usage: the cost is then the reserved estimate. */
+  /**
+   * The whole prompt, what the cache served or took included (`CachedTokens`). Null when the gateway did not report usage:
+   * the cost is then the reserved estimate.
+   */
   inputTokens: number | null;
   outputTokens: number | null;
   /**

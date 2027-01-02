@@ -236,6 +236,9 @@ function toWireMessages(messages: readonly ChatMessage[]): unknown[] {
 const count = (value: unknown): number | null =>
   typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.round(value) : null;
 
+/** The 5-minute cache, the cheapest to write: each step of a loop renews it. */
+const EPHEMERAL = { type: "ephemeral" } as const;
+
 /** The whole prompt, cached parts included. */
 function promptTokens(usage: AnthropicUsage | undefined): number | null {
   const input = count(usage?.input_tokens);
@@ -258,11 +261,15 @@ function resultOf(message: AnthropicMessage, model: string): CompletionResult {
       ? [{ id: block.id, name: block.name, input: block.input ?? {} }]
       : [],
   );
+  const cacheReadTokens = count(message.usage?.cache_read_input_tokens);
+  const cacheWriteTokens = count(message.usage?.cache_creation_input_tokens);
   return {
     content: textOf(content),
     model: message.model ?? model,
     inputTokens: promptTokens(message.usage),
     outputTokens: count(message.usage?.output_tokens),
+    ...(cacheReadTokens ? { cacheReadTokens } : {}),
+    ...(cacheWriteTokens ? { cacheWriteTokens } : {}),
     ...(toolCalls.length > 0 ? { toolCalls, replay: content } : {}),
   };
 }
@@ -282,7 +289,8 @@ export interface AnthropicOptions {
 
 /**
  * The Claude Messages API with structured output. Sampling parameters are not sent (current models reject them). Current models
- * reason before answering and that counts against `maxOutputTokens`: leave room for it.
+ * reason before answering and that counts against `maxOutputTokens`: leave room for it. A request with tools, or with their
+ * results, asks for prompt caching; the result says how much of `inputTokens` the cache served and took.
  */
 export function createAnthropicProvider(options: AnthropicOptions): AiProvider {
   const send = options.fetch ?? fetch;
@@ -293,10 +301,19 @@ export function createAnthropicProvider(options: AnthropicOptions): AiProvider {
     async complete(request: CompletionRequest, call: CallOptions = {}) {
       const timeout = AbortSignal.timeout(timeoutMs);
       const signal = call.signal ? AbortSignal.any([call.signal, timeout]) : timeout;
+      // A tool loop sends its growing prompt again on every step. A single call would pay to write a cache nobody reads.
+      const isLoop =
+        Boolean(request.tools?.length) || request.messages.some(({ role }) => role === "tool");
       const body = {
         model: request.model,
         max_tokens: request.maxOutputTokens,
-        system: request.system,
+        // Tools render before the system prompt, so this one marker holds both.
+        system:
+          isLoop && request.system
+            ? [{ type: "text", text: request.system, cache_control: EPHEMERAL }]
+            : request.system,
+        // The API puts this one on the last block, and so it moves along as the conversation grows.
+        ...(isLoop ? { cache_control: EPHEMERAL } : {}),
         messages: toWireMessages(request.messages),
         output_config: {
           format: { type: "json_schema", schema: structuredSchema(request.schema) },
