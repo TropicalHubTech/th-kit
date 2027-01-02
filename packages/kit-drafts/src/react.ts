@@ -17,11 +17,18 @@ import { draftKeyOf } from "./draft-key.ts";
 import type { DraftConflict, DraftDeclaration } from "./declaration.ts";
 import type { DraftRefusal, DraftState, KeptDraft } from "./draft-store.ts";
 import { type FieldValues, isSameValue, keptValues, restoredValues } from "./fields.ts";
+import {
+  createKeptText,
+  joinedText,
+  type KeptTextState,
+  type TextChange,
+  type TextSend,
+} from "./kept-text.ts";
 import { type OutboxEntry, type OutboxRequest, SendUnreachedError } from "./outbox.ts";
 import { isEmptyDraft, reconcile } from "./reconcile.ts";
 import type { DraftsRuntime, OutboxOutcome } from "./runtime.ts";
 
-export type { DraftConflict, DraftDeclaration };
+export type { DraftConflict, DraftDeclaration, TextChange, TextSend };
 
 const DraftsContext = createContext<DraftsRuntime | null>(null);
 
@@ -316,7 +323,43 @@ export function useKeptDraft(key: string) {
     () => outbox?.isWaiting(key) ?? false,
     () => false,
   );
-  return { runtime, kept, state, isWaiting, isLoaded: store?.isLoaded() ?? false };
+  const isLoaded = useSyncExternalStore(
+    subscribeStore,
+    () => store?.isLoaded() ?? false,
+    () => false,
+  );
+  return { runtime, kept, state, isWaiting, isLoaded };
+}
+
+/**
+ * A free text that keeps its own draft and is sent (a comment, a message, a reply), with what goes with it (the files, by what names
+ * them). It may be typed and sent while the browser is still saying what it had kept: nothing is written over the older draft, what
+ * was typed goes after it, and a send asked meanwhile goes by itself, once, only when there was no older draft. `empty` is the box with
+ * nothing in it; `send` gets what was in the box (which is empty by then, and gets it back if `send` throws) and the runtime.
+ */
+export function useKeptText<Values extends { text: string }>(
+  key: string,
+  empty: Values,
+  send: TextSend<Values>,
+) {
+  const draft = useKeptDraft(key);
+  const { runtime } = draft;
+  // One for each key: what was typed under one never shows up under another.
+  const [boxes] = useState(() => new Map<string, KeptTextState<Values>>());
+  const box = boxes.get(key) ?? createKeptText(key, { runtime, empty, send });
+  boxes.set(key, box);
+  useEffect(() => box.bind({ runtime, empty, send }));
+  useEffect(() => box.show(), [box, runtime]);
+  const typed = useSyncExternalStore(box.subscribe, box.typed, () => null);
+  return {
+    ...draft,
+    /** What the box draws. */
+    values: joinedText(empty, draft.isLoaded ? draft.kept?.values : undefined, typed),
+    /** Typed, attached or taken out. */
+    change: box.change,
+    /** True when it went. False when there was nothing to send, or it waits for the person to read it joined with an older draft. */
+    send: box.send,
+  };
 }
 
 /** While this form is on screen saying that its send waits, the notice of the queue leaves that one out. */

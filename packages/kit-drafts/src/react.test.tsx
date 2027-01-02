@@ -8,6 +8,8 @@ import {
   DraftsProvider,
   type FormDraft,
   useFormDraft,
+  useKeptDraft,
+  useKeptText,
   useOutbox,
 } from "./react.ts";
 import { createBrowserDrafts, type DraftsRuntime } from "./runtime.ts";
@@ -234,5 +236,223 @@ test("outside a provider the hooks do nothing, and the queue hook reads what wai
     runtime.queue({ draftKey: "note:new", label: "A note", requests: [], keepsDraft: false }),
   );
   expect(seen.entries).toEqual(["A note"]);
+  await act(async () => root.unmount());
+});
+
+interface Note {
+  text: string;
+  files: string[];
+}
+const NOTE = "comment:a1";
+const EMPTY: Note = { text: "", files: [] };
+
+/** A browser that answers what it had kept only when `answer` is called. */
+async function slowBrowser(older?: Note) {
+  const clock = createFakeClock();
+  const storage = memoryDraftStorage();
+  if (older)
+    await storage.write({
+      key: NOTE,
+      values: { ...older },
+      base: null,
+      savedAt: clock.now(),
+      isRemoved: false,
+      isSynced: false,
+      refusal: null,
+    });
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const drafts = { ...storage, readAll: () => gate.then(() => storage.readAll()) };
+  const runtime = createBrowserDrafts({
+    personId: "ana",
+    fetch: createTestNetwork(() => new Response(null, { status: 503 })).fetch,
+    storage: { drafts, outbox: memoryOutboxStorage() },
+    clock,
+    channel: null,
+    environment: null,
+  });
+  return {
+    runtime,
+    storage,
+    answer: () =>
+      act(async () => {
+        release();
+        await runtime.store.load();
+      }),
+  };
+}
+
+/** A box for a free text, drawn before its runtime is there when `runtime` is null. */
+async function drawBox(runtime: DraftsRuntime | null, send?: (note: Note) => Promise<void>) {
+  const sent: Note[] = [];
+  const seen: { box: ReturnType<typeof useKeptText<Note>> | null } = { box: null };
+  function Box() {
+    seen.box = useKeptText(NOTE, EMPTY, async (note) => {
+      sent.push(note);
+      await send?.(note);
+    });
+    return null;
+  }
+  const root = createRoot(document.createElement("div"));
+  const give = (given: DraftsRuntime | null) =>
+    act(async () =>
+      root.render(
+        createElement(
+          StrictMode,
+          null,
+          createElement(DraftsProvider, { runtime: given }, createElement(Box)),
+        ),
+      ),
+    );
+  await give(runtime);
+  return {
+    sent,
+    box: () => seen.box as ReturnType<typeof useKeptText<Note>>,
+    write: (text: string) => act(async () => seen.box?.change({ text })),
+    give,
+    unmount: () => act(async () => root.unmount()),
+  };
+}
+
+test("typed with the runtime still null: kept once there is one, after the older draft when there is one", async () => {
+  const cases: [Note | undefined, Note][] = [
+    [undefined, { text: "new", files: ["b"] }],
+    [
+      { text: "old", files: ["a"] },
+      { text: "old\n\nnew", files: ["a", "b"] },
+    ],
+  ];
+  for (const [older, expected] of cases) {
+    const browser = await slowBrowser(older);
+    const form = await drawBox(null);
+    await form.write("new");
+    await act(async () => form.box().change(({ files }) => ({ files: [...files, "b"] })));
+    expect(form.box().values).toEqual({ text: "new", files: ["b"] });
+    await form.give(browser.runtime);
+    expect(form.box().values).toEqual({ text: "new", files: ["b"] });
+    await browser.answer();
+    expect(form.box().values).toEqual(expected);
+    expect(browser.runtime.store.read(NOTE)?.values).toEqual({ ...expected });
+    await form.unmount();
+  }
+});
+
+test("typed while the browser is still answering: the older draft is not written over, and both are kept in order", async () => {
+  const browser = await slowBrowser({ text: "old", files: [] });
+  const form = await drawBox(browser.runtime);
+  await form.write("new");
+  // Nothing of the new words reaches the browser before it said what it had.
+  await act(async () => browser.runtime.store.flush());
+  expect((await browser.storage.readAll()).map((draft) => draft.values.text)).toEqual(["old"]);
+  await browser.answer();
+  await act(async () => browser.runtime.store.flush());
+  expect((await browser.storage.readAll()).map((draft) => draft.values.text)).toEqual([
+    "old\n\nnew",
+  ]);
+  expect(form.box().values.text).toBe("old\n\nnew");
+  await form.unmount();
+});
+
+test("a send asked before the browser answered, with no older draft, goes once and leaves nothing in the box", async () => {
+  for (const isRuntimeThere of [true, false]) {
+    const browser = await slowBrowser();
+    const form = await drawBox(isRuntimeThere ? browser.runtime : null);
+    await form.write("hello");
+    const answers: Promise<boolean>[] = [];
+    await act(async () => void answers.push(form.box().send(), form.box().send()));
+    expect(form.sent).toEqual([]);
+    await form.give(browser.runtime);
+    await browser.answer();
+    expect(form.sent).toEqual([{ text: "hello", files: [] }]);
+    expect(await Promise.all(answers)).toEqual([true, true]);
+    expect(form.box().values).toEqual(EMPTY);
+    expect(browser.runtime.store.read(NOTE)).toBeNull();
+    await act(async () => expect(await form.box().send()).toBe(false));
+    expect(form.sent).toHaveLength(1);
+    await form.unmount();
+  }
+});
+
+test("a send asked before the browser answered, with an older draft, sends nothing: the two wait, joined, to be read", async () => {
+  const browser = await slowBrowser({ text: "old", files: [] });
+  const form = await drawBox(browser.runtime);
+  await form.write("new");
+  let answer: Promise<boolean> | undefined;
+  await act(async () => void (answer = form.box().send()));
+  await browser.answer();
+  expect(await answer).toBe(false);
+  expect(form.sent).toEqual([]);
+  expect(form.box().values.text).toBe("old\n\nnew");
+  await act(async () => expect(await form.box().send()).toBe(true));
+  expect(form.sent.map((note) => note.text)).toEqual(["old\n\nnew"]);
+  expect(form.box().values).toEqual(EMPTY);
+  await form.unmount();
+});
+
+test("changed after a send was asked early: what would go is no longer what was asked, so nothing goes by itself", async () => {
+  const browser = await slowBrowser();
+  const form = await drawBox(browser.runtime);
+  await form.write("hello");
+  let answer: Promise<boolean> | undefined;
+  await act(async () => void (answer = form.box().send()));
+  await form.write("hello, on second thought");
+  await browser.answer();
+  expect(await answer).toBe(false);
+  expect(form.sent).toEqual([]);
+  expect(form.box().values.text).toBe("hello, on second thought");
+  await form.unmount();
+});
+
+test("a send that throws gives the text back, before what was typed meanwhile", async () => {
+  const browser = await slowBrowser();
+  await browser.answer();
+  let refuse = () => {};
+  const server = new Promise<void>((_, reject) => (refuse = () => reject(new Error("refused"))));
+  const form = await drawBox(browser.runtime, () => server);
+  await form.write("first");
+  let answer: Promise<unknown> | undefined;
+  await act(
+    async () =>
+      void (answer = form
+        .box()
+        .send()
+        .catch((error: unknown) => error)),
+  );
+  expect(form.box().values).toEqual(EMPTY);
+  await form.write("second");
+  await act(async () => {
+    refuse();
+    await answer;
+  });
+  expect(await answer).toEqual(new Error("refused"));
+  expect(form.box().values.text).toBe("first\n\nsecond");
+  await form.unmount();
+});
+
+test("a box left before the browser answered keeps what was typed after the older draft, and sends nothing", async () => {
+  const browser = await slowBrowser({ text: "old", files: [] });
+  const form = await drawBox(browser.runtime);
+  await form.write("new");
+  await act(async () => void form.box().send());
+  await form.unmount();
+  await browser.answer();
+  expect(browser.runtime.store.read(NOTE)?.values.text).toBe("old\n\nnew");
+  expect(form.sent).toEqual([]);
+});
+
+test("isLoaded draws again when the browser answers, also with no draft for the key", async () => {
+  const browser = await slowBrowser();
+  const seen: boolean[] = [];
+  function Sign() {
+    seen.push(useKeptDraft(NOTE).isLoaded);
+    return null;
+  }
+  const root = createRoot(document.createElement("div"));
+  await act(async () =>
+    root.render(createElement(DraftsProvider, { runtime: browser.runtime }, createElement(Sign))),
+  );
+  expect(seen.at(-1)).toBe(false);
+  await browser.answer();
+  expect(seen.at(-1)).toBe(true);
   await act(async () => root.unmount());
 });
