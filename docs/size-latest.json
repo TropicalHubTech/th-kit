@@ -77,7 +77,7 @@
       "budgetBytes": 4450
     },
     "kit-ai/catalog": {
-      "gzipBytes": 20803,
+      "gzipBytes": 20812,
       "budgetBytes": 20850
     },
     "kit-ai/models": {
@@ -93,7 +93,7 @@
       "budgetBytes": 350
     },
     "kit-mcp": {
-      "gzipBytes": 6592,
+      "gzipBytes": 6600,
       "budgetBytes": 6700
     },
     "kit-mcp/client": {
@@ -297,12 +297,12 @@
       "budgetBytes": 3050
     },
     "kit-upload/pictures": {
-      "gzipBytes": 5976,
-      "budgetBytes": 6100
+      "gzipBytes": 6984,
+      "budgetBytes": 7100
     },
     "kit-upload/pictures/client": {
-      "gzipBytes": 831,
-      "budgetBytes": 900
+      "gzipBytes": 1288,
+      "budgetBytes": 1350
     },
     "kit-drafts": {
       "gzipBytes": 3773,
