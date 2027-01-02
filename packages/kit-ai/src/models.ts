@@ -68,6 +68,7 @@ const MAKER_NAMES: Record<string, string> = {
   amazon: "Amazon",
   anthropic: "Anthropic",
   arcee: "Arcee AI",
+  baai: "BAAI",
   baidu: "Baidu",
   bytedance: "ByteDance",
   cohere: "Cohere",
@@ -89,6 +90,7 @@ const MAKER_NAMES: Record<string, string> = {
   qwen: "Qwen",
   stepfun: "StepFun",
   tencent: "Tencent",
+  voyageai: "Voyage AI",
   xai: "xAI",
   zai: "Z.ai",
 };
@@ -110,6 +112,7 @@ const MAKER_ALIASES: Record<string, string> = {
   "x-ai": "xai",
   "z-ai": "zai",
   "zai-org": "zai",
+  zhipuai: "zai",
 };
 
 /** One slug per company: `meta-llama` and `Meta` are `meta`. */

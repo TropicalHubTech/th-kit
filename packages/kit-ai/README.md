@@ -232,7 +232,34 @@ const opus = await catalog.resolve("claude", { family: "opus" }); // the newest 
 const provider = catalog.provider("claude", { model: opus.id }); // a kit provider, priced
 ```
 
-Drivers: `anthropic`, `claude-subscription`, `openai`, `openrouter`, `gemini`, `groq`, `mistral`, `deepseek`, `xai`, `ollama` and `openai-compatible` (any address that speaks the OpenAI dialect). Each one is listed through its own model route and talked to in the dialect the kit already speaks; `provider()` takes `gateway`, `claude`, `effort` and `timeoutMs` for what a case needs beyond that. OpenAI models that only answer on the Responses API are listed but cannot be called.
+Drivers: `anthropic`, `claude-subscription`, `openai`, `openrouter`, `gemini`, `groq`, `mistral`, `deepseek`, `xai`, `opencode`, `ollama` and `openai-compatible` (any address that speaks the OpenAI dialect). Each one is listed through its own model route and talked to in the dialect the kit already speaks; `provider()` takes `gateway`, `claude`, `effort` and `timeoutMs` for what a case needs beyond that. OpenAI models that only answer on the Responses API are listed but cannot be called.
+
+#### OpenCode
+
+`opencode` reads OpenCode's lists, with price, type, release date and maker. At OpenCode's own addresses they are public: no key is needed to list, and neither your key nor your `headers` are sent there; they go only with the calls. At a `url` of yours (your own gateway) the list is asked like any other, with both. `auth: "subscription"` is the Go plan: its own list and address, covered like the other subscriptions of the kit.
+
+**A covered plan must not spend money.** OpenCode lets a plan go on into the pay-as-you-go balance ("Use balance"; Go Teams starts with it on). With it on, calls cost money with zero in the ledger and no ceiling: declare `isCovered: false`.
+
+OpenCode asks a client for its own user agent, not the name of an SDK or HTTP library, and a stable `x-opencode-session` for each conversation, which routes it and reuses the prompt cache. `gateway.headers` replaces the headers of the declaration, so put them in again:
+
+```ts
+const apiKey = process.env.OPENCODE_API_KEY;
+const headers = { "user-agent": "my-agent/1.0" };
+const catalog = createModelCatalog({
+  providers: {
+    open: { driver: "opencode", apiKey, headers }, // pay per use
+    go: { driver: "opencode", auth: "subscription", apiKey, headers }, // isCovered: false with "Use balance" on
+  },
+});
+const provider = catalog.provider("go", {
+  model: "glm-5.3",
+  gateway: { headers: () => ({ ...headers, "x-opencode-session": conversationId }) },
+});
+```
+
+OpenCode says Go is designed for OpenCode and other coding agents that send similar requests, and that it watches traffic for abuse: check that your app's use fits [its terms](https://opencode.ai/docs/go/) before pointing it at a plan. The models of the free tier are listed with price zero, but OpenCode's documentation says they only answer inside OpenCode.
+
+A price that changes with the hour counts at its dearer value. One that changes on a date changes on that UTC day when it is asked, even from a list kept from before. Batch and service tiers are not asked for. **A condition or a cost key the kit does not know, or a price per second, image or character, leaves the model without a price**; so does an image, video or speech model whose text price is only part of the bill.
 
 A model is JSON, safe to send to a browser: `id` (what to call), `provider`, `driver`, `kind`, `name`, `maker` and `makerName` (on an aggregator the maker is not the provider), `family`, `releasedAt`, `contextWindow`, `maxOutput`, `capabilities`, `price`, `isDeprecated`, `isAlias`. **What the API does not say is absent**, never guessed. The one exception is `kind`: where an API does not say what a model does, it is read from marks in the id (`embed`, `tts`, `whisper`, `image`), so a new line of non-chat models may show up as `chat`.
 
@@ -261,7 +288,7 @@ The `claude` program has no command that lists models, so `list` refuses (`listi
 
 #### 💲 Prices
 
-A price is taken, in this order, from **you** (the declaration's `prices`, then the catalog's), from **the provider's API** (OpenRouter and xAI say it) and from **the kit's table** of known prices (`@tropicalhub/kit-ai/prices`), and `model.price.source` says which. With none, the model is listed without a price and **a call paid per use is refused before it is sent** (`UnknownPriceError`, code `price_unknown`). Subscriptions and `isCovered` providers cost zero and are never refused. The API's prices are read with the list; the first call reads it if nothing did.
+A price is taken, in this order, from **you** (the declaration's `prices`, then the catalog's), from **the provider's API** (OpenRouter, xAI and OpenCode say it) and from **the kit's table** of known prices (`@tropicalhub/kit-ai/prices`), and `model.price.source` says which. With none, the model is listed without a price and **a call paid per use is refused before it is sent** (`UnknownPriceError`, code `price_unknown`). Subscriptions and `isCovered` providers cost zero and are never refused. The API's prices are read with the list; the first call reads it if nothing did.
 
 ```ts
 createModelCatalog({
