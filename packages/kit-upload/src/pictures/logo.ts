@@ -47,7 +47,7 @@ const HALO = 16;
 /** No smaller than this, however small the file: the screens would stretch it worse. */
 const SMALLEST_SIDE = 256;
 /** How many times the weight of the compressed version the exact one may have. */
-const EXACT_WEIGHT = 1.5;
+const EXACT_WEIGHT = 2;
 
 const area = ({ width, height }: Box) => width * height;
 /** How far from white still reads as a white page. */

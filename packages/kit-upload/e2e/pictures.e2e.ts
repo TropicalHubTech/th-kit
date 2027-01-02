@@ -183,10 +183,20 @@ test("where the browser cannot write WebP, only what has nothing see-through bec
   }
 });
 
-test("a heavy file that drawing again would not make lighter goes as it is", async () => {
+test("a heavy file that drawing again would not make lighter goes as it is, and never with fewer pixels", async () => {
   const soiled = new Uint8Array(await grain(800, 800).jpeg({ quality: 50 }).toBuffer());
-  const sent = await read(soiled, "grain.jpg", "image/jpeg");
-  expect((sent as { bytes: Uint8Array }).bytes).toEqual(soiled);
+  for (const maxBytes of [undefined, soiled.length + 1000]) {
+    const sent = await read(soiled, "grain.jpg", "image/jpeg", maxBytes);
+    expect((sent as { bytes: Uint8Array }).bytes).toEqual(soiled);
+  }
+});
+
+test("a heavy JPEG in the colors of print is left for the server, which converts them by their profile", async () => {
+  const print = new Uint8Array(
+    await grain(800, 800).toColorspace("cmyk").jpeg({ quality: 100 }).toBuffer(),
+  );
+  const sent = await read(print, "print.jpg", "image/jpeg");
+  expect((sent as { bytes: Uint8Array }).bytes).toEqual(print);
 });
 
 test("what is not a picture is refused by name", async () => {

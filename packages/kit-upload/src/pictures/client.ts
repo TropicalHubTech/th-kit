@@ -41,6 +41,20 @@ async function beginningOf(file: File): Promise<string> {
   return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+/** A JPEG in the four colors of print: the server turns them into those of a screen better than a browser does. */
+async function isForPrint(file: File): Promise<boolean> {
+  const view = new DataView(await file.arrayBuffer());
+  if (view.byteLength < 4 || view.getUint16(0) !== 0xffd8) return false;
+  // Each part says its own length; the one that says the size of the picture (SOF) says how many colors there are.
+  for (let at = 2; at + 10 <= view.byteLength; at += 2 + view.getUint16(at + 2)) {
+    const marker = view.getUint16(at);
+    if (marker >= 0xffc0 && marker <= 0xffcf && ![0xffc4, 0xffc8, 0xffcc].includes(marker))
+      return view.getUint8(at + 9) === 4;
+    if (marker < 0xffc0 || marker === 0xffda) return false;
+  }
+  return false;
+}
+
 /** The text of a drawing, in the encoding it says it is in: old drawing programs do not write UTF-8. */
 async function textOf(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -121,9 +135,10 @@ async function drawn(image: HTMLImageElement, side: number, isPhoto: boolean): P
 }
 
 /**
- * Reads a picture of any kind and size the browser can open, SVG, HEIC and AVIF included where it can, and answers a file the server
- * can treat, of at most `maxBytes` (5 MiB), no longer a side than the treatment uses and no heavier than it needs: the chosen file
- * itself when it already is all that. Throws `UnreadablePictureError` for what the browser cannot open.
+ * Reads a picture of any kind the browser opens and answers a file the server can treat, no larger nor heavier than it needs.
+ * SVG, HEIC and AVIF are included where the browser can. The chosen file itself is answered when it already is light and of a size
+ * the treatment uses; otherwise it is drawn again, smaller until it fits `maxBytes` (5 MiB), down to 256 pixels a side. Throws
+ * `UnreadablePictureError` for what the browser cannot open.
  */
 export async function readPicture(
   file: File,
@@ -145,16 +160,16 @@ export async function readPicture(
     const isUsable =
       SENT_AS_IT_IS.test(beginning) && file.size <= maxBytes && longest <= SOURCE_SIDE;
     const size = { width: image.naturalWidth, height: image.naturalHeight };
-    if (isUsable && !isHeavy(file, size)) return { file, isSmall };
+    if (isUsable && (!isHeavy(file, size) || (await isForPrint(file)))) return { file, isSmall };
     // A photo has no see-through parts to lose. Told by its bytes: a PNG called JPEG would lose its own.
     const isPhoto = beginning.startsWith("ffd8ff") || /^image\/hei[cf]$/.test(file.type);
     let side = isVector ? VECTOR_SIDE : Math.min(longest, SOURCE_SIDE);
     let picture = await drawn(image, side, isPhoto);
+    if (isUsable && picture.size >= file.size) return { file, isSmall };
     while (picture.size > maxBytes && side > SHORTEST_TRY) {
       side = Math.max(SHORTEST_TRY, Math.round(side / 2));
       picture = await drawn(image, side, isPhoto);
     }
-    if (isUsable && picture.size >= file.size) return { file, isSmall };
     const { type } = picture;
     const extension = type === "image/jpeg" ? "jpg" : type.slice("image/".length);
     const name = `${file.name.replace(/\.[^.]*$/, "")}.${extension}`;
