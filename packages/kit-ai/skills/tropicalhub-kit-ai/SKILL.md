@@ -1,6 +1,6 @@
 ---
 name: tropicalhub-kit-ai
-description: Builds safe declarative AI assistants with @tropicalhub/kit-ai. Use when code imports "@tropicalhub/kit-ai", or the user asks to add an AI assistant, chatbot or LLM feature, call a model with tools, pause a sensitive tool for a person's approval, set a cost ceiling or per-user rate limit, switch an AI feature on or off, choose a gateway, Anthropic or fake provider, fall back from one provider to another, ask a decision model (Jev) a yes/no, choice or score question, stream an answer as it is written, connect a provider by API key or subscription with device sign-in and refresh, test an assistant, or defend against prompt injection. Covers defineAssistant, answer, resumeAnswer, provisionAssistants, createModelRouter, createSystemOneProvider, createModelDecider, createFallbackDecider, createAnthropicProvider, onText, streamedField, createTextFeed, readPartialAnswer, createGatewayProvider, loadAiProvider, createFakeProvider, askForTools, createMemoryLedger, createPostgresLedger, createPricing, validate and finalize, history, scope and subject, result codes (refused, disabled, budget, rate_limited, provider, invalid_output, duplicate, approval_required, invalid_approval) and runAbuseSuite.
+description: Builds safe declarative AI assistants with @tropicalhub/kit-ai. Use when code imports "@tropicalhub/kit-ai", or the user asks to add an AI assistant, chatbot or LLM feature, call a model with tools, pause a sensitive tool for a person's approval, set a cost ceiling or per-user rate limit, switch an AI feature on or off, choose a gateway, Anthropic or fake provider, fall back from one provider to another, ask a decision model (Jev) a yes/no, choice or score question, stream an answer as it is written, connect a provider by API key or subscription with device sign-in and refresh, test an assistant, or defend against prompt injection. Covers defineAssistant, answer, resumeAnswer, provisionAssistants, createModelRouter, createSystemOneProvider, createModelDecider, createFallbackDecider, createAnthropicProvider, onText, streamedField, createTextFeed, readPartialAnswer, createGatewayProvider, loadAiProvider, createFakeProvider, askForTools, createMemoryLedger, createPostgresLedger, createPricing, validate and finalize, history, scope and subject, createModelCatalog (list a provider's models, choose by family, model picker, model icons, prices), result codes (refused, disabled, budget, rate_limited, provider, invalid_output, duplicate, approval_required, invalid_approval, price_unknown) and runAbuseSuite.
 ---
 
 # @tropicalhub/kit-ai
@@ -218,6 +218,12 @@ export const pricing = createPricing({
 // then: answer(assistant, { provider: gateway, ledger, pricing }, input)
 ```
 
+A model with no price (not yours, not in the kit's table) is refused before it is sent: `price_unknown`.
+
+### The provider's own models
+
+Do not type model lists or price tables in the app. `createModelCatalog({ providers: { claude: { driver: "anthropic", apiKey } } })` from `@tropicalhub/kit-ai/catalog` lists live from the provider's API (`list`), picks the newest of a family (`resolve(name, { family: "opus" })`), offers a newer one (`newerThan`) and builds the provider (`provider(name, { model })`, already priced). Store the exact id the person chose and call that one. For a select or combobox use `modelOptions(models)`; icons are `modelIcon(model)` from `/icons` drawn with `ModelIcon` from `/icons/react`. A Claude subscription has no list: `resolve` returns the alias (`opus`). Details in the package README, "The model catalog".
+
 ### Several providers, with fallback
 
 `createModelRouter({ providers, routes, defaultRoute, pricing, onFallback })` from `@tropicalhub/kit-ai/router` is an `AiProvider`. A route is a name of yours with its targets in order (`{ provider, model }`). The assistant names the route in `model`; pass `router.pricing` as `pricing` to `answer`, so the reservation covers the dearest target. It moves on only for `not_configured`, `model_unknown`, `refused` and `unavailable`: after a `timeout` or an `invalid_response` the model may have run, and the call fails instead of being paid twice.
@@ -268,7 +274,7 @@ test("asks the tool, reads the result as data and replies", async () => {
 });
 ```
 
-Budget tests: models named `fake/...` (the default `fake/default`) cost zero, so they never refuse for ceiling, not even with `monthlyCeilingUsdMicros: 0`. To prove a `budget` refusal, switch the ledger to a model name that does not start with `fake/` and set a low ceiling (no `pricing` needed, the fallback price applies); the refusal makes no model call:
+Budget tests: models named `fake/...` (the default `fake/default`) cost zero, so they never refuse for ceiling, not even with `monthlyCeilingUsdMicros: 0`. To prove a `budget` refusal, switch the ledger to a model name that does not start with `fake/`, give it a price and set a low ceiling; the refusal makes no model call:
 
 ```ts
 test("a ceiling refuses a priced model", async () => {
@@ -278,7 +284,7 @@ test("a ceiling refuses a priced model", async () => {
   await ledger.update("stock-helper", { model: "vendor/priced", monthlyCeilingUsdMicros: 0 });
   const result = await answer(
     stockHelper,
-    { provider, ledger },
+    { provider, ledger, pricing: createPricing({ fallback: FALLBACK_PRICE }) },
     { reference: "t:2", question: "Hammer?", context: { principal: null } },
   );
   expect(result).toMatchObject({ ok: false, code: "budget" });
@@ -362,7 +368,7 @@ if (!paused.ok && paused.code === "approval_required") {
 }
 ```
 
-The paid call that produced the pending tool ask is never repeated: `answer` settles it, and `resumeAnswer` reserves only the remaining steps. A retried resume answers `duplicate` without running a tool twice; a missing/unknown/duplicate decision or a resume from another assistant answers `invalid_approval`; a switched-off assistant answers `disabled` before running a tool. `deny` runs nothing and tells the model `denied` (`toolRuns` outcome `"denied"`). `approve` is enforced by `kit-ai` only: `runTool` does not pause, and `kit-mcp` refuses a registry with an approval-gated tool. `resume` carries the prompt, messages and pending inputs: store it with the same care as the conversation, and refuse to resume if a pending call now needs approval under a changed declaration.
+The paid call that produced the pending tool ask is never repeated: `answer` settles it, and `resumeAnswer` reserves only the remaining steps. A retried resume answers `duplicate` without running a tool twice; a missing/unknown/duplicate decision or a resume from another assistant answers `invalid_approval`; a switched-off assistant answers `disabled` before running a tool. `deny` runs nothing and tells the model `denied` (`toolRuns` outcome `"denied"`). A tool that throws `ToolRefusal` (from `kit-tools`) tells the model `refused` and its message. `approve` is enforced by `kit-ai` only: `runTool` does not pause, and `kit-mcp` refuses a registry with an approval-gated tool. `resume` carries the prompt, messages and pending inputs: store it with the same care as the conversation, and refuse to resume if a pending call now needs approval under a changed declaration.
 
 ## Pattern 9: delegate to subagents and run tasks side by side
 
@@ -420,7 +426,7 @@ const value = Reply.parseJson('{"reply":"hi","note":null}'); // typed
 2. **`validate` must never throw.** An exception escapes `answer`. `raw` can be wrapped in a code fence: use `JSON.parse(stripFence(raw))` in a try/catch. With `forbidLinks: true` a fenced answer is rejected before `validate` runs (`code_or_link`).
 3. **`validate` is the last wall.** Reduce the value to what may be shown, and check any id or amount the model wrote against `context.toolRuns` (what tools really returned) and `context.userTexts`. Use `finalize` to drop records that vanished meanwhile.
 4. **`exactOptionalPropertyTypes` is on.** `subject: maybeUndefined` does not compile (`subject?: string | null`). Pass `null` or spread conditionally: `...(id !== undefined ? { subject: id } : {})`.
-5. **Fake models cost zero.** Models named `fake/...` are free, so ceilings never trip in tests. To test `budget`, set a model name that does not start with `fake/` (no `pricing` needed: the fallback price applies) and a low ceiling: `ledger.update(key, { model: "vendor/priced", monthlyCeilingUsdMicros: 0 })`.
+5. **Fake models cost zero.** Models named `fake/...` are free, so ceilings never trip in tests. Any other invented id has no price and is refused (`price_unknown`). To test `budget`, set such a name, pass `pricing: createPricing({ fallback: FALLBACK_PRICE })` and a low ceiling: `ledger.update(key, { model: "vendor/priced", monthlyCeilingUsdMicros: 0 })`.
 6. **`reference` is idempotency.** The same reference never reserves, calls or pays twice, even after a failure: a retry with the same reference answers `duplicate`. Derive it from the message id so a redelivered job gets `duplicate`. A deliberate retry needs a new reference and pays again. Never wrap `answer` in a retry loop.
 7. **`subject: null` and `scope: null` disable the per-person limit and the per-scope ceiling.** Pass them for any public assistant.
 8. **The free screen is English only.** Attacks in other languages pass it and cost a paid call. Extend it: `screen: createScreen([...DEFAULT_SCREEN_RULES, { reason, pattern }])`. The real defenses are the prompt, the leak check and your `validate`.
@@ -429,7 +435,7 @@ const value = Reply.parseJson('{"reply":"hi","note":null}'); // typed
 11. **`forbidLinks` is strict:** any URL, `www.`, code fence, HTML tag, `javascript:` or `data:text` is rejected. Do not enable it for answers that legitimately carry links; render links yourself from validated data.
 12. **Step arithmetic.** `maxSteps` is the number of model calls; the last call cannot ask for tools (asking is `invalid_output`), so N steps allow N-1 tool rounds. At most 4 tool asks per step are honoured. A tool result longer than 4000 characters is replaced by an error for the model, while `toolRuns` still says `ok`.
 13. **The reservation is worst case,** for all `maxSteps` with tool results growing the prompt. A ceiling below one answer's worst case refuses with `budget` although the real cost is tiny. A ceiling of `0` means the assistant never answers on a priced model.
-14. **Pass `pricing`.** Without it every model costs the fallback (US$ 1 in, US$ 4 out per million tokens), which over-reserves.
+14. **Every paid model needs a price.** Yours (`createPricing({ prices })`) or the kit's table; otherwise the answer is `price_unknown`. Pass the same `pricing` to every call, or use a catalog's or router's provider, which carries it.
 15. **`loadAiProvider(env, isDeployed)`**: with no key and `isDeployed` false it silently returns the fake. Pass `true` for staging and production alike. `AI_PROVIDER=fake` is refused when deployed. A deployed process with no key still boots, and every answer is `provider`; alert on it.
 16. **Do not call `answer` inside a user request.** A call can take up to the gateway timeout (15 s default) and costs money. Enqueue, answer in a worker, push the result (kit-queue and kit-realtime are the matching bases).
 17. **The memory ledger is single process and lost on restart.** Production uses the Postgres ledger and its SQL schema (see the reference). Months are UTC calendar months in memory; configurable with `monthTimeZone` in Postgres.

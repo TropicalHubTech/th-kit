@@ -1,4 +1,5 @@
 // The client, without a framework: a queue that sends in parts, goes on after a failure, and says at each moment where it is.
+import { holdFile } from "./preview-store.ts";
 import {
   checkFile,
   DEFAULT_UPLOAD_PATH,
@@ -118,6 +119,11 @@ export interface UploadClient {
   subscribe(listener: () => void): () => void;
   /** Ends when the upload does: its result, or an error with the `code`. */
   finished<Result = unknown>(id: string): Promise<Result>;
+  /**
+   * The file of an upload, while it is in the list or a screen shows it. Null afterwards and after a reload: this tab no longer has
+   * it.
+   */
+  fileOf(id: string): Blob | null;
   pause(id: string): void;
   resume(id: string): void;
   retry(id: string): void;
@@ -195,6 +201,8 @@ interface Job {
   /** When and how much, for the speed of the last seconds. */
   samples: { at: number; bytes: number }[];
   settle: ReturnType<typeof createDeferred>;
+  /** Keeps the address of the file while the upload is in the list. */
+  held: ReturnType<typeof holdFile>;
 }
 
 const SPEED_WINDOW_MS = 5_000;
@@ -235,6 +243,8 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
 
   const jobs = new Map<string, Job>();
   const listeners = new Set<() => void>();
+  /** Files that left the list and that a screen still shows. */
+  const departed = new Map<string, Blob>();
   let snapshot: readonly ClientUpload[] = [];
   let isClosed = false;
 
@@ -700,7 +710,9 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
       restarts: 0,
       samples: [],
       settle: createDeferred(),
+      held: holdFile(file),
     };
+    known?.held.release();
     jobs.set(id, job);
     const policy = policies.get(kind);
     const refusal = policy && checkFile(policy, file);
@@ -733,10 +745,19 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
     }
   }
 
-  function dismiss(id: string): void {
-    const status = jobs.get(id)?.view.status;
-    if (status !== "done" && status !== "failed") return;
+  function leave(job: Job): void {
+    const { id } = job.view;
     jobs.delete(id);
+    departed.set(id, job.file);
+    job.held.release(() => {
+      if (departed.get(id) === job.file) departed.delete(id);
+    });
+  }
+
+  function dismiss(id: string): void {
+    const job = jobs.get(id);
+    if (job?.view.status !== "done" && job?.view.status !== "failed") return;
+    leave(job);
     publish();
   }
 
@@ -779,6 +800,7 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
       return (job?.settle.promise ??
         Promise.reject(new UploadFailure("not_found"))) as Promise<Result>;
     },
+    fileOf: (id) => jobs.get(id)?.file ?? departed.get(id) ?? null,
     pause(id) {
       const job = jobs.get(id);
       if (!job || ["done", "failed", "finishing", "paused"].includes(job.view.status)) return;
@@ -794,7 +816,7 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
       const mayExist = job.view.sentBytes > 0 || job.failures > 0 || job.run !== null;
       stopJob(job);
       forget(job);
-      jobs.delete(id);
+      leave(job);
       job.settle.reject(new UploadFailure("cancelled"));
       publish();
       if (mayExist) void remove(id);
@@ -806,6 +828,7 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
       isClosed = true;
       for (const job of jobs.values()) {
         stopJob(job);
+        job.held.release();
         job.settle.reject(new UploadFailure("closed"));
       }
       page.removeEventListener?.("online", wake);

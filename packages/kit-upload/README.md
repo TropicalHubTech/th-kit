@@ -22,9 +22,10 @@
 - 🚀 **Straight to S3 when you want.** Parts go in parallel from the browser to the storage, and your server still checks the file at the end.
 - 📊 **A client with everything a screen needs.** Queue, progress, speed, time left, pause, resume, retry, cancel, drop, paste and folders.
 - 🤝 **An open protocol.** It speaks [tus 1.0.0](https://tus.io/protocols/resumable-upload), so clients for phones and other languages work too.
+- 👀 **Seen before it is sent.** The chosen picture, video, sound or PDF has an address to show it, only when the browser can, and released by the kit.
 - 🛡️ **Safe to open.** Downloads answer ranges for video, and nothing that could run a script opens in the browser.
 - 🖼️ **Photos and logos ready to show.** A logo comes out whole and centered on its own color, a person framed by the face, whatever was sent.
-- 📦 **No dependency.** The client weighs <!-- bench:size.sizes.kit-upload/client.gzipBytes /1000 -->5.8 KB in the browser. Only the treatment of photos needs `sharp`, in an entry of its own.
+- 📦 **No dependency.** The client weighs <!-- bench:size.sizes.kit-upload/client.gzipBytes /1000 -->7.6 KB in the browser. Only the treatment of photos needs `sharp`, in an entry of its own.
 
 ## 📦 Install
 
@@ -94,6 +95,13 @@ const { isOver, handlers } = useFileDrop({
 });
 ```
 
+Looking at a chosen file, before or after it is sent:
+
+```tsx
+const preview = useFilePreview(uploadId); // or the File itself
+// preview.kind: "image" | "video" | "audio" | "pdf" (with preview.url), "reading", "file" (cannot be shown), "absent" (use the server's)
+```
+
 Opening a file:
 
 ```ts
@@ -119,8 +127,8 @@ await files.put(`${file.fileId}.treated`, treated.bytes, treated.contentType);
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `@tropicalhub/kit-upload`                 | `defineUpload`, `createUploads`, `createUploadRoutes`, `fileResponse`, `detectContentType`, `drawImage`, fakes    |
 | `@tropicalhub/kit-upload/protocol`        | `defineUploadPolicy`, `checkFile`, `fileKind`, error codes, safe for the browser                                  |
-| `@tropicalhub/kit-upload/client`          | `createUploadClient`, `filesFrom` (drop and paste, folders included), transports                                  |
-| `@tropicalhub/kit-upload/react`           | `UploadProvider`, `useUploads`, `useUploadClient`, `useFileDrop`, `useFilePaste`                                  |
+| `@tropicalhub/kit-upload/client`          | `createUploadClient`, `watchFilePreview`, `filesFrom` (drop and paste, folders included), transports              |
+| `@tropicalhub/kit-upload/react`           | `UploadProvider`, `useUploads`, `useUploadClient`, `useFileDrop`, `useFilePaste`, `useFilePreview`                |
 | `@tropicalhub/kit-upload/folder`          | `createFolderFileStore(dir)`                                                                                      |
 | `@tropicalhub/kit-upload/pictures`        | `treatLogo`, `treatPortrait`, `treatPicture`, `treatStored`; needs `sharp`                                        |
 | `@tropicalhub/kit-upload/pictures/client` | `readPicture`: any picture the browser opens, as a file the server can treat                                      |

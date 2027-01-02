@@ -14,6 +14,14 @@ This applies to every screen, before thinking about a tutorial.
 - **A calculated number shows the calculation:** balance, total and projection open the detail of where they came from (which entries, which rule).
 - **A business term is the same everywhere.** The same thing never has two names on two screens.
 
+### The "i": one term, explained where it appears
+
+- **When:** a term the person may not know and that changes their choice (types to pick from, a rule, a status, a calculated number). A better name comes first: if renaming the label solves it, there is no "i".
+- **When not:** the obvious, a whole section, or text every person has to read to get it right, which stays visible as the field's hint. Two or three per screen; an "i" on every field is noise, and the screen needs better names.
+- **It opens on click, never only on hover,** so touch and keyboard reach it. It is a button right after the term, with an `aria-label` that asks the question ("O que é cada tipo?") and a target of at least 32 px (44 px on touch). Esc closes only the "i", not the dialog around it; a click outside closes it too.
+- **What it says:** one to three short sentences, or one line per option with the same icon the option has on screen. What it is and what happens when chosen, with an everyday example, no jargon. Anything longer is an article in the in-app help.
+- **One primitive for the whole app** (`Info`), on the native `popover`, and one source for the text: the article that explains the same term reuses it.
+
 ## 2. First use (welcome)
 
 - **Only when it sets up something real:** questions whose answers change the app (what to be called, photo, theme, sounds, which notifications to receive). If there is nothing to choose, there is no welcome; the person lands straight in the work.
@@ -39,7 +47,7 @@ The goal is to teach by doing, not with a balloon tour.
 ## 4. In-app help
 
 - **One short article per subject,** written for the user: what it is, how to do it (steps with the names on screen), the rules that explain a number or a refusal, and common questions. No internal names, no code, no story of how it was built.
-- **It opens from each screen:** a discreet help button in the header opens that subject's article beside it, in a panel, without leaving what the person was doing.
+- **It opens from each screen:** a discreet help button in the header opens that subject's article beside it, in a panel, without leaving what the person was doing. In an app with one main screen, a single "Ajuda" item in the sidebar is enough. On a desktop app, F1 opens it too.
 - **It is found by search:** global search (Ctrl+K) finds articles by subject and by questions in the person's own language, in addition to records.
 - **Only what the person can do:** the article hides the step their role does not allow, or says who can do it.
 - **The article is born and changes in the same commit** as the screen or rule it explains. Write this as a rule in the project's `AGENTS.md`, like the `ROADMAP.md`. Outdated help misleads more than no help.
@@ -55,6 +63,7 @@ The goal is to teach by doing, not with a balloon tour.
 - **A new person in each role:** completes the first steps without asking anyone and without reading anything outside the app.
 - **Each new screen:** has an article, or a written reason not to, and the help button leads to it.
 - **Search:** finds the article through a common question.
+- **Each "i":** opens by click, by touch and by keyboard, closes with Esc without closing the dialog, and does not leave the screen in the smallest window.
 - **The other tabs:** first use and first steps disappear from them when finished in a single one.
 
 Help made outdated by the commit's change is **must-fix**. A new screen without an article is **should-fix**.

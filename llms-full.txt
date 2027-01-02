@@ -16,7 +16,7 @@ Tropical Hub kit in plain Bun: declarative building blocks (queue, realtime, AI 
 
 ---
 
-# @tropicalhub/kit-acceptance 0.3.0
+# @tropicalhub/kit-acceptance 0.4.0
 
 # @tropicalhub/kit-acceptance
 
@@ -27,7 +27,8 @@ Declarative acceptance packages for client review: one declaration per delivery 
 1. Prepare the scenario and run the flow yourself in the test environment. Protect the preview with one access code per preview scope using `@tropicalhub/kit-acceptance/access`: derive it from a server secret and the scope, post it in the pull request for the team to send, gate the page and the decision API, and set a signed `httpOnly` cookie after the reviewer types it; fail closed in a deployed preview when the secret or hash is missing and never put the code in a URL. Then write `acceptance/<slug>.json` with `slug`, `title`, `summary`, `origin: { kind, reference, url? }`, `approvalTarget: { recordId, objectType?, url? }`, `steps` and `links`. The reviewer only looks and decides; never ask them to create or edit a record, add items or reproduce a setup. Add `comparison`, `sections`, `evidence`, `owner` and `reviewers` when they help.
 2. Load packages with `readAcceptancePackageFile(slug, directory)` or `listAcceptancePackageFiles(directory)` from `/node`; a malformed file throws `AcceptancePackageError` with every issue and the file path.
 3. Check the answer with `validateAcceptanceDecisionInput` before recording; it returns codes by field, and the screen chooses the words.
-4. Record and read through a `AcceptanceDecisionStore`: `createMemoryAcceptanceStore` in tests, `createHubspotAcceptanceStore(hubspot)` on a HubSpot record (tickets, deals, contacts, companies or a custom object), or your own implementation proven by `runAcceptanceStoreConformance`.
+4. Record and read through a store: `createPostgresAcceptanceStore(sql)` from `/postgres` (apply `sql/acceptance.sql` in your migrations), `createMemoryAcceptanceStore` in tests, `createHubspotAcceptanceStore(hubspot)` on a HubSpot record (tickets, deals, contacts, companies or a custom object), or your own implementation proven by a conformance suite.
+5. To tie approvals to a version, call `publish(target, { version, commit? })` when the delivery is ready or changes, draw the screen from `review(target)` and send `record` the `version`, `commit` and `seenAnswers` that were on screen. Catch `AcceptanceConflictError`, redraw from `error.review` and let the person answer again.
 
 ## Rules
 
@@ -43,11 +44,18 @@ Declarative acceptance packages for client review: one declaration per delivery 
 - The note format is plain text: `[acceptance:<slug>]` on the first line, then localized labels for decision, reviewer, comment, version and recorded date. Use the same `labels` when formatting and parsing. The HubSpot store reads the latest note of this format on the record and ignores unrelated notes.
 - Pass `labels` with the project's words and time zone; the defaults are English and UTC.
 - `record` returns the answer it created, with `recordedAt` as an ISO instant. `latest` returns the newest by `recordedAt`, or `null` before the first answer.
+- Three store levels: `AcceptanceDecisionStore` (`latest`, `record`), `AcceptanceHistoryStore` (adds `history`, oldest first; memory, Postgres, HubSpot) and `AcceptanceVersionedStore` (adds `publish` and `review`; memory, Postgres).
+- On a published delivery only answers to the published version count in `latest` and `review`. Publishing another version or commit, a rollback included, leaves earlier answers in `history` and no longer holding; publishing the same pair again changes nothing.
+- `record` on a published delivery throws `AcceptanceConflictError` and records nothing: `version_changed` when `version` (and `commit`, if published) differ, `changes_requested_unseen` when an approval would override a request for changes beyond `seenAnswers`. A request for changes on the published version is always recorded.
+- `createPostgresAcceptanceStore(tx)`, with a transaction of the application (READ COMMITTED), writes inside it: move your own records in the same transaction as the answer.
+- Gate a release on `review().status === "approved"`, never on `latest()`: before the first publication `review` is `pending`, while `latest` still returns the newest answer.
+- Take `reviewer` from your own session and check the person's access to the record before calling a store: a store knows `slug`, `objectType` and `recordId`, not organizations or permissions.
+- A signed-in reviewer enters a preview with `createAcceptancePass` / `verifyAcceptancePass` from `/access` (key from `deriveAcceptancePassKey(secret, scope)`), sent in a `POST` body; the preview then issues its usual access session. Never give a preview the server secret for this.
 - Packages are data. The screen, brand tokens, approval policy (who validates) and seed scenarios belong to the application.
 
 ## Tests
 
-`bun test packages/kit-acceptance`. The memory store and the HubSpot store both run `runAcceptanceStoreConformance`. The parser, note format and directory loader have their own tests. When a store is added, prove it with the conformance suite.
+`bun test packages/kit-acceptance`; the Postgres tests need `TEST_DATABASE_URL` (`bun run test:pg` starts one) and are skipped without it. The memory and Postgres stores run `runAcceptanceVersionedConformance` and the HubSpot store runs `runAcceptanceHistoryConformance`; both include `runAcceptanceStoreConformance`. The parser, note format, directory loader and access module have their own tests. When a store is added, prove it with the suite of its level.
 
 ## Agent skill
 
@@ -70,6 +78,8 @@ Another delivery or demand is another JSON package; another origin is another `o
 - `interface AcceptanceApprovalTarget`: Where the decision store keeps the answer: an opaque record id, an optional destination record type (HubSpot `tickets`, `deals`, `contacts`, `companies` or a custom object type) and an optional public link to it.
 - `interface AcceptanceCodeSection`
 - `interface AcceptanceComparison`
+- `const AcceptanceConflictCode`: Why a published delivery refused an answer.
+- `class AcceptanceConflictError extends Error`: An answer refused by a published delivery: nothing was recorded, and `review` is how the delivery stands now.
 - `interface AcceptanceCustomSection`
 - `interface AcceptanceDecision extends AcceptanceDecisionInput`: One recorded answer.
 - `type AcceptanceDecisionFieldErrors`
@@ -77,9 +87,11 @@ Another delivery or demand is another JSON package; another origin is another `o
 - `type AcceptanceDecisionInputResult`
 - `type AcceptanceDecisionKind`
 - `interface AcceptanceDecisionStore`: A destination for decisions: reads the latest answer of a package and records a new one.
+- `interface AcceptanceDeliveryVersion`: What is being reviewed: a release number, a commit or a build id, and optionally the commit behind it.
 - `interface AcceptanceDiffSection`
 - `const AcceptanceErrorCode`: What a refused answer broke, field by field.
 - `type AcceptanceField`
+- `interface AcceptanceHistoryStore extends AcceptanceDecisionStore`: A decision store that also reads back every answer it kept.
 - `interface AcceptanceLink`
 - `interface AcceptanceListSection`
 - `interface AcceptanceMediaItem`
@@ -92,6 +104,8 @@ Another delivery or demand is another JSON package; another origin is another `o
 - `interface AcceptanceOrigin`: Where the demand came from: a ticket, an email thread, a call, a Slack conversation, a task or another source.
 - `interface AcceptancePackage`
 - `class AcceptancePackageError extends Error`: A package declaration refused at boot or load: `issues` tells what to fix, in order.
+- `interface AcceptanceReview`: How a delivery stands.
+- `type AcceptanceReviewStatus`: `pending` until an answer is given to the published version.
 - `type AcceptanceSection`
 - `interface AcceptanceStep`
 - `type AcceptanceStepStatus`
@@ -100,6 +114,7 @@ Another delivery or demand is another JSON package; another origin is another `o
 - `interface AcceptanceTableSection extends AcceptanceComparison`
 - `interface AcceptanceTextSection`
 - `type AcceptanceTone`
+- `interface AcceptanceVersionedStore extends AcceptanceHistoryStore`: A history store that binds answers to a published version.
 - `function createMemoryAcceptanceStore(`: The in-memory store: answers kept per package and record in the process, with an injectable clock.
 - `const DEFAULT_ACCEPTANCE_NOTE_LABELS: Readonly<AcceptanceNoteLabels>`: English defaults.
 - `function formatAcceptanceDate(value: string | number | Date, timeZone`: The human date in the note, `dd/mm/yyyy hh:mm`, in the configured time zone.
@@ -118,30 +133,45 @@ Another delivery or demand is another JSON package; another origin is another `o
 
 ### `@tropicalhub/kit-acceptance/hubspot`
 
-- `function createHubspotAcceptanceStore(`: An `AcceptanceDecisionStore` on records of a HubSpot account.
+- `function createHubspotAcceptanceStore(`: An `AcceptanceHistoryStore` on records of a HubSpot account.
 - `const DEFAULT_NOTE_ASSOCIATION_TYPE_IDS`: HubSpot's default note associations, by object type.
 - `interface HubspotAcceptanceStoreOptions`
 
+### `@tropicalhub/kit-acceptance/postgres`
+
+- `function createPostgresAcceptanceStore(`: The decision store on Postgres, with history and versions.
+- `interface PostgresAcceptanceStoreOptions`
+
 ### `@tropicalhub/kit-acceptance/testing`
 
-- `interface AcceptanceStoreConformanceHarness`
-- `interface AcceptanceStoreConformanceSetup`
+- `interface AcceptanceStoreConformanceHarness<`
+- `interface AcceptanceStoreConformanceSetup<`
+- `function runAcceptanceHistoryConformance(`: The rules of `runAcceptanceStoreConformance`, then those of a store that keeps every answer.
 - `function runAcceptanceStoreConformance(`: Runs the store rules against an implementation: empty, record and read, latest wins, packages and records isolated.
+- `function runAcceptanceVersionedConformance(`: The rules of `runAcceptanceHistoryConformance`, then those that bind an answer to a published version, including what two answers at once and an answer to a version just replaced come to.
 
 ### `@tropicalhub/kit-acceptance/access`
 
 - `const ACCEPTANCE_ACCESS_COOKIE`: Cookie name suggested for the signed access session; the application may use another name or store.
 - `const ACCEPTANCE_ACCESS_SESSION_TTL_SECONDS`: How long a signed access session stays valid after the reviewer enters the code.
+- `const ACCEPTANCE_PASS_MAX_TTL_SECONDS`: The longest life a pass can be given, and the longest a preview accepts.
+- `const ACCEPTANCE_PASS_TTL_SECONDS`: How long a pass is accepted by default: enough to follow a click, too short to be worth keeping.
 - `function acceptanceAccessHashForScope(secret: string, scope: string): string`: Hash of the code derived for a scope, ready to configure in the preview of that scope.
 - `interface AcceptanceAccessSessionCheck`
 - `interface AcceptanceAccessSessionInput`
+- `interface AcceptancePass`
+- `interface AcceptancePassCheck`
+- `interface AcceptancePassInput`
 - `function createAcceptanceAccessSession(input: AcceptanceAccessSessionInput): string`: Issues the signed cookie value kept after the reviewer enters the right code.
+- `function createAcceptancePass(input: AcceptancePassInput): string`: Issues the pass that opens a preview without asking for its code.
 - `function deriveAcceptanceAccessCode(secret: string, scope: string): string`: Derives the access code of a scope from the server secret: the same scope always gets the same code, and another scope or secret gets another code.
+- `function deriveAcceptancePassKey(secret: string, scope: string): string`: The key that signs and checks the passes of one scope.
 - `function formatAcceptanceAccessCode(input: string): string`: Formats an eight-character code as `XXXX-XXXX`; any other text comes back normalized.
 - `function hashAcceptanceAccessCode(code: string): string`: SHA-256 of the normalized code: the value the preview configuration can hold instead of the code itself.
 - `function normalizeAcceptanceAccessCode(input: string): string`: Uppercase letters and digits, without spaces and hyphens; other characters are left so the check refuses them.
 - `function verifyAcceptanceAccessCode(input: string, expectedHash: string): boolean`: Checks the code the reviewer typed against the configured hash in constant time.
 - `function verifyAcceptanceAccessSession(`: True when the cookie was issued for this scope and hash and has not expired.
+- `function verifyAcceptancePass(`: What a pass grants in this preview, or null when it is missing, expired, altered or meant for another place.
 
 <!-- exports:end -->
 
@@ -314,7 +344,7 @@ Use `createMemoryAccessStore()` in tests. A store of your own runs `runAccessCon
 
 ---
 
-# @tropicalhub/kit-ai 0.7.0
+# @tropicalhub/kit-ai 0.8.0
 
 # @tropicalhub/kit-ai
 
@@ -369,7 +399,8 @@ Fixed order: free screening (`screen`) -> switch on -> preloaded tools -> cost r
 - `createFakeProvider()`: scriptable (`script`, `askForTools`), records `calls`. Mandatory in tests.
 - Ledger: `createMemoryLedger()` (test and dev) or `createPostgresLedger(fromBunSql(sql))` from `@tropicalhub/kit-ai/postgres`. Schema in `sql/ai-ledger.sql` (idempotent). The reservation runs under an advisory lock per key: two workers do not fight over the last cent. Month time zone: `monthTimeZone`.
 - `extractJsonObject(text)`: the first JSON object in a model reply, tolerating a code fence and prose around it (throws if there is none). `runToolLoop({ onCall })` reports each model call with its own tokens and cost, for whoever keeps a call-by-call log (`kit-workflow` does this). `answer`/`resumeAnswer` accept `onToolRun(run)` in `AnswerDeps` to report each tool call as it finishes (`callId`, `name`, `input`, `outcome`, `output`).
-- Pricing: `createPricing({ prices })`; an unknown model pays the conservative price; `fake/...` is free.
+- Pricing: `createPricing({ prices })` looks in yours, then in the kit's table (`/prices`); `fake/...` is free; **a model with no price is refused** (`UnknownPriceError`, `price_unknown`) unless `fallback: FALLBACK_PRICE` is passed. Covered providers (`isCovered`) are never refused. A provider with its own `pricing` is used when none is passed.
+- Model catalog (`/catalog`): `createModelCatalog({ providers: { name: { driver, apiKey, url? } }, prices?, store? })` with drivers `anthropic`, `claude-subscription`, `openai`, `openrouter`, `gemini`, `groq`, `mistral`, `deepseek`, `xai`, `ollama`, `openai-compatible`. `list(name, { refresh?, kind? })` (live, remembered, `isStale` when the provider is down), `resolve(name, { family })`, `newerThan(name, id)`, `provider(name, { model })`, `pricing(name)`, `forget(name)`. Store the exact id; the kit never changes it. Never type a list of models in an app: use this. Pickers: `modelOptions`/`modelFamilies` (`/models`, browser-safe). Icons: `/icons` (data) and `/icons/react` (`ModelIcon`). Persist lists with `createPostgresModelListStore` (`sql/ai-models.sql`).
 
 ## Testing
 
@@ -442,7 +473,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `function createFakeProvider(options: FakeProviderOptions`
 - `function createGatewayProvider(options: GatewayOptions): AiProvider`: An OpenAI-dialect gateway with a JSON-schema response format.
 - `function createMemoryLedger(options:`: In-memory ledger with the same rules as the Postgres one (months are UTC calendar months).
-- `function createPricing(options: PricingOptions`: Models named `fake/...` are free; unknown ones cost the fallback, so ceilings trip early instead of late.
+- `function createPricing(options: PricingOptions`: Your prices, then the kit's table of known ones (`prices.ts`).
 - `function createRecitationCheck(rulesText: string): (text: string)`: Precomputes the seven-word windows of the rules once per assistant, so the check per answer is a set lookup.
 - `function createScreen(rules: readonly ScreenRule[]`: A screen that looks for the given rules only (each assistant keeps the reasons its scope needs).
 - `function createSubagentTool<Output, Context extends ToolContext`: A `kit-tools` tool that delegates a self-contained question to an assistant (a subagent) and returns its answer.
@@ -464,7 +495,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `type FakeResponse`
 - `class FakeStreamFailure`: A scripted turn that streams `partial` and then fails (`failMidStream('{"reply":"Hal')`).
 - `class FakeToolCalls`: A scripted turn in which the model asks for tools instead of answering (`askForTools({ name, input })`).
-- `const FALLBACK_PRICE: ModelPrice`: A model the table does not know is charged at this conservative price (US$ 1 in, US$ 4 out per million tokens).
+- `const FALLBACK_PRICE: ModelPrice`: A conservative price (US$ 1 in, US$ 4 out per million tokens), for who chooses to charge unknown models instead of refusing them.
 - `interface FeatureDefaults`
 - `type FeaturePatch`
 - `interface FeatureSwitch extends FeatureDefaults`
@@ -473,6 +504,9 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `interface GatewayOptions`
 - `type GatewayStreamReader`: A streamed answer put back into the shape of a plain body; undefined when the response is not a stream.
 - `interface HistoryTurn<Data`: One past turn.
+- `const KNOWN_PRICES: Readonly<`
+- `function knownPrice(model: string, provider?: string): ModelPrice | undefined`: The table's price for an id, by the provider that serves it; without one, only the ids of first-party providers.
+- `interface KnownPriceTable`
 - `function loadAiProvider(`: Provider from the environment.
 - `interface LoopCall`: One finished model call of the loop.
 - `interface LoopExchange`: What one model call was asked and what it answered.
@@ -490,6 +524,8 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `interface PendingToolCall`
 - `interface PreloadInput`
 - `interface Pricing`
+- `function pricingFor(`: The pricing of a call: the one given, else the provider's own, else the default; a covered provider is never refused.
+- `function pricingFrom(`: A `Pricing` from the one function that says what each model costs.
 - `interface PricingOptions`
 - `interface PromptInput<Data`
 - `async function provisionAssistants(`: Writes the assistant's first admin switch values; call once per assistant at boot.
@@ -532,6 +568,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `type ToolRunOutcome`
 - `interface ToolUse`: A tool the assistant may use.
 - `interface TypedSchema<T>`
+- `class UnknownPriceError extends AiProviderError`: A metered call was not made: nobody gave a price for its model, so no ceiling could hold it.
 - `interface UpdateOptions`
 - `type UpdateResult`
 - `const USER_TAG`
@@ -634,9 +671,123 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `interface TextFeed`
 - `interface TextFeedOptions`
 
+### `@tropicalhub/kit-ai/catalog`
+
+- `interface CatalogModel`: One model of one declared provider.
+- `interface CatalogPrice extends ModelPrice`
+- `function createMemoryModelListStore(): ModelListStore`: The store of tests and of a single process.
+- `function createModelCatalog<Name extends string>(`
+- `interface DeclaredProvider<Name extends string`
+- `const DRIVERS: Readonly<Record<ProviderDriver, DriverSpec>>`
+- `interface DriverSpec`
+- `type ListedModel`: A model as read from the provider: `price` only when the API says it.
+- `interface ListOptions`
+- `function makerName(slug: string): string`: The name of a company for people.
+- `function makerSlug(value: string): string`: One slug per company: `meta-llama` and `Meta` are `meta`.
+- `interface ModelCapabilities`: Only what the provider's API says: an absent field is unknown, not false.
+- `interface ModelCatalog<Name extends string`
+- `class ModelCatalogError extends AiProviderError`: A question the catalog cannot answer: a name that is not declared, a driver with no list, a family with no model.
+- `interface ModelCatalogOptions<Name extends string>`
+- `const modelDate`: The date written in an id, as it sorts (`20250807`, `2411`).
+- `function modelFamilies(models: readonly CatalogModel[]): ModelFamily[]`: The chat models grouped by maker and family, for a "choose a family" picker.
+- `function modelFamily(id: string): string | undefined`: The family of an id: its words without versions, dates, sizes and release tags (`gemini-2.5-flash` is `gemini-flash`).
+- `interface ModelFamily`
+- `type ModelKind`
+- `interface ModelList`
+- `interface ModelListStore`: Where the last good list of each provider is kept between processes (`createPostgresModelListStore` for one).
+- `interface ModelOption`
+- `function modelOptions(`: A list as the options of a select or combobox: grouped by maker (or family, or provider), newest first in each group.
+- `interface ModelSelector`: What to pick when you want a family and not a model: "the newest Opus".
+- `function modelVersion(id: string): number[]`: The version in an id as numbers (`claude-opus-4-8` is `[4, 8]`); empty when it has none.
+- `function newerModel(`: A newer model of the same family and maker as `id`, to OFFER to the person: nothing here changes what is in use.
+- `function newestModel(`: The newest chat model of a family, or undefined.
+- `function prettyModelName(id: string): string`: A readable name made from an id, for a provider that gives none: no path, no date, versions with dots and the usual casing (`claude-opus-4-8` is "Claude Opus 4.8", `gpt-5-mini-2025-08-07` is "GPT-5 Mini").
+- `type PriceSource`: Where a price came from: you, the provider's model API, or the kit's table of known prices.
+- `interface ProviderDeclaration`: One provider, plugged: which one it is, its key and, when it is not the usual one, its address.
+- `type ProviderDriver`
+- `interface ProviderOptions`
+- `interface StoredModelList`: What is kept of a list.
+
+### `@tropicalhub/kit-ai/models`
+
+- `interface CatalogModel`: One model of one declared provider.
+- `interface CatalogPrice extends ModelPrice`
+- `function makerName(slug: string): string`: The name of a company for people.
+- `function makerSlug(value: string): string`: One slug per company: `meta-llama` and `Meta` are `meta`.
+- `interface ModelCapabilities`: Only what the provider's API says: an absent field is unknown, not false.
+- `const modelDate`: The date written in an id, as it sorts (`20250807`, `2411`).
+- `function modelFamilies(models: readonly CatalogModel[]): ModelFamily[]`: The chat models grouped by maker and family, for a "choose a family" picker.
+- `function modelFamily(id: string): string | undefined`: The family of an id: its words without versions, dates, sizes and release tags (`gemini-2.5-flash` is `gemini-flash`).
+- `interface ModelFamily`
+- `type ModelKind`
+- `interface ModelOption`
+- `function modelOptions(`: A list as the options of a select or combobox: grouped by maker (or family, or provider), newest first in each group.
+- `interface ModelSelector`: What to pick when you want a family and not a model: "the newest Opus".
+- `function modelVersion(id: string): number[]`: The version in an id as numbers (`claude-opus-4-8` is `[4, 8]`); empty when it has none.
+- `function newerModel(`: A newer model of the same family and maker as `id`, to OFFER to the person: nothing here changes what is in use.
+- `function newestModel(`: The newest chat model of a family, or undefined.
+- `function prettyModelName(id: string): string`: A readable name made from an id, for a provider that gives none: no path, no date, versions with dots and the usual casing (`claude-opus-4-8` is "Claude Opus 4.8", `gpt-5-mini-2025-08-07` is "GPT-5 Mini").
+- `type PriceSource`: Where a price came from: you, the provider's model API, or the kit's table of known prices.
+
+### `@tropicalhub/kit-ai/prices`
+
+- `const KNOWN_PRICES: Readonly<`
+- `function knownPrice(model: string, provider?: string): ModelPrice | undefined`: The table's price for an id, by the provider that serves it; without one, only the ids of first-party providers.
+- `interface KnownPriceTable`
+
+### `@tropicalhub/kit-ai/icons`
+
+- `const ai21Icon: ModelIconData`
+- `const alibabaIcon: ModelIconData`
+- `const allenaiIcon: ModelIconData`
+- `const anthropicIcon: ModelIconData`
+- `const arceeIcon: ModelIconData`
+- `const awsIcon: ModelIconData`
+- `const baiduIcon: ModelIconData`
+- `const bytedanceIcon: ModelIconData`
+- `const claudeIcon: ModelIconData`
+- `const cohereIcon: ModelIconData`
+- `const deepseekIcon: ModelIconData`
+- `const geminiIcon: ModelIconData`
+- `const gemmaIcon: ModelIconData`
+- `const googleIcon: ModelIconData`
+- `const grokIcon: ModelIconData`
+- `const groqIcon: ModelIconData`
+- `const ibmIcon: ModelIconData`
+- `const inceptionIcon: ModelIconData`
+- `const kimiIcon: ModelIconData`
+- `const liquidIcon: ModelIconData`
+- `const makerIcon`: The icon of a maker, or the neutral one.
+- `const metaIcon: ModelIconData`
+- `const microsoftIcon: ModelIconData`
+- `const minimaxIcon: ModelIconData`
+- `const mistralIcon: ModelIconData`
+- `function modelIcon(model:`: The icon of a model: its line's, else its maker's, else the neutral one.
+- `interface ModelIconData`: An icon as data.
+- `const moonshotIcon: ModelIconData`
+- `const nousResearchIcon: ModelIconData`
+- `const nvidiaIcon: ModelIconData`
+- `const ollamaIcon: ModelIconData`
+- `const openaiIcon: ModelIconData`
+- `const openrouterIcon: ModelIconData`
+- `const perplexityIcon: ModelIconData`
+- `const providerIcon`: The icon of a provider, by its driver.
+- `const qwenIcon: ModelIconData`
+- `const stepfunIcon: ModelIconData`
+- `const tencentIcon: ModelIconData`
+- `const unknownIcon: ModelIconData`: For a maker with no icon here: a plain shape of the kit's own.
+- `const xaiIcon: ModelIconData`
+- `const zaiIcon: ModelIconData`
+
+### `@tropicalhub/kit-ai/icons/react`
+
+- `function ModelIcon(`
+- `interface ModelIconProps extends Omit<SVGProps<SVGSVGElement>, "children" | "viewBox">`
+
 ### `@tropicalhub/kit-ai/postgres`
 
 - `function createPostgresLedger(`
+- `function createPostgresModelListStore(db: SqlRunner): ModelListStore`: The last good model list of each provider, shared between processes.
 - `const fromBunSql`: Adapts a Bun `SQL` pool.
 - `interface PostgresLedgerOptions`
 - `interface SqlRunner`
@@ -1209,7 +1360,7 @@ const { status, json } = await handle(objectId, body);
 
 ---
 
-# @tropicalhub/kit-auth 0.4.3
+# @tropicalhub/kit-auth 0.5.0
 
 # @tropicalhub/kit-auth
 
@@ -1414,11 +1565,13 @@ createMcpServer({
 ```
 
 - **Mounted:** `/.well-known/oauth-authorization-server` (RFC 8414), `/.well-known/oauth-protected-resource` and the one with each resource's path (RFC 9728), and `/oauth/authorize` (GET), `/oauth/token`, `/oauth/register` (dynamic registration) and `/oauth/revoke` (POST), all under the paths you may change with `paths`. Let the assistants' servers reach the documents and the token, registration and revocation endpoints without a session (they call them from their own servers); only `/oauth/authorize` needs the person's browser.
-- **The handshake.** `/oauth/authorize` checks the app and the redirect address first (a bad one is never redirected to), then asks `currentSubject`; with nobody signed in it answers `redirectToSignIn` with the path and query to come back to. With a person, it calls `renderConsent` with a signed `ticket` and the `details` to show (name, the host that serves the app's document, the redirect host, scopes). Your consent route calls `oauth.decide({ ticket, subject, approve, scopes })` and sends the browser to the `redirectTo` it returns. `oauth.describe({ ticket, subject })` re-reads the details for a page of yours. The ticket is valid for its person only, for 10 minutes, and can be answered once. **The consent page must not be framed:** answer it with `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY` (the kit sets them on everything `/oauth/authorize` answers, but your page and the route behind it are yours).
+- **The handshake.** `/oauth/authorize` checks the app and the redirect address first (a bad one is never redirected to), then the rest of the request (see "Errors that go back to the app"), then asks `currentSubject`; with nobody signed in it answers `redirectToSignIn` with the path and query to come back to. With a person, it calls `renderConsent` with a signed `ticket` and the `details` to show (name, the host that serves the app's document, the redirect host, `redirectAppScheme` when a native app takes the answer, scopes). Your consent route calls `oauth.decide({ ticket, subject, approve, scopes })` and sends the browser to the `redirectTo` it returns. `oauth.describe({ ticket, subject })` re-reads the details for a page of yours. The ticket is valid for its person only, for 10 minutes, and can be answered once. **The consent page must not be framed:** answer it with `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY` (the kit sets them on everything `/oauth/authorize` answers, but your page and the route behind it are yours).
 - **Scopes.** The person may allow fewer scopes than asked, never more. `impliedScopes: { write: ["read"] }` makes asking for one ask for the other too (an app that asks only for `write` can then connect). An app that asks for none gets `defaultScopes` (all by default). `offline_access` is accepted and ignored: a refresh token is always issued.
-- **Rules the kit enforces.** PKCE with S256 only; codes live one minute, are spent once, and a second use ends the grant that the first made; tokens (`oauth_at_…` 15 minutes, `oauth_rt_…` 30 days, a grant 180 days) are stored only as hashes; a refresh token is spent at each renewal and a spent one presented again ends the whole grant; every token is for one `resource` (RFC 8707) and `verifyAccessToken` refuses it for another; `subjectStillActive` is asked at every verification, renewal and exchange, so a person who left loses their tokens at once. Redirect addresses are `https` or `http` on localhost, with no fragment, matched exactly (a registered localhost address matches any port, RFC 8252). Only public clients (`none`) exist.
+- **Rules the kit enforces.** PKCE with S256 only; codes live one minute, are spent once, and a second use ends the grant that the first made; tokens (`oauth_at_…` 15 minutes, `oauth_rt_…` 30 days, a grant 180 days) are stored only as hashes; a refresh token is spent at each renewal and a spent one presented again ends the whole grant; every token is for one `resource` (RFC 8707) and `verifyAccessToken` refuses it for another; `subjectStillActive` is asked at every verification, renewal and exchange, so a person who left loses their tokens at once. Redirect addresses are `https` or `http` on localhost (or a named app scheme, below), with no fragment, matched exactly (a registered localhost address matches any port, RFC 8252). Only public clients (`none`) exist.
+- **Errors that go back to the app.** RFC 6749 sends errors such as a bad `scope` to the app's address, and anybody can register any address: followed automatically, that is an open redirect (RFC 9700 section 4.11.2). The kit follows it by itself only for localhost and for an app whose document you named (`allowClientIds`, `allowHosts`). Everybody else gets a `400` page with the error, the host and a link the person may click. Write your own with `renderRedirectError({ request, client, error, description, redirectTo, redirectHost, redirectAppScheme })`, escaping `description`. The answer of a person (`decide`) is a click already and goes back as before.
+- **Native apps with their own scheme.** `clientRegistration.dynamic.appSchemes: ["cursor", "vscode"]` lets a registered app be sent back to `cursor://...` (RFC 8252 section 7.1). Default none; web and system schemes (`javascript`, `data`, `file`, `intent`...) cannot be named, and a metadata document cannot use any. The address is matched exactly and PKCE is required, so another program that claims the scheme gets a code it cannot exchange. For such an address `redirectHost` is `cursor://` and `redirectAppScheme` is `cursor`: tell the person the answer opens an application on their device. RFC 8252 recommends schemes with a period (a reversed domain name); a short one like `cursor` is easier to claim, which is why you name each. A `form-action` policy on your consent page has to allow them.
 - **Who the app is.** `clientRegistration.metadata` (default on) reads a Client ID Metadata Document from the `client_id` URL: https, default port, the name is resolved once, by the very lookup the connection uses, so the address that was checked is the one that is connected (a resolver that changes its answer reaches nothing), and every address must be public (IPv6 is an allowlist: only 2000::/3, with IPv4 written inside IPv6 decoded and judged as IPv4); no redirect, 5 s, 32 KB, the document must name itself. Reading a document has its own limit per network (`metadataFetchesPerMinute`, 30) and a cap of documents in flight (`maxConcurrentMetadataFetches`, 8), apart from the token limit. The app is always told only `The app could not be verified.`; the reason goes to `onError`. `allowClientIds` names the exact `client_id` URLs that may identify apps (a whole host is a wide trust: `allowHosts` exists for it, and both may be given). A host that is down for a moment answers the app `temporarily_unavailable` (503), never `invalid_client`. `clientRegistration.dynamic` (default on) is RFC 7591 for older clients; it asks for nothing, and is limited per network, in total, and in how many apps nobody allowed one network may hold (`maxUnusedAppsPerNetwork`, 20): past it the network replaces its own oldest once it is an hour old, and a full table makes room the same way, so registering cannot lock others out. An app names itself: show its name next to `client.host` and `redirectHost`, never alone.
-- **Limits and errors.** `limits` count per network (registration per hour, token requests, authorizations and document reads per minute). They live in the memory of one process, so a second process or a restart counts on its own: pass `rateLimiter: { hit(key, max, windowMs, at) }` over a shared store when several processes serve the endpoints. Bodies are bounded before they are read (8 KB for token, 16 KB for registration). the assistants' servers share addresses, so the defaults are generous; set `trustedProxyHops` as for `createAuthRoutes`. Errors are the JSON of RFC 6749 (`error`, `error_description`), `429` with `retry-after` when limited; `invalid_client` is a `400` (a `401` with `WWW-Authenticate` only answers a client that sent credentials in the `Authorization` header, RFC 6749 section 5.2); a failing hook reaches `onError` and never changes the answer, except `onGrant`: write your audit there, and if it throws the grant is ended before any token leaves (`503`, the app asks again). Nothing secret is ever logged or returned in an error.
+- **Limits and errors.** `limits` count per network (registration per hour, token requests, authorizations and document reads per minute). They live in the memory of one process, so a second process or a restart counts on its own: pass `rateLimiter: { hit(key, max, windowMs, at) }` over a shared store when several processes serve the endpoints. Bodies are bounded before they are read (8 KB for token, 16 KB for registration). the assistants' servers share addresses, so the defaults are generous; set `trustedProxyHops` as for `createAuthRoutes`. Errors are the JSON of RFC 6749 (`error`, `error_description`), `429` with `retry-after` when limited; `invalid_client` is a `400` (a `401` with `WWW-Authenticate` only answers a client that sent credentials in the `Authorization` header, RFC 6749 section 5.2); a failing hook reaches `onError` and never changes the answer, except `onGrant`: write your audit there, and if it throws the grant is ended before any token leaves (`503`, the app asks again). Nothing secret is ever logged or returned in an error. `onError(error, { fault })` tells whose it is: `client` for what the request named or sent (a metadata document that is wrong, a name that does not resolve, TLS, a timeout, a body that broke off), which anybody can cause; `server` for your store, hooks, limiter or the kit, which is the one to alert on. Reading a document is `client` whatever the reason, your own network being down included.
 - **Grants.** `listGrants(subject)`, `revokeGrant(subject, grantId)` (only the person's own) and `revokeAllOf(subject)` (when they leave). A grant carries a `version` that rises at each change, for screens that update live. `onRevoke` says why: `person`, `client`, `reuse`, `code_reuse`, `inactive` or `not_recorded` (`onGrant` threw: the grant was ended before any token left; if even that fails, `onError` gets an error that says to revoke it by hand). Run `purgeOAuth(store)` (or `oauth.purge()`) from a job once a day: it removes expired codes and tokens, answered consent requests, grants ended 30 days ago and registered apps no person ever allowed after `registeredClientDays` (7). The cap on registrations counts only those unused apps. A request whose consent ticket or way back would pass 3000 and 3800 characters is refused to the app with `invalid_request`. A limiter of your own that rejects or answers something that is not a number refuses the request (and is reported).
 - **Declare the next one.** A second application declares the same: its own `issuer`, `resources`, `scopes`, the five hooks and a store; nothing else changes.
 - **Test.** `createMemoryOAuthStore` for tests; `createPkcePair` and `runOAuthStoreConformance` come from `/oauth/testing`, and a store of your own must pass the conformance. The fakes never go to a deployed environment: pass `metadata.allowPrivateHosts` only in tests.
@@ -1679,6 +1832,7 @@ The fakes never go to a deployed environment: `defineAuth` takes the fake hasher
 - `interface OAuthDeclaration`
 - `class OAuthError extends Error`
 - `type OAuthErrorCode`: A refusal of the protocol: `code` is the RFC 6749 name, `description` says what to change.
+- `type OAuthFault`: Who made what `onError` is told: `client` is the request itself, `server` is something of yours (or of the kit) that failed.
 - `interface OAuthGrant`: A grant as the application sees it: the permission, the app it names and when it was used.
 - `interface OAuthGrantRecord`: A person's permission to one app: what lets its tokens exist, and what they take back when it ends.
 - `type OAuthHandler`
@@ -1691,6 +1845,7 @@ The fakes never go to a deployed environment: `defineAuth` takes the fake hasher
 - `interface OAuthStore`: Persistence of the OAuth server.
 - `interface OAuthTokenRecord`
 - `async function purgeOAuth(`: Removes what stopped counting: codes, tokens, answered consent requests and grants that ended 30 days ago, and registered apps no person ever allowed after `registeredClientDays` (default 7).
+- `interface RedirectErrorDetails`: An error the protocol says to take to the app, whose address nobody vouched for: the person is told, and goes there only if they choose to (RFC 9700 section 4.11.2).
 - `interface VerifiedToken`
 
 ### `@tropicalhub/kit-auth/oauth/postgres`
@@ -1712,7 +1867,7 @@ The fakes never go to a deployed environment: `defineAuth` takes the fake hasher
 
 ---
 
-# @tropicalhub/kit-chat 0.2.1
+# @tropicalhub/kit-chat 0.2.3
 
 # @tropicalhub/kit-chat
 
@@ -2045,7 +2200,7 @@ Nothing a person types is lost: drafts in the browser and in the account, the ne
 
 ---
 
-# @tropicalhub/kit-eval 0.1.7
+# @tropicalhub/kit-eval 0.1.9
 
 # @tropicalhub/kit-eval
 
@@ -2191,7 +2346,7 @@ Its cases (or `casesFromTranscripts` for the stage), its grader, its surfaces an
 
 ---
 
-# @tropicalhub/kit-hubspot 0.2.2
+# @tropicalhub/kit-hubspot 0.2.3
 
 # @tropicalhub/kit-hubspot
 
@@ -2543,7 +2698,7 @@ Another email is another `defineMailTemplate` in the `templates` list; another v
 
 ---
 
-# @tropicalhub/kit-mcp 0.4.1
+# @tropicalhub/kit-mcp 0.5.0
 
 # @tropicalhub/kit-mcp
 
@@ -2571,10 +2726,13 @@ Or `createMcpServer(options).fetch` inside your own `Bun.serve`.
 
 - A tool whose `approve` is `true` or a function waits for a person in `kit-ai`; MCP has no approval step, so `createMcpServer` throws at boot naming those tools. Serve a registry without approval-gated tools here.
 - `authenticate` returns `{ principal }`, or `null` for a 401 with `WWW-Authenticate` (with `resourceMetadataUrl` it carries `resource_metadata="..."`, which is how an OAuth client such as Claude finds the authorization server, plus `error="invalid_token"` when a token was sent; `challengeScope` adds `scope`). `resourceMetadataUrl(resource)` and `protectedResourceMetadata({ resource, authorizationServers })` build the address and the RFC 9728 document; `@tropicalhub/kit-auth/oauth` serves both for you; without the hook every caller is anonymous and only sees `public` tools. The principal feeds `context.principal` (and `createContext` adds what the tool needs); it never comes from the body.
+- `authenticate(request, { body })` runs after the body has arrived, read up to `maxBodyBytes` into one buffer before anybody is authenticated, so a body sent slowly cannot outlive the access of its sender. `request` is already consumed.
+- `createContext` receives `call.client` (`McpClientInfo`: name, version, title), cleaned and cut to 100 characters each: from `_meta` on `2026-07-28`; before it, from the `Mcp-Session-Id` that `initialize` answers with, which carries it (nothing is stored). Self-reported: never an input to authorisation.
+- A tool that throws `ToolRefusal` answers `isError: true` with `refused: <message>`.
 - A tool the caller cannot see responds as nonexistent (`-32602 Unknown tool`), without revealing that it exists.
 - A tool failure (invalid input, exception, output outside the schema) becomes a result with `isError: true` and text the agent can act on (including the schema problems); an unknown tool and a malformed request are JSON-RPC errors.
 - Origin: any `Origin` outside `allowedOrigins` gets a 403. GET and DELETE get a 405. A notification gets a 202. The `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` headers are checked against the body (`-32020`); an unknown version returns `-32022` with the supported ones.
-- Limits (`limits`): maximum body size counted while reading (413), calls per minute per caller (429), concurrent calls, time per call. No GET stream and no session.
+- Limits (`limits`): maximum body size counted while reading (413), calls per minute per caller (429), concurrent calls, time per call. No GET stream and no stored session (`Mcp-Session-Id` only carries the client's name; the server never requires it and never answers 404 for it).
 - `outputSchema` and `structuredContent` only for tools with an object output, and only to revisions that define them (not `2025-03-26`).
 - A cacheable result of the `2026-07-28` revision (`server/discover`, `tools/list`) carries `ttlMs: 0` and `cacheScope: "private"`: nothing is worth caching, and the answer depends on who asks. Legacy revisions get neither field.
 - `presentation` (title, description, website, icons) and each tool's `title`, `icons` and `annotations` are checked at creation and sent only in the fields the negotiated revision defines. A tool without a title or an explicit `readOnlyHint` (and, if it writes, `destructiveHint` and `idempotentHint`) is a warning, or an error with `conformance: "error"`. Where each assistant takes the icon from: README, section "Presentation".
@@ -2609,6 +2767,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-mcp/` (`SKILL.md` w
 - `function iconProblems(icons: readonly ToolIcon[], where: string): string[]`: The problems of a list of icons, each saying what to change.
 - `interface JsonRpcError`
 - `const LEGACY_VERSIONS`
+- `interface McpClientInfo`: The `Implementation` a client declares.
 - `type McpConformance`: What to do when a tool lacks a title or a hint the assistants ask for: `warn` keeps the server up, `error` refuses to boot.
 - `interface McpConnection`: What tells the address a request came from: the server `Bun.serve` hands to its `fetch`.
 - `interface McpIcon extends ToolIcon`: An icon of the server.
@@ -2925,7 +3084,7 @@ Another job is another `defineJob`; another queue is just a new name in `queues`
 
 ---
 
-# @tropicalhub/kit-rag 0.2.0
+# @tropicalhub/kit-rag 0.2.1
 
 # @tropicalhub/kit-rag
 
@@ -3345,7 +3504,7 @@ The package ships the `tropicalhub-kit-realtime-client` agent skill in `skills/`
 
 ---
 
-# @tropicalhub/kit-slack 0.1.2
+# @tropicalhub/kit-slack 0.1.3
 
 # @tropicalhub/kit-slack
 
@@ -3540,7 +3699,7 @@ The package ships its own skill in `skills/tropicalhub-kit-slack/SKILL.md`, plus
 
 ---
 
-# @tropicalhub/kit-tools 0.4.0
+# @tropicalhub/kit-tools 0.5.0
 
 # @tropicalhub/kit-tools
 
@@ -3573,7 +3732,7 @@ const checkStock = defineTool<{ sku: string }, { inStock: boolean }>({
 - `inputSchema` is an object with `additionalProperties: false`; an incomplete declaration throws at startup with the fix in the message.
 - `outputSchema` checks what goes out, but it is not a filter: without `additionalProperties: false` an extra field passes straight through to the model and to the MCP client; with it, the extra field fails the call with `bad_output` (it is not stripped). Put `additionalProperties: false` at every level and build the return value field by field; never return the database row.
 - `context.principal` comes from the session (cookie, token), never from an argument or from user text. `execute` only returns what that principal may see.
-- `runTool` returns `forbidden`, `bad_input`, `failed` or `bad_output`; a tool exception never leaks its cause. `explain: true` adds the list of schema problems (only for developers and remote agents, never for end users).
+- `runTool` returns `forbidden`, `bad_input`, `failed`, `bad_output` or `refused`; a tool exception never leaks its cause. The one exception is `throw new ToolRefusal("...")`: the tool chose those words for the caller, and both doors pass them on (`refused`, `message`). `explain: true` adds the list of schema problems (only for developers and remote agents, never for end users).
 - `approve` (`true`, `false` or a predicate over the validated input and context) asks a person before `kit-ai` runs the call; `kit-ai` pauses with `approval_required` and `resumeAnswer` continues with approve, edit or deny. `needsApproval(tool, input, context)` exposes the same check (a throwing predicate fails closed). `runTool` does not pause, and `createMcpServer` refuses a registry with a tool whose `approve` is `true` or a function because MCP has no approval step.
 - Extend the context with an interface (`interface MyContext extends ToolContext { db: Db }`) and pass it as the third type of `defineTool`.
 - `isValid` does not allocate (hot path); `checkSchema` explains. The two agree (there is a test).
@@ -3608,6 +3767,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-tools/` (`SKILL.md`
 - `type ToolFailure`
 - `interface ToolIcon`: An icon an interface can show next to a tool or a server (the shape the MCP spec calls `Icon`).
 - `type ToolIconSize`: `"48x48"` for a size a raster file really has, `"any"` for a scalable format.
+- `class ToolRefusal extends Error`: Thrown by `execute` to refuse a call on purpose and say why: `throw new ToolRefusal("This project does not exist.")`.
 - `interface ToolRegistry`
 - `type ToolRunResult`
 - `interface ToolSpec`: What the model (or the remote client) sees of a tool.
@@ -3616,7 +3776,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-tools/` (`SKILL.md`
 
 ---
 
-# @tropicalhub/kit-upload 1.1.1
+# @tropicalhub/kit-upload 1.2.0
 
 # @tropicalhub/kit-upload
 
@@ -3719,6 +3879,7 @@ Create it once, outside of any screen: what is being sent goes on when the scree
 
 - `add` answers the ids at once, so a text can already point to a file that is still going. The id is the `uploadId` of the server.
 - `getSnapshot()` gives `status` (`queued`, `sending`, `waiting`, `paused`, `finishing`, `done`, `failed`), `progress`, `bytesPerSecond`, `secondsLeft`, `error.code` and `result`. Only the entry that changed is a new object.
+- `fileOf(id)` gives the chosen file while this tab has it: see Showing a chosen file.
 - `pause`, `resume`, `retry`, `cancel`, `dismiss`. Finished ones stay in the list until `dismiss`, or leave after `keepDoneMs`.
 - It tries again by itself when the connection fails, faster when the browser says the network is back, and stops at a refusal.
 - On another site, `withCredentials: true` sends the cookies, and the server names this site in `origins`.
@@ -3726,7 +3887,28 @@ Create it once, outside of any screen: what is being sent goes on when the scree
 - After a reload the browser no longer has the file: choosing the same file again continues from where it was.
 - Files are read in slices, never whole.
 
-In React, `<UploadProvider client={uploadClient}>`, then `useUploads(filter)` with the filter kept by `useCallback`, `useFileDrop({ onFiles })` (spread `handlers`, style by `isOver`) and `useFilePaste({ onFiles })`. The hooks draw nothing.
+In React, `<UploadProvider client={uploadClient}>`, then `useUploads(filter)` with the filter kept by `useCallback`, `useFileDrop({ onFiles })` (spread `handlers`, style by `isOver`), `useFilePaste({ onFiles })` and `useFilePreview(uploadIdOrFile)`. The hooks draw nothing.
+
+## Showing a chosen file
+
+Before and after it is sent, the screen shows the file it still has: a thumbnail, and the file opened large. Do not keep your own map of object URLs.
+
+```tsx
+const preview = useFilePreview(uploadId); // /react: an upload id, or the File itself
+if (preview.kind === "absent") return <ServerPreview />; // not in this tab, as after a reload
+if (preview.url === null) return <FileIcon />; // "reading" or "file": nothing to open, so not clickable
+if (preview.kind === "image") return <img src={preview.url} alt={name} />;
+// "video" and "audio": <video> and <audio> with controls. "pdf": <iframe src={preview.url}>.
+```
+
+Without React: `watchFilePreview(client.fileOf(id), show)` from `/client`, or with the `File`; it calls `show` at once and again when the file has been opened, and answers the function that lets go.
+
+- The kind is what this browser really opens, tried by the bytes and never by the name: a HEIC or a `.mov` it cannot draw or play comes back as `file`. So does a PDF where the browser has no viewer.
+- The address is the same for everyone who shows the file. It lasts while the upload is in the client or a screen shows it, and is revoked after: never call `URL.revokeObjectURL` on it, and never keep it.
+- What was sent stays here while its upload is in the list, so who sent it does not download it back: leave a `done` upload there while it may be shown. `dismiss` and `keepDoneMs` let it go, except for what a screen shows, or starts to show within a second. When the new place takes longer, as after a slow action, dismiss only once it is there.
+- A `File` that never went through the client works too: keep the same object between renders.
+- An object URL acts as your application, so none is made for HTML, XML or anything else that could run as a page. An SVG comes as a `data:` address, which has no origin: use it only in an `img`. A PDF has exactly `application/pdf`; a sandboxed frame does not open it.
+- With a content security policy: `img-src blob: data:`, `media-src blob:`, `frame-src blob:`.
 
 ## Opening files
 
@@ -3870,6 +4052,7 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 - `const encodeMetadata`: The `Upload-Metadata` header: keys in the open, values in base64.
 - `const fileKind`: How a browser shows the file by itself, safely.
 - `type FileKind`
+- `type FilePreview`
 - `async function filesFrom(`: Call it in the event itself, before anything else is awaited: the browser empties the transfer right after.
 - `const hasFiles`: Whether what is being dragged has files: a piece of text or a link of the page does not light up the area.
 - `const isTypeAccepted`
@@ -3894,6 +4077,7 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 - `interface UploadPolicy`: The rule of one kind of file, declared once and checked on both sides.
 - `type UploadStatus`
 - `interface UploadView`
+- `function watchFilePreview(`: Says what a chosen file can be shown as, and its address: `show` is called at once and again when the file has been opened.
 - `const xhrTransport: Transport`: With XMLHttpRequest, in browsers and React Native: `fetch` does not say how much of a body has gone.
 
 ### `@tropicalhub/kit-upload/folder`
@@ -3953,9 +4137,11 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 ### `@tropicalhub/kit-upload/react`
 
 - `interface FileDropHandlers`
+- `type FilePreview`
 - `const UploadProvider`: Keep the client outside of any screen: what is being sent goes on when the screen closes.
 - `function useFileDrop(options:`: Spread `handlers` on the area.
 - `function useFilePaste(options:`: For `onPaste`: takes a picture or files from the clipboard, and leaves text alone.
+- `function useFilePreview(source: string | Blob | null | undefined): FilePreview`: What to show of a chosen file: give the id of an upload, or the file itself (kept in state, the same object between renders).
 - `function useUploadClient(): UploadClient`
 - `function useUploads(filter?: (upload: ClientUpload)`: The uploads, live.
 
@@ -3977,7 +4163,7 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 
 ---
 
-# @tropicalhub/kit-workflow 0.4.1
+# @tropicalhub/kit-workflow 0.4.3
 
 # @tropicalhub/kit-workflow
 
@@ -4335,7 +4521,7 @@ Put the skill in `packages/<pkg>/skills/<skill-name>/SKILL.md` and add `"skills"
 
 ---
 
-# thkit 0.1.2
+# thkit 0.1.3
 
 # thkit
 
@@ -4529,10 +4715,10 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 | `kit-realtime/protocol` (client)         | <!-- bench:size.sizes.kit-realtime/protocol.gzipBytes -->1,335 B               | <!-- bench:size.sizes.kit-realtime/protocol.budgetBytes -->1,450 B               | no server code (checked)                                                                                                    |
 | `kit-realtime-client`                    | <!-- bench:size.sizes.kit-realtime-client.gzipBytes -->2,392 B                 | <!-- bench:size.sizes.kit-realtime-client.budgetBytes -->2,450 B                 | no server code (checked)                                                                                                    |
 | `kit-react`                              | <!-- bench:size.sizes.kit-react.gzipBytes -->496 B                             | <!-- bench:size.sizes.kit-react.budgetBytes -->700 B                             | with `react` external                                                                                                       |
-| `kit-tools`                              | <!-- bench:size.sizes.kit-tools.gzipBytes -->1,787 B                           | <!-- bench:size.sizes.kit-tools.budgetBytes -->1,850 B                           | tool declaration, validation, approval check                                                                                |
-| `kit-ai`                                 | <!-- bench:size.sizes.kit-ai.gzipBytes -->13,988 B                             | <!-- bench:size.sizes.kit-ai.budgetBytes -->14,000 B                             | gateway and fake, cost ledger, loop, defenses, tool approval, subagents                                                     |
-| `kit-mcp`                                | <!-- bench:size.sizes.kit-mcp.gzipBytes -->6,037 B                             | <!-- bench:size.sizes.kit-mcp.budgetBytes -->6,150 B                             | tools, auth, limits, approval gate refusal                                                                                  |
-| `kit-mcp/client`                         | <!-- bench:size.sizes.kit-mcp/client.gzipBytes -->4,785 B                      | <!-- bench:size.sizes.kit-mcp/client.budgetBytes -->4,950 B                      | remote tools, modern/legacy negotiation, SSE reader, mapping and typed errors                                               |
+| `kit-tools`                              | <!-- bench:size.sizes.kit-tools.gzipBytes -->1,947 B                           | <!-- bench:size.sizes.kit-tools.budgetBytes -->2,000 B                           | tool declaration, validation, approval check                                                                                |
+| `kit-ai`                                 | <!-- bench:size.sizes.kit-ai.gzipBytes -->15,473 B                             | <!-- bench:size.sizes.kit-ai.budgetBytes -->15,600 B                             | gateway and fake, cost ledger, prices, loop, defenses, tool approval, subagents                                             |
+| `kit-mcp`                                | <!-- bench:size.sizes.kit-mcp.gzipBytes -->6,578 B                             | <!-- bench:size.sizes.kit-mcp.budgetBytes -->6,700 B                             | tools, auth, limits, approval gate refusal                                                                                  |
+| `kit-mcp/client`                         | <!-- bench:size.sizes.kit-mcp/client.gzipBytes -->4,819 B                      | <!-- bench:size.sizes.kit-mcp/client.budgetBytes -->4,950 B                      | remote tools, modern/legacy negotiation, SSE reader, mapping and typed errors                                               |
 | `kit-chat` (server)                      | <!-- bench:size.sizes.kit-chat.gzipBytes -->3,673 B                            | <!-- bench:size.sizes.kit-chat.budgetBytes -->3,900 B                            | conversations, store and memory (kit-ai is external)                                                                        |
 | `kit-chat/server` (server)               | <!-- bench:size.sizes.kit-chat/server.gzipBytes -->2,946 B                     | <!-- bench:size.sizes.kit-chat/server.budgetBytes -->3,200 B                     | SSE/AG-UI endpoint, auth hook and disconnect cancellation                                                                   |
 | `kit-chat/postgres` (server)             | <!-- bench:size.sizes.kit-chat/postgres.gzipBytes -->1,769 B                   | <!-- bench:size.sizes.kit-chat/postgres.budgetBytes -->1,900 B                   | Postgres conversation and turn store                                                                                        |
@@ -4585,8 +4771,8 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 | `kit-upload/folder` (server)             | <!-- bench:size.sizes.kit-upload/folder.gzipBytes -->949 B                     | <!-- bench:size.sizes.kit-upload/folder.budgetBytes -->1,050 B                   | files in a folder                                                                                                           |
 | `kit-upload/s3` (server)                 | <!-- bench:size.sizes.kit-upload/s3.gzipBytes -->3,264 B                       | <!-- bench:size.sizes.kit-upload/s3.budgetBytes -->3,450 B                       | files in S3: signature, multipart, direct parts                                                                             |
 | `kit-upload/protocol` (client)           | <!-- bench:size.sizes.kit-upload/protocol.gzipBytes -->1,269 B                 | <!-- bench:size.sizes.kit-upload/protocol.budgetBytes -->1,350 B                 | declaration and checks; no server code                                                                                      |
-| `kit-upload/client` (client)             | <!-- bench:size.sizes.kit-upload/client.gzipBytes -->5,835 B                   | <!-- bench:size.sizes.kit-upload/client.budgetBytes -->6,000 B                   | queue, parts, resume, drop and paste; no server code                                                                        |
-| `kit-upload/react` (react external)      | <!-- bench:size.sizes.kit-upload/react.gzipBytes -->996 B                      | <!-- bench:size.sizes.kit-upload/react.budgetBytes -->1,050 B                    | hooks                                                                                                                       |
+| `kit-upload/client` (client)             | <!-- bench:size.sizes.kit-upload/client.gzipBytes -->7,594 B                   | <!-- bench:size.sizes.kit-upload/client.budgetBytes -->7,700 B                   | queue, parts, resume, drop, paste, preview; no server code                                                                  |
+| `kit-upload/react` (react external)      | <!-- bench:size.sizes.kit-upload/react.gzipBytes -->2,973 B                    | <!-- bench:size.sizes.kit-upload/react.budgetBytes -->3,050 B                    | hooks                                                                                                                       |
 | `kit-upload/pictures` (server)           | <!-- bench:size.sizes.kit-upload/pictures.gzipBytes -->6,001 B                 | <!-- bench:size.sizes.kit-upload/pictures.budgetBytes -->6,100 B                 | treatment of photos and logos, with `sharp` external; not part of `kit-upload`                                              |
 | `kit-upload/pictures/client` (client)    | <!-- bench:size.sizes.kit-upload/pictures/client.gzipBytes -->831 B            | <!-- bench:size.sizes.kit-upload/pictures/client.budgetBytes -->900 B            | reading the picture a person chose; no server code                                                                          |
 | `kit-drafts` (client)                    | <!-- bench:size.sizes.kit-drafts.gzipBytes -->3,785 B                          | <!-- bench:size.sizes.kit-drafts.budgetBytes -->3,800 B                          | core: store, queue, key, reconcile; no DOM, no server code                                                                  |
@@ -4595,10 +4781,11 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 | `kit-drafts/react` (react external)      | <!-- bench:size.sizes.kit-drafts/react.gzipBytes -->2,472 B                    | <!-- bench:size.sizes.kit-drafts/react.budgetBytes -->2,500 B                    | hooks                                                                                                                       |
 | `kit-drafts/server` (server)             | <!-- bench:size.sizes.kit-drafts/server.gzipBytes -->2,077 B                   | <!-- bench:size.sizes.kit-drafts/server.budgetBytes -->2,150 B                   | routes, memory repository                                                                                                   |
 | `kit-drafts/postgres` (server)           | <!-- bench:size.sizes.kit-drafts/postgres.gzipBytes -->991 B                   | <!-- bench:size.sizes.kit-drafts/postgres.budgetBytes -->1,000 B                 | Postgres repository                                                                                                         |
-| `kit-acceptance` (client)                | <!-- bench:size.sizes.kit-acceptance.gzipBytes -->4,915 B                      | <!-- bench:size.sizes.kit-acceptance.budgetBytes -->4,950 B                      | package parser, decision check, notes, dynamic sections, memory store                                                       |
-| `kit-acceptance/access` (server)         | <!-- bench:size.sizes.kit-acceptance/access.gzipBytes -->928 B                 | <!-- bench:size.sizes.kit-acceptance/access.budgetBytes -->1,000 B               | preview access code derivation, hash check and signed session                                                               |
-| `kit-acceptance/node` (server)           | <!-- bench:size.sizes.kit-acceptance/node.gzipBytes -->3,579 B                 | <!-- bench:size.sizes.kit-acceptance/node.budgetBytes -->3,600 B                 | package files loader                                                                                                        |
-| `kit-acceptance/hubspot` (server)        | <!-- bench:size.sizes.kit-acceptance/hubspot.gzipBytes -->1,813 B              | <!-- bench:size.sizes.kit-acceptance/hubspot.budgetBytes -->1,900 B              | HubSpot record notes store (kit-hubspot is external)                                                                        |
+| `kit-acceptance` (client)                | <!-- bench:size.sizes.kit-acceptance.gzipBytes -->5,561 B                      | <!-- bench:size.sizes.kit-acceptance.budgetBytes -->5,700 B                      | package parser, decision check, notes, dynamic sections, memory store                                                       |
+| `kit-acceptance/access` (server)         | <!-- bench:size.sizes.kit-acceptance/access.gzipBytes -->1,579 B               | <!-- bench:size.sizes.kit-acceptance/access.budgetBytes -->1,650 B               | preview access code derivation, hash check, signed session and pass                                                         |
+| `kit-acceptance/node` (server)           | <!-- bench:size.sizes.kit-acceptance/node.gzipBytes -->3,572 B                 | <!-- bench:size.sizes.kit-acceptance/node.budgetBytes -->3,600 B                 | package files loader                                                                                                        |
+| `kit-acceptance/hubspot` (server)        | <!-- bench:size.sizes.kit-acceptance/hubspot.gzipBytes -->1,839 B              | <!-- bench:size.sizes.kit-acceptance/hubspot.budgetBytes -->1,900 B              | HubSpot record notes store (kit-hubspot is external)                                                                        |
+| `kit-acceptance/postgres` (server)       | <!-- bench:size.sizes.kit-acceptance/postgres.gzipBytes -->1,823 B             | <!-- bench:size.sizes.kit-acceptance/postgres.budgetBytes -->2,200 B             | Postgres store with history and versions                                                                                    |
 
 Method: `scripts/measure-size.ts` bundles each package's `dist/` with `Bun.build` (minify, `browser` or `bun` target) and compresses it with gzip. Browser packages also fail if the bundle contains server-only identifiers.
 
@@ -5226,7 +5413,7 @@ export async function recordCases(account: string, topics: string[]) {
     workflow,
     store: events,
     provider,
-    models: "vendor/writer",
+    models: "fake/writer",
     // The scope isolates the runs of one account: a case of another account can never enter this eval.
     transcript: { store: transcripts, scope: (input) => input.account },
   });

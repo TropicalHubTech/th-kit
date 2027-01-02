@@ -12,17 +12,30 @@ block() {
   exit 2
 }
 
+# Whoever may merge past the review of their own repository can hand that to their agents, with TH_OWNER_MERGE=1 in the "env" of their own
+# ~/.claude/settings.json, never in the one of a project. The commit that was checked is named, so nothing pushed later goes in with it.
+is_owner_merge() {
+  local sha='[[:space:]]--match-head-commit[[:space:]=]["'"'"']?[0-9a-f]{40}["'"'"']?([[:space:]]|$)'
+  [ "${TH_OWNER_MERGE:-}" = 1 ] &&
+    [[ "$1" =~ [[:space:]]--merge([[:space:]]|$) ]] &&
+    [[ "$1" =~ $sha ]] &&
+    [[ ! "$1" =~ [[:space:]](--squash|-s)([[:space:]]|$) ]]
+}
+
 # Each piece of a compound command is checked on its own.
 while IFS= read -r part; do
   part="${part#"${part%%[![:space:]]*}"}"
   [ -n "$part" ] || continue
+  # With variables set before it, it is still the same command.
+  part="$(printf '%s' "$part" | sed -E "s/^(env[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*=(\"[^\"]*\"|'[^']*'|[^[:space:]]*)[[:space:]]+)*//")"
   # "git -C <dir> push" is still a push.
   part="$(printf '%s' "$part" | sed -E 's/^git[[:space:]]+-C[[:space:]]+[^[:space:]]+/git/')"
   case "$part" in
     "git push"*" --force"* | "git push"*" -f" | "git push"*" -f "* | "git push"*" +"*)
       block "a forced push rewrites remote history. Merge, or make a new commit." ;;
     "gh pr merge"*"--admin"*)
-      block "a merge with --admin overrides the protections of the branch." ;;
+      is_owner_merge "$part" ||
+        block "a merge with --admin overrides the protections of the branch. Whoever owns it allows it in their own settings (TH_OWNER_MERGE=1), with --merge and --match-head-commit <full sha>." ;;
     "gh pr merge"*"--squash"* | "gh pr merge"*" -s"*)
       block "a merge is never a squash: use --merge or --rebase." ;;
     "pkill -f"* | "pkill "*" -f"*)

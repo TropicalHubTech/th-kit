@@ -219,11 +219,11 @@ joe.can("invoices.read", {
     care: [
       "Each delivery or demand is one package, from a ticket, email, call, Slack or task.",
       "Dynamic sections cover rules, impact, dry-run diffs, screenshots and custom blocks.",
-      "The answer is recorded as accepted or changes requested, with who and why.",
+      "Every answer is kept, and an approval holds only for the version it was given to.",
       "Links are checked before the page exists.",
     ],
     usedWith: ["kit-hubspot"],
-    needs: [],
+    needs: ["Postgres"],
     sample: `const store = createHubspotAcceptanceStore(hubspot);
 await store.record({
   slug: "pricing",

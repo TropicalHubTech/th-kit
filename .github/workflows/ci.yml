@@ -91,6 +91,7 @@ jobs:
             --timeout 30000
             --shard=${{ matrix.shard }}/4
             --timings=.github/ci-test-timings.json
+            --path-ignore-patterns=packages/kit-acceptance/src/postgres.test.ts
             --path-ignore-patterns=packages/kit-access/src/postgres.test.ts
             --path-ignore-patterns=packages/kit-ai/src/ledger.test.ts
             --path-ignore-patterns=packages/kit-auth/src/invitations-postgres.test.ts
@@ -154,6 +155,7 @@ jobs:
         name: Database tests of the other packages
         run: |
           bun test --timeout 30000 \
+            packages/kit-acceptance/src/postgres.test.ts \
             packages/kit-access/src/postgres.test.ts \
             packages/kit-ai/src/ledger.test.ts \
             packages/kit-chat/src/chat.test.ts \

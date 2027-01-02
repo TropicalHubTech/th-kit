@@ -119,32 +119,60 @@ export const budgets: Budget[] = [
     name: "kit-tools",
     entry: "packages/kit-tools/dist/index.js",
     target: "bun",
-    maxGzipBytes: 1_850, // +150 B: approve declaration and needsApproval
+    maxGzipBytes: 2_000, // +150 B: ToolRefusal
   },
   {
     name: "kit-ai",
     entry: "packages/kit-ai/dist/index.js",
     target: "bun",
-    maxGzipBytes: 14_000, // +600 B: middleware hooks, typed schema and classify
+    maxGzipBytes: 15_600, // +1.35 KB: the table of known prices and the refusal of a model without one (14.0 to 15.5 KB)
   },
   {
     name: "kit-ai/router",
     entry: "packages/kit-ai/dist/router.js",
     target: "bun",
-    maxGzipBytes: 1_700,
+    maxGzipBytes: 2_700, // +1 KB: brings the pricing and its table of known prices
   },
   {
     name: "kit-ai/decisions",
     entry: "packages/kit-ai/dist/decisions.js",
     target: "bun",
-    maxGzipBytes: 3_000,
+    maxGzipBytes: 4_200, // +1.2 KB: brings the pricing and its table of known prices
+  },
+  // Every driver, with the providers of the kit it builds.
+  {
+    name: "kit-ai/catalog",
+    entry: "packages/kit-ai/dist/catalog.js",
+    target: "bun",
+    maxGzipBytes: 16_400,
+  },
+  {
+    name: "kit-ai/models (browser)",
+    entry: "packages/kit-ai/dist/models.js",
+    target: "browser",
+    maxGzipBytes: 2_850,
+    forbidden: ["api.anthropic.com", "x-api-key"],
+  },
+  {
+    // All of them, as a lookup by maker takes them; one icon imported alone is a few hundred bytes.
+    name: "kit-ai/icons (all, browser)",
+    entry: "packages/kit-ai/dist/icons.js",
+    target: "browser",
+    maxGzipBytes: 23_500,
+  },
+  {
+    name: "kit-ai/icons/react (browser)",
+    entry: "packages/kit-ai/dist/icons-react.js",
+    target: "browser",
+    maxGzipBytes: 350,
+    external: ["react"],
   },
   // Presentation per revision and the 401 that points to the authorization server.
   {
     name: "kit-mcp",
     entry: "packages/kit-mcp/dist/index.js",
     target: "bun",
-    maxGzipBytes: 6_150, // +200 B: refuse a registry with an approval-gated tool
+    maxGzipBytes: 6_700, // +550 B: the calling client (with its session id) and the body read before authentication
   },
   {
     name: "kit-mcp/client",
@@ -344,7 +372,7 @@ export const budgets: Budget[] = [
     name: "kit-auth/oauth (server)",
     entry: "packages/kit-auth/dist/oauth.js",
     target: "bun",
-    maxGzipBytes: 11_500,
+    maxGzipBytes: 12_550, // +1050 B: the page for errors not redirected, app schemes, who is at fault
   },
   {
     name: "kit-auth/oauth/postgres (server)",
@@ -448,14 +476,14 @@ export const budgets: Budget[] = [
     name: "kit-upload/client",
     entry: "packages/kit-upload/dist/client.js",
     target: "browser",
-    maxGzipBytes: 6_000,
+    maxGzipBytes: 7_700, // +1.7 KB: the preview of a chosen file, which reads its type from its bytes
     forbidden: ["createUploads", "kit_uploads", "AWS4-HMAC-SHA256", "detectContentType"],
   },
   {
     name: "kit-upload/react (react external)",
     entry: "packages/kit-upload/dist/react.js",
     target: "browser",
-    maxGzipBytes: 1_050,
+    maxGzipBytes: 3_050, // +1.9 KB: useFilePreview brings the preview, and with it the type by the bytes
     external: ["react"],
     forbidden: ["createUploads", "kit_uploads", "AWS4-HMAC-SHA256", "detectContentType"],
   },
@@ -562,7 +590,7 @@ export const budgets: Budget[] = [
     name: "kit-acceptance (client-safe)",
     entry: "packages/kit-acceptance/dist/index.js",
     target: "browser",
-    maxGzipBytes: 4_950,
+    maxGzipBytes: 5_700, // +600 B: history, versions and conflicts in the memory store (4.9 KB before, 5.6 KB now)
   },
   {
     name: "kit-acceptance/node (server)",
@@ -574,7 +602,13 @@ export const budgets: Budget[] = [
     name: "kit-acceptance/access (server)",
     entry: "packages/kit-acceptance/dist/access.js",
     target: "bun",
-    maxGzipBytes: 1_000,
+    maxGzipBytes: 1_650, // +650 B: the signed pass of a reviewer already signed in (0.9 KB before, 1.6 KB now)
+  },
+  {
+    name: "kit-acceptance/postgres (server)",
+    entry: "packages/kit-acceptance/dist/postgres.js",
+    target: "bun",
+    maxGzipBytes: 2_200,
   },
   {
     name: "kit-acceptance/hubspot (server)",

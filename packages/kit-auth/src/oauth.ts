@@ -12,12 +12,14 @@ import { generateToken, hashToken, keyedHash, safeEqualHex } from "./crypto.ts";
 import { AuthDeclarationError } from "./errors.ts";
 import type { PeerSource } from "./http.ts";
 import {
+  appSchemeOf,
   fetchClientMetadata,
   isLoopbackHost,
   isMetadataClientId,
   matchesRedirect,
   OAuthClientError,
   readClientMetadata,
+  RESERVED_SCHEMES,
   type ClientMetadataInput,
   type MetadataFetching,
 } from "./oauth-client.ts";
@@ -115,7 +117,17 @@ export interface OAuthClientRegistration {
    */
   metadata?: false | MetadataFetching;
   /** Apps that register themselves (RFC 7591). Deprecated by the MCP revision of 2026-07-28 but what older clients speak. Default on. */
-  dynamic?: false | { registeredClientDays?: number };
+  dynamic?:
+    | false
+    | {
+        registeredClientDays?: number;
+        /**
+         * Own schemes of native apps that a registered app may be sent back to, such as `["cursor", "vscode"]` for
+         * `cursor://...` (RFC 8252 section 7.1). Default none: only `https` and `http` on localhost. Any program on the person's
+         * device can claim a scheme, so name only those of the apps you expect; PKCE keeps the code useless to another one.
+         */
+        appSchemes?: readonly string[];
+      };
 }
 
 /** A grant as the application sees it: the permission, the app it names and when it was used. No secret. */
@@ -153,14 +165,38 @@ export interface ConsentDetails {
     /** For an app identified by a document: the host that serves it. The name is the app's word; this is not. */
     host: string | null;
   };
-  /** Where the person is sent back to: show the host. */
+  /** Where the person is sent back to: show the host. For the own scheme of an app it is `scheme://`, since nothing else in it counts. */
   redirectHost: string;
+  /**
+   * The scheme of the native app that takes the answer (`cursor`): say that it opens a program on this device, and that the name
+   * above is only its word. Null for `https` and localhost.
+   */
+  redirectAppScheme: string | null;
   redirectIsLoopback: boolean;
   /** What the app asks for, in the order declared. The person may allow a part of it. */
   scopes: string[];
   resource: string;
   expiresAt: Date;
 }
+
+/**
+ * An error the protocol says to take to the app, whose address nobody vouched for: the person is told, and goes there only if they
+ * choose to (RFC 9700 section 4.11.2).
+ */
+export interface RedirectErrorDetails {
+  client: ConsentDetails["client"];
+  error: OAuthErrorCode;
+  /** What is wrong with the request. It may quote the request: escape it. */
+  description: string;
+  /** The app's address with the error, its `state` and the issuer: for a link the person clicks, never to follow by itself. */
+  redirectTo: string;
+  /** As in `ConsentDetails`: show it next to the link. */
+  redirectHost: string;
+  redirectAppScheme: string | null;
+}
+
+/** Who made what `onError` is told: `client` is the request itself, `server` is something of yours (or of the kit) that failed. */
+export type OAuthFault = "client" | "server";
 
 export interface VerifiedToken {
   subject: string;
@@ -197,6 +233,14 @@ export interface OAuthDeclaration {
     details: ConsentDetails;
   }): Response | Promise<Response>;
   /**
+   * The page for an error that is not taken back by itself: answer HTML that says what is wrong and links to `redirectTo`,
+   * showing `redirectHost`. Default a plain page in English. The app is not one you vouch for, so do not redirect from here
+   * unless you have your own reason to trust that address.
+   */
+  renderRedirectError?(
+    input: RedirectErrorDetails & { request: Request },
+  ): Response | Promise<Response>;
+  /**
    * Scopes that come with another: `{ write: ["read"] }` says that asking for `write` is asking for `read` too (the application
    * cannot write without reading). Applied to what the app asked, before the person sees it.
    */
@@ -212,8 +256,12 @@ export interface OAuthDeclaration {
   onUse?: (grant: OAuthGrant) => void | Promise<void>;
   /** A grant ended: the person took it back, the app did, a refresh token was copied, or the person left. */
   onRevoke?: (grant: OAuthGrant, reason: OAuthRevocation) => void | Promise<void>;
-  /** Every refusal that is not the visitor's mistake and every failure of a hook, for your log. Never carries a secret. */
-  onError?: (error: unknown) => void;
+  /**
+   * For your log, never with a secret. `context.fault` says who made it: `client` when reading what a request named failed (a
+   * document that is wrong, a name that does not resolve, TLS, a timeout) or its body stopped arriving, which anybody can cause
+   * and needs no alarm; `server` when a store, a hook, the limiter or the kit failed, which does.
+   */
+  onError?: (error: unknown, context: { fault: OAuthFault }) => void;
   lifetimes?: OAuthLifetimes;
   limits?: OAuthLimits;
   /** Where the limits count. Default: memory of this process. */
@@ -316,6 +364,37 @@ const errorResponse = (
   status = 400,
   headers: Record<string, string> = {},
 ) => jsonResponse({ error, error_description: description }, status, headers);
+
+const escapeHtml = (text: string): string =>
+  text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+
+/** The default of `renderRedirectError`: nothing of the app but the address, which is the part it could not make up. */
+const redirectErrorPage = ({
+  error,
+  description,
+  redirectTo,
+  redirectHost,
+}: RedirectErrorDetails) =>
+  new Response(
+    `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>This request cannot continue</title>
+<h1>This request cannot continue</h1>
+<p>${escapeHtml(description)} <code>${escapeHtml(error)}</code></p>
+<p>The app asked to be sent back to <strong>${escapeHtml(redirectHost)}</strong>. Continue only if you trust that address.</p>
+<p><a href="${escapeHtml(redirectTo)}" rel="noreferrer">Continue to ${escapeHtml(redirectHost)}</a></p>
+`,
+    {
+      status: 400,
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        "referrer-policy": "no-referrer",
+        ...NO_STORE,
+      },
+    },
+  );
 
 const bearerOf = (request: Request): string | null =>
   /^Bearer +(\S+)$/i.exec(request.headers.get("authorization") ?? "")?.[1] ?? null;
@@ -430,6 +509,12 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
     throw new AuthDeclarationError(
       "clientRegistration turns both ways off: leave metadata or dynamic on, or no app can ever be known.",
     );
+  const appSchemes = [...((dynamicPolicy && dynamicPolicy.appSchemes) || [])];
+  for (const scheme of appSchemes)
+    if (!/^[a-z][a-z0-9+.-]{1,63}$/.test(scheme) || RESERVED_SCHEMES.has(scheme))
+      throw new AuthDeclarationError(
+        `clientRegistration.dynamic.appSchemes: "${scheme}" cannot be the scheme of an app: write it in lowercase without "://" (cursor, com.example.app), and not one of the web or of the system (${[...RESERVED_SCHEMES].join(", ")}).`,
+      );
   const implied = declaration.impliedScopes ?? {};
   for (const [scope, also] of Object.entries(implied))
     for (const name of [scope, ...also])
@@ -508,9 +593,9 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
   const accessPattern = new RegExp(`^${prefix}_at_[\\w-]{43}$`);
   const refreshPattern = new RegExp(`^${prefix}_rt_[\\w-]{43}$`);
 
-  const report = (error: unknown) => {
+  const report = (error: unknown, fault: OAuthFault = "server") => {
     try {
-      declaration.onError?.(error);
+      declaration.onError?.(error, { fault });
     } catch {
       // A failing reporter must not change the answer.
     }
@@ -627,14 +712,17 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
       throw new OAuthError("temporarily_unavailable", "Try again in a moment.");
     }
     metadataInFlight += 1;
+    let isRead = false;
     try {
       const client = await fetchClientMetadata(clientId, metadataPolicy, at);
+      isRead = true;
       await store.saveClient(client);
       return client;
     } catch (error) {
       // What went wrong stays in the log: the answer is the same whatever the address is, so nobody learns what can be reached.
-      report(error);
-      const isTransient = !(error instanceof OAuthClientError) || error.transient;
+      // Until the document was read, whoever named it made the failure; after that it is the store.
+      report(error, isRead ? "server" : "client");
+      const isTransient = isRead || !(error instanceof OAuthClientError) || error.transient;
       // A stale copy still says who the app is, if its host is down for a moment.
       if (known && isTransient) return known;
       // A host that is down for a moment is not an app that does not exist: the app asks again instead of giving up.
@@ -706,6 +794,22 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
     return canonical(values[0] as string);
   };
 
+  /**
+   * Whether an error may be taken to this address with no click: the person's own machine, or an app whose document you named
+   * (`allowClientIds`, `allowHosts`). Anybody can register any address, and a request that is wrong on purpose would then make
+   * this server send people there (RFC 9700 section 4.11.2).
+   */
+  const isVouchedFor = (client: OAuthClientRecord, redirectUri: string): boolean => {
+    if (!appSchemeOf(redirectUri) && isLoopbackHost(new URL(redirectUri).hostname)) return true;
+    if (client.kind !== "metadata" || !metadataPolicy) return false;
+    const { allowHosts, allowClientIds } = metadataPolicy;
+    if (!allowHosts && !allowClientIds) return false;
+    return (
+      (!allowHosts || allowHosts.includes(new URL(client.id).hostname)) &&
+      (!allowClientIds || allowClientIds.includes(client.id))
+    );
+  };
+
   async function authorize(request: Request, server: PeerSource): Promise<Response> {
     const network = networkOf(request, server);
     const wait = await take(`authorize:${network}`, limits.authorizePerMinute, MINUTE_MS);
@@ -718,7 +822,15 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
       const clientId = query.get("client_id");
       if (!clientId) throw new OAuthError("invalid_request", "client_id is required.");
       client = await resolveClient(clientId, network);
-      if (!redirectUri || !matchesRedirect(client.redirectUris, redirectUri))
+      // An app's own scheme counts while the declaration still names it, and never from a document.
+      const scheme =
+        redirectUri && matchesRedirect(client.redirectUris, redirectUri)
+          ? appSchemeOf(redirectUri)
+          : undefined;
+      if (
+        scheme === undefined ||
+        (scheme !== null && (client.kind !== "registered" || !appSchemes.includes(scheme)))
+      )
         throw new OAuthError(
           "invalid_request",
           "redirect_uri is missing or is not one this app registered.",
@@ -735,8 +847,23 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
       return errorResponse("temporarily_unavailable", "Try again.", 503);
     }
     const state = query.get("state");
-    const back = (code: OAuthErrorCode, description: string) =>
-      redirectWith(redirectUri as string, { error: code, error_description: description, state });
+    const back = (error: OAuthErrorCode, description: string) => {
+      const params = { error, error_description: description, state };
+      if (isVouchedFor(client, redirectUri as string))
+        return redirectWith(redirectUri as string, params);
+      const scheme = appSchemeOf(redirectUri as string);
+      const details: RedirectErrorDetails = {
+        client: clientViewOf(client),
+        error,
+        description,
+        redirectTo: redirectUrl(redirectUri as string, params),
+        redirectHost: hostShownFor(redirectUri as string),
+        redirectAppScheme: scheme,
+      };
+      return declaration.renderRedirectError
+        ? declaration.renderRedirectError({ request, ...details })
+        : redirectErrorPage(details);
+    };
     if (state !== null && state.length > MAX_STATE_LENGTH)
       return back("invalid_request", "state is too long.");
     if (query.get("response_type") !== "code")
@@ -796,6 +923,12 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
     });
   }
 
+  /** What the person is shown of an address: its host, or only the scheme of an app, whose "host" is any text it likes. */
+  const hostShownFor = (redirectUri: string): string => {
+    const scheme = appSchemeOf(redirectUri);
+    return scheme ? `${scheme}://` : new URL(redirectUri).host;
+  };
+
   const detailsOf = (
     client: OAuthClientRecord,
     redirectUri: string,
@@ -803,11 +936,12 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
     resource: string,
     expiresAt: Date,
   ): ConsentDetails => {
-    const redirect = new URL(redirectUri);
+    const scheme = appSchemeOf(redirectUri);
     return {
       client: clientViewOf(client),
-      redirectHost: redirect.host,
-      redirectIsLoopback: isLoopbackHost(redirect.hostname),
+      redirectHost: hostShownFor(redirectUri),
+      redirectAppScheme: scheme,
+      redirectIsLoopback: !scheme && isLoopbackHost(new URL(redirectUri).hostname),
       scopes: asked,
       resource,
       expiresAt,
@@ -831,7 +965,11 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
     const chunks: Uint8Array[] = [];
     let size = 0;
     while (reader) {
-      const { done, value } = await reader.read();
+      const { done, value } = await reader.read().catch((error: unknown) => {
+        // The sender left or broke off: not a failure of this server.
+        report(error, "client");
+        throw new OAuthError(code, "The request did not arrive whole.");
+      });
       if (done) break;
       size += value.byteLength;
       if (size > max) {
@@ -1068,7 +1206,7 @@ export function defineOAuthServer(declaration: OAuthDeclaration): OAuthServer {
       let metadata: ReturnType<typeof readClientMetadata>;
       try {
         // A client that asks for a secret is given a public client: RFC 7591 lets the server replace what it cannot grant.
-        metadata = readClientMetadata(body, { requireNoAuth: false });
+        metadata = readClientMetadata(body, { requireNoAuth: false, appSchemes });
       } catch (error) {
         const isRedirect = error instanceof OAuthClientError && /redirect/i.test(error.message);
         throw new OAuthError(

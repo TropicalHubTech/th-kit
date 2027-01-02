@@ -18,6 +18,7 @@ Read the skill by name (the skills folder of the environment) before acting; a s
 - **UTC-3.** HubSpot, SAP, GitHub, logs and APIs deliver UTC; writing the raw value or mixing time zones misleads the reader. Convert to America/Sao_Paulo before writing (findings report, issue, answer, message) and check with `date`: it cannot be in the future.
 - **Message to a client, partner or colleague always through the editor** (`open-client-message`, nothing in the chat): a person copies and sends it. In Brazilian Portuguese, no dash, no Markdown (Slack aside), no internal name, no blame, no suggesting a call; never reveal that it was quick nor show a delivery before its milestone. Read `th-client-message` before writing.
 - **Interface:** the look lives in one place, so that screens do not drift. Raw HTML only in `components/ui/**` (generic primitives; structure in `layout`, feature in `features/<x>/components`); SCSS, never Tailwind; pages are Server Components; Huge Icons (MCP `hugeicons` or `@hugeicons/core-free-icons`, never an invented name); new visuals through the `designer`; error per field in real time. **Nothing flickers** (a flicker reads as an error): reconcile by key, animate only an item that is really new, a control that was touched shows its value at once. Detail: `th-ui-screens`.
+- **Every app is born with roles and with both themes:** adding either later touches every route and every screen. Roles and permissions come from `@tropicalhub/kit-access`, starting with two roles (administration and member); a person can hold several, the code asks for a permission, never for a role, and the server always checks (`th-core-capabilities`, `references/roles-and-permissions.md`). Light is the default theme, even on a device set to dark, and each person can switch to dark (`th-2027`, `references/app.md`).
 - **Test only what protects a rule** someone relies on: never absence, text, layout, latency, time or CPU usage, never flaky. Performance is measured in the app during the work, not in a test. A test that does not fail in a real regression only costs.
 - **The three agents get the same:** Claude, Codex and Grok read the same skills and rules, so the team does not depend on one tool. Rules, skills and agents of Tropical Hub live in `plugins/` of the `TropicalHubTech/th-kit` repository, which is public; never edit the installed copy, which the next update erases. Improved a skill in the middle of a project: the change goes by pull request to `th-kit`. Step by step: `th-writing-rules`.
 
@@ -26,7 +27,8 @@ Read the skill by name (the skills folder of the environment) before acting; a s
 - **Verify with evidence.** Before declaring it done, run the repository's tests, build and lint, run the application as QA when there is a way, and show command and result. Close the gap you know of instead of listing it; every output that is not green (warn, info) is part of the work, even in someone else's file. Do not change the judge (test, lint, types) to pass. Three failures in the same check: stop and ask for help. Step by step: `th-tests-ci`, `references/verification.md`.
 - **Judgment:** no feature or fix is finished before another agent, which did not make it, approves its performance and its beauty. The size follows the size of the change, and documentation and tests do not go through it. Whoever cannot open another agent delivers and tells the team, never the client, that the judgment is missing. Step by step: `th-judgment`.
 - **Found a defect within scope, fix it in the same turn;** do not end with a list of what you could have solved. Only these stay out, in one line: a decision of the client, a credential you do not have, or something destructive outside the scope. A future roadmap is a plan, not a pending item.
-- **Commands that cannot be undone:** forced push, `gh pr merge` with squash or `--admin`, `pkill -f`, `rm` with a glob or variable in the target, and deleting a Docker volume. Claude's `guard-commands` hook refuses them; in the other agents they hold by discipline. Delete by literal name, literal directory or `"${DIR:?}"/file`.
+- **A worktree for every change, removed when it is done:** open it before the first edit, one per subject and per subagent that edits, so that parallel work never collides. Removing it matters more: as soon as the work is merged, dropped or pushed to wait for a PR, and never with `--force`. No delivery ends with one left behind. Step by step: `th-git-and-pr`.
+- **Commands that cannot be undone:** forced push, `gh pr merge` with squash, or with `--admin` unless the person turned on `TH_OWNER_MERGE` (`th-git-and-pr`), `pkill -f`, `rm` with a glob or variable in the target, and deleting a Docker volume. Claude's `guard-commands` hook refuses them; in the other agents they hold by discipline. Delete by literal name, literal directory or `"${DIR:?}"/file`.
 - **Memory:** tests, builds and subagents in parallel by default, without forcing 1 worker "to be safe". Below 6 GB available, open no new heavy work; below 2.5 GB, 1 worker and no E2E; below 1 GB, stop the heavy work and say so. Detail: `th-session-hygiene`.
 - **A background task shows its own progress:** past some 30 s, its own output brings percentage, how much is left and time remaining, or the step and the elapsed time when it cannot be measured, with a new line every few seconds; the person should not have to ask. A single task does and shows (`progress.py`, in `th-visible-progress`). Prove within about 20 s that it started (process, log growing) before saying "running". On delivery, nothing is left running for no reason (cleanup in `th-session-hygiene`).
 - **Token economy:** effort at the model's level, without raising it to the maximum on your own; with the window between half and 60% full, say so and suggest compacting; do not invoke a useless skill or MCP, and suggest removing a duplicate that takes 15 to 20% of the context; when editing these instructions, cut dead entries.
@@ -52,11 +54,12 @@ Read the skill by name (the skills folder of the environment) before acting; a s
 | Internal app: error that reports itself, defect report, roadmap with votes; app with AI: "Ajude a melhorar" button | `th-bugs-and-roadmap` |
 | Internal app: MCP and CLI for agents, documentation for them, a new feature entering both | `th-agent-ready-app` |
 | Anything new: project, API, script, command, tool, desktop app; monorepo, Bun | `th-bun-monorepo` |
-| Capability that repeats (AI, realtime, queue, e-mail) | `th-core-capabilities` |
+| Anything another project would also need (login, drafts, upload, queue, realtime, e-mail, AI, approval): look for a `@tropicalhub/*` kit before writing it | `th-core-capabilities` |
+| Login, roles, permissions, who may see or do what; any new app with more than one person | `th-core-capabilities`, `references/roles-and-permissions.md` |
 | `@tropicalhub/*` kit with a new version, updating a kit | `th-update-kits` |
 | Route, validation, `.env`, ROADMAP | `th-api-and-config` |
 | Test, TDD, pruning, verification, CI | `th-tests-ci` |
-| Commit, PR, merge, cleaning up branch and worktree | `th-git-and-pr` |
+| Any change in a repository: opening and removing the worktree, commit, PR, merge | `th-git-and-pr` |
 | PR to staging, preview | `th-staging-preview` |
 | Subagent, briefing, designer, review, QA | `th-delegation` |
 | Finishing a feature or fix; judging the performance or the beauty of another agent's work | `th-judgment` |
@@ -65,7 +68,8 @@ Read the skill by name (the skills folder of the environment) before acting; a s
 | Background or long command: bar, percentage, how much is left | `th-visible-progress` |
 | Low RAM, background, end of a delivery, task list | `th-session-hygiene` |
 | HubSpot (CLI, CRM, permissions, transactional e-mail, CMS) | `th-hubspot` |
-| Server, EC2, VPN, SSM, disk, batch | `th-infra-aws` |
+| Server, EC2, SSM, disk, batch | `th-infra-aws` |
+| Anything that reaches a client's network through a VPN: always TH Tunnel | `th-infra-aws` |
 | Deploy without taking anyone down, new version notice with an update button | `th-zero-downtime-deploy` |
 | Testing what rarely happens (notice, animation, outage, first use) without a deploy | `th-simulator` |
 | PDF, deck, report, proposal | `th-documents` |

@@ -6,6 +6,7 @@ import { createTextFeed } from "./feed.ts";
 import { createGatewayProvider } from "./gateway.ts";
 import { createMemoryLedger } from "./ledger.ts";
 import { runToolLoop } from "./loop.ts";
+import { createPricing, FALLBACK_PRICE } from "./pricing.ts";
 import { readGatewayStream, streamedField } from "./streaming.ts";
 import type { CompletionRequest } from "./types.ts";
 
@@ -23,6 +24,8 @@ const lookup = defineTool<{ id: number }, { name: string }>({
   execute: async ({ id }) => ({ name: `item-${id}` }),
 });
 
+// The models of these tests are made up: they are charged the conservative price.
+const pricing = createPricing({ fallback: FALLBACK_PRICE });
 const request: CompletionRequest = {
   model: "vendor/priced",
   system: "rules",
@@ -114,6 +117,7 @@ describe("streaming an assistant's answer", () => {
 
 describe("streaming through the tool loop", () => {
   const base = {
+    pricing,
     request,
     tools: [lookup],
     toolContext: { principal: null },

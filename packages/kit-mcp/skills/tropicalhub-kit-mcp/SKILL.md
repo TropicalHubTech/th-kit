@@ -11,7 +11,7 @@ Use this skill when an MCP endpoint is created, secured, extended or tested in a
 
 - A **tool is declared once** with `defineTool` from `@tropicalhub/kit-tools` and collected in a `createToolRegistry`. The MCP server serves that registry; the AI loop of `@tropicalhub/kit-ai` serves the same objects. Both run `runTool`, so access, input check and output check are identical on both doors.
 - `createMcpServer(options).fetch` is a plain `Request => Response` handler. `serveMcp(options)` wraps it in its own `Bun.serve` and returns `{ server, url, stop }`.
-- The server is **stateless**: no sessions, no GET stream, no batches. It speaks the 2026-07-28 revision (per-request metadata) and the older `initialize` handshake on the same endpoint. Supported methods: `initialize`, `ping`, `server/discover`, `tools/list`, `tools/call`. Only tools; no resources or prompts.
+- The server is **stateless**: no stored sessions, no GET stream, no batches. It speaks the 2026-07-28 revision (per-request metadata) and the older `initialize` handshake on the same endpoint. Supported methods: `initialize`, `ping`, `server/discover`, `tools/list`, `tools/call`. Only tools; no resources or prompts.
 - **Who is calling** is decided by your `authenticate` hook, from the request (a bearer token, a session). The principal feeds `context.principal` of every tool; it never comes from the request body.
 - A tool the caller may not see answers as a tool that does not exist (`-32602 Unknown tool`).
 - A tool with `approve` (`true` or a function) waits for a person in `kit-ai`; MCP has no approval step, so `createMcpServer` refuses the registry at boot. Keep approval-gated tools out of the MCP registry.
@@ -66,7 +66,7 @@ Without `authenticate`, every caller is anonymous and sees only `public` tools. 
 
 ## Pattern 2: authentication
 
-`authenticate(request)` runs on every request (before the body is read) and may be async. Return `{ principal }` to accept, or `null` to answer `401` with `WWW-Authenticate: Bearer realm=...`.
+`authenticate(request, { body })` runs on every request, after the body has arrived (so access taken back while it was still being sent does not count), and may be async. `request` is already consumed: read `body` from the second argument if you sign over it. Return `{ principal }` to accept, or `null` to answer `401` with `WWW-Authenticate: Bearer realm=...`.
 
 ```ts
 import { serveMcp, type McpPrincipal } from "@tropicalhub/kit-mcp";
@@ -139,6 +139,8 @@ export const tenantServer = serveMcp<ShopContext>({
   }),
 });
 ```
+
+`createContext(caller, request, { signal, client })` also learns which application is calling: `client?.name` (with `version` and `title` when given), as the client says itself. Record it, show it, never authorise by it.
 
 ## Pattern 4: inside your own Bun.serve
 
@@ -214,6 +216,7 @@ Every `defineTool` also takes `title` and `annotations` (`readOnlyHint`, and for
 
 - Tool failures (bad input, exception, bad output, timeout) are a normal result with `isError: true` and a text the agent can act on, for example `bad_input: $.sku: expected string, got integer`. The schema problems are included on purpose (MCP always runs `runTool` with `explain`).
 - Pass `onError: (error, { tool }) => ...` to learn why a tool or a hook (`authenticate`, `createContext`) failed; the default is `console.error`. A hook that throws answers `-32603` with status 500 and no cause.
+- A tool that throws `new ToolRefusal("This project does not exist.")` answers `isError: true` with `refused: This project does not exist.`.
 - An unknown or hidden tool is the JSON-RPC error `-32602 Unknown tool: <name>`; a malformed request is a JSON-RPC error.
 - `structuredContent` and a listed `outputSchema` exist only for tools whose output schema has `type: "object"`, and not for a client on `2025-03-26` (or sending no version header), which gets the text only.
 - `GET` and `DELETE` answer `405`; notifications answer `202`; a request with an `Origin` outside `allowedOrigins` answers `403`.
@@ -253,7 +256,7 @@ The client tries modern `server/discover` (`2026-07-28`), falls back to legacy `
 7. **A timeout cancels only a tool that listens.** After `callTimeoutMs` the client gets `failed: the tool took too long` and the `signal` of `createContext(caller, request, { signal })` is aborted. A tool that ignores it keeps running, its side effects still happen, and it holds a place of `maxConcurrentCalls` until it ends: a tool that never ends takes that place for good. Put the signal in the context, pass it to `fetch` and queries, and make mutating tools idempotent.
 8. **Listings are public to whoever can list.** Names, descriptions, input schemas and (for object outputs) output schemas go to the client. Authenticated tools are listed only to a caller with a principal. Never put secrets or internal hints in them.
 9. **Build the registry before the server.** Listings are computed once at `createMcpServer`; later changes are not reflected.
-10. **Stateless means: no session ids, no SSE, no batching, no resources or prompts.** A client that requires them will not work with this server; a client that sends batched JSON-RPC gets `400`.
+10. **Stateless means: no stored sessions, no SSE, no batching, no resources or prompts.** The `Mcp-Session-Id` that answers `initialize` only carries the client's name back; no request needs it. A client that requires them will not work with this server; a client that sends batched JSON-RPC gets `400`.
 11. **Protocol headers are checked.** For 2026-07-28 requests, `MCP-Protocol-Version`, `Mcp-Method` and (for `tools/call`) `Mcp-Name` must match the body and `params._meta`, else `-32020`. A request with no version header is treated as legacy. Hand-written curl calls often fail here; use `createMcpTestClient` in tests.
 12. **Keep tool output small and flat.** It is JSON-stringified into `content` for every call, and the request body limit is 64 KiB.
 13. **Presentation is checked at creation and throws.** An `http` icon, a relative path, a size such as `"48 96"`, no icon of 48x48 or bigger, or a theme without its pair stops the boot with the fix in the message.

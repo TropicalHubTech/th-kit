@@ -1,5 +1,6 @@
 import {
   defaultPricing,
+  pricingFor,
   extractJsonObject,
   type AiProvider,
   type Pricing,
@@ -522,7 +523,9 @@ function rankOf(surface: Extract<Surface, { kind: "model_effort" }>, pricing: Pr
  * to the cheapest option that is dearer. An option already tried is never offered again.
  */
 export function createProposer(options: Partial<ModelProposerOptions> = {}): Proposer {
-  const pricing = options.pricing ?? defaultPricing;
+  const pricing = options.provider
+    ? pricingFor(options.provider, options.pricing)
+    : (options.pricing ?? defaultPricing);
   return {
     async propose({ surface, current, objective, tried, train }) {
       if (surface.kind === "model_effort") {
@@ -545,6 +548,9 @@ export function createProposer(options: Partial<ModelProposerOptions> = {}): Pro
         );
       const failing = train.cases.filter((entry) => entry.verdict !== "pass").slice(0, 5);
       if (failing.length === 0) return null;
+      // A model nobody priced is refused before it is paid for.
+      await pricing.load?.(options.model);
+      pricing.priceOf(options.model);
       const result = await options.provider.complete({
         model: options.model,
         system: PROPOSER_SYSTEM,

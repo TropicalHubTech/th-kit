@@ -38,6 +38,7 @@ Anything that runs code: a project, but also a loose script, a command, a CLI, a
   - `packages/contract`: the contract between API and front end. Request and response schemas (`zod`), types inferred from them, stable error codes, business rule constants. The package's only dependency: `zod`. This is the "one rule, one source" of the `th-api-and-config` skill: API and front end import from here, nothing is copied.
   - `packages/config`: `tsconfig.base.json` and any shared configuration.
   - `packages/db`: only if there is a database; connection, migrations in `.sql` files, and queries. No ORM by default.
+- An app where a person signs in is born with roles and permissions: the permissions are declared in the contract package, with `@tropicalhub/kit-access` (`th-core-capabilities`).
 - A TypeScript-only package (no build) points `exports` straight at the `.ts` file (`"exports": { ".": "./src/index.ts" }`). Without `exports` or `main`, the package resolves neither at runtime nor for types.
 - Split into a package only when there is a second consumer or a real boundary of responsibility. The contract is the exception: it exists from day one.
 

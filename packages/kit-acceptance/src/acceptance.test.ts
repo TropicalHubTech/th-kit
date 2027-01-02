@@ -12,7 +12,7 @@ import {
   AcceptancePackageError,
 } from "./index.ts";
 import { createMemoryAcceptanceStore } from "./store.ts";
-import { runAcceptanceStoreConformance } from "./testing.ts";
+import { runAcceptanceVersionedConformance } from "./testing.ts";
 
 function validPackage(): Record<string, unknown> {
   return {
@@ -396,7 +396,7 @@ describe("decision notes", () => {
   });
 });
 
-runAcceptanceStoreConformance("memory", ({ now }) => ({
+runAcceptanceVersionedConformance("memory", ({ now }) => ({
   store: createMemoryAcceptanceStore({ now }),
   prepareRecord: () => crypto.randomUUID(),
 }));

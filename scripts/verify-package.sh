@@ -40,6 +40,11 @@ bun add "sharp@$(bun -p 'JSON.parse(require("node:fs").readFileSync(process.argv
 cat > check.ts <<'TS'
 import { defineTool } from "@tropicalhub/kit-tools";
 import { defineAssistant } from "@tropicalhub/kit-ai";
+import { createModelCatalog } from "@tropicalhub/kit-ai/catalog";
+import { claudeIcon } from "@tropicalhub/kit-ai/icons";
+import { ModelIcon } from "@tropicalhub/kit-ai/icons/react";
+import { modelOptions } from "@tropicalhub/kit-ai/models";
+import { KNOWN_PRICES } from "@tropicalhub/kit-ai/prices";
 import { createMcpServer } from "@tropicalhub/kit-mcp";
 import { createChannelRegistry } from "@tropicalhub/kit-realtime";
 import { defineChannelFormat } from "@tropicalhub/kit-realtime/protocol";
@@ -88,7 +93,8 @@ import { createMemoryAcceptanceStore, parseAcceptancePackage, validateAcceptance
 import { listAcceptancePackageFiles, readAcceptancePackageFile } from "@tropicalhub/kit-acceptance/node";
 import { createHubspotAcceptanceStore } from "@tropicalhub/kit-acceptance/hubspot";
 import { deriveAcceptanceAccessCode } from "@tropicalhub/kit-acceptance/access";
-import { runAcceptanceStoreConformance } from "@tropicalhub/kit-acceptance/testing";
+import { runAcceptanceStoreConformance, runAcceptanceVersionedConformance } from "@tropicalhub/kit-acceptance/testing";
+import { createPostgresAcceptanceStore } from "@tropicalhub/kit-acceptance/postgres";
 import { createOpenAiMediaProvider, createFakeMediaProvider, saveMedia, readMedia } from "@tropicalhub/kit-media";
 import { createMediaServer } from "@tropicalhub/kit-media/server";
 import { createMediaClient } from "@tropicalhub/kit-media/client";
@@ -112,9 +118,10 @@ import { createSlack } from "@tropicalhub/kit-slack";
 import { createSlackReadTools } from "@tropicalhub/kit-slack/tools";
 import { createTestWorld, createFakeSlack } from "@tropicalhub/kit-slack/testing";
 import { runSlackConformance, runConnectionStoreConformance } from "@tropicalhub/kit-slack/conformance";
-for (const value of [defineTool, defineAssistant, createMcpServer, createChannelRegistry, defineChannelFormat, createRealtimeClient, RealtimeProvider, defineJob, createPostgresDriver, defineMailTemplate, createHubspotTransactionalProvider, createMailer, defineAuth, createPostgresAuthStore, createAuthRoutes, createAuthClient, AuthProvider, createQuickSignInRoutes, createQuickSignInClient, useQuickSignIn, runAuthConformance, createSamlRoutes, defineSaml, createPostgresSamlStore, createFakeIdentityProvider, createAccess, defineAccess, createPostgresAccessStore, runAccessConformance, createUploads, createUploadClient, createFolderFileStore, treatLogo, treatPortrait, readPicture, createPostgresUploadStore, defineUploadPolicy, useUploads, createS3FileStore, runFileStoreConformance, defineDraftForm, createDraftStore, createBrowserDrafts, DraftsProvider, createDraftRoutes, createPostgresDraftRepository, runDraftRepositoryConformance, parsePutDraft, createHubspot, createFakeHubspot, verifyWebhookSignature, runHubspotConformance, parseAcceptancePackage, validateAcceptanceDecisionInput, createMemoryAcceptanceStore, listAcceptancePackageFiles, readAcceptancePackageFile, createHubspotAcceptanceStore, runAcceptanceStoreConformance, createOpenAiMediaProvider, createFakeMediaProvider, saveMedia, readMedia, createMediaServer, createMediaClient, MediaClientProvider, createFakeMediaClient, createRag, createMemoryVectorStore, similaritySearchTool, createRagServer, createRagClient, RagProvider, createPostgresVectorStore, createFakeRagClient, runVectorStoreConformance, createChat, createMemoryChatStore, createChatServer, createChatClient, createChatController, ChatProvider, createAgUiMapper, createPostgresChatStore, createFakeChatClient, runChatStoreConformance, createSlack, createFakeSlack, createSlackReadTools, runSlackConformance, runConnectionStoreConformance, createTestWorld]) {
+for (const value of [defineTool, defineAssistant, createModelCatalog, ModelIcon, modelOptions, createMcpServer, createChannelRegistry, defineChannelFormat, createRealtimeClient, RealtimeProvider, defineJob, createPostgresDriver, defineMailTemplate, createHubspotTransactionalProvider, createMailer, defineAuth, createPostgresAuthStore, createAuthRoutes, createAuthClient, AuthProvider, createQuickSignInRoutes, createQuickSignInClient, useQuickSignIn, runAuthConformance, createSamlRoutes, defineSaml, createPostgresSamlStore, createFakeIdentityProvider, createAccess, defineAccess, createPostgresAccessStore, runAccessConformance, createUploads, createUploadClient, createFolderFileStore, treatLogo, treatPortrait, readPicture, createPostgresUploadStore, defineUploadPolicy, useUploads, createS3FileStore, runFileStoreConformance, defineDraftForm, createDraftStore, createBrowserDrafts, DraftsProvider, createDraftRoutes, createPostgresDraftRepository, runDraftRepositoryConformance, parsePutDraft, createHubspot, createFakeHubspot, verifyWebhookSignature, runHubspotConformance, parseAcceptancePackage, validateAcceptanceDecisionInput, createMemoryAcceptanceStore, listAcceptancePackageFiles, readAcceptancePackageFile, createHubspotAcceptanceStore, runAcceptanceStoreConformance, runAcceptanceVersionedConformance, createPostgresAcceptanceStore, createOpenAiMediaProvider, createFakeMediaProvider, saveMedia, readMedia, createMediaServer, createMediaClient, MediaClientProvider, createFakeMediaClient, createRag, createMemoryVectorStore, similaritySearchTool, createRagServer, createRagClient, RagProvider, createPostgresVectorStore, createFakeRagClient, runVectorStoreConformance, createChat, createMemoryChatStore, createChatServer, createChatClient, createChatController, ChatProvider, createAgUiMapper, createPostgresChatStore, createFakeChatClient, runChatStoreConformance, createSlack, createFakeSlack, createSlackReadTools, runSlackConformance, runConnectionStoreConformance, createTestWorld]) {
   if (typeof value !== "function") throw new Error("export missing");
 }
+if (!claudeIcon.paths.length || !KNOWN_PRICES.anthropic) throw new Error("catalog data missing");
 console.log("verify-package: all exports resolve from the tarballs");
 TS
 bun check.ts
@@ -186,7 +193,10 @@ for pkg in kit-ai kit-chat kit-rag kit-media kit-realtime kit-tools kit-mcp kit-
   test -f "node_modules/@tropicalhub/$pkg/LICENSE" || { echo "missing LICENSE in $pkg"; exit 1; }
   test -f "node_modules/@tropicalhub/$pkg/README.md" || { echo "missing README.md in $pkg"; exit 1; }
 done
+test -f node_modules/@tropicalhub/kit-acceptance/sql/acceptance.sql
 test -f node_modules/@tropicalhub/kit-ai/sql/ai-ledger.sql
+test -f node_modules/@tropicalhub/kit-ai/sql/ai-models.sql
+test -f node_modules/@tropicalhub/kit-ai/THIRD_PARTY_NOTICES.md
 test -f node_modules/@tropicalhub/kit-realtime/sql/realtime-outbox.sql
 test -f node_modules/@tropicalhub/kit-queue/sql/queue.sql
 test -f node_modules/@tropicalhub/kit-auth/sql/auth.sql

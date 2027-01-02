@@ -1,5 +1,11 @@
 # thkit
 
+## 0.1.3
+
+### Patch Changes
+
+- d699a19: The catalog entry of `kit-acceptance` says it ships a Postgres store and that an approval holds only for the version it was given to.
+
 ## 0.1.2
 
 ### Patch Changes

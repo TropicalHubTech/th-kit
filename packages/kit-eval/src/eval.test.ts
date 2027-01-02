@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { askForTools, createFakeProvider } from "@tropicalhub/kit-ai";
+import {
+  askForTools,
+  createFakeProvider,
+  createPricing,
+  FALLBACK_PRICE,
+} from "@tropicalhub/kit-ai";
 import { defineTool } from "@tropicalhub/kit-tools";
 import {
   agentStage,
@@ -45,6 +50,9 @@ import {
   type Surface,
 } from "./index.ts";
 import { createFakeJudge } from "./testing.ts";
+
+// The models of these tests are invented: they are priced at the fallback.
+const PRICING = createPricing({ fallback: FALLBACK_PRICE });
 
 const SCOPE = "acme";
 const usage = { inputTokens: 100, outputTokens: 10, costUsdMicros: 500 };
@@ -428,6 +436,7 @@ describe("replaying a stage from its transcript", () => {
       store: events,
       provider,
       models: "vendor/original",
+      pricing: createPricing({ fallback: FALLBACK_PRICE }),
       transcript: { store: transcripts, scope: (input) => input.account },
     });
     await engine.start({ runId, input: { account, topic: "x" } });
@@ -450,7 +459,7 @@ describe("replaying a stage from its transcript", () => {
     replayProvider.script(askForTools({ name: "lookup_item", input: { id: 7 } }), {
       text: "again",
     });
-    const step = replayStep({ provider: replayProvider });
+    const step = replayStep({ provider: replayProvider, pricing: PRICING });
     const surfaces: Surface[] = [
       { id: "instruction", kind: "instruction", current: "Write a note." },
       {
@@ -493,7 +502,7 @@ describe("replaying a stage from its transcript", () => {
     replayProvider.script(askForTools({ name: "lookup_item", input: { id: 99 } }), {
       text: "gave up",
     });
-    const result = await replayStep({ provider: replayProvider })(
+    const result = await replayStep({ provider: replayProvider, pricing: PRICING })(
       (cases[0] as EvalCase<ReplayInput>).input,
       { values: {} },
       { surfaces: [] },
@@ -515,7 +524,7 @@ describe("replaying a stage from its transcript", () => {
       ...run,
       input: { filter: { to: 2, from: 1 }, id: 7 },
     }));
-    const result = await replayStep({ provider: replayProvider })(
+    const result = await replayStep({ provider: replayProvider, pricing: PRICING })(
       { ...input, tools },
       { values: {} },
       { surfaces: [] },

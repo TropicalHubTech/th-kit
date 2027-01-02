@@ -23,12 +23,16 @@ export {
   createPricing,
   defaultPricing,
   estimateTokens,
+  pricingFor,
+  pricingFrom,
+  UnknownPriceError,
   CHARACTERS_PER_TOKEN,
   FALLBACK_PRICE,
   type ModelPrice,
   type Pricing,
   type PricingOptions,
 } from "./pricing.ts";
+export { knownPrice, KNOWN_PRICES, type KnownPriceTable } from "./prices.ts";
 export {
   buildPrompt,
   containsCodeOrLink,
