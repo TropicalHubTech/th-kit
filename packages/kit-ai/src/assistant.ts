@@ -16,6 +16,7 @@ import {
   type WrapOptions,
 } from "./guard.ts";
 import type { CostLedger, FeatureDefaults, ReserveRefusal } from "./ledger.ts";
+import { limitFieldsOf, type LimitFields } from "./limit.ts";
 import {
   attachedCharactersOf,
   checkApprovalDecisions,
@@ -323,7 +324,7 @@ export interface AnswerResumeInput<Context extends ToolContext = ToolContext> {
 
 export type AnswerResult<Output> =
   | { ok: true; value: Output; usage: AnswerUsage; toolRuns: ToolRun[] }
-  | { ok: false; code: AnswerFailure; detail?: string }
+  | ({ ok: false; code: AnswerFailure; detail?: string } & LimitFields)
   | {
       ok: false;
       code: "approval_required";
@@ -695,6 +696,7 @@ async function finishAnswer<Output, Context extends ToolContext, History>(
             : loop.providerCode === "price_unknown"
               ? "price_unknown"
               : "provider",
+      ...limitFieldsOf(loop),
     };
   }
 

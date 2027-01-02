@@ -7,7 +7,7 @@ import {
   createClaudeSubscriptionProvider,
   type ClaudeSubscriptionOptions,
 } from "./claude-subscription.ts";
-import { coveredProvider } from "./connections.ts";
+import { coveredProvider, type AuthMethod } from "./connections.ts";
 import { createGatewayProvider, createUnconfiguredProvider } from "./gateway.ts";
 import type { GatewayOptions } from "./gateway.ts";
 import { makerName, modelDate, newerModel, newestModel, prettyModelName } from "./models.ts";
@@ -28,6 +28,12 @@ export * from "./models.ts";
 /** One provider, plugged: which one it is, its key and, when it is not the usual one, its address. */
 export interface ProviderDeclaration {
   driver: ProviderDriver;
+  /**
+   * For a driver that sells both (`opencode`): `subscription` lists and calls the plan's address, and is covered like the other
+   * subscriptions of the kit. A plan may go on into a paid balance (OpenCode's "Use balance", on from the start for teams):
+   * with it on, declare `isCovered: false`, or those calls cost money with zero in the ledger and no ceiling. Default `api`.
+   */
+  auth?: AuthMethod | undefined;
   /** The API key; for `claude-subscription`, the token of `claude setup-token`. */
   apiKey?: string | undefined;
   /** The base address, up to the version (`https://host/v1`). Required for `openai-compatible`. */
@@ -36,10 +42,14 @@ export interface ProviderDeclaration {
   prices?: Record<string, ModelPrice> | undefined;
   /**
    * Nothing is paid per call (a local server, a plan): calls cost zero in the ledger and a missing price refuses nothing.
-   * Default true for `claude-subscription`, false for the others.
+   * Default true for `claude-subscription` and for `auth: "subscription"`, false for the others. Declare false for a plan
+   * that goes on into a paid balance.
    */
   isCovered?: boolean | undefined;
-  /** Further headers, on the list and on the calls of the OpenAI dialect. */
+  /**
+   * Further headers, on the list and on the calls of the OpenAI dialect. A public list at the driver's own address (`opencode`)
+   * gets neither them nor the key.
+   */
   headers?: Record<string, string> | undefined;
 }
 
@@ -172,7 +182,16 @@ export interface ModelCatalog<Name extends string = string> {
 }
 
 // The drivers whose model API says prices.
-const PRICED_BY_API = new Set<ProviderDriver>(["openrouter", "xai"]);
+const PRICED_BY_API = new Set<ProviderDriver>(["openrouter", "xai", "opencode"]);
+
+/** Whether anyone can read the list of this declaration: only at the driver's own addresses, never at one you gave. */
+const isPublicList = ({ driver, url }: ProviderDeclaration): boolean => {
+  const spec = DRIVERS[driver];
+  return spec.hasPublicList === true && (url === spec.url || url === spec.subscriptionUrl);
+};
+
+const isCoveredBy = ({ driver, auth, isCovered }: ProviderDeclaration): boolean =>
+  isCovered ?? (driver === "claude-subscription" || auth === "subscription");
 
 interface Entry extends StoredModelList {
   /** By id and by alias. */
@@ -183,6 +202,12 @@ interface Loaded {
   entry: Entry;
   isStale: boolean;
   error?: AiErrorCode;
+}
+
+/** The API's price on the day it is asked: it may have changed since the list was read. */
+function priceOn(model: ListedModel | undefined, day: string): ModelPrice | undefined {
+  const turn = model?.laterPrices?.findLast(({ from }) => from <= day);
+  return turn ? turn.price : model?.price;
 }
 
 const entryOf = (list: StoredModelList): Entry => {
@@ -238,7 +263,13 @@ export function createModelCatalog<Name extends string>(
       throw new Error(
         `provider "${name}": unknown driver "${declaration.driver}"; use one of ${Object.keys(DRIVERS).join(", ")}`,
       );
-    const url = (declaration.url ?? spec.url)?.replace(/\/+$/, "");
+    const isPlan = declaration.auth === "subscription";
+    if (isPlan && !spec.subscriptionUrl)
+      throw new Error(
+        `provider "${name}": the driver "${declaration.driver}" has no subscription address; leave auth out`,
+      );
+    const address = declaration.url ?? (isPlan ? spec.subscriptionUrl : spec.url);
+    const url = address?.replace(/\/+$/, "");
     if (declaration.driver !== "claude-subscription" && !url)
       throw new Error(`provider "${name}": give its url, up to the version (https://host/v1)`);
     if (url && !URL.canParse(url)) throw new Error(`provider "${name}": its url is not an address`);
@@ -297,13 +328,16 @@ export function createModelCatalog<Name extends string>(
     const failed = failures.get(key);
     if (!refresh && failed && now() - failed.at < retryMs) return stale(failed.error);
     try {
-      if (!isConfigured(declaration))
+      const isPublic = isPublicList(declaration);
+      if (!isPublic && !isConfigured(declaration))
         throw new AiProviderError("not_configured", `provider "${name}" has no key`);
       const models = await listFrom({
         driver: declaration.driver,
         url: declaration.url as string,
-        apiKey: declaration.apiKey,
-        headers: declaration.headers,
+        // Nothing of yours goes to a list anyone can read.
+        apiKey: isPublic ? undefined : declaration.apiKey,
+        headers: isPublic ? undefined : declaration.headers,
+        now: now(),
         fetch: send,
         timeoutMs: options.timeoutMs ?? 15_000,
         maxBytes: options.maxBytes ?? 16 * 1024 * 1024,
@@ -356,7 +390,8 @@ export function createModelCatalog<Name extends string>(
     for (const prices of [declaration.prices, options.prices])
       if (prices && Object.hasOwn(prices, id))
         return { ...(prices[id] as ModelPrice), source: "project" };
-    const listed = memory.get(keyOf(name))?.byId.get(id)?.price;
+    const today = new Date(now()).toISOString().slice(0, 10);
+    const listed = priceOn(memory.get(keyOf(name))?.byId.get(id), today);
     if (listed) return { ...listed, source: "api" };
     const table = declaration.driver === "claude-subscription" ? "anthropic" : declaration.driver;
     const known = knownPrice(id, table);
@@ -365,7 +400,7 @@ export function createModelCatalog<Name extends string>(
 
   function pricing(name: Name): Pricing {
     const { driver } = declarationOf(name);
-    const isCovered = declarationOf(name).isCovered ?? driver === "claude-subscription";
+    const isCovered = isCoveredBy(declarationOf(name));
     return pricingFrom(
       (model) => {
         const found = priceOf(name, model);
@@ -389,7 +424,7 @@ export function createModelCatalog<Name extends string>(
   const modelsOf = (name: string, entry: Entry): CatalogModel[] => {
     const { driver } = declarationOf(name);
     return distinct(
-      entry.models.map(({ price: _price, ...model }) => {
+      entry.models.map(({ price: _price, laterPrices: _later, ...model }) => {
         const price = priceOf(name, model.id);
         return { ...model, provider: name, driver, ...(price ? { price } : {}) };
       }),
@@ -439,7 +474,8 @@ export function createModelCatalog<Name extends string>(
       const names = [...declared]
         .filter(
           ([, declaration]) =>
-            declaration.driver !== "claude-subscription" && isConfigured(declaration),
+            declaration.driver !== "claude-subscription" &&
+            (isPublicList(declaration) || isConfigured(declaration)),
         )
         .map(([name]) => name as Name);
       const lists: ModelList[] = [];
@@ -473,7 +509,7 @@ export function createModelCatalog<Name extends string>(
       const { driver, apiKey, url, headers } = declaration;
       const { model, timeoutMs } = providerOptions;
       const spec = DRIVERS[driver];
-      const isCovered = declaration.isCovered ?? driver === "claude-subscription";
+      const isCovered = isCoveredBy(declaration);
       let provider: AiProvider;
       if (!isConfigured(declaration)) provider = createUnconfiguredProvider(model);
       else if (driver === "claude-subscription")

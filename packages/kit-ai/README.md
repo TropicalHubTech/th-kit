@@ -34,7 +34,7 @@ The tool loop adds <!-- bench:ai.loop.overheadPerStepMicros -->0.84 µs per tool
 | Overhead on a plain answer         | <!-- bench:ai.loop.plainAnswerOverheadMicros -->0.48 µs |
 | Overhead per tool step             | <!-- bench:ai.loop.overheadPerStepMicros -->0.84 µs     |
 | Full `answer` call (memory ledger) | <!-- bench:ai.loop.fullAnswerMicros -->6.5 µs           |
-| Size (gzip)                        | <!-- bench:size.sizes.kit-ai.gzipBytes /1000 -->16.3 KB |
+| Size (gzip)                        | <!-- bench:size.sizes.kit-ai.gzipBytes /1000 -->16.6 KB |
 
 The provider and the ledger are stubs: a model call takes hundreds of milliseconds and a real ledger adds its database round trips.
 
@@ -232,7 +232,34 @@ const opus = await catalog.resolve("claude", { family: "opus" }); // the newest 
 const provider = catalog.provider("claude", { model: opus.id }); // a kit provider, priced
 ```
 
-Drivers: `anthropic`, `claude-subscription`, `openai`, `openrouter`, `gemini`, `groq`, `mistral`, `deepseek`, `xai`, `ollama` and `openai-compatible` (any address that speaks the OpenAI dialect). Each one is listed through its own model route and talked to in the dialect the kit already speaks; `provider()` takes `gateway`, `claude`, `effort` and `timeoutMs` for what a case needs beyond that. OpenAI models that only answer on the Responses API are listed but cannot be called.
+Drivers: `anthropic`, `claude-subscription`, `openai`, `openrouter`, `gemini`, `groq`, `mistral`, `deepseek`, `xai`, `opencode`, `ollama` and `openai-compatible` (any address that speaks the OpenAI dialect). Each one is listed through its own model route and talked to in the dialect the kit already speaks; `provider()` takes `gateway`, `claude`, `effort` and `timeoutMs` for what a case needs beyond that. OpenAI models that only answer on the Responses API are listed but cannot be called.
+
+#### OpenCode
+
+`opencode` reads OpenCode's lists, with price, type, release date and maker. At OpenCode's own addresses they are public: no key is needed to list, and neither your key nor your `headers` are sent there; they go only with the calls. At a `url` of yours (your own gateway) the list is asked like any other, with both. `auth: "subscription"` is the Go plan: its own list and address, covered like the other subscriptions of the kit.
+
+**A covered plan must not spend money.** OpenCode lets a plan go on into the pay-as-you-go balance ("Use balance"; Go Teams starts with it on). With it on, calls cost money with zero in the ledger and no ceiling: declare `isCovered: false`.
+
+OpenCode asks a client for its own user agent, not the name of an SDK or HTTP library, and a stable `x-opencode-session` for each conversation, which routes it and reuses the prompt cache. `gateway.headers` replaces the headers of the declaration, so put them in again:
+
+```ts
+const apiKey = process.env.OPENCODE_API_KEY;
+const headers = { "user-agent": "my-agent/1.0" };
+const catalog = createModelCatalog({
+  providers: {
+    open: { driver: "opencode", apiKey, headers }, // pay per use
+    go: { driver: "opencode", auth: "subscription", apiKey, headers }, // isCovered: false with "Use balance" on
+  },
+});
+const provider = catalog.provider("go", {
+  model: "glm-5.3",
+  gateway: { headers: () => ({ ...headers, "x-opencode-session": conversationId }) },
+});
+```
+
+OpenCode says Go is designed for OpenCode and other coding agents that send similar requests, and that it watches traffic for abuse: check that your app's use fits [its terms](https://opencode.ai/docs/go/) before pointing it at a plan. The models of the free tier are listed with price zero, but OpenCode's documentation says they only answer inside OpenCode.
+
+A price that changes with the hour counts at its dearer value. One that changes on a date changes on that UTC day when it is asked, even from a list kept from before. Batch and service tiers are not asked for. **A condition or a cost key the kit does not know, or a price per second, image or character, leaves the model without a price**; so does an image, video or speech model whose text price is only part of the bill.
 
 A model is JSON, safe to send to a browser: `id` (what to call), `provider`, `driver`, `kind`, `name`, `maker` and `makerName` (on an aggregator the maker is not the provider), `family`, `releasedAt`, `contextWindow`, `maxOutput`, `capabilities`, `price`, `isDeprecated`, `isAlias`. **What the API does not say is absent**, never guessed. The one exception is `kind`: where an API does not say what a model does, it is read from marks in the id (`embed`, `tts`, `whisper`, `image`), so a new line of non-chat models may show up as `chat`.
 
@@ -261,7 +288,7 @@ The `claude` program has no command that lists models, so `list` refuses (`listi
 
 #### 💲 Prices
 
-A price is taken, in this order, from **you** (the declaration's `prices`, then the catalog's), from **the provider's API** (OpenRouter and xAI say it) and from **the kit's table** of known prices (`@tropicalhub/kit-ai/prices`), and `model.price.source` says which. With none, the model is listed without a price and **a call paid per use is refused before it is sent** (`UnknownPriceError`, code `price_unknown`). Subscriptions and `isCovered` providers cost zero and are never refused. The API's prices are read with the list; the first call reads it if nothing did.
+A price is taken, in this order, from **you** (the declaration's `prices`, then the catalog's), from **the provider's API** (OpenRouter, xAI and OpenCode say it) and from **the kit's table** of known prices (`@tropicalhub/kit-ai/prices`), and `model.price.source` says which. With none, the model is listed without a price and **a call paid per use is refused before it is sent** (`UnknownPriceError`, code `price_unknown`). Subscriptions and `isCovered` providers cost zero and are never refused. The API's prices are read with the list; the first call reads it if nothing did.
 
 ```ts
 createModelCatalog({
@@ -364,7 +391,74 @@ const router = createAuthRouter({
 });
 ```
 
-Only the chosen connection answers; when it is not configured, the other answers if it is. `fallbackToOther` moves to the other on a failure that charged nothing. `coveredProvider` marks any provider whose answers a subscription already paid for. Keep the credentials and the choice of each route in the app.
+Only the chosen connection answers; when it is not configured, the other answers if it is. `fallbackToOther` moves to the other on a failure that charged nothing. `coveredProvider` marks any provider whose answers a subscription already paid for, and keeps its `close`. Keep the credentials and the choice of each route in the app.
+
+#### Several subscriptions, one after the other
+
+`createSubscriptionPool` leaves a subscription alone from the moment it runs out, or is refused, until its hour. Make it once per process and ask it before each call:
+
+```ts
+import type { AiProvider, CompletionRequest } from "@tropicalhub/kit-ai";
+import { createClaudeSubscriptionProvider } from "@tropicalhub/kit-ai/claude-subscription";
+import { coveredProvider, createSubscriptionPool } from "@tropicalhub/kit-ai/connections";
+import { createModelRouter } from "@tropicalhub/kit-ai/router";
+
+const pool = createSubscriptionPool({
+  list: () => store.subscriptions(), // [{ id, version, token, rest }], in the order to use them
+  connect: ({ token }) =>
+    coveredProvider(createClaudeSubscriptionProvider({ token, defaultModel: "claude-sonnet-5-6" })),
+  onRest: ({ id }, rest) => store.saveRest(id, rest), // null: it is back
+});
+
+export async function complete(request: CompletionRequest) {
+  const subscriptions = await pool.usable(request.model);
+  const targets = subscriptions.map(({ id }) => ({ provider: id, model: request.model }));
+  const providers: Record<string, AiProvider> = { api }; // your API key's provider
+  for (const { id, provider } of subscriptions) providers[id] = provider;
+  const router = createModelRouter({
+    providers,
+    routes: { main: [...targets, { provider: "api", model: request.model }] },
+    defaultRoute: "main",
+  });
+  return router.complete({ ...request, model: "main" });
+}
+```
+
+- **What rests one:** an error with `isUsageLimit` or `retryAt` (`reason: "limit"`), or a refusal (`"refused"`). An overload, a timeout and an answer that cannot be read rest nobody.
+- **Until when:** the hour the provider said. Without one, or with one that has passed, `unknownRestMs` (1 hour). No hour further than 8 days ahead is believed: it counts as 8 days.
+- **Families:** a window that ends in a family (`seven_day_opus`) rests only its models, so `usable("claude-sonnet-5-6")` still gives that subscription. A name says its Claude line wherever it holds it (`claude-opus-5-fast`, a cloud id with a prefix); a name that says none (`default`, `opusplan`) rests once it was itself told of the limit.
+- **Storing:** `onRest` gets the widest rest in force (`{ reason, until, family? }`, `until` in epoch milliseconds). Keep `family` with it and return it as `rest` in `list`, so a restart does not ask before the hour. A name that says no family of its own (`default`, `opusplan`) may be asked once more after a restart. A rest is `null` once the subscription answers again or its `version` changes. The writes of one entry wait for each other, so keep `onRest` from hanging; one that failed goes to `onRestError` and is tried again at the next `usable` or the next answer, without a timer.
+- **The list** is read at every `usable`. Change `version` whenever the credential changes, and clear the rest you stored with it: `connect` is called again, and a stored rest this process did not know for the credential before is taken as written for the new one. `usable` returns `{ id, provider, source, connection }`: `source` is your entry, `connection` what `connect` returned; its `close()`, when it has one, is called once it leaves the list. `coveredProvider` keeps `close` and nothing else beyond `AiProvider`: return the rest beside it (`{ ...coveredProvider(own), quota: () => own.quota() }`) and read it from `connection`.
+
+#### The limit, in the error
+
+`AiProviderError` carries `retryAt` (epoch milliseconds) and, for a subscription, `isUsageLimit` and `limitWindow` (`five_hour`, `seven_day`, `seven_day_opus`). The Claude subscription provider fills them from what the program rejected (not a window that paid extra usage goes on serving), the gateway and the Anthropic provider fill `retryAt` from the `Retry-After` of a 429, and `runToolLoop`, `answer` and the subagents hand them on. A failed subscription run also says the tokens it used in `spent`. A limit that arrives after tokens were billed or a tool ran is `invalid_response`, so the same question is not sent elsewhere: read `isUsageLimit`, not the code.
+
+#### A sign-in that does not follow the letter
+
+```ts
+const auth = createDeviceAuth({
+  authorizationUrl: "https://id.example.com/device/code",
+  tokenUrl: "https://id.example.com/device/token",
+  clientId: "your-client-id",
+  body: "json", // default "form"
+  headers: { "User-Agent": "your-app/1.0" },
+  authorizationFields: { supports_org_scope: true },
+  credentialFields: ["org_id"], // kept in credential.extra, also across refreshes
+});
+
+const subscription = createSubscriptionProvider({
+  credential,
+  refresh: (token) => auth.refresh(token),
+  providerFor: (accessToken, extra) => {
+    if (typeof extra.org_id !== "string") throw new Error("Connect this subscription again.");
+    return connectWorkspace(accessToken, extra.org_id);
+  },
+  save,
+});
+```
+
+While polling, 408, 429 and 5xx are `pending` (a 429 that says `slow_down` still grows the interval), and any other refusal throws `refused`. A service that stays busy is `pending` for ever: stop polling at the `expiresAt` that `start` gave. A refresh only fails with `refused` or `unavailable` (a timeout and a page instead of JSON included), so a fallback answers. The address to approve at is only taken over http or https.
 
 ### ⚖️ Models that decide
 

@@ -1,3 +1,4 @@
+import { withRetryAfter } from "./limit.ts";
 import { isEventStream, readServerSentEvents } from "./sse.ts";
 import {
   AiProviderError,
@@ -356,7 +357,11 @@ export function createAnthropicProvider(options: AnthropicOptions): AiProvider {
         throw new AiProviderError("model_unknown", `Messages API ${response.status}`);
       if (response.status === 401 || response.status === 403)
         throw new AiProviderError("refused", `Messages API ${response.status}`);
-      if (!response.ok) throw new AiProviderError("unavailable", `Messages API ${response.status}`);
+      if (!response.ok)
+        throw withRetryAfter(
+          new AiProviderError("unavailable", `Messages API ${response.status}`),
+          response,
+        );
       const message = await readAnthropicMessage(response, { onText: call.onText });
       if (isUnusable(message)) call.onText?.("");
       return resultOf(message, request.model);

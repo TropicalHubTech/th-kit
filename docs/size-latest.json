@@ -65,27 +65,27 @@
       "budgetBytes": 2000
     },
     "kit-ai": {
-      "gzipBytes": 16299,
-      "budgetBytes": 16450
+      "gzipBytes": 16618,
+      "budgetBytes": 16750
     },
     "kit-ai/router": {
-      "gzipBytes": 2831,
+      "gzipBytes": 2855,
       "budgetBytes": 2950
     },
     "kit-ai/decisions": {
-      "gzipBytes": 4330,
+      "gzipBytes": 4355,
       "budgetBytes": 4450
     },
     "kit-ai/catalog": {
-      "gzipBytes": 18821,
-      "budgetBytes": 18950
+      "gzipBytes": 20812,
+      "budgetBytes": 20850
     },
     "kit-ai/models": {
-      "gzipBytes": 2725,
+      "gzipBytes": 2749,
       "budgetBytes": 2850
     },
     "kit-ai/icons": {
-      "gzipBytes": 23114,
+      "gzipBytes": 23143,
       "budgetBytes": 23500
     },
     "kit-ai/icons-react": {
@@ -93,7 +93,7 @@
       "budgetBytes": 350
     },
     "kit-mcp": {
-      "gzipBytes": 6592,
+      "gzipBytes": 6600,
       "budgetBytes": 6700
     },
     "kit-mcp/client": {
@@ -189,7 +189,7 @@
       "budgetBytes": 2200
     },
     "kit-auth": {
-      "gzipBytes": 8689,
+      "gzipBytes": 8692,
       "budgetBytes": 8750
     },
     "kit-auth/postgres": {
@@ -221,7 +221,7 @@
       "budgetBytes": 2200
     },
     "kit-auth/http": {
-      "gzipBytes": 3040,
+      "gzipBytes": 3060,
       "budgetBytes": 3100
     },
     "kit-auth/quick-sign-in": {
@@ -235,6 +235,18 @@
     "kit-auth/quick-sign-in-react": {
       "gzipBytes": 216,
       "budgetBytes": 250
+    },
+    "kit-auth/access-code": {
+      "gzipBytes": 5441,
+      "budgetBytes": 5500
+    },
+    "kit-auth/access-code-client": {
+      "gzipBytes": 1596,
+      "budgetBytes": 1700
+    },
+    "kit-auth/access-code-react": {
+      "gzipBytes": 160,
+      "budgetBytes": 200
     },
     "kit-auth/client": {
       "gzipBytes": 2488,
@@ -285,12 +297,12 @@
       "budgetBytes": 3050
     },
     "kit-upload/pictures": {
-      "gzipBytes": 5976,
-      "budgetBytes": 6100
+      "gzipBytes": 6984,
+      "budgetBytes": 7100
     },
     "kit-upload/pictures/client": {
-      "gzipBytes": 831,
-      "budgetBytes": 900
+      "gzipBytes": 1288,
+      "budgetBytes": 1350
     },
     "kit-drafts": {
       "gzipBytes": 3773,

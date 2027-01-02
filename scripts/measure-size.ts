@@ -125,7 +125,7 @@ export const budgets: Budget[] = [
     name: "kit-ai",
     entry: "packages/kit-ai/dist/index.js",
     target: "bun",
-    maxGzipBytes: 16_450, // +250 B: prompt caching, and the cache rates in the table of known prices
+    maxGzipBytes: 16_750, // +300 B: the limit a failed call says (`Retry-After`, a subscription that ran out)
   },
   {
     name: "kit-ai/router",
@@ -144,7 +144,7 @@ export const budgets: Budget[] = [
     name: "kit-ai/catalog",
     entry: "packages/kit-ai/dist/catalog.js",
     target: "bun",
-    maxGzipBytes: 18_950, // +250 B: prompt caching and the cache rates
+    maxGzipBytes: 20_850, // +1.4 KB: the opencode driver, whose prices come with conditions of their own; +400 B: the limit a failed call says
   },
   {
     name: "kit-ai/models (browser)",
@@ -408,6 +408,27 @@ export const budgets: Budget[] = [
     forbidden: ["defineAuth", "decideQuickSignIn", "node:crypto", "argon2id"],
   },
   {
+    name: "kit-auth/access-code (server)",
+    entry: "packages/kit-auth/dist/access-code.js",
+    target: "bun",
+    maxGzipBytes: 5_500,
+  },
+  {
+    name: "kit-auth/access-code/client",
+    entry: "packages/kit-auth/dist/access-code-client.js",
+    target: "browser",
+    maxGzipBytes: 1_700,
+    forbidden: ["createAccessCode(", "node:crypto", "timingSafeEqual"],
+  },
+  {
+    name: "kit-auth/access-code/react (react external)",
+    entry: "packages/kit-auth/dist/access-code-react.js",
+    target: "browser",
+    maxGzipBytes: 200,
+    external: ["react"],
+    forbidden: ["createAccessCode(", "node:crypto"],
+  },
+  {
     name: "kit-auth/client",
     entry: "packages/kit-auth/dist/client.js",
     target: "browser",
@@ -492,14 +513,14 @@ export const budgets: Budget[] = [
     name: "kit-upload/pictures (server)",
     entry: "packages/kit-upload/dist/pictures/index.js",
     target: "bun",
-    maxGzipBytes: 6_100,
+    maxGzipBytes: 7_100,
     external: ["sharp"],
   },
   {
     name: "kit-upload/pictures/client",
     entry: "packages/kit-upload/dist/pictures/client.js",
     target: "browser",
-    maxGzipBytes: 900,
+    maxGzipBytes: 1_350,
     forbidden: ["treatLogo", "face-cascade", "sharp"],
   },
   {

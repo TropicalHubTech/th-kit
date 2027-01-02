@@ -16,18 +16,29 @@ export type ProviderDriver =
   | "mistral"
   | "deepseek"
   | "xai"
+  | "opencode"
   | "ollama"
   | "openai-compatible";
 
 /** A model as read from the provider: `price` only when the API says it. */
 export type ListedModel = Omit<CatalogModel, "provider" | "driver" | "price"> & {
   price?: ModelPrice;
+  /**
+   * What `price` becomes from each later day (`YYYY-MM-DD`, UTC) on which the API says it changes, oldest first; no price
+   * where it cannot be told. Kept with the list, so that an old one never charges yesterday's price.
+   */
+  laterPrices?: readonly { from: string; price?: ModelPrice | undefined }[];
 };
 
 export interface DriverSpec {
   /** The base address, up to the version. */
   url: string | undefined;
+  /** The address of the plan's list and calls, for a driver that also has a subscription. */
+  subscriptionUrl?: string;
+  /** The key the calls need. */
   needsKey: boolean;
+  /** The list at the driver's own addresses is public: it is read without the key or your headers. */
+  hasPublicList?: boolean;
   /** How the OpenAI dialect of this provider differs; absent for the two that do not speak it. */
   chat?: {
     format?: "json_schema" | "json_object" | "auto";
@@ -64,6 +75,13 @@ export const DRIVERS: Readonly<Record<ProviderDriver, DriverSpec>> = {
   mistral: { url: "https://api.mistral.ai/v1", needsKey: true, chat: { format: "auto" } },
   deepseek: { url: "https://api.deepseek.com", needsKey: true, chat: { format: "json_object" } },
   xai: { url: "https://api.x.ai/v1", needsKey: true, chat: { format: "auto" } },
+  opencode: {
+    url: "https://opencode.ai/inference/openai/v1",
+    subscriptionUrl: "https://opencode.ai/inference/go/openai/v1",
+    needsKey: true,
+    hasPublicList: true,
+    chat: { format: "auto" },
+  },
   ollama: { url: "http://localhost:11434/v1", needsKey: false, chat: { format: "auto" } },
   "openai-compatible": { url: undefined, needsKey: false, chat: { format: "auto" } },
 };
@@ -78,6 +96,8 @@ export interface ListContext {
   timeoutMs: number;
   /** Most bytes read, every page together. */
   maxBytes: number;
+  /** When the list is read (epoch milliseconds): the day `price` is of, for a price that changes with the date. */
+  now: number;
 }
 
 const MAX_PAGES = 100;
@@ -235,6 +255,7 @@ interface Described {
   maxOutput?: number | undefined;
   capabilities?: ModelCapabilities | undefined;
   price?: ModelPrice | undefined;
+  laterPrices?: ListedModel["laterPrices"] | undefined;
   isDeprecated?: boolean | undefined;
   isAlias?: boolean | undefined;
   aliases?: readonly string[] | undefined;
@@ -372,6 +393,17 @@ function openrouterPrice(pricing: Json): ModelPrice | undefined {
       longOutput = Math.max(longOutput, perMillion(rule.completion) ?? 0);
     }
   }
+  return tieredPrice(input, output, over, longInput, longOutput);
+}
+
+/** A price with, over a prompt length, one dearer tier: never under the base one. */
+function tieredPrice(
+  input: number,
+  output: number,
+  over: number | undefined,
+  longInput: number,
+  longOutput: number,
+): ModelPrice {
   return {
     inputUsdMicrosPerMillionTokens: input,
     outputUsdMicrosPerMillionTokens: output,
@@ -547,6 +579,204 @@ function xai(context: ListContext): Source {
   };
 }
 
+const amount = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+
+/** Whether a price says nothing besides what the kit reads: a key it does not know may be a fee. */
+const hasOnly = (value: unknown, ...keys: string[]): boolean =>
+  Object.keys(record(value)).every((key) => keys.includes(key));
+
+const MEDIA = ["text", "audio", "image", "video"];
+
+const PLAIN_TIERS: unknown[] = [undefined, "default", "standard", "auto"];
+
+/** A condition a plain call never meets: it asks for no batch and no service tier. */
+const isNeverAsked = ([name, condition]: [string, unknown]): boolean =>
+  (name === "batch" && record(condition).equals === true) ||
+  (name === "service_tier" && !PLAIN_TIERS.includes(record(condition).equals));
+
+/** Only days and hours, also grouped by `any` and `all`: the price moves during the day. */
+const isByTheClock = (when: Json): boolean =>
+  Object.entries(when).every(
+    ([name, value]) =>
+      name === "utc_days" ||
+      name === "utc_hours" ||
+      ((name === "any" || name === "all") &&
+        Array.isArray(value) &&
+        value.every((one) => isByTheClock(record(one)))),
+  );
+
+const isDay = (value: unknown): boolean =>
+  value === undefined || (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value));
+
+/** Whether today is inside a window of dates (from `gte`, before `lt`); undefined when it is not one. */
+function isWithin(window: unknown, today: string): boolean | undefined {
+  if (window === undefined) return true;
+  const { gte, lt, ...others } = record(window);
+  if (Object.keys(others).length > 0 || !isDay(gte) || !isDay(lt) || (gte ?? lt) === undefined)
+    return undefined;
+  return (
+    (gte === undefined || today >= (gte as string)) && (lt === undefined || today < (lt as string))
+  );
+}
+
+/**
+ * What a plain call pays over the list price today, or undefined when that cannot be told. A price that changes with the hour
+ * counts at its dearer value.
+ */
+function factorOn(multipliers: unknown, today: string): number | undefined {
+  if (multipliers === undefined) return 1;
+  if (!Array.isArray(multipliers)) return undefined;
+  let total = 1;
+  for (const entry of multipliers) {
+    const { when, factor } = record(entry);
+    if (typeof when !== "object" || when === null) return undefined;
+    const { date, ...others } = when as Json;
+    if (Object.entries(others).some(isNeverAsked)) continue;
+    const isOn = isWithin(date, today);
+    if (isOn === false) continue;
+    const value = amount(typeof factor === "number" ? factor : record(factor).text);
+    const isRead = hasOnly(entry, "when", "factor") && hasOnly(factor, ...MEDIA);
+    if (!isRead || isOn === undefined || value === undefined || !isByTheClock(others))
+      return undefined;
+    total *= Object.keys(others).length > 0 ? Math.max(1, value) : value;
+  }
+  return total;
+}
+
+/** One side of a price, in US dollars per million tokens, with its dearer tiers by prompt length. */
+function tokenSide(value: unknown) {
+  const { price, unit, overrides = [] } = record(value);
+  const base = amount(price);
+  // A side with a unit is priced by something else: character, second, image.
+  if (base === undefined || unit !== undefined || !Array.isArray(overrides)) return undefined;
+  if (!hasOnly(value, "price", "unit", "cache", "overrides")) return undefined;
+  let over: number | undefined;
+  let long = base;
+  for (const entry of overrides) {
+    const rule = record(entry);
+    const { context, ...others } = record(rule.when);
+    const { gt, ...rest } = record(context);
+    const threshold = positive(gt);
+    const dearer = amount(rule.price);
+    // Only the length of the prompt is a condition the kit can apply.
+    if (
+      !hasOnly(entry, "when", "price", "cache") ||
+      threshold === undefined ||
+      dearer === undefined ||
+      Object.keys({ ...others, ...rest }).length > 0
+    )
+      return undefined;
+    over = Math.min(over ?? threshold, threshold);
+    long = Math.max(long, dearer);
+  }
+  return { base, over, long };
+}
+
+function opencodePrice(cost: unknown, today: string): ModelPrice | undefined {
+  const { text: tokens, multipliers } = record(cost);
+  if (!hasOnly(cost, ...MEDIA, "multipliers") || !hasOnly(tokens, "input", "output"))
+    return undefined;
+  const input = tokenSide(record(tokens).input);
+  const output = tokenSide(record(tokens).output);
+  const times = factorOn(multipliers, today);
+  if (!input || !output || times === undefined) return undefined;
+  const micros = (dollars: number) => Math.round(dollars * times * 1e6);
+  const over = Math.min(
+    input.over ?? Number.POSITIVE_INFINITY,
+    output.over ?? Number.POSITIVE_INFINITY,
+  );
+  return tieredPrice(
+    micros(input.base),
+    micros(output.base),
+    Number.isFinite(over) ? over : undefined,
+    micros(input.long),
+    micros(output.long),
+  );
+}
+
+/** The days after `today` on which a window of dates of the price starts or ends. */
+function turnsAfter(multipliers: unknown, today: string): string[] {
+  const days = (Array.isArray(multipliers) ? multipliers : []).flatMap((entry) => {
+    const { gte, lt } = record(record(record(entry).when).date);
+    return [gte, lt];
+  });
+  return [...new Set(days)]
+    .filter((day): day is string => typeof day === "string" && day > today)
+    .toSorted();
+}
+
+const OPENCODE_KINDS: Record<string, ModelKind> = {
+  chat: "chat",
+  embedding: "embedding",
+  image: "image",
+  video: "video",
+  speech: "audio",
+  transcription: "audio",
+  realtime: "audio",
+  rerank: "rerank",
+  moderation: "moderation",
+  decision: "other",
+};
+
+// OpenCode's `GET /models`, of pay per use and of the Go plan: price, type, release date and maker come in fields of its own.
+// `created` is not the release. At OpenCode's addresses it is public, and the context carries no key.
+function opencode(context: ListContext): Source {
+  const today = new Date(context.now).toISOString().slice(0, 10);
+  return {
+    first: `${context.url}/models`,
+    headers: bearer(context),
+    page: (body) => ({ items: itemsOf(record(body).data), next: undefined }),
+    read(item) {
+      const id = text(item.id);
+      if (!id) return null;
+      const type = text(item.type);
+      const can = record(item.capabilities);
+      const limit = record(item.limit);
+      const { input } = record(item.modalities);
+      const takesIn = Array.isArray(input) ? strings(input) : undefined;
+      const levels = strings(record(can.reasoning).effort);
+      const kind =
+        type === undefined
+          ? kindFromId(id)
+          : Object.hasOwn(OPENCODE_KINDS, type)
+            ? (OPENCODE_KINDS[type] as ModelKind)
+            : "other";
+      // A picture, a video or a voice is billed apart: the price of its text alone would be under.
+      const isPartOfTheBill =
+        ["image", "video", "audio"].includes(kind) &&
+        ["image", "video", "audio"].some((medium) => medium in record(item.cost));
+      const priceOn = (day: string) =>
+        isPartOfTheBill ? undefined : opencodePrice(item.cost, day);
+      const later = turnsAfter(record(item.cost).multipliers, today).map((from) => ({
+        from,
+        price: priceOn(from),
+      }));
+      return describe({
+        id,
+        kind,
+        name: text(item.name),
+        maker: maker(text(item.canonical_id) ?? ""),
+        releasedAt: dateOf(item.release_date),
+        contextWindow: positive(limit.context),
+        maxOutput: positive(limit.output),
+        capabilities: capabilities({
+          ...NO_CAPABILITIES,
+          vision: takesIn?.some((mime) => mime.startsWith("image")),
+          pdf: takesIn?.some((mime) => mime.endsWith("pdf")),
+          tools: isSupported(can.tools),
+          structuredOutput:
+            typeof can.structured_output === "boolean" ? can.structured_output : undefined,
+          reasoning: isSupported(can.reasoning),
+          effort: levels.length > 0 ? levels : undefined,
+        }),
+        price: priceOn(today),
+        laterPrices: later.length > 0 ? later : undefined,
+      });
+    },
+  };
+}
+
 const bearer = (context: ListContext): Record<string, string> =>
   context.apiKey ? { authorization: `Bearer ${context.apiKey}` } : {};
 
@@ -640,5 +870,6 @@ function sourceOf(context: ListContext): Source {
   if (context.driver === "openrouter") return openrouter(context);
   if (context.driver === "gemini") return gemini(context);
   if (context.driver === "xai") return xai(context);
+  if (context.driver === "opencode") return opencode(context);
   return compatible(context);
 }

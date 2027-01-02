@@ -14,6 +14,7 @@ import {
 } from "./assistant.ts";
 import type { CostLedger, ReserveInput, ReserveResult, SettleInput } from "./ledger.ts";
 import type { HistoryTurn } from "./guard.ts";
+import { limitFieldsOf, type LimitFields } from "./limit.ts";
 import type { Pricing } from "./pricing.ts";
 import type { AiProvider } from "./types.ts";
 import type { ToolRun } from "./loop.ts";
@@ -101,6 +102,10 @@ export interface SubagentResult {
   value?: unknown;
   errorCode?: string;
   detail?: string;
+  /** Of a provider that said until when to wait, as on `AiProviderError`. */
+  retryAt?: number;
+  limitWindow?: string;
+  isUsageLimit?: boolean;
   usage?: AnswerUsage;
   toolRuns?: ToolRun[];
 }
@@ -218,6 +223,7 @@ export async function runSubagents<Context extends ToolContext = ToolContext>(
         text: null,
         errorCode: "unavailable",
         ...(error instanceof Error ? { detail: error.message } : {}),
+        ...limitFieldsOf(error),
       };
     }
     if (result.ok) {
@@ -246,6 +252,7 @@ export async function runSubagents<Context extends ToolContext = ToolContext>(
       text: null,
       errorCode: result.code,
       ...(detail === undefined ? {} : { detail }),
+      ...limitFieldsOf(result),
     };
   };
 
@@ -275,11 +282,15 @@ export async function runSubagents<Context extends ToolContext = ToolContext>(
 export class SubagentError extends Error {
   readonly code: string;
   readonly detail?: string;
-  constructor(code: string, detail?: string) {
+  readonly retryAt?: number;
+  readonly limitWindow?: string;
+  readonly isUsageLimit?: boolean;
+  constructor(code: string, detail?: string, limit: LimitFields = {}) {
     super(detail ?? code);
     this.name = "SubagentError";
     this.code = code;
     if (detail !== undefined) this.detail = detail;
+    Object.assign(this, limit);
   }
 }
 
@@ -359,7 +370,11 @@ export function createSubagentTool<Output, Context extends ToolContext = ToolCon
         },
       );
       if (!result.ok)
-        throw new SubagentError(result.code, "detail" in result ? result.detail : undefined);
+        throw new SubagentError(
+          result.code,
+          "detail" in result ? result.detail : undefined,
+          limitFieldsOf(result),
+        );
       return {
         text: options.text ? options.text(result.value) : renderValue(result.value),
       };

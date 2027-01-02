@@ -36,6 +36,7 @@ const ICONS: readonly (readonly [string, string, string])[] = [
   ["nvidia", "nvidia", "NVIDIA"],
   ["ollama", "ollama", "Ollama"],
   ["openai", "openai", "OpenAI"],
+  ["opencode", "opencode", "OpenCode"],
   ["openrouter", "openrouter", "OpenRouter"],
   ["perplexity", "perplexity", "Perplexity"],
   ["qwen", "qwen", "Qwen"],
@@ -164,6 +165,7 @@ const DRIVERS: Record<string, ModelIconData> = {
   mistral: mistralIcon,
   ollama: ollamaIcon,
   openai: openaiIcon,
+  opencode: opencodeIcon,
   openrouter: openrouterIcon,
   xai: xaiIcon,
 };

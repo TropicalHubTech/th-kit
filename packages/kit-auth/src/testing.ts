@@ -14,6 +14,8 @@ import {
 } from "./memory.ts";
 import type { AttemptKeys, AttemptQuota, AuthStore, CodeRecord, SessionRecord } from "./types.ts";
 
+export { createFakeAccessCodeClient, type FakeAccessCodeClient } from "./access-code-testing.ts";
+
 export interface AuthConformanceSetup {
   /** A store to test. Every test uses its own addresses and networks, so the store may keep what earlier runs left. */
   (): Promise<{ store: AuthStore; close?: () => Promise<void> | void }>;

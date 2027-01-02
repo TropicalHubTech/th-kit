@@ -1,5 +1,13 @@
 # @tropicalhub/kit-workflow
 
+## 0.4.6
+
+### Patch Changes
+
+- Updated dependencies [c3d467d]
+- Updated dependencies [4eecb56]
+  - @tropicalhub/kit-ai@0.11.0
+
 ## 0.4.5
 
 ### Patch Changes

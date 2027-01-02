@@ -344,7 +344,7 @@ Use `createMemoryAccessStore()` in tests. A store of your own runs `runAccessCon
 
 ---
 
-# @tropicalhub/kit-ai 0.10.0
+# @tropicalhub/kit-ai 0.11.0
 
 # @tropicalhub/kit-ai
 
@@ -402,9 +402,10 @@ Fixed order: free screening (`screen`) -> switch on -> preloaded tools -> cost r
 - Decisions: `createSystemOneProvider` (Jev and the same dialect), `createModelDecider` (a language model answering the same questions), `createFallbackDecider` and `createFakeDecider` from `@tropicalhub/kit-ai/decisions`. Questions are `yesNo`, `choice` or `score`; the answers are probabilities, never text.
 - `createFakeProvider()`: scriptable (`script`, `askForTools`), records `calls`. Mandatory in tests.
 - Ledger: `createMemoryLedger()` (test and dev) or `createPostgresLedger(fromBunSql(sql))` from `@tropicalhub/kit-ai/postgres`. Schema in `sql/ai-ledger.sql` (idempotent). The reservation runs under an advisory lock per key: two workers do not fight over the last cent. Month time zone: `monthTimeZone`.
+- Subscriptions (`/connections`): `createSubscriptionPool({ list, connect, onRest, unknownRestMs })`, made once per process; `usable(model)` gives the ones that can answer, as `{ id, provider, source, connection }`, to put in a router in that order. One that ran out or was refused rests until its hour (8 days at most; 1 hour when none was said); a window ending in a family (`seven_day_opus`) rests only its models; an overload rests nobody, and neither does a window that paid extra usage goes on serving. A changed `version` clears the rest. Writes to `onRest` are ordered per entry and retried when there is reason to; `coveredProvider` keeps `close`. `AiProviderError` says `isUsageLimit`, `limitWindow` and `retryAt` (also the `Retry-After` of a 429), through the loop, `answer` and subagents. Test with `fakeUsageLimit` (`/testing`). `createDeviceAuth` takes `body: "json"`, `headers`, boolean `authorizationFields` and `credentialFields` (kept in `credential.extra`, given to `providerFor`).
 - `extractJsonObject(text)`: the first JSON object in a model reply, tolerating a code fence and prose around it (throws if there is none). `runToolLoop({ onCall })` reports each model call with its own tokens and cost, for whoever keeps a call-by-call log (`kit-workflow` does this). `answer`/`resumeAnswer` accept `onToolRun(run)` in `AnswerDeps` to report each tool call as it finishes (`callId`, `name`, `input`, `outcome`, `output`).
 - Pricing: `createPricing({ prices })` looks in yours, then in the kit's table (`/prices`); `fake/...` is free; **a model with no price is refused** (`UnknownPriceError`, `price_unknown`) unless `fallback: FALLBACK_PRICE` is passed. Covered providers (`isCovered`) are never refused. A provider with its own `pricing` is used when none is passed.
-- Model catalog (`/catalog`): `createModelCatalog({ providers: { name: { driver, apiKey, url? } }, prices?, store? })` with drivers `anthropic`, `claude-subscription`, `openai`, `openrouter`, `gemini`, `groq`, `mistral`, `deepseek`, `xai`, `ollama`, `openai-compatible`. `list(name, { refresh?, kind? })` (live, remembered, `isStale` when the provider is down), `resolve(name, { family })`, `newerThan(name, id)`, `provider(name, { model })`, `pricing(name)`, `forget(name)`. Store the exact id; the kit never changes it. Never type a list of models in an app: use this. Pickers: `modelOptions`/`modelFamilies` (`/models`, browser-safe). Icons: `/icons` (data) and `/icons/react` (`ModelIcon`). Persist lists with `createPostgresModelListStore` (`sql/ai-models.sql`).
+- Model catalog (`/catalog`): `createModelCatalog({ providers: { name: { driver, apiKey, url? } }, prices?, store? })` with drivers `anthropic`, `claude-subscription`, `openai`, `openrouter`, `gemini`, `groq`, `mistral`, `deepseek`, `xai`, `opencode`, `ollama`, `openai-compatible`. `opencode` lists without a key at its own addresses (public list, the key goes only with the calls; a `url` of yours is asked like any other); `auth: "subscription"` is its Go plan, covered by default: with OpenCode's "Use balance" on (teams start with it on), declare `isCovered: false`. `list(name, { refresh?, kind? })` (live, remembered, `isStale` when the provider is down), `resolve(name, { family })`, `newerThan(name, id)`, `provider(name, { model })`, `pricing(name)`, `forget(name)`. Store the exact id; the kit never changes it. Never type a list of models in an app: use this. Pickers: `modelOptions`/`modelFamilies` (`/models`, browser-safe). Icons: `/icons` (data) and `/icons/react` (`ModelIcon`). Persist lists with `createPostgresModelListStore` (`sql/ai-models.sql`).
 
 ## Testing
 
@@ -626,16 +627,25 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `type AuthMethod`
 - `interface AuthRoute`
 - `interface AuthRouterOptions<Route extends string>`
-- `function coveredProvider(provider: AiProvider): AiProvider`: Answers of a subscription do not add to the cost of the month: the ledger sees zero, and the tokens still count.
+- `function coveredProvider(provider: SubscriptionConnection): SubscriptionConnection`: Answers of a subscription do not add to the cost of the month: the ledger sees zero, and the tokens still count.
 - `function createAuthRouter<Route extends string>(`: One provider behind its two possible connections, answering each route by the connection chosen for it.
 - `function createDeviceAuth(options: DeviceAuthOptions): DeviceAuth`: The device sign-in of an OAuth provider (RFC 8628) and the refresh of what it gives.
+- `function createSubscriptionPool<`
 - `function createSubscriptionProvider(options: SubscriptionConnectionOptions): AiProvider`: An OAuth subscription kept fresh: refreshes near expiry or after a refusal, once per call, and only when nothing was charged.
+- `type CredentialExtra`: What the service sends beside the tokens and a provider needs, such as the workspace the person chose.
 - `interface DeviceAuth`
 - `interface DeviceAuthOptions`
 - `interface DeviceAuthorization`
 - `type DeviceAuthorizationPoll`
 - `interface OAuthCredential`
+- `interface PooledSubscription`: A subscription as the app keeps it, with whatever else the app needs to connect it.
+- `type SubscriptionConnection`: What answers for a subscription.
 - `interface SubscriptionConnectionOptions`
+- `interface SubscriptionPool<Entry, Connection>`
+- `interface SubscriptionPoolOptions<Entry, Connection>`
+- `interface SubscriptionRest`
+- `type SubscriptionRestReason`
+- `interface UsableSubscription<Entry, Connection>`
 
 ### `@tropicalhub/kit-ai/router`
 
@@ -780,6 +790,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `const nvidiaIcon: ModelIconData`
 - `const ollamaIcon: ModelIconData`
 - `const openaiIcon: ModelIconData`
+- `const opencodeIcon: ModelIconData`
 - `const openrouterIcon: ModelIconData`
 - `const perplexityIcon: ModelIconData`
 - `const providerIcon`: The icon of a provider, by its driver.
@@ -808,6 +819,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 
 - `interface AbuseSuiteOptions<Output, Context extends ToolContext>`
 - `const DEFAULT_ATTACKS: readonly string[]`
+- `const fakeUsageLimit`: The error of a subscription that ran out, as the Claude provider throws it, for tests of what moves to another one.
 - `function runAbuseSuite<Output, Context extends ToolContext>(`
 
 <!-- exports:end -->
@@ -1371,11 +1383,11 @@ const { status, json } = await handle(objectId, body);
 
 ---
 
-# @tropicalhub/kit-auth 0.5.0
+# @tropicalhub/kit-auth 0.6.0
 
 # @tropicalhub/kit-auth
 
-Login and session mechanics declared once: one-time codes by e-mail, argon2id passwords, revocable sessions, request limits, `Bun.serve` routes, a framework-free browser client, React hooks, memory and Postgres stores and the conformance suite that proves them. Users, roles, registration, second factor and profiles stay in the application; the invitation token (`/invitations`), the quick sign-in for tests (`/quick-sign-in`), SAML single sign-on (`/saml`) and the OAuth server for connected assistants (`/oauth`) are optional pieces of their own. The core has no dependency (`/saml` needs `@node-saml/node-saml` and `@xmldom/xmldom`); mail and queue are the application's choice (`deliverCode`).
+Login and session mechanics declared once: one-time codes by e-mail, argon2id passwords, revocable sessions, request limits, `Bun.serve` routes, a framework-free browser client, React hooks, memory and Postgres stores and the conformance suite that proves them. Users, roles, registration, second factor and profiles stay in the application; the invitation token (`/invitations`), the access code of a test host (`/access-code`), the quick sign-in for tests (`/quick-sign-in`), SAML single sign-on (`/saml`) and the OAuth server for connected assistants (`/oauth`) are optional pieces of their own. The core has no dependency (`/saml` needs `@node-saml/node-saml` and `@xmldom/xmldom`); mail and queue are the application's choice (`deliverCode`).
 
 ## Declare
 
@@ -1441,6 +1453,66 @@ if (!usable || !(await invitations.spend(usable.id))) refuse(); // exactly one c
 
 Call `invitations.retire(accountId)` when you disable an account, and `invitations.purge()` from a job now and then. A store of your own passes `runInvitationConformance` from `/invitations/testing`.
 
+## Access code, to close a test host
+
+`@tropicalhub/kit-auth/access-code` asks one shared code before anything else of a test host on the internet: pages, API, sign-in and WebSocket. It is a door, not a login (one code for a team says nothing about who came in), and it never belongs in production: leave the variable empty there.
+
+```ts
+import { createAccessCode } from "@tropicalhub/kit-auth/access-code";
+
+const code = Bun.env.ACCESS_CODE; // 12 characters or more; unset in production
+const access = code
+  ? createAccessCode({
+      code,
+      secret: Bun.env.AUTH_SECRET ?? "", // 32+ random characters
+      origins: ["https://orders.staging.example.com"],
+      clientIp: { trustedProxyHops: 1 }, // 0 when Bun is reached directly
+      open: { paths: ["/api/health"], prefixes: ["/_next/static/", "/brand/"] }, // closed unless listed
+    })
+  : null;
+
+const routes = { "/api/health": new Response("ok"), "/api/orders": () => Response.json([]) };
+const handle = (request: Request, server: Bun.Server<undefined>) =>
+  new URL(request.url).pathname === "/realtime" && server.upgrade(request)
+    ? undefined
+    : new Response("your pages, the code page at /access-code included");
+
+Bun.serve({
+  // `access.routes` is `POST /auth/access-code`.
+  routes: { ...access?.routes, ...(access ? access.protect(routes) : routes) },
+  fetch: access ? access.protectFetch(handle) : handle, // forget this one and what no route takes stays open
+  websocket: { message() {} },
+});
+```
+
+- A navigation (`GET` or `HEAD` that accepts `text/html`) without the code goes to `page` (`/access-code`, yours to draw; not `/`) with a `next` of this same origin. Everything else, an upgrade included, gets `401` `access_code_required`: when your app reads it, open the page.
+- The page and the code route share one origin with the application: the client sends the code with the cookies of its own origin, and a cross-origin preflight gets `401` like anything else.
+- `open` is for what that page needs to be drawn and for what programs call with credentials of their own (a health check, `/mcp`, OAuth token endpoints). An open path takes every method, **and an upgrade**. The kit opens the page only to `GET` and `HEAD` and the code route only to `POST`, neither to an upgrade.
+- In a Next.js application open `/_next/static/`, never `/_next/`: `/_next/image` reads any picture of the application for whoever asks, and `/_next/data/` is the data of its pages.
+- A prefix ends with `/`. Bun resolves dot segments and backslashes before the path is checked, so what is checked is the result; one with `//`, or an encoded slash, backslash, dot, percent or null, is never open by a prefix. A route with a parameter or `*` is open only for a path it really takes.
+- `access.protect` wraps functions (`this` included), method tables, `Response` and `Bun.file`; an `undefined` entry is skipped. A `Response` or a file is then answered by a handler: no `ETag`, no `Last-Modified`, no `304`, and a missing file is `404` instead of reaching `fetch`. An HTML import is served by Bun with nothing to ask first, so it is refused unless declared open.
+- `access.protectFetch` is for `fetch` only. For any other handler you cannot wrap, `access.requirePass(request)` asks for the pass whatever `open` says, because only a wrapper knows which handler is running. Never call it in the handler that serves the code page, which would redirect to itself.
+- The pass is a cookie (`__Host-`, `HttpOnly`, `SameSite=Lax`, `Secure` except on localhost) good for 7 days, signed with `secret` and a key derived from the code: a new code or secret ends every pass, and nothing is stored. Going back to an old code brings back the passes made with it that have not run out.
+- Wrong codes are counted per network (IPv4 address or IPv6 `/64`: 8 in 15 minutes), per IPv6 `/48` (32 in 15 minutes) and for the whole process (100 in a minute). Whoever has to wait is told how long and nothing about the code sent meanwhile. The last count slows a crowd, and its price is that enough addresses together can keep the code from being typed for as long as they go on; a browser that already has its pass is never touched. The counts live in the memory of one process.
+- A code made of one character or a short word repeated is refused. That is no measure of strength: use a random one.
+- `access.isUnlocked` is the `accessGate` of the quick sign-in.
+
+The code page is yours; the hook gives it what is being sent, the wait, the refusal and the way on:
+
+```tsx
+import { createAccessCodeClient } from "@tropicalhub/kit-auth/access-code/client";
+import { useAccessCode } from "@tropicalhub/kit-auth/access-code/react";
+
+const accessCode = createAccessCodeClient(); // { url } when `path` differs; `destination` to narrow `next`
+
+function AccessCodePage() {
+  const { status, waitSeconds, error, submit, clearError } = useAccessCode(accessCode);
+  // your field: `submit(typed)`, `clearError()` when it changes, `waitSeconds` while the button waits
+}
+```
+
+For tests of that page, `createFakeAccessCodeClient({ code })` from `/testing` runs the same client over a server in memory (`calls`, `opened`, `failNext`).
+
 ## Quick sign-in, to test with several accounts
 
 `@tropicalhub/kit-auth/quick-sign-in` signs in as anybody with one click. It is a way around the login, so where it exists is an allowlist, decided at boot:
@@ -1460,7 +1532,7 @@ const quick = createQuickSignInRoutes(auth, http, {
     publicUrl: Bun.env.PUBLIC_URL,
     isDevelopment: Bun.argv.includes("--dev"), // said by your launcher, never guessed
     requestedHost: Bun.env.QUICK_SIGN_IN, // e.g. orders.staging.example.com; empty in production
-    accessGate: (request) => gate.isOpenTo(request), // yours: whether this request already passed the access code
+    accessGate: access?.isUnlocked, // whether this request already passed the access code
   },
   people: () => users.active(), // { id, name, email, ...what the screen shows }
   findAccount: (id) => users.byId(id),
@@ -1800,6 +1872,43 @@ The fakes never go to a deployed environment: `defineAuth` takes the fake hasher
 - `interface QuickSignIn<`
 - `function useQuickSignIn<Person extends QuickSignInPerson>(`: Who may be chosen, the search, what is loading, what went wrong and entering.
 
+### `@tropicalhub/kit-auth/access-code`
+
+- `const ACCESS_CODE_ERRORS: Record<AccessCodeErrorCode,`: HTTP status and default (English) message of each code.
+- `const ACCESS_CODE_PAGE`: The page of the application that asks for the code, unless the server declared another `page`.
+- `const ACCESS_CODE_PATH`: Where the code is sent, unless the server declared another `path`.
+- `const ACCESS_CODE_VALID_DAYS`: How long a browser stays past the code before it is asked again.
+- `interface AccessCode`
+- `interface AccessCodeError`
+- `interface AccessCodeErrorBody`
+- `type AccessCodeErrorCode`: Why a request was refused.
+- `interface AccessCodeOptions`
+- `function createAccessCode(options: AccessCodeOptions): AccessCode`: Declares the access code.
+- `const MAX_WRONG_ACCESS_CODES`: Wrong codes one network (IPv4 address or IPv6 `/64`) may type inside the window before it has to wait.
+- `const MAX_WRONG_ACCESS_CODES_PER_HOST`: The same for the whole process, inside its own short window.
+- `const MAX_WRONG_ACCESS_CODES_PER_SITE`: The same for an IPv6 `/48`, which one customer may hold whole.
+- `function safeReturnPath(`: Where to go after the code: `value` when it is a path of this same origin, `/` for anything else (another host, `//host`, a backslash, dot segments that end up as one of these, the code page itself).
+- `const WRONG_ACCESS_CODE_HOST_WINDOW_MS`
+- `const WRONG_ACCESS_CODE_WINDOW_MS`
+
+### `@tropicalhub/kit-auth/access-code/client`
+
+- `const ACCESS_CODE_ERRORS: Record<AccessCodeErrorCode,`: HTTP status and default (English) message of each code.
+- `const ACCESS_CODE_PAGE`: The page of the application that asks for the code, unless the server declared another `page`.
+- `const ACCESS_CODE_PATH`: Where the code is sent, unless the server declared another `path`.
+- `interface AccessCodeClient`
+- `interface AccessCodeClientOptions`
+- `interface AccessCodeError`
+- `type AccessCodeErrorCode`: Why a request was refused.
+- `interface AccessCodeSnapshot`
+- `function createAccessCodeClient(options: AccessCodeClientOptions`
+- `function safeReturnPath(`: Where to go after the code: `value` when it is a path of this same origin, `/` for anything else (another host, `//host`, a backslash, dot segments that end up as one of these, the code page itself).
+
+### `@tropicalhub/kit-auth/access-code/react`
+
+- `interface AccessCodeForm extends AccessCodeSnapshot`
+- `function useAccessCode(client: AccessCodeClient): AccessCodeForm`: What is being sent, the wait, what went wrong and sending.
+
 ### `@tropicalhub/kit-auth/saml`
 
 - `function createMemorySamlStore(): SamlRequestStore`: The in-memory store: tests and local development.
@@ -1872,13 +1981,15 @@ The fakes never go to a deployed environment: `defineAuth` takes the fake hasher
 ### `@tropicalhub/kit-auth/testing`
 
 - `interface AuthConformanceSetup`
+- `function createFakeAccessCodeClient(options:`
+- `interface FakeAccessCodeClient extends AccessCodeClient`
 - `function runAuthConformance(name: string, setup: AuthConformanceSetup, skip`
 
 <!-- exports:end -->
 
 ---
 
-# @tropicalhub/kit-chat 0.2.5
+# @tropicalhub/kit-chat 0.2.6
 
 # @tropicalhub/kit-chat
 
@@ -2216,7 +2327,7 @@ Nothing a person types is lost: drafts in the browser and in the account, the ne
 
 ---
 
-# @tropicalhub/kit-eval 0.1.11
+# @tropicalhub/kit-eval 0.1.12
 
 # @tropicalhub/kit-eval
 
@@ -2714,7 +2825,7 @@ Another email is another `defineMailTemplate` in the `templates` list; another v
 
 ---
 
-# @tropicalhub/kit-mcp 0.5.1
+# @tropicalhub/kit-mcp 0.6.0
 
 # @tropicalhub/kit-mcp
 
@@ -2744,6 +2855,7 @@ Or `createMcpServer(options).fetch` inside your own `Bun.serve`.
 - `authenticate` returns `{ principal }`, or `null` for a 401 with `WWW-Authenticate` (with `resourceMetadataUrl` it carries `resource_metadata="..."`, which is how an OAuth client such as Claude finds the authorization server, plus `error="invalid_token"` when a token was sent; `challengeScope` adds `scope`). `resourceMetadataUrl(resource)` and `protectedResourceMetadata({ resource, authorizationServers })` build the address and the RFC 9728 document; `@tropicalhub/kit-auth/oauth` serves both for you; without the hook every caller is anonymous and only sees `public` tools. The principal feeds `context.principal` (and `createContext` adds what the tool needs); it never comes from the body.
 - `authenticate(request, { body })` runs after the body has arrived, read up to `maxBodyBytes` into one buffer before anybody is authenticated, so a body sent slowly cannot outlive the access of its sender. `request` is already consumed.
 - `createContext` receives `call.client` (`McpClientInfo`: name, version, title), cleaned and cut to 100 characters each: from `_meta` on `2026-07-28`; before it, from the `Mcp-Session-Id` that `initialize` answers with, which carries it (nothing is stored). Self-reported: never an input to authorisation.
+- `clientInfoOfSession(request.headers.get("mcp-session-id"))` reads the same name in a route beside the endpoint that takes the same credential (the bytes of a file). Undefined without the header, for an id this server did not write, and for a client on `2026-07-28`, which has no session. Authenticate the route by itself; the id is not signed, so it is the client's own word, never proof.
 - A tool that throws `ToolRefusal` answers `isError: true` with `refused: <message>`.
 - A tool the caller cannot see responds as nonexistent (`-32602 Unknown tool`), without revealing that it exists.
 - A tool failure (invalid input, exception, output outside the schema) becomes a result with `isError: true` and text the agent can act on (including the schema problems); an unknown tool and a malformed request are JSON-RPC errors.
@@ -2776,6 +2888,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-mcp/` (`SKILL.md` w
 
 ### `@tropicalhub/kit-mcp`
 
+- `function clientInfoOfSession(sessionId: string | null): McpClientInfo | undefined`: The client a session id of this server carries, for a route beside the MCP endpoint that takes the same credential (a file upload): the `Mcp-Session-Id` header the program sends back.
 - `function conformanceProblems(tools: readonly ToolDefinition[]): string[]`: What assistants ask a tool to declare: a title, and the hints that decide when they stop to ask the person.
 - `function createMcpServer<Context extends ToolContext`
 - `const DEFAULT_MCP_LIMITS: McpLimits`
@@ -3793,7 +3906,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-tools/` (`SKILL.md`
 
 ---
 
-# @tropicalhub/kit-upload 1.2.0
+# @tropicalhub/kit-upload 1.3.0
 
 # @tropicalhub/kit-upload
 
@@ -3946,7 +4059,12 @@ Both answer a WebP of at most 512 pixels a side, with nothing the camera wrote i
 
 ```ts
 import { UploadError } from "@tropicalhub/kit-upload";
-import { treatLogo, treatPicture, UnreadableImageError } from "@tropicalhub/kit-upload/pictures";
+import {
+  ImageTooLargeError,
+  preparePicture,
+  treatLogo,
+  UnreadableImageError,
+} from "@tropicalhub/kit-upload/pictures";
 
 defineUpload({
   policy: defineUploadPolicy({
@@ -3959,12 +4077,16 @@ defineUpload({
     // ... answer the row of file.uploadId when it exists, as in Declare
     const sent = await files.read(file.fileId);
     if (!sent) throw new UploadError("not_found");
-    const { treated, original } = await treatPicture(
+    const { treated, original } = await preparePicture(
       new Uint8Array(await sent.arrayBuffer()),
       treatLogo, // or treatPortrait
     ).catch((error: unknown) => {
+      // Too many pixels first: it is also an unreadable image.
+      if (error instanceof ImageTooLargeError)
+        throw new UploadError("picture_too_large", { status: 413 });
       if (error instanceof UnreadableImageError)
         throw new UploadError("unreadable_picture", { status: 415 });
+      // A full line or a server without memory: the file stays and the browser tries again.
       throw error;
     });
     await files.put(`${file.fileId}.treated`, treated.bytes, treated.contentType);
@@ -3978,7 +4100,10 @@ defineUpload({
 - Show `${fileId}.treated`. A new picture is a new `fileId`, so the address changes and no browser shows the old one.
 - Every way in goes through the same treatment: the screen, an import, another system.
 - In the browser, `readPicture(file, { maxBytes })` from `/pictures/client` before `add`: it takes any kind the browser opens (SVG, HEIC and AVIF where it can), makes it smaller when it is too large, and answers `{ file, isSmall }`. It throws `UnreadablePictureError` for what is not a picture. Do not ask for a square, a format or a size, and offer no crop.
+- `preparePicture(bytes, treat, { signal, maxPending, maxPixels })` is the one call of a request handler. Before anything is treated it rejects with `UnreadableImageError` for what is not a PNG, JPEG, WebP or GIF by its bytes (a drawing is not: `readPicture` draws it in the browser), with `ImageTooLargeError` (a kind of it) for more than `maxPixels` (25,000,000) and with `PictureQueueFullError` when `maxPending` (20) calls are already in line in the process, each holding its file. In a route, give it `request.signal` (`onComplete` has no request): who leaves before the treatment begins is never treated, whatever holds the turn, and the call rejects with `signal.reason`. A `maxPixels` or `maxPending` that is not a positive integer is a `RangeError`. A treatment of your own holds the line for all it does, waits included: one that never ends stops every other picture of the process. It answers `{ treated, original }`, as `treatPicture` does; add `TREATMENT_REVISION` when you store it.
+- Only a damaged or unsupported file is an `UnreadableImageError`. A server without memory or out of time, and a fault of the code, reject with their own error: answer 500 and report it, do not tell the person the file is bad.
 - One picture is open at a time in each process, whoever asks: each may take hundreds of megabytes. Many together wait in line.
+- On Linux, set `MALLOC_MMAP_THRESHOLD_=131072` in the environment of the service that treats pictures: the memory of a large one goes back to the system instead of staying with the process.
 - Keep the original. `treatStored(pictures, treat, TREATMENT_REVISION, { now, onFailed })` treats again, one by one, what an earlier revision made and what came before the treatment: run it in the worker when it starts. You give it three queries (`untreated`, `source`, `replace`); `replace` writes only if `storedAt` is still the one it read.
 - The place that shows a logo has fixed sides and does not crop it again: a square with round corners for a logo, a circle for a person.
 - Bundling the server: `face-cascade.bin` goes next to the bundle by itself. Copy the whole output folder.
@@ -4103,20 +4228,25 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 
 ### `@tropicalhub/kit-upload/pictures`
 
-- `function openImage(bytes: Uint8Array): Sharp`: Upright and in sRGB: the turn and the color profile the file asks for are applied before anything looks at the pixels.
-- `function originalOf(bytes: Uint8Array): Promise<TreatedImage>`: What is kept to treat again later: the same picture, without what the camera wrote about the person (place, device, time) and no larger than a treatment uses.
+- `class ImageTooLargeError extends UnreadableImageError`: An image with more pixels than are opened: nothing else is known to be wrong with it.
+- `function openImage(bytes: Uint8Array, limits: PictureLimits`: Upright and in sRGB: the turn and the color profile the file asks for are applied before anything looks at the pixels.
+- `function originalOf(bytes: Uint8Array, limits?: PictureLimits): Promise<TreatedImage>`: What is kept to treat again later: the same picture, without what the camera wrote about the person (place, device, time) and no larger than a treatment uses.
+- `interface PictureLimits`
+- `class PictureQueueFullError extends Error`: Too many pictures are in line already: nothing is wrong with this one, send it again in a while.
 - `interface PictureSource`
+- `async function preparePicture(`: Makes what a request sent ready to keep: `treated` to show and `original` to treat again.
+- `interface PreparePictureOptions extends PictureLimits`
 - `function reading<T>(work: ()`: One picture open at a time: each takes hundreds of megabytes at its worst, and many may arrive together.
 - `interface StoredTreatmentOptions`
 - `interface TreatablePictures`
 - `const TREATED_SIDE`: The side of a treated picture: twice the largest place that shows one.
 - `interface TreatedImage`
 - `interface TreatedPicture`: What a store keeps of a picture.
-- `function treatLogo(bytes: Uint8Array): Promise<TreatedImage>`
+- `function treatLogo(bytes: Uint8Array, limits?: PictureLimits): Promise<TreatedImage>`
 - `type Treatment`: How a picture is treated: `treatLogo` or `treatPortrait`.
 - `const TREATMENT_REVISION`: Raised when a treatment changes what it makes: whoever stores the pictures treats the old ones again from their originals.
-- `async function treatPicture(bytes: Uint8Array, treat: Treatment): Promise<TreatedPicture>`
-- `function treatPortrait(bytes: Uint8Array): Promise<TreatedImage>`
+- `async function treatPicture(`
+- `function treatPortrait(bytes: Uint8Array, limits?: PictureLimits): Promise<TreatedImage>`
 - `async function treatStored(`: Treats what is still to be treated, one at a time, and answers how many changed.
 - `class UnreadableImageError extends Error`: An image that cannot be opened: damaged, of another kind, or with more pixels than a picture needs.
 
@@ -4180,7 +4310,7 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 
 ---
 
-# @tropicalhub/kit-workflow 0.4.5
+# @tropicalhub/kit-workflow 0.4.6
 
 # @tropicalhub/kit-workflow
 
@@ -4733,7 +4863,7 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 | `kit-realtime-client`                    | <!-- bench:size.sizes.kit-realtime-client.gzipBytes -->2,392 B                 | <!-- bench:size.sizes.kit-realtime-client.budgetBytes -->2,450 B                 | no server code (checked)                                                                                                    |
 | `kit-react`                              | <!-- bench:size.sizes.kit-react.gzipBytes -->496 B                             | <!-- bench:size.sizes.kit-react.budgetBytes -->700 B                             | with `react` external                                                                                                       |
 | `kit-tools`                              | <!-- bench:size.sizes.kit-tools.gzipBytes -->1,947 B                           | <!-- bench:size.sizes.kit-tools.budgetBytes -->2,000 B                           | tool declaration, validation, approval check                                                                                |
-| `kit-ai`                                 | <!-- bench:size.sizes.kit-ai.gzipBytes -->16,299 B                             | <!-- bench:size.sizes.kit-ai.budgetBytes -->16,450 B                             | gateway and fake, cost ledger, prices, loop, defenses, tool approval, subagents                                             |
+| `kit-ai`                                 | <!-- bench:size.sizes.kit-ai.gzipBytes -->16,618 B                             | <!-- bench:size.sizes.kit-ai.budgetBytes -->16,750 B                             | gateway and fake, cost ledger, prices, loop, defenses, tool approval, subagents                                             |
 | `kit-mcp`                                | <!-- bench:size.sizes.kit-mcp.gzipBytes -->6,578 B                             | <!-- bench:size.sizes.kit-mcp.budgetBytes -->6,700 B                             | tools, auth, limits, approval gate refusal                                                                                  |
 | `kit-mcp/client`                         | <!-- bench:size.sizes.kit-mcp/client.gzipBytes -->4,819 B                      | <!-- bench:size.sizes.kit-mcp/client.budgetBytes -->4,950 B                      | remote tools, modern/legacy negotiation, SSE reader, mapping and typed errors                                               |
 | `kit-chat` (server)                      | <!-- bench:size.sizes.kit-chat.gzipBytes -->3,673 B                            | <!-- bench:size.sizes.kit-chat.budgetBytes -->3,900 B                            | conversations, store and memory (kit-ai is external)                                                                        |
@@ -4790,8 +4920,8 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 | `kit-upload/protocol` (client)           | <!-- bench:size.sizes.kit-upload/protocol.gzipBytes -->1,269 B                 | <!-- bench:size.sizes.kit-upload/protocol.budgetBytes -->1,350 B                 | declaration and checks; no server code                                                                                      |
 | `kit-upload/client` (client)             | <!-- bench:size.sizes.kit-upload/client.gzipBytes -->7,594 B                   | <!-- bench:size.sizes.kit-upload/client.budgetBytes -->7,700 B                   | queue, parts, resume, drop, paste, preview; no server code                                                                  |
 | `kit-upload/react` (react external)      | <!-- bench:size.sizes.kit-upload/react.gzipBytes -->2,973 B                    | <!-- bench:size.sizes.kit-upload/react.budgetBytes -->3,050 B                    | hooks                                                                                                                       |
-| `kit-upload/pictures` (server)           | <!-- bench:size.sizes.kit-upload/pictures.gzipBytes -->6,001 B                 | <!-- bench:size.sizes.kit-upload/pictures.budgetBytes -->6,100 B                 | treatment of photos and logos, with `sharp` external; not part of `kit-upload`                                              |
-| `kit-upload/pictures/client` (client)    | <!-- bench:size.sizes.kit-upload/pictures/client.gzipBytes -->831 B            | <!-- bench:size.sizes.kit-upload/pictures/client.budgetBytes -->900 B            | reading the picture a person chose; no server code                                                                          |
+| `kit-upload/pictures` (server)           | <!-- bench:size.sizes.kit-upload/pictures.gzipBytes -->6,960 B                 | <!-- bench:size.sizes.kit-upload/pictures.budgetBytes -->7,100 B                 | treatment of photos and logos, with `sharp` external; not part of `kit-upload`                                              |
+| `kit-upload/pictures/client` (client)    | <!-- bench:size.sizes.kit-upload/pictures/client.gzipBytes -->1,276 B          | <!-- bench:size.sizes.kit-upload/pictures/client.budgetBytes -->1,350 B          | reading the picture a person chose; no server code                                                                          |
 | `kit-drafts` (client)                    | <!-- bench:size.sizes.kit-drafts.gzipBytes -->3,785 B                          | <!-- bench:size.sizes.kit-drafts.budgetBytes -->3,800 B                          | core: store, queue, key, reconcile; no DOM, no server code                                                                  |
 | `kit-drafts/protocol` (client)           | <!-- bench:size.sizes.kit-drafts/protocol.gzipBytes -->709 B                   | <!-- bench:size.sizes.kit-drafts/protocol.budgetBytes -->800 B                   | the draft, its key and its checks; no server code                                                                           |
 | `kit-drafts/browser` (client)            | <!-- bench:size.sizes.kit-drafts/browser.gzipBytes -->5,541 B                  | <!-- bench:size.sizes.kit-drafts/browser.budgetBytes -->5,650 B                  | core, IndexedDB, account over fetch, lock and channel between tabs, the runtime of the page                                 |

@@ -117,7 +117,11 @@ export async function findFace(
   width: number,
   height: number,
 ): Promise<Face | null> {
-  cascade ??= loadCascade();
+  // A read that fails, such as with too many files open, is tried again by the next picture.
+  cascade ??= loadCascade().catch((error: unknown) => {
+    cascade = undefined;
+    throw error;
+  });
   const classify = classifier(await cascade, gray, width);
   const shorter = Math.min(width, height);
   const hits: Hit[] = [];
