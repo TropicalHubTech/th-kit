@@ -46,6 +46,8 @@ const BADGE_FILL = 0.74;
 const HALO = 16;
 /** No smaller than this, however small the file: the screens would stretch it worse. */
 const SMALLEST_SIDE = 256;
+/** How many times the weight of the compressed version the exact one may have. */
+const EXACT_WEIGHT = 2;
 
 const area = ({ width, height }: Box) => width * height;
 /** How far from white still reads as a white page. */
@@ -480,13 +482,16 @@ async function onItsOwnEdges({ raster, box }: Pick<Plan, "raster" | "box">): Pro
   ).composite([{ input: whole.data, left, top }]);
 }
 
-/** Drawings stay exact while that is light; a photo in a logo is compressed as one. */
+/**
+ * A drawing stays exact while that weighs little more than compressing it, which soils colored edges. What would weigh much more,
+ * as a gradient, a photo or a file already soiled, is compressed.
+ */
 async function encode(image: Sharp): Promise<TreatedImage> {
   const pixels = await image.png().toBuffer();
-  const exact = await sharp(pixels).webp({ lossless: true, effort: 4 }).toBuffer();
-  const bytes =
-    exact.byteLength <= 80 * 1024
-      ? exact
-      : await sharp(pixels).webp({ quality: 92, smartSubsample: true }).toBuffer();
+  const [exact, compressed] = await Promise.all([
+    sharp(pixels).webp({ lossless: true, effort: 4 }).toBuffer(),
+    sharp(pixels).webp({ quality: 92, smartSubsample: true }).toBuffer(),
+  ]);
+  const bytes = exact.byteLength <= compressed.byteLength * EXACT_WEIGHT ? exact : compressed;
   return { bytes: new Uint8Array(bytes), contentType: "image/webp" };
 }

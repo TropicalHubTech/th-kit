@@ -225,6 +225,26 @@ describe("a logo is never swallowed by its own tile", () => {
   });
 });
 
+describe("what is served of a logo", () => {
+  /** How a WebP file says whether it kept every pixel (`VP8L`) or compressed them (`VP8 `). */
+  const kindOf = (bytes: Uint8Array) => new TextDecoder().decode(bytes.subarray(12, 16));
+  const body =
+    rect(0, 0, 600, 600, WHITE) + `<circle cx="300" cy="300" r="190" fill="${rgb(BLUE)}"/>`;
+
+  test("is exact while that is light", async () => {
+    const sent = await drawn(600, 600, body + rect(220, 220, 160, 160, RED))
+      .png()
+      .toBuffer();
+    expect(kindOf((await treatLogo(sent)).bytes)).toBe("VP8L");
+  });
+
+  test("is compressed when keeping it exact would weigh much more", async () => {
+    // What a JPEG leaves on a flat drawing, every pixel of which would have to be kept.
+    const sent = await drawn(600, 600, body).jpeg({ quality: 80 }).toBuffer();
+    expect(kindOf((await treatLogo(sent)).bytes)).toBe("VP8 ");
+  });
+});
+
 describe("the photo of a person", () => {
   const FACE = `<g transform="translate(380 700)"><ellipse cx="100" cy="95" rx="92" ry="110" fill="#3a2a20"/><ellipse cx="100" cy="112" rx="72" ry="92" fill="#e2b596"/><rect x="70" y="190" width="60" height="60" fill="#c99a7c"/><path d="M-20 330c0-70 60-95 120-95s120 25 120 95z" fill="#33557a"/><path d="M28 70c20-30 124-30 144 0-30-14-114-14-144 0z" fill="#3a2a20"/><g fill="#4b3427"><rect x="48" y="84" width="38" height="8" rx="4"/><rect x="114" y="84" width="38" height="8" rx="4"/></g><g fill="#a87860"><ellipse cx="67" cy="104" rx="20" ry="11"/><ellipse cx="133" cy="104" rx="20" ry="11"/></g><g fill="#fff"><ellipse cx="67" cy="105" rx="15" ry="7"/><ellipse cx="133" cy="105" rx="15" ry="7"/></g><g fill="#221"><circle cx="67" cy="105" r="7"/><circle cx="133" cy="105" r="7"/></g><path d="M92 105l-6 42h28l-6-42z" fill="#eec7ab"/><path d="M84 146h32l-6 7H90z" fill="#9a6a52"/><path d="M70 168q30-10 60 0-30 22-60 0z" fill="#9a4038"/></g>`;
 
