@@ -1,6 +1,6 @@
 ---
 name: designer
-description: Interface design (layout, alignment, icons, spacing, colors, animation, toast, cards, drag and drop, responsiveness). Only for the VISUAL part; the rest of the task stays with the main agent. The only subagent that runs on Opus.
+description: Interface design (layout, alignment, icons, spacing, colors, animation, toast, cards, drag and drop, responsiveness). Only for the VISUAL part; the rest of the task stays with the main agent. It builds and does not judge: that is the judge.
 model: opus
 effort: high
 ---

@@ -1,6 +1,6 @@
 ---
 name: th-judgment
-description: Performance and beauty judgment by another agent before a delivery counts as done - who judges, what they receive, what to measure before and after, the accepted limits, how to judge the screen (the 25 visual refinement rules, one by one, on desktop, tablet and phone), what fails and what does not, all proportional to the size of the change (swapped text does not go through the measurement of a new screen). Includes the line a project uses to declare its own limits. Use when finishing a feature or fix in any project, when judging another agent's work, and when asked to judge, evaluate or approve the performance or beauty of what was done. Do not use on documentation-only or test-only changes.
+description: Judgment of use, performance and beauty by another agent, the `judge`, before a delivery counts as done - who judges, what they receive, what to measure before and after, the accepted limits, how to use the thing as the person will, how to judge the screen (the 25 visual refinement rules, one by one, on desktop, tablet and phone), what fails and what does not, all proportional to the size of the change (swapped text does not go through the measurement of a new screen). Includes the line a project uses to declare its own limits. Use when finishing a feature or fix in any project, when judging another agent's work, and when asked to judge, evaluate or approve the use, performance or beauty of what was done. Do not use on documentation-only or test-only changes.
 ---
 
 # Judgment before done
@@ -13,23 +13,24 @@ Judgment comes last, with tests, lint and build green and, for new visuals, afte
 
 The largest size the change reaches applies. When in doubt between two, take the larger.
 
-| Size | What it is | Who judges | Performance | Beauty |
-|---|---|---|---|---|
-| None | Documentation, test, comment, internal tool: nothing that runs for the people who use it | Nobody; say so in one line | | |
-| Small | Text, color, spacing or a targeted fix, with nothing from the list below | The `refuter`, in the same pass as the review | Checks in the diff that nothing from the list below got in; does not measure | Before and after of the touched section, at the tightest width; light and dark only if the color changed |
-| Medium | An existing screen gains or changes a part; or the change brings something from the list below | One new agent, for both subjects | Measures the touched screens and routes, before and after | The touched screens, with the states that changed, at every width, theme and language the app has, and the table of the 25 rules |
-| Large | New screen, redesign, or a foundation that every screen uses (frame, tokens, fonts, package bundling) | Two new agents: one measures, the other looks | Everything in section 3; for a foundation, also the most used screens | The whole screen, with every state in the `designer` matrix, and the table of the 25 rules |
+| Size | What it is | Who judges | Performance | Beauty | Use |
+|---|---|---|---|---|---|
+| None | Documentation, test, comment, internal tool: nothing that runs for the people who use it | Nobody; say so in one line | | | |
+| Small | Text, color, spacing or a targeted fix, with nothing from the list below | The `refuter`, in the same pass as the review | Checks in the diff that nothing from the list below got in; does not measure | Before and after of the touched section, at the tightest width; light and dark only if the color changed | The touched action, once, to the end |
+| Medium | An existing screen gains or changes a part; or the change brings something from the list below | One `judge`, for the three subjects | Measures the touched screens and routes, before and after | The touched screens, with the states that changed, at every width, theme and language the app has, and the table of the 25 rules | Every flow the change touches |
+| Large | New screen, redesign, or a foundation that every screen uses (frame, tokens, fonts, package bundling) | Two `judge` calls: one measures, the other looks and uses | Everything in section 3; for a foundation, also the most used screens | The whole screen, with every state in the `designer` matrix, and the table of the 25 rules | Every flow, as each kind of person who has access |
 
 **These raise the change to medium:** a dependency, font, image or icon set; a new request to the server; a new or changed query; a loop over a list that grows; animation; anything that runs on every screen or on every keystroke, scroll or event.
 
-**A change with no screen** goes through performance only. **A visual-only change**, with nothing from the list, goes through beauty only.
+**A change with no screen** goes through performance and use: whoever calls it is the person. **A visual-only change**, with nothing from the list, goes through beauty only.
 
 ## 2. Call the judge
 
-- **A new agent**, which neither wrote nor designed anything in the delivery. Never a fork, which inherits your conversation. Beauty: `designer`, if it was not the one that designed in this delivery; another `designer` call, without the history of the first, works. Measurement, or both subjects in a single agent: `general-purpose`.
+- **The `judge` agent,** in a new call that neither wrote nor designed anything in the delivery; for two judges, two calls. Never a fork, which inherits your conversation. Without that agent in the environment: `general-purpose`, with this skill by name. Not the `designer`, which is made to build.
 - **Hand over:** the goal in the words of the person who asked; the size you picked; the branch and the "before" commit; the app running, with its address and how to sign in; the images; the project's limits and measurement command; this skill by name.
 - **Do not hand over** your conclusion, your numbers or your defense of the choices: whoever receives a ready-made hypothesis tends to confirm it.
 - **The request adds, never narrows.** A list of what to look at tells the judge what the author thought of, and the defect is usually in what nobody thought of. The judge checks the whole list of this skill even when the request names three things, and a judgment that only answers the request counts as not done.
+- **Every reason at once.** The judge goes through the whole list even after finding something that rejects: a defect kept for the next round costs another round.
 - Test or local environment only. The judge does not edit files, does not commit, and shuts down whatever it started.
 - The environment cannot open a subagent? Ask the person for a new session to judge. Never approve your own work.
 
@@ -62,7 +63,14 @@ Widths: desktop (1280 or 1440), tablet (768 or 820) and phone (375 or 390), ligh
 
 **Before reading the request in detail,** open each screen as the person who will use it and write three lines: what you notice first, what is missing, what feels cold or unfinished. They go in the verdict as written, each with its answer.
 
-**Run the count and paste what it says.** `screens.ts` names every known brand with no logo beside it, counts cards with nothing but text, and ends with an error when a brand is missing. Every panel and dialog a screen opens goes in the run (`"/clients/1 > Connect"`), because a logo on the card does not excuse the panel it opens. Give the project's own brands with `--brand`. Each line gets an answer: fixed, or why it is right. A judgment without this output is not done.
+**Run the count and paste what it says.** `screens.ts` names every known brand with no logo beside it, counts cards with nothing but text, and ends with an error when a brand is missing. Every panel and dialog a screen opens goes in the run (`"/clients/1 > Connect"`, or `"/tickets/1 > Details > Calls"`), and a button the script says it did not find is a panel nobody saw. It goes in because a logo on the card does not excuse the panel it opens. Give the project's own brands with `--brand`. It also points at errors of the page, accessibility (with `axe-core` in the folder), focus with no mark, controls with something painted over them, small touch targets, a corner that does not follow the one around it, cut text, a control cut by what holds it, and what goes sideways when a panel opens. Each line gets an answer: fixed, or why it is right. A judgment without this output is not done.
+
+**Go through what happens in between.** A defect hides in the seconds between two finished states, where nobody takes a screenshot. In each flow the change touches, record the frames (`th-ui-screens/scripts/frames.ts`) and look at:
+
+1. **Waiting:** hold the answer of the server for a second. Everything that looks enabled does something when pressed; what does nothing looks disabled.
+2. **Somebody else acts:** with the person in the middle of writing or choosing, another person, a client or an agent sends, changes or closes the same thing. Nothing typed is lost, nothing moves under the finger, every button is still visible.
+3. **It fails, and the second try fails too:** the message is next to what failed, and the button stays where it was.
+4. **The first second after it works:** nothing overlaps while it opens, and the focus lands where the person goes on.
 
 Look at the whole screen, not just the touched part, and answer with what you see in each screenshot:
 
@@ -71,22 +79,38 @@ Look at the whole screen, not just the touched part, and answer with what you se
 3. Does it hold up with a long name, a full list, empty, error and a narrow screen?
 4. Does it look made for this product, at the level of its best screen, or would it fit any app?
 5. Does the motion help understanding and end smoothly?
-6. Is every new piece of text true and part of the request?
+6. Is every new piece of text true and part of the request? Put the thing in each state (worked, failed, not found, empty, one, many) and read the same sentence again: what failed is never told as done.
 7. Does it show care, or is it all text in equal boxes? Return the list of the "Care" section of `visual-refinement.md`, starting with every known brand named on the screen and whether its logo is there.
+8. In a list of results, can you tell what worked from what did not with the words covered? Each outcome has a shape of its own, and not only another sentence.
 
 **The 25 rules, one by one.** For a medium or large change, read `th-ui-screens/references/visual-refinement.md` and return the table `rule | desktop | tablet | phone | what was seen`, with all 25 rows in the numbering used there, each with a measured number or a screenshot. For a small one, only the rules that the touched section affects. A rule that does not apply says why; a row without proof counts as not checked. The text of the rules lives only in that file.
 
-## 5. Verdict
+## 5. Use: do it as the person
+
+Beautiful and fast is not enough: it has to work and be easy. Sign in as each kind of person who has access, start where they start, and finish the task without reading the code or the explanation of the author.
+
+1. **Does it do what was asked?** Write the request as a list, in the words of the person who asked, and prove each item with what you did and what you saw. An item only half there rejects.
+2. **How much work does it take?** Count clicks, fields and decisions from the start to the end. Each one the app could do by itself, or fill in, is a reason to say so. Nobody has to remember something from another screen.
+3. **Does a person who never saw it understand?** Every button says what will happen, no internal name shows, and every word is spelled right, accents included. Read all the text aloud.
+4. **Does it forgive?** Press twice quickly, go back, reload in the middle, close and open again, lose the network, paste something too long, leave empty. Nothing is duplicated, nothing typed is lost, and the way out is on the same screen.
+5. **Does it work without a mouse?** Do the main task only with the keyboard, and then with text at 200%. The order makes sense, the focus is always seen, and Esc closes what opened.
+6. **Does each person see only what is theirs?** With the access of somebody who may not, the button is not there, and the address and the request typed directly are refused.
+7. **Does it survive two at once?** Two windows, two people, the same thing: each one sees the change of the other, and the last one does not erase the first without a warning.
+
+## 6. Verdict
 
 It is **approved** or **rejected**, one per subject; there is no "approved with reservations". Each reason for rejection states where it is, the proof (number or screenshot), the rule or limit broken and what needs to change. With it go the numbers (before, after, limit), what was left unchecked and, separately, what is not a reason for rejection.
 
 **Rejects:**
 
+- an item of the request that is missing, half done or not proven; something typed that is lost, something sent twice, access that leaks;
+- an error of the page, or a failure of accessibility at level A or AA, that the count points at and nobody explained;
 - a number above the limit, or worse than before beyond the variation and with no gain that justifies it, except the old defect described below;
 - a broken rule from the design skills, including any of the 25, except when the project's brand asks for the opposite; a missing state, something clipped, misaligned, unreadable or flickering;
 - screen text that states something nobody asked for and that cannot be proven;
 - a screen that got worse than the previous one;
 - on a new screen or redesign, a result that is correct but generic or cold: say which part and what it lacks;
+- a control that looks enabled and does nothing, or that answers the press without being seen;
 - a known brand shown only in text, or with a generic glyph, while its official logo exists;
 - a measurement, screenshot or row of the 25-rule table that the size requires and was not done, tablet included.
 
@@ -104,16 +128,18 @@ It is **approved** or **rejected**, one per subject; there is no "approved with 
 2. Turn it into a check that fails: in a script when it can be counted, in the questions of this skill when it cannot. One more sentence in a rule that already existed changes nothing.
 3. Prove it: a new judge, without being told what to find, looks at the version that had passed. It has to reject it for that reason. If it does not, go back to step 2.
 
-## 6. On delivery
+**Changed this skill or the agent?** Call it on a version with known defects, without telling it there are any, and count how many came back. The number goes in the pull request; what it missed is the next improvement.
+
+## 7. On delivery
 
 State the size you picked, the verdict for each subject, the numbers (before, after, limit), what was rejected and how it was fixed, and show the images of the final version on desktop, tablet and phone. On a redesign, also show the "before", with the same screen and the same data, and say what barely changed. State what could not be measured or seen, with the reason. Without approval, say it is not done.
 
-## 7. A project's limits
+## 8. A project's limits
 
 Judgment applies to every project that receives the Tropical Hub rules, without writing anything in it. A project without the TH Kit copy, or with its own measurement command or limit, declares it in `AGENTS.md`, outside the TH Kit block:
 
 ```markdown
-- **Judgment:** no feature or fix is done until another agent approves its performance and beauty through the `th-judgment` skill. Measure: `<command>`. Own limits: `<screen or route and number>`.
+- **Judgment:** no feature or fix is done until another agent approves its use, performance and beauty through the `th-judgment` skill. Measure: `<command>`. Own limits: `<screen or route and number>`.
 ```
 
 Without a command or limit of its own, remove those sentences and the ones in section 3 apply. The project's limit beats the one here, and only the person loosens it.

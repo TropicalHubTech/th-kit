@@ -16,7 +16,7 @@ The skills and agents come written in the project (`.claude/skills`, `.claude/ag
 
 ## Subagents and effort
 
-Opus only for design, `scout` on Haiku with `low` effort and the rest on Sonnet; Opus and Sonnet at `high`, set in the `effort` of the agent's frontmatter and in `modelSettings` of `settings.json`. A model name is a suggestion: without the slug, use the equivalent family with the same effort. An agent without its own `effort` (`general-purpose`, `Explore`, `Plan`) gets `effort` in the call; without its own model, it falls to Sonnet through `CLAUDE_CODE_SUBAGENT_MODEL` in the `env` of `settings.json`. Delegation and briefing: `th-delegation`.
+Opus only for design and for the `judge`, `scout` on Haiku with `low` effort and the rest on Sonnet; Opus and Sonnet at `high`, set in the `effort` of the agent's frontmatter and in `modelSettings` of `settings.json`. A model name is a suggestion: without the slug, use the equivalent family with the same effort. An agent without its own `effort` (`general-purpose`, `Explore`, `Plan`) gets `effort` in the call; without its own model, it falls to Sonnet through `CLAUDE_CODE_SUBAGENT_MODEL` in the `env` of `settings.json`. Delegation and briefing: `th-delegation`.
 
 ## Optional tools
 
