@@ -1,4 +1,4 @@
-# @tropicalhub/kit-rag 0.2.1
+# @tropicalhub/kit-rag 0.2.2
 
 > Declarative retrieval for Bun: chunk documents, embed with batching and a cache, store vectors in memory or Postgres, search by cosine similarity and expose a kit-tools similarity_search tool.
 

@@ -344,7 +344,7 @@ Use `createMemoryAccessStore()` in tests. A store of your own runs `runAccessCon
 
 ---
 
-# @tropicalhub/kit-ai 0.8.0
+# @tropicalhub/kit-ai 0.9.0
 
 # @tropicalhub/kit-ai
 
@@ -1877,7 +1877,7 @@ The fakes never go to a deployed environment: `defineAuth` takes the fake hasher
 
 ---
 
-# @tropicalhub/kit-chat 0.2.3
+# @tropicalhub/kit-chat 0.2.4
 
 # @tropicalhub/kit-chat
 
@@ -2210,7 +2210,7 @@ Nothing a person types is lost: drafts in the browser and in the account, the ne
 
 ---
 
-# @tropicalhub/kit-eval 0.1.9
+# @tropicalhub/kit-eval 0.1.10
 
 # @tropicalhub/kit-eval
 
@@ -2708,7 +2708,7 @@ Another email is another `defineMailTemplate` in the `templates` list; another v
 
 ---
 
-# @tropicalhub/kit-mcp 0.5.0
+# @tropicalhub/kit-mcp 0.5.1
 
 # @tropicalhub/kit-mcp
 
@@ -3094,7 +3094,7 @@ Another job is another `defineJob`; another queue is just a new name in `queues`
 
 ---
 
-# @tropicalhub/kit-rag 0.2.1
+# @tropicalhub/kit-rag 0.2.2
 
 # @tropicalhub/kit-rag
 
@@ -3514,7 +3514,7 @@ The package ships the `tropicalhub-kit-realtime-client` agent skill in `skills/`
 
 ---
 
-# @tropicalhub/kit-slack 0.1.3
+# @tropicalhub/kit-slack 0.1.4
 
 # @tropicalhub/kit-slack
 
@@ -3709,7 +3709,7 @@ The package ships its own skill in `skills/tropicalhub-kit-slack/SKILL.md`, plus
 
 ---
 
-# @tropicalhub/kit-tools 0.5.0
+# @tropicalhub/kit-tools 0.6.0
 
 # @tropicalhub/kit-tools
 
@@ -4174,7 +4174,7 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 
 ---
 
-# @tropicalhub/kit-workflow 0.4.3
+# @tropicalhub/kit-workflow 0.4.4
 
 # @tropicalhub/kit-workflow
 

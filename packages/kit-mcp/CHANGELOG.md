@@ -1,5 +1,12 @@
 # @tropicalhub/kit-mcp
 
+## 0.5.1
+
+### Patch Changes
+
+- Updated dependencies [f0b90a4]
+  - @tropicalhub/kit-tools@0.6.0
+
 ## 0.5.0
 
 ### Minor Changes
