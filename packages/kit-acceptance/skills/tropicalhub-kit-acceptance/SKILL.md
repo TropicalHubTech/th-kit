@@ -1,6 +1,6 @@
 ---
 name: tropicalhub-kit-acceptance
-description: Guides correct use of @tropicalhub/kit-acceptance, the declarative acceptance package for client review (parseAcceptancePackage and validateAcceptanceDecisionInput from the core, readAcceptancePackageFile and listAcceptancePackageFiles from /node, createHubspotAcceptanceStore from /hubspot, createMemoryAcceptanceStore and runAcceptanceStoreConformance from /testing). Use when building a delivery acceptance page, a client acceptance flow, a preview checklist, a before-and-after comparison, or when recording an accepted-or-changes decision on a HubSpot ticket, deal, contact, company or custom record, and when code imports @tropicalhub/kit-acceptance.
+description: Guides correct use of @tropicalhub/kit-acceptance, the declarative acceptance package for client review (parseAcceptancePackage and validateAcceptanceDecisionInput from the core, readAcceptancePackageFile and listAcceptancePackageFiles from /node, createPostgresAcceptanceStore from /postgres, createHubspotAcceptanceStore from /hubspot, createMemoryAcceptanceStore from the core, createAcceptancePass and verifyAcceptancePass from /access, the conformance suites from /testing). Use when building a delivery acceptance page, a client acceptance flow, a preview checklist, a before-and-after comparison, an approval tied to a version with its history, opening a preview for a signed-in reviewer, or when recording an accepted-or-changes decision on a HubSpot ticket, deal, contact, company or custom record, and when code imports @tropicalhub/kit-acceptance.
 ---
 
 # @tropicalhub/kit-acceptance
@@ -25,15 +25,19 @@ A delivery or demand gets one package declaration, whatever its origin: a ticket
 - In a deployed preview, fail closed when the secret or hash is missing. Local development and automated tests may run with the gate off. Use the preview host to resolve the scope, not a value supplied by the caller.
 - The access screen is the application's design system: brand, short instruction, one code field, one action and a clear error when the code does not match. Never echo the right code on screen or in logs.
 
+## A reviewer already signed in
+
+When your application knows who the reviewer is, do not ask them for the preview code: on the click, check they may review the delivery, issue `createAcceptancePass` and post it to the preview, which checks it with `verifyAcceptancePass` and issues the usual session. Details in [access](references/access.md).
+
 ## Steps
 
 1. Declare `acceptance/<slug>.json`: `slug`, `title`, `summary`, `origin: { kind, reference, url? }`, `approvalTarget: { recordId, objectType?, url? }`, prepared `steps`, prepared `links` with `description`, and when useful `comparison`, `sections`, `evidence`, `owner`, `reviewers`.
    - `sections` is the dynamic page body: `text` (with optional tone), `list`, `table`, `metrics`, `code`, `diff`, `media` and `custom`. Prefer these blocks to inventing new top-level fields: business rules go in `table`, impact in `metrics`, dry-run in `diff`, screenshots/docs in `media` with `alt`, and a client-specific widget in `custom` with a registered `kind`.
 2. On the server, load the files with `readAcceptancePackageFile(slug, directory)` or `listAcceptancePackageFiles(directory)` from `@tropicalhub/kit-acceptance/node`. A malformed file throws `AcceptancePackageError` with every issue and the file path; let CI validate every file.
 3. Accept an answer: call `validateAcceptanceDecisionInput(body, { reviewers: pkg.reviewers })` and map the returned codes (`decision_required`, `reviewer_required`, `reviewer_too_long`, `reviewer_not_allowed`, `comment_required`, `comment_too_long`) to the screen's own text. Do not show raw error messages. When the package declares `reviewers`, show them as a closed choice (a select or radio buttons), prefilled when there is one, never as a free-text field.
-4. Store: `createHubspotAcceptanceStore(hubspot, { labels, objectType, associationTypeIds, now })` from `/hubspot` or an implementation of `AcceptanceDecisionStore`. Pass `labels` with the project's words and time zone; use the same labels in both directions.
-5. Show the latest answer on load with `store.latest({ slug, recordId, objectType })`; record with `store.record({ slug, recordId, objectType, decision, reviewer, comment, version, commit })`. Keep the decision form in the application's design system.
-6. Tests: `createMemoryAcceptanceStore({ now })` from the core or a fake HubSpot from `@tropicalhub/kit-hubspot`. Run `runAcceptanceStoreConformance(name, setup)` from `/testing` on every store.
+4. Store: `createPostgresAcceptanceStore(sql)` from `/postgres` (history and versions; apply `sql/acceptance.sql`), `createHubspotAcceptanceStore(hubspot, { labels, objectType, associationTypeIds, now })` from `/hubspot` (history) or an implementation of one of the store interfaces. Pass `labels` with the project's words and time zone; use the same labels in both directions.
+5. Show the latest answer on load with `store.latest({ slug, recordId, objectType })`; record with `store.record({ slug, recordId, objectType, decision, reviewer, comment, version, commit })`. Keep the decision form in the application's design system. On a versioned store, `publish` the version when the delivery is ready or changes, draw from `review`, send `record` the `version`, `commit` and `seenAnswers` that were on screen and handle `AcceptanceConflictError` (`version_changed`, `changes_requested_unseen`) by redrawing from `error.review`. Take `reviewer` from the signed-in session.
+6. Tests: `createMemoryAcceptanceStore({ now })` from the core or a fake HubSpot from `@tropicalhub/kit-hubspot`. On every store of your own run the suite of its level from `/testing`: `runAcceptanceStoreConformance`, `runAcceptanceHistoryConformance` or `runAcceptanceVersionedConformance`.
 
 ## Pitfalls
 
@@ -48,6 +52,8 @@ A delivery or demand gets one package declaration, whatever its origin: a ticket
 - `sections` has at most 20 blocks and each `type` is validated; an unknown type or an unsafe `media` src/href fails with the path to fix. `custom.data` is opaque bounded JSON: validate its shape in the application renderer for that `kind`.
 - A change request needs a comment; an approval may have an empty comment. The note parser treats `noComment` as empty. With `reviewers` in the package, a name outside the list is refused with `reviewer_not_allowed`; normalize case and surrounding spaces.
 - Notes on a shared record from other integrations are ignored by the marker `[acceptance:<slug>]`; two packages sharing one record never read each other's decision.
+- Gate a release on `review().status === "approved"`, not on `latest()`: before a version is published `latest` still returns the newest answer.
+- Send `record` the version the screen showed. Reading the published version at submit time approves something the reviewer never saw.
 - The latest answer is chosen by `recordedAt`, not by the order the notes come back. The HubSpot store reads `hs_timestamp` and falls back to the record timestamps.
 - HubSpot notes use the default associations: tickets `228`, deals `214`, contacts `202`, companies `190`. Override `associationTypeIds` for a custom object or another account association.
 - The base ships no visual components; keep the screen, logo, tokens and texts in the application. Never put brand colors or client record ids inside the kit.
@@ -55,8 +61,8 @@ A delivery or demand gets one package declaration, whatever its origin: a ticket
 
 ## References
 
-| Area                                                  | Guide                          |
-| ----------------------------------------------------- | ------------------------------ |
-| package shape, parser, decisions, notes               | [core](references/core.md)     |
-| directory loader, HubSpot store, fake and conformance | [stores](references/stores.md) |
-| preview access codes and signed sessions              | [access](references/access.md) |
+| Area                                                | Guide                          |
+| --------------------------------------------------- | ------------------------------ |
+| package shape, parser, decisions, notes             | [core](references/core.md)     |
+| stores, history, versions, directory loader, suites | [stores](references/stores.md) |
+| preview access codes, signed sessions and passes    | [access](references/access.md) |

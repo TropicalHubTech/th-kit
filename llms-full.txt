@@ -16,7 +16,7 @@ Tropical Hub kit in plain Bun: declarative building blocks (queue, realtime, AI 
 
 ---
 
-# @tropicalhub/kit-acceptance 0.3.0
+# @tropicalhub/kit-acceptance 0.4.0
 
 # @tropicalhub/kit-acceptance
 
@@ -27,7 +27,8 @@ Declarative acceptance packages for client review: one declaration per delivery 
 1. Prepare the scenario and run the flow yourself in the test environment. Protect the preview with one access code per preview scope using `@tropicalhub/kit-acceptance/access`: derive it from a server secret and the scope, post it in the pull request for the team to send, gate the page and the decision API, and set a signed `httpOnly` cookie after the reviewer types it; fail closed in a deployed preview when the secret or hash is missing and never put the code in a URL. Then write `acceptance/<slug>.json` with `slug`, `title`, `summary`, `origin: { kind, reference, url? }`, `approvalTarget: { recordId, objectType?, url? }`, `steps` and `links`. The reviewer only looks and decides; never ask them to create or edit a record, add items or reproduce a setup. Add `comparison`, `sections`, `evidence`, `owner` and `reviewers` when they help.
 2. Load packages with `readAcceptancePackageFile(slug, directory)` or `listAcceptancePackageFiles(directory)` from `/node`; a malformed file throws `AcceptancePackageError` with every issue and the file path.
 3. Check the answer with `validateAcceptanceDecisionInput` before recording; it returns codes by field, and the screen chooses the words.
-4. Record and read through a `AcceptanceDecisionStore`: `createMemoryAcceptanceStore` in tests, `createHubspotAcceptanceStore(hubspot)` on a HubSpot record (tickets, deals, contacts, companies or a custom object), or your own implementation proven by `runAcceptanceStoreConformance`.
+4. Record and read through a store: `createPostgresAcceptanceStore(sql)` from `/postgres` (apply `sql/acceptance.sql` in your migrations), `createMemoryAcceptanceStore` in tests, `createHubspotAcceptanceStore(hubspot)` on a HubSpot record (tickets, deals, contacts, companies or a custom object), or your own implementation proven by a conformance suite.
+5. To tie approvals to a version, call `publish(target, { version, commit? })` when the delivery is ready or changes, draw the screen from `review(target)` and send `record` the `version`, `commit` and `seenAnswers` that were on screen. Catch `AcceptanceConflictError`, redraw from `error.review` and let the person answer again.
 
 ## Rules
 
@@ -43,11 +44,18 @@ Declarative acceptance packages for client review: one declaration per delivery 
 - The note format is plain text: `[acceptance:<slug>]` on the first line, then localized labels for decision, reviewer, comment, version and recorded date. Use the same `labels` when formatting and parsing. The HubSpot store reads the latest note of this format on the record and ignores unrelated notes.
 - Pass `labels` with the project's words and time zone; the defaults are English and UTC.
 - `record` returns the answer it created, with `recordedAt` as an ISO instant. `latest` returns the newest by `recordedAt`, or `null` before the first answer.
+- Three store levels: `AcceptanceDecisionStore` (`latest`, `record`), `AcceptanceHistoryStore` (adds `history`, oldest first; memory, Postgres, HubSpot) and `AcceptanceVersionedStore` (adds `publish` and `review`; memory, Postgres).
+- On a published delivery only answers to the published version count in `latest` and `review`. Publishing another version or commit, a rollback included, leaves earlier answers in `history` and no longer holding; publishing the same pair again changes nothing.
+- `record` on a published delivery throws `AcceptanceConflictError` and records nothing: `version_changed` when `version` (and `commit`, if published) differ, `changes_requested_unseen` when an approval would override a request for changes beyond `seenAnswers`. A request for changes on the published version is always recorded.
+- `createPostgresAcceptanceStore(tx)`, with a transaction of the application (READ COMMITTED), writes inside it: move your own records in the same transaction as the answer.
+- Gate a release on `review().status === "approved"`, never on `latest()`: before the first publication `review` is `pending`, while `latest` still returns the newest answer.
+- Take `reviewer` from your own session and check the person's access to the record before calling a store: a store knows `slug`, `objectType` and `recordId`, not organizations or permissions.
+- A signed-in reviewer enters a preview with `createAcceptancePass` / `verifyAcceptancePass` from `/access` (key from `deriveAcceptancePassKey(secret, scope)`), sent in a `POST` body; the preview then issues its usual access session. Never give a preview the server secret for this.
 - Packages are data. The screen, brand tokens, approval policy (who validates) and seed scenarios belong to the application.
 
 ## Tests
 
-`bun test packages/kit-acceptance`. The memory store and the HubSpot store both run `runAcceptanceStoreConformance`. The parser, note format and directory loader have their own tests. When a store is added, prove it with the conformance suite.
+`bun test packages/kit-acceptance`; the Postgres tests need `TEST_DATABASE_URL` (`bun run test:pg` starts one) and are skipped without it. The memory and Postgres stores run `runAcceptanceVersionedConformance` and the HubSpot store runs `runAcceptanceHistoryConformance`; both include `runAcceptanceStoreConformance`. The parser, note format, directory loader and access module have their own tests. When a store is added, prove it with the suite of its level.
 
 ## Agent skill
 
@@ -70,6 +78,8 @@ Another delivery or demand is another JSON package; another origin is another `o
 - `interface AcceptanceApprovalTarget`: Where the decision store keeps the answer: an opaque record id, an optional destination record type (HubSpot `tickets`, `deals`, `contacts`, `companies` or a custom object type) and an optional public link to it.
 - `interface AcceptanceCodeSection`
 - `interface AcceptanceComparison`
+- `const AcceptanceConflictCode`: Why a published delivery refused an answer.
+- `class AcceptanceConflictError extends Error`: An answer refused by a published delivery: nothing was recorded, and `review` is how the delivery stands now.
 - `interface AcceptanceCustomSection`
 - `interface AcceptanceDecision extends AcceptanceDecisionInput`: One recorded answer.
 - `type AcceptanceDecisionFieldErrors`
@@ -77,9 +87,11 @@ Another delivery or demand is another JSON package; another origin is another `o
 - `type AcceptanceDecisionInputResult`
 - `type AcceptanceDecisionKind`
 - `interface AcceptanceDecisionStore`: A destination for decisions: reads the latest answer of a package and records a new one.
+- `interface AcceptanceDeliveryVersion`: What is being reviewed: a release number, a commit or a build id, and optionally the commit behind it.
 - `interface AcceptanceDiffSection`
 - `const AcceptanceErrorCode`: What a refused answer broke, field by field.
 - `type AcceptanceField`
+- `interface AcceptanceHistoryStore extends AcceptanceDecisionStore`: A decision store that also reads back every answer it kept.
 - `interface AcceptanceLink`
 - `interface AcceptanceListSection`
 - `interface AcceptanceMediaItem`
@@ -92,6 +104,8 @@ Another delivery or demand is another JSON package; another origin is another `o
 - `interface AcceptanceOrigin`: Where the demand came from: a ticket, an email thread, a call, a Slack conversation, a task or another source.
 - `interface AcceptancePackage`
 - `class AcceptancePackageError extends Error`: A package declaration refused at boot or load: `issues` tells what to fix, in order.
+- `interface AcceptanceReview`: How a delivery stands.
+- `type AcceptanceReviewStatus`: `pending` until an answer is given to the published version.
 - `type AcceptanceSection`
 - `interface AcceptanceStep`
 - `type AcceptanceStepStatus`
@@ -100,6 +114,7 @@ Another delivery or demand is another JSON package; another origin is another `o
 - `interface AcceptanceTableSection extends AcceptanceComparison`
 - `interface AcceptanceTextSection`
 - `type AcceptanceTone`
+- `interface AcceptanceVersionedStore extends AcceptanceHistoryStore`: A history store that binds answers to a published version.
 - `function createMemoryAcceptanceStore(`: The in-memory store: answers kept per package and record in the process, with an injectable clock.
 - `const DEFAULT_ACCEPTANCE_NOTE_LABELS: Readonly<AcceptanceNoteLabels>`: English defaults.
 - `function formatAcceptanceDate(value: string | number | Date, timeZone`: The human date in the note, `dd/mm/yyyy hh:mm`, in the configured time zone.
@@ -118,30 +133,45 @@ Another delivery or demand is another JSON package; another origin is another `o
 
 ### `@tropicalhub/kit-acceptance/hubspot`
 
-- `function createHubspotAcceptanceStore(`: An `AcceptanceDecisionStore` on records of a HubSpot account.
+- `function createHubspotAcceptanceStore(`: An `AcceptanceHistoryStore` on records of a HubSpot account.
 - `const DEFAULT_NOTE_ASSOCIATION_TYPE_IDS`: HubSpot's default note associations, by object type.
 - `interface HubspotAcceptanceStoreOptions`
 
+### `@tropicalhub/kit-acceptance/postgres`
+
+- `function createPostgresAcceptanceStore(`: The decision store on Postgres, with history and versions.
+- `interface PostgresAcceptanceStoreOptions`
+
 ### `@tropicalhub/kit-acceptance/testing`
 
-- `interface AcceptanceStoreConformanceHarness`
-- `interface AcceptanceStoreConformanceSetup`
+- `interface AcceptanceStoreConformanceHarness<`
+- `interface AcceptanceStoreConformanceSetup<`
+- `function runAcceptanceHistoryConformance(`: The rules of `runAcceptanceStoreConformance`, then those of a store that keeps every answer.
 - `function runAcceptanceStoreConformance(`: Runs the store rules against an implementation: empty, record and read, latest wins, packages and records isolated.
+- `function runAcceptanceVersionedConformance(`: The rules of `runAcceptanceHistoryConformance`, then those that bind an answer to a published version, including what two answers at once and an answer to a version just replaced come to.
 
 ### `@tropicalhub/kit-acceptance/access`
 
 - `const ACCEPTANCE_ACCESS_COOKIE`: Cookie name suggested for the signed access session; the application may use another name or store.
 - `const ACCEPTANCE_ACCESS_SESSION_TTL_SECONDS`: How long a signed access session stays valid after the reviewer enters the code.
+- `const ACCEPTANCE_PASS_MAX_TTL_SECONDS`: The longest life a pass can be given, and the longest a preview accepts.
+- `const ACCEPTANCE_PASS_TTL_SECONDS`: How long a pass is accepted by default: enough to follow a click, too short to be worth keeping.
 - `function acceptanceAccessHashForScope(secret: string, scope: string): string`: Hash of the code derived for a scope, ready to configure in the preview of that scope.
 - `interface AcceptanceAccessSessionCheck`
 - `interface AcceptanceAccessSessionInput`
+- `interface AcceptancePass`
+- `interface AcceptancePassCheck`
+- `interface AcceptancePassInput`
 - `function createAcceptanceAccessSession(input: AcceptanceAccessSessionInput): string`: Issues the signed cookie value kept after the reviewer enters the right code.
+- `function createAcceptancePass(input: AcceptancePassInput): string`: Issues the pass that opens a preview without asking for its code.
 - `function deriveAcceptanceAccessCode(secret: string, scope: string): string`: Derives the access code of a scope from the server secret: the same scope always gets the same code, and another scope or secret gets another code.
+- `function deriveAcceptancePassKey(secret: string, scope: string): string`: The key that signs and checks the passes of one scope.
 - `function formatAcceptanceAccessCode(input: string): string`: Formats an eight-character code as `XXXX-XXXX`; any other text comes back normalized.
 - `function hashAcceptanceAccessCode(code: string): string`: SHA-256 of the normalized code: the value the preview configuration can hold instead of the code itself.
 - `function normalizeAcceptanceAccessCode(input: string): string`: Uppercase letters and digits, without spaces and hyphens; other characters are left so the check refuses them.
 - `function verifyAcceptanceAccessCode(input: string, expectedHash: string): boolean`: Checks the code the reviewer typed against the configured hash in constant time.
 - `function verifyAcceptanceAccessSession(`: True when the cookie was issued for this scope and hash and has not expired.
+- `function verifyAcceptancePass(`: What a pass grants in this preview, or null when it is missing, expired, altered or meant for another place.
 
 <!-- exports:end -->
 
@@ -2316,7 +2346,7 @@ Its cases (or `casesFromTranscripts` for the stage), its grader, its surfaces an
 
 ---
 
-# @tropicalhub/kit-hubspot 0.2.2
+# @tropicalhub/kit-hubspot 0.2.3
 
 # @tropicalhub/kit-hubspot
 
@@ -3746,7 +3776,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-tools/` (`SKILL.md`
 
 ---
 
-# @tropicalhub/kit-upload 1.1.1
+# @tropicalhub/kit-upload 1.2.0
 
 # @tropicalhub/kit-upload
 
@@ -3849,6 +3879,7 @@ Create it once, outside of any screen: what is being sent goes on when the scree
 
 - `add` answers the ids at once, so a text can already point to a file that is still going. The id is the `uploadId` of the server.
 - `getSnapshot()` gives `status` (`queued`, `sending`, `waiting`, `paused`, `finishing`, `done`, `failed`), `progress`, `bytesPerSecond`, `secondsLeft`, `error.code` and `result`. Only the entry that changed is a new object.
+- `fileOf(id)` gives the chosen file while this tab has it: see Showing a chosen file.
 - `pause`, `resume`, `retry`, `cancel`, `dismiss`. Finished ones stay in the list until `dismiss`, or leave after `keepDoneMs`.
 - It tries again by itself when the connection fails, faster when the browser says the network is back, and stops at a refusal.
 - On another site, `withCredentials: true` sends the cookies, and the server names this site in `origins`.
@@ -3856,7 +3887,28 @@ Create it once, outside of any screen: what is being sent goes on when the scree
 - After a reload the browser no longer has the file: choosing the same file again continues from where it was.
 - Files are read in slices, never whole.
 
-In React, `<UploadProvider client={uploadClient}>`, then `useUploads(filter)` with the filter kept by `useCallback`, `useFileDrop({ onFiles })` (spread `handlers`, style by `isOver`) and `useFilePaste({ onFiles })`. The hooks draw nothing.
+In React, `<UploadProvider client={uploadClient}>`, then `useUploads(filter)` with the filter kept by `useCallback`, `useFileDrop({ onFiles })` (spread `handlers`, style by `isOver`), `useFilePaste({ onFiles })` and `useFilePreview(uploadIdOrFile)`. The hooks draw nothing.
+
+## Showing a chosen file
+
+Before and after it is sent, the screen shows the file it still has: a thumbnail, and the file opened large. Do not keep your own map of object URLs.
+
+```tsx
+const preview = useFilePreview(uploadId); // /react: an upload id, or the File itself
+if (preview.kind === "absent") return <ServerPreview />; // not in this tab, as after a reload
+if (preview.url === null) return <FileIcon />; // "reading" or "file": nothing to open, so not clickable
+if (preview.kind === "image") return <img src={preview.url} alt={name} />;
+// "video" and "audio": <video> and <audio> with controls. "pdf": <iframe src={preview.url}>.
+```
+
+Without React: `watchFilePreview(client.fileOf(id), show)` from `/client`, or with the `File`; it calls `show` at once and again when the file has been opened, and answers the function that lets go.
+
+- The kind is what this browser really opens, tried by the bytes and never by the name: a HEIC or a `.mov` it cannot draw or play comes back as `file`. So does a PDF where the browser has no viewer.
+- The address is the same for everyone who shows the file. It lasts while the upload is in the client or a screen shows it, and is revoked after: never call `URL.revokeObjectURL` on it, and never keep it.
+- What was sent stays here while its upload is in the list, so who sent it does not download it back: leave a `done` upload there while it may be shown. `dismiss` and `keepDoneMs` let it go, except for what a screen shows, or starts to show within a second. When the new place takes longer, as after a slow action, dismiss only once it is there.
+- A `File` that never went through the client works too: keep the same object between renders.
+- An object URL acts as your application, so none is made for HTML, XML or anything else that could run as a page. An SVG comes as a `data:` address, which has no origin: use it only in an `img`. A PDF has exactly `application/pdf`; a sandboxed frame does not open it.
+- With a content security policy: `img-src blob: data:`, `media-src blob:`, `frame-src blob:`.
 
 ## Opening files
 
@@ -4000,6 +4052,7 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 - `const encodeMetadata`: The `Upload-Metadata` header: keys in the open, values in base64.
 - `const fileKind`: How a browser shows the file by itself, safely.
 - `type FileKind`
+- `type FilePreview`
 - `async function filesFrom(`: Call it in the event itself, before anything else is awaited: the browser empties the transfer right after.
 - `const hasFiles`: Whether what is being dragged has files: a piece of text or a link of the page does not light up the area.
 - `const isTypeAccepted`
@@ -4024,6 +4077,7 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 - `interface UploadPolicy`: The rule of one kind of file, declared once and checked on both sides.
 - `type UploadStatus`
 - `interface UploadView`
+- `function watchFilePreview(`: Says what a chosen file can be shown as, and its address: `show` is called at once and again when the file has been opened.
 - `const xhrTransport: Transport`: With XMLHttpRequest, in browsers and React Native: `fetch` does not say how much of a body has gone.
 
 ### `@tropicalhub/kit-upload/folder`
@@ -4083,9 +4137,11 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 ### `@tropicalhub/kit-upload/react`
 
 - `interface FileDropHandlers`
+- `type FilePreview`
 - `const UploadProvider`: Keep the client outside of any screen: what is being sent goes on when the screen closes.
 - `function useFileDrop(options:`: Spread `handlers` on the area.
 - `function useFilePaste(options:`: For `onPaste`: takes a picture or files from the clipboard, and leaves text alone.
+- `function useFilePreview(source: string | Blob | null | undefined): FilePreview`: What to show of a chosen file: give the id of an upload, or the file itself (kept in state, the same object between renders).
 - `function useUploadClient(): UploadClient`
 - `function useUploads(filter?: (upload: ClientUpload)`: The uploads, live.
 
@@ -4465,7 +4521,7 @@ Put the skill in `packages/<pkg>/skills/<skill-name>/SKILL.md` and add `"skills"
 
 ---
 
-# thkit 0.1.2
+# thkit 0.1.3
 
 # thkit
 
@@ -4715,8 +4771,8 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 | `kit-upload/folder` (server)             | <!-- bench:size.sizes.kit-upload/folder.gzipBytes -->949 B                     | <!-- bench:size.sizes.kit-upload/folder.budgetBytes -->1,050 B                   | files in a folder                                                                                                           |
 | `kit-upload/s3` (server)                 | <!-- bench:size.sizes.kit-upload/s3.gzipBytes -->3,264 B                       | <!-- bench:size.sizes.kit-upload/s3.budgetBytes -->3,450 B                       | files in S3: signature, multipart, direct parts                                                                             |
 | `kit-upload/protocol` (client)           | <!-- bench:size.sizes.kit-upload/protocol.gzipBytes -->1,269 B                 | <!-- bench:size.sizes.kit-upload/protocol.budgetBytes -->1,350 B                 | declaration and checks; no server code                                                                                      |
-| `kit-upload/client` (client)             | <!-- bench:size.sizes.kit-upload/client.gzipBytes -->5,835 B                   | <!-- bench:size.sizes.kit-upload/client.budgetBytes -->6,000 B                   | queue, parts, resume, drop and paste; no server code                                                                        |
-| `kit-upload/react` (react external)      | <!-- bench:size.sizes.kit-upload/react.gzipBytes -->996 B                      | <!-- bench:size.sizes.kit-upload/react.budgetBytes -->1,050 B                    | hooks                                                                                                                       |
+| `kit-upload/client` (client)             | <!-- bench:size.sizes.kit-upload/client.gzipBytes -->7,594 B                   | <!-- bench:size.sizes.kit-upload/client.budgetBytes -->7,700 B                   | queue, parts, resume, drop, paste, preview; no server code                                                                  |
+| `kit-upload/react` (react external)      | <!-- bench:size.sizes.kit-upload/react.gzipBytes -->2,973 B                    | <!-- bench:size.sizes.kit-upload/react.budgetBytes -->3,050 B                    | hooks                                                                                                                       |
 | `kit-upload/pictures` (server)           | <!-- bench:size.sizes.kit-upload/pictures.gzipBytes -->6,001 B                 | <!-- bench:size.sizes.kit-upload/pictures.budgetBytes -->6,100 B                 | treatment of photos and logos, with `sharp` external; not part of `kit-upload`                                              |
 | `kit-upload/pictures/client` (client)    | <!-- bench:size.sizes.kit-upload/pictures/client.gzipBytes -->831 B            | <!-- bench:size.sizes.kit-upload/pictures/client.budgetBytes -->900 B            | reading the picture a person chose; no server code                                                                          |
 | `kit-drafts` (client)                    | <!-- bench:size.sizes.kit-drafts.gzipBytes -->3,785 B                          | <!-- bench:size.sizes.kit-drafts.budgetBytes -->3,800 B                          | core: store, queue, key, reconcile; no DOM, no server code                                                                  |
@@ -4725,10 +4781,11 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 | `kit-drafts/react` (react external)      | <!-- bench:size.sizes.kit-drafts/react.gzipBytes -->2,472 B                    | <!-- bench:size.sizes.kit-drafts/react.budgetBytes -->2,500 B                    | hooks                                                                                                                       |
 | `kit-drafts/server` (server)             | <!-- bench:size.sizes.kit-drafts/server.gzipBytes -->2,077 B                   | <!-- bench:size.sizes.kit-drafts/server.budgetBytes -->2,150 B                   | routes, memory repository                                                                                                   |
 | `kit-drafts/postgres` (server)           | <!-- bench:size.sizes.kit-drafts/postgres.gzipBytes -->991 B                   | <!-- bench:size.sizes.kit-drafts/postgres.budgetBytes -->1,000 B                 | Postgres repository                                                                                                         |
-| `kit-acceptance` (client)                | <!-- bench:size.sizes.kit-acceptance.gzipBytes -->4,915 B                      | <!-- bench:size.sizes.kit-acceptance.budgetBytes -->4,950 B                      | package parser, decision check, notes, dynamic sections, memory store                                                       |
-| `kit-acceptance/access` (server)         | <!-- bench:size.sizes.kit-acceptance/access.gzipBytes -->928 B                 | <!-- bench:size.sizes.kit-acceptance/access.budgetBytes -->1,000 B               | preview access code derivation, hash check and signed session                                                               |
-| `kit-acceptance/node` (server)           | <!-- bench:size.sizes.kit-acceptance/node.gzipBytes -->3,579 B                 | <!-- bench:size.sizes.kit-acceptance/node.budgetBytes -->3,600 B                 | package files loader                                                                                                        |
-| `kit-acceptance/hubspot` (server)        | <!-- bench:size.sizes.kit-acceptance/hubspot.gzipBytes -->1,813 B              | <!-- bench:size.sizes.kit-acceptance/hubspot.budgetBytes -->1,900 B              | HubSpot record notes store (kit-hubspot is external)                                                                        |
+| `kit-acceptance` (client)                | <!-- bench:size.sizes.kit-acceptance.gzipBytes -->5,561 B                      | <!-- bench:size.sizes.kit-acceptance.budgetBytes -->5,700 B                      | package parser, decision check, notes, dynamic sections, memory store                                                       |
+| `kit-acceptance/access` (server)         | <!-- bench:size.sizes.kit-acceptance/access.gzipBytes -->1,579 B               | <!-- bench:size.sizes.kit-acceptance/access.budgetBytes -->1,650 B               | preview access code derivation, hash check, signed session and pass                                                         |
+| `kit-acceptance/node` (server)           | <!-- bench:size.sizes.kit-acceptance/node.gzipBytes -->3,572 B                 | <!-- bench:size.sizes.kit-acceptance/node.budgetBytes -->3,600 B                 | package files loader                                                                                                        |
+| `kit-acceptance/hubspot` (server)        | <!-- bench:size.sizes.kit-acceptance/hubspot.gzipBytes -->1,839 B              | <!-- bench:size.sizes.kit-acceptance/hubspot.budgetBytes -->1,900 B              | HubSpot record notes store (kit-hubspot is external)                                                                        |
+| `kit-acceptance/postgres` (server)       | <!-- bench:size.sizes.kit-acceptance/postgres.gzipBytes -->1,823 B             | <!-- bench:size.sizes.kit-acceptance/postgres.budgetBytes -->2,200 B             | Postgres store with history and versions                                                                                    |
 
 Method: `scripts/measure-size.ts` bundles each package's `dist/` with `Bun.build` (minify, `browser` or `bun` target) and compresses it with gzip. Browser packages also fail if the bundle contains server-only identifiers.
 

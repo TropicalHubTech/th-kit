@@ -322,7 +322,7 @@ export const KITS: readonly Kit[] = [
         care: [
           "The package shape, origin, dynamic sections and safe links are checked before the page exists.",
           "Business rules, impact numbers, dry-run diffs, screenshots and custom blocks share one format.",
-          "The latest answer wins, with who answered and why.",
+          "Every answer is kept, and an approval holds only for the version it was given to.",
           "A fake store and a conformance suite keep every destination honest.",
         ],
       },
@@ -333,7 +333,7 @@ export const KITS: readonly Kit[] = [
         care: [
           "O formato do pacote, a origem, as seções dinâmicas e os links seguros são conferidos antes da página existir.",
           "Regras de negócio, números de impacto, diffs de dry-run, imagens e blocos próprios dividem o mesmo formato.",
-          "A resposta mais recente vale, com quem respondeu e por quê.",
+          "Toda resposta fica guardada, e a aprovação só vale para a versão em que foi dada.",
           "Um armazenamento falso e uma suíte de conformidade mantêm cada destino correto.",
         ],
       },

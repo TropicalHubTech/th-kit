@@ -18,6 +18,8 @@ Before writing anything that another project of ours would also need, look for a
 4. **It exists and is the wrong tool:** say why to the person, in one sentence, before writing your own.
 5. **It does not exist:** go on with the rules below, and with "When not to create a package".
 
+Showing a chosen file before it is sent belongs to uploads (`useFilePreview` of `@tropicalhub/kit-upload/react`), never to a map of object URLs in the app.
+
 Already wrote it by hand and found the kit later: replace it now, while there is a single use. The same check is part of reviewing someone else's work.
 
 ## The second-appearance test

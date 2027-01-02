@@ -2,12 +2,14 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { act, createElement, StrictMode, useCallback } from "react";
 import { createRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import type { TransferLike } from "./drop.ts";
 import {
   type FileDropHandlers,
   UploadProvider,
   useFileDrop,
   useFilePaste,
+  useFilePreview,
   useUploads,
 } from "./react.ts";
 import { type ClientUpload, createUploadClient } from "./upload-client.ts";
@@ -141,4 +143,64 @@ test("pasting takes a picture, and a piece of a document stays text", async () =
   ]).toEqual([true, false, false]);
   expect(pasted).toEqual(["shot.png"]);
   act(() => root.unmount());
+});
+
+test("the screen that takes a file over keeps its address, and the server renders it as absent", async () => {
+  const image = globalThis.Image;
+  const revoke = URL.revokeObjectURL;
+  const revoked: string[] = [];
+  // The fake browser opens any picture.
+  globalThis.Image = class {
+    onload = () => {};
+    set src(_url: string) {
+      queueMicrotask(() => this.onload());
+    }
+  } as unknown as typeof Image;
+  URL.revokeObjectURL = (url: string) => void revoked.push(url);
+  const client = createUploadClient({ storage: null, transport: () => new Promise(() => {}) });
+  const png = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10])], "a.png");
+  const [id = ""] = client.add({ kind: "note", file: png });
+  const seen: string[] = [];
+  function Shown({ place }: { place: string }) {
+    const preview = useFilePreview(id);
+    const text = `${place} ${preview.kind} ${preview.url ?? ""}`;
+    seen.push(text);
+    return createElement("p", null, text);
+  }
+  const screen = (place: string | null) =>
+    createElement(
+      StrictMode,
+      null,
+      createElement(
+        UploadProvider,
+        { client },
+        place === null ? null : createElement(Shown, { key: place, place }),
+      ),
+    );
+  expect(renderToString(screen("server"))).toContain("server absent");
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  // `act` runs the effects when it ends, so the timers are waited for in another one: longer than the grace of an address.
+  const show = async (change: () => void) => {
+    await act(async () => change());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1_100)));
+  };
+  await show(() => root.render(screen("chip")));
+  const url = host.textContent?.split(" ")[2] ?? "";
+  expect(host.textContent).toStartWith("chip image blob:");
+  // As a message is sent: it leaves the client, and the place that takes it over only shows up in a later render.
+  await act(async () => {
+    client.cancel(id);
+    root.render(screen(null));
+  });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  await show(() => root.render(screen("message")));
+  expect(host.textContent).toBe(`message image ${url}`);
+  expect(revoked).toEqual([]);
+  await show(() => root.render(screen(null)));
+  expect([revoked, client.fileOf(id)]).toEqual([[url], null]);
+  act(() => root.unmount());
+  client.close();
+  globalThis.Image = image;
+  URL.revokeObjectURL = revoke;
 });

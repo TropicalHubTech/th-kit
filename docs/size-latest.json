@@ -277,12 +277,12 @@
       "budgetBytes": 1350
     },
     "kit-upload/client": {
-      "gzipBytes": 5827,
-      "budgetBytes": 6000
+      "gzipBytes": 7594,
+      "budgetBytes": 7700
     },
     "kit-upload/react": {
-      "gzipBytes": 1000,
-      "budgetBytes": 1050
+      "gzipBytes": 2973,
+      "budgetBytes": 3050
     },
     "kit-upload/pictures": {
       "gzipBytes": 5976,
@@ -341,27 +341,31 @@
       "budgetBytes": 19000
     },
     "kit-acceptance": {
-      "gzipBytes": 4897,
-      "budgetBytes": 4950
+      "gzipBytes": 5561,
+      "budgetBytes": 5700
     },
     "kit-acceptance/node": {
       "gzipBytes": 3572,
       "budgetBytes": 3600
     },
     "kit-acceptance/access": {
-      "gzipBytes": 929,
-      "budgetBytes": 1000
+      "gzipBytes": 1579,
+      "budgetBytes": 1650
+    },
+    "kit-acceptance/postgres": {
+      "gzipBytes": 1823,
+      "budgetBytes": 2200
     },
     "kit-acceptance/hubspot": {
-      "gzipBytes": 1803,
+      "gzipBytes": 1839,
       "budgetBytes": 1900
     },
     "kit-hubspot/migration": {
-      "gzipBytes": 9336,
+      "gzipBytes": 9311,
       "budgetBytes": 12000
     },
     "kit-hubspot/cli": {
-      "gzipBytes": 13045,
+      "gzipBytes": 13020,
       "budgetBytes": 13500
     },
     "kit-slack": {

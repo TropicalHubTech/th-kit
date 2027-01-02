@@ -476,14 +476,14 @@ export const budgets: Budget[] = [
     name: "kit-upload/client",
     entry: "packages/kit-upload/dist/client.js",
     target: "browser",
-    maxGzipBytes: 6_000,
+    maxGzipBytes: 7_700, // +1.7 KB: the preview of a chosen file, which reads its type from its bytes
     forbidden: ["createUploads", "kit_uploads", "AWS4-HMAC-SHA256", "detectContentType"],
   },
   {
     name: "kit-upload/react (react external)",
     entry: "packages/kit-upload/dist/react.js",
     target: "browser",
-    maxGzipBytes: 1_050,
+    maxGzipBytes: 3_050, // +1.9 KB: useFilePreview brings the preview, and with it the type by the bytes
     external: ["react"],
     forbidden: ["createUploads", "kit_uploads", "AWS4-HMAC-SHA256", "detectContentType"],
   },
@@ -590,7 +590,7 @@ export const budgets: Budget[] = [
     name: "kit-acceptance (client-safe)",
     entry: "packages/kit-acceptance/dist/index.js",
     target: "browser",
-    maxGzipBytes: 4_950,
+    maxGzipBytes: 5_700, // +600 B: history, versions and conflicts in the memory store (4.9 KB before, 5.6 KB now)
   },
   {
     name: "kit-acceptance/node (server)",
@@ -602,7 +602,13 @@ export const budgets: Budget[] = [
     name: "kit-acceptance/access (server)",
     entry: "packages/kit-acceptance/dist/access.js",
     target: "bun",
-    maxGzipBytes: 1_000,
+    maxGzipBytes: 1_650, // +650 B: the signed pass of a reviewer already signed in (0.9 KB before, 1.6 KB now)
+  },
+  {
+    name: "kit-acceptance/postgres (server)",
+    entry: "packages/kit-acceptance/dist/postgres.js",
+    target: "bun",
+    maxGzipBytes: 2_200,
   },
   {
     name: "kit-acceptance/hubspot (server)",

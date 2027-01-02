@@ -30,7 +30,7 @@ A client app gets this only when the client asks; the decision is theirs.
 ## 2. Bug reports from people
 
 - **Reachable from any screen:** in the user or help menu, in command search, and by shortcut. It opens on top of the current screen, without leaving it.
-- **Fields:** what happened (required) and what the person expected (optional). Photo, video, and file attachments, by choosing, dragging, or pasting a screenshot. Draft saved while typing.
+- **Fields:** what happened (required) and what the person expected (optional). Photo, video, and file attachments, by choosing, dragging, or pasting a screenshot, each opening before it is sent (`th-ui-screens`). Draft saved while typing.
 - **Context that goes along,** shown before sending so the person knows what is being sent: screen and address, version, browser and window size, and that person's internal errors from the last few minutes, linked to the report.
 - **Who sees it:** the reporter and whoever handles reports. A screenshot may show restricted data, so a report is never public.
 - **Stages:** `recebido` (received), `em análise` (under review), `corrigindo` (being fixed), `corrigido` (fixed, with the version), and `não é defeito` (not a bug, with the reason). The reporter follows it in their own list and is notified on every stage change.

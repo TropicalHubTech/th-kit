@@ -5,6 +5,7 @@ import {
   createElement,
   type ReactElement,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -13,7 +14,11 @@ import {
   useSyncExternalStore,
 } from "react";
 import { filesFrom, hasFiles, type TransferLike } from "./drop.ts";
+import { watchFilePreview } from "./preview.ts";
+import { ABSENT, type FilePreview, previewOf } from "./preview-store.ts";
 import type { ClientUpload, UploadClient } from "./upload-client.ts";
+
+export type { FilePreview } from "./preview-store.ts";
 
 const UploadContext = createContext<UploadClient | null>(null);
 
@@ -23,12 +28,12 @@ export const UploadProvider = (props: {
   children?: ReactNode;
 }): ReactElement => createElement(UploadContext.Provider, { value: props.client }, props.children);
 
+const noProvider = (hook: string) =>
+  new Error(`${hook}: no UploadProvider above. Wrap the tree: <UploadProvider client={client}>.`);
+
 export function useUploadClient(): UploadClient {
   const client = useContext(UploadContext);
-  if (!client)
-    throw new Error(
-      "useUploadClient: no UploadProvider above. Wrap the tree: <UploadProvider client={client}>.",
-    );
+  if (!client) throw noProvider("useUploadClient");
   return client;
 }
 
@@ -40,6 +45,26 @@ export function useUploads(filter?: (upload: ClientUpload) => boolean): readonly
   const client = useUploadClient();
   const all = useSyncExternalStore(client.subscribe, client.getSnapshot, readNone);
   return useMemo(() => (filter ? all.filter(filter) : all), [all, filter]);
+}
+
+const subscribeToNothing = () => () => {};
+const readNoFile = () => null;
+const readAbsent = () => ABSENT;
+
+/**
+ * What to show of a chosen file: give the id of an upload, or the file itself (kept in state, the same object between renders).
+ * `absent` means this tab does not have it, as after a reload or on the server: show the preview of the server then.
+ */
+export function useFilePreview(source: string | Blob | null | undefined): FilePreview {
+  const client = useContext(UploadContext);
+  if (typeof source === "string" && !client) throw noProvider("useFilePreview");
+  const file = useSyncExternalStore(
+    client?.subscribe ?? subscribeToNothing,
+    () => (typeof source === "string" ? (client?.fileOf(source) ?? null) : (source ?? null)),
+    readNoFile,
+  );
+  const subscribe = useCallback((changed: () => void) => watchFilePreview(file, changed), [file]);
+  return useSyncExternalStore(subscribe, () => previewOf(file), readAbsent);
 }
 
 interface DragLike {
