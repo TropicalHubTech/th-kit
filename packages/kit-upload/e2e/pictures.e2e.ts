@@ -119,3 +119,12 @@ test("a drawing with a viewBox and no size of its own keeps the proportions of i
     expect(drawing).toMatchObject({ format: "png", width: 256, height: 1024 });
   }
 });
+
+test("a size written with a plus sign is the drawing's own, and is kept", async () => {
+  const drawing = await read(
+    viewBoxOnly('width="+400" height="+100" preserveAspectRatio="none"'),
+    "logo.svg",
+    "image/svg+xml",
+  );
+  expect(drawing).toMatchObject({ format: "png", width: 1024, height: 256 });
+});

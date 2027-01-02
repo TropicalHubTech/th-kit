@@ -44,6 +44,50 @@ describe("a damaged file is refused by name", () => {
         return bytes;
       },
     ],
+    // A color profile the library cannot use is said first, and what is wrong with the picture only after it.
+    [
+      "a JPEG cut short, with an odd color profile",
+      async () => {
+        const bytes = await drawn().removeAlpha().withIccProfile("p3").jpeg().toBuffer();
+        // The version of the profile, eight bytes into it; its signature is at the thirty sixth.
+        bytes[bytes.indexOf("acsp") - 28] = 0x09;
+        return bytes.subarray(0, bytes.length * 0.7);
+      },
+    ],
+    [
+      // Nothing but the profile is said of this one: its connection space is garbled.
+      "a CMYK JPEG whose profile is of another color space",
+      async () => {
+        const bytes = await drawn()
+          .removeAlpha()
+          .toColourspace("cmyk")
+          .withIccProfile("cmyk")
+          .jpeg()
+          .toBuffer();
+        bytes.write("????", bytes.indexOf("acsp") - 16);
+        return bytes;
+      },
+    ],
+    [
+      "a TIFF that says it has two bands and holds three",
+      async () => {
+        const bytes = await drawn().removeAlpha().tiff({ compression: "deflate" }).toBuffer();
+        // The entry of SamplesPerPixel in the directory: tag 277, a short, one of them.
+        const entry = bytes.indexOf(Buffer.from([0x15, 0x01, 3, 0, 1, 0, 0, 0]));
+        bytes.writeUInt16LE(2, entry + 8);
+        return bytes;
+      },
+    ],
+    [
+      // The decoder calls its own limit a memory error.
+      "an AVIF with more items than the decoder allows",
+      async () => {
+        const bytes = await drawn().avif().toBuffer();
+        // After the name of the box come its version, its flags and the sizes of its fields, then the count.
+        bytes.writeUInt16BE(0xffff, bytes.indexOf("iloc") + 10);
+        return bytes;
+      },
+    ],
   ])("%s", async (_name, damaged) => {
     await expect(originalOf(await damaged())).rejects.toBeInstanceOf(UnreadableImageError);
   });

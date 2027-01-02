@@ -1,5 +1,5 @@
 // The one call of a request handler: refuses what should not be opened, keeps the line short and lets go of who left.
-import { checkHeader, type PictureLimits, UnreadableImageError } from "./source.ts";
+import { checkHeader, holdingTurn, type PictureLimits, UnreadableImageError } from "./source.ts";
 import { type TreatedPicture, treatPicture, type Treatment } from "./stored.ts";
 
 /**
@@ -19,36 +19,22 @@ export class PictureQueueFullError extends Error {
 }
 
 export interface PreparePictureOptions extends PictureLimits {
-  /** Aborted before the turn comes, the call rejects with its reason and nothing is treated. A treatment begun goes to the end. */
+  /**
+   * Aborted before the treatment begins, whatever holds the turn, the call rejects with `signal.reason` and nothing is treated.
+   * A treatment begun goes to the end.
+   */
   signal?: AbortSignal;
   /** How many calls may be in line in this process, the one being treated included (20). */
   maxPending?: number;
 }
 
 let pending = 0;
-let line: Promise<unknown> = Promise.resolve();
-
-/** Runs `work` after what is already in line, unless the signal is aborted first: then it leaves at once, with its file. */
-function inTurn<T>(work: () => Promise<T>, signal: AbortSignal | undefined): Promise<T> {
-  let job: (() => Promise<T>) | undefined = work;
-  const answer = Promise.withResolvers<T>();
-  const leave = () => {
-    job = undefined;
-    answer.reject(signal?.reason);
-  };
-  if (signal?.aborted) leave();
-  else signal?.addEventListener("abort", leave, { once: true });
-  line = line.then(() => {
-    signal?.removeEventListener("abort", leave);
-    return job?.().then(answer.resolve, answer.reject);
-  });
-  return answer.promise;
-}
 
 /**
  * Makes what a request sent ready to keep: `treated` to show and `original` to treat again. Before anything is treated it rejects
  * with `UnreadableImageError` for what is not a PNG, JPEG, WebP or GIF, with `ImageTooLargeError` for too many pixels and with
- * `PictureQueueFullError` when the line is full. Anything else it rejects with is a failure of the server, not of the file.
+ * `PictureQueueFullError` when the line is full, and with `signal.reason` when aborted before its turn. Anything else it rejects
+ * with is not the file's fault: a failure of the server, or a `RangeError` for a `maxPixels` that is not a positive integer.
  */
 export async function preparePicture(
   sent: Uint8Array,
@@ -58,11 +44,12 @@ export async function preparePicture(
   signal?.throwIfAborted();
   const beginning = Buffer.from(sent.subarray(0, 12)).toString("hex");
   if (!TREATABLE.test(beginning)) throw new UnreadableImageError();
-  if (pending >= maxPending) throw new PictureQueueFullError();
+  // Asked this way round, a `maxPending` that is not a number closes the line instead of opening it without end.
+  if (!(pending < maxPending)) throw new PictureQueueFullError();
   pending += 1;
   try {
     await checkHeader(sent, { maxPixels });
-    return await inTurn(() => treatPicture(sent, treat, { maxPixels }), signal);
+    return await holdingTurn(() => treatPicture(sent, treat, { maxPixels }), signal);
   } finally {
     pending -= 1;
   }

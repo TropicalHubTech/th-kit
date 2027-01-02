@@ -116,10 +116,13 @@ A logo or the photo of a person, treated when it arrives (`bun add sharp@^0.35.6
 ```ts
 import { preparePicture, treatLogo } from "@tropicalhub/kit-upload/pictures";
 
-// In onComplete, or in a route of your own. Or treatPortrait, for a person.
+// A route that receives the picture. Or treatPortrait, for a person.
+const bytes = new Uint8Array(await request.arrayBuffer());
 const { treated, original } = await preparePicture(bytes, treatLogo, { signal: request.signal });
-await files.put(`${file.fileId}.treated`, treated.bytes, treated.contentType);
+await files.put(`${id}.treated`, treated.bytes, treated.contentType);
 ```
+
+In `onComplete` of an upload, call it the same way without `signal`: there is no request there.
 
 It refuses what is not a picture, too many pixels (`ImageTooLargeError`) and a line that is full (`PictureQueueFullError`). On Linux, `MALLOC_MMAP_THRESHOLD_=131072` in the environment of the service gives the memory of a large picture back to the system.
 

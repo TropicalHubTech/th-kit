@@ -285,11 +285,11 @@
       "budgetBytes": 3050
     },
     "kit-upload/pictures": {
-      "gzipBytes": 6624,
-      "budgetBytes": 6800
+      "gzipBytes": 6960,
+      "budgetBytes": 7100
     },
     "kit-upload/pictures/client": {
-      "gzipBytes": 1276,
+      "gzipBytes": 1288,
       "budgetBytes": 1350
     },
     "kit-drafts": {

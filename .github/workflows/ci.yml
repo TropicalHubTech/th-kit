@@ -33,6 +33,11 @@ jobs:
       - run: bun run format:check
       - run: bun run lint
       - run: bun run check:generic
+      # Chrome comes with the runner. Run from the package, so that it is the Firefox of the Playwright the tests use.
+      - if: steps.changed.outputs.code == 'true'
+        name: Firefox for the browser suites
+        working-directory: packages/kit-upload
+        run: bunx --no-install playwright-core install --with-deps firefox
       - if: steps.changed.outputs.code == 'true'
         name: Browser suites
         run: bun run test:browser

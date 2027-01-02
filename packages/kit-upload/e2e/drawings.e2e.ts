@@ -1,10 +1,10 @@
-// Firefox draws squeezed an SVG that has no size of its own: `readPicture` has to give it one. Skipped where the Firefox of
-// Playwright is not installed (`bunx playwright-core install firefox`).
+// Firefox draws squeezed an SVG that has no size of its own: `readPicture` has to give it one. On a computer without the Firefox of
+// Playwright (`bunx playwright-core install firefox`, from this package) it is skipped; CI installs it, and fails without it.
 import { existsSync } from "node:fs";
 import { expect, test } from "bun:test";
 import { firefox } from "playwright-core";
 
-test.skipIf(!existsSync(firefox.executablePath()))(
+test.skipIf(!process.env.CI && !existsSync(firefox.executablePath()))(
   "in Firefox, a drawing with only a viewBox fills the picture made of it",
   async () => {
     const built = await Bun.build({

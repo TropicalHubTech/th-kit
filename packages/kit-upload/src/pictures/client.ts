@@ -12,7 +12,7 @@ const VECTOR_SIDE = 1024;
 /** Below this the picture is stretched wherever it shows large. */
 const SMALL_SIDE = 160;
 /** A width or height a drawing states by itself: a number, with or without a unit, and not a share of the page. */
-const OWN_LENGTH = /^\s*(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*(px|pt|pc|cm|mm|in|q|em|ex|rem)?\s*$/i;
+const OWN_LENGTH = /^\s*\+?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*(px|pt|pc|cm|mm|in|q|em|ex|rem)?\s*$/i;
 
 export interface PictureRead {
   /** Ready to send: PNG, JPEG or WebP, whatever the chosen file was. */
@@ -66,7 +66,9 @@ async function withOwnSize(file: File): Promise<Blob> {
     .split(/[\s,]+/)
     .map(Number);
   const [, , across = 0, down = 0] = box ?? [];
-  if (isSized || !(across > 0 && down > 0) || parsed.querySelector("parsererror")) return file;
+  // `1e400` is read as infinite, which has no proportions.
+  const isMeasured = [across, down].every((length) => length > 0 && length < Infinity);
+  if (isSized || !isMeasured || parsed.querySelector("parsererror")) return file;
   const scale = VECTOR_SIDE / Math.max(across, down);
   root.setAttribute("width", String(Math.max(1, Math.round(across * scale))));
   root.setAttribute("height", String(Math.max(1, Math.round(down * scale))));

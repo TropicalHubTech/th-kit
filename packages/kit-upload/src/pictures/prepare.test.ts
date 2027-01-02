@@ -6,6 +6,7 @@ import {
   originalOf,
   PictureQueueFullError,
   preparePicture,
+  reading,
   treatLogo,
   type Treatment,
   UnreadableImageError,
@@ -60,6 +61,15 @@ describe("what is refused before it is treated", () => {
     ).rejects.toBeInstanceOf(ImageTooLargeError);
   });
 
+  test("a limit that is not a number of pixels is refused, not taken as no limit", async () => {
+    for (const maxPixels of [0, -1, 1.5, Number.NaN]) {
+      await expect(preparePicture(await small(), untouched, { maxPixels })).rejects.toBeInstanceOf(
+        RangeError,
+      );
+      await expect(originalOf(await small(), { maxPixels })).rejects.toBeInstanceOf(RangeError);
+    }
+  });
+
   test("and a limit raised above the default reaches the treatment and the original", async () => {
     const huge = new Uint8Array(await flat(5001, 5000).png().toBuffer());
     const { treated } = await preparePicture(huge, treatLogo, { maxPixels: 26_000_000 });
@@ -95,6 +105,10 @@ describe("the line", () => {
     slow.release();
     await Promise.all(line);
     await preparePicture(sent, originalOf, { maxPending: 1 });
+    // A setting that could not be read, such as `Number(undefined)`, does not open the line without end.
+    await expect(
+      preparePicture(sent, untouched, { maxPending: Number.NaN }),
+    ).rejects.toBeInstanceOf(PictureQueueFullError);
   });
 
   test("who gives up before the turn is answered at once, is never treated and leaves room", async () => {
@@ -115,6 +129,62 @@ describe("the line", () => {
     slow.release();
     await Promise.all([first, third]);
     expect(slow.calls()).toBe(2);
+  });
+
+  test("who gives up while other work holds the treatment is never treated", async () => {
+    let release = () => {};
+    // As `treatStored` or a direct `treatLogo` does: work that did not come through `preparePicture`.
+    const other = reading(() => new Promise<void>((resolve) => (release = resolve)));
+    const order: string[] = [];
+    const leaving = new AbortController();
+    const call = preparePicture(await small(), untouched, { signal: leaving.signal });
+    const answer = call.catch((error: unknown) => {
+      order.push("answered");
+      return error;
+    });
+    await Bun.sleep(20);
+    leaving.abort();
+    await Bun.sleep(0);
+    order.push("released");
+    release();
+    await other;
+    expect(await answer).toBe(leaving.signal.reason);
+    expect(order).toEqual(["answered", "released"]);
+  });
+
+  test("a treatment that reads twice at once does not wait for itself", async () => {
+    const twice: Treatment = async (bytes) =>
+      (await Promise.all([originalOf(bytes), originalOf(bytes)]))[0];
+    const { treated } = await preparePicture(await small(), twice);
+    expect(treated.contentType).toBe("image/webp");
+  });
+
+  test("a file is told the same thing beside others as on its own", async () => {
+    const noisy = () =>
+      sharp({
+        create: {
+          width: 200,
+          height: 200,
+          channels: 3,
+          background: "#000",
+          noise: { type: "gaussian", mean: 128, sigma: 60 },
+        },
+      });
+    const damaged: Uint8Array[] = [];
+    // Cut in the middle, which only opening shows, and cut inside the header.
+    for (const format of ["png", "jpeg", "webp", "gif"] as const) {
+      const whole = await noisy().toFormat(format).toBuffer();
+      damaged.push(whole.subarray(0, whole.length / 2), whole.subarray(0, 40));
+    }
+    const told = (bytes: Uint8Array) =>
+      preparePicture(bytes, treatLogo, { maxPending: 100 }).then(
+        () => "treated",
+        (error: Error) => `${error.name}: ${(error.cause as Error | undefined)?.message}`,
+      );
+    const alone: string[] = [];
+    for (const bytes of damaged) alone.push(await told(bytes));
+    for (let round = 0; round < 3; round += 1)
+      expect(await Promise.all(damaged.map(told))).toEqual(alone);
   });
 
   test("who had already given up is not even looked at", async () => {
