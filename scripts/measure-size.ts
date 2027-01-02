@@ -125,7 +125,7 @@ export const budgets: Budget[] = [
     name: "kit-ai",
     entry: "packages/kit-ai/dist/index.js",
     target: "bun",
-    maxGzipBytes: 16_450, // +250 B: prompt caching, and the cache rates in the table of known prices
+    maxGzipBytes: 16_900, // +400 B: the limit a failed call says (`Retry-After`, a subscription that ran out)
   },
   {
     name: "kit-ai/router",
@@ -144,7 +144,7 @@ export const budgets: Budget[] = [
     name: "kit-ai/catalog",
     entry: "packages/kit-ai/dist/catalog.js",
     target: "bun",
-    maxGzipBytes: 20_400, // +1.4 KB: the opencode driver, whose prices come with conditions of their own
+    maxGzipBytes: 20_850, // +1.4 KB: the opencode driver, whose prices come with conditions of their own; +400 B: the limit a failed call says
   },
   {
     name: "kit-ai/models (browser)",

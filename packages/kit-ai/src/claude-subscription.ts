@@ -10,6 +10,7 @@ import {
   toolArguments,
   toolEnvironment,
 } from "./claude-tools.ts";
+import { isInstant, limitFieldsOf, type LimitFields } from "./limit.ts";
 import {
   AiProviderError,
   MAYBE_CHARGED,
@@ -59,7 +60,14 @@ export interface ClaudeOutputLine {
   api_error?: string;
   api_error_status?: number | null;
   error?: string;
-  rate_limit_info?: { status?: string; resetsAt?: number; rateLimitType?: string };
+  rate_limit_info?: {
+    status?: string;
+    resetsAt?: number;
+    rateLimitType?: string;
+    overageStatus?: string;
+    isUsingOverage?: boolean;
+    errorCode?: string;
+  };
   message?: { id?: string; model?: string; usage?: AnthropicUsage };
   /** What the run opened with (`system` / `init`). */
   tools?: string[];
@@ -410,6 +418,35 @@ const tokensOf = (usage: ClaudeUsage[]) => ({
   outputTokens: usage.reduce((total, entry) => total + (entry.outputTokens ?? 0), 0),
 });
 
+/**
+ * A window rejected while paid extra usage serves what goes over it: the program raises no error there either. The window of
+ * Fable only offers extra usage, which the person has to take up.
+ */
+function isServedByOverage(info: NonNullable<ClaudeOutputLine["rate_limit_info"]>): boolean {
+  if (info.errorCode !== undefined || info.rateLimitType === "seven_day_overage_included")
+    return false;
+  return info.isUsingOverage === true || Boolean(info.overageStatus?.startsWith("allowed"));
+}
+
+/**
+ * That the subscription ran out, from the last limit the program says it rejected; undefined for any other failure, a passing
+ * overload included. The window is a name of the program (`five_hour`): anything that does not look like one is left out.
+ */
+function limitOfRun(run: ClaudeRun, result?: ClaudeOutputLine): LimitFields | undefined {
+  const rejected = run.lines.findLast(
+    (line) => line.type === "rate_limit_event" && line.rate_limit_info?.status === "rejected",
+  )?.rate_limit_info;
+  const isStopped = result?.api_error === "usage_limit_reached";
+  if (!isStopped && (!rejected || isServedByOverage(rejected))) return undefined;
+  const retryAt = (rejected?.resetsAt ?? Number.NaN) * 1000;
+  const window = rejected?.rateLimitType;
+  return {
+    isUsageLimit: true,
+    ...(isInstant(retryAt) ? { retryAt } : {}),
+    ...(window && /^\w{1,40}$/.test(window) ? { limitWindow: window } : {}),
+  };
+}
+
 /** The run as a plain result: its answer and its tokens. A run that failed is an error with the code that says whether to repeat. */
 function settleRun(run: ClaudeRun, request: CompletionRequest): CompletionResult {
   if (run.isCut)
@@ -418,11 +455,15 @@ function settleRun(run: ClaudeRun, request: CompletionRequest): CompletionResult
       "The model reached its output limit before answering.",
     );
   const result = run.lines.findLast((line) => line.type === "result");
+  const limit = limitOfRun(run, result);
   if (!result) {
     // Without the opening line the run stopped before any call (a flag the installed version does not know, for instance).
     if (!run.lines.some((line) => line.type === "system" && line.subtype === "init"))
       throw new ClaudeSubscriptionError("not_ready", "The binary did not start a run.");
-    throw new AiProviderError("invalid_response", "The subscription call ended without a result.");
+    throw Object.assign(
+      new AiProviderError("invalid_response", "The subscription call ended without a result."),
+      limit,
+    );
   }
   if (result.is_error !== false || result.subtype !== "success") {
     const status = result.api_error_status ?? undefined;
@@ -432,17 +473,20 @@ function settleRun(run: ClaudeRun, request: CompletionRequest): CompletionResult
       throw new AiProviderError("refused", "The subscription was refused.");
     // What the run billed before it failed may be charged: nothing but the connection saying so proves it was not.
     const isRefused =
-      result.api_error === "usage_limit_reached" ||
+      limit !== undefined ||
       error === "rate_limit" ||
       error === "overloaded" ||
       status === 429 ||
       (status !== undefined && status >= 500);
     const billed = tokensOf(Object.values(result.modelUsage ?? {}));
-    throw new AiProviderError(
-      isRefused && billed.inputTokens + billed.outputTokens === 0
-        ? "unavailable"
-        : "invalid_response",
-      "The subscription call failed.",
+    throw Object.assign(
+      new AiProviderError(
+        isRefused && billed.inputTokens + billed.outputTokens === 0
+          ? "unavailable"
+          : "invalid_response",
+        "The subscription call failed.",
+      ),
+      limit,
     );
   }
   const usage = Object.values(result.modelUsage ?? {});
@@ -472,7 +516,7 @@ const killWithHost = (pid: number, directory: string) =>
     { env: { PATH: "/usr/bin:/bin" }, stdin: "pipe", stdout: "ignore", stderr: "ignore" },
   );
 
-/** What a run with tools used: its last line says it, and a run cut before that has what each answer reported. */
+/** What a run used: its last line says it, and a run cut before that has what each answer reported. */
 function spentBy(output: string, answers: readonly ClaudeAnswer[]) {
   const total = Object.values(
     parseLines(output).findLast((line) => line.type === "result")?.modelUsage ?? {},
@@ -645,9 +689,16 @@ export function createClaudeSubscriptionProvider(options: ClaudeSubscriptionOpti
         if (session) {
           // After a tool ran, a code that lets another connection try would run it again.
           if (session.calls() > 0 && !MAYBE_CHARGED.includes(failure.code))
-            failure = new AiProviderError("invalid_response", failure.message, { cause: failure });
+            failure = Object.assign(
+              new AiProviderError("invalid_response", failure.message, { cause: failure }),
+              limitFieldsOf(failure),
+            );
           const spent = spentBy(output(), answers);
           if (spent) failure.spent = spent;
+        } else {
+          const spent = spentBy(output(), answers);
+          // A run that billed took at least one model call, even when its answers were not seen.
+          if (spent) failure.spent ??= { ...spent, steps: Math.max(spent.steps, 1) };
         }
         throw failure;
       } finally {

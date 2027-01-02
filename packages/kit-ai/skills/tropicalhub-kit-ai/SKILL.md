@@ -1,6 +1,6 @@
 ---
 name: tropicalhub-kit-ai
-description: Builds safe declarative AI assistants with @tropicalhub/kit-ai. Use when code imports "@tropicalhub/kit-ai", or the user asks to add an AI assistant, chatbot or LLM feature, call a model with tools, pause a sensitive tool for a person's approval, set a cost ceiling or per-user rate limit, switch an AI feature on or off, choose a gateway, Anthropic or fake provider, fall back from one provider to another, ask a decision model (Jev) a yes/no, choice or score question, stream an answer as it is written, connect a provider by API key or subscription with device sign-in and refresh, test an assistant, or defend against prompt injection. Covers defineAssistant, answer, resumeAnswer, provisionAssistants, createModelRouter, createSystemOneProvider, createModelDecider, createFallbackDecider, createAnthropicProvider, onText, streamedField, createTextFeed, readPartialAnswer, createGatewayProvider, loadAiProvider, createFakeProvider, askForTools, createMemoryLedger, createPostgresLedger, createPricing, validate and finalize, history, scope and subject, createModelCatalog (list a provider's models, choose by family, model picker, model icons, prices), result codes (refused, disabled, budget, rate_limited, provider, invalid_output, duplicate, approval_required, invalid_approval, price_unknown) and runAbuseSuite.
+description: Builds safe declarative AI assistants with @tropicalhub/kit-ai. Use when code imports "@tropicalhub/kit-ai", or the user asks to add an AI assistant, chatbot or LLM feature, call a model with tools, pause a sensitive tool for a person's approval, set a cost ceiling or per-user rate limit, switch an AI feature on or off, choose a gateway, Anthropic or fake provider, fall back from one provider to another, ask a decision model (Jev) a yes/no, choice or score question, stream an answer as it is written, connect a provider by API key or subscription with device sign-in and refresh, rotate several subscriptions as they reach their limit, test an assistant, or defend against prompt injection. Covers defineAssistant, answer, resumeAnswer, provisionAssistants, createModelRouter, createSystemOneProvider, createModelDecider, createFallbackDecider, createAnthropicProvider, onText, streamedField, createTextFeed, readPartialAnswer, createGatewayProvider, loadAiProvider, createFakeProvider, askForTools, createMemoryLedger, createPostgresLedger, createPricing, validate and finalize, history, scope and subject, createModelCatalog (list a provider's models, choose by family, model picker, model icons, prices), result codes (refused, disabled, budget, rate_limited, provider, invalid_output, duplicate, approval_required, invalid_approval, price_unknown) and runAbuseSuite.
 ---
 
 # @tropicalhub/kit-ai
@@ -11,7 +11,7 @@ Use this skill whenever an assistant, a model call, a cost ceiling or an AI test
 
 - An assistant is a **declaration** (`defineAssistant`): key, instructions, scope rules, tools, output schema plus `validate`, limits and first admin defaults. Everything that differs between assistants is a field; everything shared is the base's code.
 - `answer(assistant, { provider, ledger }, input)` runs one fixed, safe order: free screen, feature switch, preload tools, cost reservation, tool loop, cost settlement, leak check, schema check, your `validate`, your `finalize`. It returns `{ ok: true, value, usage, toolRuns }` or `{ ok: false, code }`. It does not throw for model, budget or abuse problems.
-- The **provider** is swappable behind one `complete` call: `createAnthropicProvider` from `@tropicalhub/kit-ai/anthropic` (Claude Messages API), `createGatewayProvider` (OpenAI-dialect HTTP, with `format: "json_schema" | "json_object" | "auto"`, `fallbackUrl`, `headers`, `body`), `createFakeProvider` (scripted, for tests and dev), `loadAiProvider(env, isDeployed)` (picks from the environment). Connections (`@tropicalhub/kit-ai/connections`): `createDeviceAuth` for OAuth device sign-in and refresh, `createSubscriptionProvider` for a credential kept fresh and covered (cost zero), `coveredProvider`, and `createAuthRouter` to choose API or subscription per route.
+- The **provider** is swappable behind one `complete` call: `createAnthropicProvider` from `@tropicalhub/kit-ai/anthropic` (Claude Messages API), `createGatewayProvider` (OpenAI-dialect HTTP, with `format: "json_schema" | "json_object" | "auto"`, `fallbackUrl`, `headers`, `body`), `createFakeProvider` (scripted, for tests and dev), `loadAiProvider(env, isDeployed)` (picks from the environment). Connections (`@tropicalhub/kit-ai/connections`): `createDeviceAuth` for OAuth device sign-in and refresh, `createSubscriptionProvider` for a credential kept fresh and covered (cost zero), `coveredProvider`, `createAuthRouter` to choose API or subscription per route, and `createSubscriptionPool` for several subscriptions (Pattern 12).
 - The **ledger** reserves a worst-case cost before every paid call and settles the real cost after. `createMemoryLedger` for tests and dev, `createPostgresLedger` for production. The ledger also holds the admin switch (on/off, model, ceilings, per-person limits).
 - Tools are `kit-tools` objects (`defineTool`), re-exported from this package. The same tool objects can be served over MCP by `@tropicalhub/kit-mcp` (a tool with `approve` cannot: MCP has no approval step).
 - A tool with `approve` pauses `answer` before any tool of that step runs: the result is `{ ok: false, code: "approval_required", approvals, resume }`, and `resumeAnswer` continues with approve, edit or deny decisions after the person decides.
@@ -440,6 +440,32 @@ const result = await runToolLoop({
 ```
 
 On a subscription: the request is refused (`unavailable`) with a tool that has `approve`, a `beforeModel` middleware or messages that already hold tool calls; the run lasts at most `toolRunTimeoutMs` (10 min) and `budgetMicros` is only checked before it starts. `execute` gets `{ signal }` as a third argument: pass it on, because a tool that ignores it runs on after the call has returned. Test it without a subscription with `createFakeClaude` and `fakeToolCall` from `@tropicalhub/kit-ai/claude-fake`.
+
+## Pattern 12: several subscriptions, one after the other
+
+Do not keep your own list of who ran out: the pool rests a subscription that reached its limit or was refused until its hour, and an overload rests nobody. Make it once per process.
+
+```ts
+const pool = createSubscriptionPool({
+  list: () => store.subscriptions(), // [{ id, version, token, rest }], in order; change version with the credential
+  connect: ({ token }) =>
+    coveredProvider(createClaudeSubscriptionProvider({ token, defaultModel })),
+  onRest: ({ id }, rest) => store.saveRest(id, rest), // { reason, until, family? } or null when back
+});
+
+const subscriptions = await pool.usable(model);
+const providers: Record<string, AiProvider> = { api };
+for (const { id, provider } of subscriptions) providers[id] = provider;
+const router = createModelRouter({
+  providers,
+  routes: {
+    main: [...subscriptions.map(({ id }) => ({ provider: id, model })), { provider: "api", model }],
+  },
+  defaultRoute: "main",
+});
+```
+
+Imports: `createSubscriptionPool` and `coveredProvider` from `@tropicalhub/kit-ai/connections`, `createModelRouter` from `/router`, `createClaudeSubscriptionProvider` from `/claude-subscription`. Keep `rest.family` when you store it, and clear the stored rest when the credential changes. `coveredProvider` keeps `close` but no other member of the connection: add those beside it. To know that a subscription ran out, read `error.isUsageLimit` (with `retryAt` and `limitWindow`), never the code: after billed tokens or a tool it is `invalid_response`. In tests, `fakeUsageLimit({ retryAt, limitWindow })` from `/testing`.
 
 ## Pitfalls (each one verified against the source)
 
