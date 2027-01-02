@@ -2025,7 +2025,7 @@ Conversations around a Kit AI assistant: owner-scoped conversation store (memory
 
 ---
 
-# @tropicalhub/kit-drafts 0.2.3
+# @tropicalhub/kit-drafts 0.3.0
 
 # @tropicalhub/kit-drafts
 
@@ -2039,7 +2039,8 @@ Nothing a person types is lost: drafts in the browser and in the account, the ne
 4. **Each form:** `defineDraftForm<Values>({ form, exclude, label, isEdit?, fieldLabels?, describe? })` in a file the screen shares.
 5. **The runtime, once per person signed in:** `createBrowserDrafts({ personId, routes, fetch })` after the sign in and `await runtime.leave()` on sign out, inside `<DraftsProvider runtime={runtime}>`.
 6. **The send of each form** throws `SendUnreachedError(requests)` when the server could not be reached, and the form calls `draft.submit(values, send)`.
-7. **The screen:** `draft.state`, `draft.recoveredAt`, `draft.conflicts` and `draft.isWaiting` are what it draws; `useOutbox()` is the notice of what waits.
+7. **A free text that is sent** (comment, message, reply): `useKeptText(key, empty, send)` instead of `useFormDraft`. It keeps both what the browser had and what is typed before the browser answered, and sends once what was asked meanwhile. `empty` is `{ text: "", ...lists }`; the README has the recipe for a box the server draws.
+8. **The screen:** `draft.state`, `draft.recoveredAt`, `draft.conflicts` and `draft.isWaiting` are what it draws; `useOutbox()` is the notice of what waits.
 
 ## Rules the base keeps
 
@@ -2051,12 +2052,15 @@ Nothing a person types is lost: drafts in the browser and in the account, the ne
 - **Once:** each request has an `idempotencyKey`, the id of the entry and its place, the same on every attempt, sent as the `Idempotency-Key` header. A lost answer is the same send: the server answers the record that exists. Without a key of the app the creation is a duplicate, so make the id of the record in the browser.
 - **Tabs:** `createBrowserDrafts` takes a lock by person (Web Locks; without them a lease in `localStorage` that a closed tab loses after 10 s; without either only one tab is assumed) so the tabs do not send the same queue, and tells the other tabs by `BroadcastChannel` (or `storage` events) to read the queue again.
 - **The page:** the `online` event sends the queue and tells the account; `pagehide` and the page being hidden write what waits for the pause; a retry every 15 s while a send waits or the account misses a draft, and the browser says it is online; a form opened brings what another browser wrote, at most every 5 s.
+- **Typed before the browser answered** (`useKeptText`): never written over the older draft; it goes after it. A send asked then goes by itself only when there was no older draft. In a form of `useFormDraft` and in a direct `store.keep`, what is in the page takes the older one's place.
 - **Record changed meanwhile** (`isEdit`): the draft keeps the record as it was (`base`); `reconcile(base, draft, current)` keeps what only the person changed, takes what only somebody else changed and names the fields both changed in `conflicts`, which keep the draft until the person chooses. With nothing changed against the record, there is no notice.
 
 ## Pitfalls
 
 - A form that keeps a secret by leaving it out of `exclude` stores it in the browser and in the account. Name every secret field.
 - A draft of restricted data (a salary, a contract value) is fine for its own writer, who may type it already. Never put drafts on a realtime channel or in a log.
+- Never write a free text with `store.keep` before `store.isLoaded()`: it replaces the older draft being read. `useKeptText` does this for you.
+- The `send` of `useKeptText` queues under a key of its own (a `part` for each message) with `keepsDraft: false`. Under the key of the box, a second send replaces the first.
 - Do not build a second `createBrowserDrafts` for the same person on one page: two runtimes send the same queue twice only when the lock is missing; give both the same `exclusively`.
 - `reconnected()` is for a signal the page does not see itself (a socket that came back). The `online` event is already wired.
 - The `fetch` you give carries the cookie and the headers your API asks for. A call that answers 4xx other than 401, 404 and 408 is a refusal of the draft route: the draft stays in the browser, and on 400, 413, 415 and 422 the others go on and this one is only told again after it changes. An account of your own says the same by throwing `DraftRefusedError` from `put`.
@@ -2174,6 +2178,7 @@ Nothing a person types is lost: drafts in the browser and in the account, the ne
 - `const useDrafts`
 - `function useFormDraft<Values extends object>(`: Ties a form to the drafts of the person: what it starts with, what it keeps while it is typed, and what happens to a send that waits for the connection.
 - `function useKeptDraft(key: string)`: One draft by key, for a text that keeps its own (a description, the comments of a record): what is kept, where, and whether a send of it waits for the connection.
+- `function useKeptText<Values extends`: A free text that keeps its own draft and is sent (a comment, a message, a reply), with what goes with it (the files, by what names them).
 - `function useOutbox()`: The queue, live, for the notice that says what waits for the connection.
 - `function useOutboxOutcomes(listener: (outcome: OutboxOutcome)`: Hears what came of each send that waited (taken, or refused with its fields), for a toast.
 - `function useShowsWaiting(draftKey: string | null | undefined, isShown: boolean): void`: While this form is on screen saying that its send waits, the notice of the queue leaves that one out.
@@ -4790,7 +4795,7 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 | `kit-drafts` (client)                    | <!-- bench:size.sizes.kit-drafts.gzipBytes -->3,785 B                          | <!-- bench:size.sizes.kit-drafts.budgetBytes -->3,800 B                          | core: store, queue, key, reconcile; no DOM, no server code                                                                  |
 | `kit-drafts/protocol` (client)           | <!-- bench:size.sizes.kit-drafts/protocol.gzipBytes -->709 B                   | <!-- bench:size.sizes.kit-drafts/protocol.budgetBytes -->800 B                   | the draft, its key and its checks; no server code                                                                           |
 | `kit-drafts/browser` (client)            | <!-- bench:size.sizes.kit-drafts/browser.gzipBytes -->5,541 B                  | <!-- bench:size.sizes.kit-drafts/browser.budgetBytes -->5,650 B                  | core, IndexedDB, account over fetch, lock and channel between tabs, the runtime of the page                                 |
-| `kit-drafts/react` (react external)      | <!-- bench:size.sizes.kit-drafts/react.gzipBytes -->2,472 B                    | <!-- bench:size.sizes.kit-drafts/react.budgetBytes -->2,500 B                    | hooks                                                                                                                       |
+| `kit-drafts/react` (react external)      | <!-- bench:size.sizes.kit-drafts/react.gzipBytes -->3,208 B                    | <!-- bench:size.sizes.kit-drafts/react.budgetBytes -->3,250 B                    | hooks                                                                                                                       |
 | `kit-drafts/server` (server)             | <!-- bench:size.sizes.kit-drafts/server.gzipBytes -->2,077 B                   | <!-- bench:size.sizes.kit-drafts/server.budgetBytes -->2,150 B                   | routes, memory repository                                                                                                   |
 | `kit-drafts/postgres` (server)           | <!-- bench:size.sizes.kit-drafts/postgres.gzipBytes -->991 B                   | <!-- bench:size.sizes.kit-drafts/postgres.budgetBytes -->1,000 B                 | Postgres repository                                                                                                         |
 | `kit-acceptance` (client)                | <!-- bench:size.sizes.kit-acceptance.gzipBytes -->5,561 B                      | <!-- bench:size.sizes.kit-acceptance.budgetBytes -->5,700 B                      | package parser, decision check, notes, dynamic sections, memory store                                                       |

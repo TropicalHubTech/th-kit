@@ -305,8 +305,8 @@
       "budgetBytes": 5650
     },
     "kit-drafts/react": {
-      "gzipBytes": 2476,
-      "budgetBytes": 2500
+      "gzipBytes": 3208,
+      "budgetBytes": 3250
     },
     "kit-drafts/server": {
       "gzipBytes": 2078,

@@ -527,7 +527,7 @@ export const budgets: Budget[] = [
     name: "kit-drafts/react (react external)",
     entry: "packages/kit-drafts/dist/react.js",
     target: "browser",
-    maxGzipBytes: 2_500,
+    maxGzipBytes: 3_250, // +0.7 KB: useKeptText, what is typed and sent before the browser answered what it had kept
     external: ["react"],
     forbidden: DRAFTS_SERVER_ONLY,
   },
