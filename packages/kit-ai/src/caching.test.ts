@@ -58,7 +58,7 @@ const STEPS = [
     },
   },
 ];
-// 5×2 + 400×2.50 + 100×10, then 5×2 + 200×2.50 + 400×0.10 + 50×10. At full input price it would be 3,520.
+// 5*2 + 400*2.50 + 100*10, then 5*2 + 200*2.50 + 400*0.10 + 50*10. At full input price it would be 3,520.
 const FIRST_MICROS = 2_010;
 const LOOP_MICROS = FIRST_MICROS + 1_050;
 
@@ -235,7 +235,7 @@ describe("prompt caching", () => {
   });
 
   test("a long prompt is charged the cache rates of its tier, the cached part counting toward it", () => {
-    // 10,000×0.50 + 150,000×0.05 + 40,000×0.625
+    // 10,000*0.50 + 150,000*0.05 + 40,000*0.625
     expect(
       pricing.costMicros("claude-haiku-5-5", 200_000, 0, {
         cacheReadTokens: 150_000,
