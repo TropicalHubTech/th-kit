@@ -18,6 +18,12 @@ describe("a failure that is not the file's goes up as it is", () => {
 });
 
 describe("a damaged file is refused by name", () => {
+  test("also when the reading throws before its first wait", async () => {
+    const work = () => sharp(new Uint8Array()).toBuffer();
+    expect(work).toThrow();
+    await expect(reading(work)).rejects.toBeInstanceOf(UnreadableImageError);
+  });
+
   const drawn = () =>
     sharp({
       create: {

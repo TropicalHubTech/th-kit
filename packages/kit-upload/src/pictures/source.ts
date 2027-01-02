@@ -141,9 +141,12 @@ export function holdingTurn<T>(work: () => Promise<T>, signal?: AbortSignal): Pr
 /** One picture open at a time: each takes hundreds of megabytes at its worst, and many may arrive together. */
 export function reading<T>(work: () => Promise<T>): Promise<T> {
   return inTurn(() =>
-    work().catch((error: unknown) => {
-      throw failureOf(error);
-    }),
+    // What `work` throws before its first wait is told the same way.
+    Promise.resolve()
+      .then(work)
+      .catch((error: unknown) => {
+        throw failureOf(error);
+      }),
   );
 }
 

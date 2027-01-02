@@ -34,7 +34,7 @@ let pending = 0;
  * Makes what a request sent ready to keep: `treated` to show and `original` to treat again. Before anything is treated it rejects
  * with `UnreadableImageError` for what is not a PNG, JPEG, WebP or GIF, with `ImageTooLargeError` for too many pixels and with
  * `PictureQueueFullError` when the line is full, and with `signal.reason` when aborted before its turn. Anything else it rejects
- * with is not the file's fault: a failure of the server, or a `RangeError` for a `maxPixels` that is not a positive integer.
+ * with is not the file's fault: a failure of the server, or a `RangeError` for a limit that is not a positive integer.
  */
 export async function preparePicture(
   sent: Uint8Array,
@@ -44,8 +44,9 @@ export async function preparePicture(
   signal?.throwIfAborted();
   const beginning = Buffer.from(sent.subarray(0, 12)).toString("hex");
   if (!TREATABLE.test(beginning)) throw new UnreadableImageError();
-  // Asked this way round, a `maxPending` that is not a number closes the line instead of opening it without end.
-  if (!(pending < maxPending)) throw new PictureQueueFullError();
+  if (!Number.isInteger(maxPending) || maxPending < 1)
+    throw new RangeError("maxPending must be a positive integer.");
+  if (pending >= maxPending) throw new PictureQueueFullError();
   pending += 1;
   try {
     await checkHeader(sent, { maxPixels });

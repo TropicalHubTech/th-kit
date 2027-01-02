@@ -105,10 +105,10 @@ describe("the line", () => {
     slow.release();
     await Promise.all(line);
     await preparePicture(sent, originalOf, { maxPending: 1 });
-    // A setting that could not be read, such as `Number(undefined)`, does not open the line without end.
+    // A setting that could not be read, such as `Number(undefined)`, neither opens the line without end nor looks like a full one.
     await expect(
       preparePicture(sent, untouched, { maxPending: Number.NaN }),
-    ).rejects.toBeInstanceOf(PictureQueueFullError);
+    ).rejects.toBeInstanceOf(RangeError);
   });
 
   test("who gives up before the turn is answered at once, is never treated and leaves room", async () => {

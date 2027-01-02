@@ -116,7 +116,8 @@ A logo or the photo of a person, treated when it arrives (`bun add sharp@^0.35.6
 ```ts
 import { preparePicture, treatLogo } from "@tropicalhub/kit-upload/pictures";
 
-// A route that receives the picture. Or treatPortrait, for a person.
+// A route that receives the picture, after its sign-in, with `maxRequestBodySize` on the server: each call in line holds its file.
+// Or treatPortrait, for a person.
 const bytes = new Uint8Array(await request.arrayBuffer());
 const { treated, original } = await preparePicture(bytes, treatLogo, { signal: request.signal });
 await files.put(`${id}.treated`, treated.bytes, treated.contentType);
