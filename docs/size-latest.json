@@ -289,8 +289,8 @@
       "budgetBytes": 1350
     },
     "kit-upload/client": {
-      "gzipBytes": 7594,
-      "budgetBytes": 7700
+      "gzipBytes": 7714,
+      "budgetBytes": 7850
     },
     "kit-upload/react": {
       "gzipBytes": 2973,

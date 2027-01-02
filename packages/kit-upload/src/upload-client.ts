@@ -26,7 +26,7 @@ export type UploadStatus =
   /** Waits for its turn. */
   | "queued"
   | "sending"
-  /** The connection failed: tries again by itself. */
+  /** Something failed on the way: tries again by itself. `waitingFor` says what it waits for. */
   | "waiting"
   | "paused"
   /** Everything went; the server is looking at the file. */
@@ -34,6 +34,9 @@ export type UploadStatus =
   | "done"
   /** Refused, or failed too many times. `retry` starts again from where it was. */
   | "failed";
+
+/** `connection`: no answer came. `server`: one came, and said to come back (out for a moment, busy, a proxy in its place). */
+export type UploadWait = "connection" | "server";
 
 /** A refusal of the server, or `cancelled` by the person, or `closed` with the client. */
 export type UploadFailureCode = UploadErrorCode | "cancelled" | "closed" | (string & {});
@@ -47,6 +50,8 @@ export interface ClientUpload<Result = unknown> {
   /** What you gave to `add`, to find the uploads of one screen. */
   input: unknown;
   status: UploadStatus;
+  /** Only while `waiting`. */
+  waitingFor: UploadWait | null;
   sentBytes: number;
   /** From 0 to 1. */
   progress: number;
@@ -86,7 +91,10 @@ export interface UploadClientOptions {
   chunkBytes?: number;
   /** Parts at the same time of a file that goes straight to the storage. Default 3. */
   partConcurrency?: number;
-  /** Failures in a row, without a byte in between, before giving up. Default 8, a little over a minute. */
+  /**
+   * Failures in a row, without a byte in between, before giving up. Default 8, a little over a minute. Without a network nothing is
+   * counted: it waits for as long as it takes.
+   */
   attempts?: number;
   /** Sends the SHA-1 of each part, for the server to refuse what changed on the way. Needs https or localhost. Default false. */
   checksum?: boolean;
@@ -107,6 +115,8 @@ export interface UploadClientOptions {
   /** Finished ones leave the list by themselves after this long. Without it they stay until `dismiss`. */
   keepDoneMs?: number;
   now?: () => number;
+  /** Whether this device has a network. Default `navigator.onLine`; where there is none, as in React Native, say it here. */
+  isOnline?: () => boolean;
   /** Timer seam: runs `run` after `ms` and returns its canceller. */
   schedule?: (run: () => void, ms: number) => () => void;
   random?: () => number;
@@ -184,7 +194,10 @@ function childOf(parent: AbortSignal) {
 
 /** No answer, or one that says to come back: worth trying again. */
 class Passing extends Error {
-  constructor(readonly afterMs: number | null = null) {
+  constructor(
+    readonly waitingFor: UploadWait,
+    readonly afterMs: number | null = null,
+  ) {
     super("passing");
   }
 }
@@ -206,6 +219,8 @@ interface Job {
 }
 
 const SPEED_WINDOW_MS = 5_000;
+/** Without a network the `online` of the window wakes it; this is for when that does not come. */
+const OFFLINE_MS = 30_000;
 const MAX_RESTARTS = 3;
 /** A smaller part than this is not what something on the way refuses. */
 const MIN_CHUNK_BYTES = 256 * 1024;
@@ -229,6 +244,9 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
   const partConcurrency = options.partConcurrency ?? 3;
   const attempts = options.attempts ?? 8;
   const now = options.now ?? Date.now;
+  const isOnline =
+    options.isOnline ??
+    (() => (globalThis as { navigator?: { onLine?: boolean } }).navigator?.onLine !== false);
   const random = options.random ?? Math.random;
   const storage = options.storage === undefined ? defaultStorage() : options.storage;
   const transport =
@@ -256,7 +274,7 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
   function update(job: Job, changes: Partial<ClientUpload>): void {
     // One that was cancelled says nothing more.
     if (jobs.get(job.view.id) !== job) return;
-    job.view = { ...job.view, ...changes };
+    job.view = { ...job.view, ...(changes.status ? { waitingFor: null } : {}), ...changes };
     publish();
   }
 
@@ -304,7 +322,7 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
       signal,
       ...(onProgress ? { onProgress } : {}),
     }).catch((error: unknown) => {
-      throw signal.aborted ? error : new Passing();
+      throw signal.aborted ? error : new Passing("connection");
     });
     if (response.status < 400) return response;
     throw refusalOf(response, request.body?.size ?? 0);
@@ -353,14 +371,14 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
     if (!isOurs && status === 413 && sentBytes > MIN_CHUNK_BYTES) {
       // Something on the way takes less than this in one request.
       chunkBytes = Math.max(MIN_CHUNK_BYTES, Math.floor(Math.min(sentBytes, chunkBytes) / 2));
-      return new Passing(0);
+      return new Passing("server", 0);
     }
     // Somebody else holds it, the offset moved, a part changed on the way, or the server is out for a moment.
     if (status >= 500 || status === 460 || [408, 409, 423, 425, 429].includes(status)) {
       const after = Number(response.header("retry-after"));
       if (isOurs && status === 409 && code !== "offset_mismatch")
         return new UploadFailure(code, details);
-      return new Passing(after > 0 ? after * 1_000 : null);
+      return new Passing("server", after > 0 ? after * 1_000 : null);
     }
     return new UploadFailure(isOurs ? code : "unavailable", details);
   }
@@ -370,7 +388,7 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
       return (JSON.parse(response.text) as { upload: UploadView }).upload;
     } catch {
       // A sign-in page, or a proxy: not an answer of this server.
-      throw new Passing();
+      throw new Passing("server");
     }
   };
 
@@ -478,7 +496,8 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
         sent.delete(part.number);
         failures += 1;
         // Refused for good, or enough of it: the whole upload waits and asks for new addresses.
-        if ((response && response.status < 500) || failures > 3) throw new Passing();
+        if ((response && response.status < 500) || failures > 3)
+          throw new Passing(response ? "server" : "connection");
         await sleep(delayOf(failures), all);
       }
     }
@@ -510,7 +529,7 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
       const isGone = error instanceof UploadFailure && error.code === "not_found";
       if (!isGone || job.restarts >= MAX_RESTARTS) throw error;
       job.restarts += 1;
-      throw new Passing();
+      throw new Passing("server");
     }
   }
 
@@ -535,14 +554,14 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
         },
       });
       const next = Number(response.header("upload-offset"));
-      if (!Number.isSafeInteger(next) || next <= offset) throw new Passing();
+      if (!Number.isSafeInteger(next) || next <= offset) throw new Passing("server");
       job.failures = 0;
       view = { ...view, offset: next };
     }
     report(job, size);
     update(job, { status: "finishing" });
     const last = await look(job, signal);
-    if (last?.status !== "done") throw new Passing();
+    if (last?.status !== "done") throw new Passing("server");
     return last;
   }
 
@@ -589,16 +608,19 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
       const quiet = { bytesPerSecond: null, secondsLeft: null };
       // It went a little further: this is a bad connection, not a server that refuses.
       if (job.view.sentBytes > before) job.failures = 0;
-      job.failures += 1;
-      if (error instanceof Passing && job.failures < attempts) {
-        update(job, { status: "waiting", ...quiet });
+      const isOffline =
+        error instanceof Passing && error.waitingFor === "connection" && !isOnline();
+      // Kept above zero, so that the next try asks the server how far it got.
+      job.failures = isOffline ? Math.max(1, job.failures) : job.failures + 1;
+      if (error instanceof Passing && (isOffline || job.failures < attempts)) {
+        update(job, { status: "waiting", waitingFor: error.waitingFor, ...quiet });
         job.cancelWait = schedule(
           () => {
             job.cancelWait = null;
             update(job, { status: "queued" });
             next();
           },
-          error.afterMs ?? delayOf(job.failures),
+          isOffline ? OFFLINE_MS : (error.afterMs ?? delayOf(job.failures)),
         );
         return;
       }
@@ -695,6 +717,7 @@ export function createUploadClient(options: UploadClientOptions = {}): UploadCli
         type: file.type,
         input: input.input,
         status: "queued",
+        waitingFor: null,
         sentBytes: 0,
         progress: 0,
         bytesPerSecond: null,
