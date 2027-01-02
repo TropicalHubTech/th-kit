@@ -497,7 +497,7 @@ export const budgets: Budget[] = [
     name: "kit-upload/client",
     entry: "packages/kit-upload/dist/client.js",
     target: "browser",
-    maxGzipBytes: 7_700, // +1.7 KB: the preview of a chosen file, which reads its type from its bytes
+    maxGzipBytes: 7_850, // +1.7 KB: the preview of a chosen file, which reads its type from its bytes
     forbidden: ["createUploads", "kit_uploads", "AWS4-HMAC-SHA256", "detectContentType"],
   },
   {

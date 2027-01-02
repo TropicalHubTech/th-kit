@@ -25,7 +25,7 @@
 - 👀 **Seen before it is sent.** The chosen picture, video, sound or PDF has an address to show it, only when the browser can, and released by the kit.
 - 🛡️ **Safe to open.** Downloads answer ranges for video, and nothing that could run a script opens in the browser.
 - 🖼️ **Photos and logos ready to show.** A logo comes out whole and centered on its own color, a person framed by the face, whatever was sent.
-- 📦 **No dependency.** The client weighs <!-- bench:size.sizes.kit-upload/client.gzipBytes /1000 -->7.6 KB in the browser. Only the treatment of photos needs `sharp`, in an entry of its own.
+- 📦 **No dependency.** The client weighs <!-- bench:size.sizes.kit-upload/client.gzipBytes /1000 -->7.7 KB in the browser. Only the treatment of photos needs `sharp`, in an entry of its own.
 
 ## 📦 Install
 
