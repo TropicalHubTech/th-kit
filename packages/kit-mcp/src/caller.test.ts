@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createToolRegistry, defineTool, ToolRefusal } from "@tropicalhub/kit-tools";
 import { createMcpClient } from "./client.ts";
+import { clientInfoOfSession } from "./index.ts";
 import { createMcpServer, type McpServerOptions } from "./server.ts";
 import { createMcpTestClient } from "./testing.ts";
 import { MODERN_VERSION } from "./protocol.ts";
@@ -76,6 +77,16 @@ describe("who is talking", () => {
     await post(call, { "mcp-protocol-version": "2025-11-25", "mcp-session-id": "x".repeat(5_000) });
     expect(other.seen).toEqual([{ name: "old-assistant", version: "1" }]);
     expect(seen).toEqual([undefined, undefined, undefined]);
+  });
+  test("a route beside the endpoint reads the client from the same header", async () => {
+    const { post } = build();
+    const started = await post(initialize({ name: "old-assistant", version: "1" }));
+    expect(clientInfoOfSession(started.headers.get("mcp-session-id"))).toEqual({
+      name: "old-assistant",
+      version: "1",
+    });
+    expect(clientInfoOfSession(null)).toBeUndefined();
+    expect(clientInfoOfSession("somebody-else")).toBeUndefined();
   });
   test("two sessions of one client have different ids", async () => {
     const { post } = build();

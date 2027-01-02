@@ -149,7 +149,12 @@ Both answer a WebP of at most 512 pixels a side, with nothing the camera wrote i
 
 ```ts
 import { UploadError } from "@tropicalhub/kit-upload";
-import { treatLogo, treatPicture, UnreadableImageError } from "@tropicalhub/kit-upload/pictures";
+import {
+  ImageTooLargeError,
+  preparePicture,
+  treatLogo,
+  UnreadableImageError,
+} from "@tropicalhub/kit-upload/pictures";
 
 defineUpload({
   policy: defineUploadPolicy({
@@ -162,12 +167,16 @@ defineUpload({
     // ... answer the row of file.uploadId when it exists, as in Declare
     const sent = await files.read(file.fileId);
     if (!sent) throw new UploadError("not_found");
-    const { treated, original } = await treatPicture(
+    const { treated, original } = await preparePicture(
       new Uint8Array(await sent.arrayBuffer()),
       treatLogo, // or treatPortrait
     ).catch((error: unknown) => {
+      // Too many pixels first: it is also an unreadable image.
+      if (error instanceof ImageTooLargeError)
+        throw new UploadError("picture_too_large", { status: 413 });
       if (error instanceof UnreadableImageError)
         throw new UploadError("unreadable_picture", { status: 415 });
+      // A full line or a server without memory: the file stays and the browser tries again.
       throw error;
     });
     await files.put(`${file.fileId}.treated`, treated.bytes, treated.contentType);
@@ -181,7 +190,10 @@ defineUpload({
 - Show `${fileId}.treated`. A new picture is a new `fileId`, so the address changes and no browser shows the old one.
 - Every way in goes through the same treatment: the screen, an import, another system.
 - In the browser, `readPicture(file, { maxBytes })` from `/pictures/client` before `add`: it takes any kind the browser opens (SVG, HEIC and AVIF where it can), makes it smaller when it is too large, and answers `{ file, isSmall }`. It throws `UnreadablePictureError` for what is not a picture. Do not ask for a square, a format or a size, and offer no crop.
+- `preparePicture(bytes, treat, { signal, maxPending, maxPixels })` is the one call of a request handler. Before anything is treated it rejects with `UnreadableImageError` for what is not a PNG, JPEG, WebP or GIF by its bytes (a drawing is not: `readPicture` draws it in the browser), with `ImageTooLargeError` (a kind of it) for more than `maxPixels` (25,000,000) and with `PictureQueueFullError` when `maxPending` (20) calls are already in line in the process, each holding its file. Give it the `request.signal`: who leaves before the turn comes is never treated. It answers `{ treated, original }`, as `treatPicture` does; add `TREATMENT_REVISION` when you store it.
+- Only a damaged or unsupported file is an `UnreadableImageError`. A server without memory or out of time, and a fault of the code, reject with their own error: answer 500 and report it, do not tell the person the file is bad.
 - One picture is open at a time in each process, whoever asks: each may take hundreds of megabytes. Many together wait in line.
+- On Linux, set `MALLOC_MMAP_THRESHOLD_=131072` in the environment of the service that treats pictures: the memory of a large one goes back to the system instead of staying with the process.
 - Keep the original. `treatStored(pictures, treat, TREATMENT_REVISION, { now, onFailed })` treats again, one by one, what an earlier revision made and what came before the treatment: run it in the worker when it starts. You give it three queries (`untreated`, `source`, `replace`); `replace` writes only if `storedAt` is still the one it read.
 - The place that shows a logo has fixed sides and does not crop it again: a square with round corners for a logo, a circle for a person.
 - Bundling the server: `face-cascade.bin` goes next to the bundle by itself. Copy the whole output folder.
@@ -306,20 +318,25 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 
 ### `@tropicalhub/kit-upload/pictures`
 
-- `function openImage(bytes: Uint8Array): Sharp`: Upright and in sRGB: the turn and the color profile the file asks for are applied before anything looks at the pixels.
-- `function originalOf(bytes: Uint8Array): Promise<TreatedImage>`: What is kept to treat again later: the same picture, without what the camera wrote about the person (place, device, time) and no larger than a treatment uses.
+- `class ImageTooLargeError extends UnreadableImageError`: An image with more pixels than are opened: nothing else is known to be wrong with it.
+- `function openImage(`: Upright and in sRGB: the turn and the color profile the file asks for are applied before anything looks at the pixels.
+- `function originalOf(bytes: Uint8Array, limits?: PictureLimits): Promise<TreatedImage>`: What is kept to treat again later: the same picture, without what the camera wrote about the person (place, device, time) and no larger than a treatment uses.
+- `interface PictureLimits`
+- `class PictureQueueFullError extends Error`: Too many pictures are in line already: nothing is wrong with this one, send it again in a while.
 - `interface PictureSource`
+- `async function preparePicture(`: Makes what a request sent ready to keep: `treated` to show and `original` to treat again.
+- `interface PreparePictureOptions extends PictureLimits`
 - `function reading<T>(work: ()`: One picture open at a time: each takes hundreds of megabytes at its worst, and many may arrive together.
 - `interface StoredTreatmentOptions`
 - `interface TreatablePictures`
 - `const TREATED_SIDE`: The side of a treated picture: twice the largest place that shows one.
 - `interface TreatedImage`
 - `interface TreatedPicture`: What a store keeps of a picture.
-- `function treatLogo(bytes: Uint8Array): Promise<TreatedImage>`
+- `function treatLogo(bytes: Uint8Array, limits?: PictureLimits): Promise<TreatedImage>`
 - `type Treatment`: How a picture is treated: `treatLogo` or `treatPortrait`.
 - `const TREATMENT_REVISION`: Raised when a treatment changes what it makes: whoever stores the pictures treats the old ones again from their originals.
-- `async function treatPicture(bytes: Uint8Array, treat: Treatment): Promise<TreatedPicture>`
-- `function treatPortrait(bytes: Uint8Array): Promise<TreatedImage>`
+- `async function treatPicture(`
+- `function treatPortrait(bytes: Uint8Array, limits?: PictureLimits): Promise<TreatedImage>`
 - `async function treatStored(`: Treats what is still to be treated, one at a time, and answers how many changed.
 - `class UnreadableImageError extends Error`: An image that cannot be opened: damaged, of another kind, or with more pixels than a picture needs.
 

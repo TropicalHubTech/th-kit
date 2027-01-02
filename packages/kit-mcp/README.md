@@ -123,6 +123,16 @@ createContext: ({ principal }, _request, { client }) => ({
 
 Revision `2026-07-28` sends it with every request. Earlier ones send it only in `initialize`, so the server writes it into the `Mcp-Session-Id` it answers there and reads it back from that header: nothing is stored, and any process behind a balancer reads it. It is absent when the client declares nothing or does not return the header. **It is the client's own word:** show it and record it, never grant anything by it.
 
+A route beside the endpoint that takes the same credential, such as one that receives the bytes of a file, learns who is calling from the same header, when the program sends it back there too:
+
+```ts
+import { clientInfoOfSession } from "@tropicalhub/kit-mcp";
+
+const client = clientInfoOfSession(request.headers.get("mcp-session-id")); // undefined when there is none
+```
+
+Authenticate that route as you do the endpoint. The id is not signed: anybody can write one with any name, so it is a label for a screen or a history, never proof of which program called. On `2026-07-28` there is no session, so such a route is told nothing.
+
 ### 🧩 Context for your tools
 
 By default a tool receives `{ principal }`. Use `createContext` to add what it needs (database handle, tenant). `claims` from `authenticate` are for this hook only and never go to the model or client:

@@ -52,7 +52,11 @@ export function readClientInfo(value: unknown): McpClientInfo | undefined {
 export const sessionIdFor = (client: McpClientInfo): string =>
   `${SESSION_PREFIX}.${crypto.randomUUID()}.${Buffer.from(JSON.stringify(client)).toString("base64url")}`;
 
-/** The client a session id of this server carries. Undefined for none, or for one it did not write. */
+/**
+ * The client a session id of this server carries, for a route beside the MCP endpoint that takes the same credential (a file
+ * upload): the `Mcp-Session-Id` header the program sends back. Undefined for none, or for one this server did not write; a program
+ * on revision 2026-07-28 has no session. The id is not signed: like `call.client`, it is the client's own word, never proof.
+ */
 export function clientInfoOfSession(sessionId: string | null): McpClientInfo | undefined {
   if (sessionId === null || sessionId.length > MAX_SESSION_ID) return undefined;
   const [prefix, , payload] = sessionId.split(".");

@@ -492,14 +492,14 @@ export const budgets: Budget[] = [
     name: "kit-upload/pictures (server)",
     entry: "packages/kit-upload/dist/pictures/index.js",
     target: "bun",
-    maxGzipBytes: 6_100,
+    maxGzipBytes: 6_800,
     external: ["sharp"],
   },
   {
     name: "kit-upload/pictures/client",
     entry: "packages/kit-upload/dist/pictures/client.js",
     target: "browser",
-    maxGzipBytes: 900,
+    maxGzipBytes: 1_350,
     forbidden: ["treatLogo", "face-cascade", "sharp"],
   },
   {

@@ -3,7 +3,13 @@
 import sharp from "sharp";
 import { findFace } from "./face.ts";
 import { type Box, fullBox, type Raster, withoutBlackBars } from "./raster.ts";
-import { openImage, reading, TREATED_SIDE, type TreatedImage } from "./source.ts";
+import {
+  openImage,
+  type PictureLimits,
+  reading,
+  TREATED_SIDE,
+  type TreatedImage,
+} from "./source.ts";
 
 /** Behind a cut-out person. */
 const BACKDROP = "#e8eaed";
@@ -17,9 +23,9 @@ const SEARCH_SIDE = 480;
 /** A closer crop than this would show its pixels. */
 const SMALLEST_CROP = 160;
 
-export function treatPortrait(bytes: Uint8Array): Promise<TreatedImage> {
+export function treatPortrait(bytes: Uint8Array, limits?: PictureLimits): Promise<TreatedImage> {
   return reading(async () => {
-    const { data, info } = await openImage(bytes)
+    const { data, info } = await openImage(bytes, limits)
       .flatten({ background: BACKDROP })
       .ensureAlpha()
       .raw()

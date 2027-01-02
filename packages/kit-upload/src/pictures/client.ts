@@ -11,6 +11,8 @@ const SHORTEST_TRY = 256;
 const VECTOR_SIDE = 1024;
 /** Below this the picture is stretched wherever it shows large. */
 const SMALL_SIDE = 160;
+/** A width or height a drawing states by itself: a number, with or without a unit, and not a share of the page. */
+const OWN_LENGTH = /^\s*(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*(px|pt|pc|cm|mm|in|q|em|ex|rem)?\s*$/i;
 
 export interface PictureRead {
   /** Ready to send: PNG, JPEG or WebP, whatever the chosen file was. */
@@ -30,6 +32,45 @@ export class UnreadablePictureError extends Error {
 async function beginningOf(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
   return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** The text of a drawing, in the encoding it says it is in: old drawing programs do not write UTF-8. */
+async function textOf(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const [first, second] = bytes;
+  const marked =
+    first === 0xff && second === 0xfe
+      ? "utf-16le"
+      : first === 0xfe && second === 0xff
+        ? "utf-16be"
+        : undefined;
+  const beginning = new TextDecoder().decode(bytes.subarray(0, 200));
+  const declared = /^<\?xml[^>]*?encoding\s*=\s*["']([\w-]+)["']/.exec(beginning)?.[1];
+  return new TextDecoder(marked ?? declared).decode(bytes);
+}
+
+/**
+ * Firefox draws squeezed an SVG that has no size of its own, so one with only a viewBox is given the size of its proportions.
+ * Anything else, a drawing that cannot be parsed included, goes as it is.
+ */
+async function withOwnSize(file: File): Promise<Blob> {
+  if (file.type !== "image/svg+xml") return file;
+  const parsed = new DOMParser().parseFromString(await textOf(file), file.type);
+  const root = parsed.documentElement;
+  const isSized = ["width", "height"].every((side) =>
+    OWN_LENGTH.test(root.getAttribute(side) ?? ""),
+  );
+  const box = root
+    .getAttribute("viewBox")
+    ?.trim()
+    .split(/[\s,]+/)
+    .map(Number);
+  const [, , across = 0, down = 0] = box ?? [];
+  if (isSized || !(across > 0 && down > 0) || parsed.querySelector("parsererror")) return file;
+  const scale = VECTOR_SIDE / Math.max(across, down);
+  root.setAttribute("width", String(Math.max(1, Math.round(across * scale))));
+  root.setAttribute("height", String(Math.max(1, Math.round(down * scale))));
+  return new Blob([new XMLSerializer().serializeToString(root)], { type: file.type });
 }
 
 async function drawn(image: HTMLImageElement, side: number, type: string): Promise<Blob> {
@@ -54,7 +95,8 @@ export async function readPicture(
   file: File,
   { maxBytes = DEFAULT_MAX_BYTES }: { maxBytes?: number } = {},
 ): Promise<PictureRead> {
-  const address = URL.createObjectURL(file);
+  // A file that cannot even be read is left for the image to refuse.
+  const address = URL.createObjectURL(await withOwnSize(file).catch(() => file));
   try {
     const image = new Image();
     image.src = address;

@@ -93,7 +93,7 @@
       "budgetBytes": 350
     },
     "kit-mcp": {
-      "gzipBytes": 6578,
+      "gzipBytes": 6587,
       "budgetBytes": 6700
     },
     "kit-mcp/client": {
@@ -285,12 +285,12 @@
       "budgetBytes": 3050
     },
     "kit-upload/pictures": {
-      "gzipBytes": 5976,
-      "budgetBytes": 6100
+      "gzipBytes": 6624,
+      "budgetBytes": 6800
     },
     "kit-upload/pictures/client": {
-      "gzipBytes": 831,
-      "budgetBytes": 900
+      "gzipBytes": 1276,
+      "budgetBytes": 1350
     },
     "kit-drafts": {
       "gzipBytes": 3773,
