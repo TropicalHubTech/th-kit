@@ -102,10 +102,10 @@ export const uploadClient = createUploadClient({
 Create it once, outside of any screen: what is being sent goes on when the screen closes.
 
 - `add` answers the ids at once, so a text can already point to a file that is still going. The id is the `uploadId` of the server.
-- `getSnapshot()` gives `status` (`queued`, `sending`, `waiting`, `paused`, `finishing`, `done`, `failed`), `progress`, `bytesPerSecond`, `secondsLeft`, `error.code` and `result`. Only the entry that changed is a new object.
+- `getSnapshot()` gives `status` (`queued`, `sending`, `waiting`, `paused`, `finishing`, `done`, `failed`), `waitingFor` (only while `waiting`: `connection` when no answer came, `server` when one came and said to come back), `progress`, `bytesPerSecond`, `secondsLeft`, `error.code` and `result`. Only the entry that changed is a new object.
 - `fileOf(id)` gives the chosen file while this tab has it: see Showing a chosen file.
 - `pause`, `resume`, `retry`, `cancel`, `dismiss`. Finished ones stay in the list until `dismiss`, or leave after `keepDoneMs`.
-- It tries again by itself when the connection fails, faster when the browser says the network is back, and stops at a refusal.
+- It tries again by itself when the connection fails, faster when the browser says the network is back, and stops at a refusal. Failures in a row end it (`attempts`), except without a network, when it waits for as long as it takes. In React Native give `isOnline` and call `wake()` when the network is back.
 - On another site, `withCredentials: true` sends the cookies, and the server names this site in `origins`.
 - On a shared computer, `resumeScope: personId` keeps one person from continuing the file of another.
 - After a reload the browser no longer has the file: choosing the same file again continues from where it was.
@@ -313,6 +313,7 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 - `interface UploadPolicy`: The rule of one kind of file, declared once and checked on both sides.
 - `type UploadStatus`
 - `interface UploadView`
+- `type UploadWait`: `connection`: no answer came.
 - `function watchFilePreview(`: Says what a chosen file can be shown as, and its address: `show` is called at once and again when the file has been opened.
 - `const xhrTransport: Transport`: With XMLHttpRequest, in browsers and React Native: `fetch` does not say how much of a body has gone.
 

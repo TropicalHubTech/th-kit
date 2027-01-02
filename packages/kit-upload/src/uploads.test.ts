@@ -240,6 +240,54 @@ describe("a file through the client", () => {
     expect(await app.contentOf(id)).toEqual(bytes);
   });
 
+  test("says whether it waits for the connection or for the server", async () => {
+    const app = startApp();
+    let failure: "connection" | "server" | null = null;
+    const transport = createTestTransport(
+      async (request) =>
+        failure === "server" ? new Response(null, { status: 503 }) : app.http.fetch(request),
+      () => (failure === "connection" ? "before" : null),
+    );
+    const client = app.client({ transport });
+    const waits = new Set<string | null>();
+    const seen = new Set<string | null>();
+    client.subscribe(() => {
+      const upload = client.getSnapshot()[0];
+      if (!upload) return;
+      (upload.status === "waiting" ? waits : seen).add(upload.waitingFor);
+      if (waits.has(failure)) failure = null;
+    });
+    for (const reason of ["connection", "server"] as const) {
+      waits.clear();
+      failure = reason;
+      const file = fileOf(patternedBytes(10 * KIB, 4));
+      const [id = ""] = client.add({ kind: "note.file", file, input: { noteId: "1" } });
+      await client.finished(id);
+      client.dismiss(id);
+      expect([...waits]).toEqual([reason]);
+    }
+    // What it waited for is not said once it goes again.
+    expect([...seen]).toEqual([null]);
+  });
+
+  test("without a network it waits for as long as it takes, and goes on when it is back", async () => {
+    const app = startApp();
+    let isOnline = false;
+    const transport = createTestTransport(app.http.fetch, () => (isOnline ? null : "before"));
+    const client = app.client({ transport, attempts: 2, isOnline: () => isOnline });
+    const bytes = patternedBytes(100 * KIB, 4);
+    client.subscribe(() => {
+      if (transport.requests.length >= 10) isOnline = true;
+    });
+    const [id = ""] = client.add({
+      kind: "note.file",
+      file: fileOf(bytes),
+      input: { noteId: "1" },
+    });
+    await client.finished(id);
+    expect(await app.contentOf(id)).toEqual(bytes);
+  });
+
   test("pauses, resumes after a reload with the same file, and a cancelled one leaves nothing", async () => {
     const app = startApp();
     const kept = new Map<string, string>();
