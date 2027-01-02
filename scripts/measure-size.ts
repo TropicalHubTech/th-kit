@@ -408,6 +408,27 @@ export const budgets: Budget[] = [
     forbidden: ["defineAuth", "decideQuickSignIn", "node:crypto", "argon2id"],
   },
   {
+    name: "kit-auth/access-code (server)",
+    entry: "packages/kit-auth/dist/access-code.js",
+    target: "bun",
+    maxGzipBytes: 5_200,
+  },
+  {
+    name: "kit-auth/access-code/client",
+    entry: "packages/kit-auth/dist/access-code-client.js",
+    target: "browser",
+    maxGzipBytes: 1_700,
+    forbidden: ["createAccessCode(", "node:crypto", "timingSafeEqual"],
+  },
+  {
+    name: "kit-auth/access-code/react (react external)",
+    entry: "packages/kit-auth/dist/access-code-react.js",
+    target: "browser",
+    maxGzipBytes: 200,
+    external: ["react"],
+    forbidden: ["createAccessCode(", "node:crypto"],
+  },
+  {
     name: "kit-auth/client",
     entry: "packages/kit-auth/dist/client.js",
     target: "browser",

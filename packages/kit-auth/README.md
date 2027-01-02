@@ -32,7 +32,7 @@ Every signed-in request pays `authenticate`: one session read and your account l
 | `authenticate`, memory store, p50      | <!-- bench:auth.memory.authenticate.p50Micros -->1.2 µs                                                                  |
 | `authenticate`, Postgres 17, p50 / p99 | <!-- bench:auth.postgres.authenticate.p50Micros -->103 µs / <!-- bench:auth.postgres.authenticate.p99Micros -->211 µs    |
 | Code request, Postgres 17, p50         | <!-- bench:auth.postgres.requestCode.p50Micros /1000 -->5.1 ms                                                           |
-| Size, core / `/http` (gzip)            | <!-- bench:size.sizes.kit-auth.gzipBytes /1000 -->8.7 KB / <!-- bench:size.sizes.kit-auth/http.gzipBytes /1000 -->3.0 KB |
+| Size, core / `/http` (gzip)            | <!-- bench:size.sizes.kit-auth.gzipBytes /1000 -->8.7 KB / <!-- bench:size.sizes.kit-auth/http.gzipBytes /1000 -->3.1 KB |
 | Size, browser `/client` (gzip)         | <!-- bench:size.sizes.kit-auth/client.gzipBytes /1000 -->2.5 KB                                                          |
 
 One request at a time on a desktop computer. A code request commits three transactions (two request counts, one of them for the hourly mail ceiling, then the code), so its time is mostly database commits and round trips. It got slower with the security fixes, which added one of those transactions; `authenticate` did not change beyond run-to-run noise. Run it on your machine with `bun run bench:auth`.
@@ -162,6 +162,61 @@ const issued = await auth.openSession(account); // refused if the account change
 
 Pass `signInRoutes: false` to `createAuthRoutes`, which leaves out `/auth/code/verify`, `/auth/password` and `/auth/password/reset`, since each skips your step. Write your own with `http.route` (Origin check, client address, body and error answers) and answer `http.signedIn(issued)`. `resetPassword` and `verifyCode` also open a session: end it with `signOut(issued.token)` and never hand the token out, then send the person through your sign-in. `openSession` serves your own proofs too (single sign-on, an accepted invitation).
 
+### Access code, to close a test host
+
+`@tropicalhub/kit-auth/access-code` asks one shared code before anything else of a test host on the internet: pages, API, sign-in and WebSocket. It is a door, not a login (one code for a team says nothing about who came in), and it never belongs in production: leave the variable empty there.
+
+```ts
+import { createAccessCode } from "@tropicalhub/kit-auth/access-code";
+
+const code = Bun.env.ACCESS_CODE; // 12 characters or more; unset in production
+const access = code
+  ? createAccessCode({
+      code,
+      secret: Bun.env.AUTH_SECRET ?? "", // 32+ random characters
+      origins: ["https://orders.staging.example.com"],
+      clientIp: { trustedProxyHops: 1 }, // 0 when Bun is reached directly
+      open: { paths: ["/api/health"], prefixes: ["/_next/", "/brand/"] }, // closed unless listed
+    })
+  : null;
+
+const routes = { "/api/health": new Response("ok"), "/api/orders": () => Response.json([]) };
+const handle = (request: Request, server: Bun.Server<undefined>) =>
+  new URL(request.url).pathname === "/realtime" && server.upgrade(request)
+    ? undefined
+    : new Response("your pages, the code page at /access-code included");
+
+Bun.serve({
+  // `access.routes` is `POST /auth/access-code`.
+  routes: { ...access?.routes, ...(access ? access.protect(routes) : routes) },
+  fetch: access ? access.protectFetch(handle) : handle, // forget this one and what no route takes stays open
+  websocket: { message() {} },
+});
+```
+
+- A navigation (`GET` or `HEAD` that accepts `text/html`) without the code goes to `page` (`/access-code`, yours to draw) with a `next` of this same origin. Everything else, an upgrade included, gets `401` `access_code_required`: when your app reads it, open the page.
+- `open` is for what that page needs to be drawn and for what programs call with credentials of their own (a health check, `/mcp`, OAuth token endpoints). A prefix ends with `/`; a path with `//`, a backslash or an encoded slash or dot is never open by a prefix. A route with a parameter or `*` is open only for a path it really takes.
+- `access.protect` wraps functions, method tables, `Response` and `Bun.file`. An HTML import is served by Bun with nothing to ask first, so it is refused unless declared open.
+- The pass is a cookie (`__Host-`, `HttpOnly`, `SameSite=Lax`, `Secure` except on localhost) good for 7 days, signed with `secret` and a key derived from the code: a new code or secret ends every pass, and nothing is stored.
+- Eight wrong codes in 15 minutes from one network (IPv4 address or IPv6 `/64`) make it wait; the answer says how long and nothing about the code sent meanwhile. The count lives in the memory of one process.
+- `access.isUnlocked` is the `accessGate` of the quick sign-in. `access.check(request)` is for a handler you cannot wrap.
+
+The code page is yours; the hook gives it what is being sent, the wait, the refusal and the way on:
+
+```tsx
+import { createAccessCodeClient } from "@tropicalhub/kit-auth/access-code/client";
+import { useAccessCode } from "@tropicalhub/kit-auth/access-code/react";
+
+const accessCode = createAccessCodeClient(); // { url } when `path` differs; `destination` to narrow `next`
+
+function AccessCodePage() {
+  const { status, waitSeconds, error, submit, clearError } = useAccessCode(accessCode);
+  // your field: `submit(typed)`, `clearError()` when it changes, `waitSeconds` while the button waits
+}
+```
+
+For tests of that page, `createFakeAccessCodeClient({ code })` from `/testing` runs the same client over a server in memory (`calls`, `opened`, `failNext`).
+
 ### Quick sign-in, to test with several accounts
 
 `@tropicalhub/kit-auth/quick-sign-in` signs in as anybody with one click. It is a way around the login, so where it exists is an allowlist, decided at boot:
@@ -181,7 +236,7 @@ const quick = createQuickSignInRoutes(auth, http, {
     publicUrl: Bun.env.PUBLIC_URL,
     isDevelopment: Bun.argv.includes("--dev"), // said by your launcher, never guessed
     requestedHost: Bun.env.QUICK_SIGN_IN, // e.g. orders.staging.example.com; empty in production
-    accessGate: (request) => gate.isOpenTo(request), // yours: whether this request already passed the access code
+    accessGate: access?.isUnlocked, // whether this request already passed the access code
   },
   people: () => users.active(), // { id, name, email, ...what the screen shows }
   findAccount: (id) => users.byId(id),
@@ -388,7 +443,10 @@ The fakes are for tests only: `defineAuth` takes the fake hasher and the fake de
 | `@tropicalhub/kit-auth/http`                 | `createAuthRoutes` for `Bun.serve`                                                     |
 | `@tropicalhub/kit-auth/client`               | `createAuthClient`, `createFakeAuthClient`, `openFreshOnPersonChange` (no server code) |
 | `@tropicalhub/kit-auth/react`                | `AuthProvider`, `useAuth`, `useAuthClient`                                             |
-| `@tropicalhub/kit-auth/testing`              | `runAuthConformance` (needs `bun:test`)                                                |
+| `@tropicalhub/kit-auth/testing`              | `runAuthConformance`, `createFakeAccessCodeClient` (needs `bun:test`)                  |
+| `@tropicalhub/kit-auth/access-code`          | `createAccessCode`, for a test host behind a shared code                               |
+| `@tropicalhub/kit-auth/access-code/client`   | `createAccessCodeClient`, `safeReturnPath` (no server code)                            |
+| `@tropicalhub/kit-auth/access-code/react`    | `useAccessCode`                                                                        |
 | `@tropicalhub/kit-auth/quick-sign-in`        | `createQuickSignInRoutes`, `decideQuickSignIn`, `isFromThisMachine`                    |
 | `@tropicalhub/kit-auth/quick-sign-in/client` | `createQuickSignInClient` (no server code)                                             |
 | `@tropicalhub/kit-auth/quick-sign-in/react`  | `useQuickSignIn`                                                                       |

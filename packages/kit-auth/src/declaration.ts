@@ -209,7 +209,7 @@ function checkGuessChance(digits: number, budget: GuessBudget, codesPerHour: num
  * Catches filler (one character, a short word repeated), not a clever guess: the estimate is only what the characters used
  * suggest, set below the lowest that 32 random hexadecimal characters or digits reach.
  */
-function isFiller(secret: string): boolean {
+export function isFiller(secret: string): boolean {
   const counts = new Map<string, number>();
   for (const character of secret) counts.set(character, (counts.get(character) ?? 0) + 1);
   let bits = 0;
