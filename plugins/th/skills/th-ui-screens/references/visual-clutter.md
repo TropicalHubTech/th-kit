@@ -27,6 +27,7 @@ This reference complements the `th-ui-screens` index (how to build). Here is **w
 - Metadata that changes constantly (elapsed time, tokens, cost) stays off the row: it goes to a tooltip, detail panel or palette.
 - **No label that repeats the context.** If the section is already called "Terminal", the row does not say "Terminal". If the group is the client, the row does not repeat the client.
 - An icon only if it truly identifies or differentiates. A decorative icon goes.
+- **Cutting has a floor.** The logo of a known brand, the photo or logo of who it is about, and the icon that tells one type from another are information: they stay. A screen left with nothing but text was cut too far.
 
 **Per screen, toolbar or panel:**
 - At most **2 levels of emphasis** at rest (primary and secondary) plus one "dimmed" level for support. A third level requires justification.

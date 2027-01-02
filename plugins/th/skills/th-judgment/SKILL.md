@@ -67,6 +67,7 @@ Look at the whole screen, not just the touched part, and answer with what you se
 4. Does it look made for this product, at the level of its best screen, or would it fit any app?
 5. Does the motion help understanding and end smoothly?
 6. Is every new piece of text true and part of the request?
+7. Does it show care, or is it all text in equal boxes? Return the list of the "Care" section of `visual-refinement.md`, starting with every known brand named on the screen and whether its logo is there.
 
 **The 25 rules, one by one.** For a medium or large change, read `th-ui-screens/references/visual-refinement.md` and return the table `rule | desktop | tablet | phone | what was seen`, with all 25 rows in the numbering used there, each with a measured number or a screenshot. For a small one, only the rules that the touched section affects. A rule that does not apply says why; a row without proof counts as not checked. The text of the rules lives only in that file.
 
@@ -80,7 +81,8 @@ It is **approved** or **rejected**, one per subject; there is no "approved with 
 - a broken rule from the design skills, including any of the 25, except when the project's brand asks for the opposite; a missing state, something clipped, misaligned, unreadable or flickering;
 - screen text that states something nobody asked for and that cannot be proven;
 - a screen that got worse than the previous one;
-- on a new screen or redesign, a result that is correct but generic: say which part and what it lacks;
+- on a new screen or redesign, a result that is correct but generic or cold: say which part and what it lacks;
+- a known brand shown only in text, or with a generic glyph, while its official logo exists;
 - a measurement, screenshot or row of the 25-rule table that the size requires and was not done, tablet included.
 
 **Does not reject:**

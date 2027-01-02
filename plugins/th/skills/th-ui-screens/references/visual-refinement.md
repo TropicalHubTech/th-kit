@@ -47,6 +47,18 @@ The numbering is fixed: `th-judgment` enforces these rules one by one, by number
 24. **Only real content.** No data, feature, button or sentence the product does not have. A demo uses made-up data that looks real, never a client's.
 25. **One house.** Brand, typography, controls and gestures are the same on every screen: if you change one, carry it to its siblings in the same delivery. A change that stops halfway fails.
 
+## Care: what the 25 rules do not see
+
+The rules above take away what is wrong. A screen can pass all of them and still feel cold: white rectangles with nothing but text. Before delivering, list the answers, screen by screen:
+
+- **Brands:** every known product, service, company, operating system and file type named on the screen, and whether it shows its own logo. One in text alone, or with a generic glyph while an official logo exists, is must-fix (`screens-and-primitives.md`).
+- **Recognition:** what the person looks for there (type, status, channel, section, who it is about) is found by its shape before it is read. Sibling sections with different subjects do not look like the same box with other words.
+- **People and companies** show their photo or logo wherever there is room for it, not just the name.
+- **The moment something ends well** (sent, approved, connected, published) has an answer of its own, short and proportional to what it cost the person. It is not the same notice as a saved field.
+- **The words** sound like somebody who knows what the person is going through, without jokes in an error or in something urgent.
+
+Care is choosing well, not adding everywhere: an icon that is the same on every row, or that stands for nothing, still goes.
+
 **When the brand and a rule disagree, the brand wins** (at Tropical Hub, `th-2027`: orange and magenta gradient on the primary button, green bar). List the conflict for whoever asked, instead of deciding silently.
 
 ## Where alignment fails most
