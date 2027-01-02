@@ -3906,7 +3906,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-tools/` (`SKILL.md`
 
 ---
 
-# @tropicalhub/kit-upload 1.4.0
+# @tropicalhub/kit-upload 1.4.1
 
 # @tropicalhub/kit-upload
 
