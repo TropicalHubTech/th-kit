@@ -40,7 +40,7 @@ Answer according to what this client's system does, verified in the code, the co
 
 What the client reads here follows the same rules as a message to them.
 
-- **The client does not set up a scenario.** Leave an example ready, with test data, that goes through the rule that changed (if you changed margin, the example has margin), and open it yourself first.
+- **Take the client by the hand: they never set up a scenario.** With or without a preview, create the whole test record (deal, company, contact, quote, whatever it takes), equal to the case that failed: if the error needs a quote with 34 items and certain margins, the example has the 34 items and those margins. It goes through the rule that changed, its name says it is a test, and you open it yourself first. List in the ticket everything you created, for the team.
 - **Say what changed, with the before and after.** Whatever does not open in a preview, such as a document template, goes as images; without staging, images or video in the ticket.
 - **An important part that cannot be seen there** is stated, so that it, and only it, can be checked later.
 - **Changed after approval:** the approval is no longer valid. Say what changed.
