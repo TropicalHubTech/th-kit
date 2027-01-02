@@ -1,9 +1,9 @@
 // The pictures already stored, treated as the new ones are: those that came before the treatment, those the version before stored
 // after a return to it, and all of them when the treatment gets better.
-import { originalOf, type TreatedImage } from "./source.ts";
+import { originalOf, type PictureLimits, type TreatedImage } from "./source.ts";
 
 /** How a picture is treated: `treatLogo` or `treatPortrait`. */
-export type Treatment = (bytes: Uint8Array) => Promise<TreatedImage>;
+export type Treatment = (bytes: Uint8Array, limits?: PictureLimits) => Promise<TreatedImage>;
 
 /** What a store keeps of a picture. */
 export interface TreatedPicture {
@@ -29,9 +29,13 @@ export interface TreatablePictures {
   replace(id: string, picture: TreatedPicture, storedAt: Date, at: Date): Promise<boolean>;
 }
 
-export async function treatPicture(bytes: Uint8Array, treat: Treatment): Promise<TreatedPicture> {
-  const treated = await treat(bytes);
-  return { treated, original: (await originalOf(bytes)).bytes };
+export async function treatPicture(
+  bytes: Uint8Array,
+  treat: Treatment,
+  limits?: PictureLimits,
+): Promise<TreatedPicture> {
+  const treated = await treat(bytes, limits);
+  return { treated, original: (await originalOf(bytes, limits)).bytes };
 }
 
 export interface StoredTreatmentOptions {

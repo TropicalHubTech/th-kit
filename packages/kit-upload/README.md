@@ -114,12 +114,17 @@ return file
 A logo or the photo of a person, treated when it arrives (`bun add sharp@^0.35.6`):
 
 ```ts
-import { treatLogo, treatPicture } from "@tropicalhub/kit-upload/pictures";
+import { preparePicture, treatLogo } from "@tropicalhub/kit-upload/pictures";
 
-// In onComplete. Or treatPortrait, for a person.
-const { treated, original } = await treatPicture(bytes, treatLogo);
-await files.put(`${file.fileId}.treated`, treated.bytes, treated.contentType);
+// A route that receives the picture. Or treatPortrait, for a person.
+const bytes = new Uint8Array(await request.arrayBuffer());
+const { treated, original } = await preparePicture(bytes, treatLogo, { signal: request.signal });
+await files.put(`${id}.treated`, treated.bytes, treated.contentType);
 ```
+
+In `onComplete` of an upload, call it the same way without `signal`: there is no request there.
+
+It refuses what is not a picture, too many pixels (`ImageTooLargeError`) and a line that is full (`PictureQueueFullError`). On Linux, `MALLOC_MMAP_THRESHOLD_=131072` in the environment of the service gives the memory of a large picture back to the system.
 
 ## 📚 API
 
@@ -130,7 +135,7 @@ await files.put(`${file.fileId}.treated`, treated.bytes, treated.contentType);
 | `@tropicalhub/kit-upload/client`          | `createUploadClient`, `watchFilePreview`, `filesFrom` (drop and paste, folders included), transports              |
 | `@tropicalhub/kit-upload/react`           | `UploadProvider`, `useUploads`, `useUploadClient`, `useFileDrop`, `useFilePaste`, `useFilePreview`                |
 | `@tropicalhub/kit-upload/folder`          | `createFolderFileStore(dir)`                                                                                      |
-| `@tropicalhub/kit-upload/pictures`        | `treatLogo`, `treatPortrait`, `treatPicture`, `treatStored`; needs `sharp`                                        |
+| `@tropicalhub/kit-upload/pictures`        | `preparePicture`, `treatLogo`, `treatPortrait`, `treatPicture`, `treatStored`; needs `sharp`                      |
 | `@tropicalhub/kit-upload/pictures/client` | `readPicture`: any picture the browser opens, as a file the server can treat                                      |
 | `@tropicalhub/kit-upload/s3`              | `createS3FileStore({ bucket, region, ... })`, for S3 and what speaks like it                                      |
 | `@tropicalhub/kit-upload/postgres`        | `createPostgresUploadStore(sql)`; table in `sql/upload.sql`                                                       |

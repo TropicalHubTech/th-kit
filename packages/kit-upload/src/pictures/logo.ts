@@ -17,7 +17,13 @@ import {
   type Raster,
   readBorder,
 } from "./raster.ts";
-import { openImage, reading, TREATED_SIDE, type TreatedImage } from "./source.ts";
+import {
+  openImage,
+  type PictureLimits,
+  reading,
+  TREATED_SIDE,
+  type TreatedImage,
+} from "./source.ts";
 
 type Color = Exclude<Ground, "clear">;
 
@@ -62,9 +68,9 @@ interface Place {
 /** `border` is null for a picture that goes to its own edges. */
 type FullPlan = Omit<Plan, "border"> & { border: Plan["border"] | null };
 
-export function treatLogo(bytes: Uint8Array): Promise<TreatedImage> {
+export function treatLogo(bytes: Uint8Array, limits?: PictureLimits): Promise<TreatedImage> {
   return reading(async () => {
-    const { data, info } = await openImage(bytes)
+    const { data, info } = await openImage(bytes, limits)
       .ensureAlpha()
       .raw()
       .toBuffer({ resolveWithObject: true });

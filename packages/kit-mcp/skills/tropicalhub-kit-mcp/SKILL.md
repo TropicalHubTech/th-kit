@@ -140,7 +140,7 @@ export const tenantServer = serveMcp<ShopContext>({
 });
 ```
 
-`createContext(caller, request, { signal, client })` also learns which application is calling: `client?.name` (with `version` and `title` when given), as the client says itself. Record it, show it, never authorise by it.
+`createContext(caller, request, { signal, client })` also learns which application is calling: `client?.name` (with `version` and `title` when given), as the client says itself. Record it, show it, never authorise by it. A route beside the endpoint that takes the same credential (a file upload) reads the same name with `clientInfoOfSession(request.headers.get("mcp-session-id"))`, when the program sends the header back there; it is undefined on `2026-07-28`, which has no session, and the id is not signed, so it is a label, never proof.
 
 ## Pattern 4: inside your own Bun.serve
 
