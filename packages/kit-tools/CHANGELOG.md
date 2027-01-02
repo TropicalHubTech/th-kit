@@ -1,5 +1,11 @@
 # @tropicalhub/kit-tools
 
+## 0.6.0
+
+### Minor Changes
+
+- f0b90a4: `runTool` takes a `signal` and hands it to `execute` as a third argument, `{ signal }` (`ToolExecution`), so a long tool can stop with the caller. Tools that take two arguments need no change.
+
 ## 0.5.0
 
 ### Minor Changes

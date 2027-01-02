@@ -61,24 +61,24 @@
       "budgetBytes": 700
     },
     "kit-tools": {
-      "gzipBytes": 1947,
+      "gzipBytes": 1963,
       "budgetBytes": 2000
     },
     "kit-ai": {
-      "gzipBytes": 15473,
-      "budgetBytes": 15600
+      "gzipBytes": 16096,
+      "budgetBytes": 16200
     },
     "kit-ai/router": {
-      "gzipBytes": 2620,
+      "gzipBytes": 2624,
       "budgetBytes": 2700
     },
     "kit-ai/decisions": {
-      "gzipBytes": 4144,
+      "gzipBytes": 4148,
       "budgetBytes": 4200
     },
     "kit-ai/catalog": {
-      "gzipBytes": 16168,
-      "budgetBytes": 16400
+      "gzipBytes": 18526,
+      "budgetBytes": 18700
     },
     "kit-ai/models": {
       "gzipBytes": 2725,
@@ -93,7 +93,7 @@
       "budgetBytes": 350
     },
     "kit-mcp": {
-      "gzipBytes": 6578,
+      "gzipBytes": 6592,
       "budgetBytes": 6700
     },
     "kit-mcp/client": {

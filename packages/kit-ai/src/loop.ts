@@ -2,6 +2,7 @@ import {
   isValid,
   needsApproval,
   runTool,
+  type ToolRunResult,
   type ToolContext,
   type ToolDefinition,
   type ToolFailure,
@@ -17,6 +18,7 @@ import {
 import {
   AiProviderError,
   MAYBE_CHARGED,
+  ToolLimitError,
   type AiErrorCode,
   type AiProvider,
   type CallOptions,
@@ -24,12 +26,14 @@ import {
   type CompletionRequest,
   type CompletionResult,
   type ToolCall,
+  type ToolHost,
 } from "./types.ts";
 
 // The tool-use loop, written once for every assistant. The model either answers or asks for tools; each ask is validated and
 // run by the base, the result goes back as data, and the model is called again, up to a FIXED number of calls and a FIXED
 // cost. Every call is paid and none is ever repeated: a failure ends the loop and says how much was (or may have been) spent.
-// A tool that declares `approve` pauses the loop before any tool of that step runs, and resumes with decisions later.
+// A tool that declares `approve` pauses the loop before any tool of that step runs, and resumes with decisions later. A provider
+// that holds the loop itself (a subscription) is given a `ToolHost` instead, which checks and runs each tool the same way.
 
 /** Tool asks the base honours in one model turn (the rest are ignored): a model that asks for fifty is misbehaving. */
 export const MAX_TOOL_CALLS_PER_STEP = 4;
@@ -42,6 +46,15 @@ export interface ToolLoopInput {
   toolContext: ToolContext;
   /** Most model calls (a plain answer is one). The last call cannot ask for tools: one more ask is `step_limit`. */
   maxSteps: number;
+  /** Most tools run; one more ask is `step_limit`. Default `(maxSteps - 1) * MAX_TOOL_CALLS_PER_STEP`. */
+  maxToolCalls?: number | undefined;
+  /** Once input and output tokens reach this, no more tools run and no more calls are made (`budget`). Default none. */
+  maxTokens?: number | undefined;
+  /**
+   * Characters of the longest tool result the model is given, its wrapper included; a longer one is `bad_output`. Default
+   * `TOOL_RESULT_MAX_CHARS`. Give the same number to `estimateLoopCostMicros` when you reserve.
+   */
+  maxToolResultChars?: number | undefined;
   /** Most the whole loop may cost, in millionths of a dollar: the amount the ledger reserved. */
   budgetMicros: number;
   pricing?: Pricing;
@@ -58,6 +71,8 @@ export interface ToolLoopInput {
    * request's `messages` is the loop's own array and keeps growing: copy what you keep before returning.
    */
   onExchange?: (exchange: LoopExchange) => void;
+  /** Told about each tool as it starts, to show progress; `onToolRun` says how it ended. It must not throw. */
+  onToolStart?: (start: LoopToolStart) => void;
   /** Told about each tool the model asked for, with the input it gave and how the run ended. */
   onToolRun?: (run: LoopToolRun) => void;
   /** Decisions for the pending approvals of `resume`. Every approval-gated call needs one. */
@@ -75,6 +90,14 @@ export interface LoopExchange {
   completion?: CompletionResult;
   /** The provider's error code when the call failed. */
   failure?: AiErrorCode;
+}
+
+/** A tool about to run: one the model may use, past the hooks, its input still to be checked. */
+export interface LoopToolStart {
+  step: number;
+  callId: string;
+  name: string;
+  input: unknown;
 }
 
 /** One tool the model asked for in a step. */
@@ -193,12 +216,13 @@ export function estimateLoopCostMicros(
   maxOutputTokens: number,
   maxSteps: number,
   pricing: Pricing = defaultPricing,
+  maxToolResultChars: number = TOOL_RESULT_MAX_CHARS,
 ): number {
   let total = 0;
   for (let step = 0; step < maxSteps; step++)
     total += pricing.estimateCostMicros(
       model,
-      promptCharacters + step * MAX_TOOL_CALLS_PER_STEP * TOOL_RESULT_MAX_CHARS,
+      promptCharacters + step * MAX_TOOL_CALLS_PER_STEP * maxToolResultChars,
       maxOutputTokens,
     );
   return total;
@@ -214,15 +238,25 @@ export function estimateResumedLoopCostMicros(
   maxOutputTokens: number,
   remainingSteps: number,
   pricing: Pricing = defaultPricing,
+  maxToolResultChars: number = TOOL_RESULT_MAX_CHARS,
 ): number {
   return estimateLoopCostMicros(
     model,
-    promptCharacters + MAX_TOOL_CALLS_PER_STEP * TOOL_RESULT_MAX_CHARS,
+    promptCharacters + MAX_TOOL_CALLS_PER_STEP * maxToolResultChars,
     maxOutputTokens,
     remainingSteps,
     pricing,
+    maxToolResultChars,
   );
 }
+
+/** A run nobody waits for any more counts as failed, whatever the tool does later. */
+const abandoned = (signal: AbortSignal) =>
+  new Promise<ToolRunResult>((resolve) => {
+    const giveUp = () => resolve({ ok: false, reason: "failed" });
+    if (signal.aborted) giveUp();
+    else signal.addEventListener("abort", giveUp, { once: true });
+  });
 
 const charactersOf = (request: CompletionRequest): number => {
   let total = request.system.length;
@@ -329,13 +363,17 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
     isShowing = false;
     onText?.("");
   };
-  const appendMessage = async (
+  const maxResultChars = input.maxToolResultChars ?? TOOL_RESULT_MAX_CHARS;
+  const resultOf = async (
     call: ToolCall,
     step: number,
     action: { kind: "normal" } | { kind: "denied" } | { kind: "edited"; input: unknown },
-  ): Promise<void> => {
+    /** Of a provider that runs the loop (`ToolHost.run`). */
+    hosted?: { stop: AbortSignal; abandon: AbortSignal },
+  ): Promise<{ content: string; isError: boolean }> => {
     const tool = byName.get(call.name);
     let content: string;
+    let isError = true;
     if (!tool) {
       toolRuns.push({ name: call.name, outcome: "unknown" });
       input.onToolRun?.({
@@ -390,7 +428,33 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
         });
         content = toolResultText(tool.name, { error: "denied" });
       } else {
-        const outcome = await runTool(tool, actualInput, toolContext);
+        const stop = hosted?.stop ?? input.signal;
+        if (!stop?.aborted)
+          try {
+            input.onToolStart?.({ step, callId: call.id, name: tool.name, input: actualInput });
+          } catch {
+            // A broken observer never changes the answer.
+          }
+        // A slow `beforeTool`, or `onToolStart` itself, may have outlived the run: nothing starts then.
+        let outcome: ToolRunResult = { ok: false, reason: "failed" };
+        if (!stop?.aborted) {
+          const executed = runTool(tool, actualInput, toolContext, { signal: stop });
+          outcome = await (hosted ? Promise.race([executed, abandoned(hosted.abandon)]) : executed);
+        }
+        const textOf = (result: ToolRunResult) =>
+          toolResultText(
+            tool.name,
+            result.ok
+              ? { result: result.output }
+              : { error: result.reason, ...(result.message ? { message: result.message } : {}) },
+          );
+        content = textOf(outcome);
+        // Refused for its size before anyone is told how the run went.
+        if (content.length > maxResultChars) {
+          outcome = { ok: false, reason: "bad_output" };
+          content = textOf(outcome);
+        }
+        isError = !outcome.ok;
         const run: ToolRun = outcome.ok
           ? { name: tool.name, outcome: "ok", output: outcome.output }
           : { name: tool.name, outcome: outcome.reason };
@@ -411,19 +475,41 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
             // A broken observer never changes the answer.
           }
         }
-        content = toolResultText(
-          tool.name,
-          outcome.ok
-            ? { result: outcome.output }
-            : { error: outcome.reason, ...(outcome.message ? { message: outcome.message } : {}) },
-        );
-        if (content.length > TOOL_RESULT_MAX_CHARS)
-          content = toolResultText(tool.name, { error: "bad_output" });
       }
     }
+    return { content, isError };
+  };
+  const appendMessage = async (...asked: Parameters<typeof resultOf>): Promise<void> => {
+    const [call] = asked;
+    const { content } = await resultOf(...asked);
     messages.push({ role: "tool", toolCallId: call.id, toolName: call.name, content });
     characters += content.length;
   };
+  const maxToolCalls = input.maxToolCalls ?? (input.maxSteps - 1) * MAX_TOOL_CALLS_PER_STEP;
+  const tokensLeft = () =>
+    input.maxTokens === undefined
+      ? undefined
+      : input.maxTokens - usage.inputTokens - usage.outputTokens;
+  // A provider that runs the loop itself cannot pause, and makes its model calls out of reach of `beforeModel`: with a tool that
+  // may wait for a person, or such a middleware, it is given no host, and refuses.
+  const canBeHosted =
+    tools.length > 0 &&
+    tools.every((tool) => tool.approve === undefined || tool.approve === false) &&
+    !input.middleware?.some((middleware) => middleware.beforeModel);
+  const hostFrom = (step: number): ToolHost => ({
+    maxSteps: input.maxSteps - step + 1,
+    maxToolCalls: maxToolCalls - toolRuns.length,
+    maxToolCallsPerStep: MAX_TOOL_CALLS_PER_STEP,
+    maxToolResultChars: maxResultChars,
+    maxTokens: tokensLeft(),
+    async run(call, ownStep, signals) {
+      try {
+        return await resultOf(call, step + ownStep - 1, { kind: "normal" }, signals);
+      } catch {
+        return { content: toolResultText(call.name, { error: "failed" }), isError: true };
+      }
+    },
+  });
 
   let step = 1;
   if (input.resume) {
@@ -508,17 +594,42 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
     usage.steps = step;
     let completion;
     try {
-      completion = await provider.complete(request, options);
+      completion = await provider.complete(
+        request,
+        canBeHosted ? { ...options, toolHost: hostFrom(step) } : options,
+      );
     } catch (error) {
       takeBack();
       const code = error instanceof AiProviderError ? error.code : "unavailable";
+      const spent = error instanceof AiProviderError ? error.spent : undefined;
+      const isLimit = error instanceof ToolLimitError;
       input.onExchange?.({ step, request, failure: code });
-      if (MAYBE_CHARGED.includes(code)) {
+      if (spent) {
+        usage.steps = step - 1 + spent.steps;
+        usage.inputTokens += spent.inputTokens;
+        usage.outputTokens += spent.outputTokens;
+        // A run that was cut off used more than it reported; one stopped at a limit did not.
+        usage.costMicros +=
+          spent.costMicros ??
+          Math.max(
+            pricing.costMicros(request.model, spent.inputTokens, spent.outputTokens),
+            isLimit || !MAYBE_CHARGED.includes(code) ? 0 : assumedCost,
+          );
+        usage.isEstimated = true;
+      } else if (MAYBE_CHARGED.includes(code) && !isLimit) {
         usage.costMicros += assumedCost;
         usage.isEstimated = true;
       }
+      if (error instanceof ToolLimitError)
+        return {
+          ok: false,
+          reason: error.limit === "tokens" ? "budget" : "step_limit",
+          toolRuns,
+          ...usage,
+        };
       return { ok: false, reason: "provider", providerCode: code, toolRuns, ...usage };
     }
+    if (completion.steps !== undefined) usage.steps = step - 1 + completion.steps;
     const reported = completion.inputTokens !== null && completion.outputTokens !== null;
     const inputTokens = completion.inputTokens ?? estimateTokens(characters + attached);
     const outputTokens = completion.outputTokens ?? request.maxOutputTokens;
@@ -558,6 +669,7 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
       return { ok: true, content: completion.content, model: completion.model, toolRuns, ...usage };
     takeBack();
     if (step === input.maxSteps) return { ok: false, reason: "step_limit", toolRuns, ...usage };
+    if ((tokensLeft() ?? 1) <= 0) return { ok: false, reason: "budget", toolRuns, ...usage };
 
     const honoured = asked.slice(0, MAX_TOOL_CALLS_PER_STEP);
     messages.push({
@@ -614,7 +726,11 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
       };
     }
 
-    for (const call of honoured) await appendMessage(call, step, { kind: "normal" });
+    for (const call of honoured) {
+      if (toolRuns.length >= maxToolCalls)
+        return { ok: false, reason: "step_limit", toolRuns, ...usage };
+      await appendMessage(call, step, { kind: "normal" });
+    }
   }
   return { ok: false, reason: "step_limit", toolRuns, ...usage };
 }

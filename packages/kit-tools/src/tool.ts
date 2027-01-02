@@ -53,6 +53,12 @@ export interface ToolAnnotations {
   openWorldHint?: boolean;
 }
 
+/** What one execution carries besides the caller's context. */
+export interface ToolExecution {
+  /** Aborted when nobody waits for the result any more (the caller gave up, a deadline passed): stop, and write nothing else. */
+  signal: AbortSignal;
+}
+
 export interface ToolDefinition<Input = any, Output = any, Context extends ToolContext = any> {
   /** snake_case, 3 to 41 characters; unique in a registry. */
   name: string;
@@ -71,7 +77,8 @@ export interface ToolDefinition<Input = any, Output = any, Context extends ToolC
   inputSchema: JsonSchema;
   /** Checked on what `execute` returns. With `additionalProperties: false` a field the schema does not list fails the call (`bad_output`) instead of leaving the tool. */
   outputSchema: JsonSchema;
-  execute(input: Input, context: Context): Promise<Output>;
+  /** `execution` comes only from a caller that can give up on the call. */
+  execute(input: Input, context: Context, execution?: ToolExecution): Promise<Output>;
 }
 
 /** What the model (or the remote client) sees of a tool. */
@@ -214,6 +221,8 @@ export interface RunToolOptions {
    * never learns it, so without this nobody does. A `ToolRefusal` is an answer, not a failure: it is not told here.
    */
   onError?: (error: unknown) => void;
+  /** Given to `execute`, so a long tool can stop with the caller. */
+  signal?: AbortSignal | undefined;
 }
 
 /** The one place a tool runs: authorisation, input check, execution, output check. */
@@ -238,7 +247,11 @@ export async function runTool(
   };
   let output: unknown;
   try {
-    output = await tool.execute(input, context);
+    output = await tool.execute(
+      input,
+      context,
+      options.signal ? { signal: options.signal } : undefined,
+    );
   } catch (error) {
     if (isRefusal(error)) return { ok: false, reason: "refused", message: error.message };
     report(error);

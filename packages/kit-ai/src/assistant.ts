@@ -24,6 +24,7 @@ import {
   runToolLoop,
   ToolApprovalError,
   type LoopToolRun,
+  type LoopToolStart,
   type PendingToolApproval,
   type ToolApprovalDecision,
   type ToolLoopResumeState,
@@ -263,6 +264,8 @@ export interface AnswerDeps {
    * not throw.
    */
   onText?: ((text: string) => void) | undefined;
+  /** Told about each tool as it starts, to show progress. */
+  onToolStart?: ((start: LoopToolStart) => void) | undefined;
   /** Told about each tool the model asked for, with its input and how it ended (never thrown to the caller). */
   onToolRun?: ((run: LoopToolRun) => void) | undefined;
   /** Hooks around each model and tool call, in order; a hook may transform or block. */
@@ -469,6 +472,7 @@ export async function answer<Output, Context extends ToolContext, History = unkn
     pricing,
     signal: deps.signal,
     onText: shown?.read,
+    ...(deps.onToolStart ? { onToolStart: deps.onToolStart } : {}),
     ...(deps.onToolRun ? { onToolRun: deps.onToolRun } : {}),
     ...(deps.middleware ? { middleware: deps.middleware } : {}),
   });
@@ -568,6 +572,7 @@ export async function resumeAnswer<Output, Context extends ToolContext = ToolCon
       pricing,
       signal: deps.signal,
       onText: shown?.read,
+      ...(deps.onToolStart ? { onToolStart: deps.onToolStart } : {}),
       ...(deps.onToolRun ? { onToolRun: deps.onToolRun } : {}),
       ...(deps.middleware ? { middleware: deps.middleware } : {}),
       approvals: input.decisions,

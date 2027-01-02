@@ -22,6 +22,7 @@ import {
   createMemoryLedger,
   createPricing,
   FALLBACK_PRICE,
+  type AiProvider,
 } from "@tropicalhub/kit-ai";
 import {
   createMemoryEventStore,
@@ -1489,4 +1490,57 @@ test("the reserved cost covers the whole request, the tools and the answer schem
     JSON.stringify(sent.schema),
   ].join("").length;
   expect(reservedMicros).toBeGreaterThanOrEqual(Math.ceil(characters / 3));
+});
+
+test("a tool of an agent stage is told when its provider stops waiting for it", async () => {
+  const stopped = new AbortController();
+  let given: AbortSignal | undefined;
+  // A provider that runs the tool loop itself, as a subscription does.
+  const provider: AiProvider = {
+    defaultModel: "vendor/priced",
+    async complete(_request, call) {
+      const signals = { stop: stopped.signal, abandon: stopped.signal };
+      await call?.toolHost?.run({ id: "c1", name: "find_item", input: {} }, 1, signals);
+      return { content: "{}", model: "vendor/priced", inputTokens: 1, outputTokens: 1 };
+    },
+  };
+  const engine = createWorkflowEngine({
+    workflow: defineWorkflow({
+      key: "stopping",
+      stages: [
+        agentStage({
+          name: "write",
+          system: "Write.",
+          input: { schema: (value) => value, build: () => ({}) },
+          output: { schema: (value) => value, jsonSchema: { type: "object" } },
+          tools: [
+            {
+              name: "find_item",
+              description: "Finds an item.",
+              access: "public",
+              inputSchema: { type: "object", additionalProperties: false },
+              outputSchema: { type: "object" },
+              execute: async (_input, _context, execution) => {
+                given = execution?.signal;
+                return {};
+              },
+            },
+          ],
+        }),
+      ],
+      ledger: {
+        enabled: true,
+        monthlyCeilingUsdMicros: 100_000_000,
+        scopeCeilingUsdMicros: 100_000_000,
+        subjectHourlyLimit: 100,
+        subjectDailyLimit: 100,
+      },
+    }),
+    store: createMemoryEventStore(),
+    provider,
+    pricing: createPricing({ fallback: FALLBACK_PRICE }),
+    ledger: createMemoryLedger(),
+  });
+  await engine.start({ runId: "s1", input: {} });
+  expect(given).toBe(stopped.signal);
 });

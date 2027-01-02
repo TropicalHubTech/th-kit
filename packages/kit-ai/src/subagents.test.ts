@@ -274,6 +274,16 @@ describe("createSubagentTool", () => {
     ).toThrow("timeoutMs");
   });
 
+  test("stops with the caller that gives up on it", async () => {
+    const provider = createFakeProvider();
+    const ledger = createMemoryLedger();
+    await provisionAssistants(ledger, [researcher]);
+    const tool = createSubagentTool({ assistant: researcher, provider, ledger });
+    expect(
+      await runTool(tool, { question: "find it" }, context, { signal: AbortSignal.abort() }),
+    ).toEqual({ ok: false, reason: "failed" });
+  });
+
   test("a failing delegated call throws a typed SubagentError for whoever owns the ledger", async () => {
     const provider = createFakeProvider();
     const ledger = createMemoryLedger();
