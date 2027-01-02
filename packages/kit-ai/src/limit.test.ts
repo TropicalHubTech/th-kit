@@ -133,7 +133,11 @@ describe("the limit of a subscription", () => {
       ]);
     }
     const limit = { isUsageLimit: true, retryAt: RESETS_AT_SECONDS * 1000 };
-    expect(await failing({ overageStatus: "rejected" })).toMatchObject(limit);
+    for (const refused of [
+      { overageStatus: "rejected" },
+      { overageStatus: "rejected", isUsingOverage: true },
+    ])
+      expect(await failing(refused)).toMatchObject(limit);
     // Extra usage is offered there, not in use.
     const offered = await failing({ overageStatus: "allowed" }, "seven_day_overage_included");
     expect(offered).toMatchObject(limit);

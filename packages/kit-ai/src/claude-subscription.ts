@@ -425,7 +425,8 @@ const tokensOf = (usage: ClaudeUsage[]) => ({
 function isServedByOverage(info: NonNullable<ClaudeOutputLine["rate_limit_info"]>): boolean {
   if (info.errorCode !== undefined || info.rateLimitType === "seven_day_overage_included")
     return false;
-  return info.isUsingOverage === true || Boolean(info.overageStatus?.startsWith("allowed"));
+  if (info.overageStatus !== undefined) return info.overageStatus.startsWith("allowed");
+  return info.isUsingOverage === true;
 }
 
 /**
