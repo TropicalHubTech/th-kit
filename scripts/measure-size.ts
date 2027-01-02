@@ -520,7 +520,7 @@ export const budgets: Budget[] = [
     name: "kit-upload/pictures/client",
     entry: "packages/kit-upload/dist/pictures/client.js",
     target: "browser",
-    maxGzipBytes: 1_350,
+    maxGzipBytes: 1_600, // +0.25 KB: a heavy file is drawn again, in the type that is light and loses nothing it had
     forbidden: ["treatLogo", "face-cascade", "sharp"],
   },
   {

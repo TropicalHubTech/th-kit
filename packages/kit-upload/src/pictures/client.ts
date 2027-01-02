@@ -1,10 +1,17 @@
 // Reads a picture chosen on this device, so that nobody has to convert or shrink one first. No server code here.
+import { SOURCE_SIDE } from "./limits.ts";
 
 /** How the files the treatment opens by itself begin: PNG, JPEG and WebP. The name of a file may lie; anything else is drawn again. */
 const SENT_AS_IT_IS = /^(89504e470d0a1a0a|ffd8ff|52494646.{8}57454250)/;
 const DEFAULT_MAX_BYTES = 5 * 1024 * 1024;
-/** No treatment uses more than this; a photo straight from a camera has several times it. */
-const LONGEST_SIDE = 2048;
+/** A file up to this is never drawn again for its weight. */
+const LIGHT_BYTES = 200 * 1024;
+/** Past this many bytes a pixel a file is heavy for its size: a photo saved as PNG, a JPEG at full quality. A drawing is far below. */
+const HEAVY_PER_PIXEL = 0.3;
+/** For what the camera had already compressed: after the treatment, a higher one looks the same. */
+const PHOTO_QUALITY = 0.85;
+/** For what had lost nothing until here. */
+const LOSSY_QUALITY = 0.92;
 /** What is still too heavy is drawn again, smaller each time, down to this. */
 const SHORTEST_TRY = 256;
 /** A drawing made of lines has no size of its own. */
@@ -75,7 +82,27 @@ async function withOwnSize(file: File): Promise<Blob> {
   return new Blob([new XMLSerializer().serializeToString(root)], { type: file.type });
 }
 
-async function drawn(image: HTMLImageElement, side: number, type: string): Promise<Blob> {
+const isHeavy = (blob: Blob, { width, height }: { width: number; height: number }) =>
+  blob.size > Math.max(LIGHT_BYTES, width * height * HEAVY_PER_PIXEL);
+
+/** A browser that cannot write the type asked for answers PNG: read the type of what comes back. */
+async function encoded(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
+  if (!blob) throw new UnreadablePictureError();
+  return blob;
+}
+
+function isOpaque(context: CanvasRenderingContext2D): boolean {
+  const { data } = context.getImageData(0, 0, context.canvas.width, context.canvas.height);
+  for (let at = 3; at < data.length; at += 4) if (data[at] !== 255) return false;
+  return true;
+}
+
+/**
+ * A photo goes as JPEG. Anything else goes exact, as PNG, unless that is heavy, as a photo saved as PNG is: then it is
+ * compressed, as WebP or, without transparency to lose, as JPEG.
+ */
+async function drawn(image: HTMLImageElement, side: number, isPhoto: boolean): Promise<Blob> {
   const scale = side / Math.max(image.naturalWidth, image.naturalHeight);
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
@@ -84,14 +111,19 @@ async function drawn(image: HTMLImageElement, side: number, type: string): Promi
   if (!context) throw new UnreadablePictureError();
   context.imageSmoothingQuality = "high";
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.92));
-  if (!blob) throw new UnreadablePictureError();
-  return blob;
+  if (isPhoto) return encoded(canvas, "image/jpeg", PHOTO_QUALITY);
+  const exact = await encoded(canvas, "image/png");
+  if (!isHeavy(exact, canvas)) return exact;
+  let smaller = await encoded(canvas, "image/webp", LOSSY_QUALITY);
+  if (smaller.type !== "image/webp" && isOpaque(context))
+    smaller = await encoded(canvas, "image/jpeg", LOSSY_QUALITY);
+  return smaller.size < exact.size ? smaller : exact;
 }
 
 /**
  * Reads a picture of any kind and size the browser can open, SVG, HEIC and AVIF included where it can, and answers a file the server
- * can treat, of at most `maxBytes` (5 MiB). Throws `UnreadablePictureError` for what the browser cannot open.
+ * can treat, of at most `maxBytes` (5 MiB), no longer a side than the treatment uses and no heavier than it needs: the chosen file
+ * itself when it already is all that. Throws `UnreadablePictureError` for what the browser cannot open.
  */
 export async function readPicture(
   file: File,
@@ -109,17 +141,23 @@ export async function readPicture(
     if (longest === 0) throw new UnreadablePictureError();
     const isVector = file.type === "image/svg+xml";
     const isSmall = !isVector && longest < SMALL_SIDE;
-    const isKnown = SENT_AS_IT_IS.test(await beginningOf(file));
-    if (isKnown && file.size <= maxBytes && longest <= LONGEST_SIDE) return { file, isSmall };
-    // A photo has no see-through parts to lose.
-    const type = /^image\/(jpeg|hei[cf])$/.test(file.type) ? "image/jpeg" : "image/png";
-    let side = isVector ? VECTOR_SIDE : Math.min(longest, LONGEST_SIDE);
-    let picture = await drawn(image, side, type);
+    const beginning = await beginningOf(file);
+    const isUsable =
+      SENT_AS_IT_IS.test(beginning) && file.size <= maxBytes && longest <= SOURCE_SIDE;
+    const size = { width: image.naturalWidth, height: image.naturalHeight };
+    if (isUsable && !isHeavy(file, size)) return { file, isSmall };
+    // A photo has no see-through parts to lose. Told by its bytes: a PNG called JPEG would lose its own.
+    const isPhoto = beginning.startsWith("ffd8ff") || /^image\/hei[cf]$/.test(file.type);
+    let side = isVector ? VECTOR_SIDE : Math.min(longest, SOURCE_SIDE);
+    let picture = await drawn(image, side, isPhoto);
     while (picture.size > maxBytes && side > SHORTEST_TRY) {
       side = Math.max(SHORTEST_TRY, Math.round(side / 2));
-      picture = await drawn(image, side, type);
+      picture = await drawn(image, side, isPhoto);
     }
-    const name = `${file.name.replace(/\.[^.]*$/, "")}.${type === "image/jpeg" ? "jpg" : "png"}`;
+    if (isUsable && picture.size >= file.size) return { file, isSmall };
+    const { type } = picture;
+    const extension = type === "image/jpeg" ? "jpg" : type.slice("image/".length);
+    const name = `${file.name.replace(/\.[^.]*$/, "")}.${extension}`;
     return { file: new File([picture], name, { type }), isSmall };
   } finally {
     URL.revokeObjectURL(address);

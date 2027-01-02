@@ -137,7 +137,7 @@ It refuses what is not a picture, too many pixels (`ImageTooLargeError`) and a l
 | `@tropicalhub/kit-upload/react`           | `UploadProvider`, `useUploads`, `useUploadClient`, `useFileDrop`, `useFilePaste`, `useFilePreview`                |
 | `@tropicalhub/kit-upload/folder`          | `createFolderFileStore(dir)`                                                                                      |
 | `@tropicalhub/kit-upload/pictures`        | `preparePicture`, `treatLogo`, `treatPortrait`, `treatPicture`, `treatStored`; needs `sharp`                      |
-| `@tropicalhub/kit-upload/pictures/client` | `readPicture`: any picture the browser opens, as a file the server can treat                                      |
+| `@tropicalhub/kit-upload/pictures/client` | `readPicture`: any picture the browser opens, as a light file the server can treat                                |
 | `@tropicalhub/kit-upload/s3`              | `createS3FileStore({ bucket, region, ... })`, for S3 and what speaks like it                                      |
 | `@tropicalhub/kit-upload/postgres`        | `createPostgresUploadStore(sql)`; table in `sql/upload.sql`                                                       |
 | `@tropicalhub/kit-upload/testing`         | `runFileStoreConformance`, `runUploadStoreConformance`, `createTestTransport` (a network that fails when you say) |

@@ -147,7 +147,7 @@ People send the screenshot, the file of the website or the photo straight from t
 - `treatLogo`: whole and in its proportions, without what is left around it, in the middle of a square filled with its own color. A logo with no background gets one it can be read on. Never cropped, stretched or drawn again.
 - `treatPortrait`: upright, a square around the face, without the black bars of a screenshot. The face is only located, never recognized, and nothing about it is kept.
 
-Both answer a WebP of at most 512 pixels a side, with nothing the camera wrote in the photo, such as the place.
+Both answer a WebP of at most 512 pixels a side, with nothing the camera wrote in the photo, such as the place. A logo stays exact while that weighs at most 1.5 times the compressed version, as flat drawings do; a gradient, a photo or a file already soiled by compression is compressed.
 
 `bun add sharp@^0.35.6`, then treat in `onComplete`, the one place that writes the row:
 
@@ -193,7 +193,7 @@ defineUpload({
 
 - Show `${fileId}.treated`. A new picture is a new `fileId`, so the address changes and no browser shows the old one.
 - Every way in goes through the same treatment: the screen, an import, another system.
-- In the browser, `readPicture(file, { maxBytes })` from `/pictures/client` before `add`: it takes any kind the browser opens (SVG, HEIC and AVIF where it can), makes it smaller when it is too large, and answers `{ file, isSmall }`. It throws `UnreadablePictureError` for what is not a picture. Do not ask for a square, a format or a size, and offer no crop.
+- In the browser, `readPicture(file, { maxBytes })` from `/pictures/client` before `add`: it takes any kind the browser opens (SVG, HEIC and AVIF where it can) and answers `{ file, isSmall }`, with a PNG, JPEG or WebP to send: at most 1600 pixels a side, as many as the treatment uses, and no heavier than it needs. A light file goes as it is; a photo goes as JPEG; a heavy PNG, as a photo saved so, goes as WebP, or as JPEG when the browser cannot write WebP and nothing in it is see-through. Let the policy accept all three types. It throws `UnreadablePictureError` for what is not a picture. Do not ask for a square, a format or a size, and offer no crop.
 - `preparePicture(bytes, treat, { signal, maxPending, maxPixels })` is the one call of a request handler. Before anything is treated it rejects with `UnreadableImageError` for what is not a PNG, JPEG, WebP or GIF by its bytes (a drawing is not: `readPicture` draws it in the browser), with `ImageTooLargeError` (a kind of it) for more than `maxPixels` (25,000,000) and with `PictureQueueFullError` when `maxPending` (20) calls are already in line in the process, each holding its file. In a route, give it `request.signal` (`onComplete` has no request): who leaves before the treatment begins is never treated, whatever holds the turn, and the call rejects with `signal.reason`. A `maxPixels` or `maxPending` that is not a positive integer is a `RangeError`. A treatment of your own holds the line for all it does, waits included: one that never ends stops every other picture of the process. It answers `{ treated, original }`, as `treatPicture` does; add `TREATMENT_REVISION` when you store it.
 - Only a damaged or unsupported file is an `UnreadableImageError`. A server without memory or out of time, and a fault of the code, reject with their own error: answer 500 and report it, do not tell the person the file is bad.
 - One picture is open at a time in each process, whoever asks: each may take hundreds of megabytes. Many together wait in line.
@@ -347,7 +347,7 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 ### `@tropicalhub/kit-upload/pictures/client`
 
 - `interface PictureRead`
-- `async function readPicture(`: Reads a picture of any kind and size the browser can open, SVG, HEIC and AVIF included where it can, and answers a file the server can treat, of at most `maxBytes` (5 MiB).
+- `async function readPicture(`: Reads a picture of any kind and size the browser can open, SVG, HEIC and AVIF included where it can, and answers a file the server can treat, of at most `maxBytes` (5 MiB), no longer a side than the treatment uses and no
 - `class UnreadablePictureError extends Error`: The browser cannot show this file: not a picture, damaged, or of a kind it does not know.
 
 ### `@tropicalhub/kit-upload/postgres`

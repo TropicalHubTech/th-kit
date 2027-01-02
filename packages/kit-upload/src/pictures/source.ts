@@ -1,6 +1,7 @@
 // Reading what was sent: the only place that opens an image nobody has looked at yet, and the line of those that wait for it.
 import { AsyncLocalStorage } from "node:async_hooks";
 import sharp, { type Sharp } from "sharp";
+import { SOURCE_SIDE } from "./limits.ts";
 
 // Nothing is opened twice, so nothing is kept for a second time.
 sharp.cache(false);
@@ -33,16 +34,14 @@ export interface TreatedImage {
 }
 
 /** Raised when a treatment changes what it makes: whoever stores the pictures treats the old ones again from their originals. */
-export const TREATMENT_REVISION = 2;
+export const TREATMENT_REVISION = 3;
 
 /** The side of a treated picture: twice the largest place that shows one. */
 export const TREATED_SIDE = 512;
 
-/** A small file can open into gigabytes, so the pixels are counted before they are read. The screens send a sixth of this. */
+/** A small file can open into gigabytes, so the pixels are counted before they are read. The screens send a tenth of this. */
 const MAX_PIXELS = 25_000_000;
 const SECONDS_TO_OPEN = 10;
-/** No treatment needs more than this, and the original is kept at no more than this. */
-const SOURCE_SIDE = 1600;
 
 /** Refused here because the library takes zero for no limit at all. */
 function pixelLimit({ maxPixels = MAX_PIXELS }: PictureLimits): number {
