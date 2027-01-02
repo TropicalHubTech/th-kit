@@ -1,4 +1,5 @@
 import type { FallbackEvent } from "./fallback.ts";
+import type { SubscriptionConnection } from "./subscription-pool.ts";
 import type { Pricing } from "./pricing.ts";
 import { createModelRouter, type ModelRouter, type ModelTarget } from "./router.ts";
 import {
@@ -19,12 +20,17 @@ export * from "./subscription-pool.ts";
 export const AUTH_METHODS = ["api", "subscription"] as const;
 export type AuthMethod = (typeof AUTH_METHODS)[number];
 
-/** Answers of a subscription do not add to the cost of the month: the ledger sees zero, and the tokens still count. */
-export function coveredProvider(provider: AiProvider): AiProvider {
+/**
+ * Answers of a subscription do not add to the cost of the month: the ledger sees zero, and the tokens still count. A `close`
+ * of the provider is kept; what else it has beyond `AiProvider` is added by whoever wraps it.
+ */
+export function coveredProvider(provider: SubscriptionConnection): SubscriptionConnection {
+  const close = provider.close;
   return {
     defaultModel: provider.defaultModel,
     isCovered: true,
     ...(provider.pricing ? { pricing: provider.pricing } : {}),
+    ...(close ? { close: () => close.call(provider) } : {}),
     async complete(request: CompletionRequest, call?: CallOptions): Promise<CompletionResult> {
       try {
         return { ...(await provider.complete(request, call)), costMicros: 0 };
@@ -279,7 +285,7 @@ export function createDeviceAuth(options: DeviceAuthOptions): DeviceAuth {
       });
       // Before the body: a server that is busy or down answers with a page, and the person may still approve.
       const { status } = response;
-      if (status === 408 || status === 429 || status >= 500) return { status: "pending" };
+      if (status === 408 || status >= 500) return { status: "pending" };
       const payload = response.ok
         ? await jsonOf(response)
         : await jsonOf(response).catch((): Record<string, unknown> => ({}));
@@ -291,6 +297,8 @@ export function createDeviceAuth(options: DeviceAuthOptions): DeviceAuth {
         const interval = typeof payload.interval === "number" ? payload.interval : 10;
         return { status: "slow_down", intervalMs: interval * 1000 };
       }
+      // Too many requests, said with no word to slow down by: the next poll may pass.
+      if (status === 429) return { status: "pending" };
       if (error === "expired_token") return { status: "expired" };
       if (error === "access_denied") return { status: "denied" };
       // Anything else the service says no with is final.

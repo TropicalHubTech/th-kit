@@ -343,6 +343,11 @@ describe("a device sign-in with a dialect of its own", () => {
       });
   });
 
+  test("a poll told to slow down says so also on a 429", async () => {
+    const auth = deviceAuth(() => answer(429, { error: "slow_down", interval: 9 }));
+    expect(await auth.poll("d1")).toEqual({ status: "slow_down", intervalMs: 9000 });
+  });
+
   test("a final refusal of a poll is `refused`", async () => {
     for (const [status, body] of [
       [400, { error: "invalid_grant" }],

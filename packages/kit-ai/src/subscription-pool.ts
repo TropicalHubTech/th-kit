@@ -16,7 +16,10 @@ export interface SubscriptionRest {
   reason: SubscriptionRestReason;
   /** Epoch milliseconds. */
   until: number;
-  /** Set when only the models of this family rest (`opus`); without it the whole subscription does. */
+  /**
+   * Set when only the models of this family rest (`opus`, or the very name that was asked when it does not say one);
+   * without it the whole subscription does.
+   */
   family?: string | undefined;
 }
 
@@ -37,7 +40,11 @@ export interface SubscriptionPoolOptions<Entry, Connection> {
   list: () => Promise<readonly Entry[]>;
   /** Called once for each version of a subscription, when it can first answer. Wrap in `coveredProvider` to cost zero. */
   connect: (entry: Entry) => Connection;
-  /** To store and to show: the widest rest in force, then the longest; null when it is back. */
+  /**
+   * To store and to show: the widest rest in force, then the longest; null when it is back. The writes of one entry wait for
+   * each other (one that never settles holds those after it), and one that failed is tried again the next time there is
+   * reason to.
+   */
   onRest?: ((entry: Entry, rest: SubscriptionRest | null) => void | Promise<void>) | undefined;
   /** A failure of `onRest`: the call goes on with the rest in memory. */
   onRestError?: ((error: unknown) => void) | undefined;
@@ -83,18 +90,34 @@ interface Member<Entry, Connection> {
   rests: Map<string, Held>;
   /** Grows with each rest: a call that answers after one it did not see clears nothing. */
   rested: number;
-  /** What the app was last told. */
+  /** What the app was last told, and what it is known to hold: they differ while a write is under way. */
   told: string | null;
+  saved: string | null;
+  /** A write failed: the next `usable` says it again. */
+  isBehind: boolean;
   /** Hours the app has already been told or has told: reading one back is not news. */
   known: Set<number>;
 }
 
-const familyOf = (window: string | undefined, model: string): string | undefined =>
-  window === undefined
-    ? undefined
-    : [modelFamily(model), ...CLAUDE_FAMILIES].find(
-        (family) => family !== undefined && window.endsWith(`_${family}`),
-      );
+/**
+ * The family of a name, read the same way when it rests and when it is asked: the Claude line it says wherever it says it
+ * (`claude-opus-5-fast`, a cloud id with a prefix), else the family of the id. A name that says none answers only for
+ * itself.
+ */
+const familyOfName = (model: string): string | undefined => {
+  const words = model.toLowerCase().split(/[^a-z]+/);
+  return CLAUDE_FAMILIES.find((family) => words.includes(family)) ?? modelFamily(model);
+};
+
+/** What a limit puts to rest: the family its window names and the name that was told, or else the whole subscription. */
+const restedBy = (window: string | undefined, model: string): string[] => {
+  const own = familyOfName(model);
+  const family = [own, ...CLAUDE_FAMILIES].find(
+    (name) => name !== undefined && window?.endsWith(`_${name}`),
+  );
+  if (family === undefined) return [WHOLE];
+  return family === own ? [family] : [family, model];
+};
 
 const keyOf = (rest: SubscriptionRest | null): string | null =>
   rest && `${rest.reason} ${rest.until} ${rest.family ?? WHOLE}`;
@@ -120,28 +143,53 @@ export function createSubscriptionPool<
   const now = options.now ?? Date.now;
   const unknownRestMs = options.unknownRestMs ?? DEFAULT_UNKNOWN_REST_MS;
   let members = new Map<string, One>();
+  /** The last write of each id still under way. */
+  const writing = new Map<string, Promise<void>>();
   let asked = 0;
   let applied = 0;
 
+  /** Under what a rest that holds this model may be kept. */
+  const keysOf = (model: string): string[] => [WHOLE, familyOfName(model) ?? model, model];
+
   /** The rest in force for a model; without one, only of the whole subscription. */
-  const restOf = (one: One, model?: string): Held | undefined => {
-    const family = model === undefined ? undefined : modelFamily(model);
-    return [one.rests.get(WHOLE), family ? one.rests.get(family) : undefined].find(
-      (rest) => rest !== undefined && rest.until > now(),
-    );
-  };
+  const restOf = (one: One, model?: string): Held | undefined =>
+    (model === undefined ? [WHOLE] : keysOf(model))
+      .map((key) => one.rests.get(key))
+      .find((rest) => rest !== undefined && rest.until > now());
 
   const reportFailure = (error: unknown) => options.onRestError?.(error);
 
+  /** One write of an entry at a time, so that a slow one never lands after a later one. */
+  const queue = (id: string, write: () => Promise<void>) => {
+    const before = writing.get(id);
+    const next = before ? before.then(write, write) : write();
+    writing.set(id, next);
+    const done = () => {
+      if (writing.get(id) === next) writing.delete(id);
+    };
+    void next.then(done, done);
+  };
+
   const tell = (one: One, rest: SubscriptionRest | null) => {
-    if (keyOf(rest) === one.told) return;
-    one.told = keyOf(rest);
+    one.isBehind = false;
+    const key = keyOf(rest);
+    if (key === one.told) return;
+    one.told = key;
     if (rest) one.known.add(rest.until);
-    try {
-      void Promise.resolve(options.onRest?.(one.entry, rest)).catch(reportFailure);
-    } catch (error) {
-      reportFailure(error);
-    }
+    const entry = one.entry;
+    queue(entry.id, async () => {
+      try {
+        await options.onRest?.(entry, rest);
+        one.saved = key;
+      } catch (error) {
+        // Nothing newer was said meanwhile: what the app holds is still what it held.
+        if (one.told === key) {
+          one.told = one.saved;
+          one.isBehind = true;
+        }
+        reportFailure(error);
+      }
+    });
   };
 
   /** Tells the widest rest in force, then the longest, or that there is none. */
@@ -157,17 +205,22 @@ export function createSubscriptionPool<
     one: One,
     reason: SubscriptionRestReason,
     said: number | undefined,
-    family: string | undefined,
+    keys: readonly string[],
     startedAt: number,
   ) => {
     const at = now();
     const isSaid = said !== undefined && said > at;
     const until = isSaid ? Math.min(said, at + LONGEST_REST_MS) : at + unknownRestMs;
-    const held = one.rests.get(family ?? WHOLE);
-    // A call that began before the rest in force ended knows nothing new, unless it brings a later hour or the first one said.
-    if (held && startedAt < held.until && !(isSaid && (held.isAssumed || until > held.until)))
-      return;
-    one.rests.set(family ?? WHOLE, { reason, until, family, isAssumed: !isSaid });
+    let isNews = false;
+    for (const key of keys) {
+      const held = one.rests.get(key);
+      // A call that began before the rest in force ended knows nothing new, unless it brings a later hour or the first one said.
+      if (held && startedAt < held.until && !(isSaid && (held.isAssumed || until > held.until)))
+        continue;
+      one.rests.set(key, { reason, until, family: key || undefined, isAssumed: !isSaid });
+      isNews = true;
+    }
+    if (!isNews) return;
     one.rested += 1;
     tellInForce(one);
   };
@@ -201,18 +254,16 @@ export function createSubscriptionPool<
       try {
         const result = await connection.complete(request, call);
         if (isCurrent() && one.rested === seen) {
-          const family = modelFamily(request.model);
-          one.rests.delete(WHOLE);
-          if (family) one.rests.delete(family);
+          for (const key of keysOf(request.model)) one.rests.delete(key);
           tellInForce(one);
         }
         return result;
       } catch (error) {
         if (isCurrent() && error instanceof AiProviderError) {
-          if (isRefusal(error)) rest(one, "refused", undefined, undefined, startedAt);
+          if (isRefusal(error)) rest(one, "refused", undefined, [WHOLE], startedAt);
           else if (error.isUsageLimit || error.retryAt !== undefined) {
-            const family = familyOf(error.limitWindow, request.model);
-            rest(one, "limit", error.retryAt, family, startedAt);
+            const keys = restedBy(error.limitWindow, request.model);
+            rest(one, "limit", error.retryAt, keys, startedAt);
           }
         }
         throw error;
@@ -232,7 +283,8 @@ export function createSubscriptionPool<
     // One in force is a limit the calls under way did not see.
     if (until > now()) one.rested += 1;
     // The app holds it already: only a change is told.
-    one.told = keyOf(plain(stored));
+    one.told = one.saved = keyOf(plain(stored));
+    one.isBehind = false;
   };
 
   const close = (one: One) => {
@@ -247,21 +299,34 @@ export function createSubscriptionPool<
     const next = new Map<string, One>();
     for (const entry of entries) {
       if (next.has(entry.id)) continue;
-      let one = members.get(entry.id);
-      const isReplaced = one !== undefined && one.entry.version !== entry.version;
-      const wasResting = isReplaced && (one?.told !== null || Boolean(entry.rest));
-      if (!one || isReplaced) {
-        if (one) close(one);
-        one = { entry, opened: null, rests: new Map(), rested: 0, told: null, known: new Set() };
-        // What is stored beside a new credential is still of the one before.
-        if (isReplaced && entry.rest) one.known.add(entry.rest.until);
+      const before = members.get(entry.id);
+      const isReplaced = before !== undefined && before.entry.version !== entry.version;
+      let one = isReplaced ? undefined : before;
+      if (!one) {
+        one = {
+          entry,
+          opened: null,
+          rests: new Map(),
+          rested: 0,
+          told: null,
+          saved: null,
+          isBehind: false,
+          known: new Set(),
+        };
+        if (isReplaced) {
+          close(before);
+          // The store is cleared only of what this process knew of the credential before: another rest is the new one's,
+          // written by another process.
+          const stored = entry.rest;
+          if (stored ? before.known.has(stored.until) : stored === undefined && before.told) {
+            if (stored) one.known.add(stored.until);
+            one.told = one.saved = "replaced";
+            tell(one, null);
+          }
+        }
       }
       one.entry = entry;
       next.set(entry.id, one);
-      if (wasResting) {
-        one.told = "replaced";
-        tell(one, null);
-      }
       adopt(one);
     }
     for (const [id, one] of members) if (!next.has(id)) close(one);
@@ -277,6 +342,7 @@ export function createSubscriptionPool<
         applied = turn;
         apply(entries);
       }
+      for (const one of members.values()) if (one.isBehind) tellInForce(one);
       return [...members.values()]
         .filter((one) => !restOf(one, model))
         .map((one) => {

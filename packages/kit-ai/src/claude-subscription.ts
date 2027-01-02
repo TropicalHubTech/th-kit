@@ -60,7 +60,14 @@ export interface ClaudeOutputLine {
   api_error?: string;
   api_error_status?: number | null;
   error?: string;
-  rate_limit_info?: { status?: string; resetsAt?: number; rateLimitType?: string };
+  rate_limit_info?: {
+    status?: string;
+    resetsAt?: number;
+    rateLimitType?: string;
+    overageStatus?: string;
+    isUsingOverage?: boolean;
+    errorCode?: string;
+  };
   message?: { id?: string; model?: string; usage?: AnthropicUsage };
   /** What the run opened with (`system` / `init`). */
   tools?: string[];
@@ -412,6 +419,16 @@ const tokensOf = (usage: ClaudeUsage[]) => ({
 });
 
 /**
+ * A window rejected while paid extra usage serves what goes over it: the program raises no error there either. The window of
+ * Fable only offers extra usage, which the person has to take up.
+ */
+function isServedByOverage(info: NonNullable<ClaudeOutputLine["rate_limit_info"]>): boolean {
+  if (info.errorCode !== undefined || info.rateLimitType === "seven_day_overage_included")
+    return false;
+  return info.isUsingOverage === true || Boolean(info.overageStatus?.startsWith("allowed"));
+}
+
+/**
  * That the subscription ran out, from the last limit the program says it rejected; undefined for any other failure, a passing
  * overload included. The window is a name of the program (`five_hour`): anything that does not look like one is left out.
  */
@@ -419,7 +436,8 @@ function limitOfRun(run: ClaudeRun, result?: ClaudeOutputLine): LimitFields | un
   const rejected = run.lines.findLast(
     (line) => line.type === "rate_limit_event" && line.rate_limit_info?.status === "rejected",
   )?.rate_limit_info;
-  if (!rejected && result?.api_error !== "usage_limit_reached") return undefined;
+  const isStopped = result?.api_error === "usage_limit_reached";
+  if (!isStopped && (!rejected || isServedByOverage(rejected))) return undefined;
   const retryAt = (rejected?.resetsAt ?? Number.NaN) * 1000;
   const window = rejected?.rateLimitType;
   return {

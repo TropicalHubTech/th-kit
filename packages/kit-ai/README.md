@@ -360,7 +360,7 @@ const router = createAuthRouter({
 });
 ```
 
-Only the chosen connection answers; when it is not configured, the other answers if it is. `fallbackToOther` moves to the other on a failure that charged nothing. `coveredProvider` marks any provider whose answers a subscription already paid for. Keep the credentials and the choice of each route in the app.
+Only the chosen connection answers; when it is not configured, the other answers if it is. `fallbackToOther` moves to the other on a failure that charged nothing. `coveredProvider` marks any provider whose answers a subscription already paid for, and keeps its `close`. Keep the credentials and the choice of each route in the app.
 
 #### Several subscriptions, one after the other
 
@@ -395,13 +395,13 @@ export async function complete(request: CompletionRequest) {
 
 - **What rests one:** an error with `isUsageLimit` or `retryAt` (`reason: "limit"`), or a refusal (`"refused"`). An overload, a timeout and an answer that cannot be read rest nobody.
 - **Until when:** the hour the provider said. Without one, or with one that has passed, `unknownRestMs` (1 hour). No hour further than 8 days ahead is believed: it counts as 8 days.
-- **Families:** a window that ends in a family (`seven_day_opus`) rests only its models, so `usable("claude-sonnet-5-6")` still gives that subscription.
-- **Storing:** `onRest` gets the widest rest in force (`{ reason, until, family? }`, `until` in epoch milliseconds). Keep `family` with it and return it as `rest` in `list`, so a restart does not ask before the hour. A rest is `null` once the subscription answers again or its `version` changes. A failure of `onRest` goes to `onRestError`.
-- **The list** is read at every `usable`. Change `version` whenever the credential changes: the rest is cleared and `connect` is called again. `usable` returns `{ id, provider, source, connection }`: `source` is your entry, `connection` what `connect` returned; its `close()`, when it has one, is called once it leaves the list.
+- **Families:** a window that ends in a family (`seven_day_opus`) rests only its models, so `usable("claude-sonnet-5-6")` still gives that subscription. A name says its Claude line wherever it holds it (`claude-opus-5-fast`, a cloud id with a prefix); a name that says none (`default`, `opusplan`) rests once it was itself told of the limit.
+- **Storing:** `onRest` gets the widest rest in force (`{ reason, until, family? }`, `until` in epoch milliseconds). Keep `family` with it and return it as `rest` in `list`, so a restart does not ask before the hour. A rest is `null` once the subscription answers again or its `version` changes. The writes of one entry wait for each other, so keep `onRest` from hanging; one that failed goes to `onRestError` and is tried again at the next `usable` or the next answer, without a timer.
+- **The list** is read at every `usable`. Change `version` whenever the credential changes, and clear the rest you stored with it: `connect` is called again, and a stored rest this process did not know for the credential before is taken as written for the new one. `usable` returns `{ id, provider, source, connection }`: `source` is your entry, `connection` what `connect` returned; its `close()`, when it has one, is called once it leaves the list. `coveredProvider` keeps `close` and nothing else beyond `AiProvider`: return the rest beside it (`{ ...coveredProvider(own), quota: () => own.quota() }`) and read it from `connection`.
 
 #### The limit, in the error
 
-`AiProviderError` carries `retryAt` (epoch milliseconds) and, for a subscription, `isUsageLimit` and `limitWindow` (`five_hour`, `seven_day`, `seven_day_opus`). The Claude subscription provider fills them from what the program rejected, the gateway and the Anthropic provider fill `retryAt` from the `Retry-After` of a 429, and `runToolLoop`, `answer` and the subagents hand them on. A failed subscription run also says the tokens it used in `spent`. A limit that arrives after tokens were billed or a tool ran is `invalid_response`, so the same question is not sent elsewhere: read `isUsageLimit`, not the code.
+`AiProviderError` carries `retryAt` (epoch milliseconds) and, for a subscription, `isUsageLimit` and `limitWindow` (`five_hour`, `seven_day`, `seven_day_opus`). The Claude subscription provider fills them from what the program rejected (not a window that paid extra usage goes on serving), the gateway and the Anthropic provider fill `retryAt` from the `Retry-After` of a 429, and `runToolLoop`, `answer` and the subagents hand them on. A failed subscription run also says the tokens it used in `spent`. A limit that arrives after tokens were billed or a tool ran is `invalid_response`, so the same question is not sent elsewhere: read `isUsageLimit`, not the code.
 
 #### A sign-in that does not follow the letter
 
@@ -419,12 +419,15 @@ const auth = createDeviceAuth({
 const subscription = createSubscriptionProvider({
   credential,
   refresh: (token) => auth.refresh(token),
-  providerFor: (accessToken, extra) => connectWorkspace(accessToken, String(extra.org_id)),
+  providerFor: (accessToken, extra) => {
+    if (typeof extra.org_id !== "string") throw new Error("Connect this subscription again.");
+    return connectWorkspace(accessToken, extra.org_id);
+  },
   save,
 });
 ```
 
-While polling, 408, 429 and 5xx are `pending`, and any other refusal throws `refused`. A refresh only fails with `refused` or `unavailable` (a timeout and a page instead of JSON included), so a fallback answers. The address to approve at is only taken over http or https.
+While polling, 408, 429 and 5xx are `pending` (a 429 that says `slow_down` still grows the interval), and any other refusal throws `refused`. A service that stays busy is `pending` for ever: stop polling at the `expiresAt` that `start` gave. A refresh only fails with `refused` or `unavailable` (a timeout and a page instead of JSON included), so a fallback answers. The address to approve at is only taken over http or https.
 
 ### ⚖️ Models that decide
 

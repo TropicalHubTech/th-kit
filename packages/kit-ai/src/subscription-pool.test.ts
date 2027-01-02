@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createSubscriptionPool, type SubscriptionRest } from "./connections.ts";
+import { coveredProvider, createSubscriptionPool, type SubscriptionRest } from "./connections.ts";
 import { createModelRouter } from "./router.ts";
 import { fakeUsageLimit } from "./testing.ts";
 import { AiProviderError, type AiProvider, type CompletionRequest } from "./types.ts";
@@ -146,6 +146,55 @@ describe("a pool of subscriptions", () => {
     await fail("one", fakeUsageLimit({ retryAt: retryAt - HOUR, limitWindow: "five_hour" }));
     expect(rests.at(-1)).toEqual(["one", { reason: "limit", until: retryAt - HOUR }]);
     expect(await ids()).toEqual(["two"]);
+  });
+
+  test("the limit of a family holds under every name that says the family", async () => {
+    const { clock, ids, fail } = setUp();
+    await fail(
+      "one",
+      fakeUsageLimit({ retryAt: clock.now + DAY, limitWindow: "seven_day_opus" }),
+      opus,
+    );
+    for (const name of [
+      "claude-opus-5-fast",
+      "claude-opus-5[1m]",
+      "anthropic/claude-opus-4.5",
+      "us.anthropic.claude-opus-4-20250514-v1:0",
+      "Claude-Opus-5",
+    ])
+      expect(await ids(name)).toEqual(["two"]);
+    // Names that do not say which model answers: asked once, not held back on a guess.
+    for (const name of ["default", "best", "opusplan"])
+      expect(await ids(name)).toEqual(["one", "two"]);
+  });
+
+  test("a name that was told of a limit is not asked again, whatever family the window names", async () => {
+    const cases = [
+      ["default", "seven_day_opus"],
+      ["best", "seven_day_opus"],
+      ["opusplan", "seven_day_opus"],
+      ["claude-opus-5", "seven_day_sonnet"],
+    ] as const;
+    for (const [model, limitWindow] of cases) {
+      const { clock, ids, fail, rests } = setUp();
+      const limit = () => fakeUsageLimit({ retryAt: clock.now + DAY, limitWindow });
+      await fail("one", limit(), { ...request, model });
+      expect(await ids(model)).toEqual(["two"]);
+      expect(rests).toHaveLength(1);
+    }
+  });
+
+  test("two names that are told of the same window are both held back", async () => {
+    const { clock, ids, held, provider } = setUp();
+    const one = await provider("one");
+    const ends = [held("one"), held("one")];
+    const calls = ["default", "best"].map((model) =>
+      one.complete({ ...request, model }).catch(ignore),
+    );
+    for (const end of ends)
+      end(fakeUsageLimit({ retryAt: clock.now + DAY, limitWindow: "seven_day_opus" }));
+    await Promise.all(calls);
+    expect([await ids("default"), await ids("best")]).toEqual([["two"], ["two"]]);
   });
 
   test("an hour that cannot be true is not believed", async () => {
@@ -317,8 +366,159 @@ describe("calls of a pool that cross each other", () => {
       isUsageLimit: true,
     });
     expect(await pool.usable()).toEqual([]);
-    expect(reported).toHaveLength(1);
+    // The write, and the one tried again by the `usable` after it.
+    expect(reported).toHaveLength(2);
   });
+});
+
+describe("a store shared by two processes", () => {
+  test("keeps the rest the other one stored for the new credential", async () => {
+    for (const hasOwnRest of [false, true]) {
+      const { clock, listed, rests, ids, fail } = setUp([{ id: "one", version: "v1" }]);
+      if (hasOwnRest) await fail("one", fakeUsageLimit({ retryAt: clock.now + HOUR }));
+      else await ids();
+      const told = rests.length;
+      const rest = { reason: "limit" as const, until: clock.now + 5 * HOUR };
+      listed.entries = [{ id: "one", version: "v2", rest }];
+      expect(await ids()).toEqual([]);
+      expect(rests).toHaveLength(told);
+    }
+  });
+
+  test("writes nothing over a new credential that has no rest stored", async () => {
+    const { clock, listed, rests, ids, fail } = setUp([{ id: "one", version: "v1" }]);
+    await fail("one", fakeUsageLimit({ retryAt: clock.now + HOUR }));
+    listed.entries = [{ id: "one", version: "v2", rest: null }];
+    expect(await ids()).toEqual(["one"]);
+    expect(rests).toHaveLength(1);
+  });
+});
+
+describe("what a pool stores", () => {
+  /** A pool of one whose store the test holds back or breaks. */
+  function stored() {
+    const clock = { now: Date.UTC(2027, 0, 2) };
+    const listed: { entries: Entry[] } = { entries: [{ id: "one", version: "v1" }] };
+    const landed: (SubscriptionRest | null)[] = [];
+    const store = { next: [] as (() => Promise<void>)[], reported: 0 };
+    let failure: Error | null = null;
+    const pool = createSubscriptionPool({
+      list: async () => listed.entries,
+      connect: () => ({
+        defaultModel: "m",
+        complete: async ({ model }: CompletionRequest) => {
+          if (failure) throw failure;
+          return { content: "{}", model, inputTokens: 1, outputTokens: 1 };
+        },
+      }),
+      onRest: async (_entry: Entry, rest) => {
+        await store.next.shift()?.();
+        landed.push(rest);
+      },
+      onRestError: () => void store.reported++,
+      now: () => clock.now,
+    });
+    let provider: AiProvider | undefined;
+    const ask = async (error: Error | null = null) => {
+      provider ??= must((await pool.usable())[0]).provider;
+      failure = error;
+      await provider.complete(request).catch(ignore);
+      await settled();
+    };
+    const usable = async () => {
+      const found = await pool.usable();
+      await settled();
+      return found.length;
+    };
+    const breaks = () => void store.next.push(() => Promise.reject(new Error("down")));
+    const holds = () => {
+      let release = ignore;
+      store.next.push(() => new Promise<void>((resolve) => void (release = resolve)));
+      return async () => {
+        release();
+        await settled();
+      };
+    };
+    const limit = () => fakeUsageLimit({ retryAt: clock.now + HOUR });
+    const rest = () => ({ reason: "limit", until: clock.now + HOUR }) as const;
+    return { clock, listed, landed, store, ask, usable, breaks, holds, limit, rest };
+  }
+  /** Lets the writes that wait for each other run. */
+  const settled = () => Bun.sleep(0);
+
+  test("a slow rest never lands after the word that it is back", async () => {
+    const { clock, landed, ask, holds, limit, rest } = stored();
+    const expected = rest();
+    const release = holds();
+    await ask(limit());
+    clock.now += HOUR;
+    await ask();
+    expect(landed).toEqual([]);
+    await release();
+    expect(landed).toEqual([expected, null]);
+  });
+
+  test("a rest that could not be stored is written at the next question", async () => {
+    const { landed, store, ask, usable, breaks, limit, rest } = stored();
+    const expected = rest();
+    breaks();
+    await ask(limit());
+    expect([landed, store.reported]).toEqual([[], 1]);
+    expect(await usable()).toBe(0);
+    expect(await usable()).toBe(0);
+    expect(landed).toEqual([expected]);
+  });
+
+  test("a return that could not be stored is written at the next answer", async () => {
+    const { clock, landed, ask, breaks, limit, rest } = stored();
+    const expected = rest();
+    await ask(limit());
+    clock.now += HOUR;
+    breaks();
+    await ask();
+    await ask();
+    await ask();
+    expect(landed).toEqual([expected, null]);
+  });
+
+  test("a rest that could not be stored and is over is not written", async () => {
+    const { clock, landed, ask, usable, breaks, limit } = stored();
+    breaks();
+    await ask(limit());
+    clock.now += HOUR;
+    await usable();
+    await ask();
+    expect(landed).toEqual([]);
+  });
+
+  test("a rest still on its way when the credential is replaced is cleared after it", async () => {
+    const { listed, landed, ask, usable, holds, limit, rest } = stored();
+    const expected = rest();
+    const release = holds();
+    await ask(limit());
+    listed.entries = [{ id: "one", version: "v2" }];
+    expect(await usable()).toBe(1);
+    await release();
+    expect(landed).toEqual([expected, null]);
+  });
+});
+
+test("a connection wrapped to cost zero is still closed when it leaves the list", async () => {
+  let entries: Entry[] = [{ id: "one", version: "v1" }];
+  let closed = 0;
+  const pool = createSubscriptionPool({
+    list: async () => entries,
+    connect: () =>
+      coveredProvider({
+        defaultModel: "m",
+        close: () => void closed++,
+        complete: () => Promise.reject(new Error("not asked")),
+      }),
+  });
+  await pool.usable();
+  entries = [];
+  await pool.usable();
+  expect(closed).toBe(1);
 });
 
 test("the next subscription answers the same question through the router", async () => {

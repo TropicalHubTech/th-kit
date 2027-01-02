@@ -108,6 +108,40 @@ describe("the limit of a subscription", () => {
     }
   });
 
+  test("a window that extra usage goes on serving is not a limit", async () => {
+    const failing = async (extra: object, rateLimitType = "five_hour", apiError?: string) => {
+      const provider = await subscription({
+        lines: failureLines({
+          error: "rate_limit",
+          status: 429,
+          ...(apiError ? { apiError } : {}),
+          rateLimit: { ...rejected(rateLimitType, RESETS_AT_SECONDS), ...extra },
+        }),
+      });
+      return failureOf(provider.complete(request));
+    };
+    for (const serving of [
+      { overageStatus: "allowed", isUsingOverage: true },
+      { overageStatus: "allowed_warning" },
+      { isUsingOverage: true },
+    ]) {
+      const error = await failing(serving);
+      expect([error.code, error.isUsageLimit, error.retryAt]).toEqual([
+        "unavailable",
+        undefined,
+        undefined,
+      ]);
+    }
+    const limit = { isUsageLimit: true, retryAt: RESETS_AT_SECONDS * 1000 };
+    expect(await failing({ overageStatus: "rejected" })).toMatchObject(limit);
+    // Extra usage is offered there, not in use.
+    const offered = await failing({ overageStatus: "allowed" }, "seven_day_overage_included");
+    expect(offered).toMatchObject(limit);
+    // The program's own word that it stopped at a limit is taken over what the window says.
+    const stopped = await failing({ overageStatus: "allowed" }, "five_hour", "usage_limit_reached");
+    expect(stopped).toMatchObject(limit);
+  });
+
   test("a failed run says the tokens it used, and one that billed may have been charged", async () => {
     const provider = await subscription({
       lines: billed(failureLines({ rateLimit: rejected("five_hour", RESETS_AT_SECONDS) })),

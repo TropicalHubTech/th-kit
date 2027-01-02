@@ -465,7 +465,7 @@ const router = createModelRouter({
 });
 ```
 
-Imports: `createSubscriptionPool` and `coveredProvider` from `@tropicalhub/kit-ai/connections`, `createModelRouter` from `/router`, `createClaudeSubscriptionProvider` from `/claude-subscription`. Keep `rest.family` when you store it. To know that a subscription ran out, read `error.isUsageLimit` (with `retryAt` and `limitWindow`), never the code: after billed tokens or a tool it is `invalid_response`. In tests, `fakeUsageLimit({ retryAt, limitWindow })` from `/testing`.
+Imports: `createSubscriptionPool` and `coveredProvider` from `@tropicalhub/kit-ai/connections`, `createModelRouter` from `/router`, `createClaudeSubscriptionProvider` from `/claude-subscription`. Keep `rest.family` when you store it, and clear the stored rest when the credential changes. `coveredProvider` keeps `close` but no other member of the connection: add those beside it. To know that a subscription ran out, read `error.isUsageLimit` (with `retryAt` and `limitWindow`), never the code: after billed tokens or a tool it is `invalid_response`. In tests, `fakeUsageLimit({ retryAt, limitWindow })` from `/testing`.
 
 ## Pitfalls (each one verified against the source)
 
