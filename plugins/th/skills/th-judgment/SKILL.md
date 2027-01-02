@@ -62,7 +62,7 @@ Widths: desktop (1280 or 1440), tablet (768 or 820) and phone (375 or 390), ligh
 
 **Before reading the request in detail,** open each screen as the person who will use it and write three lines: what you notice first, what is missing, what feels cold or unfinished. They go in the verdict as written, each with its answer.
 
-**Run the count and paste what it says.** `screens.ts` names every known brand with no logo beside it, counts cards with nothing but text, and ends with an error when a brand is missing. Open panels and dialogs too (`"/clients/1 > Connect"`), and give the project's own brands with `--brand`. Each line gets an answer: fixed, or why it is right. A judgment without this output is not done.
+**Run the count and paste what it says.** `screens.ts` names every known brand with no logo beside it, counts cards with nothing but text, and ends with an error when a brand is missing. Every panel and dialog a screen opens goes in the run (`"/clients/1 > Connect"`), because a logo on the card does not excuse the panel it opens. Give the project's own brands with `--brand`. Each line gets an answer: fixed, or why it is right. A judgment without this output is not done.
 
 Look at the whole screen, not just the touched part, and answer with what you see in each screenshot:
 

@@ -3,7 +3,8 @@
 // `references/visual-refinement.md` can measure. Playwright comes from the project it is run in.
 // Usage: bun screens.ts <base url> <path>... [--state=<storage state .json>] [--out=<dir>] [--wait=1500] [--brand=<name>]...
 // "/clients/1 > Install" opens the path and presses that button: panels and dialogs have brands too.
-// Ends with 1 when a known brand is named with no logo beside it on any of the screens.
+// The dark pictures ask for dark in both ways: the setting of the device and `data-theme` on <html>.
+// Ends with 1 when a known brand is named with no logo beside it in any panel, form, row or section of the screens.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -27,7 +28,7 @@ const BRANDS = [
   ..."Trello Asana Zendesk Intercom Salesforce Pipedrive SAP TOTVS Oracle Shopify Stripe PayPal Pix Visa".split(
     " ",
   ),
-  ..."Mastercard Claude Anthropic ChatGPT OpenAI Gemini Copilot Cursor Grok Windows Linux macOS Android iOS".split(
+  ..."Mastercard Claude Anthropic ChatGPT OpenAI Gemini Copilot Cursor Grok Windows Linux Ubuntu macOS Android iOS".split(
     " ",
   ),
   ..."Chrome Safari Firefox Instagram Facebook LinkedIn YouTube TikTok AWS Azure Vercel Cloudflare Sentry".split(
@@ -165,9 +166,21 @@ function audit({ brands, missing, unnamed }: typeof BRAND_CHECK): Audit {
       element.checkVisibility({ visibilityProperty: true })
     );
   });
-  for (const brand of brands) {
+  // A logo in one place does not excuse another: each panel, form, row and section answers for itself.
+  const PLACE = "dialog, [role=dialog], form, li, tr, article, section, main";
+  const places = new Map<Element, Element[]>();
+  for (const label of labels) {
+    const place = label.closest(PLACE) ?? document.body;
+    places.set(place, [...(places.get(place) ?? []), label]);
+  }
+  // Two names of one thing: the logo is that of the second.
+  const wordsOf = (label: Element) =>
+    (label.textContent ?? "").replaceAll("GitHub Copilot", "Copilot");
+  for (const [brand, inPlace] of brands.flatMap((each) =>
+    [...places.values()].map((group) => [each, group] as const),
+  )) {
     const name = new RegExp(`(^|[^\\p{L}\\d])${brand}($|[^\\p{L}\\d])`, "u");
-    const naming = labels.filter((label) => name.test(label.textContent ?? ""));
+    const naming = inPlace.filter((label) => name.test(wordsOf(label)));
     if (naming.length === 0) continue;
     // The picture is in the same line as the label, a few elements up at most.
     const pictures = naming.flatMap((label) => {
@@ -209,6 +222,7 @@ function audit({ brands, missing, unnamed }: typeof BRAND_CHECK): Audit {
 const { chromium } = await import(Bun.resolveSync("playwright", process.cwd()));
 const browser = await chromium.launch();
 const audits: Record<string, Audit> = {};
+const pictures = new Map<string, Buffer>();
 
 await Promise.all(
   DEVICES.flatMap((device) =>
@@ -226,13 +240,20 @@ await Promise.all(
         const [address = "/", ...presses] = path.split(" > ");
         await page.goto(new URL(address, base).href);
         await page.waitForTimeout(Number(values.wait));
+        // Many apps follow the choice of the person, not the device.
+        await page.evaluate((chosen) => {
+          document.documentElement.dataset.theme = chosen;
+        }, theme);
         for (const press of presses) {
           await page.getByRole("button", { name: press }).first().click();
           await page.waitForTimeout(600);
         }
         const name = `${path.replace(/\W+/g, "-").replace(/^-|-$/g, "") || "home"}-${device.name}`;
         if (theme === "light") audits[name] = await page.evaluate(audit, BRAND_CHECK);
-        await page.screenshot({ path: join(out, `${name}-${theme}.png`) });
+        pictures.set(
+          `${name}-${theme}`,
+          await page.screenshot({ path: join(out, `${name}-${theme}.png`) }),
+        );
         // An app scrolls inside a panel, which a full page picture cuts: the window grows to hold it.
         const height = await page.evaluate(() =>
           Math.max(
@@ -274,5 +295,11 @@ for (const [list, counts] of Object.entries(total)) {
   for (const [key, count] of sorted.slice(0, SHOWN)) console.log(`  ${count} × ${key}`);
   if (sorted.length > SHOWN) console.log(`  and ${sorted.length - SHOWN} more in audit.json`);
 }
+const same = Object.keys(audits).filter((name) => {
+  const light = pictures.get(`${name}-light`);
+  return light && pictures.get(`${name}-dark`)?.equals(light);
+});
+if (same.length > 0)
+  console.log(`\ndark is the same picture as light: a screen with one look, or dark was not seen\n  ${same.join("\n  ")}`);
 console.log(`\n${Object.keys(audits).length} screens in ${out}`);
 if (Object.keys(total[MISSING] ?? {}).length > 0) process.exitCode = 1;
