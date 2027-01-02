@@ -398,9 +398,11 @@ describe("the code", () => {
     for (const change of [{ code: "another-code-of-twelve" }, { secret: `${SECRET}x` }])
       expect(passes(cookie, createAccessCode({ ...declaration, ...change }))).toBe(false);
 
-    // Signed while the clock was ahead: never good for longer than it should from now.
+    // Two clocks a little apart still agree; one signed while the clock was far ahead is not good for longer than it should.
     const typedAt = clock;
     clock = typedAt - 60_000;
+    expect(passes(cookie)).toBe(true);
+    clock = typedAt - 10 * 60_000;
     expect(passes(cookie)).toBe(false);
     clock = typedAt + ACCESS_CODE_VALID_DAYS * 86_400_000 - 1_000;
     expect(passes(cookie)).toBe(true);

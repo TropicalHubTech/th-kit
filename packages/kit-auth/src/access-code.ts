@@ -43,11 +43,14 @@ export const MAX_WRONG_ACCESS_CODES = 8;
 export const MAX_WRONG_ACCESS_CODES_PER_SITE = 32;
 export const WRONG_ACCESS_CODE_WINDOW_MS = 15 * 60_000;
 /**
- * The same for the whole process, inside its own short window. One site cannot reach it, and however many try together, typing the
- * code is held back for a minute at a time; whoever already has a pass is never touched.
+ * The same for the whole process, inside its own short window. One site cannot reach it. Enough addresses together can keep the code
+ * from being typed for as long as they go on; whoever already has a pass is never touched.
  */
 export const MAX_WRONG_ACCESS_CODES_PER_HOST = 100;
 export const WRONG_ACCESS_CODE_HOST_WINDOW_MS = 60_000;
+
+/** How far apart the clocks of two processes, or of one before and after it is set, may be. */
+const CLOCK_SLACK_MS = 5 * 60_000;
 
 const MIN_CODE_LENGTH = 12;
 const MAX_CODE_LENGTH = 200;
@@ -244,7 +247,11 @@ export function createAccessCode(options: AccessCodeOptions): AccessCode {
     if (until === undefined || signature === undefined) return false;
     const left = Number(until) * 1000 - now();
     // Never good for longer than a pass made now would be: one signed while the clock was ahead ends too.
-    return left > 0 && left <= passSeconds * 1000 && safeEqualHex(signature, sign(until));
+    return (
+      left > 0 &&
+      left <= passSeconds * 1000 + CLOCK_SLACK_MS &&
+      safeEqualHex(signature, sign(until))
+    );
   };
 
   const isDeclaredOpen = (pathname: string): boolean =>

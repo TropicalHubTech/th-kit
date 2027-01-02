@@ -237,7 +237,7 @@
       "budgetBytes": 250
     },
     "kit-auth/access-code": {
-      "gzipBytes": 5434,
+      "gzipBytes": 5441,
       "budgetBytes": 5500
     },
     "kit-auth/access-code-client": {
