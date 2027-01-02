@@ -1,7 +1,7 @@
 ---
 name: th-delegation
 description: >-
-  How to delegate to subagents at Tropical Hub: when to delegate, which agent to use (executor, scout, designer, refuter, risk-reviewer, qa-explorer), model and effort, briefing, designer briefing and review, review with findings by severity, QA of a portal or large flow and the case, captured, verdict matrix. Use when opening or briefing a subagent, when receiving its summary, when asking for a review or QA.
+  How to delegate to subagents at Tropical Hub: when to delegate, which agent to use (executor, scout, designer, judge, refuter, risk-reviewer, qa-explorer), model and effort, briefing, designer briefing and review, review with findings by severity, QA of a portal or large flow and the case, captured, verdict matrix. Use when opening or briefing a subagent, when receiving its summary, when asking for a review or QA.
 ---
 
 # Delegating to subagents
@@ -10,9 +10,9 @@ description: >-
 
 - **Delegate when it pays off.** Each subagent rebuilds the context and returns a report that the session rereads. Delegate large, independent work that benefits from running in parallel (unrelated modules, broad investigation across many files); what the session can finish in a few calls, it does itself. If one subagent is enough, open only one. Independent ones go out together, in the background, each with its own files; say right away what was delegated. The session integrates (diff, gates, commit) and does not redo what the subagent already delivered.
 - Do not open an agent for something that depends on another one's result. `Workflow` only on explicit request. Available memory limits how many (`th-session-hygiene`).
-- `executor`: code that is not design. `scout`: reading, logs, sweeps, fact checking; returns a summary with only what answers the briefing. `designer`: visual only. `refuter`: routine review. `risk-reviewer`: security, concurrency, migration, state machine, public API, money. `qa-explorer`: portal or large flow.
+- `executor`: code that is not design. `scout`: reading, logs, sweeps, fact checking; returns a summary with only what answers the briefing. `designer`: visual only. `judge`: beauty and performance of what is finished (`th-judgment`), never by who built it. `refuter`: routine review. `risk-reviewer`: security, concurrency, migration, state machine, public API, money. `qa-explorer`: portal or large flow.
 - **Raw output does not enter the main session:** sweeping a repository, reading a large file, log, transcript or long search goes to the `scout`. The `executor` is not a scout. A targeted read that fits in one call stays in the session, trimmed (`offset`/`limit`, `head`, count, `jq`).
-- **Model and effort:** Opus only for design; `scout` on Haiku, with effort `low`; everything else on Sonnet; Opus and Sonnet at `high`. Never pass `model: "opus"` to `general-purpose` or `refuter`: `general-purpose` stays on Sonnet, and pinned reasoning is the `executor`. A more demanding review calls for a more careful briefing, not more model. A fork follows the session's model: do not use a fork for research. The model name on the agent is a suggestion: without the slug, use the equivalent family.
+- **Model and effort:** Opus only for design and for the `judge`; `scout` on Haiku, with effort `low`; everything else on Sonnet; Opus and Sonnet at `high`. Never pass `model: "opus"` to `general-purpose` or `refuter`: `general-purpose` stays on Sonnet, and pinned reasoning is the `executor`. A more demanding review calls for a more careful briefing, not more model. A fork follows the session's model: do not use a fork for research. The model name on the agent is a suggestion: without the slug, use the equivalent family.
 
 ## Briefing
 
