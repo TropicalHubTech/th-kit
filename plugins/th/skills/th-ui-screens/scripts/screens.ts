@@ -20,6 +20,7 @@ const DEVICES = [
 const THEMES = ["light", "dark"] as const;
 const TALLEST = 5_000;
 const TABS = 40;
+const PRESS_MS = 5_000;
 const SHOWN = 12;
 const UNNAMED = "brand with a picture that does not say whose it is";
 const MISSING = "brand with no logo";
@@ -90,6 +91,7 @@ function audit({
     "corner that does not follow the one around it": {},
     "text cut with no ellipsis": {},
     "control with something painted over it": {},
+    "control cut by what holds it": {},
     "target under 44 px on touch": {},
     [unnamed]: {},
     [missing]: {},
@@ -204,6 +206,16 @@ function audit({
           "corner that does not follow the one around it",
           `${corner} px inside ${outerCorner} px, ${Math.round(gap)} px apart: ${wordsIn(control)}`,
         );
+    }
+    // At rest nobody sees it: the cut shows in the background of the hover and in the ring of the focus.
+    let holder = control.parentElement;
+    while (holder && getComputedStyle(holder).overflowX === "visible")
+      holder = holder.parentElement;
+    if (holder && holder !== document.body && holder.scrollWidth <= holder.clientWidth + 48) {
+      const edge = holder.getBoundingClientRect();
+      const cut = Math.round(Math.max(edge.left - box.left, box.right - edge.right));
+      if (cut > 1 && cut < box.width)
+        add("control cut by what holds it", `${cut} px: ${wordsIn(control)}`);
     }
     const x = box.left + box.width / 2;
     const y = box.top + box.height / 2;
@@ -372,6 +384,8 @@ const { chromium } = await import(Bun.resolveSync("playwright", process.cwd()));
 const browser = await chromium.launch();
 const audits: Record<string, Audit> = {};
 const pictures = new Map<string, Buffer>();
+/** Panels nobody saw: an open question, not a clean screen. */
+const unpressed = new Set<string>();
 
 await Promise.all(
   DEVICES.flatMap((device) =>
@@ -410,7 +424,12 @@ await Promise.all(
         const moved: Counts = {};
         for (const press of presses) {
           await page.evaluate(markPlaces);
-          await page.getByRole("button", { name: press }).first().click();
+          try {
+            await page.getByRole("button", { name: press }).first().click({ timeout: PRESS_MS });
+          } catch {
+            unpressed.add(`${press}, on ${address}, ${device.name}`);
+            break;
+          }
           await page.waitForTimeout(600);
           for (const each of await page.evaluate(movedSideways)) moved[each] = 1;
         }
@@ -487,6 +506,10 @@ for (const [list, counts] of Object.entries(total)) {
   for (const [key, count] of sorted.slice(0, SHOWN)) console.log(`  ${count} × ${key}`);
   if (sorted.length > SHOWN) console.log(`  and ${sorted.length - SHOWN} more in audit.json`);
 }
+if (unpressed.size > 0)
+  console.log(
+    `\nbutton not found, so what it opens was NOT seen\n  ${[...unpressed].join("\n  ")}`,
+  );
 if (!axe) console.log("\naxe-core is not in this folder: accessibility was NOT counted");
 const screens = Object.keys(audits).filter((name) => !name.endsWith(" dark"));
 const same = screens.filter((name) => {

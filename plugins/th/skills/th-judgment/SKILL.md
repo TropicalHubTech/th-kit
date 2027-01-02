@@ -63,7 +63,7 @@ Widths: desktop (1280 or 1440), tablet (768 or 820) and phone (375 or 390), ligh
 
 **Before reading the request in detail,** open each screen as the person who will use it and write three lines: what you notice first, what is missing, what feels cold or unfinished. They go in the verdict as written, each with its answer.
 
-**Run the count and paste what it says.** `screens.ts` names every known brand with no logo beside it, counts cards with nothing but text, and ends with an error when a brand is missing. Every panel and dialog a screen opens goes in the run (`"/clients/1 > Connect"`), because a logo on the card does not excuse the panel it opens. Give the project's own brands with `--brand`. It also points at errors of the page, accessibility (with `axe-core` in the folder), focus with no mark, controls with something painted over them, small touch targets, a corner that does not follow the one around it, cut text, and what goes sideways when a panel opens. Each line gets an answer: fixed, or why it is right. A judgment without this output is not done.
+**Run the count and paste what it says.** `screens.ts` names every known brand with no logo beside it, counts cards with nothing but text, and ends with an error when a brand is missing. Every panel and dialog a screen opens goes in the run (`"/clients/1 > Connect"`, or `"/tickets/1 > Details > Calls"`), and a button the script says it did not find is a panel nobody saw. It goes in because a logo on the card does not excuse the panel it opens. Give the project's own brands with `--brand`. It also points at errors of the page, accessibility (with `axe-core` in the folder), focus with no mark, controls with something painted over them, small touch targets, a corner that does not follow the one around it, cut text, a control cut by what holds it, and what goes sideways when a panel opens. Each line gets an answer: fixed, or why it is right. A judgment without this output is not done.
 
 **Go through what happens in between.** A defect hides in the seconds between two finished states, where nobody takes a screenshot. In each flow the change touches, record the frames (`th-ui-screens/scripts/frames.ts`) and look at:
 
@@ -79,8 +79,9 @@ Look at the whole screen, not just the touched part, and answer with what you se
 3. Does it hold up with a long name, a full list, empty, error and a narrow screen?
 4. Does it look made for this product, at the level of its best screen, or would it fit any app?
 5. Does the motion help understanding and end smoothly?
-6. Is every new piece of text true and part of the request?
+6. Is every new piece of text true and part of the request? Put the thing in each state (worked, failed, not found, empty, one, many) and read the same sentence again: what failed is never told as done.
 7. Does it show care, or is it all text in equal boxes? Return the list of the "Care" section of `visual-refinement.md`, starting with every known brand named on the screen and whether its logo is there.
+8. In a list of results, can you tell what worked from what did not with the words covered? Each outcome has a shape of its own, and not only another sentence.
 
 **The 25 rules, one by one.** For a medium or large change, read `th-ui-screens/references/visual-refinement.md` and return the table `rule | desktop | tablet | phone | what was seen`, with all 25 rows in the numbering used there, each with a measured number or a screenshot. For a small one, only the rules that the touched section affects. A rule that does not apply says why; a row without proof counts as not checked. The text of the rules lives only in that file.
 
