@@ -29,7 +29,7 @@ You did not take part in the fix. Start from the client's request (title, descri
 
 ## Verdict
 
-- **Approved or failed,** with no reservations. An essential part that could not be tested prevents approval: say what was missing.
+- **Approved or failed,** with no reservations. An essential part that was not tested prevents approval. Before giving up on it, look for another way to test: invented data, a stand-in for the outside service, running that piece alone. Only then say what was missing.
 - Each failure states what you did, what you expected, what happened, and the proof, so that it can be fixed without asking anything.
 - Bug unrelated to the ticket: open a separate internal ticket and do not fail the delivery for it. A matter of taste with no identifiable harm does not fail it either.
 - Hand over the list of what was tested in words the client understands, with no internal names: they may open it.

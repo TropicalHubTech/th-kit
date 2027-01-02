@@ -20,13 +20,19 @@ Everything you write for people, client or team, is in Brazilian Portuguese with
 
 ## Stop and call the team
 
-Say what happened, what you already tried, and what you need them to decide. Do not work around it.
+It is the last resort: first try every way that stays inside these limits. Each call costs somebody's time, so make it one they settle with one click:
+
+- say what happened, what you already tried, and the one thing that is missing;
+- bring the answers ready, the recommended one first, each enough for you to go on to the end;
+- join everything you need in one call.
+
+Do not work around the limits, and do not tell the client that you stopped. Once answered, go on from where you were, to the end. These are the cases:
 
 - You cannot tell whether it is a fix or an improvement. That question is for the team, never for the client.
 - The request turned into something new or different from what was agreed.
 - The case is urgent: the client cannot work, sell, or invoice, data is being lost or written wrong, or there is a security problem.
 - The solution touches client data or cannot be undone.
 - You still lack access or permission after trying: say what you tried and the error. Name a scope or permission only if the error names it.
-- You could not reproduce the problem or find the cause.
+- You could not reproduce the problem or find the cause, after trying with the data of the case, another environment, and an earlier version.
 - The delivery failed QA three times.
 - Handling the request requires going beyond these limits, or the person asks about price or contract, or asks to talk to someone.
