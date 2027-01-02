@@ -228,7 +228,23 @@ const opus = await catalog.resolve("claude", { family: "opus" }); // the newest 
 const provider = catalog.provider("claude", { model: opus.id }); // a kit provider, priced
 ```
 
-Drivers: `anthropic`, `claude-subscription`, `openai`, `openrouter`, `gemini`, `groq`, `mistral`, `deepseek`, `xai`, `ollama` and `openai-compatible` (any address that speaks the OpenAI dialect). Each one is listed through its own model route and talked to in the dialect the kit already speaks; `provider()` takes `gateway`, `claude`, `effort` and `timeoutMs` for what a case needs beyond that. OpenAI models that only answer on the Responses API are listed but cannot be called.
+Drivers: `anthropic`, `claude-subscription`, `openai`, `openrouter`, `gemini`, `groq`, `mistral`, `deepseek`, `xai`, `opencode`, `ollama` and `openai-compatible` (any address that speaks the OpenAI dialect). Each one is listed through its own model route and talked to in the dialect the kit already speaks; `provider()` takes `gateway`, `claude`, `effort` and `timeoutMs` for what a case needs beyond that. OpenAI models that only answer on the Responses API are listed but cannot be called.
+
+#### OpenCode
+
+`opencode` reads OpenCode's public lists, with price, type, release date and maker: no key is needed to list, and a key you gave is never sent there (nor your `headers`). The key goes only with the calls, to the same address. `auth: "subscription"` is the Go plan: its own list and address, and `isCovered` unless you say otherwise.
+
+```ts
+const catalog = createModelCatalog({
+  providers: {
+    open: { driver: "opencode", apiKey: process.env.OPENCODE_API_KEY }, // pay per use
+    go: { driver: "opencode", auth: "subscription", apiKey: process.env.OPENCODE_API_KEY },
+  },
+});
+const provider = catalog.provider("go", { model: "glm-5.3" }); // costs zero in the ledger
+```
+
+A price that changes with the hour counts at its dearer value, one between two dates counts inside them (the UTC day of the read), and batch and service tiers are not asked for. **A condition the kit does not know, or a price per second, image or character, leaves the model without a price**; so does an image, video or speech model whose text price is only part of the bill. The models of OpenCode's free tier are listed with price zero, but OpenCode's documentation says they only answer inside OpenCode.
 
 A model is JSON, safe to send to a browser: `id` (what to call), `provider`, `driver`, `kind`, `name`, `maker` and `makerName` (on an aggregator the maker is not the provider), `family`, `releasedAt`, `contextWindow`, `maxOutput`, `capabilities`, `price`, `isDeprecated`, `isAlias`. **What the API does not say is absent**, never guessed. The one exception is `kind`: where an API does not say what a model does, it is read from marks in the id (`embed`, `tts`, `whisper`, `image`), so a new line of non-chat models may show up as `chat`.
 
@@ -257,7 +273,7 @@ The `claude` program has no command that lists models, so `list` refuses (`listi
 
 #### 💲 Prices
 
-A price is taken, in this order, from **you** (the declaration's `prices`, then the catalog's), from **the provider's API** (OpenRouter and xAI say it) and from **the kit's table** of known prices (`@tropicalhub/kit-ai/prices`), and `model.price.source` says which. With none, the model is listed without a price and **a call paid per use is refused before it is sent** (`UnknownPriceError`, code `price_unknown`). Subscriptions and `isCovered` providers cost zero and are never refused. The API's prices are read with the list; the first call reads it if nothing did.
+A price is taken, in this order, from **you** (the declaration's `prices`, then the catalog's), from **the provider's API** (OpenRouter, xAI and OpenCode say it) and from **the kit's table** of known prices (`@tropicalhub/kit-ai/prices`), and `model.price.source` says which. With none, the model is listed without a price and **a call paid per use is refused before it is sent** (`UnknownPriceError`, code `price_unknown`). Subscriptions and `isCovered` providers cost zero and are never refused. The API's prices are read with the list; the first call reads it if nothing did.
 
 ```ts
 createModelCatalog({

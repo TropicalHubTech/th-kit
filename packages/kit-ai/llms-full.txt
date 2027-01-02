@@ -56,7 +56,7 @@ Fixed order: free screening (`screen`) -> switch on -> preloaded tools -> cost r
 - Ledger: `createMemoryLedger()` (test and dev) or `createPostgresLedger(fromBunSql(sql))` from `@tropicalhub/kit-ai/postgres`. Schema in `sql/ai-ledger.sql` (idempotent). The reservation runs under an advisory lock per key: two workers do not fight over the last cent. Month time zone: `monthTimeZone`.
 - `extractJsonObject(text)`: the first JSON object in a model reply, tolerating a code fence and prose around it (throws if there is none). `runToolLoop({ onCall })` reports each model call with its own tokens and cost, for whoever keeps a call-by-call log (`kit-workflow` does this). `answer`/`resumeAnswer` accept `onToolRun(run)` in `AnswerDeps` to report each tool call as it finishes (`callId`, `name`, `input`, `outcome`, `output`).
 - Pricing: `createPricing({ prices })` looks in yours, then in the kit's table (`/prices`); `fake/...` is free; **a model with no price is refused** (`UnknownPriceError`, `price_unknown`) unless `fallback: FALLBACK_PRICE` is passed. Covered providers (`isCovered`) are never refused. A provider with its own `pricing` is used when none is passed.
-- Model catalog (`/catalog`): `createModelCatalog({ providers: { name: { driver, apiKey, url? } }, prices?, store? })` with drivers `anthropic`, `claude-subscription`, `openai`, `openrouter`, `gemini`, `groq`, `mistral`, `deepseek`, `xai`, `ollama`, `openai-compatible`. `list(name, { refresh?, kind? })` (live, remembered, `isStale` when the provider is down), `resolve(name, { family })`, `newerThan(name, id)`, `provider(name, { model })`, `pricing(name)`, `forget(name)`. Store the exact id; the kit never changes it. Never type a list of models in an app: use this. Pickers: `modelOptions`/`modelFamilies` (`/models`, browser-safe). Icons: `/icons` (data) and `/icons/react` (`ModelIcon`). Persist lists with `createPostgresModelListStore` (`sql/ai-models.sql`).
+- Model catalog (`/catalog`): `createModelCatalog({ providers: { name: { driver, apiKey, url? } }, prices?, store? })` with drivers `anthropic`, `claude-subscription`, `openai`, `openrouter`, `gemini`, `groq`, `mistral`, `deepseek`, `xai`, `opencode`, `ollama`, `openai-compatible`. `opencode` lists without a key (public list, the key goes only with the calls); `auth: "subscription"` is its Go plan, covered by default. `list(name, { refresh?, kind? })` (live, remembered, `isStale` when the provider is down), `resolve(name, { family })`, `newerThan(name, id)`, `provider(name, { model })`, `pricing(name)`, `forget(name)`. Store the exact id; the kit never changes it. Never type a list of models in an app: use this. Pickers: `modelOptions`/`modelFamilies` (`/models`, browser-safe). Icons: `/icons` (data) and `/icons/react` (`ModelIcon`). Persist lists with `createPostgresModelListStore` (`sql/ai-models.sql`).
 
 ## Testing
 
@@ -425,6 +425,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `const nvidiaIcon: ModelIconData`
 - `const ollamaIcon: ModelIconData`
 - `const openaiIcon: ModelIconData`
+- `const opencodeIcon: ModelIconData`
 - `const openrouterIcon: ModelIconData`
 - `const perplexityIcon: ModelIconData`
 - `const providerIcon`: The icon of a provider, by its driver.

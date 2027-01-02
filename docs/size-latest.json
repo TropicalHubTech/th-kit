@@ -77,15 +77,15 @@
       "budgetBytes": 4200
     },
     "kit-ai/catalog": {
-      "gzipBytes": 16168,
-      "budgetBytes": 16400
+      "gzipBytes": 17274,
+      "budgetBytes": 17500
     },
     "kit-ai/models": {
-      "gzipBytes": 2725,
+      "gzipBytes": 2749,
       "budgetBytes": 2850
     },
     "kit-ai/icons": {
-      "gzipBytes": 23114,
+      "gzipBytes": 23143,
       "budgetBytes": 23500
     },
     "kit-ai/icons-react": {

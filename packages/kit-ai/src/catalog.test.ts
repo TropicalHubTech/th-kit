@@ -768,3 +768,262 @@ describe.skipIf(!url)("model list store (postgres)", () => {
     await sql.close();
   });
 });
+
+// Entries recorded from OpenCode's public lists, cut to the fields that matter.
+describe("opencode", () => {
+  const NOW = Date.parse("2027-03-01T12:00:00Z");
+  const OPENCODE = { main: { driver: "opencode", apiKey: "key-oc" } } as const;
+  const usd = (input: number, output: number) => ({
+    text: { input: { price: input }, output: { price: output } },
+  });
+  const entry = (id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    object: "model",
+    created: 1_798_884_815,
+    owned_by: "opencode",
+    type: "chat",
+    cost: usd(1, 4),
+    ...extra,
+  });
+  const listing = (...data: unknown[]) => ({ object: "list", data });
+  const priced = async (cost: unknown) => {
+    const { catalog } = catalogOf(OPENCODE, () => listing(entry("one", { cost })), {
+      now: () => NOW,
+    });
+    return (await catalog.list("main")).models[0]?.price;
+  };
+
+  test("the list is public: read with no key, and a key or header given never goes to it", async () => {
+    const open = catalogOf({ main: { driver: "opencode" } }, () => listing(entry("glm-5.3")));
+    expect((await open.catalog.listAll()).models.map(({ id }) => id)).toEqual(["glm-5.3"]);
+    expect(open.catalog.providers()[0]?.isConfigured).toBe(false);
+
+    const keyed = catalogOf(
+      { main: { driver: "opencode", apiKey: "key-oc", headers: { "x-own": "secret" } } },
+      (url) =>
+        url.pathname.endsWith("/models")
+          ? listing(entry("glm-5.3"))
+          : { choices: [{ message: { content: "hi" } }], usage: {} },
+    );
+    await keyed.catalog.list("main");
+    await keyed.catalog.provider("main", { model: "glm-5.3" }).complete({
+      model: "glm-5.3",
+      system: "s",
+      messages: [{ role: "user", content: "q" }],
+      schemaName: "answer",
+      schema: {},
+      maxOutputTokens: 10,
+      temperature: 0,
+    });
+    expect(keyed.calls.map(({ url }) => url)).toEqual([
+      "https://opencode.ai/inference/openai/v1/models",
+      "https://opencode.ai/inference/openai/v1/chat/completions",
+    ]);
+    expect(keyed.calls[0]?.headers).toEqual({ accept: "application/json" });
+    expect(keyed.calls[1]?.headers).toMatchObject({
+      authorization: "Bearer key-oc",
+      "x-own": "secret",
+    });
+  });
+
+  test("the exact id, who made it, its limits and the API's price with the longer prompt's tier", async () => {
+    const { catalog } = catalogOf(
+      OPENCODE,
+      () =>
+        listing(
+          entry("glm-5.3", {
+            name: "GLM-5.3",
+            canonical_id: "zhipuai/glm-5.3",
+            release_date: "2026-11-02",
+            modalities: { input: ["text", "image/png", "application/pdf"], output: ["text"] },
+            limit: { context: 1_000_000, input: 800_000, output: 128_000 },
+            capabilities: {
+              tools: { supported: true },
+              reasoning: { supported: true, effort: ["low", "high"] },
+              structured_output: false,
+            },
+            cost: {
+              text: {
+                input: {
+                  price: 1.5,
+                  cache: { read: 0.1 },
+                  overrides: [{ when: { context: { gt: 200_000 } }, price: 3 }],
+                },
+                output: { price: 6 },
+              },
+            },
+          }),
+        ),
+      { now: () => NOW },
+    );
+    expect((await catalog.list("main")).models[0]).toEqual({
+      id: "glm-5.3",
+      provider: "main",
+      driver: "opencode",
+      kind: "chat",
+      name: "GLM-5.3",
+      maker: "zai",
+      makerName: "Z.ai",
+      family: "glm",
+      releasedAt: "2026-11-02T00:00:00.000Z",
+      contextWindow: 1_000_000,
+      maxOutput: 128_000,
+      capabilities: {
+        vision: true,
+        pdf: true,
+        tools: true,
+        structuredOutput: false,
+        reasoning: true,
+        effort: ["low", "high"],
+      },
+      price: {
+        inputUsdMicrosPerMillionTokens: 1_500_000,
+        outputUsdMicrosPerMillionTokens: 6_000_000,
+        longContext: {
+          overInputTokens: 200_000,
+          inputUsdMicrosPerMillionTokens: 3_000_000,
+          outputUsdMicrosPerMillionTokens: 6_000_000,
+        },
+        source: "api",
+      },
+    });
+  });
+
+  test("what does not converse is told apart, and an unexpected field does not drop a model", async () => {
+    const { catalog } = catalogOf(OPENCODE, () =>
+      listing(
+        entry("a-chat", { name: 7, limit: "large", release_date: "soon", canonical_id: null }),
+        entry("no-type", { type: undefined }),
+        entry("voyage-4", { type: "embedding" }),
+        entry("jev-1.16", { type: "decision" }),
+        entry("sonic-3", { type: "speech" }),
+        entry("gpt-live-1", { type: "realtime" }),
+        entry("veo-3.1", { type: "video" }),
+        entry("something-new", { type: "hologram" }),
+      ),
+    );
+    const { models } = await catalog.list("main", { kind: "all" });
+    expect(Object.fromEntries(models.map(({ id, kind }) => [id, kind]))).toEqual({
+      "a-chat": "chat",
+      "no-type": "chat",
+      "voyage-4": "embedding",
+      "jev-1.16": "other",
+      "sonic-3": "audio",
+      "gpt-live-1": "audio",
+      "veo-3.1": "video",
+      "something-new": "other",
+    });
+    expect((await catalog.list("main")).models.map(({ id, name }) => [id, name])).toEqual([
+      ["a-chat", "A Chat"],
+      ["no-type", "No Type"],
+    ]);
+  });
+
+  test("a factor by date counts inside its window; by the hour, the dearer one", async () => {
+    const times = async (...multipliers: unknown[]) =>
+      (await priced({ ...usd(1, 4), multipliers }))?.inputUsdMicrosPerMillionTokens;
+    const peak = {
+      when: {
+        utc_days: { in: ["mon", "fri"] },
+        any: [{ all: [{ utc_hours: { gte: "01:00" } }, { utc_hours: { lt: "04:00" } }] }],
+      },
+      factor: 2,
+    };
+    expect(await times(peak)).toBe(2_000_000);
+    expect(await times({ when: { utc_hours: { gte: "01:00" } }, factor: 0.5 })).toBe(1_000_000);
+    expect(await times({ when: { date: { gte: "2027-03-01" } }, factor: 3 })).toBe(3_000_000);
+    expect(await times({ when: { date: { lt: "2027-03-02" } }, factor: 0.5 })).toBe(500_000);
+    expect(await times({ when: { date: { lt: "2027-03-01" } }, factor: 3 })).toBe(1_000_000);
+    expect(await times({ when: { date: { gte: "2027-03-02" } }, factor: 3 })).toBe(1_000_000);
+    // A plain call asks for no batch and no service tier, whatever their factor looks like.
+    expect(
+      await times(
+        { when: { batch: { equals: true } }, factor: { text: { input: { price: 0.5 } } } },
+        { when: { service_tier: { equals: "priority" } }, factor: { text: 2 } },
+      ),
+    ).toBe(1_000_000);
+    expect(await times({ when: { date: { gte: "2027-01-01" } }, factor: { text: 2 } })).toBe(
+      2_000_000,
+    );
+  });
+
+  test("what cannot be told has no price, never a wrong one", async () => {
+    const withFactor = (when: unknown, factor: unknown = 2) => ({
+      ...usd(1, 4),
+      multipliers: [{ when, factor }],
+    });
+    const output = { price: 4 };
+    const unknown = [
+      undefined,
+      { text: { input: { price: 1 } } },
+      // Per character, not per token.
+      { text: { input: { price: 15, unit: "character" }, output } },
+      {
+        text: {
+          input: { price: 1, overrides: [{ when: { region: { equals: "eu" } }, price: 2 }] },
+          output,
+        },
+      },
+      withFactor({ region: { equals: "eu" } }),
+      withFactor({ any: [{ region: { equals: "eu" } }] }),
+      withFactor({ date: { from: "2027-01-01" } }),
+      withFactor({ utc_hours: { gte: "01:00" } }, { audio: 2 }),
+      withFactor({ batch: { equals: false } }),
+      { ...usd(1, 4), multipliers: "peak" },
+    ];
+    for (const cost of unknown) expect(await priced(cost), JSON.stringify(cost)).toBeUndefined();
+    expect(await priced(usd(0, 0))).toMatchObject({ inputUsdMicrosPerMillionTokens: 0 });
+    // An image is billed apart: the price of its text alone would be under. A conversation is only text here.
+    const withImage = { ...usd(1, 4), image: { output: { price: 30 } } };
+    const { catalog } = catalogOf(OPENCODE, () =>
+      listing(
+        entry("draws", { type: "image", cost: withImage }),
+        entry("talks", { cost: withImage }),
+      ),
+    );
+    const { models } = await catalog.list("main", { kind: "all" });
+    expect(models.map(({ id, price }) => [id, price !== undefined])).toEqual([
+      ["draws", false],
+      ["talks", true],
+    ]);
+  });
+
+  test("the Go plan has its own list and address, and is covered", async () => {
+    const { catalog, calls } = catalogOf(
+      {
+        paid: { driver: "opencode", apiKey: "key-oc" },
+        plan: { driver: "opencode", auth: "subscription", apiKey: "key-oc" },
+      },
+      (url) =>
+        url.pathname.endsWith("/models")
+          ? listing(entry(url.pathname.includes("/go/") ? "on-plan" : "per-use"))
+          : {
+              choices: [{ message: { content: "hi" } }],
+              usage: { prompt_tokens: 1_000_000, completion_tokens: 0 },
+            },
+      { now: () => NOW },
+    );
+    expect((await catalog.list("paid")).models.map(({ id }) => id)).toEqual(["per-use"]);
+    const [onPlan] = (await catalog.list("plan")).models;
+    // The list price is still said: what an answer would be worth.
+    expect(onPlan).toMatchObject({ id: "on-plan", price: { source: "api" } });
+    const ask: CompletionRequest = {
+      model: "on-plan",
+      system: "s",
+      messages: [{ role: "user", content: "q" }],
+      schemaName: "answer",
+      schema: {},
+      maxOutputTokens: 10,
+      temperature: 0,
+    };
+    const plan = catalog.provider("plan", { model: "on-plan" });
+    expect(plan.isCovered).toBe(true);
+    expect((await plan.complete(ask)).costMicros).toBe(0);
+    expect(catalog.pricing("plan").costMicros("on-plan", 1_000_000, 0)).toBe(0);
+    expect(catalog.pricing("paid").costMicros("per-use", 1_000_000, 0)).toBe(1_000_000);
+    expect(calls.at(-1)?.url).toBe("https://opencode.ai/inference/go/openai/v1/chat/completions");
+    expect(() =>
+      createModelCatalog({ providers: { other: { driver: "openai", auth: "subscription" } } }),
+    ).toThrow("has no subscription");
+  });
+});

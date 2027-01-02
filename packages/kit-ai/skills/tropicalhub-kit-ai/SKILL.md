@@ -222,7 +222,7 @@ A model with no price (not yours, not in the kit's table) is refused before it i
 
 ### The provider's own models
 
-Do not type model lists or price tables in the app. `createModelCatalog({ providers: { claude: { driver: "anthropic", apiKey } } })` from `@tropicalhub/kit-ai/catalog` lists live from the provider's API (`list`), picks the newest of a family (`resolve(name, { family: "opus" })`), offers a newer one (`newerThan`) and builds the provider (`provider(name, { model })`, already priced). Store the exact id the person chose and call that one. For a select or combobox use `modelOptions(models)`; icons are `modelIcon(model)` from `/icons` drawn with `ModelIcon` from `/icons/react`. A Claude subscription has no list: `resolve` returns the alias (`opus`). Details in the package README, "The model catalog".
+Do not type model lists or price tables in the app. `createModelCatalog({ providers: { claude: { driver: "anthropic", apiKey } } })` from `@tropicalhub/kit-ai/catalog` lists live from the provider's API (`list`), picks the newest of a family (`resolve(name, { family: "opus" })`), offers a newer one (`newerThan`) and builds the provider (`provider(name, { model })`, already priced). Store the exact id the person chose and call that one. For a select or combobox use `modelOptions(models)`; icons are `modelIcon(model)` from `/icons` drawn with `ModelIcon` from `/icons/react`. A Claude subscription has no list: `resolve` returns the alias (`opus`). OpenCode is `{ driver: "opencode", apiKey }`, and its Go plan `{ driver: "opencode", auth: "subscription", apiKey }`: both list without a key and say their own prices. Details in the package README, "The model catalog".
 
 ### Several providers, with fallback
 

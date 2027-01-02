@@ -7,7 +7,7 @@ import {
   createClaudeSubscriptionProvider,
   type ClaudeSubscriptionOptions,
 } from "./claude-subscription.ts";
-import { coveredProvider } from "./connections.ts";
+import { coveredProvider, type AuthMethod } from "./connections.ts";
 import { createGatewayProvider, createUnconfiguredProvider } from "./gateway.ts";
 import type { GatewayOptions } from "./gateway.ts";
 import { makerName, modelDate, newerModel, newestModel, prettyModelName } from "./models.ts";
@@ -28,6 +28,11 @@ export * from "./models.ts";
 /** One provider, plugged: which one it is, its key and, when it is not the usual one, its address. */
 export interface ProviderDeclaration {
   driver: ProviderDriver;
+  /**
+   * For a driver that sells both (`opencode`): `subscription` lists and calls the plan's address, and is covered unless
+   * `isCovered` says otherwise. Default `api`.
+   */
+  auth?: AuthMethod | undefined;
   /** The API key; for `claude-subscription`, the token of `claude setup-token`. */
   apiKey?: string | undefined;
   /** The base address, up to the version (`https://host/v1`). Required for `openai-compatible`. */
@@ -36,7 +41,7 @@ export interface ProviderDeclaration {
   prices?: Record<string, ModelPrice> | undefined;
   /**
    * Nothing is paid per call (a local server, a plan): calls cost zero in the ledger and a missing price refuses nothing.
-   * Default true for `claude-subscription`, false for the others.
+   * Default true for `claude-subscription` and for `auth: "subscription"`, false for the others.
    */
   isCovered?: boolean | undefined;
   /** Further headers, on the list and on the calls of the OpenAI dialect. */
@@ -172,7 +177,10 @@ export interface ModelCatalog<Name extends string = string> {
 }
 
 // The drivers whose model API says prices.
-const PRICED_BY_API = new Set<ProviderDriver>(["openrouter", "xai"]);
+const PRICED_BY_API = new Set<ProviderDriver>(["openrouter", "xai", "opencode"]);
+
+const isCoveredBy = ({ driver, auth, isCovered }: ProviderDeclaration): boolean =>
+  isCovered ?? (driver === "claude-subscription" || auth === "subscription");
 
 interface Entry extends StoredModelList {
   /** By id and by alias. */
@@ -238,7 +246,13 @@ export function createModelCatalog<Name extends string>(
       throw new Error(
         `provider "${name}": unknown driver "${declaration.driver}"; use one of ${Object.keys(DRIVERS).join(", ")}`,
       );
-    const url = (declaration.url ?? spec.url)?.replace(/\/+$/, "");
+    const isPlan = declaration.auth === "subscription";
+    if (isPlan && !spec.subscriptionUrl)
+      throw new Error(
+        `provider "${name}": the driver "${declaration.driver}" has no subscription address; leave auth out`,
+      );
+    const address = declaration.url ?? (isPlan ? spec.subscriptionUrl : spec.url);
+    const url = address?.replace(/\/+$/, "");
     if (declaration.driver !== "claude-subscription" && !url)
       throw new Error(`provider "${name}": give its url, up to the version (https://host/v1)`);
     if (url && !URL.canParse(url)) throw new Error(`provider "${name}": its url is not an address`);
@@ -297,13 +311,16 @@ export function createModelCatalog<Name extends string>(
     const failed = failures.get(key);
     if (!refresh && failed && now() - failed.at < retryMs) return stale(failed.error);
     try {
-      if (!isConfigured(declaration))
+      const { hasPublicList } = DRIVERS[declaration.driver];
+      if (!hasPublicList && !isConfigured(declaration))
         throw new AiProviderError("not_configured", `provider "${name}" has no key`);
       const models = await listFrom({
         driver: declaration.driver,
         url: declaration.url as string,
-        apiKey: declaration.apiKey,
-        headers: declaration.headers,
+        // Nothing of yours goes to a list anyone can read.
+        apiKey: hasPublicList ? undefined : declaration.apiKey,
+        headers: hasPublicList ? undefined : declaration.headers,
+        now: now(),
         fetch: send,
         timeoutMs: options.timeoutMs ?? 15_000,
         maxBytes: options.maxBytes ?? 16 * 1024 * 1024,
@@ -365,7 +382,7 @@ export function createModelCatalog<Name extends string>(
 
   function pricing(name: Name): Pricing {
     const { driver } = declarationOf(name);
-    const isCovered = declarationOf(name).isCovered ?? driver === "claude-subscription";
+    const isCovered = isCoveredBy(declarationOf(name));
     return pricingFrom(
       (model) => {
         const found = priceOf(name, model);
@@ -439,7 +456,8 @@ export function createModelCatalog<Name extends string>(
       const names = [...declared]
         .filter(
           ([, declaration]) =>
-            declaration.driver !== "claude-subscription" && isConfigured(declaration),
+            declaration.driver !== "claude-subscription" &&
+            (DRIVERS[declaration.driver].hasPublicList || isConfigured(declaration)),
         )
         .map(([name]) => name as Name);
       const lists: ModelList[] = [];
@@ -473,7 +491,7 @@ export function createModelCatalog<Name extends string>(
       const { driver, apiKey, url, headers } = declaration;
       const { model, timeoutMs } = providerOptions;
       const spec = DRIVERS[driver];
-      const isCovered = declaration.isCovered ?? driver === "claude-subscription";
+      const isCovered = isCoveredBy(declaration);
       let provider: AiProvider;
       if (!isConfigured(declaration)) provider = createUnconfiguredProvider(model);
       else if (driver === "claude-subscription")
