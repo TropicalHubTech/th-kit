@@ -17,7 +17,7 @@ Also load the `hugeicons` skill as the first action, before opening any visual f
 | Dragging (sheet, swipe to dismiss, reordering), box selection and multiple selection, a divider that resizes a panel | `references/drag-and-select.md` |
 | Column board, Kanban, funnel, column roadmap, a card that changes stage; when someone says the board is loose or flat, or that nobody finds out cards can be dragged | `references/kanban-board.md` and `references/drag-and-select.md` |
 | Control states (hover, press, focus, busy, disabled, selected, touch target), where focus goes, keyboard shortcuts | `references/states-and-keyboard.md` |
-| Loading: skeleton, spinner, progress, optimistic updates and undo, prefetch, layout shift | `references/perceived-speed.md` |
+| Loading: skeleton, spinner, progress, optimistic updates and undo, prefetch, layout shift | `references/perceived-speed.md` (script in `scripts/hold.ts`: what a button does while the answer is slow, fails and fails again) |
 | Breakpoints, container queries, fluid type and spacing, screen height, virtual keyboard, safe area, touch | `references/responsive.md` |
 | Screen copy: button, error, empty state, confirmation, notice, label, capitalization, quotes, dashes, non-breaking spaces | `references/screen-copy.md` |
 | Showing numbers, money, percentages, hours, durations, dates, relative time, lists, plurals, file sizes, time zones | `references/formatting-data.md` |
