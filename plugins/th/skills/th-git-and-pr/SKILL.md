@@ -26,7 +26,8 @@ description: >-
 - Local gates first and a single push (verification in `th-tests-ci`).
 - A PR to `homolog` publishes a preview of that commit; test the flow on it before merging, and create the preview in the same delivery if the repository does not publish one yet (`th-staging-preview`).
 - **A merge is never a squash:** `gh pr merge <n> --merge` or `--rebase`. The remote blocks merge commits: tell the user.
-- Checks green on the integration branch: merge without asking. Never `--admin`, never to production without an order.
+- Checks green on the integration branch: merge without asking. Never to production without an order.
+- **`--admin` only by delegation of whoever owns the repository:** they put `TH_OWNER_MERGE=1` in the `env` of their own `~/.claude/settings.json`, never in the one of a project, and no agent turns it on by itself. Then, with every required check green and the order to deliver given: `gh pr merge <n> --merge --admin --match-head-commit <full sha>`, with the commit that was checked. Without it, leave the command ready for the person.
 - **After the merge:** update the integration branch, remove the worktree (without `--force`), delete the remote branch and the local one (`-D` only with the PR `MERGED`).
 - `master`, `main` and `homolog` are never deleted.
 - Commits and PRs in the repository's language.
