@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { AnthropicUsage } from "./anthropic.ts";
 import {
   createToolSession,
+  TOOL_RESULT_CEILING_CHARS,
   tokensOfAnswers,
   toolArguments,
   toolEnvironment,
@@ -291,6 +292,15 @@ interface WrittenBlock {
 }
 
 /**
+ * A child that died leaves a closed pipe, and a write that had to wait rejects: how the run ended is read from its output. The
+ * host process dies on a rejection nobody handles.
+ */
+const ignoreClosedPipe = (sent: unknown): void => void Promise.resolve(sent).catch(() => {});
+
+/** No line of the program comes near this: past it the run is stopped instead of held in memory. */
+const MAX_LINE_CHARS = 16 * 1024 * 1024;
+
+/**
  * Follows the answers as they are written. One that stops at the output limit before calling the output tool gave nothing, and
  * the binary would only ask the same again, at the same level and limit, three more times: the run is stopped at the first.
  * Whoever listens (`onText`) is told all the text of the answer being written each time it grows: the structured answer is what
@@ -322,8 +332,15 @@ function createCutWatch(
   };
   return {
     answers,
+    isEndless: () => pending.length > MAX_LINE_CHARS,
     read(chunk: Uint8Array): boolean {
-      const lines = (pending + decoder.decode(chunk, { stream: true })).split("\n");
+      const text = decoder.decode(chunk, { stream: true });
+      // A long line is only appended to: splitting it again at each chunk would cost its square.
+      if (!text.includes("\n")) {
+        pending += text;
+        return isCut;
+      }
+      const lines = (pending + text).split("\n");
       pending = lines.pop() ?? "";
       for (const line of parseLines(lines.join("\n"))) {
         onLine?.(line);
@@ -479,11 +496,20 @@ export function createClaudeSubscriptionProvider(options: ClaudeSubscriptionOpti
     isCovered: true,
     async complete(request, call: CallOptions = {}) {
       const tools = request.tools?.length ? request.tools : undefined;
-      const host = tools ? call.toolHost : undefined;
+      // A run gets earlier messages as text: tools that already ran would be asked for, and run, again.
+      const isContinuation = request.messages.some(
+        (message) => message.role === "tool" || Boolean(message.toolCalls?.length),
+      );
+      const host = tools && !isContinuation ? call.toolHost : undefined;
       if (tools && !host)
         throw new ClaudeSubscriptionError(
           "not_ready",
-          "The binary is given tools only with a host to run them: use runToolLoop, with no tool that waits for approval.",
+          "The binary runs tools only from the start of a runToolLoop that has no tool waiting for approval, no beforeModel middleware and no earlier tool call in its messages.",
+        );
+      if (host && host.maxToolResultChars > TOOL_RESULT_CEILING_CHARS)
+        throw new ClaudeSubscriptionError(
+          "not_ready",
+          `The binary keeps at most ${TOOL_RESULT_CEILING_CHARS} characters of a tool result.`,
         );
       const binary = Bun.which(options.binaryPath ?? "claude");
       if (!binary)
@@ -545,6 +571,7 @@ export function createClaudeSubscriptionProvider(options: ClaudeSubscriptionOpti
         const reader = child.stdout.getReader();
         // Also stops waiting for a pipe that a process left behind by the child still holds open.
         const stop = () => {
+          session?.close();
           child.kill("SIGKILL");
           void reader.cancel();
         };
@@ -560,15 +587,15 @@ export function createClaudeSubscriptionProvider(options: ClaudeSubscriptionOpti
             host,
             answers,
             signal,
-            // A child that died while a tool ran leaves a closed pipe: how the run ended is read from its output.
             write: (text) => {
-              sink.write(text);
-              void Promise.resolve(sink.flush()).catch(() => {});
+              ignoreClosedPipe(sink.write(text));
+              ignoreClosedPipe(sink.flush());
             },
-            closeInput: () => void Promise.resolve(sink.end()).catch(() => {}),
+            closeInput: () => ignoreClosedPipe(sink.end()),
             kill: stop,
           });
           session.open(input.text, input.isStreamJson === true);
+          void child.exited.then(() => session?.close());
         }
         let isCut = false;
         const drained = (async () => {
@@ -577,7 +604,7 @@ export function createClaudeSubscriptionProvider(options: ClaudeSubscriptionOpti
             if (done) return;
             chunks.push(value);
             isCut = watch.read(value);
-            if (isCut) return stop();
+            if (isCut || watch.isEndless()) return stop();
           }
         })();
         try {
@@ -594,8 +621,16 @@ export function createClaudeSubscriptionProvider(options: ClaudeSubscriptionOpti
             "not_ready",
             "The binary did not run with the host's tools only.",
           );
+        if (watch.isEndless())
+          throw new AiProviderError("invalid_response", "The binary wrote a line without end.");
         const result = settle({ lines: parseLines(output()), answers, isCut }, request);
-        return session ? { ...result, steps: Math.max(answers.length, 1) } : result;
+        if (!session) return result;
+        if (!session.isChecked())
+          throw new ClaudeSubscriptionError(
+            "not_ready",
+            "The binary did not show the tools it ran with.",
+          );
+        return { ...result, steps: Math.max(answers.length, 1) };
       } catch (error) {
         let failure: AiProviderError;
         if (signal.aborted)

@@ -32,7 +32,7 @@ Access check, input validation, execution and output validation add <!-- bench:t
 | Overhead of `runTool` over calling the function | <!-- bench:tools.runToolOverheadMicros -->0.32 µs                         |
 | Registry lookup plus `runTool`, one thread      | <!-- bench:tools.callsPerSecond /1000000 -->2.29 million calls per second |
 | Validate a typical input                        | <!-- bench:tools.validateInputMicros -->0.078 µs                          |
-| Size (gzip)                                     | <!-- bench:size.sizes.kit-tools.gzipBytes /1000 -->1.9 KB                 |
+| Size (gzip)                                     | <!-- bench:size.sizes.kit-tools.gzipBytes /1000 -->2.0 KB                 |
 
 The tool body does nothing and the schema is small (two properties); a large schema costs more.
 
@@ -99,6 +99,8 @@ const result = await runTool(checkStock, { sku: "hammer" }, { principal: null })
 | `inputSchema`             | An object schema with `additionalProperties: false`                                           |
 | `outputSchema`            | Checked on what `execute` returns; set `additionalProperties: false`                          |
 | `execute(input, context)` | Async function that returns the output                                                        |
+
+A caller that can give up on a call passes `runTool` a `signal`, and `execute` gets it as a third argument, `{ signal }`: stop your slow work when it aborts. `kit-ai` does so for its deadlines and aborts.
 
 ### 🚦 Running a tool: `runTool`
 

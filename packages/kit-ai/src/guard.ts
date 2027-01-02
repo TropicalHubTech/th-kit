@@ -66,7 +66,7 @@ export interface WrapOptions extends ScrubOptions {
 export const wrapUserText = (text: string, options: WrapOptions = {}): string =>
   `<${USER_TAG}>\n${neutralizeUserText(text, options).slice(0, options.maxLength ?? 4_000)}\n</${USER_TAG}>`;
 
-/** A tool result longer than this (as text) is not handed to the model: it is told the tool failed. */
+/** The default of `maxToolResultChars`: a longer tool result (as text) is not handed to the model, and the run is `bad_output`. */
 export const TOOL_RESULT_MAX_CHARS = 4_000;
 
 /** The text of a tool result for the model: JSON in which `<` and `>` cannot close or open one of our tags. */

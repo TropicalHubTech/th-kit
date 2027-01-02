@@ -34,7 +34,7 @@ The tool loop adds <!-- bench:ai.loop.overheadPerStepMicros -->0.84 µs per tool
 | Overhead on a plain answer         | <!-- bench:ai.loop.plainAnswerOverheadMicros -->0.48 µs |
 | Overhead per tool step             | <!-- bench:ai.loop.overheadPerStepMicros -->0.84 µs     |
 | Full `answer` call (memory ledger) | <!-- bench:ai.loop.fullAnswerMicros -->6.5 µs           |
-| Size (gzip)                        | <!-- bench:size.sizes.kit-ai.gzipBytes /1000 -->15.9 KB |
+| Size (gzip)                        | <!-- bench:size.sizes.kit-ai.gzipBytes /1000 -->16.1 KB |
 
 The provider and the ledger are stubs: a model call takes hundreds of milliseconds and a real ledger adds its database round trips.
 
@@ -455,10 +455,13 @@ const result = await runToolLoop({
 ```
 
 - The tools reach the binary over its own stdin and stdout, the way the official Agent SDK serves in-process tools: no port, no token, no second process. The run is ended before any tool if it opens with a tool or a server that is not yours.
-- `maxToolCalls` and `maxTokens` end the run as `step_limit` and `budget`, on both connections. `budgetMicros` is checked before the run starts, not inside it.
-- Aborting kills the child; a tool already running is waited for, so give your own slow tools the same signal. A host that is killed takes the child and its temporary directory with it (Linux and macOS).
-- A run lasts at most `toolRunTimeoutMs` (10 minutes), not `timeoutMs`.
-- A tool with `approve` cannot pause the binary's loop: the request is refused there (`providerCode: "unavailable"`), so a router can answer it on an API key. An interrupted run is not resumed.
+- `maxToolCalls` and `maxTokens` end the run as `step_limit` and `budget`, on both connections. `budgetMicros` is checked before the run starts, not inside it. One answer of the model runs at most `MAX_TOOL_CALLS_PER_STEP` tools, as on an API key; here the ones past it are answered with an error.
+- A tool result, as the model receives it, has at most `maxToolResultChars` characters (4,000 by default); a longer one is `bad_output`, in `toolRuns` too. Raise it for an agent that reads files, on either connection (a subscription takes up to 500,000), and give the same number to `estimateLoopCostMicros`.
+- A run lasts at most `toolRunTimeoutMs` (10 minutes), not `timeoutMs`. It returns at that limit, or when you abort, without waiting for the running tool.
+- `execute` gets a third argument, `{ signal }`, which aborts then, and also when the program takes the call back or ends: the running tool is still waited for, up to the limit, so the next one never starts beside it and `toolRuns` says what it did. No tool starts once its signal has aborted, on either connection.
+- A tool that ignores the signal past the limit or your abort keeps running after the call has returned: whatever it writes afterwards is still written, its result is dropped and `toolRuns` says `failed`. Pass the signal to your slow work.
+- A host that is killed takes the child and its temporary directory with it (Linux and macOS).
+- The binary runs tools only from the start of a loop, so the request is refused there (`providerCode: "unavailable"`, and a router can answer it on an API key) when a tool has `approve`, when a middleware has `beforeModel` (it could not see the binary's model calls) or when `messages` already hold tool calls (they would run again): a loop that moved from an API key, or a resumed one. An interrupted run is not resumed.
 - Once a tool has run, a failure is `timeout` or `invalid_response`, so no fallback runs your tools twice.
 - `createFakeClaude({ lines: [openingLine, fakeToolCall("read_file", { path: "a.ts" }), successLine(answer)] })` plays such a run without a subscription.
 

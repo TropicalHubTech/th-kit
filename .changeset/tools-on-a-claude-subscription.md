@@ -8,4 +8,11 @@
 - New in the public types: `CallOptions.toolHost` (`ToolHost`), `CompletionResult.steps`, `AiProviderError.spent`, `ToolLimitError`, `ClaudeSubscriptionOptions.toolRunTimeoutMs`.
 - `/claude-fake`: `fakeToolCall` plays a run with tools; `FakeRun` says the `pid`, the tools listed and what the host answered.
 
-**Changes behaviour:** a request with tools that reaches a subscription through the loop used to be refused (`unavailable`), so a router or a fallback sent it to the next connection. It now runs on the subscription, unless a tool declares `approve`.
+- `runToolLoop`: `maxToolResultChars` raises the limit of a tool result (4,000 characters by default), on both connections; `estimateLoopCostMicros` takes the same number.
+- Tools get the signal of the caller (`execute`'s third argument), and on a subscription also the one of the deadline; a subagent tool stops with its caller.
+- No tool starts once that signal has aborted, on either connection: it is recorded as `failed`.
+
+**Changes behaviour:**
+
+- A request with tools that reaches a subscription through the loop used to be refused (`unavailable`), so a router or a fallback sent it to the next connection. It now runs on the subscription. It is still refused when a tool declares `approve`, when a middleware has `beforeModel` or when `messages` already hold tool calls.
+- A tool result over the limit is now `bad_output` in `toolRuns`, `onToolRun` and `afterTool` too, not only for the model.

@@ -439,7 +439,7 @@ const result = await runToolLoop({
 });
 ```
 
-On a subscription: a tool with `approve` is refused (`unavailable`), the run lasts at most `toolRunTimeoutMs` (10 min), `budgetMicros` is only checked before it starts, and an aborted run still waits for the tool in progress. Test it without a subscription with `createFakeClaude` and `fakeToolCall` from `@tropicalhub/kit-ai/claude-fake`.
+On a subscription: the request is refused (`unavailable`) with a tool that has `approve`, a `beforeModel` middleware or messages that already hold tool calls; the run lasts at most `toolRunTimeoutMs` (10 min) and `budgetMicros` is only checked before it starts. `execute` gets `{ signal }` as a third argument: pass it on, because a tool that ignores it runs on after the call has returned. Test it without a subscription with `createFakeClaude` and `fakeToolCall` from `@tropicalhub/kit-ai/claude-fake`.
 
 ## Pitfalls (each one verified against the source)
 
@@ -454,7 +454,7 @@ On a subscription: a tool with `approve` is refused (`unavailable`), the run las
 9. **User text is scrubbed.** E-mail addresses and runs of 8 or more digits become `[removed]`, `<` and `>` become spaces, text is cut at 4000 chars. Keep your own order numbers with `wrap: { keep: [/ORD-\d{8}/] }`.
 10. **Leak check:** an answer is rejected (`invalid_output`, detail `leak`) if it contains the control code or 7 consecutive words of `instructions` plus `scopeRules`. Do not put sentences in the rules that you expect the model to say back; put canned wording in tool output instead.
 11. **`forbidLinks` is strict:** any URL, `www.`, code fence, HTML tag, `javascript:` or `data:text` is rejected. Do not enable it for answers that legitimately carry links; render links yourself from validated data.
-12. **Step arithmetic.** `maxSteps` is the number of model calls; the last call cannot ask for tools (asking is `invalid_output`), so N steps allow N-1 tool rounds. At most 4 tool asks per step are honoured. A tool result longer than 4000 characters is replaced by an error for the model, while `toolRuns` still says `ok`.
+12. **Step arithmetic.** `maxSteps` is the number of model calls; the last call cannot ask for tools (asking is `invalid_output`), so N steps allow N-1 tool rounds. At most 4 tool asks per step are honoured. A tool result longer than `maxToolResultChars` (4000 by default) is `bad_output`, for the model and in `toolRuns`.
 13. **The reservation is worst case,** for all `maxSteps` with tool results growing the prompt. A ceiling below one answer's worst case refuses with `budget` although the real cost is tiny. A ceiling of `0` means the assistant never answers on a priced model.
 14. **Every paid model needs a price.** Yours (`createPricing({ prices })`) or the kit's table; otherwise the answer is `price_unknown`. Pass the same `pricing` to every call, or use a catalog's or router's provider, which carries it.
 15. **`loadAiProvider(env, isDeployed)`**: with no key and `isDeployed` false it silently returns the fake. Pass `true` for staging and production alike. `AI_PROVIDER=fake` is refused when deployed. A deployed process with no key still boots, and every answer is `provider`; alert on it.

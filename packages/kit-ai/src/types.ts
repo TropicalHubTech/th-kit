@@ -64,12 +64,24 @@ export interface CompletionResult {
  * provider that answers one call at a time ignores it and returns `toolCalls`.
  */
 export interface ToolHost {
-  /** Checks and runs one tool the model asked for in model call `step`, hooks included. Never rejects. */
-  run(call: ToolCall, step: number): Promise<{ content: string; isError: boolean }>;
+  /**
+   * Checks and runs one tool the model asked for in model call `step`, hooks included. Never rejects. The tool is given `stop`
+   * and does not start once it has aborted. It is waited for until `abandon` aborts, the end of the whole run: then the answer
+   * comes at once and the tool counts as failed.
+   */
+  run(
+    call: ToolCall,
+    step: number,
+    signals: { stop: AbortSignal; abandon: AbortSignal },
+  ): Promise<{ content: string; isError: boolean }>;
   /** Most model calls left: the last one cannot ask for tools. */
   maxSteps: number;
   /** Most tools the run may ask for. */
   maxToolCalls: number;
+  /** Most tools run for one answer of the model; the ones past it are answered with an error. */
+  maxToolCallsPerStep: number;
+  /** Characters of the longest result the model is given. */
+  maxToolResultChars: number;
   /** Once input and output tokens reach this, no more tools run and the model is not asked again. */
   maxTokens?: number | undefined;
 }

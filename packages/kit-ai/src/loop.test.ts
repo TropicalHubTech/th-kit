@@ -232,6 +232,85 @@ describe("the caps of a run", () => {
   });
 });
 
+describe("what a tool is given and gives back", () => {
+  const long = { ...lookup, execute: async () => ({ name: "x".repeat(6_000) }) };
+  const ask = askForTools({ name: "lookup_item", input: { id: 1 } });
+
+  test("a result over the limit is bad_output to the model and to the record", async () => {
+    const provider = createFakeProvider();
+    provider.script(ask, { reply: "done" });
+    const seen: string[] = [];
+    const result = await runToolLoop({
+      ...base,
+      provider,
+      tools: [long],
+      onToolRun: ({ outcome }) => seen.push(outcome),
+    });
+    expect(result.toolRuns).toEqual([{ name: "lookup_item", outcome: "bad_output" }]);
+    expect(seen).toEqual(["bad_output"]);
+    expect(provider.calls[1]?.messages.at(-1)?.content.length).toBeLessThan(6_000);
+  });
+
+  test("the limit of a result can be raised", async () => {
+    const provider = createFakeProvider();
+    provider.script(ask, { reply: "done" });
+    const result = await runToolLoop({
+      ...base,
+      provider,
+      tools: [long],
+      maxToolResultChars: 10_000,
+    });
+    expect(result.toolRuns).toMatchObject([{ outcome: "ok" }]);
+    expect(provider.calls[1]?.messages.at(-1)?.content.length).toBeGreaterThan(6_000);
+  });
+
+  test("the tool is given the caller's signal", async () => {
+    const provider = createFakeProvider();
+    provider.script(ask, { reply: "done" });
+    const controller = new AbortController();
+    let given: AbortSignal | undefined;
+    await runToolLoop({
+      ...base,
+      provider,
+      signal: controller.signal,
+      tools: [
+        {
+          ...lookup,
+          execute: async (_input, _context, execution) => {
+            given = execution?.signal;
+            return { name: "x" };
+          },
+        },
+      ],
+    });
+    expect(given).toBe(controller.signal);
+  });
+
+  test("no tool starts once the caller has given up", async () => {
+    const provider = createFakeProvider();
+    provider.script(ask, { reply: "done" });
+    const controller = new AbortController();
+    let started = false;
+    const result = await runToolLoop({
+      ...base,
+      provider,
+      signal: controller.signal,
+      onToolStart: () => controller.abort(),
+      tools: [
+        {
+          ...lookup,
+          execute: async () => {
+            started = true;
+            return { name: "x" };
+          },
+        },
+      ],
+    });
+    expect(started).toBe(false);
+    expect(result.toolRuns).toEqual([{ name: "lookup_item", outcome: "failed" }]);
+  });
+});
+
 describe("tool approval", () => {
   const setup = () => {
     const seen: unknown[] = [];

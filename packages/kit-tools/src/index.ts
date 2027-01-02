@@ -10,6 +10,7 @@ export {
   type ToolAnnotations,
   type ToolApproval,
   type ToolContext,
+  type ToolExecution,
   type ToolDefinition,
   type ToolFailure,
   type ToolIcon,

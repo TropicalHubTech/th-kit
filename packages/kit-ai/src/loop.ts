@@ -2,6 +2,7 @@ import {
   isValid,
   needsApproval,
   runTool,
+  type ToolRunResult,
   type ToolContext,
   type ToolDefinition,
   type ToolFailure,
@@ -49,6 +50,11 @@ export interface ToolLoopInput {
   maxToolCalls?: number | undefined;
   /** Once input and output tokens reach this, no more tools run and no more calls are made (`budget`). Default none. */
   maxTokens?: number | undefined;
+  /**
+   * Characters of the longest tool result the model is given, its wrapper included; a longer one is `bad_output`. Default
+   * `TOOL_RESULT_MAX_CHARS`. Give the same number to `estimateLoopCostMicros` when you reserve.
+   */
+  maxToolResultChars?: number | undefined;
   /** Most the whole loop may cost, in millionths of a dollar: the amount the ledger reserved. */
   budgetMicros: number;
   pricing?: Pricing;
@@ -210,12 +216,13 @@ export function estimateLoopCostMicros(
   maxOutputTokens: number,
   maxSteps: number,
   pricing: Pricing = defaultPricing,
+  maxToolResultChars: number = TOOL_RESULT_MAX_CHARS,
 ): number {
   let total = 0;
   for (let step = 0; step < maxSteps; step++)
     total += pricing.estimateCostMicros(
       model,
-      promptCharacters + step * MAX_TOOL_CALLS_PER_STEP * TOOL_RESULT_MAX_CHARS,
+      promptCharacters + step * MAX_TOOL_CALLS_PER_STEP * maxToolResultChars,
       maxOutputTokens,
     );
   return total;
@@ -231,15 +238,25 @@ export function estimateResumedLoopCostMicros(
   maxOutputTokens: number,
   remainingSteps: number,
   pricing: Pricing = defaultPricing,
+  maxToolResultChars: number = TOOL_RESULT_MAX_CHARS,
 ): number {
   return estimateLoopCostMicros(
     model,
-    promptCharacters + MAX_TOOL_CALLS_PER_STEP * TOOL_RESULT_MAX_CHARS,
+    promptCharacters + MAX_TOOL_CALLS_PER_STEP * maxToolResultChars,
     maxOutputTokens,
     remainingSteps,
     pricing,
+    maxToolResultChars,
   );
 }
+
+/** A run nobody waits for any more counts as failed, whatever the tool does later. */
+const abandoned = (signal: AbortSignal) =>
+  new Promise<ToolRunResult>((resolve) => {
+    const giveUp = () => resolve({ ok: false, reason: "failed" });
+    if (signal.aborted) giveUp();
+    else signal.addEventListener("abort", giveUp, { once: true });
+  });
 
 const charactersOf = (request: CompletionRequest): number => {
   let total = request.system.length;
@@ -346,10 +363,13 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
     isShowing = false;
     onText?.("");
   };
+  const maxResultChars = input.maxToolResultChars ?? TOOL_RESULT_MAX_CHARS;
   const resultOf = async (
     call: ToolCall,
     step: number,
     action: { kind: "normal" } | { kind: "denied" } | { kind: "edited"; input: unknown },
+    /** Of a provider that runs the loop (`ToolHost.run`). */
+    hosted?: { stop: AbortSignal; abandon: AbortSignal },
   ): Promise<{ content: string; isError: boolean }> => {
     const tool = byName.get(call.name);
     let content: string;
@@ -408,12 +428,32 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
         });
         content = toolResultText(tool.name, { error: "denied" });
       } else {
-        try {
-          input.onToolStart?.({ step, callId: call.id, name: tool.name, input: actualInput });
-        } catch {
-          // A broken observer never changes the answer.
+        const stop = hosted?.stop ?? input.signal;
+        if (!stop?.aborted)
+          try {
+            input.onToolStart?.({ step, callId: call.id, name: tool.name, input: actualInput });
+          } catch {
+            // A broken observer never changes the answer.
+          }
+        // A slow `beforeTool`, or `onToolStart` itself, may have outlived the run: nothing starts then.
+        let outcome: ToolRunResult = { ok: false, reason: "failed" };
+        if (!stop?.aborted) {
+          const executed = runTool(tool, actualInput, toolContext, { signal: stop });
+          outcome = await (hosted ? Promise.race([executed, abandoned(hosted.abandon)]) : executed);
         }
-        const outcome = await runTool(tool, actualInput, toolContext);
+        const textOf = (result: ToolRunResult) =>
+          toolResultText(
+            tool.name,
+            result.ok
+              ? { result: result.output }
+              : { error: result.reason, ...(result.message ? { message: result.message } : {}) },
+          );
+        content = textOf(outcome);
+        // Refused for its size before anyone is told how the run went.
+        if (content.length > maxResultChars) {
+          outcome = { ok: false, reason: "bad_output" };
+          content = textOf(outcome);
+        }
         isError = !outcome.ok;
         const run: ToolRun = outcome.ok
           ? { name: tool.name, outcome: "ok", output: outcome.output }
@@ -435,16 +475,6 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
             // A broken observer never changes the answer.
           }
         }
-        content = toolResultText(
-          tool.name,
-          outcome.ok
-            ? { result: outcome.output }
-            : { error: outcome.reason, ...(outcome.message ? { message: outcome.message } : {}) },
-        );
-        if (content.length > TOOL_RESULT_MAX_CHARS) {
-          content = toolResultText(tool.name, { error: "bad_output" });
-          isError = true;
-        }
       }
     }
     return { content, isError };
@@ -460,16 +490,21 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
     input.maxTokens === undefined
       ? undefined
       : input.maxTokens - usage.inputTokens - usage.outputTokens;
-  // A provider that runs the loop itself cannot pause: with a tool that may wait for a person it is given no host, and refuses.
+  // A provider that runs the loop itself cannot pause, and makes its model calls out of reach of `beforeModel`: with a tool that
+  // may wait for a person, or such a middleware, it is given no host, and refuses.
   const canBeHosted =
-    tools.length > 0 && tools.every((tool) => tool.approve === undefined || tool.approve === false);
+    tools.length > 0 &&
+    tools.every((tool) => tool.approve === undefined || tool.approve === false) &&
+    !input.middleware?.some((middleware) => middleware.beforeModel);
   const hostFrom = (step: number): ToolHost => ({
     maxSteps: input.maxSteps - step + 1,
     maxToolCalls: maxToolCalls - toolRuns.length,
+    maxToolCallsPerStep: MAX_TOOL_CALLS_PER_STEP,
+    maxToolResultChars: maxResultChars,
     maxTokens: tokensLeft(),
-    async run(call, ownStep) {
+    async run(call, ownStep, signals) {
       try {
-        return await resultOf(call, step + ownStep - 1, { kind: "normal" });
+        return await resultOf(call, step + ownStep - 1, { kind: "normal" }, signals);
       } catch {
         return { content: toolResultText(call.name, { error: "failed" }), isError: true };
       }

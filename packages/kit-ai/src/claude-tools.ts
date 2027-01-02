@@ -8,6 +8,8 @@ import { ToolLimitError, type ToolHost } from "./types.ts";
 
 const SERVER = "kit";
 const qualified = (name: string) => `mcp__${SERVER}__${name}`;
+/** The most characters of one result the program keeps in the conversation: past it, it writes the result to a file. */
+export const TOOL_RESULT_CEILING_CHARS = 500_000;
 /** Built-ins that stay whatever `--tools` says: the answer's own tool, and the one that only ends a conversation. */
 const HARMLESS_TOOLS = ["StructuredOutput", "EndConversation"];
 
@@ -62,15 +64,21 @@ export function createToolSession(input: ToolSessionInput) {
   const { specs, host, answers, signal } = input;
   const names = new Set(specs.map((spec) => spec.name));
   let isChecked = false;
-  let isOver = false;
+  /** Aborted once the run is over: nothing starts any more, and nobody will read what a running tool answers. */
+  const over = new AbortController();
   let calls = 0;
   /** One tool at a time, as in the tool loop. */
   let queue: Promise<void> = Promise.resolve();
   let failure: Error | undefined;
+  const taken = new Set<string>();
+  /** The tool requests by id, so one the program gives up on is stopped. */
+  const requests = new Map<string, AbortController>();
+  /** Tools asked for by each answer. */
+  const perAnswer = new Map<number, number>();
 
   const end = (error: Error) => {
     failure ??= error;
-    isOver = true;
+    over.abort();
     input.kill();
   };
   const send = (value: unknown) => input.write(`${JSON.stringify(value)}\n`);
@@ -84,14 +92,34 @@ export function createToolSession(input: ToolSessionInput) {
       },
     });
 
+  /** Whether what a request asked for is no longer wanted. */
+  const isDropped = (cancel: AbortSignal) =>
+    over.signal.aborted || signal.aborted || cancel.aborted;
+
+  const answer = (requestId: string, id: unknown, text: string, isError: boolean) =>
+    respond(requestId, {
+      id,
+      result: { content: [{ type: "text", text }], ...(isError ? { isError } : {}) },
+    });
+
   const run = async (
     requestId: string,
     id: unknown,
     name: string,
     args: unknown,
     step: number,
+    asked: number,
+    cancel: AbortSignal,
   ): Promise<void> => {
-    if (isOver || signal.aborted) return;
+    if (isDropped(cancel)) return;
+    // The tool loop drops what is past this; here the model waits for an answer to each.
+    if (asked > host.maxToolCallsPerStep)
+      return answer(
+        requestId,
+        id,
+        `Not run: at most ${host.maxToolCallsPerStep} tools in one answer.`,
+        true,
+      );
     const { inputTokens, outputTokens } = tokensOfAnswers(answers);
     if (step >= host.maxSteps) return end(new ToolLimitError("steps"));
     if (calls >= host.maxToolCalls) return end(new ToolLimitError("tool_calls"));
@@ -99,14 +127,15 @@ export function createToolSession(input: ToolSessionInput) {
       return end(new ToolLimitError("tokens"));
     calls += 1;
     const { content, isError } = await host
-      .run({ id: crypto.randomUUID(), name, input: args }, Math.max(step, 1))
+      .run(
+        { id: crypto.randomUUID(), name, input: args },
+        Math.max(step, 1),
+        // Told to stop on a cancel or when the program ends, and still waited for: the next one never starts beside it.
+        { stop: AbortSignal.any([signal, cancel, over.signal]), abandon: signal },
+      )
       // A host that breaks its promise not to reject still answers the model.
       .catch(() => ({ content: "failed", isError: true }));
-    if (isOver || signal.aborted) return;
-    respond(requestId, {
-      id,
-      result: { content: [{ type: "text", text: content }], ...(isError ? { isError } : {}) },
-    });
+    if (!isDropped(cancel)) answer(requestId, id, content, isError);
   };
 
   const readMessage = (requestId: string, message: NonNullable<ClaudeOutputLine["request"]>) => {
@@ -131,6 +160,8 @@ export function createToolSession(input: ToolSessionInput) {
             name,
             description,
             inputSchema,
+            // Without it the program moves a long result to a file that a run with no built-in tools cannot read.
+            _meta: { "anthropic/maxResultSizeChars": host.maxToolResultChars },
           })),
         },
       });
@@ -141,7 +172,13 @@ export function createToolSession(input: ToolSessionInput) {
     const step = answers.length;
     // Nothing runs before the run showed what it was started with.
     if (!isChecked) return end(new Error("a tool was asked for before the run opened"));
-    queue = queue.then(() => run(requestId, id, name, params?.arguments ?? {}, step)).catch(end);
+    const asked = (perAnswer.get(step) ?? 0) + 1;
+    perAnswer.set(step, asked);
+    const cancel = new AbortController();
+    requests.set(requestId, cancel);
+    queue = queue
+      .then(() => run(requestId, id, name, params?.arguments ?? {}, step, asked, cancel.signal))
+      .catch(end);
   };
 
   return {
@@ -167,8 +204,15 @@ export function createToolSession(input: ToolSessionInput) {
           return end(new Error("the run did not open with the host's tools only"));
         isChecked = true;
       }
-      if (line.type === "result") input.closeInput();
-      if (line.type !== "control_request" || !line.request_id) return;
+      // The answer is written: what is still queued has nobody to answer.
+      if (line.type === "result") {
+        over.abort();
+        input.closeInput();
+      }
+      if (!line.request_id) return;
+      if (line.type === "control_cancel_request") return requests.get(line.request_id)?.abort();
+      if (line.type !== "control_request" || taken.has(line.request_id)) return;
+      taken.add(line.request_id);
       const { request } = line;
       if (request?.subtype === "mcp_message" && request.server_name === SERVER)
         return readMessage(line.request_id, request);
@@ -177,7 +221,11 @@ export function createToolSession(input: ToolSessionInput) {
         response: { subtype: "error", request_id: line.request_id, error: "Not supported" },
       });
     },
-    /** Resolves when no tool is running. */
+    /** The run is over: nothing queued starts any more, and a running tool is told to stop. */
+    close: () => over.abort(),
+    /** Whether the run showed it started with the host's tools only. */
+    isChecked: () => isChecked,
+    /** Resolves when no tool is waited for. */
     settled: () => queue,
     /** Why the run was ended from here, if it was. */
     failure: () => failure,

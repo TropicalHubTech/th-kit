@@ -541,11 +541,11 @@ export function createWorkflowEngine<Input = unknown>(
   const fenced = <T extends object>(driver: Driver, target: T, method: keyof T): T =>
     Object.create(target, {
       [method]: {
-        value: async (first: never, second: never) => {
+        value: async (...args: never[]) => {
           if (!drives(await load(driver.runId), driver))
             throw new AiProviderError("unavailable", "Superseded.");
           // TypeScript emits `target[method](...)`: `this` stays the target.
-          return (target[method] as (a: never, b: never) => unknown)(first, second);
+          return (target[method] as (...a: never[]) => unknown)(...args);
         },
       },
     });

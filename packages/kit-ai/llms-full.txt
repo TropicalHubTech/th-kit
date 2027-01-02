@@ -49,7 +49,7 @@ Fixed order: free screening (`screen`) -> switch on -> preloaded tools -> cost r
 
 ## Tools on a subscription
 
-`runToolLoop` and `answer` run tools on a Claude subscription with the same declarations as on an API key: the loop gives the provider a `ToolHost` (`CallOptions.toolHost`), the binary holds the loop and asks the host process for each tool over its own stdin and stdout, and the loop checks and runs it as always. The run opens with the host's tools only, or is ended before any of them. Caps: `maxSteps`, `maxToolCalls` (`step_limit`) and `maxTokens` (`budget`); progress: `onToolStart`, `onToolRun`, `onText`. The time limit is `toolRunTimeoutMs` (10 min). A tool with `approve` cannot be paused there and the request is refused (`unavailable`). After a tool ran a failure is `timeout` or `invalid_response`, never one that sends the work to another connection. A provider of your own that holds its loop reads `CallOptions.toolHost`, and puts what a failed run used on `AiProviderError.spent`. Tests: `fakeToolCall` in `createFakeClaude`.
+`runToolLoop` and `answer` run tools on a Claude subscription with the same declarations as on an API key: the loop gives the provider a `ToolHost` (`CallOptions.toolHost`), the binary holds the loop and asks the host process for each tool over its own stdin and stdout, and the loop checks and runs it as always. The run opens with the host's tools only, or is ended before any of them. Caps: `maxSteps`, `maxToolCalls` (`step_limit`), `maxTokens` (`budget`), `MAX_TOOL_CALLS_PER_STEP` per answer and `maxToolResultChars` per result (default `TOOL_RESULT_MAX_CHARS`, 500,000 at most on a subscription); progress: `onToolStart`, `onToolRun`, `onText`. The time limit is `toolRunTimeoutMs` (10 min): the call returns then, without waiting for a tool that ignores the `signal` of its third argument. No tool starts once its signal has aborted; a cancel or the end of the program aborts it and still waits. The request is refused (`unavailable`) with a tool that has `approve`, a middleware that has `beforeModel`, or messages that already hold tool calls (a loop moved from another connection, or resumed). After a tool ran a failure is `timeout` or `invalid_response`, never one that sends the work to another connection. A provider of your own that holds its loop reads `CallOptions.toolHost`, and puts what a failed run used on `AiProviderError.spent`. Tests: `fakeToolCall` in `createFakeClaude`.
 
 ## Provider and cost
 
@@ -217,7 +217,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `type SubagentStatus`
 - `interface SubagentTask<Context extends ToolContext`
 - `interface SubagentToolOptions<Output>`
-- `const TOOL_RESULT_MAX_CHARS`: A tool result longer than this (as text) is not handed to the model: it is told the tool failed.
+- `const TOOL_RESULT_MAX_CHARS`: The default of `maxToolResultChars`: a longer tool result (as text) is not handed to the model, and the run is `bad_output`.
 - `const TOOL_TAG`
 - `type ToolApprovalDecision`: A person's decision on one pending tool call.
 - `class ToolApprovalError extends Error`: A decision that cannot be matched to the pending approvals.
