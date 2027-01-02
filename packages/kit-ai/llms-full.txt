@@ -58,6 +58,7 @@ Fixed order: free screening (`screen`) -> switch on -> preloaded tools -> cost r
 - Decisions: `createSystemOneProvider` (Jev and the same dialect), `createModelDecider` (a language model answering the same questions), `createFallbackDecider` and `createFakeDecider` from `@tropicalhub/kit-ai/decisions`. Questions are `yesNo`, `choice` or `score`; the answers are probabilities, never text.
 - `createFakeProvider()`: scriptable (`script`, `askForTools`), records `calls`. Mandatory in tests.
 - Ledger: `createMemoryLedger()` (test and dev) or `createPostgresLedger(fromBunSql(sql))` from `@tropicalhub/kit-ai/postgres`. Schema in `sql/ai-ledger.sql` (idempotent). The reservation runs under an advisory lock per key: two workers do not fight over the last cent. Month time zone: `monthTimeZone`.
+- Subscriptions (`/connections`): `createSubscriptionPool({ list, connect, onRest, unknownRestMs })`, made once per process; `usable(model)` gives the ones that can answer, as `{ id, provider, source, connection }`, to put in a router in that order. One that ran out or was refused rests until its hour (8 days at most; 1 hour when none was said); a window ending in a family (`seven_day_opus`) rests only its models; an overload rests nobody. A changed `version` clears the rest. `AiProviderError` says `isUsageLimit`, `limitWindow` and `retryAt` (also the `Retry-After` of a 429), through the loop, `answer` and subagents. Test with `fakeUsageLimit` (`/testing`). `createDeviceAuth` takes `body: "json"`, `headers`, boolean `authorizationFields` and `credentialFields` (kept in `credential.extra`, given to `providerFor`).
 - `extractJsonObject(text)`: the first JSON object in a model reply, tolerating a code fence and prose around it (throws if there is none). `runToolLoop({ onCall })` reports each model call with its own tokens and cost, for whoever keeps a call-by-call log (`kit-workflow` does this). `answer`/`resumeAnswer` accept `onToolRun(run)` in `AnswerDeps` to report each tool call as it finishes (`callId`, `name`, `input`, `outcome`, `output`).
 - Pricing: `createPricing({ prices })` looks in yours, then in the kit's table (`/prices`); `fake/...` is free; **a model with no price is refused** (`UnknownPriceError`, `price_unknown`) unless `fallback: FALLBACK_PRICE` is passed. Covered providers (`isCovered`) are never refused. A provider with its own `pricing` is used when none is passed.
 - Model catalog (`/catalog`): `createModelCatalog({ providers: { name: { driver, apiKey, url? } }, prices?, store? })` with drivers `anthropic`, `claude-subscription`, `openai`, `openrouter`, `gemini`, `groq`, `mistral`, `deepseek`, `xai`, `ollama`, `openai-compatible`. `list(name, { refresh?, kind? })` (live, remembered, `isStale` when the provider is down), `resolve(name, { family })`, `newerThan(name, id)`, `provider(name, { model })`, `pricing(name)`, `forget(name)`. Store the exact id; the kit never changes it. Never type a list of models in an app: use this. Pickers: `modelOptions`/`modelFamilies` (`/models`, browser-safe). Icons: `/icons` (data) and `/icons/react` (`ModelIcon`). Persist lists with `createPostgresModelListStore` (`sql/ai-models.sql`).
@@ -284,13 +285,22 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `function coveredProvider(provider: AiProvider): AiProvider`: Answers of a subscription do not add to the cost of the month: the ledger sees zero, and the tokens still count.
 - `function createAuthRouter<Route extends string>(`: One provider behind its two possible connections, answering each route by the connection chosen for it.
 - `function createDeviceAuth(options: DeviceAuthOptions): DeviceAuth`: The device sign-in of an OAuth provider (RFC 8628) and the refresh of what it gives.
+- `function createSubscriptionPool<`
 - `function createSubscriptionProvider(options: SubscriptionConnectionOptions): AiProvider`: An OAuth subscription kept fresh: refreshes near expiry or after a refusal, once per call, and only when nothing was charged.
+- `type CredentialExtra`: What the service sends beside the tokens and a provider needs, such as the workspace the person chose.
 - `interface DeviceAuth`
 - `interface DeviceAuthOptions`
 - `interface DeviceAuthorization`
 - `type DeviceAuthorizationPoll`
 - `interface OAuthCredential`
+- `interface PooledSubscription`: A subscription as the app keeps it, with whatever else the app needs to connect it.
+- `type SubscriptionConnection`: What answers for a subscription.
 - `interface SubscriptionConnectionOptions`
+- `interface SubscriptionPool<Entry, Connection>`
+- `interface SubscriptionPoolOptions<Entry, Connection>`
+- `interface SubscriptionRest`
+- `type SubscriptionRestReason`
+- `interface UsableSubscription<Entry, Connection>`
 
 ### `@tropicalhub/kit-ai/router`
 
@@ -463,6 +473,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 
 - `interface AbuseSuiteOptions<Output, Context extends ToolContext>`
 - `const DEFAULT_ATTACKS: readonly string[]`
+- `const fakeUsageLimit`: The error of a subscription that ran out, as the Claude provider throws it, for tests of what moves to another one.
 - `function runAbuseSuite<Output, Context extends ToolContext>(`
 
 <!-- exports:end -->

@@ -9,6 +9,8 @@ import {
   type CompletionResult,
 } from "./types.ts";
 
+export * from "./subscription-pool.ts";
+
 // One provider may answer through more than one connection: the key of an API, paid per use, or a subscription already paid for.
 // The app keeps the credentials and lets a person choose which connection answers for each route of its own; here live the pieces
 // every app repeats: a subscription that costs zero in the ledger, the device sign-in of an OAuth provider, the refresh of its
@@ -95,11 +97,16 @@ export function createAuthRouter<Route extends string>(
   });
 }
 
+/** What the service sends beside the tokens and a provider needs, such as the workspace the person chose. */
+export type CredentialExtra = Readonly<Record<string, string | number | boolean>>;
+
 export interface OAuthCredential {
   accessToken: string;
   refreshToken: string | null;
   /** Epoch milliseconds, or null when the service does not say when it ends. */
   expiresAt: number | null;
+  /** The `credentialFields` the service sent. */
+  extra?: CredentialExtra;
 }
 
 export interface DeviceAuthorization {
@@ -125,8 +132,14 @@ export interface DeviceAuthOptions {
   tokenUrl: string;
   clientId: string;
   scopes?: readonly string[];
-  /** Extra form fields of the authorization request, such as `supports_org_scope: "true"`. */
-  authorizationFields?: Record<string, string>;
+  /** Extra fields of the authorization request, such as `supports_org_scope: true`. */
+  authorizationFields?: Record<string, string | boolean>;
+  /** How the fields are sent. Default `form`, which is what RFC 8628 asks for. */
+  body?: "form" | "json";
+  /** Headers of your own on every request, a user agent for one. */
+  headers?: Record<string, string>;
+  /** Fields of the token answer to keep in `OAuthCredential.extra`. */
+  credentialFields?: readonly string[];
   fetch?: typeof fetch;
   timeoutMs?: number;
   now?: () => number;
@@ -135,7 +148,8 @@ export interface DeviceAuthOptions {
 export interface DeviceAuth {
   start(): Promise<DeviceAuthorization>;
   poll(deviceCode: string): Promise<DeviceAuthorizationPoll>;
-  refresh(refreshToken: string): Promise<OAuthCredential>;
+  /** `previous` keeps the `extra` fields an answer leaves out. Fails with `refused` or `unavailable` only. */
+  refresh(refreshToken: string, previous?: OAuthCredential): Promise<OAuthCredential>;
 }
 
 const record = (value: unknown): Record<string, unknown> =>
@@ -145,16 +159,32 @@ const credentialOf = (
   payload: unknown,
   previousRefresh: string | null,
   now: number,
+  fields: readonly string[] = [],
+  previousExtra?: CredentialExtra,
 ): OAuthCredential | null => {
   const root = record(payload);
   const accessToken = typeof root.access_token === "string" ? root.access_token : null;
   if (!accessToken) return null;
   const seconds = typeof root.expires_in === "number" ? root.expires_in : null;
+  const extra = { ...previousExtra };
+  for (const field of fields) {
+    const value = root[field];
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean")
+      extra[field] = value;
+  }
   return {
     accessToken,
     refreshToken: typeof root.refresh_token === "string" ? root.refresh_token : previousRefresh,
     expiresAt: seconds === null ? null : now + seconds * 1000,
+    ...(Object.keys(extra).length > 0 ? { extra } : {}),
   };
+};
+
+/** An address a person can be sent to: nothing that would run in the page that links it. */
+const webAddress = (address: string, base: string): string | null => {
+  if (!URL.canParse(address, base)) return null;
+  const { protocol, href } = new URL(address, base);
+  return protocol === "https:" || protocol === "http:" ? href : null;
 };
 
 /** The device sign-in of an OAuth provider (RFC 8628) and the refresh of what it gives. No SDK and no token of its own. */
@@ -163,16 +193,25 @@ export function createDeviceAuth(options: DeviceAuthOptions): DeviceAuth {
   const timeoutMs = options.timeoutMs ?? 15_000;
   const now = options.now ?? Date.now;
 
-  const postForm = async (url: string, fields: Record<string, string>): Promise<Response> => {
+  const isJson = options.body === "json";
+  const post = async (url: string, fields: Record<string, string | boolean>): Promise<Response> => {
     const timeout = AbortSignal.timeout(timeoutMs);
     try {
       return await send(url, {
         method: "POST",
         headers: {
           Accept: "application/json",
-          "Content-Type": "application/x-www-form-urlencoded",
+          "Content-Type": isJson ? "application/json" : "application/x-www-form-urlencoded",
+          ...options.headers,
         },
-        body: new URLSearchParams(fields).toString(),
+        body: isJson
+          ? JSON.stringify(fields)
+          : new URLSearchParams(
+              Object.entries(fields).map(([name, value]): [string, string] => [
+                name,
+                String(value),
+              ]),
+            ).toString(),
         signal: timeout,
       });
     } catch (error) {
@@ -189,14 +228,15 @@ export function createDeviceAuth(options: DeviceAuthOptions): DeviceAuth {
   const jsonOf = async (response: Response): Promise<Record<string, unknown>> => {
     try {
       return record(await response.json());
-    } catch (error) {
-      throw new AiProviderError("invalid_response", "authorization body", { cause: error });
+    } catch {
+      // Without the parser's error as the cause: it can quote the body, which may hold a token.
+      throw new AiProviderError("invalid_response", "authorization body");
     }
   };
 
   return {
     async start(): Promise<DeviceAuthorization> {
-      const response = await postForm(options.authorizationUrl, {
+      const response = await post(options.authorizationUrl, {
         client_id: options.clientId,
         ...(options.scopes?.length ? { scope: options.scopes.join(" ") } : {}),
         ...options.authorizationFields,
@@ -217,7 +257,9 @@ export function createDeviceAuth(options: DeviceAuthOptions): DeviceAuth {
             : null;
       if (!deviceCode || !userCode || !rawUrl)
         throw new AiProviderError("invalid_response", "device authorization missing fields");
-      const verificationUrl = new URL(rawUrl, options.authorizationUrl).href;
+      const verificationUrl = webAddress(rawUrl, options.authorizationUrl);
+      if (!verificationUrl)
+        throw new AiProviderError("invalid_response", "device authorization address");
       const expiresIn = typeof payload.expires_in === "number" ? payload.expires_in : 600;
       const interval = typeof payload.interval === "number" ? payload.interval : 5;
       return {
@@ -230,13 +272,18 @@ export function createDeviceAuth(options: DeviceAuthOptions): DeviceAuth {
     },
 
     async poll(deviceCode: string): Promise<DeviceAuthorizationPoll> {
-      const response = await postForm(options.tokenUrl, {
+      const response = await post(options.tokenUrl, {
         grant_type: "urn:ietf:params:oauth:grant-type:device_code",
         device_code: deviceCode,
         client_id: options.clientId,
       });
-      const payload = await jsonOf(response);
-      const credential = credentialOf(payload, null, now());
+      // Before the body: a server that is busy or down answers with a page, and the person may still approve.
+      const { status } = response;
+      if (status === 408 || status === 429 || status >= 500) return { status: "pending" };
+      const payload = response.ok
+        ? await jsonOf(response)
+        : await jsonOf(response).catch((): Record<string, unknown> => ({}));
+      const credential = credentialOf(payload, null, now(), options.credentialFields);
       if (response.ok && credential) return { status: "authorized", credential };
       const error = typeof payload.error === "string" ? payload.error : null;
       if (error === "authorization_pending") return { status: "pending" };
@@ -246,34 +293,40 @@ export function createDeviceAuth(options: DeviceAuthOptions): DeviceAuth {
       }
       if (error === "expired_token") return { status: "expired" };
       if (error === "access_denied") return { status: "denied" };
-      if (!response.ok)
-        throw new AiProviderError(
-          response.status === 400 || response.status === 401 || response.status === 403
-            ? "refused"
-            : "unavailable",
-          `device authorization ${response.status}`,
-        );
+      // Anything else the service says no with is final.
+      if (!response.ok || error)
+        throw new AiProviderError("refused", `device authorization ${response.status}`);
       throw new AiProviderError("invalid_response", "device token answer");
     },
 
-    async refresh(refreshToken: string): Promise<OAuthCredential> {
-      const response = await postForm(options.tokenUrl, {
-        grant_type: "refresh_token",
-        refresh_token: refreshToken,
-        client_id: options.clientId,
-      });
-      const payload = await jsonOf(response);
-      if (!response.ok)
-        throw new AiProviderError(
-          response.status === 400 || response.status === 401 || response.status === 403
-            ? "refused"
-            : "unavailable",
-          `token refresh ${response.status}`,
-        );
-      const credential = credentialOf(payload, refreshToken, now());
-      if (!credential)
-        throw new AiProviderError("invalid_response", "refresh answer without token");
-      return credential;
+    async refresh(refreshToken: string, previous?: OAuthCredential): Promise<OAuthCredential> {
+      // A refresh charges nothing: whatever goes wrong, another connection may answer.
+      let response: Response;
+      let payload: Record<string, unknown> = {};
+      try {
+        response = await post(options.tokenUrl, {
+          grant_type: "refresh_token",
+          refresh_token: refreshToken,
+          client_id: options.clientId,
+        });
+        if (response.ok) payload = await jsonOf(response);
+      } catch (error) {
+        throw new AiProviderError("unavailable", "token refresh failed", { cause: error });
+      }
+      const credential = credentialOf(
+        payload,
+        refreshToken,
+        now(),
+        options.credentialFields,
+        previous?.extra,
+      );
+      if (credential) return credential;
+      const isRefused =
+        [400, 401, 403].includes(response.status) || typeof payload.error === "string";
+      throw new AiProviderError(
+        isRefused ? "refused" : "unavailable",
+        `token refresh ${response.status}`,
+      );
     },
   };
 }
@@ -283,7 +336,7 @@ export interface SubscriptionConnectionOptions {
   /** Trades a refresh token for a new credential. */
   refresh: (refreshToken: string) => Promise<OAuthCredential>;
   /** Provider for one access token. Called once for each credential; a new one is made after a refresh. */
-  providerFor: (accessToken: string) => AiProvider;
+  providerFor: (accessToken: string, extra: CredentialExtra) => AiProvider;
   /** Persists a refreshed credential. A failure is reported and the call goes on with the new credential in memory. */
   save?: (credential: OAuthCredential) => Promise<void>;
   /** How early before the expiry a new access token is taken. Default 60 seconds. */
@@ -297,7 +350,8 @@ export interface SubscriptionConnectionOptions {
 /** An OAuth subscription kept fresh: refreshes near expiry or after a refusal, once per call, and only when nothing was charged. */
 export function createSubscriptionProvider(options: SubscriptionConnectionOptions): AiProvider {
   let credential = options.credential;
-  let inner = options.providerFor(credential.accessToken);
+  const connect = () => options.providerFor(credential.accessToken, credential.extra ?? {});
+  let inner = connect();
   let refreshing: Promise<boolean> | null = null;
   const now = options.now ?? Date.now;
   const refreshBeforeMs = options.refreshBeforeMs ?? 60_000;
@@ -318,11 +372,13 @@ export function createSubscriptionProvider(options: SubscriptionConnectionOption
       refreshing = options
         .refresh(refreshToken)
         .then(async (next) => {
+          const extra = { ...credential.extra, ...next.extra };
           credential = {
             ...next,
             refreshToken: next.refreshToken ?? refreshToken,
+            ...(Object.keys(extra).length > 0 ? { extra } : {}),
           };
-          inner = options.providerFor(credential.accessToken);
+          inner = connect();
           if (options.save) {
             try {
               await options.save(credential);

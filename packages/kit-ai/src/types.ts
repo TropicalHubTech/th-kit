@@ -141,6 +141,12 @@ export interface SpentUsage {
 
 export class AiProviderError extends Error {
   spent?: SpentUsage;
+  /** Epoch milliseconds the provider asked to wait until, when it said: a limit of a subscription, or a 429 with `Retry-After`. */
+  retryAt?: number;
+  /** The window of a subscription's limit as the program wrote it: `five_hour`, `seven_day`, `seven_day_opus`. */
+  limitWindow?: string;
+  /** Set when the allowance of a subscription ran out, which a passing overload is not. */
+  isUsageLimit?: boolean;
 
   constructor(
     readonly code: AiErrorCode,

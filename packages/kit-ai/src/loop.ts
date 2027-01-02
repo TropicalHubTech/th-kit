@@ -8,6 +8,7 @@ import {
   type ToolFailure,
 } from "@tropicalhub/kit-tools";
 import { TOOL_RESULT_MAX_CHARS, toolResultText } from "./guard.ts";
+import { limitFieldsOf, type LimitFields } from "./limit.ts";
 import {
   defaultPricing,
   estimateTokens,
@@ -197,7 +198,8 @@ export type ToolLoopResult =
       reason: "provider" | "step_limit" | "budget";
       providerCode?: AiErrorCode;
       toolRuns: ToolRun[];
-    } & LoopUsage)
+    } & LimitFields &
+      LoopUsage)
   | ({
       ok: false;
       reason: "approval_required";
@@ -627,7 +629,14 @@ export async function runToolLoop(input: ToolLoopInput): Promise<ToolLoopResult>
           toolRuns,
           ...usage,
         };
-      return { ok: false, reason: "provider", providerCode: code, toolRuns, ...usage };
+      return {
+        ok: false,
+        reason: "provider",
+        providerCode: code,
+        ...limitFieldsOf(error),
+        toolRuns,
+        ...usage,
+      };
     }
     if (completion.steps !== undefined) usage.steps = step - 1 + completion.steps;
     const reported = completion.inputTokens !== null && completion.outputTokens !== null;

@@ -4,6 +4,7 @@ import {
   createAuthRouter,
   createDeviceAuth,
   createSubscriptionProvider,
+  type DeviceAuthOptions,
 } from "./connections.ts";
 import { createPricing } from "./pricing.ts";
 import { AiProviderError, type AiProvider, type CompletionRequest } from "./types.ts";
@@ -249,5 +250,136 @@ describe("device auth and a subscription provider", () => {
     expect(saved).toEqual(["new1", "new2"]);
     expect(asked).toEqual(["new1:fast", "new2:fast"]);
     expect(second.costMicros).toBe(0);
+  });
+});
+
+describe("a device sign-in with a dialect of its own", () => {
+  const answer = (status: number, body: unknown): Response =>
+    new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
+  const deviceAuth = (
+    send: (url: string, init: RequestInit) => Response,
+    options: Partial<DeviceAuthOptions> = {},
+  ) =>
+    createDeviceAuth({
+      authorizationUrl: "https://id.test/device/code",
+      tokenUrl: "https://id.test/device/token",
+      clientId: "cli",
+      now: () => 1_000,
+      fetch: (async (url: string, init: RequestInit) => send(url, init)) as unknown as typeof fetch,
+      ...options,
+    });
+  const device = { device_code: "d1", user_code: "ABCD", verification_uri: "/device" };
+
+  test("sends JSON with its own headers and keeps the fields it was told to keep", async () => {
+    const sent: { headers: Record<string, string>; body: unknown }[] = [];
+    let isFirstToken = true;
+    const auth = deviceAuth(
+      (url, init) => {
+        sent.push({
+          headers: init.headers as Record<string, string>,
+          body: JSON.parse(String(init.body)),
+        });
+        if (url.endsWith("/device/code")) return answer(200, device);
+        const first = isFirstToken;
+        isFirstToken = false;
+        return answer(
+          200,
+          first
+            ? { access_token: "a1", refresh_token: "r1", expires_in: 10, org_id: "org-1" }
+            : { access_token: "a2" },
+        );
+      },
+      {
+        body: "json",
+        headers: { "User-Agent": "app/1.0" },
+        authorizationFields: { supports_org_scope: true },
+        credentialFields: ["org_id", "plan"],
+      },
+    );
+    await auth.start();
+    expect(sent[0]?.body).toEqual({ client_id: "cli", supports_org_scope: true });
+    const polled = await auth.poll("d1");
+    if (polled.status !== "authorized") throw new Error("expected authorized");
+    expect(polled.credential.extra).toEqual({ org_id: "org-1" });
+    const refreshed = await auth.refresh("r1", polled.credential);
+    expect(refreshed).toMatchObject({ accessToken: "a2", extra: { org_id: "org-1" } });
+    expect(sent.map(({ headers }) => [headers["User-Agent"], headers["Content-Type"]])).toEqual(
+      Array(3).fill(["app/1.0", "application/json"]),
+    );
+  });
+
+  test("the extra fields reach the provider and survive a refresh that omits them", async () => {
+    const given: unknown[] = [];
+    const saved: unknown[] = [];
+    const provider = createSubscriptionProvider({
+      credential: {
+        accessToken: "a1",
+        refreshToken: "r1",
+        expiresAt: 0,
+        extra: { org_id: "org-1" },
+      },
+      refresh: async () => ({ accessToken: "a2", refreshToken: null, expiresAt: null }),
+      save: async ({ extra }) => void saved.push(extra),
+      providerFor: (token, extra) => {
+        given.push([token, extra]);
+        return {
+          defaultModel: "m",
+          complete: async () => ({ content: "{}", model: "m", inputTokens: 1, outputTokens: 1 }),
+        };
+      },
+    });
+    await provider.complete(request);
+    expect(given).toEqual([
+      ["a1", { org_id: "org-1" }],
+      ["a2", { org_id: "org-1" }],
+    ]);
+    expect(saved).toEqual([{ org_id: "org-1" }]);
+  });
+
+  test("a server that is busy or down keeps the sign-in waiting, whatever the body", async () => {
+    for (const status of [408, 429, 500, 502, 503])
+      expect(await deviceAuth(() => answer(status, "<html>")).poll("d1")).toEqual({
+        status: "pending",
+      });
+  });
+
+  test("a final refusal of a poll is `refused`", async () => {
+    for (const [status, body] of [
+      [400, { error: "invalid_grant" }],
+      [404, { error: "not_found" }],
+      [422, {}],
+      [200, { error: "invalid_client" }],
+    ] as const)
+      await expect(deviceAuth(() => answer(status, body)).poll("d1")).rejects.toMatchObject({
+        code: "refused",
+      });
+  });
+
+  test("a refresh that cannot be done is `unavailable` or `refused`, so that another one answers", async () => {
+    const late = () => {
+      throw new DOMException("late", "TimeoutError");
+    };
+    for (const send of [
+      late,
+      () => answer(200, "<html>secret-token</html>"),
+      () => answer(503, "<html>"),
+      () => answer(200, {}),
+    ]) {
+      const error = await deviceAuth(send)
+        .refresh("r1")
+        .catch((thrown: AiProviderError) => thrown);
+      expect(error).toMatchObject({ code: "unavailable" });
+      expect(Bun.inspect(error)).not.toContain("secret-token");
+    }
+    await expect(deviceAuth(() => answer(401, "<html>")).refresh("r1")).rejects.toMatchObject({
+      code: "refused",
+    });
+  });
+
+  test("an address to approve at is only taken over http or https", async () => {
+    for (const address of ["javascript:alert(1)", "data:text/html,x", "http://[broken"])
+      await expect(
+        deviceAuth(() => answer(200, { ...device, verification_uri: address })).start(),
+      ).rejects.toMatchObject({ code: "invalid_response" });
   });
 });

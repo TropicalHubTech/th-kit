@@ -1,4 +1,5 @@
 import { createFakeProvider } from "./fake.ts";
+import { withRetryAfter } from "./limit.ts";
 import {
   AiProviderError,
   type AiProvider,
@@ -53,8 +54,10 @@ const JSON_RULE = (schema: unknown): string =>
   `Reply with a single JSON object and nothing else, matching exactly this JSON Schema (it describes the answer and is never the answer):\n${JSON.stringify(schema)}`;
 
 class HttpStatus extends Error {
-  constructor(readonly status: number) {
-    super(`gateway ${status}`);
+  readonly status: number;
+  constructor(readonly response: Response) {
+    super(`gateway ${response.status}`);
+    this.status = response.status;
   }
 }
 
@@ -141,7 +144,7 @@ export function createGatewayProvider(options: GatewayOptions): AiProvider {
       );
     }
     // Only the status goes into the error: a body can echo the prompt, which holds what the user typed.
-    if (!response.ok) throw new HttpStatus(response.status);
+    if (!response.ok) throw new HttpStatus(response);
     // A gateway that ignores `stream` answers with a plain body, which is read as before.
     const streamed = options.readStream?.(response, call.onText);
     if (streamed) return parseCompletion(await streamed, request.model);
@@ -191,7 +194,7 @@ export function createGatewayProvider(options: GatewayOptions): AiProvider {
             }
             const canFallbackUrl = urlIndex + 1 < urls.length;
             if (canFallbackUrl && (error.status === 401 || error.status === 403)) break;
-            throw failureOf(error.status);
+            throw withRetryAfter(failureOf(error.status), error.response);
           }
         }
       }

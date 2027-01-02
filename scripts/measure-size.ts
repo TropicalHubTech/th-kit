@@ -125,7 +125,7 @@ export const budgets: Budget[] = [
     name: "kit-ai",
     entry: "packages/kit-ai/dist/index.js",
     target: "bun",
-    maxGzipBytes: 16_200, // +600 B: tools on a provider that holds its own loop, and the caps on tool calls, tokens and result size
+    maxGzipBytes: 16_600, // +600 B: tools on a provider that holds its own loop, and the caps on tool calls, tokens and result size; +400 B: the limit a failed call says (`Retry-After`, a subscription that ran out)
   },
   {
     name: "kit-ai/router",
@@ -144,7 +144,7 @@ export const budgets: Budget[] = [
     name: "kit-ai/catalog",
     entry: "packages/kit-ai/dist/catalog.js",
     target: "bun",
-    maxGzipBytes: 18_700, // +2.3 KB: its subscription provider runs the host's tools
+    maxGzipBytes: 19_100, // +2.3 KB: its subscription provider runs the host's tools; +400 B: the limit a failed call says
   },
   {
     name: "kit-ai/models (browser)",

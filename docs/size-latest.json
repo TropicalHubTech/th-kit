@@ -65,20 +65,20 @@
       "budgetBytes": 2000
     },
     "kit-ai": {
-      "gzipBytes": 16096,
-      "budgetBytes": 16200
+      "gzipBytes": 16496,
+      "budgetBytes": 16600
     },
     "kit-ai/router": {
-      "gzipBytes": 2624,
+      "gzipBytes": 2645,
       "budgetBytes": 2700
     },
     "kit-ai/decisions": {
-      "gzipBytes": 4148,
+      "gzipBytes": 4172,
       "budgetBytes": 4200
     },
     "kit-ai/catalog": {
-      "gzipBytes": 18526,
-      "budgetBytes": 18700
+      "gzipBytes": 18931,
+      "budgetBytes": 19100
     },
     "kit-ai/models": {
       "gzipBytes": 2725,
