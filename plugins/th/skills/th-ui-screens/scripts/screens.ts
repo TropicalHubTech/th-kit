@@ -1,7 +1,9 @@
 #!/usr/bin/env bun
 // Photographs the screens of a running app on a computer, a tablet and a phone, light and dark, and counts what
 // `references/visual-refinement.md` can measure. Playwright comes from the project it is run in.
-// Usage: bun screens.ts <base url> <path>... [--state=<storage state .json>] [--out=<dir>] [--wait=1500]
+// Usage: bun screens.ts <base url> <path>... [--state=<storage state .json>] [--out=<dir>] [--wait=1500] [--brand=<name>]...
+// "/clients/1 > Install" opens the path and presses that button: panels and dialogs have brands too.
+// Ends with 1 when a known brand is named with no logo beside it on any of the screens.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -15,6 +17,27 @@ const DEVICES = [
 const THEMES = ["light", "dark"] as const;
 const TALLEST = 5_000;
 const SHOWN = 12;
+const UNNAMED = "brand with a picture that does not say whose it is";
+const MISSING = "brand with no logo";
+/** As they are written on a screen. What a project has beyond these comes in `--brand`. */
+const BRANDS = [
+  ..."HubSpot GitHub GitLab Bitbucket Slack Discord WhatsApp Telegram Gmail Outlook Zoom Notion Figma Canva Jira".split(
+    " ",
+  ),
+  ..."Trello Asana Zendesk Intercom Salesforce Pipedrive SAP TOTVS Oracle Shopify Stripe PayPal Pix Visa".split(
+    " ",
+  ),
+  ..."Mastercard Claude Anthropic ChatGPT OpenAI Gemini Copilot Cursor Grok Windows Linux macOS Android iOS".split(
+    " ",
+  ),
+  ..."Chrome Safari Firefox Instagram Facebook LinkedIn YouTube TikTok AWS Azure Vercel Cloudflare Sentry".split(
+    " ",
+  ),
+  ..."Docker PDF Excel PowerPoint".split(" "),
+  "Google Drive",
+  "Google Calendar",
+  "Microsoft Teams",
+];
 
 type Counts = Record<string, number>;
 type Audit = Record<string, Counts>;
@@ -26,6 +49,7 @@ const { positionals, values } = parseArgs({
     state: { type: "string" },
     out: { type: "string", default: "screens" },
     wait: { type: "string", default: "1500" },
+    brand: { type: "string", multiple: true, default: [] },
   },
 });
 const [base, ...paths] = positionals;
@@ -33,13 +57,15 @@ if (!base || paths.length === 0) {
   console.error("Usage: bun screens.ts <base url> <path>... [--state=login.json] [--out=<dir>]");
   process.exit(1);
 }
+const BRAND_CHECK = { brands: [...BRANDS, ...values.brand], missing: MISSING, unnamed: UNNAMED };
 const out = resolve(values.out);
 mkdirSync(out, { recursive: true });
 
 /** Runs in the page. Every count is a clue for a person to look at, not a verdict. */
-function audit(): Audit {
+function audit({ brands, missing, unnamed }: typeof BRAND_CHECK): Audit {
   const SCALE = new Set([0, 1, 2, 4, 8, 12, 16, 24, 32, 48]);
   const CLEAR = "rgba(0, 0, 0, 0)";
+  const PICTURE = "svg, img, picture, [data-brand]";
   const found: Audit = {
     "corner by kind and height": {},
     "space off the scale": {},
@@ -51,6 +77,9 @@ function audit(): Audit {
     gradient: {},
     "card inside a card": {},
     "sideways scroll": {},
+    "card with only text": {},
+    [unnamed]: {},
+    [missing]: {},
   };
   const add = (list: string, key: string) => {
     const counts = found[list];
@@ -119,6 +148,57 @@ function audit(): Audit {
       let above = element.parentElement;
       while (above && !isCard(above)) above = above.parentElement;
       if (above) add("card inside a card", `${nameOf(above)} > ${nameOf(element)}`);
+      if (!element.querySelector(PICTURE)) add("card with only text", nameOf(element));
+    }
+  }
+  // A label names the thing (title, button, option, row); a sentence that mentions it in passing asks for no logo.
+  const labels = [...document.querySelectorAll("body *")].filter((element) => {
+    const words = element.textContent?.trim() ?? "";
+    const isOwn = [...element.childNodes].some(
+      (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+    );
+    return (
+      isOwn &&
+      words.length <= 40 &&
+      !/[.!?:]$/.test(words) &&
+      !element.closest("svg, script, style, pre, code") &&
+      element.checkVisibility({ visibilityProperty: true })
+    );
+  });
+  for (const brand of brands) {
+    const name = new RegExp(`(^|[^\\p{L}\\d])${brand}($|[^\\p{L}\\d])`, "u");
+    const naming = labels.filter((label) => name.test(label.textContent ?? ""));
+    if (naming.length === 0) continue;
+    // The picture is in the same line as the label, a few elements up at most.
+    const pictures = naming.flatMap((label) => {
+      const line = label.getBoundingClientRect();
+      let holder: Element = label;
+      for (let up = 0; up < 3 && holder.parentElement; up++) holder = holder.parentElement;
+      return [...holder.querySelectorAll(PICTURE)].filter((picture) => {
+        const box = picture.getBoundingClientRect();
+        return box.width > 0 && box.bottom > line.top - 8 && box.top < line.bottom + 8;
+      });
+    });
+    const label = `${brand}: "${naming[0]?.textContent?.trim()}"`;
+    if (pictures.length === 0) add(missing, label);
+    else {
+      const key = brand.toLowerCase().replaceAll(" ", "");
+      const isNamed = pictures.some((picture) =>
+        [picture, picture.parentElement].some((element) =>
+          [
+            ...(element?.getAttributeNames() ?? [])
+              .filter((attribute) => attribute !== "d")
+              .map((attribute) => element?.getAttribute(attribute) ?? ""),
+            element?.querySelector("title")?.textContent ?? "",
+          ].some((value) =>
+            value
+              .toLowerCase()
+              .replaceAll(/[\s_-]/g, "")
+              .includes(key),
+          ),
+        ),
+      );
+      if (!isNamed) add(unnamed, label);
     }
   }
   const extra = document.documentElement.scrollWidth - innerWidth;
@@ -143,10 +223,15 @@ await Promise.all(
       });
       for (const path of paths) {
         const page = await context.newPage();
-        await page.goto(new URL(path, base).href);
+        const [address = "/", ...presses] = path.split(" > ");
+        await page.goto(new URL(address, base).href);
         await page.waitForTimeout(Number(values.wait));
+        for (const press of presses) {
+          await page.getByRole("button", { name: press }).first().click();
+          await page.waitForTimeout(600);
+        }
         const name = `${path.replace(/\W+/g, "-").replace(/^-|-$/g, "") || "home"}-${device.name}`;
-        if (theme === "light") audits[name] = await page.evaluate(audit);
+        if (theme === "light") audits[name] = await page.evaluate(audit, BRAND_CHECK);
         await page.screenshot({ path: join(out, `${name}-${theme}.png`) });
         // An app scrolls inside a panel, which a full page picture cuts: the window grows to hold it.
         const height = await page.evaluate(() =>
@@ -190,3 +275,4 @@ for (const [list, counts] of Object.entries(total)) {
   if (sorted.length > SHOWN) console.log(`  and ${sorted.length - SHOWN} more in audit.json`);
 }
 console.log(`\n${Object.keys(audits).length} screens in ${out}`);
+if (Object.keys(total[MISSING] ?? {}).length > 0) process.exitCode = 1;

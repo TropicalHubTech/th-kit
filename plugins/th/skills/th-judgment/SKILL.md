@@ -29,6 +29,7 @@ The largest size the change reaches applies. When in doubt between two, take the
 - **A new agent**, which neither wrote nor designed anything in the delivery. Never a fork, which inherits your conversation. Beauty: `designer`, if it was not the one that designed in this delivery; another `designer` call, without the history of the first, works. Measurement, or both subjects in a single agent: `general-purpose`.
 - **Hand over:** the goal in the words of the person who asked; the size you picked; the branch and the "before" commit; the app running, with its address and how to sign in; the images; the project's limits and measurement command; this skill by name.
 - **Do not hand over** your conclusion, your numbers or your defense of the choices: whoever receives a ready-made hypothesis tends to confirm it.
+- **The request adds, never narrows.** A list of what to look at tells the judge what the author thought of, and the defect is usually in what nobody thought of. The judge checks the whole list of this skill even when the request names three things, and a judgment that only answers the request counts as not done.
 - Test or local environment only. The judge does not edit files, does not commit, and shuts down whatever it started.
 - The environment cannot open a subagent? Ask the person for a new session to judge. Never approve your own work.
 
@@ -58,6 +59,10 @@ Without `--throttling-method=devtools` it only estimates the slow network, and t
 Read the screen skills again, do not judge from memory: `th-ui-screens` and only the references for what changed, `th-2027` on a Tropical Hub app or site (on a client app, the client's design system) and the one for the type of screen (`th-sidebar`, `th-dashboard`, `th-chat`). Open the app and take your own screenshots; the ones that came with the request are a starting point. Use real or long data.
 
 Widths: desktop (1280 or 1440), tablet (768 or 820) and phone (375 or 390), light and dark, and 320 px to find clipping. `th-ui-screens/scripts/screens.ts` captures all three at once and counts radii, spacings and weights. At each one, compare the page's `scrollWidth` with the window: the phone screenshot cuts off whatever overflowed and hides the horizontal scroll. Also run the animations the screen already had, with the new piece in the middle.
+
+**Before reading the request in detail,** open each screen as the person who will use it and write three lines: what you notice first, what is missing, what feels cold or unfinished. They go in the verdict as written, each with its answer.
+
+**Run the count and paste what it says.** `screens.ts` names every known brand with no logo beside it, counts cards with nothing but text, and ends with an error when a brand is missing. Open panels and dialogs too (`"/clients/1 > Connect"`), and give the project's own brands with `--brand`. Each line gets an answer: fixed, or why it is right. A judgment without this output is not done.
 
 Look at the whole screen, not just the touched part, and answer with what you see in each screenshot:
 
@@ -92,6 +97,12 @@ It is **approved** or **rejected**, one per subject; there is no "approved with 
 - an idea for later.
 
 **Rejected:** fix it and send the final version back to whoever rejected it, who checks the reasons and what the fix touched. Ask for a full judgment again only if the fix changed the structure of the screen or the path of the data. On the third rejection for the same reason, stop and take to the person what was tried and the options. An author who disagrees answers with proof, and the judge decides; neither of them changes the limit to pass.
+
+**The judge is wrong too.** When somebody finds a defect in something approved, fixing the screen is half of the work. In the same delivery:
+
+1. Say why it passed: no rule, a rule nobody checked, or a request that looked elsewhere.
+2. Turn it into a check that fails: in a script when it can be counted, in the questions of this skill when it cannot. One more sentence in a rule that already existed changes nothing.
+3. Prove it: a new judge, without being told what to find, looks at the version that had passed. It has to reject it for that reason. If it does not, go back to step 2.
 
 ## 6. On delivery
 
