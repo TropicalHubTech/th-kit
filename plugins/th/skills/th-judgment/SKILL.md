@@ -67,7 +67,7 @@ Widths: desktop (1280 or 1440), tablet (768 or 820) and phone (375 or 390), ligh
 
 **Go through what happens in between.** A defect hides in the seconds between two finished states, where nobody takes a screenshot. In each flow the change touches, record the frames (`th-ui-screens/scripts/frames.ts`) and look at:
 
-1. **Waiting:** hold the answer of the server for a second. Everything that looks enabled does something when pressed; what does nothing looks disabled.
+1. **Waiting:** run `th-ui-screens/scripts/hold.ts` on every button that sends something (`"/clients/1 > Connect > Save" --fill="Name=Shop"`) and paste what it says. It holds the answer, refuses it twice and lets nothing reach the server. Everything that looks enabled does something when pressed; what does nothing looks disabled.
 2. **Somebody else acts:** with the person in the middle of writing or choosing, another person, a client or an agent sends, changes or closes the same thing. Nothing typed is lost, nothing moves under the finger, every button is still visible.
 3. **It fails, and the second try fails too:** the message is next to what failed, and the button stays where it was.
 4. **The first second after it works:** nothing overlaps while it opens, and the focus lands where the person goes on.
