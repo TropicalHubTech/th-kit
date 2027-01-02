@@ -402,6 +402,7 @@ Fixed order: free screening (`screen`) -> switch on -> preloaded tools -> cost r
 - Decisions: `createSystemOneProvider` (Jev and the same dialect), `createModelDecider` (a language model answering the same questions), `createFallbackDecider` and `createFakeDecider` from `@tropicalhub/kit-ai/decisions`. Questions are `yesNo`, `choice` or `score`; the answers are probabilities, never text.
 - `createFakeProvider()`: scriptable (`script`, `askForTools`), records `calls`. Mandatory in tests.
 - Ledger: `createMemoryLedger()` (test and dev) or `createPostgresLedger(fromBunSql(sql))` from `@tropicalhub/kit-ai/postgres`. Schema in `sql/ai-ledger.sql` (idempotent). The reservation runs under an advisory lock per key: two workers do not fight over the last cent. Month time zone: `monthTimeZone`.
+- Subscriptions (`/connections`): `createSubscriptionPool({ list, connect, onRest, unknownRestMs })`, made once per process; `usable(model)` gives the ones that can answer, as `{ id, provider, source, connection }`, to put in a router in that order. One that ran out or was refused rests until its hour (8 days at most; 1 hour when none was said); a window ending in a family (`seven_day_opus`) rests only its models; an overload rests nobody, and neither does a window that paid extra usage goes on serving. A changed `version` clears the rest. Writes to `onRest` are ordered per entry and retried when there is reason to; `coveredProvider` keeps `close`. `AiProviderError` says `isUsageLimit`, `limitWindow` and `retryAt` (also the `Retry-After` of a 429), through the loop, `answer` and subagents. Test with `fakeUsageLimit` (`/testing`). `createDeviceAuth` takes `body: "json"`, `headers`, boolean `authorizationFields` and `credentialFields` (kept in `credential.extra`, given to `providerFor`).
 - `extractJsonObject(text)`: the first JSON object in a model reply, tolerating a code fence and prose around it (throws if there is none). `runToolLoop({ onCall })` reports each model call with its own tokens and cost, for whoever keeps a call-by-call log (`kit-workflow` does this). `answer`/`resumeAnswer` accept `onToolRun(run)` in `AnswerDeps` to report each tool call as it finishes (`callId`, `name`, `input`, `outcome`, `output`).
 - Pricing: `createPricing({ prices })` looks in yours, then in the kit's table (`/prices`); `fake/...` is free; **a model with no price is refused** (`UnknownPriceError`, `price_unknown`) unless `fallback: FALLBACK_PRICE` is passed. Covered providers (`isCovered`) are never refused. A provider with its own `pricing` is used when none is passed.
 - Model catalog (`/catalog`): `createModelCatalog({ providers: { name: { driver, apiKey, url? } }, prices?, store? })` with drivers `anthropic`, `claude-subscription`, `openai`, `openrouter`, `gemini`, `groq`, `mistral`, `deepseek`, `xai`, `opencode`, `ollama`, `openai-compatible`. `opencode` lists without a key at its own addresses (public list, the key goes only with the calls; a `url` of yours is asked like any other); `auth: "subscription"` is its Go plan, covered by default: with OpenCode's "Use balance" on (teams start with it on), declare `isCovered: false`. `list(name, { refresh?, kind? })` (live, remembered, `isStale` when the provider is down), `resolve(name, { family })`, `newerThan(name, id)`, `provider(name, { model })`, `pricing(name)`, `forget(name)`. Store the exact id; the kit never changes it. Never type a list of models in an app: use this. Pickers: `modelOptions`/`modelFamilies` (`/models`, browser-safe). Icons: `/icons` (data) and `/icons/react` (`ModelIcon`). Persist lists with `createPostgresModelListStore` (`sql/ai-models.sql`).
@@ -626,16 +627,25 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `type AuthMethod`
 - `interface AuthRoute`
 - `interface AuthRouterOptions<Route extends string>`
-- `function coveredProvider(provider: AiProvider): AiProvider`: Answers of a subscription do not add to the cost of the month: the ledger sees zero, and the tokens still count.
+- `function coveredProvider(provider: SubscriptionConnection): SubscriptionConnection`: Answers of a subscription do not add to the cost of the month: the ledger sees zero, and the tokens still count.
 - `function createAuthRouter<Route extends string>(`: One provider behind its two possible connections, answering each route by the connection chosen for it.
 - `function createDeviceAuth(options: DeviceAuthOptions): DeviceAuth`: The device sign-in of an OAuth provider (RFC 8628) and the refresh of what it gives.
+- `function createSubscriptionPool<`
 - `function createSubscriptionProvider(options: SubscriptionConnectionOptions): AiProvider`: An OAuth subscription kept fresh: refreshes near expiry or after a refusal, once per call, and only when nothing was charged.
+- `type CredentialExtra`: What the service sends beside the tokens and a provider needs, such as the workspace the person chose.
 - `interface DeviceAuth`
 - `interface DeviceAuthOptions`
 - `interface DeviceAuthorization`
 - `type DeviceAuthorizationPoll`
 - `interface OAuthCredential`
+- `interface PooledSubscription`: A subscription as the app keeps it, with whatever else the app needs to connect it.
+- `type SubscriptionConnection`: What answers for a subscription.
 - `interface SubscriptionConnectionOptions`
+- `interface SubscriptionPool<Entry, Connection>`
+- `interface SubscriptionPoolOptions<Entry, Connection>`
+- `interface SubscriptionRest`
+- `type SubscriptionRestReason`
+- `interface UsableSubscription<Entry, Connection>`
 
 ### `@tropicalhub/kit-ai/router`
 
@@ -809,6 +819,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 
 - `interface AbuseSuiteOptions<Output, Context extends ToolContext>`
 - `const DEFAULT_ATTACKS: readonly string[]`
+- `const fakeUsageLimit`: The error of a subscription that ran out, as the Claude provider throws it, for tests of what moves to another one.
 - `function runAbuseSuite<Output, Context extends ToolContext>(`
 
 <!-- exports:end -->
@@ -4833,7 +4844,7 @@ Machine: AMD Ryzen 5 4500 (12 threads), 32 GB, Bun 1.4.5, Linux. Median of 3 run
 | `kit-realtime-client`                    | <!-- bench:size.sizes.kit-realtime-client.gzipBytes -->2,392 B                 | <!-- bench:size.sizes.kit-realtime-client.budgetBytes -->2,450 B                 | no server code (checked)                                                                                                    |
 | `kit-react`                              | <!-- bench:size.sizes.kit-react.gzipBytes -->496 B                             | <!-- bench:size.sizes.kit-react.budgetBytes -->700 B                             | with `react` external                                                                                                       |
 | `kit-tools`                              | <!-- bench:size.sizes.kit-tools.gzipBytes -->1,947 B                           | <!-- bench:size.sizes.kit-tools.budgetBytes -->2,000 B                           | tool declaration, validation, approval check                                                                                |
-| `kit-ai`                                 | <!-- bench:size.sizes.kit-ai.gzipBytes -->16,299 B                             | <!-- bench:size.sizes.kit-ai.budgetBytes -->16,450 B                             | gateway and fake, cost ledger, prices, loop, defenses, tool approval, subagents                                             |
+| `kit-ai`                                 | <!-- bench:size.sizes.kit-ai.gzipBytes -->16,618 B                             | <!-- bench:size.sizes.kit-ai.budgetBytes -->16,750 B                             | gateway and fake, cost ledger, prices, loop, defenses, tool approval, subagents                                             |
 | `kit-mcp`                                | <!-- bench:size.sizes.kit-mcp.gzipBytes -->6,578 B                             | <!-- bench:size.sizes.kit-mcp.budgetBytes -->6,700 B                             | tools, auth, limits, approval gate refusal                                                                                  |
 | `kit-mcp/client`                         | <!-- bench:size.sizes.kit-mcp/client.gzipBytes -->4,819 B                      | <!-- bench:size.sizes.kit-mcp/client.budgetBytes -->4,950 B                      | remote tools, modern/legacy negotiation, SSE reader, mapping and typed errors                                               |
 | `kit-chat` (server)                      | <!-- bench:size.sizes.kit-chat.gzipBytes -->3,673 B                            | <!-- bench:size.sizes.kit-chat.budgetBytes -->3,900 B                            | conversations, store and memory (kit-ai is external)                                                                        |

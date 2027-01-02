@@ -125,7 +125,7 @@ export const budgets: Budget[] = [
     name: "kit-ai",
     entry: "packages/kit-ai/dist/index.js",
     target: "bun",
-    maxGzipBytes: 16_900, // +400 B: the limit a failed call says (`Retry-After`, a subscription that ran out)
+    maxGzipBytes: 16_750, // +300 B: the limit a failed call says (`Retry-After`, a subscription that ran out)
   },
   {
     name: "kit-ai/router",
