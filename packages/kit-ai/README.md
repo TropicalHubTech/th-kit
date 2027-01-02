@@ -34,7 +34,7 @@ The tool loop adds <!-- bench:ai.loop.overheadPerStepMicros -->0.84 µs per tool
 | Overhead on a plain answer         | <!-- bench:ai.loop.plainAnswerOverheadMicros -->0.48 µs |
 | Overhead per tool step             | <!-- bench:ai.loop.overheadPerStepMicros -->0.84 µs     |
 | Full `answer` call (memory ledger) | <!-- bench:ai.loop.fullAnswerMicros -->6.5 µs           |
-| Size (gzip)                        | <!-- bench:size.sizes.kit-ai.gzipBytes /1000 -->15.5 KB |
+| Size (gzip)                        | <!-- bench:size.sizes.kit-ai.gzipBytes /1000 -->15.9 KB |
 
 The provider and the ledger are stubs: a model call takes hundreds of milliseconds and a real ledger adds its database round trips.
 
@@ -401,7 +401,7 @@ There is a third kind, `score`, a place on a scale of described levels. Every an
 
 ### 🪪 A Claude subscription
 
-A subscription (`claude setup-token`) is served by the official `claude` binary, run in isolation: an empty configuration and working directory, a fixed environment with only the token, no tools, settings, skills, MCP or memory of the machine. It refuses to run where an administrator's policy exists, since that can bring hooks and tools in. Whether a subscription may serve your product is the owner's call.
+A subscription (`claude setup-token`) is served by the official `claude` binary, run in isolation: an empty configuration and working directory, a fixed environment with only the token, no built-in tools, settings, skills, MCP or memory of the machine. It refuses to run where an administrator's policy exists, since that can bring hooks and tools in. Whether a subscription may serve your product is the owner's call.
 
 ```ts
 import { createClaudeSubscriptionProvider } from "@tropicalhub/kit-ai/claude-subscription";
@@ -413,7 +413,54 @@ const subscription = createClaudeSubscriptionProvider({
 });
 ```
 
-With `onText` the answer streams as the model writes it. A request with tools is refused (`ClaudeSubscriptionError`, reason `not_ready`), as are a missing binary and a machine policy; the time limit and an abort by the caller are told apart (`deadline`, `aborted`). A call stopped by the output limit is cut at once instead of letting the binary ask three more times. `settle` turns the finished run (`lines`, `answers`, `isCut`) into your own result and errors; `effort`, `thinkingBudget`, `input` (images) and `isSameModel` adapt the call. Tests use `createFakeClaude` from `@tropicalhub/kit-ai/claude-fake`, a stand-in binary that records how it was run; the real one is never needed. Needs Bun.
+With `onText` the answer streams as the model writes it. A missing binary and a machine policy are refused (`ClaudeSubscriptionError`, reason `not_ready`); the time limit and an abort by the caller are told apart (`deadline`, `aborted`). A call stopped by the output limit is cut at once instead of letting the binary ask three more times. `settle` turns the finished run (`lines`, `answers`, `isCut`) into your own result and errors; `effort`, `thinkingBudget`, `input` (images) and `isSameModel` adapt the call. Tests use `createFakeClaude` from `@tropicalhub/kit-ai/claude-fake`, a stand-in binary that records how it was run; the real one is never needed. Needs Bun.
+
+#### Tools on a subscription
+
+The same `runToolLoop` (and `answer`) runs an agent on either connection, with the tools written once. On a subscription the binary holds the loop and asks your process for each tool, which is checked against its schema and run by the loop as on an API key. A tool error goes back to the model and the run goes on.
+
+```ts
+import { createToolRegistry, defineTool, runToolLoop } from "@tropicalhub/kit-ai";
+
+const readFile = defineTool<{ path: string }, { text: string }>({
+  name: "read_file",
+  description: "Reads a file of the project.",
+  access: "public",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["path"],
+    properties: { path: { type: "string" } },
+  },
+  outputSchema: { type: "object", required: ["text"], properties: { text: { type: "string" } } },
+  execute: async ({ path }) => ({ text: await projectFile(path) }),
+});
+const registry = createToolRegistry([readFile]);
+const stop = new AbortController();
+
+const result = await runToolLoop({
+  provider: subscription, // or an API-key provider: nothing else changes
+  request: { ...request, tools: registry.specs() },
+  tools: registry.all(),
+  toolContext: { principal: null },
+  maxSteps: 30, // model calls
+  maxToolCalls: 60,
+  maxTokens: 400_000,
+  budgetMicros: 2_000_000,
+  signal: stop.signal,
+  onToolStart: ({ name }) => showProgress(`running ${name}`),
+  onToolRun: ({ name, outcome }) => showProgress(`${name}: ${outcome}`),
+  onText: (text) => showProgress(text),
+});
+```
+
+- The tools reach the binary over its own stdin and stdout, the way the official Agent SDK serves in-process tools: no port, no token, no second process. The run is ended before any tool if it opens with a tool or a server that is not yours.
+- `maxToolCalls` and `maxTokens` end the run as `step_limit` and `budget`, on both connections. `budgetMicros` is checked before the run starts, not inside it.
+- Aborting kills the child; a tool already running is waited for, so give your own slow tools the same signal. A host that is killed takes the child and its temporary directory with it (Linux and macOS).
+- A run lasts at most `toolRunTimeoutMs` (10 minutes), not `timeoutMs`.
+- A tool with `approve` cannot pause the binary's loop: the request is refused there (`providerCode: "unavailable"`), so a router can answer it on an API key. An interrupted run is not resumed.
+- Once a tool has run, a failure is `timeout` or `invalid_response`, so no fallback runs your tools twice.
+- `createFakeClaude({ lines: [openingLine, fakeToolCall("read_file", { path: "a.ts" }), successLine(answer)] })` plays such a run without a subscription.
 
 ### 🌊 Streaming the answer
 
@@ -535,7 +582,7 @@ await answer(
 | `@tropicalhub/kit-ai/anthropic`           | `createAnthropicProvider` (Claude Messages API), `readAnthropicMessage`, `AnthropicStreamError`                                                                          |
 | `@tropicalhub/kit-ai/claude-subscription` | `createClaudeSubscriptionProvider` (the `claude` binary, in isolation), `ClaudeSubscriptionError`                                                                        |
 | `@tropicalhub/kit-ai/connections`         | `createAuthRouter`, `createDeviceAuth`, `createSubscriptionProvider`, `coveredProvider`                                                                                  |
-| `@tropicalhub/kit-ai/claude-fake`         | `createFakeClaude`, `openingLine`, `successLine`, `failureLines`                                                                                                         |
+| `@tropicalhub/kit-ai/claude-fake`         | `createFakeClaude`, `fakeToolCall`, `openingLine`, `successLine`, `failureLines`                                                                                         |
 | `@tropicalhub/kit-ai/streaming`           | `streamedField`, `createTextFeed`, `readPartialAnswer`, `readGatewayStream`, `readServerSentEvents`                                                                      |
 | `@tropicalhub/kit-ai/postgres`            | `createPostgresLedger`, `createPostgresModelListStore`, `fromBunSql`                                                                                                     |
 | `@tropicalhub/kit-ai/testing`             | `runAbuseSuite`, `DEFAULT_ATTACKS`                                                                                                                                       |

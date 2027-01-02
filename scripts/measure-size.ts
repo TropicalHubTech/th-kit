@@ -125,7 +125,7 @@ export const budgets: Budget[] = [
     name: "kit-ai",
     entry: "packages/kit-ai/dist/index.js",
     target: "bun",
-    maxGzipBytes: 15_600, // +1.35 KB: the table of known prices and the refusal of a model without one (14.0 to 15.5 KB)
+    maxGzipBytes: 16_000, // +420 B: tools on a provider that holds its own loop, and the caps on tool calls and tokens
   },
   {
     name: "kit-ai/router",
@@ -144,7 +144,7 @@ export const budgets: Budget[] = [
     name: "kit-ai/catalog",
     entry: "packages/kit-ai/dist/catalog.js",
     target: "bun",
-    maxGzipBytes: 16_400,
+    maxGzipBytes: 18_300, // +1.9 KB: its subscription provider runs the host's tools
   },
   {
     name: "kit-ai/models (browser)",

@@ -55,6 +55,23 @@ export interface CompletionResult {
    * reasoning among them). Opaque to everyone else; the tool loop carries it on the assistant message.
    */
   replay?: unknown;
+  /** Model calls this one result took, when the provider ran the loop itself (`CallOptions.toolHost`). Absent: one. */
+  steps?: number;
+}
+
+/**
+ * The host's side of a request with tools, for a provider that runs the loop itself (a subscription). `runToolLoop` passes it; a
+ * provider that answers one call at a time ignores it and returns `toolCalls`.
+ */
+export interface ToolHost {
+  /** Checks and runs one tool the model asked for in model call `step`, hooks included. Never rejects. */
+  run(call: ToolCall, step: number): Promise<{ content: string; isError: boolean }>;
+  /** Most model calls left: the last one cannot ask for tools. */
+  maxSteps: number;
+  /** Most tools the run may ask for. */
+  maxToolCalls: number;
+  /** Once input and output tokens reach this, no more tools run and the model is not asked again. */
+  maxTokens?: number | undefined;
 }
 
 export interface CallOptions {
@@ -66,6 +83,8 @@ export interface CallOptions {
    * provider that cannot stream never calls it. It must not throw.
    */
   onText?: ((text: string) => void) | undefined;
+  /** Runs the tools of `CompletionRequest.tools` for a provider that holds the loop itself. */
+  toolHost?: ToolHost | undefined;
 }
 
 export interface AiProvider {
@@ -98,7 +117,19 @@ export type AiErrorCode =
 /** After these the provider may have run the model: the reserved cost is kept instead of released. */
 export const MAYBE_CHARGED: readonly AiErrorCode[] = ["timeout", "invalid_response"];
 
+/** What a run that gave no answer had already used, when the provider knows. */
+export interface SpentUsage {
+  inputTokens: number;
+  outputTokens: number;
+  /** Model calls made. */
+  steps: number;
+  /** Set when the provider knows the cost better than the price of the model (a subscription: zero). */
+  costMicros?: number;
+}
+
 export class AiProviderError extends Error {
+  spent?: SpentUsage;
+
   constructor(
     readonly code: AiErrorCode,
     message?: string,
@@ -106,5 +137,13 @@ export class AiProviderError extends Error {
   ) {
     super(message ?? code, options);
     this.name = "AiProviderError";
+  }
+}
+
+/** A run the provider holds was stopped at a limit of its `ToolHost`. */
+export class ToolLimitError extends AiProviderError {
+  constructor(readonly limit: "steps" | "tool_calls" | "tokens") {
+    super("invalid_response", "The run was stopped at a limit of its tools.");
+    this.name = "ToolLimitError";
   }
 }

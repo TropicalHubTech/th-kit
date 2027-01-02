@@ -4,7 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AnthropicUsage } from "./anthropic.ts";
 import {
+  createToolSession,
+  tokensOfAnswers,
+  toolArguments,
+  toolEnvironment,
+} from "./claude-tools.ts";
+import {
   AiProviderError,
+  MAYBE_CHARGED,
+  ToolLimitError,
   type AiProvider,
   type CallOptions,
   type CompletionRequest,
@@ -14,9 +22,10 @@ import {
 // A Claude subscription as a provider, served by the official `claude` binary, unchanged, in non-interactive mode with the token
 // its owner made with `claude setup-token`. This file never reads where Claude Code keeps a login, never redoes OAuth and never
 // calls the API itself. The child gets an empty configuration directory, an empty working directory, a fixed environment (nothing
-// inherited), no tools, no settings, skills, MCP or memory of this machine, and the token only in its environment, never in an
-// argument. What the organization of the token manages still applies and can run code (hooks, tools): the provider refuses to run
-// where a machine policy exists. Whether a subscription may serve a given product is the owner's call, not this file's.
+// inherited), no built-in tools, no settings, skills, MCP or memory of this machine, and the token only in its environment, never
+// in an argument. The only tools it can be given are the host's own (`claude-tools.ts`). What the organization of the token
+// manages still applies and can run code (hooks, tools): the provider refuses to run where a machine policy exists. Whether a
+// subscription may serve a given product is the owner's call, not this file's.
 
 /** Where an administrator's policy lives (Linux, macOS). The binary applies it whatever the flags say. */
 const MANAGED_SETTINGS_DIRECTORIES = [
@@ -33,6 +42,9 @@ export interface ClaudeUsage {
   cacheCreationInputTokens?: number;
 }
 
+/** A run with tools is a run of an agent, which reads, edits and waits for tests. */
+const TOOL_RUN_TIMEOUT_MS = 600_000;
+
 /** One line of the binary's `stream-json` output, as far as this provider reads it. */
 export interface ClaudeOutputLine {
   type?: string;
@@ -48,13 +60,27 @@ export interface ClaudeOutputLine {
   error?: string;
   rate_limit_info?: { status?: string; resetsAt?: number; rateLimitType?: string };
   message?: { id?: string; model?: string; usage?: AnthropicUsage };
+  /** What the run opened with (`system` / `init`). */
+  tools?: string[];
+  mcp_servers?: { name?: string }[];
+  /** A `control_request`: the program asks the host something (a message for its tools). */
+  request_id?: string;
+  request?: {
+    subtype?: string;
+    server_name?: string;
+    message?: {
+      method?: string;
+      id?: unknown;
+      params?: { name?: unknown; arguments?: unknown; protocolVersion?: unknown };
+    };
+  };
   /** Set on what a subagent of the run said: never the answer. */
   parent_tool_use_id?: string | null;
   event?: {
     type?: string;
     index?: number;
     message?: { model?: string; usage?: AnthropicUsage };
-    content_block?: { type?: string };
+    content_block?: { type?: string; name?: string };
     delta?: { type?: string; stop_reason?: string; partial_json?: string; text?: string };
     usage?: AnthropicUsage;
   };
@@ -77,9 +103,9 @@ export interface ClaudeRun {
 }
 
 /**
- * Why no answer came: `not_ready` (no binary, a machine policy, tools asked for, or the program would not start: nothing ran, so
- * nothing was charged), `deadline` (the limit of the call) or `aborted` (the caller cut it off). The code is `unavailable` for the
- * first and `timeout` for the others.
+ * Why no answer came: `not_ready` (no binary, a machine policy, tools with nobody to run them, the program would not start, or it
+ * would not open with the host's tools only: nothing ran, so nothing was charged), `deadline` (the limit of the call) or
+ * `aborted` (the caller cut it off). The code is `unavailable` for the first and `timeout` for the others.
  */
 export class ClaudeSubscriptionError extends AiProviderError {
   constructor(
@@ -100,6 +126,8 @@ export interface ClaudeSubscriptionOptions {
   binaryPath?: string | undefined;
   /** The whole call, the binary's start included. Default 120 s. */
   timeoutMs?: number | undefined;
+  /** The whole run of a request with tools, which takes the place of `timeoutMs` there. Default 10 min. */
+  toolRunTimeoutMs?: number | undefined;
   /** Where the throwaway directory of a call is made. Default the system's. */
   temporaryRoot?: string | undefined;
   /** Where machine policy is looked for. Default the places the binary reads it from. */
@@ -176,9 +204,10 @@ const withoutDialect = (schema: CompletionRequest["schema"]) => {
  * streams as it is written in every run measured), with the shape in the prompt. Whatever it writes is read and checked by the
  * caller all the same.
  */
-function promptFor(request: CompletionRequest, isWatched: boolean): string {
+function promptFor(request: CompletionRequest, isWatched: boolean, hasTools: boolean): string {
   if (!isWatched) return request.system;
-  return `${request.system}\nReply with a single JSON object and nothing else, matching this JSON Schema:\n${JSON.stringify(withoutDialect(request.schema))}`;
+  const reply = hasTools ? "Once you need no more tools, reply" : "Reply";
+  return `${request.system}\n${reply} with a single JSON object and nothing else, matching this JSON Schema:\n${JSON.stringify(withoutDialect(request.schema))}`;
 }
 
 function argumentsFor(
@@ -187,6 +216,7 @@ function argumentsFor(
   isWatched: boolean,
   effort: string | null | undefined,
   isStreamJson: boolean,
+  tools: CompletionRequest["tools"],
 ): string[] {
   return [
     "-p",
@@ -196,8 +226,8 @@ function argumentsFor(
     "",
     "--tools",
     "",
-    "--disallowedTools",
-    "mcp__*",
+    // With the host's tools every other is still refused: none is configured, and `dontAsk` denies what is not allowed.
+    ...(tools ? toolArguments(tools) : ["--disallowedTools", "mcp__*"]),
     "--strict-mcp-config",
     "--disable-slash-commands",
     "--no-chrome",
@@ -270,12 +300,15 @@ function createCutWatch(
   asked: string,
   isSameModel: (served: string, asked: string) => boolean,
   onText?: CallOptions["onText"],
+  onLine?: (line: ClaudeOutputLine) => void,
 ) {
   const answers: ClaudeAnswer[] = [];
   const decoder = new TextDecoder();
   let pending = "";
   let isCut = false;
   let isOwn = true;
+  // An answer that asks a tool of the host is a step on the way, not the answer.
+  let isAsking = false;
   let blocks = new Map<number, WrittenBlock>();
   let told = "";
   const tell = (text: string) => {
@@ -292,7 +325,9 @@ function createCutWatch(
     read(chunk: Uint8Array): boolean {
       const lines = (pending + decoder.decode(chunk, { stream: true })).split("\n");
       pending = lines.pop() ?? "";
-      for (const { type, event, parent_tool_use_id: parent } of parseLines(lines.join("\n"))) {
+      for (const line of parseLines(lines.join("\n"))) {
+        onLine?.(line);
+        const { type, event, parent_tool_use_id: parent } = line;
         if (type !== "stream_event" || !event || parent) continue;
         if (event.type === "message_start") {
           answers.push({
@@ -303,13 +338,23 @@ function createCutWatch(
           // Words of another model than the one asked for are not used, so they are not shown either.
           isOwn = !event.message?.model || isSameModel(event.message.model, asked);
           blocks = new Map();
+          isAsking = false;
           tell("");
         }
         const current = answers.at(-1);
         if (!current) continue;
         if (event.type === "content_block_start" && event.content_block?.type === "tool_use")
           current.hasToolUse = true;
-        if (event.type === "content_block_start" && event.index !== undefined)
+        if (
+          event.type === "content_block_start" &&
+          event.content_block?.type === "tool_use" &&
+          event.content_block.name?.startsWith("mcp__")
+        ) {
+          isAsking = true;
+          blocks = new Map();
+          tell("");
+        }
+        if (event.type === "content_block_start" && event.index !== undefined && !isAsking)
           blocks.set(event.index, {
             isAnswer:
               event.content_block?.type === "tool_use" || event.content_block?.type === "text",
@@ -401,8 +446,30 @@ function settleRun(run: ClaudeRun, request: CompletionRequest): CompletionResult
 }
 
 /**
- * A Claude subscription as a provider. It offers no tool to the binary, so a request with tools is refused (`not_ready`). With
- * `onText` the answer streams as it is written. Needs Bun (`Bun.spawn`); the fake binary for tests is `createFakeClaude`.
+ * The child must not outlive a host that was killed: it would go on, and be paid for. The shell waits for the end of a pipe only
+ * this process holds, which the system closes however the process ends, then kills the child and removes its directory.
+ */
+const killWithHost = (pid: number, directory: string) =>
+  Bun.spawn(
+    ["/bin/sh", "-c", 'read -r _; kill -9 "$1"; rm -rf "${2:?}"', "sh", String(pid), directory],
+    { env: { PATH: "/usr/bin:/bin" }, stdin: "pipe", stdout: "ignore", stderr: "ignore" },
+  );
+
+/** What a run with tools used: its last line says it, and a run cut before that has what each answer reported. */
+function spentBy(output: string, answers: readonly ClaudeAnswer[]) {
+  const total = Object.values(
+    parseLines(output).findLast((line) => line.type === "result")?.modelUsage ?? {},
+  );
+  const tokens = total.length > 0 ? tokensOf(total) : tokensOfAnswers(answers);
+  return tokens.inputTokens + tokens.outputTokens > 0
+    ? { ...tokens, steps: answers.length }
+    : undefined;
+}
+
+/**
+ * A Claude subscription as a provider. A request with tools needs `CallOptions.toolHost`, which `runToolLoop` gives: the binary
+ * then runs its own loop and asks the host for each tool; without it the request is refused (`not_ready`). With `onText` the
+ * answer streams as it is written. Needs Bun (`Bun.spawn`); the fake binary for tests is `createFakeClaude`.
  */
 export function createClaudeSubscriptionProvider(options: ClaudeSubscriptionOptions): AiProvider {
   const settle = options.settle ?? settleRun;
@@ -411,8 +478,13 @@ export function createClaudeSubscriptionProvider(options: ClaudeSubscriptionOpti
     defaultModel: options.defaultModel,
     isCovered: true,
     async complete(request, call: CallOptions = {}) {
-      if (request.tools?.length)
-        throw new ClaudeSubscriptionError("not_ready", "The binary is given no tools.");
+      const tools = request.tools?.length ? request.tools : undefined;
+      const host = tools ? call.toolHost : undefined;
+      if (tools && !host)
+        throw new ClaudeSubscriptionError(
+          "not_ready",
+          "The binary is given tools only with a host to run them: use runToolLoop, with no tool that waits for approval.",
+        );
       const binary = Bun.which(options.binaryPath ?? "claude");
       if (!binary)
         throw new ClaudeSubscriptionError("not_ready", "The claude binary was not found.");
@@ -423,14 +495,24 @@ export function createClaudeSubscriptionProvider(options: ClaudeSubscriptionOpti
       const directory = await mkdtemp(
         join(options.temporaryRoot ?? tmpdir(), options.directoryPrefix ?? "kit-claude-"),
       );
-      const deadline = AbortSignal.timeout(options.timeoutMs ?? 120_000);
+      const deadline = AbortSignal.timeout(
+        host ? (options.toolRunTimeoutMs ?? TOOL_RUN_TIMEOUT_MS) : (options.timeoutMs ?? 120_000),
+      );
       const signal = AbortSignal.any([deadline, ...(call.signal ? [call.signal] : [])]);
+      const chunks: Uint8Array[] = [];
+      const output = () => Buffer.concat(chunks).toString("utf8");
+      let session: ReturnType<typeof createToolSession> | undefined;
+      let running: { kill(signal: "SIGKILL"): void } | undefined;
+      let orphanGuard: ReturnType<typeof killWithHost> | undefined;
+      let answers: ClaudeAnswer[] = [];
       try {
         for (const name of ["home", "config", "tmp", "work"])
           await mkdir(join(directory, name), { mode: 0o700 });
         const systemPromptFile = join(directory, "system-prompt.txt");
         const isWatched = call.onText !== undefined;
-        await Bun.write(systemPromptFile, promptFor(request, isWatched), { mode: 0o600 });
+        await Bun.write(systemPromptFile, promptFor(request, isWatched, host !== undefined), {
+          mode: 0o600,
+        });
         signal.throwIfAborted();
         const input = options.input?.(request) ?? { text: promptOf(request) };
         const child = Bun.spawn(
@@ -441,18 +523,25 @@ export function createClaudeSubscriptionProvider(options: ClaudeSubscriptionOpti
               systemPromptFile,
               isWatched,
               options.effort?.(request),
-              input.isStreamJson === true,
+              host !== undefined || input.isStreamJson === true,
+              tools,
             ),
           ],
           {
             cwd: join(directory, "work"),
-            env: childEnvironment(options, directory, request),
-            stdin: new TextEncoder().encode(input.text),
+            env: {
+              ...childEnvironment(options, directory, request),
+              ...(host ? toolEnvironment(host) : {}),
+            },
+            // With tools the host answers on it while the run goes.
+            stdin: host ? "pipe" : new TextEncoder().encode(input.text),
             stdout: "pipe",
             // Never read: it could quote the request.
             stderr: "ignore",
           },
         );
+        running = child;
+        if (host) orphanGuard = killWithHost(child.pid, directory);
         const reader = child.stdout.getReader();
         // Also stops waiting for a pipe that a process left behind by the child still holds open.
         const stop = () => {
@@ -460,8 +549,27 @@ export function createClaudeSubscriptionProvider(options: ClaudeSubscriptionOpti
           void reader.cancel();
         };
         signal.addEventListener("abort", stop, { once: true });
-        const chunks: Uint8Array[] = [];
-        const watch = createCutWatch(request.model, isSameModel, call.onText);
+        const watch = createCutWatch(request.model, isSameModel, call.onText, (line) =>
+          session?.read(line),
+        );
+        answers = watch.answers;
+        const sink = typeof child.stdin === "object" ? child.stdin : undefined;
+        if (host && tools && sink) {
+          session = createToolSession({
+            specs: tools,
+            host,
+            answers,
+            signal,
+            // A child that died while a tool ran leaves a closed pipe: how the run ended is read from its output.
+            write: (text) => {
+              sink.write(text);
+              void Promise.resolve(sink.flush()).catch(() => {});
+            },
+            closeInput: () => void Promise.resolve(sink.end()).catch(() => {}),
+            kill: stop,
+          });
+          session.open(input.text, input.isStreamJson === true);
+        }
         let isCut = false;
         const drained = (async () => {
           for (;;) {
@@ -474,28 +582,44 @@ export function createClaudeSubscriptionProvider(options: ClaudeSubscriptionOpti
         })();
         try {
           await Promise.all([child.exited, drained]);
+          await session?.settled();
           signal.throwIfAborted();
         } finally {
           signal.removeEventListener("abort", stop);
         }
-        return settle(
-          {
-            lines: parseLines(Buffer.concat(chunks).toString("utf8")),
-            answers: watch.answers,
-            isCut,
-          },
-          request,
-        );
-      } catch (error) {
-        if (signal.aborted)
+        const ended = session?.failure();
+        if (ended instanceof ToolLimitError) throw ended;
+        if (ended)
           throw new ClaudeSubscriptionError(
+            "not_ready",
+            "The binary did not run with the host's tools only.",
+          );
+        const result = settle({ lines: parseLines(output()), answers, isCut }, request);
+        return session ? { ...result, steps: Math.max(answers.length, 1) } : result;
+      } catch (error) {
+        let failure: AiProviderError;
+        if (signal.aborted)
+          failure = new ClaudeSubscriptionError(
             deadline.aborted && !call.signal?.aborted ? "deadline" : "aborted",
             "The subscription call was cut off.",
           );
-        if (error instanceof AiProviderError) throw error;
+        else if (error instanceof AiProviderError) failure = error;
         // The program could not even be started.
-        throw new ClaudeSubscriptionError("not_ready", "The claude binary could not be run.");
+        else
+          failure = new ClaudeSubscriptionError("not_ready", "The claude binary could not be run.");
+        if (session) {
+          // After a tool ran, a code that lets another connection try would run it again.
+          if (session.calls() > 0 && !MAYBE_CHARGED.includes(failure.code))
+            failure = new AiProviderError("invalid_response", failure.message, { cause: failure });
+          const spent = spentBy(output(), answers);
+          if (spent) failure.spent = spent;
+        }
+        throw failure;
       } finally {
+        running?.kill("SIGKILL");
+        // No tool of this run is still running once the call is over.
+        await session?.settled();
+        orphanGuard?.kill("SIGKILL");
         await rm(directory, { recursive: true, force: true });
       }
     },

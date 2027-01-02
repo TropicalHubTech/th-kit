@@ -46,7 +46,7 @@ function findDeclaration(source: string, name: string): ExportInfo | null {
       .replace(/^export\s+/, "")
       .trim()
       .slice(0, 150);
-    return { name, kind: match[1] as string, signature, summary: sentence.slice(0, 220) };
+    return { name, kind: match[1] as string, signature, summary: sentence.slice(0, 220).trimEnd() };
   }
   return null;
 }

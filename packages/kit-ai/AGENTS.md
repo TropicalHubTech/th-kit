@@ -43,6 +43,10 @@ A tool declares `approve: true` or `(input, context) => boolean` (from `@tropica
 
 Fixed order: free screening (`screen`) -> switch on -> preloaded tools -> cost reservation -> loop -> settlement -> leak check (control code and recitation of the rules) -> schema -> `validate` -> `finalize`. User text always goes inside `<user_message>`, never in the system prompt; a tool result goes inside `<tool_result>`, with `<` and `>` neutralized. A paid call is never repeated; a repeated `reference` calls the model once.
 
+## Tools on a subscription
+
+`runToolLoop` and `answer` run tools on a Claude subscription with the same declarations as on an API key: the loop gives the provider a `ToolHost` (`CallOptions.toolHost`), the binary holds the loop and asks the host process for each tool over its own stdin and stdout, and the loop checks and runs it as always. The run opens with the host's tools only, or is ended before any of them. Caps: `maxSteps`, `maxToolCalls` (`step_limit`) and `maxTokens` (`budget`); progress: `onToolStart`, `onToolRun`, `onText`. The time limit is `toolRunTimeoutMs` (10 min). A tool with `approve` cannot be paused there and the request is refused (`unavailable`). After a tool ran a failure is `timeout` or `invalid_response`, never one that sends the work to another connection. A provider of your own that holds its loop reads `CallOptions.toolHost`, and puts what a failed run used on `AiProviderError.spent`. Tests: `fakeToolCall` in `createFakeClaude`.
+
 ## Provider and cost
 
 - `createGatewayProvider({ apiKey, url, defaultModel })`: OpenAI dialect with `json_schema`; no built-in model (the choice is yours). `loadAiProvider(env, isDeployed)` refuses the fake in a deployed environment.
@@ -163,6 +167,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `interface LoopCall`: One finished model call of the loop.
 - `interface LoopExchange`: What one model call was asked and what it answered.
 - `interface LoopToolRun`: One tool the model asked for in a step.
+- `interface LoopToolStart`: A tool about to run: one the model may use, past the hooks, its input still to be checked.
 - `interface LoopUsage`
 - `const MAX_TOOL_CALLS_PER_STEP`: Tool asks the base honours in one model turn (the rest are ignored): a model that asks for fifty is misbehaving.
 - `const MAYBE_CHARGED: readonly AiErrorCode[]`: After these the provider may have run the model: the reserved cost is kept instead of released.
@@ -200,6 +205,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `interface ScrubOptions`
 - `function scrubPersonalData(text: string, options: ScrubOptions`: Removes e-mail addresses and long digit sequences.
 - `interface SettleInput`
+- `interface SpentUsage`: What a run that gave no answer had already used, when the provider knows.
 - `interface StreamedOutput`: A text field of the answer shown while the model writes it (`streamedField` from "@tropicalhub/kit-ai/streaming").
 - `function stripFence(raw: string): string`
 - `class SubagentError extends Error`
@@ -212,6 +218,8 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `type ToolApprovalDecision`: A person's decision on one pending tool call.
 - `class ToolApprovalError extends Error`: A decision that cannot be matched to the pending approvals.
 - `interface ToolCall`: The model asking for one tool.
+- `interface ToolHost`: The host's side of a request with tools, for a provider that runs the loop itself (a subscription).
+- `class ToolLimitError extends AiProviderError`: A run the provider holds was stopped at a limit of its `ToolHost`.
 - `interface ToolLoopInput`
 - `type ToolLoopResult`
 - `interface ToolLoopResumeState`: What the loop needs to resume after `approval_required`.
@@ -244,7 +252,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `interface ClaudeAnswer`: One answer of the run, as it was written.
 - `interface ClaudeOutputLine`: One line of the binary's `stream-json` output, as far as this provider reads it.
 - `interface ClaudeRun`: What a finished run left, for `settle` to turn into a result.
-- `class ClaudeSubscriptionError extends AiProviderError`: Why no answer came: `not_ready` (no binary, a machine policy, tools asked for, or the program would not start: nothing ran, so nothing was charged), `deadline` (the limit of the call) or `aborted` (the caller cut it off)
+- `class ClaudeSubscriptionError extends AiProviderError`: Why no answer came: `not_ready` (no binary, a machine policy, tools with nobody to run them, the program would not start, or it would not open with the host's tools only: nothing ran, so nothing was charged), `deadline`
 - `interface ClaudeSubscriptionOptions`
 - `interface ClaudeUsage`
 - `function createClaudeSubscriptionProvider(options: ClaudeSubscriptionOptions): AiProvider`: A Claude subscription as a provider.
@@ -258,6 +266,8 @@ This package ships an agent skill in `skills/tropicalhub-kit-ai/` (`SKILL.md` wi
 - `interface FakeClaude`
 - `interface FakeClaudeScript`
 - `interface FakeRun`
+- `const fakeToolCall`
+- `interface FakeToolCall`: One answer of the model that asks for a tool of the host, and the wait for what it returns.
 - `const openingLine`
 - `function successLine(output: unknown, usage: Record<string, number>`: The last line of a run that answered, as the binary writes it.
 

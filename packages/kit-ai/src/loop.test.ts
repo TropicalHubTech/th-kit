@@ -209,6 +209,29 @@ describe("tool loop", () => {
   });
 });
 
+describe("the caps of a run", () => {
+  const ask = askForTools(
+    { name: "lookup_item", input: { id: 1 } },
+    { name: "lookup_item", input: { id: 2 } },
+  );
+
+  test("no tool runs past the cap on tool calls", async () => {
+    const provider = createFakeProvider();
+    provider.script(ask, { reply: "done" });
+    const result = await runToolLoop({ ...base, provider, maxToolCalls: 1 });
+    expect(result).toMatchObject({ ok: false, reason: "step_limit" });
+    expect(result.toolRuns).toHaveLength(1);
+  });
+
+  test("once the tokens are spent no tool runs and the model is not asked again", async () => {
+    const provider = createFakeProvider();
+    provider.script(ask, { reply: "done" });
+    const result = await runToolLoop({ ...base, provider, maxTokens: 1 });
+    expect(result).toMatchObject({ ok: false, reason: "budget", toolRuns: [] });
+    expect(provider.calls).toHaveLength(1);
+  });
+});
+
 describe("tool approval", () => {
   const setup = () => {
     const seen: unknown[] = [];

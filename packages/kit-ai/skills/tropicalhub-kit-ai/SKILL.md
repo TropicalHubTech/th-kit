@@ -420,6 +420,27 @@ const mw: AiMiddleware = {
 const value = Reply.parseJson('{"reply":"hi","note":null}'); // typed
 ```
 
+## Pattern 11: an agent on an API key or a subscription
+
+Write the tools once and call `runToolLoop`; the provider decides who holds the loop. On `createClaudeSubscriptionProvider` the `claude` binary does, and asks your process for each tool, which the loop checks and runs the same way.
+
+```ts
+const result = await runToolLoop({
+  provider, // API key or subscription
+  request: { ...request, tools: registry.specs() },
+  tools: registry.all(),
+  toolContext: context,
+  maxSteps: 30,
+  maxToolCalls: 60,
+  maxTokens: 400_000,
+  budgetMicros,
+  signal: stop.signal,
+  onToolStart: ({ name }) => progress(name),
+});
+```
+
+On a subscription: a tool with `approve` is refused (`unavailable`), the run lasts at most `toolRunTimeoutMs` (10 min), `budgetMicros` is only checked before it starts, and an aborted run still waits for the tool in progress. Test it without a subscription with `createFakeClaude` and `fakeToolCall` from `@tropicalhub/kit-ai/claude-fake`.
+
 ## Pitfalls (each one verified against the source)
 
 1. **Provision at boot.** An assistant with no switch row answers `disabled`. `provisionAssistants` seeds `defaults` once and never overwrites; editing `defaults` in code later changes nothing for an existing database. Change live values with `ledger.update(key, patch, { expectedLockVersion })`.
