@@ -19,15 +19,11 @@ export const isWithinQuota = (counts: AttemptCounts, quota: AttemptQuota): boole
 
 /**
  * Failures of each key inside a sliding window, in the memory of one process: a restart gives a fresh start, which nobody outside
- * can cause. Never more than `maxKeys` keys: past that, the one that failed longest ago is forgotten.
+ * can cause. Nothing that still counts is ever forgotten, and keys whose failures are all past are dropped as new ones arrive: the
+ * memory holds what failed inside the window, so the caller bounds how much may fail in it.
  */
-export function createFailureLimiter(policy: {
-  max: number;
-  windowMs: number;
-  maxKeys: number;
-  now: () => number;
-}) {
-  const { max, windowMs, maxKeys, now } = policy;
+export function createFailureLimiter(policy: { max: number; windowMs: number; now: () => number }) {
+  const { max, windowMs, now } = policy;
   const failedAt = new Map<string, number[]>();
   const recent = (key: string): number[] => {
     const since = now() - windowMs;
@@ -47,10 +43,14 @@ export function createFailureLimiter(policy: {
     },
     fail(key: string): void {
       const kept = recent(key);
-      // Set again at the end, so that the first key of the map is the one that failed longest ago.
+      // Set again at the end, so that the map goes from the key that failed longest ago to the latest.
       failedAt.delete(key);
       failedAt.set(key, [...kept, now()]);
-      if (failedAt.size > maxKeys) failedAt.delete(failedAt.keys().next().value as string);
+      const since = now() - windowMs;
+      for (const [known, times] of failedAt) {
+        if ((times.at(-1) as number) > since) break;
+        failedAt.delete(known);
+      }
     },
     clear(key: string): void {
       failedAt.delete(key);

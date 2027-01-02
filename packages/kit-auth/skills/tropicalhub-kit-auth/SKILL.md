@@ -27,8 +27,8 @@ Pitfalls: anything in front that redirects `POST /auth/saml/acs` (a login wall, 
 ## Access code for a test host
 
 1. `createAccessCode({ code, secret, origins, clientIp, open })` from `/access-code`, only when the variable with the code is set; never in production.
-2. Wrap both halves of `Bun.serve`: `routes: { ...access.routes, ...access.protect(routes) }` and `fetch: access.protectFetch(handle)`. A WebSocket upgraded inside `handle` is covered.
-3. Draw the page at `/access-code` with `createAccessCodeClient` and `useAccessCode`, and list in `open` only what it needs to be drawn and what programs call with their own credentials.
+2. Wrap both halves of `Bun.serve`: `routes: { ...access.routes, ...access.protect(routes) }` and `fetch: access.protectFetch(handle)`. A WebSocket upgraded inside `handle` is covered. In a handler neither can wrap, `access.requirePass(request)`.
+3. Draw the page at `/access-code` with `createAccessCodeClient` and `useAccessCode`, on the same origin as the application, and list in `open` only what it needs to be drawn and what programs call with their own credentials (every method and upgrade pass there; in Next.js `/_next/static/`, never `/_next/`).
 4. Handle `401` `access_code_required` in the app by opening that page.
 
 It is a door, not a login: it does not replace sessions, roles or the Origin check of your own routes and socket.

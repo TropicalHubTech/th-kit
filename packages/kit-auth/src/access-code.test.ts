@@ -5,6 +5,9 @@ import {
   type AccessCodeOptions,
   createAccessCode,
   MAX_WRONG_ACCESS_CODES,
+  MAX_WRONG_ACCESS_CODES_PER_HOST,
+  MAX_WRONG_ACCESS_CODES_PER_SITE,
+  WRONG_ACCESS_CODE_HOST_WINDOW_MS,
   WRONG_ACCESS_CODE_WINDOW_MS,
 } from "./access-code.ts";
 import { safeReturnPath } from "./access-code-protocol.ts";
@@ -24,7 +27,7 @@ const declaration: AccessCodeOptions = {
   clientIp: { trustedProxyHops: 1 },
   open: {
     paths: ["/health", "/api/health", "/"],
-    prefixes: ["/_next/", "/brand/"],
+    prefixes: ["/_next/static/", "/brand/"],
   },
   now: () => new Date(clock),
 };
@@ -49,13 +52,34 @@ const server = Bun.serve({
       "/health": new Response("healthy"),
       "/static": new Response(INSIDE),
       "/file": Bun.file(import.meta.path),
+      "/gone": Bun.file(`${import.meta.path}.missing`),
+      "/gone-response": new Response(Bun.file(`${import.meta.path}.missing`)),
+      // Bun skips an entry that is `undefined`; its types do not admit one.
+      ...({ "/skipped": undefined } as object),
+      "/self": function (this: Bun.Server<undefined>) {
+        return new Response(typeof this?.requestIP);
+      },
     }),
+    // Handlers that guard themselves, and the wrapper of `fetch` used where it does not belong.
+    "/checked/:kind/:id": (request: Request) => access.requirePass(request) ?? inside(),
+    "/checked-all/*": (request: Request) => access.requirePass(request) ?? inside(),
+    "/checked-copy/*": (request: Request) => access.requirePass(new Request(request)) ?? inside(),
+    "/fetch-as-route/*": access.protectFetch(inside),
+    ...access.protect({}),
   },
-  fetch: access.protectFetch((request: Request, bunServer: Bun.Server<undefined>) => {
+  fetch: access.protectFetch(function (
+    this: Bun.Server<undefined>,
+    request: Request,
+    bunServer: Bun.Server<undefined>,
+  ) {
     if (request.headers.get("upgrade") && bunServer.upgrade(request)) return undefined;
-    return inside();
+    return new URL(request.url).pathname === "/_next/static/self"
+      ? new Response(typeof this?.requestIP)
+      : inside();
   }),
   websocket: { message() {} },
+  // As an application reports what a handler threw.
+  error: () => new Response("failed", { status: 500 }),
 });
 const base = `http://127.0.0.1:${server.port}`;
 afterAll(() => server.stop(true));
@@ -112,6 +136,10 @@ describe("the declaration", () => {
       [{ open: { paths: ["health"] } }, /start with "\/"/],
       [{ open: { paths: ["/a/../health"] } }, /"\/health"/],
       [{ page: "/access-code?x=1" }, /page/],
+      [{ page: "/" }, /page cannot be "\/"/],
+      [{ code: "aaaaaaaaaaaa" }, /filler/],
+      [{ code: "abababababab" }, /filler/],
+      [{ code: "aaaaaabbbbbb" }, /filler/],
       [{ path: "access" }, /path/],
     ];
     for (const [change, message] of refused) {
@@ -119,6 +147,11 @@ describe("the declaration", () => {
       expect(declare, JSON.stringify(change)).toThrow(AuthDeclarationError);
       expect(declare, JSON.stringify(change)).toThrow(message);
     }
+  });
+
+  test("a random code of the minimum length is not taken for filler", () => {
+    for (const code of ["406815927340", "9f3a0c7e1b5d", "kq7Zr2mXp9Lw"])
+      expect(() => createAccessCode({ ...declaration, code })).not.toThrow();
   });
 
   test("a route Bun would serve by itself cannot be left behind the code without one", () => {
@@ -175,7 +208,7 @@ describe("closed until the code is typed", () => {
     expect(statusOf(await raw("HEAD /api/health"))).toBe(200);
     expect(statusOf(await raw("HEAD /api/me"))).toBe(401);
     // An open path taken by a route with parameters is still open, encoded characters included.
-    for (const path of ["/_next/%5Bid%5D.js", "/brand/a%20b.png"])
+    for (const path of ["/_next/static/%5Bid%5D.js", "/brand/a%20b.png"])
       expect([path, (await open(path)).status]).toEqual([path, 200]);
   });
 
@@ -199,7 +232,10 @@ describe("closed until the code is typed", () => {
       "/BRAND/logo.png",
       "/brandx",
       "/brand",
-      "/_NEXT/x",
+      "/_NEXT/static/x",
+      // What serves other files or the data of pages is not under the static folder.
+      "/_next/image?url=%2Fapi%2Fme",
+      "/_next/data/build/projects.json",
       "/api/health/",
       "/api/healthz",
       "/API/health",
@@ -221,6 +257,48 @@ describe("closed until the code is typed", () => {
       const reply = await raw(`GET ${path}`);
       expect([path, statusOf(reply), isInside(reply)]).toEqual([path, 401, false]);
     }
+  });
+
+  test("a handler that guards itself asks for the pass, whatever the path reads as", async () => {
+    const tricks = [
+      "/checked/user/42",
+      "/checked/..\\brand/x",
+      "/checked/%2e%2e/health",
+      "/checked-all/x",
+      "/checked-all/../brand/x",
+      "/checked-copy/../brand/x",
+      "/fetch-as-route/../brand/x",
+    ];
+    for (const path of tricks) {
+      const reply = await raw(`GET ${path}`);
+      expect([path, statusOf(reply), isInside(reply)]).toEqual([path, 401, false]);
+    }
+    const cookie = cookieOf(await type(CODE, "198.51.100.20"));
+    expect((await open("/checked/user/42", { cookie })).status).toBe(200);
+  });
+
+  test("the code page is open to read it and the code route to send it, and to nothing else", async () => {
+    // `close` as well, or the refused socket stays open until the server gives up on it.
+    const upgrade = { upgrade: "websocket", connection: "upgrade, close" };
+    for (const path of [access.page, access.path])
+      expect([path, statusOf(await raw(`GET ${path}`, upgrade))]).toEqual([path, 401]);
+    for (const line of [
+      `POST ${access.page}`,
+      `PUT ${access.page}`,
+      `DELETE ${access.page}`,
+      `GET ${access.path}`,
+      `PUT ${access.path}`,
+    ])
+      expect([line, statusOf(await raw(line, { "next-action": "abc" }))]).toEqual([line, 401]);
+  });
+
+  test("the handlers keep their `this`, a missing file is not an error and an absent route is skipped", async () => {
+    const cookie = cookieOf(await type(CODE, "198.51.100.21"));
+    expect(await (await open("/self", { cookie })).text()).toBe("function");
+    expect(await (await open("/_next/static/self")).text()).toBe("function");
+    for (const path of ["/gone", "/gone-response"])
+      expect([path, (await open(path, { cookie })).status]).toEqual([path, 404]);
+    expect(await (await open("/skipped", { cookie })).text()).toBe(INSIDE);
   });
 
   test("a Host header or a method override changes nothing", async () => {
@@ -320,7 +398,10 @@ describe("the code", () => {
     for (const change of [{ code: "another-code-of-twelve" }, { secret: `${SECRET}x` }])
       expect(passes(cookie, createAccessCode({ ...declaration, ...change }))).toBe(false);
 
+    // Signed while the clock was ahead: never good for longer than it should from now.
     const typedAt = clock;
+    clock = typedAt - 60_000;
+    expect(passes(cookie)).toBe(false);
     clock = typedAt + ACCESS_CODE_VALID_DAYS * 86_400_000 - 1_000;
     expect(passes(cookie)).toBe(true);
     clock += 2_000;
@@ -398,15 +479,57 @@ describe("the code", () => {
     expect((await type(CODE, "2001:db8:1:3::1")).status).toBe(200);
   });
 
-  test("the count of wrong codes never grows past its cap", () => {
-    const limiter = createFailureLimiter({
-      max: 2,
-      windowMs: 1_000,
-      maxKeys: 3,
-      now: () => clock,
-    });
+  /** A door of its own, asked without a server, so that thousands of guesses cost nothing. */
+  function guesser() {
+    const door = createAccessCode(declaration);
+    return async (code: string, address: string) => {
+      const request = new Request(`${ORIGIN}${door.path}`, {
+        method: "POST",
+        headers: { origin: ORIGIN, "x-forwarded-for": address },
+        body: JSON.stringify({ code }),
+      });
+      return (await door.routes[door.path]!.POST(request, { requestIP: () => null })).status;
+    };
+  }
+  /** One address in the `/48` number `site` and its `/64` number `network`. */
+  const ipv6 = (site: number, network: number) =>
+    `2001:db8:${site.toString(16)}:${network.toString(16)}::1`;
+
+  test("a /48 that rotates its /64s waits too, and does not hold back the others", async () => {
+    const guess = guesser();
+    let checked = 0;
+    for (let network = 0; network < 500; network += 1)
+      if ((await guess("wrong-guess-of-a-site", ipv6(1, network))) === 401) checked += 1;
+    expect(checked).toBe(MAX_WRONG_ACCESS_CODES_PER_SITE - 1);
+    expect(await guess(CODE, ipv6(1, 900))).toBe(429);
+    expect(await guess(CODE, ipv6(2, 0))).toBe(200);
+  });
+
+  test("many sites together are slowed, nobody is kept out for long, and a network that waits is not forgotten", async () => {
+    const guess = guesser();
+    const typedAt = clock;
+    const blocked = "203.0.113.1";
+    for (let attempt = 0; attempt < MAX_WRONG_ACCESS_CODES; attempt += 1)
+      await guess("wrong-guess-first", blocked);
+    let checked = MAX_WRONG_ACCESS_CODES;
+    for (let site = 0; site < 500; site += 1)
+      if ((await guess("wrong-guess-of-many", ipv6(site + 10, 0))) === 401) checked += 1;
+    expect(checked).toBeLessThanOrEqual(MAX_WRONG_ACCESS_CODES_PER_HOST);
+    expect(await guess(CODE, "203.0.113.2")).toBe(429);
+    clock += WRONG_ACCESS_CODE_HOST_WINDOW_MS + 1;
+    expect(await guess(CODE, "203.0.113.2")).toBe(200);
+    expect(await guess(CODE, blocked)).toBe(429);
+    clock = typedAt;
+  });
+
+  test("only what failed inside the window is kept in memory", () => {
+    const limiter = createFailureLimiter({ max: 2, windowMs: 1_000, now: () => clock });
     for (let index = 0; index < 100; index += 1) limiter.fail(`network-${index}`);
-    expect(limiter.size).toBe(3);
+    expect(limiter.size).toBe(100);
+    clock += 1_001;
+    limiter.fail("network-later");
+    expect(limiter.size).toBe(1);
+    clock -= 1_001;
   });
 });
 

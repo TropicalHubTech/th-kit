@@ -37,21 +37,30 @@ export {
 
 /** How long a browser stays past the code before it is asked again. */
 export const ACCESS_CODE_VALID_DAYS = 7;
-/** Wrong codes one network may type inside the window before it has to wait. */
+/** Wrong codes one network (IPv4 address or IPv6 `/64`) may type inside the window before it has to wait. */
 export const MAX_WRONG_ACCESS_CODES = 8;
+/** The same for an IPv6 `/48`, which one customer may hold whole. */
+export const MAX_WRONG_ACCESS_CODES_PER_SITE = 32;
 export const WRONG_ACCESS_CODE_WINDOW_MS = 15 * 60_000;
+/**
+ * The same for the whole process, inside its own short window. One site cannot reach it, and however many try together, typing the
+ * code is held back for a minute at a time; whoever already has a pass is never touched.
+ */
+export const MAX_WRONG_ACCESS_CODES_PER_HOST = 100;
+export const WRONG_ACCESS_CODE_HOST_WINDOW_MS = 60_000;
 
 const MIN_CODE_LENGTH = 12;
 const MAX_CODE_LENGTH = 200;
-const MAX_NETWORKS = 10_000;
+/** A code is short, so its bar for filler is far below the one of a secret: no random code of 12 characters falls under it. */
+const MIN_CODE_BITS = 14;
 const DAY_SECONDS = 86_400;
 const PASS = /^(\d{1,12})\.([0-9a-f]{64})$/;
 const HTTP_METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
 /**
- * What another server behind this one could read as a different path: `//`, a backslash, an encoded slash, backslash, dot, percent
- * or null, and `..;`. A path with any of these is never open by a prefix.
+ * What another server behind this one could read as a different path: `//`, an encoded slash, backslash, dot, percent or null, and
+ * `..;`. A path with any of these is never open by a prefix. Plain backslashes are already slashes in `request.url`.
  */
-const AMBIGUOUS_PATH = /\/\/|\\|%(?:00|25|2e|2f|5c)|\/\.\.?;/i;
+const AMBIGUOUS_PATH = /\/\/|%(?:00|25|2e|2f|5c)|\/\.\.?;/i;
 const ANY_HOST = "http://host.invalid";
 
 export interface AccessCodeOptions {
@@ -64,13 +73,13 @@ export interface AccessCodeOptions {
   /** How the visitor's address is found, as in `createAuthRoutes`: the limit on wrong codes counts it. */
   clientIp: { trustedProxyHops: number };
   /**
-   * What passes without the code, besides the code page and its route. Closed by default, so list what that page needs to be drawn
-   * and what programs call with credentials of their own.
+   * What passes without the code, besides reading the code page and sending the code. Closed by default, so list what that page
+   * needs to be drawn and what programs call with credentials of their own. Every method passes, an upgrade included.
    */
   open?: {
     /** Exact paths, e.g. `"/api/health"`. */
     paths?: readonly string[];
-    /** Whole folders, ending with `/`, e.g. `"/_next/"`. */
+    /** Whole folders, ending with `/`, e.g. `"/_next/static/"`. */
     prefixes?: readonly string[];
   };
   /** The page of yours that asks for the code (default `/access-code`). */
@@ -90,13 +99,17 @@ export interface AccessCode {
   /** Whether this browser typed the code and its pass is still good. Give it to the quick sign-in as `accessGate`. */
   isUnlocked(request: Request): boolean;
   /**
-   * Null when the request may go on, else the answer for it: a page is sent to the code page, everything else gets `401`
-   * `access_code_required`. For a handler you cannot wrap.
+   * For a handler that `protect` and `protectFetch` do not wrap: null when this browser typed the code, else the refusal (a page is
+   * sent to the code page, everything else gets `401` `access_code_required`). Nothing in `open` passes here, whatever the path
+   * reads as: only a wrapper knows which handler is running.
    */
-  check(request: Request): Response | null;
+  requirePass(request: Request): Response | null;
   /** The same route table behind the code. */
   protect<Routes extends object>(routes: Routes): Routes;
-  /** The `fetch` of `Bun.serve` behind the code, WebSocket upgrades included. Without it everything no route takes stays open. */
+  /**
+   * The `fetch` of `Bun.serve` behind the code, WebSocket upgrades included. Without it everything no route takes stays open. For
+   * `fetch` only: used as a route, nothing in `open` passes it.
+   */
   protectFetch<Server, Result>(
     fetch: (request: Request, server: Server) => Result,
   ): (request: Request, server: Server) => Result | Response;
@@ -148,6 +161,14 @@ function isTakenBy(pattern: string, pathname: string, request: Request): boolean
   });
 }
 
+/** Bun passes a missing file of the table on to `fetch`; from a handler it would be a 500. */
+async function serveStatic(route: Response | Blob): Promise<Response> {
+  // The body of a `Response` made from a file is that file, which has a name.
+  const body = (route instanceof Response ? await route.clone().blob() : route) as Bun.BunFile;
+  if (body.name && !(await body.exists())) return new Response(null, { status: 404 });
+  return route instanceof Response ? route.clone() : new Response(route);
+}
+
 const redirect = (location: string): Response =>
   new Response(null, { status: 302, headers: { location, "cache-control": "no-store" } });
 
@@ -172,6 +193,10 @@ export function createAccessCode(options: AccessCodeOptions): AccessCode {
       `code must have at least ${MIN_CODE_LENGTH} characters. Set the variable of the test host to a random one, e.g. \`openssl rand -base64 18\`.`,
     );
   if (code.length > MAX_CODE_LENGTH) fail(`code must have at most ${MAX_CODE_LENGTH} characters.`);
+  if (isFiller(code, MIN_CODE_BITS))
+    fail(
+      "code looks like filler (one character or a short word repeated). Use a random one, e.g. `openssl rand -base64 18`.",
+    );
   const { secret } = options;
   if (typeof secret !== "string" || secret.length < 32 || isFiller(secret))
     fail(
@@ -182,11 +207,9 @@ export function createAccessCode(options: AccessCodeOptions): AccessCode {
 
   const page = readPath("page", options.page ?? ACCESS_CODE_PAGE);
   const path = readPath("path", options.path ?? ACCESS_CODE_PATH);
-  const openPaths = new Set([
-    page,
-    path,
-    ...(options.open?.paths ?? []).map((open) => readPath("open path", open)),
-  ]);
+  // Whoever has a pass is sent from the code page on, to `/` when there is nowhere else.
+  if (page === "/") fail('page cannot be "/": give the code page a path of its own.');
+  const openPaths = new Set((options.open?.paths ?? []).map((open) => readPath("open path", open)));
   const openPrefixes = (options.open?.prefixes ?? []).map((prefix) => {
     readPath("open prefix", prefix);
     if (prefix === "/") fail('open prefix "/" would open everything.');
@@ -205,45 +228,46 @@ export function createAccessCode(options: AccessCodeOptions): AccessCode {
   const sign = (until: string) => keyedHash(key, "access-pass", until);
   const typedHash = (typed: string) => keyedHash(key, "access-typed", typed);
   const codeHash = typedHash(code);
-  const limiter = createFailureLimiter({
-    max: MAX_WRONG_ACCESS_CODES,
-    windowMs: WRONG_ACCESS_CODE_WINDOW_MS,
-    maxKeys: MAX_NETWORKS,
-    now,
-  });
+  const limiterOf = (max: number, windowMs: number) => createFailureLimiter({ max, windowMs, now });
+  const byNetwork = limiterOf(MAX_WRONG_ACCESS_CODES, WRONG_ACCESS_CODE_WINDOW_MS);
+  const bySite = limiterOf(MAX_WRONG_ACCESS_CODES_PER_SITE, WRONG_ACCESS_CODE_WINDOW_MS);
+  const byHost = limiterOf(MAX_WRONG_ACCESS_CODES_PER_HOST, WRONG_ACCESS_CODE_HOST_WINDOW_MS);
+  const passSeconds = ACCESS_CODE_VALID_DAYS * DAY_SECONDS;
 
   const passCookie = () => {
-    const seconds = ACCESS_CODE_VALID_DAYS * DAY_SECONDS;
-    const until = String(Math.floor(now() / 1000) + seconds);
-    return `${cookieName}=${until}.${sign(until)}; ${attributes}; Max-Age=${seconds}`;
+    const until = String(Math.floor(now() / 1000) + passSeconds);
+    return `${cookieName}=${until}.${sign(until)}; ${attributes}; Max-Age=${passSeconds}`;
   };
 
   const isUnlocked = (request: Request): boolean => {
     const [, until, signature] = PASS.exec(readCookie(request, cookieName) ?? "") ?? [];
     if (until === undefined || signature === undefined) return false;
-    return Number(until) * 1000 > now() && safeEqualHex(signature, sign(until));
+    const left = Number(until) * 1000 - now();
+    // Never good for longer than a pass made now would be: one signed while the clock was ahead ends too.
+    return left > 0 && left <= passSeconds * 1000 && safeEqualHex(signature, sign(until));
   };
 
-  const isOpen = (pathname: string): boolean =>
+  const isDeclaredOpen = (pathname: string): boolean =>
     openPaths.has(pathname) ||
     (!AMBIGUOUS_PATH.test(pathname) && openPrefixes.some((open) => pathname.startsWith(open)));
 
-  /** `pattern` is the route whose handler would run: it is open only for a path it takes. */
-  function guard(request: Request, pattern?: string): Response | null {
-    const address = addressOf(request);
-    const isRead = request.method === "GET" || request.method === "HEAD";
-    if (address) {
-      const { pathname, searchParams } = address;
-      // Past the code, its page has nothing left to ask.
-      if (pathname === page && isRead && isUnlocked(request))
-        return redirect(safeReturnPath(searchParams.get("next"), page));
-      const isSamePath = pattern === undefined || isTakenBy(pattern, pathname, request);
-      if (isSamePath && isOpen(pathname)) return null;
+  function isOpen(pathname: string, { method, headers }: Request): boolean {
+    // The two paths the kit opens by itself are open for what they are for, and no more: the application behind could run an
+    // action of its own for a `POST` on the page, or upgrade whatever asks.
+    if (pathname === page || pathname === path) {
+      const isItsMethod =
+        pathname === page ? method === "GET" || method === "HEAD" : method === "POST";
+      return isItsMethod && !headers.has("upgrade");
     }
-    if (isUnlocked(request)) return null;
+    return isDeclaredOpen(pathname);
+  }
+
+  /** A navigation goes to the code page; anything else is refused. */
+  function turnAway(request: Request): Response {
+    const address = addressOf(request);
     // A navigation asks for HTML. A fetch, a program or a socket does not, and a redirect would only confuse it.
     const isPage =
-      isRead &&
+      (request.method === "GET" || request.method === "HEAD") &&
       !request.headers.has("upgrade") &&
       (request.headers.get("accept") ?? "").includes("text/html");
     if (!address || !isPage) return refuse("access_code_required");
@@ -251,23 +275,45 @@ export function createAccessCode(options: AccessCodeOptions): AccessCode {
     return redirect(next === "/" ? page : `${page}?next=${encodeURIComponent(next)}`);
   }
 
+  const requirePass = (request: Request): Response | null =>
+    isUnlocked(request) ? null : turnAway(request);
+
+  /**
+   * `pattern` is the route whose handler would run: it is open only for a path it takes. Without one this is `fetch`; a request
+   * that came through a route carries `params`, and then nothing is open, since which route is not known.
+   */
+  function guard(request: Request, pattern?: string): Response | null {
+    const address = addressOf(request);
+    if (address) {
+      const { pathname, searchParams } = address;
+      const isRead = request.method === "GET" || request.method === "HEAD";
+      // Past the code, its page has nothing left to ask.
+      if (pathname === page && isRead && isUnlocked(request))
+        return redirect(safeReturnPath(searchParams.get("next"), page));
+      const isHandlerOfPath =
+        pattern === undefined ? !("params" in request) : isTakenBy(pattern, pathname, request);
+      if (isHandlerOfPath && isOpen(pathname, request)) return null;
+    }
+    return requirePass(request);
+  }
+
   function behind(pattern: string, route: unknown): unknown {
     if (typeof route === "function")
-      return (request: Request, server: unknown) =>
-        guard(request, pattern) ?? route(request, server);
-    // `false` hands the request to `fetch`, which has its own wrapper.
-    if (route === false) return route;
-    if (route instanceof Response)
-      return (request: Request) => guard(request, pattern) ?? route.clone();
-    if (route instanceof Blob)
-      return (request: Request) => guard(request, pattern) ?? new Response(route);
+      // `this` is the server for Bun, and handlers use it.
+      return function (this: unknown, request: Request, server: unknown) {
+        return guard(request, pattern) ?? route.call(this, request, server);
+      };
+    // `false` hands the request to `fetch`, which has its own wrapper; an `undefined` entry is none for Bun.
+    if (route === false || route === undefined) return route;
+    if (route instanceof Response || route instanceof Blob)
+      return (request: Request) => guard(request, pattern) ?? serveStatic(route);
     const methods = Object.entries(route ?? {});
     if (methods.length > 0 && methods.every(([method]) => HTTP_METHODS.has(method)))
       return Object.fromEntries(
         methods.map(([method, handler]) => [method, behind(pattern, handler)]),
       );
-    // Bun serves this one by itself (an HTML import), with no handler to ask first.
-    if (isOpen(pattern)) return route;
+    // Bun serves this one by itself (an HTML import, only to be read), with no handler to ask first.
+    if (pattern === page || isDeclaredOpen(pattern)) return route;
     return fail(
       `route "${pattern}" cannot be put behind the code, Bun serves it by itself. Serve it from a handler, or declare it in open.`,
     );
@@ -278,7 +324,7 @@ export function createAccessCode(options: AccessCodeOptions): AccessCode {
     const body = await readBody(request).catch(() => null);
     const typed = typeof body?.code === "string" ? body.code.trim() : "";
     if (!typed) return refuse("invalid_request");
-    const { network } = networkKeys(
+    const { network, site } = networkKeys(
       clientAddress({
         forwardedFor: request.headers.get("x-forwarded-for"),
         peer: server.requestIP(request)?.address ?? "unknown",
@@ -286,17 +332,24 @@ export function createAccessCode(options: AccessCodeOptions): AccessCode {
       }),
       64,
     );
+    const counts = [
+      [byNetwork, network],
+      [bySite, site],
+      [byHost, ""],
+    ] as const;
+    const longestWait = () => Math.max(...counts.map(([limiter, key]) => limiter.waitSeconds(key)));
     // Nothing is awaited from here on, so guesses sent at once are counted one after the other.
-    let wait = limiter.waitSeconds(network);
+    let wait = longestWait();
     // Whoever has to wait is not told whether the code was right: otherwise waiting would not stop the guessing.
     if (wait === 0) {
       // Digests of the same length: the time says nothing about how much of the code was right.
       if (safeEqualHex(typedHash(typed), codeHash)) {
-        limiter.clear(network);
+        // The site and the host keep theirs: somebody else's success says nothing about who was guessing there.
+        byNetwork.clear(network);
         return json({ ok: true }, 200, [passCookie()]);
       }
-      limiter.fail(network);
-      wait = limiter.waitSeconds(network);
+      for (const [limiter, key] of counts) limiter.fail(key);
+      wait = longestWait();
     }
     return wait > 0 ? refuse("rate_limited", wait) : refuse("wrong_access_code");
   }
@@ -306,11 +359,14 @@ export function createAccessCode(options: AccessCodeOptions): AccessCode {
     path,
     routes: { [path]: { POST: enter } },
     isUnlocked,
-    check: (request) => guard(request),
+    requirePass,
     protect: <Routes extends object>(routes: Routes) =>
       Object.fromEntries(
         Object.entries(routes).map(([pattern, route]) => [pattern, behind(pattern, route)]),
       ) as Routes,
-    protectFetch: (fetch) => (request, server) => guard(request) ?? fetch(request, server),
+    protectFetch: (fetch) =>
+      function (this: unknown, request, server) {
+        return guard(request) ?? fetch.call(this, request, server);
+      },
   };
 }

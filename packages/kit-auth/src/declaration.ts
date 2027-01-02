@@ -207,16 +207,16 @@ function checkGuessChance(digits: number, budget: GuessBudget, codesPerHour: num
 
 /**
  * Catches filler (one character, a short word repeated), not a clever guess: the estimate is only what the characters used
- * suggest, set below the lowest that 32 random hexadecimal characters or digits reach.
+ * suggest, set below the lowest that 32 random hexadecimal characters or digits reach. A shorter value passes its own bar.
  */
-export function isFiller(secret: string): boolean {
+export function isFiller(secret: string, minBits = 70): boolean {
   const counts = new Map<string, number>();
   for (const character of secret) counts.set(character, (counts.get(character) ?? 0) + 1);
   let bits = 0;
   for (const count of counts.values()) bits -= count * Math.log2(count / secret.length);
   for (let period = 1; period <= secret.length / 2; period++)
     if (secret.slice(period) === secret.slice(0, -period)) return true;
-  return bits < 70;
+  return bits < minBits;
 }
 
 function refuseFakes(declaration: AuthDeclaration): void {

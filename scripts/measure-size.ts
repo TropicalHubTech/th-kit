@@ -411,7 +411,7 @@ export const budgets: Budget[] = [
     name: "kit-auth/access-code (server)",
     entry: "packages/kit-auth/dist/access-code.js",
     target: "bun",
-    maxGzipBytes: 5_200,
+    maxGzipBytes: 5_500,
   },
   {
     name: "kit-auth/access-code/client",

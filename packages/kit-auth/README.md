@@ -176,7 +176,7 @@ const access = code
       secret: Bun.env.AUTH_SECRET ?? "", // 32+ random characters
       origins: ["https://orders.staging.example.com"],
       clientIp: { trustedProxyHops: 1 }, // 0 when Bun is reached directly
-      open: { paths: ["/api/health"], prefixes: ["/_next/", "/brand/"] }, // closed unless listed
+      open: { paths: ["/api/health"], prefixes: ["/_next/static/", "/brand/"] }, // closed unless listed
     })
   : null;
 
@@ -194,12 +194,17 @@ Bun.serve({
 });
 ```
 
-- A navigation (`GET` or `HEAD` that accepts `text/html`) without the code goes to `page` (`/access-code`, yours to draw) with a `next` of this same origin. Everything else, an upgrade included, gets `401` `access_code_required`: when your app reads it, open the page.
-- `open` is for what that page needs to be drawn and for what programs call with credentials of their own (a health check, `/mcp`, OAuth token endpoints). A prefix ends with `/`; a path with `//`, a backslash or an encoded slash or dot is never open by a prefix. A route with a parameter or `*` is open only for a path it really takes.
-- `access.protect` wraps functions, method tables, `Response` and `Bun.file`. An HTML import is served by Bun with nothing to ask first, so it is refused unless declared open.
-- The pass is a cookie (`__Host-`, `HttpOnly`, `SameSite=Lax`, `Secure` except on localhost) good for 7 days, signed with `secret` and a key derived from the code: a new code or secret ends every pass, and nothing is stored.
-- Eight wrong codes in 15 minutes from one network (IPv4 address or IPv6 `/64`) make it wait; the answer says how long and nothing about the code sent meanwhile. The count lives in the memory of one process.
-- `access.isUnlocked` is the `accessGate` of the quick sign-in. `access.check(request)` is for a handler you cannot wrap.
+- A navigation (`GET` or `HEAD` that accepts `text/html`) without the code goes to `page` (`/access-code`, yours to draw; not `/`) with a `next` of this same origin. Everything else, an upgrade included, gets `401` `access_code_required`: when your app reads it, open the page.
+- The page and the code route share one origin with the application: the client sends the code with the cookies of its own origin, and a cross-origin preflight gets `401` like anything else.
+- `open` is for what that page needs to be drawn and for what programs call with credentials of their own (a health check, `/mcp`, OAuth token endpoints). An open path takes every method, **and an upgrade**. The kit opens the page only to `GET` and `HEAD` and the code route only to `POST`, neither to an upgrade.
+- In a Next.js application open `/_next/static/`, never `/_next/`: `/_next/image` reads any picture of the application for whoever asks, and `/_next/data/` is the data of its pages.
+- A prefix ends with `/`. Bun resolves dot segments and backslashes before the path is checked, so what is checked is the result; one with `//`, or an encoded slash, backslash, dot, percent or null, is never open by a prefix. A route with a parameter or `*` is open only for a path it really takes.
+- `access.protect` wraps functions (`this` included), method tables, `Response` and `Bun.file`; an `undefined` entry is skipped. A `Response` or a file is then answered by a handler: no `ETag`, no `Last-Modified`, no `304`, and a missing file is `404` instead of reaching `fetch`. An HTML import is served by Bun with nothing to ask first, so it is refused unless declared open.
+- `access.protectFetch` is for `fetch` only. For any other handler you cannot wrap, `access.requirePass(request)` asks for the pass whatever `open` says, because only a wrapper knows which handler is running.
+- The pass is a cookie (`__Host-`, `HttpOnly`, `SameSite=Lax`, `Secure` except on localhost) good for 7 days, signed with `secret` and a key derived from the code: a new code or secret ends every pass, and nothing is stored. Going back to an old code brings back the passes made with it that have not run out.
+- Wrong codes are counted per network (IPv4 address or IPv6 `/64`: 8 in 15 minutes), per IPv6 `/48` (32 in 15 minutes) and for the whole process (100 in a minute). Whoever has to wait is told how long and nothing about the code sent meanwhile. The last count slows a crowd, and can hold back the typing of the code for a minute at a time; a browser that already has its pass is never touched. The counts live in the memory of one process.
+- A code made of one character or a short word repeated is refused. That is no measure of strength: use a random one.
+- `access.isUnlocked` is the `accessGate` of the quick sign-in.
 
 The code page is yours; the hook gives it what is being sent, the wait, the refusal and the way on:
 
