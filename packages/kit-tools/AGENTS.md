@@ -61,6 +61,7 @@ This package ships an agent skill in `skills/tropicalhub-kit-tools/` (`SKILL.md`
 - `type ToolApproval<Input`: Whether a call waits for a person's decision before `execute` runs in the assistant loop (`kit-ai`).
 - `interface ToolContext`: What every call carries.
 - `interface ToolDefinition<Input`
+- `interface ToolExecution`: What one execution carries besides the caller's context.
 - `type ToolFailure`
 - `interface ToolIcon`: An icon an interface can show next to a tool or a server (the shape the MCP spec calls `Icon`).
 - `type ToolIconSize`: `"48x48"` for a size a raster file really has, `"any"` for a scalable format.

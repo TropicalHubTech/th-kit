@@ -88,6 +88,7 @@ export {
   type LoopCall,
   type LoopExchange,
   type LoopToolRun,
+  type LoopToolStart,
   type LoopUsage,
   type PendingToolApproval,
   type PendingToolCall,

@@ -209,6 +209,108 @@ describe("tool loop", () => {
   });
 });
 
+describe("the caps of a run", () => {
+  const ask = askForTools(
+    { name: "lookup_item", input: { id: 1 } },
+    { name: "lookup_item", input: { id: 2 } },
+  );
+
+  test("no tool runs past the cap on tool calls", async () => {
+    const provider = createFakeProvider();
+    provider.script(ask, { reply: "done" });
+    const result = await runToolLoop({ ...base, provider, maxToolCalls: 1 });
+    expect(result).toMatchObject({ ok: false, reason: "step_limit" });
+    expect(result.toolRuns).toHaveLength(1);
+  });
+
+  test("once the tokens are spent no tool runs and the model is not asked again", async () => {
+    const provider = createFakeProvider();
+    provider.script(ask, { reply: "done" });
+    const result = await runToolLoop({ ...base, provider, maxTokens: 1 });
+    expect(result).toMatchObject({ ok: false, reason: "budget", toolRuns: [] });
+    expect(provider.calls).toHaveLength(1);
+  });
+});
+
+describe("what a tool is given and gives back", () => {
+  const long = { ...lookup, execute: async () => ({ name: "x".repeat(6_000) }) };
+  const ask = askForTools({ name: "lookup_item", input: { id: 1 } });
+
+  test("a result over the limit is bad_output to the model and to the record", async () => {
+    const provider = createFakeProvider();
+    provider.script(ask, { reply: "done" });
+    const seen: string[] = [];
+    const result = await runToolLoop({
+      ...base,
+      provider,
+      tools: [long],
+      onToolRun: ({ outcome }) => seen.push(outcome),
+    });
+    expect(result.toolRuns).toEqual([{ name: "lookup_item", outcome: "bad_output" }]);
+    expect(seen).toEqual(["bad_output"]);
+    expect(provider.calls[1]?.messages.at(-1)?.content.length).toBeLessThan(6_000);
+  });
+
+  test("the limit of a result can be raised", async () => {
+    const provider = createFakeProvider();
+    provider.script(ask, { reply: "done" });
+    const result = await runToolLoop({
+      ...base,
+      provider,
+      tools: [long],
+      maxToolResultChars: 10_000,
+    });
+    expect(result.toolRuns).toMatchObject([{ outcome: "ok" }]);
+    expect(provider.calls[1]?.messages.at(-1)?.content.length).toBeGreaterThan(6_000);
+  });
+
+  test("the tool is given the caller's signal", async () => {
+    const provider = createFakeProvider();
+    provider.script(ask, { reply: "done" });
+    const controller = new AbortController();
+    let given: AbortSignal | undefined;
+    await runToolLoop({
+      ...base,
+      provider,
+      signal: controller.signal,
+      tools: [
+        {
+          ...lookup,
+          execute: async (_input, _context, execution) => {
+            given = execution?.signal;
+            return { name: "x" };
+          },
+        },
+      ],
+    });
+    expect(given).toBe(controller.signal);
+  });
+
+  test("no tool starts once the caller has given up", async () => {
+    const provider = createFakeProvider();
+    provider.script(ask, { reply: "done" });
+    const controller = new AbortController();
+    let started = false;
+    const result = await runToolLoop({
+      ...base,
+      provider,
+      signal: controller.signal,
+      onToolStart: () => controller.abort(),
+      tools: [
+        {
+          ...lookup,
+          execute: async () => {
+            started = true;
+            return { name: "x" };
+          },
+        },
+      ],
+    });
+    expect(started).toBe(false);
+    expect(result.toolRuns).toEqual([{ name: "lookup_item", outcome: "failed" }]);
+  });
+});
+
 describe("tool approval", () => {
   const setup = () => {
     const seen: unknown[] = [];

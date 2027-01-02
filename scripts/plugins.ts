@@ -8,14 +8,7 @@ const plugins = join(root, "plugins");
 const instructions = join(plugins, "th/instructions");
 /** What the agents of the support app follow. The app reads this folder from `main` by itself, so a mistake here reaches it. */
 const support = join(plugins, "support");
-const SUPPORT_AGENTS = new Set([
-  "triage",
-  "investigation",
-  "fix",
-  "ui_validation",
-  "reply_drafting",
-  "client_leader",
-]);
+const SUPPORT_AGENTS = new Set(["triage", "resolution", "qa"]);
 /** The app leaves out a skill longer than this. */
 const SUPPORT_TEXT_LIMIT = 40_000;
 /** Claude Code cuts the output of a hook here and never asks the model to read the rest. */
@@ -82,12 +75,12 @@ const PORTUGUESE =
 const PORTUGUESE_NAME =
   /(^|[-_./])(e|para|sem|que|de|da|do|com|regras?|telas?|testes?|mensagem|cliente|documentos?|fotos?|julgamento|prazos|rotina|estados?|abrir|componentes|graficos|limites|triagem)([-_.]|$)/;
 
-/** Lines of Portuguese prose. What a person types, reads or receives is quoted or in bold, so that does not count. */
+/** Lines of Portuguese prose. What a person types, reads or receives is quoted, in bold or in a block quote, so that does not count. */
 function portugueseLines(path: string, text: string): number[] {
   let isFenced = false;
   return text.split("\n").flatMap((line, index) => {
     if (/^\s*(```|~~~)/.test(line)) isFenced = !isFenced;
-    if (path.endsWith(".md") && isFenced) return [];
+    if (path.endsWith(".md") && (isFenced || line.startsWith("> "))) return [];
     const prose = line.replace(/`[^`]*`|\*\*.*?\*\*|"[^"]*"|“[^”]*”|'[^']*'/g, " ");
     return (prose.match(PORTUGUESE)?.length ?? 0) >= 3 ? [index + 1] : [];
   });
@@ -178,17 +171,14 @@ function check(): string[] {
 
   for (const path of files(plugins)) {
     const inside = relative(plugins, path);
-    // The rules of the support app move to English together with the branch that rewrites them.
-    const isSupport = inside.startsWith("support/");
-    if (!isSupport && PORTUGUESE_NAME.test(inside))
-      problems.push(`plugins/${inside}: the name is in Portuguese`);
+    if (PORTUGUESE_NAME.test(inside)) problems.push(`plugins/${inside}: the name is in Portuguese`);
     if (
       !/\.(md|sh|json|toml|ts|mjs|js|py|html|scss|txt)$/.test(path) &&
       basename(path).includes(".")
     )
       continue;
     const text = read(path);
-    if (!isSupport && /\.(md|sh|json|ts|mjs|js|py|scss)$/.test(path))
+    if (/\.(md|sh|json|ts|mjs|js|py|scss)$/.test(path))
       for (const line of portugueseLines(path, text))
         problems.push(`${relative(root, path)}:${line}: Portuguese outside quotes`);
     // Third-party texts and test vectors carry long numbers of their own.

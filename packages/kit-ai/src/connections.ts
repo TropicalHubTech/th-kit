@@ -24,7 +24,12 @@ export function coveredProvider(provider: AiProvider): AiProvider {
     isCovered: true,
     ...(provider.pricing ? { pricing: provider.pricing } : {}),
     async complete(request: CompletionRequest, call?: CallOptions): Promise<CompletionResult> {
-      return { ...(await provider.complete(request, call)), costMicros: 0 };
+      try {
+        return { ...(await provider.complete(request, call)), costMicros: 0 };
+      } catch (error) {
+        if (error instanceof AiProviderError && error.spent) error.spent.costMicros = 0;
+        throw error;
+      }
     },
   };
 }

@@ -334,9 +334,13 @@ export function createSubagentTool<Output, Context extends ToolContext = ToolCon
       properties: { question: { type: "string", minLength: 1, maxLength: 4000 } },
     },
     outputSchema,
-    async execute(input, context) {
-      const signal =
-        options.timeoutMs === undefined ? undefined : AbortSignal.timeout(options.timeoutMs);
+    async execute(input, context, execution) {
+      // The parent giving up stops the subagent too: its calls are paid.
+      const limits = [
+        ...(options.timeoutMs === undefined ? [] : [AbortSignal.timeout(options.timeoutMs)]),
+        ...(execution ? [execution.signal] : []),
+      ];
+      const signal = limits.length > 0 ? AbortSignal.any(limits) : undefined;
       const result = await answer(
         options.assistant,
         {
