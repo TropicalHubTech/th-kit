@@ -77,8 +77,8 @@
       "budgetBytes": 4200
     },
     "kit-ai/catalog": {
-      "gzipBytes": 17274,
-      "budgetBytes": 17500
+      "gzipBytes": 17584,
+      "budgetBytes": 17700
     },
     "kit-ai/models": {
       "gzipBytes": 2749,

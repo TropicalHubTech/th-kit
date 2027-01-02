@@ -23,6 +23,11 @@ export type ProviderDriver =
 /** A model as read from the provider: `price` only when the API says it. */
 export type ListedModel = Omit<CatalogModel, "provider" | "driver" | "price"> & {
   price?: ModelPrice;
+  /**
+   * What `price` becomes from each later day (`YYYY-MM-DD`, UTC) on which the API says it changes, oldest first; no price
+   * where it cannot be told. Kept with the list, so that an old one never charges yesterday's price.
+   */
+  laterPrices?: readonly { from: string; price?: ModelPrice | undefined }[];
 };
 
 export interface DriverSpec {
@@ -32,7 +37,7 @@ export interface DriverSpec {
   subscriptionUrl?: string;
   /** The key the calls need. */
   needsKey: boolean;
-  /** The model list is public: it is read without the key or your headers, which go only with the calls. */
+  /** The list at the driver's own addresses is public: it is read without the key or your headers. */
   hasPublicList?: boolean;
   /** How the OpenAI dialect of this provider differs; absent for the two that do not speak it. */
   chat?: {
@@ -91,7 +96,7 @@ export interface ListContext {
   timeoutMs: number;
   /** Most bytes read, every page together. */
   maxBytes: number;
-  /** When the list is read (epoch milliseconds), for a price that only holds between two dates. */
+  /** When the list is read (epoch milliseconds): the day `price` is of, for a price that changes with the date. */
   now: number;
 }
 
@@ -250,6 +255,7 @@ interface Described {
   maxOutput?: number | undefined;
   capabilities?: ModelCapabilities | undefined;
   price?: ModelPrice | undefined;
+  laterPrices?: ListedModel["laterPrices"] | undefined;
   isDeprecated?: boolean | undefined;
   isAlias?: boolean | undefined;
   aliases?: readonly string[] | undefined;
@@ -576,6 +582,12 @@ function xai(context: ListContext): Source {
 const amount = (value: unknown): number | undefined =>
   typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 
+/** Whether a price says nothing besides what the kit reads: a key it does not know may be a fee. */
+const hasOnly = (value: unknown, ...keys: string[]): boolean =>
+  Object.keys(record(value)).every((key) => keys.includes(key));
+
+const MEDIA = ["text", "audio", "image", "video"];
+
 const PLAIN_TIERS: unknown[] = [undefined, "default", "standard", "auto"];
 
 /** A condition a plain call never meets: it asks for no batch and no service tier. */
@@ -624,7 +636,9 @@ function factorOn(multipliers: unknown, today: string): number | undefined {
     const isOn = isWithin(date, today);
     if (isOn === false) continue;
     const value = amount(typeof factor === "number" ? factor : record(factor).text);
-    if (isOn === undefined || value === undefined || !isByTheClock(others)) return undefined;
+    const isRead = hasOnly(entry, "when", "factor") && hasOnly(factor, ...MEDIA);
+    if (!isRead || isOn === undefined || value === undefined || !isByTheClock(others))
+      return undefined;
     total *= Object.keys(others).length > 0 ? Math.max(1, value) : value;
   }
   return total;
@@ -636,6 +650,7 @@ function tokenSide(value: unknown) {
   const base = amount(price);
   // A side with a unit is priced by something else: character, second, image.
   if (base === undefined || unit !== undefined || !Array.isArray(overrides)) return undefined;
+  if (!hasOnly(value, "price", "unit", "cache", "overrides")) return undefined;
   let over: number | undefined;
   let long = base;
   for (const entry of overrides) {
@@ -646,6 +661,7 @@ function tokenSide(value: unknown) {
     const dearer = amount(rule.price);
     // Only the length of the prompt is a condition the kit can apply.
     if (
+      !hasOnly(entry, "when", "price", "cache") ||
       threshold === undefined ||
       dearer === undefined ||
       Object.keys({ ...others, ...rest }).length > 0
@@ -659,6 +675,8 @@ function tokenSide(value: unknown) {
 
 function opencodePrice(cost: unknown, today: string): ModelPrice | undefined {
   const { text: tokens, multipliers } = record(cost);
+  if (!hasOnly(cost, ...MEDIA, "multipliers") || !hasOnly(tokens, "input", "output"))
+    return undefined;
   const input = tokenSide(record(tokens).input);
   const output = tokenSide(record(tokens).output);
   const times = factorOn(multipliers, today);
@@ -677,6 +695,17 @@ function opencodePrice(cost: unknown, today: string): ModelPrice | undefined {
   );
 }
 
+/** The days after `today` on which a window of dates of the price starts or ends. */
+function turnsAfter(multipliers: unknown, today: string): string[] {
+  const days = (Array.isArray(multipliers) ? multipliers : []).flatMap((entry) => {
+    const { gte, lt } = record(record(record(entry).when).date);
+    return [gte, lt];
+  });
+  return [...new Set(days)]
+    .filter((day): day is string => typeof day === "string" && day > today)
+    .toSorted();
+}
+
 const OPENCODE_KINDS: Record<string, ModelKind> = {
   chat: "chat",
   embedding: "embedding",
@@ -690,13 +719,13 @@ const OPENCODE_KINDS: Record<string, ModelKind> = {
   decision: "other",
 };
 
-// OpenCode's `GET /models`, of pay per use and of the Go plan: public, with price, type, release date and maker in fields of
-// its own. `created` is not the release.
+// OpenCode's `GET /models`, of pay per use and of the Go plan: price, type, release date and maker come in fields of its own.
+// `created` is not the release. At OpenCode's addresses it is public, and the context carries no key.
 function opencode(context: ListContext): Source {
   const today = new Date(context.now).toISOString().slice(0, 10);
   return {
     first: `${context.url}/models`,
-    headers: {},
+    headers: bearer(context),
     page: (body) => ({ items: itemsOf(record(body).data), next: undefined }),
     read(item) {
       const id = text(item.id);
@@ -717,6 +746,12 @@ function opencode(context: ListContext): Source {
       const isPartOfTheBill =
         ["image", "video", "audio"].includes(kind) &&
         ["image", "video", "audio"].some((medium) => medium in record(item.cost));
+      const priceOn = (day: string) =>
+        isPartOfTheBill ? undefined : opencodePrice(item.cost, day);
+      const later = turnsAfter(record(item.cost).multipliers, today).map((from) => ({
+        from,
+        price: priceOn(from),
+      }));
       return describe({
         id,
         kind,
@@ -735,7 +770,8 @@ function opencode(context: ListContext): Source {
           reasoning: isSupported(can.reasoning),
           effort: levels.length > 0 ? levels : undefined,
         }),
-        price: isPartOfTheBill ? undefined : opencodePrice(item.cost, today),
+        price: priceOn(today),
+        laterPrices: later.length > 0 ? later : undefined,
       });
     },
   };

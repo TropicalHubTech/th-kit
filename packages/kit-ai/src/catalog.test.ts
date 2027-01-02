@@ -769,7 +769,7 @@ describe.skipIf(!url)("model list store (postgres)", () => {
   });
 });
 
-// Entries recorded from OpenCode's public lists, cut to the fields that matter.
+// Entries in the shape of OpenCode's public lists, cut to the fields that matter.
 describe("opencode", () => {
   const NOW = Date.parse("2027-03-01T12:00:00Z");
   const OPENCODE = { main: { driver: "opencode", apiKey: "key-oc" } } as const;
@@ -970,6 +970,25 @@ describe("opencode", () => {
       withFactor({ utc_hours: { gte: "01:00" } }, { audio: 2 }),
       withFactor({ batch: { equals: false } }),
       { ...usd(1, 4), multipliers: "peak" },
+      // A tier with a condition besides the length of the prompt.
+      ...[
+        { context: { gt: 200_000 }, region: { equals: "eu" } },
+        { context: { gt: 1, lt: 2 } },
+      ].map((when) => ({
+        text: { input: { price: 1, overrides: [{ when, price: 2 }] }, output },
+      })),
+      // A key nobody knows may be a fee.
+      { ...usd(1, 4), request: { price: 1 } },
+      { text: { ...usd(1, 4).text, request: { price: 1 } } },
+      { text: { input: { price: 1, fee: 2 }, output } },
+      {
+        text: {
+          input: { price: 1, overrides: [{ when: { context: { gt: 9 } }, price: 2, fee: 2 }] },
+          output,
+        },
+      },
+      { ...usd(1, 4), multipliers: [{ when: {}, factor: 2, plus: 1 }] },
+      withFactor({ utc_hours: { gte: "01:00" } }, { text: 1, request: 5 }),
     ];
     for (const cost of unknown) expect(await priced(cost), JSON.stringify(cost)).toBeUndefined();
     expect(await priced(usd(0, 0))).toMatchObject({ inputUsdMicrosPerMillionTokens: 0 });
@@ -986,6 +1005,111 @@ describe("opencode", () => {
       ["draws", false],
       ["talks", true],
     ]);
+  });
+
+  test("a window that starts or ends after the read counts when the price is asked", async () => {
+    let time = Date.parse("2027-03-01T23:00:00Z");
+    let isDown = false;
+    const store = createMemoryModelListStore();
+    const windows = (...multipliers: unknown[]) => ({ ...usd(1, 4), multipliers });
+    const answer = () =>
+      isDown
+        ? new Response("", { status: 503 })
+        : listing(
+            entry("rises", {
+              cost: windows({ when: { date: { gte: "2027-03-02" } }, factor: 3 }),
+            }),
+            entry("discount-ends", {
+              cost: windows({ when: { date: { lt: "2027-03-02" } }, factor: 0.5 }),
+            }),
+            entry("turns-unknown", {
+              cost: windows({
+                when: { date: { gte: "2027-03-02" }, region: { equals: "eu" } },
+                factor: 2,
+              }),
+            }),
+          );
+    const first = catalogOf(OPENCODE, answer, { now: () => time, store, ttlMs: 7 * 86_400_000 });
+    const priced = async (catalog: typeof first.catalog) =>
+      Object.fromEntries(
+        (await catalog.list("main")).models.map(({ id, price }) => [
+          id,
+          price?.inputUsdMicrosPerMillionTokens,
+        ]),
+      );
+    const before = { rises: 1_000_000, "discount-ends": 500_000, "turns-unknown": 1_000_000 };
+    const after = { rises: 3_000_000, "discount-ends": 1_000_000, "turns-unknown": undefined };
+    expect(await priced(first.catalog)).toEqual(before);
+    time = Date.parse("2027-03-02T00:00:00Z");
+    // Still fresh: nothing is read again.
+    expect(await priced(first.catalog)).toEqual(after);
+    expect(first.catalog.pricing("main").costMicros("rises", 1_000_000, 0)).toBe(3_000_000);
+    expect(first.calls).toHaveLength(1);
+    // Another process, with the source down and the kept list long old.
+    isDown = true;
+    time = Date.parse("2027-06-01T00:00:00Z");
+    const second = catalogOf(OPENCODE, answer, { now: () => time, store });
+    expect((await second.catalog.list("main")).isStale).toBe(true);
+    expect(await priced(second.catalog)).toEqual(after);
+    // What is kept for later never reaches whoever lists.
+    expect((await second.catalog.list("main")).models[0]).not.toHaveProperty("laterPrices");
+  });
+
+  test("a price is read before anything was listed", async () => {
+    const { catalog } = catalogOf(OPENCODE, () => listing(entry("one")));
+    const pricing = catalog.pricing("main");
+    await pricing.load?.("one");
+    expect(pricing.costMicros("one", 1_000_000, 0)).toBe(1_000_000);
+  });
+
+  test("a plan that spends balance is declared as paid", async () => {
+    const { catalog } = catalogOf(
+      { plan: { driver: "opencode", auth: "subscription", apiKey: "key-oc", isCovered: false } },
+      () => listing(entry("one")),
+    );
+    const pricing = catalog.pricing("plan");
+    await pricing.load?.("one");
+    expect(pricing.costMicros("one", 1_000_000, 0)).toBe(1_000_000);
+    expect(catalog.provider("plan", { model: "one" }).isCovered).toBeUndefined();
+  });
+
+  test("at an address of your own the list is asked like any other", async () => {
+    const own = catalogOf(
+      {
+        main: {
+          driver: "opencode",
+          apiKey: "key-own",
+          url: "https://gateway.example.com/v1",
+          headers: { "x-own": "secret" },
+        },
+      },
+      () => listing(entry("one")),
+    );
+    await own.catalog.list("main");
+    expect(own.calls[0]?.headers).toMatchObject({
+      authorization: "Bearer key-own",
+      "x-own": "secret",
+    });
+    const keyless = catalogOf(
+      { main: { driver: "opencode", url: "https://gateway.example.com/v1" } },
+      () => listing(entry("one")),
+    );
+    await expect(keyless.catalog.list("main")).rejects.toMatchObject({ code: "not_configured" });
+    expect((await keyless.catalog.listAll()).models).toEqual([]);
+    expect(keyless.calls).toEqual([]);
+    // OpenCode's own address written out is still OpenCode's.
+    const written = catalogOf(
+      {
+        main: {
+          driver: "opencode",
+          apiKey: "key-oc",
+          url: "https://opencode.ai/inference/go/openai/v1/",
+        },
+      },
+      () => listing(entry("one")),
+    );
+    await written.catalog.list("main");
+    expect(written.calls[0]?.headers).toEqual({ accept: "application/json" });
   });
 
   test("the Go plan has its own list and address, and is covered", async () => {

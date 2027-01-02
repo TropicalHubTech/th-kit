@@ -144,7 +144,7 @@ export const budgets: Budget[] = [
     name: "kit-ai/catalog",
     entry: "packages/kit-ai/dist/catalog.js",
     target: "bun",
-    maxGzipBytes: 17_500, // +1.1 KB: the opencode driver, whose prices come with conditions of their own
+    maxGzipBytes: 17_700, // +1.4 KB: the opencode driver, whose prices come with conditions of their own
   },
   {
     name: "kit-ai/models (browser)",
