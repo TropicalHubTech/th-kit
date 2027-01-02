@@ -344,7 +344,7 @@ Use `createMemoryAccessStore()` in tests. A store of your own runs `runAccessCon
 
 ---
 
-# @tropicalhub/kit-ai 0.9.0
+# @tropicalhub/kit-ai 0.10.0
 
 # @tropicalhub/kit-ai
 
@@ -1878,7 +1878,7 @@ The fakes never go to a deployed environment: `defineAuth` takes the fake hasher
 
 ---
 
-# @tropicalhub/kit-chat 0.2.4
+# @tropicalhub/kit-chat 0.2.5
 
 # @tropicalhub/kit-chat
 
@@ -2211,7 +2211,7 @@ Nothing a person types is lost: drafts in the browser and in the account, the ne
 
 ---
 
-# @tropicalhub/kit-eval 0.1.10
+# @tropicalhub/kit-eval 0.1.11
 
 # @tropicalhub/kit-eval
 
@@ -4175,7 +4175,7 @@ Virus scan (call one in `onComplete` or in a job, before you show the file), vid
 
 ---
 
-# @tropicalhub/kit-workflow 0.4.4
+# @tropicalhub/kit-workflow 0.4.5
 
 # @tropicalhub/kit-workflow
 
